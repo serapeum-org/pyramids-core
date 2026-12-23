@@ -323,6 +323,11 @@ class TestGroupedCliStructure:
             # #1916 — mesh constructors + dimension-values inspection.
             ("mesh", "read", {"mesh1d", "combine-partitions"}),
             ("mesh", "inspect", {"dim-values"}),
+            # #1917 — nc container-level transforms + curvefit + from-bytes + broadcast ops.
+            ("nc", "", {"reproject", "resample"}),
+            ("nc", "import", {"bytes"}),
+            ("nc", "calc", {"curvefit"}),
+            ("nc", "advanced", {"update", "broadcast-like"}),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.

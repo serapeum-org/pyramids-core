@@ -373,6 +373,24 @@ def _cmd_nc_merge(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_from_bytes(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc import bytes`` — open a NetCDF held as raw bytes in a file.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``suffix``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    with open(args.file, "rb") as handle:
+        data = handle.read()
+    nc = NetCDFBase.from_bytes(data, suffix=args.suffix)
+    nc.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_nc_io_commands(
     export_sub: argparse._SubParsersAction,
     import_sub: argparse._SubParsersAction,
@@ -557,6 +575,19 @@ def add_nc_io_commands(
     )
     nc_fa.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_fa.set_defaults(func=_cmd_nc_from_array)
+
+    nc_fb = import_sub.add_parser(
+        "bytes", help="open a NetCDF held as raw bytes in a file"
+    )
+    nc_fb.add_argument("file", help="source file of raw NetCDF bytes")
+    nc_fb.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_fb.add_argument(
+        "--suffix",
+        default=".nc",
+        help="format hint for the in-memory open (default: .nc)",
+    )
+    nc_fb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fb.set_defaults(func=_cmd_nc_from_bytes)
 
     nc_cat = import_sub.add_parser(
         "concat", help="join cubes end to end along a dimension"

@@ -260,6 +260,61 @@ def _cmd_nc_crop(args: argparse.Namespace) -> int:
     return 0
 
 
+def _as_crs(token: str) -> int | str:
+    """Parse a ``--crs`` token as an EPSG integer when it is all digits, else a string.
+
+    Args:
+        token: The raw ``--crs`` value.
+
+    Returns:
+        int | str: ``int(token)`` for a bare EPSG code, otherwise ``token`` unchanged.
+    """
+    return int(token) if token.isdigit() else token
+
+
+def _cmd_nc_reproject(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc reproject`` — reproject every variable to a new CRS.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``crs``, ``method``, ``cell_size``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    kwargs: dict[str, Any] = {}
+    if args.method:
+        kwargs["method"] = args.method
+    if args.cell_size is not None:
+        kwargs["cell_size"] = args.cell_size
+    result = nc.to_crs(_as_crs(args.crs), **kwargs)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_resample(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc resample`` — resample every variable to a new cell size.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``cell_size``, ``method``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    kwargs: dict[str, Any] = {}
+    if args.method:
+        kwargs["method"] = args.method
+    result = nc.resample(args.cell_size, **kwargs)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``nc`` command group on ``sub``.
 
@@ -358,6 +413,47 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     )
     nc_crop.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_crop.set_defaults(func=_cmd_nc_crop)
+
+    nc_rpj = ncsub.add_parser("reproject", help="reproject every variable to a new CRS")
+    nc_rpj.add_argument("file", help=_HELP_NC_FILE)
+    nc_rpj.add_argument("output", help=_HELP_DST_NC)
+    nc_rpj.add_argument(
+        "--crs", required=True, help="target CRS: an EPSG code or a CRS string"
+    )
+    nc_rpj.add_argument(
+        "--method",
+        default=None,
+        help="resampling method (default: the library default)",
+    )
+    nc_rpj.add_argument(
+        "--cell-size",
+        dest="cell_size",
+        type=float,
+        default=None,
+        help="output cell size (default: derived from the reprojection)",
+    )
+    nc_rpj.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rpj.set_defaults(func=_cmd_nc_reproject)
+
+    nc_rsm = ncsub.add_parser(
+        "resample", help="resample every variable to a new cell size"
+    )
+    nc_rsm.add_argument("file", help=_HELP_NC_FILE)
+    nc_rsm.add_argument("output", help=_HELP_DST_NC)
+    nc_rsm.add_argument(
+        "--cell-size",
+        dest="cell_size",
+        type=float,
+        required=True,
+        help="the new cell size",
+    )
+    nc_rsm.add_argument(
+        "--method",
+        default=None,
+        help="resampling method (default: the library default)",
+    )
+    nc_rsm.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rsm.set_defaults(func=_cmd_nc_resample)
 
     # Power-user primitives (array/coord/dim mechanics rarely run one-shot) collect under a
     # single cross-cutting `advanced` subgroup, fed by the vars/select/calc registrars.

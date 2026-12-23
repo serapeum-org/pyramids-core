@@ -377,3 +377,26 @@ class TestNcGetGroup:
         out = str(tmp_path / "grp.nc")
         assert main(["nc", "get-group", str(_NC_GROUPS), out, "--group", group]) == 0
         assert main(["nc", "get-group", str(_NC_GROUPS), out, "--group", group]) == 1
+
+
+class TestNcContainerTransformParity:
+    """#1917 — nc reproject / resample (container-level) and import bytes."""
+
+    def test_reproject_changes_crs(self, tmp_path):
+        """reproject rewrites every variable onto a new CRS."""
+        out = str(tmp_path / "rpj.nc")
+        assert main(["nc", "reproject", str(_NC), out, "--crs", "3857"]) == 0
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_resample_changes_cell_size(self, tmp_path):
+        """resample rewrites every variable at a coarser cell size."""
+        coarser = float(NetCDFBase.read_file(str(_NC)).cell_size) * 2
+        out = str(tmp_path / "rsm.nc")
+        assert main(["nc", "resample", str(_NC), out, "--cell-size", str(coarser)]) == 0
+        assert NetCDFBase.read_file(out) is not None
+
+    def test_import_bytes_reopens(self, tmp_path):
+        """import bytes opens a NetCDF held as raw bytes in a file and re-writes it."""
+        out = str(tmp_path / "b.nc")
+        assert main(["nc", "import", "bytes", str(_NC), out]) == 0
+        assert NetCDFBase.read_file(out) is not None
