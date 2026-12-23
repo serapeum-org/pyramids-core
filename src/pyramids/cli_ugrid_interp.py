@@ -340,25 +340,25 @@ def _cmd_mesh_differentiate(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_diff(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh diff`` — the n-th discrete difference along time.
+    """Handle `pyramids mesh diff` — the n-th discrete difference along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``n``, ``label``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `n`, `label`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.diff(args.n, label=args.label))
 
 
 def _cmd_mesh_rank(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh rank`` — rank each element's values along time.
+    """Handle `pyramids mesh rank` — rank each element's values along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``pct``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `var`, `pct`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(
         args, lambda mesh: mesh.selection.rank(variable_name=args.var, pct=args.pct)
@@ -366,85 +366,85 @@ def _cmd_mesh_rank(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_sortby(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh sortby`` — sort the time axis by its coordinate.
+    """Handle `pyramids mesh sortby` — sort the time axis by its coordinate.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``ascending``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `ascending`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.sortby(ascending=args.ascending))
 
 
 def _cmd_mesh_cumsum(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh cumsum`` — running sum along time.
+    """Handle `pyramids mesh cumsum` — running sum along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.cumsum(skipna=args.skipna))
 
 
 def _cmd_mesh_cumprod(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh cumprod`` — running product along time.
+    """Handle `pyramids mesh cumprod` — running product along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.cumprod(skipna=args.skipna))
 
 
 def _cmd_mesh_argmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh argmin`` — index of the minimum along time.
+    """Handle `pyramids mesh argmin` — index of the minimum along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.argmin(skipna=args.skipna))
 
 
 def _cmd_mesh_argmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh argmax`` — index of the maximum along time.
+    """Handle `pyramids mesh argmax` — index of the maximum along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.argmax(skipna=args.skipna))
 
 
 def _cmd_mesh_idxmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh idxmin`` — coordinate of the minimum along time.
+    """Handle `pyramids mesh idxmin` — coordinate of the minimum along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.idxmin(skipna=args.skipna))
 
 
 def _cmd_mesh_idxmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh idxmax`` — coordinate of the maximum along time.
+    """Handle `pyramids mesh idxmax` — coordinate of the maximum along time.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(args, lambda mesh: mesh.selection.idxmax(skipna=args.skipna))
 
