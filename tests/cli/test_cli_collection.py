@@ -710,9 +710,8 @@ class TestCollectionAnalytics:
             ["collection", "analytics", argv_tail[0], src, out, *argv_tail[1:], *extra]
         )
         assert rc == 0, f"collection analytics {argv_tail[0]} should exit 0"
-        assert os.path.isdir(out) and os.listdir(out), (
-            "a stack output dir must be populated"
-        )
+        assert os.path.isdir(out), "a stack output dir must exist"
+        assert os.listdir(out), "a stack output dir must be populated"
 
     def test_interp_onto_new_times(self, tmp_path):
         """interp maps the stack onto an explicit numeric --new-times set."""
@@ -732,7 +731,8 @@ class TestCollectionAnalytics:
             ]
         )
         assert rc == 0, "interp should exit 0"
-        assert os.path.isdir(out) and os.listdir(out)
+        assert os.path.isdir(out), "interp output dir must exist"
+        assert os.listdir(out), "interp output dir must be populated"
 
     def test_mann_kendall_without_times_errors(self, tmp_path, capsys):
         """A stack with no time axis and no --times is a clean error, not a crash."""

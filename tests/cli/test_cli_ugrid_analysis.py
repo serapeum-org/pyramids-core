@@ -1002,7 +1002,8 @@ class TestMeshTrendOps:
         ns = parser.parse_args(
             ["mesh", "analysis", "anomaly", src, str(tmp_path / "a.nc"), "--no-z"]
         )
-        assert ns.func is not None and ns.z is False, "anomaly --no-z must clear z"
+        assert ns.func is not None, "anomaly must register a handler"
+        assert ns.z is False, "anomaly --no-z must clear z"
 
     def test_mann_kendall_refuses_existing_output(self, tmp_path):
         """Without --overwrite, writing over an existing file is refused."""

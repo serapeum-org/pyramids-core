@@ -614,7 +614,8 @@ class TestCellAndBandMetadata:
         )
         assert rc == 0
         payload = json.loads(capsys.readouterr().out)
-        assert payload["x"] == [0.5] and payload["y"] == [7.5], f"got {payload}"
+        assert payload["x"] == [0.5], f"got {payload}"
+        assert payload["y"] == [7.5], f"got {payload}"
 
     def test_rowcol_maps_coords_to_index(self, raster, capsys):
         """rowcol maps a map coordinate back to its (row, col) index."""
@@ -633,7 +634,8 @@ class TestCellAndBandMetadata:
         )
         assert rc == 0
         payload = json.loads(capsys.readouterr().out)
-        assert payload["row"] == [0] and payload["col"] == [0], f"got {payload}"
+        assert payload["row"] == [0], f"got {payload}"
+        assert payload["col"] == [0], f"got {payload}"
 
     def test_cell_coords_lists_domain_cells(self, raster, capsys):
         """cell-coords lists one coordinate pair per in-domain cell."""
@@ -659,7 +661,8 @@ class TestCellAndBandMetadata:
         rc = main(["raster", "advanced", "band-color", multiband, "--json"])
         assert rc == 0
         payload = json.loads(capsys.readouterr().out)
-        assert isinstance(payload, dict) and len(payload) == 2, f"got {payload}"
+        assert isinstance(payload, dict), f"got {payload}"
+        assert len(payload) == 2, f"got {payload}"
 
     def test_band_color_set_in_place(self, multiband):
         """band-color --set edits the colour interpretation in place without error."""

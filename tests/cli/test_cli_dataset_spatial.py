@@ -665,4 +665,5 @@ class TestRasterResample:
         out = str(tmp_path / "coarse.tif")
         assert main(["raster", "resample", ramp, out, "--cell-size", "2"]) == 0
         rc = main(["raster", "resample", ramp, out, "--cell-size", "2"])
-        assert rc != 0 and "already exists" in capsys.readouterr().err
+        assert rc != 0, "a second write without --overwrite must fail"
+        assert "already exists" in capsys.readouterr().err
