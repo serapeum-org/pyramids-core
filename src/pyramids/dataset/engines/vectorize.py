@@ -409,12 +409,17 @@ class _Vector(_Engine["Dataset"]):
                 "movement; this dataset declares none."
             )
 
-        u_arr = self._ds.io.read_array(band=u_band).astype("float64")
-        v_arr = self._ds.io.read_array(band=v_band).astype("float64")
-        no_data = self._ds.no_data_value
-        domain = ~is_no_data(u_arr, no_data[u_band]) & ~is_no_data(
-            v_arr, no_data[v_band]
-        )
+        # The mask has to be judged where the sentinel lives. `read_array` answers in
+        # physical units (#1124) while `no_data_value` is a stored value, so comparing the
+        # two matches nothing on a packed band: a `-9999` sentinel at `scale=0.01` reads
+        # back as `-99.99`, every gap is promoted to a real measurement, and the sentinel's
+        # physical magnitude then sets the default step. `_domain_read` already solves
+        # this -- reuse it rather than repeat it.
+        u_raw, u_domain = self._ds.analysis._domain_read(u_band)
+        v_raw, v_domain = self._ds.analysis._domain_read(v_band)
+        u_arr = np.asarray(u_raw).astype("float64")
+        v_arr = np.asarray(v_raw).astype("float64")
+        domain = u_domain & v_domain
         if not domain.any():
             raise ValueError(
                 "every cell of the u/v pair is no-data; there is nothing to trace."

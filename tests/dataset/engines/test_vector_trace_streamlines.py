@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from geopandas import GeoDataFrame
 from osgeo import gdal
+from pyproj import CRS
 from shapely.geometry import LineString, Point
 
 from pyramids.dataset import Dataset, GeoReference
@@ -480,3 +481,67 @@ class TestSampleBilinear:
         assert not usable.any(), (
             "a stencil covering a no-data cell must be reported unusable"
         )
+
+
+def _packed_field(u: float, v: float, *, scale: float, no_data: int, shape=(20, 20)):
+    """A two-band int16 raster carrying scale-packed u/v, written through GDAL."""
+    rows, cols = shape
+    raster = gdal.GetDriverByName("MEM").Create("", cols, rows, 2, gdal.GDT_Int16)
+    raster.SetGeoTransform((0.0, 1000.0, 0.0, rows * 1000.0, 0.0, -1000.0))
+    raster.SetProjection(CRS.from_epsg(32633).to_wkt())
+    for index, value in enumerate((u, v), start=1):
+        band = raster.GetRasterBand(index)
+        band.WriteArray(np.full((rows, cols), round(value / scale)).astype("int16"))
+        band.SetNoDataValue(no_data)
+        band.SetScale(scale)
+    return raster
+
+
+class TestTraceStreamlinesPackedBands:
+    """Tests that the no-data domain is judged where the sentinel actually lives."""
+
+    def test_a_packed_no_data_column_still_stops_a_path(self):
+        """A gap in a scale-packed band ends a path instead of being read as data.
+
+        Test scenario:
+            Round 1 H1. `read_array` answers in physical units but `no_data_value` is a
+            stored value, so comparing them matches nothing on a packed band: a `-9999`
+            sentinel at `scale=0.01` reads back as `-99.99` and every gap cell is promoted
+            to a real -99.99 m/s measurement. The path must stop at the barrier.
+        """
+        raster = _packed_field(10.0, 0.0, scale=0.01, no_data=-9999)
+        raster.GetRasterBand(1).WriteArray(
+            np.full((20, 1), -9999, dtype="int16"), xoff=12, yoff=0
+        )
+        out = Dataset(raster).vector.trace_streamlines(
+            seeds=_seed(2000.0, 10000.0, 32633), duration=86400.0
+        )
+        xs = np.asarray(out.geometry.iloc[0].coords)[:, 0]
+        assert xs.max() <= 12000.0, (
+            f"the packed gap at x=12000 must stop the path, reached {xs.max()}"
+        )
+        # `xs.max()` alone passes for the wrong reason: with the gap in-domain the parcel
+        # stalls just short of the barrier in a blended 10 / -99.99 m/s velocity instead of
+        # ending there. These two pin the cause rather than the symptom -- the sentinel must
+        # not reach `fastest` (which collapsed the step to 50 m) and the path must terminate
+        # rather than creep (it emitted 17,280 vertices before the fix).
+        assert float(np.diff(xs)[0]) == pytest.approx(500.0), (
+            f"the step must come from the real 10 m/s max, not the -99.99 sentinel; "
+            f"first spacing {np.diff(xs)[0]}"
+        )
+        assert len(xs) < 100, f"a terminated path must not creep; got {len(xs)} vertices"
+
+    def test_an_all_no_data_packed_pair_is_refused(self):
+        """A packed raster that is sentinel everywhere raises, as the contract says.
+
+        Test scenario:
+            Round 1 H1. The documented `ValueError` for an all-no-data pair was simply
+            false for a packed band: every cell unpacked to -99.99, so the domain looked
+            full and paths were traced through a raster holding no measurement at all.
+        """
+        raster = _packed_field(10.0, 0.0, scale=0.01, no_data=-9999)
+        for index in (1, 2):
+            raster.GetRasterBand(index).WriteArray(np.full((20, 20), -9999, dtype="int16"))
+        with pytest.raises(ValueError, match="nothing to trace") as excinfo:
+            Dataset(raster).vector.trace_streamlines(duration=60.0)
+        assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
