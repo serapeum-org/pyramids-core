@@ -212,7 +212,7 @@ class TestTraceStreamlines:
 class TestTraceStreamlinesValidation:
     """Tests for the arguments `trace_streamlines` refuses."""
 
-    @pytest.fixture(scope="function")
+    @pytest.fixture
     def field(self):
         """A small uniform eastward field in a metre CRS."""
         return _uniform_field(
@@ -287,8 +287,9 @@ class TestTraceStreamlinesValidation:
             )
             raster.GetRasterBand(band).SetNoDataValue(-9999.0)
 
+        engine = Dataset(raster).vector
         with pytest.raises(ValueError, match="needs a CRS") as excinfo:
-            Dataset(raster).vector.trace_streamlines(duration=60.0)
+            engine.trace_streamlines(duration=60.0)
         assert "declares none" in str(excinfo.value), (
             f"unexpected message: {excinfo.value}"
         )
@@ -555,8 +556,9 @@ class TestTraceStreamlinesPackedBands:
             raster.GetRasterBand(index).WriteArray(
                 np.full((20, 20), -9999, dtype="int16")
             )
+        engine = Dataset(raster).vector
         with pytest.raises(ValueError, match="nothing to trace") as excinfo:
-            Dataset(raster).vector.trace_streamlines(duration=60.0)
+            engine.trace_streamlines(duration=60.0)
         assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
 
 
@@ -868,10 +870,10 @@ class TestTraceStreamlinesStepBound:
             cell_size=1000.0,
             shape=(50, 50),
         )
+        engine = ds.vector
+        seed = _seed(2000.0, 25000.0, 32633)
         with pytest.raises(ValueError, match="would need") as excinfo:
-            ds.vector.trace_streamlines(
-                seeds=_seed(2000.0, 25000.0, 32633), duration=86400.0, step=0.5
-            )
+            engine.trace_streamlines(seeds=seed, duration=86400.0, step=0.5)
         assert "step" in str(excinfo.value), f"unexpected message: {excinfo.value}"
 
 

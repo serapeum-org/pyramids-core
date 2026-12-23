@@ -523,7 +523,7 @@ class _Vector(_Engine["Dataset"]):
             )
 
         transform = self._ds.geotransform
-        x_origin, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
+        _, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
         crs = CRS.from_user_input(self._ds.crs)
         geographic = crs.is_geographic
         if geographic:
