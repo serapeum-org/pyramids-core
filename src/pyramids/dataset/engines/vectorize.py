@@ -375,9 +375,19 @@ class _Vector(_Engine["Dataset"]):
         keeps the vertices it already had; one left with fewer than two vertices is
         dropped.
 
+        On a **geographic** CRS the components are converted to degrees at each parcel's
+        own latitude, on the CRS's ellipsoid. On a **projected** CRS they are applied in
+        the CRS's own grid units, converted only by the axis unit factor -- the
+        projection's point scale factor is *not* applied. For a conformal projection the
+        two differ: at 60 degrees north the local scale is 0.9997 on EPSG:32633 (a 0.03 %
+        error) but 1.9950 on EPSG:3857, where a path therefore covers about half the
+        ground distance the same components would cover on the ellipsoid. Reproject to an
+        equidistant or local CRS when ground distance is what matters.
+
         Args:
-            u_band: The eastward component, in metres per second.
-            v_band: The northward component, in metres per second.
+            u_band: The eastward component, in metres per second -- read as grid units per
+                second on a projected CRS, see above.
+            v_band: The northward component, in metres per second, on the same terms.
             seeds: Where paths start: a point `GeoDataFrame`, or how many to place at
                 random on cells that hold data.
             duration: How long to follow each parcel, in seconds.

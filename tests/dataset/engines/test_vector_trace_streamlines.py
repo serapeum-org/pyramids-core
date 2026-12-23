@@ -534,7 +534,9 @@ class TestTraceStreamlinesPackedBands:
             f"the step must come from the real 10 m/s max, not the -99.99 sentinel; "
             f"first spacing {np.diff(xs)[0]}"
         )
-        assert len(xs) < 100, f"a terminated path must not creep; got {len(xs)} vertices"
+        assert len(xs) < 100, (
+            f"a terminated path must not creep; got {len(xs)} vertices"
+        )
 
     def test_an_all_no_data_packed_pair_is_refused(self):
         """A packed raster that is sentinel everywhere raises, as the contract says.
@@ -546,7 +548,9 @@ class TestTraceStreamlinesPackedBands:
         """
         raster = _packed_field(10.0, 0.0, scale=0.01, no_data=-9999)
         for index in (1, 2):
-            raster.GetRasterBand(index).WriteArray(np.full((20, 20), -9999, dtype="int16"))
+            raster.GetRasterBand(index).WriteArray(
+                np.full((20, 20), -9999, dtype="int16")
+            )
         with pytest.raises(ValueError, match="nothing to trace") as excinfo:
             Dataset(raster).vector.trace_streamlines(duration=60.0)
         assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
@@ -570,12 +574,16 @@ class TestTraceStreamlinesSeedCrs:
         )
         here = Point(410000.0, 6680000.0)
         elsewhere = (
-            GeoDataFrame(geometry=[here], crs="EPSG:32633").to_crs("EPSG:4326").geometry.iloc[0]
+            GeoDataFrame(geometry=[here], crs="EPSG:32633")
+            .to_crs("EPSG:4326")
+            .geometry.iloc[0]
         )
         out = ds.vector.trace_streamlines(
             seeds=GeoDataFrame(geometry=[elsewhere], crs="EPSG:4326"), duration=600.0
         )
-        assert len(out) == 1, f"the reprojected seed must fall inside the raster, got {len(out)}"
+        assert len(out) == 1, (
+            f"the reprojected seed must fall inside the raster, got {len(out)}"
+        )
         start = out.geometry.iloc[0].coords[0]
         assert start[0] == pytest.approx(here.x, abs=1.0), (
             f"the path must start where the seed really is: {start[0]} vs {here.x}"
@@ -657,19 +665,28 @@ class TestTraceStreamlinesNaN:
             `~np.isnan` into their masks for exactly this reason.
         """
         ds = _uniform_field(
-            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
         )
         arr = ds.io.read_array()
         arr[0, 10, 10] = np.nan
         with_nan = Dataset.from_array(
             arr=arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633
+            ),
             no_data_value=-9999.0,
         )
         out = with_nan.vector.trace_streamlines(
             seeds=_seed(2000.0, 10000.0, 32633), duration=600.0
         )
-        assert len(out) == 1, f"a NaN cell must not stop the whole trace, got {len(out)}"
+        assert len(out) == 1, (
+            f"a NaN cell must not stop the whole trace, got {len(out)}"
+        )
         spacing = float(np.diff(np.asarray(out.geometry.iloc[0].coords)[:, 0])[0])
         assert spacing == pytest.approx(500.0), (
             f"NaN must not poison the default step; first spacing {spacing}"
@@ -684,20 +701,29 @@ class TestTraceStreamlinesNaN:
             a bare `RuntimeWarning: invalid value encountered in cast`.
         """
         ds = _uniform_field(
-            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
         )
         arr = ds.io.read_array()
         arr[0, :, 10] = np.nan
         with_nan = Dataset.from_array(
             arr=arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633
+            ),
             no_data_value=-9999.0,
         )
         out = with_nan.vector.trace_streamlines(
             seeds=_seed(2000.0, 10000.0, 32633), duration=86400.0
         )
         xs = np.asarray(out.geometry.iloc[0].coords)[:, 0]
-        assert xs.max() <= 10000.0, f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
+        assert xs.max() <= 10000.0, (
+            f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
+        )
 
 
 class TestTraceStreamlinesStepBound:
@@ -717,7 +743,9 @@ class TestTraceStreamlinesStepBound:
         arr[0, 25, 25] = 500.0
         ds = Dataset.from_array(
             arr=arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 50000.0), cell_size=1000.0, epsg=32633),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 50000.0), cell_size=1000.0, epsg=32633
+            ),
             no_data_value=-9999.0,
         )
         out = ds.vector.trace_streamlines(
@@ -737,10 +765,50 @@ class TestTraceStreamlinesStepBound:
             exceed the cap rather than being silently coarsened.
         """
         ds = _uniform_field(
-            1.0, 0.0, epsg=32633, top_left=(0.0, 50000.0), cell_size=1000.0, shape=(50, 50)
+            1.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 50000.0),
+            cell_size=1000.0,
+            shape=(50, 50),
         )
         with pytest.raises(ValueError, match="would need") as excinfo:
             ds.vector.trace_streamlines(
                 seeds=_seed(2000.0, 25000.0, 32633), duration=86400.0, step=0.5
             )
         assert "step" in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+
+class TestTraceStreamlinesProjectedUnits:
+    """Tests the documented grid-unit semantics on a projected CRS."""
+
+    def test_components_are_applied_in_grid_units_not_ground_metres(self):
+        """On a projected CRS the components move the parcel in grid units.
+
+        Test scenario:
+            Round 1 M4. A projected CRS's grid unit is not a ground metre: at 60 N the
+            point scale factor is 0.9997 for EPSG:32633 and 1.9950 for EPSG:3857, so the
+            same 10 m/s field covers different ground distances in each. This method
+            applies the components in grid units and documents that.
+
+            Do NOT "fix" this by scaling with the point scale factor: #1894's own
+            definition of done asserts 36,000 m +/- 1 m in EPSG:32633, and the corrected
+            figure there is 35,989 grid units, which fails that tolerance. The issue pins
+            grid units, so this test pins them too.
+        """
+        displacement = {}
+        for epsg, origin in ((32633, (400000.0, 6700000.0)), (3857, (0.0, 8500000.0))):
+            ds = _uniform_field(10.0, 0.0, epsg=epsg, top_left=origin, cell_size=1000.0)
+            start_x = origin[0] + 10000.0
+            start_y = origin[1] - 20000.0
+            out = ds.vector.trace_streamlines(
+                seeds=_seed(start_x, start_y, epsg), duration=3600.0
+            )
+            coords = out.geometry.iloc[0].coords
+            displacement[epsg] = coords[-1][0] - coords[0][0]
+        assert displacement[32633] == pytest.approx(36000.0, abs=1.0), (
+            f"EPSG:32633 must move 36,000 grid units, got {displacement[32633]}"
+        )
+        assert displacement[3857] == pytest.approx(36000.0, abs=1.0), (
+            f"EPSG:3857 must move the same 36,000 grid units, got {displacement[3857]}"
+        )
