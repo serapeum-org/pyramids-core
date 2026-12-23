@@ -14945,6 +14945,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Creates or updates a single attribute on the root group.
 
+        `"history"` replaces the processing steps recorded so far. Steps recorded afterwards
+        are listed below it, in :attr:`cf_history` and in the saved file.
+
         Args:
             name: Attribute name (e.g. `"history"`,
                 `"Conventions"`).
@@ -14968,8 +14971,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # so the attribute is deleted first).
         write_single_attr(rg, name, value, overwrite=True)
         # A hand-set `history` takes precedence over the auto-stamped CF chain (#1706):
-        # record it as the override the write seams emit, so it is written verbatim and
-        # not duplicated by the accumulated lines.
+        # record it as the override the write seams emit, so it is written verbatim, not
+        # duplicated by the lines accumulated before it.
         if name == "history":
             self._set_history_override(str(value) if value is not None else None)
         self._invalidate_caches()
