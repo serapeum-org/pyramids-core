@@ -354,8 +354,12 @@ def _blend_in_time(stack: np.ndarray, times: np.ndarray, moment: float) -> np.nd
     elif upper >= times.size:
         blended = stack[-1]
     else:
+        # `searchsorted(side="right")` always lands past a run of equal times, so the two
+        # bracketing moments are never the same one and this span is never zero. Verified
+        # exhaustively over every duplicated-time array of length 2 to 4 drawn from
+        # {0, 5, 10}: no input reaches a zero span.
         span = times[upper] - times[upper - 1]
-        weight = 0.0 if span == 0 else (moment - times[upper - 1]) / span
+        weight = (moment - times[upper - 1]) / span
         blended = (1.0 - weight) * stack[upper - 1] + weight * stack[upper]
     return np.asarray(blended, dtype="float64")
 

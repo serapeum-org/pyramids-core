@@ -8,7 +8,11 @@ from geopandas import GeoDataFrame
 from shapely.geometry import Point
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.dataset.engines.vectorize import _align_staggered
+from pyramids.dataset.engines.vectorize import (
+    _MAX_STEPS,
+    _align_staggered,
+    _blend_in_time,
+)
 from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
@@ -240,3 +244,236 @@ class TestTraceParticlesDateLine:
             f"an eastward path must reappear west of the date line, min longitude {xs.min()}"
         )
         assert xs.max() <= 180.0, f"no vertex may sit outside the grid, max {xs.max()}"
+
+
+class TestTraceParticlesValidation:
+    """Tests for the time-axis arguments `trace_particles` refuses."""
+
+    @pytest.fixture
+    def flow(self):
+        """A two-step eastward flow in a metre CRS."""
+        return _flow(
+            [(5.0, 0.0), (15.0, 0.0)],
+            epsg=32633,
+            top_left=(0.0, 40000.0),
+            cell_size=1000.0,
+        )
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            (
+                {"u_bands": [0, 1], "v_bands": [2], "times": [0.0, 3600.0]},
+                "must be the same length",
+            ),
+            (
+                {"u_bands": [0], "v_bands": [2], "times": [0.0]},
+                "at least two time steps",
+            ),
+            (
+                {"u_bands": [0, 1], "v_bands": [2, 3], "times": [3600.0, 0.0]},
+                "times must ascend",
+            ),
+        ],
+        ids=["length-mismatch", "single-step", "descending-times"],
+    )
+    def test_a_malformed_time_axis_is_refused(self, flow, kwargs, message):
+        """The three sequences must agree, hold two steps, and ascend.
+
+        Args:
+            flow: The two-step fixture.
+            kwargs: The band/time arguments under test.
+            message: The fragment the error must name.
+
+        Test scenario:
+            Each of these would otherwise produce a meaningless interpolation -- a missing
+            component, nothing to interpolate between, or a weight outside [0, 1].
+        """
+        with pytest.raises(ValueError, match=message) as excinfo:
+            flow.vector.trace_particles(seeds=1, duration=3600.0, **kwargs)
+        assert message in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+    def test_a_zero_duration_is_refused(self, flow):
+        """`duration=0` raises, and the message explains that negative is meaningful.
+
+        Test scenario:
+            `trace_streamlines` rejects anything `<= 0`; this method accepts a negative
+            duration as "trace backwards", so only zero is left to refuse -- and the
+            message has to say so, or a caller reads the rejection as the old rule.
+        """
+        with pytest.raises(ValueError, match="must be non-zero") as excinfo:
+            flow.vector.trace_particles(
+                u_bands=[0, 1],
+                v_bands=[2, 3],
+                times=[0.0, 3600.0],
+                seeds=1,
+                duration=0.0,
+            )
+        assert "backwards" in str(excinfo.value), (
+            f"the message should mention the negative case, got: {excinfo.value}"
+        )
+
+    def test_a_band_out_of_range_in_a_later_step_is_refused(self, flow):
+        """A bad index in the second time step is caught, not just the first.
+
+        Test scenario:
+            The guards shared with `trace_streamlines` only see `u_bands[0]` and
+            `v_bands[0]`, so every remaining band needs checking separately or a typo in
+            a later step reaches the read as an IndexError.
+        """
+        with pytest.raises(ValueError, match="out of range") as excinfo:
+            flow.vector.trace_particles(
+                u_bands=[0, 9],
+                v_bands=[2, 3],
+                times=[0.0, 3600.0],
+                seeds=1,
+                duration=3600.0,
+            )
+        assert "a flow band" in str(excinfo.value), (
+            f"the error should name the argument, got: {excinfo.value}"
+        )
+
+    def test_an_all_no_data_stack_is_refused(self):
+        """A stack that is sentinel at every step raises rather than tracing nothing.
+
+        Test scenario:
+            There is no cell to seed from and nothing to interpolate, so the method says
+            so instead of returning an empty collection that looks like a traced result.
+        """
+        ds = _flow(
+            [(-9999.0, -9999.0), (-9999.0, -9999.0)],
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        with pytest.raises(ValueError, match="nothing to trace") as excinfo:
+            ds.vector.trace_particles(
+                u_bands=[0, 1],
+                v_bands=[2, 3],
+                times=[0.0, 3600.0],
+                seeds=1,
+                duration=3600.0,
+            )
+        assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+    def test_an_explicit_step_over_the_ceiling_is_refused(self, flow):
+        """A caller-named step needing more than `_MAX_STEPS` raises.
+
+        Test scenario:
+            The ceiling guards the step this method CHOOSES by coarsening it; a step the
+            caller named is refused instead, because silently coarsening it would make the
+            returned `timestamps` disagree with the request.
+        """
+        with pytest.raises(ValueError, match="would need") as excinfo:
+            flow.vector.trace_particles(
+                u_bands=[0, 1],
+                v_bands=[2, 3],
+                times=[0.0, 86400.0],
+                seeds=1,
+                duration=86400.0,
+                step=0.5,
+            )
+        assert "step" in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+    def test_a_motionless_flow_takes_the_whole_duration_as_one_step(self):
+        """A flow that is zero at every step still returns a path.
+
+        Test scenario:
+            The default step divides half a cell by the fastest speed, which is undefined
+            when nothing moves anywhere at any time. That branch falls back to a single
+            step over the whole duration.
+        """
+        ds = _flow(
+            [(0.0, 0.0), (0.0, 0.0)],
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        out = ds.vector.trace_particles(
+            u_bands=[0, 1],
+            v_bands=[2, 3],
+            times=[0.0, 600.0],
+            seeds=_seed(5000.0, 10000.0, 32633),
+            duration=600.0,
+        )
+        coords = np.asarray(out.geometry.iloc[0].coords)
+        assert len(coords) == 2, (
+            f"one step over the duration gives 2 vertices, got {len(coords)}"
+        )
+        assert coords[0] == pytest.approx(coords[1]), (
+            f"a still flow must not move it: {coords}"
+        )
+
+
+class TestBlendInTime:
+    """Tests for the time-interpolation helper."""
+
+    @pytest.mark.parametrize(
+        "moment, expected, reason",
+        [
+            (-100.0, 0.0, "before the first step holds the first"),
+            (0.0, 0.0, "exactly the first step"),
+            (1800.0, 5.0, "halfway is the mean"),
+            (3600.0, 10.0, "exactly the last step"),
+            (9999.0, 10.0, "after the last step holds the last"),
+        ],
+    )
+    def test_it_reads_the_stack_at_a_moment(self, moment, expected, reason):
+        """A moment inside the span interpolates; outside it, the nearer end is held.
+
+        Args:
+            moment: The moment to read.
+            expected: The value the blend must produce.
+            reason: Which part of the contract this pins.
+
+        Test scenario:
+            Holding the end outside the span matters because the caller stops a parcel
+            whose moment leaves the covered span -- the held value is never integrated,
+            but it must not be a NaN or an index error on the way there.
+        """
+        stack = np.stack([np.full((2, 2), 0.0), np.full((2, 2), 10.0)])
+        times = np.array([0.0, 3600.0])
+        blended = _blend_in_time(stack, times, moment)
+        assert blended[0, 0] == pytest.approx(expected), (
+            f"{reason}: expected {expected}, got {blended[0, 0]}"
+        )
+
+
+class TestTraceParticlesStepCeiling:
+    """Tests the ceiling on a step this method chooses for itself."""
+
+    def test_a_fast_outlier_coarsens_the_default_step(self):
+        """One very fast cell cannot make the chosen step count unbounded.
+
+        Test scenario:
+            The default step is half a cell divided by the fastest speed across every time
+            step, so a single QC spike sets the step for the whole field. A step the
+            method chose is coarsened to the ceiling rather than refused -- the caller
+            asked for no particular step, so they are owed a result.
+        """
+        rows = cols = 50
+        fast = np.full((rows, cols), 1.0)
+        fast[25, 25] = 500.0
+        arr = np.stack(
+            [fast, fast.copy(), np.zeros((rows, cols)), np.zeros((rows, cols))]
+        )
+        flow = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 50000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+        out = flow.vector.trace_particles(
+            u_bands=[0, 1],
+            v_bands=[2, 3],
+            times=[0.0, 86400.0],
+            seeds=_seed(2000.0, 25000.0, 32633),
+            duration=86400.0,
+        )
+        vertices = len(out.geometry.iloc[0].coords)
+        assert vertices <= _MAX_STEPS + 1, (
+            f"the chosen step count must stay bounded, got {vertices} vertices"
+        )
