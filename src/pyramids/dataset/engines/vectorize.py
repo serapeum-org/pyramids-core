@@ -19,6 +19,7 @@ import pandas as pd
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal, ogr
 from pyproj import CRS
+from shapely.geometry import LineString
 
 from pyramids.base._domain import is_no_data
 from pyramids.base._utils import gdal_to_ogr_dtype, normalize_band_selection
@@ -64,6 +65,83 @@ _CELL_ORDER = "_pyramids_cell_order"
 # surviving non-no-data cells. 256 MiB keeps the fast whole-array path for everyday
 # rasters while bounding the pathological case.
 _AUTO_TILE_BYTES = 256 * 1024 * 1024
+
+
+def _sample_bilinear(
+    fields: tuple[np.ndarray, np.ndarray],
+    domain: np.ndarray,
+    rows_f: np.ndarray,
+    cols_f: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bilinearly read two co-located bands at fractional cell positions.
+
+    Args:
+        fields: The two bands to read, same shape, indexed `[row, col]`.
+        domain: True where a cell holds data, as `is_no_data` defines it.
+        rows_f: Fractional row positions, where 0.0 is the centre of row 0.
+        cols_f: Fractional column positions, measured the same way.
+
+    Returns:
+        The two interpolated components and a mask that is True only where the whole
+        2x2 stencil lies inside the raster and holds data. Values where the mask is
+        False are arithmetic on clamped indices and carry no meaning -- a caller must
+        read the mask before the values.
+    """
+    rows, cols = domain.shape
+    row_0 = np.clip(np.floor(rows_f).astype(np.int64), 0, max(rows - 2, 0))
+    col_0 = np.clip(np.floor(cols_f).astype(np.int64), 0, max(cols - 2, 0))
+    inside = (
+        (rows_f >= 0.0)
+        & (cols_f >= 0.0)
+        & (rows_f <= rows - 1.0)
+        & (cols_f <= cols - 1.0)
+    )
+    d_row = rows_f - row_0
+    d_col = cols_f - col_0
+    weights = (
+        (1.0 - d_row) * (1.0 - d_col),
+        (1.0 - d_row) * d_col,
+        d_row * (1.0 - d_col),
+        d_row * d_col,
+    )
+    corners = ((0, 0), (0, 1), (1, 0), (1, 1))
+    usable = inside
+    for d_r, d_c in corners:
+        usable = usable & domain[row_0 + d_r, col_0 + d_c]
+    read = []
+    for field in fields:
+        total = np.zeros(rows_f.shape, dtype="float64")
+        for weight, (d_r, d_c) in zip(weights, corners):
+            total = total + weight * field[row_0 + d_r, col_0 + d_c]
+        read.append(total)
+    return read[0], read[1], usable
+
+
+def _metres_per_degree(
+    latitude: np.ndarray, semi_major: float, eccentricity_squared: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ground metres spanned by one degree of longitude and of latitude.
+
+    Args:
+        latitude: Latitudes in degrees.
+        semi_major: The ellipsoid's semi-major axis, in metres.
+        eccentricity_squared: The ellipsoid's first eccentricity squared.
+
+    Returns:
+        Metres per degree of longitude and metres per degree of latitude, each at the
+        matching entry of `latitude`. On WGS84 at 60 degrees north these are 55,799 m
+        and 111,412 m; the spherical shortcut `a * cos(lat)` would give 55,660 m, a
+        0.25 % error that is large enough to miss a metre-level assertion.
+    """
+    radians = np.radians(latitude)
+    curvature = 1.0 - eccentricity_squared * np.sin(radians) ** 2
+    prime_vertical = semi_major / np.sqrt(curvature)
+    meridional = semi_major * (1.0 - eccentricity_squared) / curvature**1.5
+    per_degree = (
+        np.radians(1.0) * prime_vertical * np.cos(radians),
+        np.radians(1.0) * meridional,
+    )
+    return per_degree
 
 
 class _Vector(_Engine["Dataset"]):
@@ -221,6 +299,253 @@ class _Vector(_Engine["Dataset"]):
         gdal.ContourGenerateEx(gdal_band, dst_layer, options=options)
 
         return FeatureCollection(_feature_ogr.datasource_to_gdf(dst_ds))
+
+    def trace_streamlines(
+        self,
+        u_band: int = 0,
+        v_band: int = 1,
+        *,
+        seeds: int | GeoDataFrame = 200,
+        duration: float,
+        step: float | None = None,
+        rng: int | None = None,
+    ) -> FeatureCollection:
+        """Trace the path a parcel takes through a steady vector field.
+
+        The vector counterpart of `contour`: where `contour` walks one band and emits
+        iso-value lines, this follows the flow of a u/v band pair and emits the
+        trajectories themselves, as lines a caller can animate or measure. The field is
+        read as steady -- every parcel sees the same components however long it travels.
+
+        Each step is fourth-order Runge-Kutta over bilinearly interpolated components, so
+        a closed orbit stays closed; a first-order step would spiral out of one. A path
+        ends where its interpolation stencil reaches no-data or the edge of the raster and
+        keeps the vertices it already had; one left with fewer than two vertices is
+        dropped.
+
+        Args:
+            u_band: The eastward component, in metres per second.
+            v_band: The northward component, in metres per second.
+            seeds: Where paths start: a point `GeoDataFrame`, or how many to place at
+                random on cells that hold data.
+            duration: How long to follow each parcel, in seconds.
+            step: Seconds between vertices. `None` moves the fastest parcel about half a
+                cell. The actual step is `duration` divided by a whole number of steps, so
+                the last vertex lands on `duration` exactly.
+            rng: Seed for the random starts, so a call can be repeated.
+
+        Returns:
+            FeatureCollection: One `LineString` per path in the dataset's CRS, with a
+            `timestamps` column holding, per row, the seconds since that path started --
+            one value per vertex. That is the column name and shape `WebMap.trips()`
+            reads, so the result animates as it is.
+
+        Raises:
+            ValueError: If `duration` or `step` is not positive, if `seeds` is a count
+                that is not positive, if `seeds` is a frame holding no point geometry, or
+                if the dataset has no CRS to measure a parcel's travel in.
+            OutOfBoundsError: If `u_band` or `v_band` is outside the dataset's bands.
+
+        Examples:
+            - Trace a uniform eastward field and read how far a parcel got:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> arr = np.stack([np.full((20, 20), 10.0), np.zeros((20, 20))])
+                >>> ds = Dataset.from_array(
+                ...     arr=arr,
+                ...     geo_ref=GeoReference(
+                ...         top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633
+                ...     ),
+                ...     no_data_value=-9999.0,
+                ... )
+                >>> paths = ds.vector.trace_streamlines(seeds=4, duration=600.0, rng=0)
+                >>> paths.geometry.geom_type.unique().tolist()
+                ['LineString']
+                >>> round(paths.geometry.iloc[0].length)
+                6000
+
+                ```
+            - Every vertex carries its own elapsed time, starting at zero:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> arr = np.stack([np.full((20, 20), 5.0), np.full((20, 20), 5.0)])
+                >>> ds = Dataset.from_array(
+                ...     arr=arr,
+                ...     geo_ref=GeoReference(
+                ...         top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633
+                ...     ),
+                ...     no_data_value=-9999.0,
+                ... )
+                >>> paths = ds.vector.trace_streamlines(seeds=1, duration=400.0, rng=0)
+                >>> times = list(paths["timestamps"].iloc[0])
+                >>> times[0], times[-1]
+                (0.0, 400.0)
+                >>> len(times) == len(paths.geometry.iloc[0].coords)
+                True
+
+                ```
+
+        See Also:
+            - `pyramids.dataset.engines.vectorize._Vector.contour`: iso-value lines from a
+              single band, the scalar counterpart of this method.
+            - `pyramids.dataset.engines.analysis._Analysis.plot_vector_field`: draws the
+              same `u_band`/`v_band` pair as arrows or matplotlib streamlines.
+        """
+        if duration <= 0:
+            raise ValueError(f"duration must be positive, got {duration!r}.")
+        if step is not None and step <= 0:
+            raise ValueError(f"step must be positive, got {step!r}.")
+        if isinstance(seeds, int) and seeds <= 0:
+            raise ValueError(f"seeds must be a positive count, got {seeds!r}.")
+        validate_band_index(u_band, self._ds.band_count, name="u_band")
+        validate_band_index(v_band, self._ds.band_count, name="v_band")
+        if not self._ds.crs:
+            raise ValueError(
+                "trace_streamlines needs a CRS to convert metres per second into ground "
+                "movement; this dataset declares none."
+            )
+
+        u_arr = self._ds.io.read_array(band=u_band).astype("float64")
+        v_arr = self._ds.io.read_array(band=v_band).astype("float64")
+        no_data = self._ds.no_data_value
+        domain = ~is_no_data(u_arr, no_data[u_band]) & ~is_no_data(
+            v_arr, no_data[v_band]
+        )
+        if not domain.any():
+            raise ValueError(
+                "every cell of the u/v pair is no-data; there is nothing to trace."
+            )
+
+        transform = self._ds.geotransform
+        x_origin, cell_x, _, y_origin, _, cell_y = transform
+        crs = CRS.from_user_input(self._ds.crs)
+        geographic = crs.is_geographic
+        if geographic:
+            ellipsoid = crs.ellipsoid
+            if ellipsoid is None:
+                raise ValueError(
+                    f"the CRS {crs.name!r} is geographic but declares no ellipsoid, so a "
+                    "speed in metres per second cannot be turned into degrees."
+                )
+            semi_major = ellipsoid.semi_major_metre
+            semi_minor = ellipsoid.semi_minor_metre
+            eccentricity_squared = 1.0 - (semi_minor * semi_minor) / (
+                semi_major * semi_major
+            )
+            # The cell's own metric size, used only to pick a default step. Metres per
+            # degree of LATITUDE is the stable choice: the longitude figure collapses to
+            # zero at a pole, which on a global grid would drive the step to zero.
+            mid_latitude = y_origin + 0.5 * cell_y * domain.shape[0]
+            _, per_degree_latitude = _metres_per_degree(
+                np.asarray(mid_latitude, dtype="float64"),
+                semi_major,
+                eccentricity_squared,
+            )
+            metres_per_cell_unit = float(per_degree_latitude)
+        else:
+            semi_major = 0.0
+            eccentricity_squared = 0.0
+            metres_per_cell_unit = float(crs.axis_info[0].unit_conversion_factor)
+
+        def velocity(x_pos: np.ndarray, y_pos: np.ndarray):
+            """Ground velocity in CRS units per second, and where it could be read.
+
+            A closure rather than a module function so it keeps the field, the domain and
+            the CRS scaling without threading eight arguments through every RK4 stage.
+            """
+            cols_f = (x_pos - x_origin) / cell_x - 0.5
+            rows_f = (y_pos - y_origin) / cell_y - 0.5
+            east, north, usable = _sample_bilinear(
+                (u_arr, v_arr), domain, rows_f, cols_f
+            )
+            if geographic:
+                per_lon, per_lat = _metres_per_degree(
+                    y_pos, semi_major, eccentricity_squared
+                )
+                # Guard the pole, where a degree of longitude vanishes and the eastward
+                # component would become an infinite number of degrees per second.
+                per_lon = np.where(np.abs(per_lon) < 1e-6, np.inf, per_lon)
+                moved = (east / per_lon, north / per_lat)
+            else:
+                moved = (east / metres_per_cell_unit, north / metres_per_cell_unit)
+            return moved[0], moved[1], usable
+
+        if step is None:
+            speed = np.hypot(u_arr, v_arr)
+            fastest = float(speed[domain].max())
+            requested = (
+                duration
+                if fastest <= 0.0
+                else 0.5 * abs(cell_x) * metres_per_cell_unit / fastest
+            )
+        else:
+            requested = step
+        count = max(1, int(np.ceil(duration / requested)))
+        # Divide the duration evenly so the final vertex lands on `duration` exactly
+        # rather than overshooting it by a partial step.
+        seconds_per_step = duration / count
+
+        if isinstance(seeds, int):
+            generator = np.random.default_rng(rng)
+            rows_valid, cols_valid = np.nonzero(domain)
+            picked = generator.choice(
+                rows_valid.size, size=min(seeds, rows_valid.size), replace=False
+            )
+            x_pos = x_origin + (cols_valid[picked] + 0.5) * cell_x
+            y_pos = y_origin + (rows_valid[picked] + 0.5) * cell_y
+        else:
+            points = GeoDataFrame(seeds).geometry
+            if points.empty or not (points.geom_type == "Point").all():
+                raise ValueError(
+                    "seeds must be a frame of point geometries, or a positive count."
+                )
+            x_pos = points.x.to_numpy(dtype="float64")
+            y_pos = points.y.to_numpy(dtype="float64")
+
+        x_pos = np.asarray(x_pos, dtype="float64")
+        y_pos = np.asarray(y_pos, dtype="float64")
+        _, _, alive = velocity(x_pos, y_pos)
+        history_x = [x_pos.copy()]
+        history_y = [y_pos.copy()]
+        vertices = np.ones(x_pos.size, dtype="int64")
+        for _ in range(count):
+            k1_x, k1_y, ok_1 = velocity(x_pos, y_pos)
+            half = seconds_per_step / 2
+            k2_x, k2_y, ok_2 = velocity(x_pos + k1_x * half, y_pos + k1_y * half)
+            k3_x, k3_y, ok_3 = velocity(x_pos + k2_x * half, y_pos + k2_y * half)
+            k4_x, k4_y, ok_4 = velocity(
+                x_pos + k3_x * seconds_per_step, y_pos + k3_y * seconds_per_step
+            )
+            next_x = x_pos + (k1_x + 2 * k2_x + 2 * k3_x + k4_x) * seconds_per_step / 6
+            next_y = y_pos + (k1_y + 2 * k2_y + 2 * k3_y + k4_y) * seconds_per_step / 6
+            _, _, ok_landing = velocity(next_x, next_y)
+            moved = alive & ok_1 & ok_2 & ok_3 & ok_4 & ok_landing
+            x_pos = np.where(moved, next_x, x_pos)
+            y_pos = np.where(moved, next_y, y_pos)
+            alive = moved
+            vertices = vertices + moved
+            history_x.append(x_pos.copy())
+            history_y.append(y_pos.copy())
+
+        track_x = np.stack(history_x, axis=1)
+        track_y = np.stack(history_y, axis=1)
+        lines = []
+        stamps = []
+        for index, kept in enumerate(vertices.tolist()):
+            if kept < 2:
+                continue
+            lines.append(
+                LineString(
+                    np.column_stack([track_x[index, :kept], track_y[index, :kept]])
+                )
+            )
+            stamps.append([round(i * seconds_per_step, 9) for i in range(kept)])
+        traced = FeatureCollection(
+            GeoDataFrame({"timestamps": stamps}, geometry=lines, crs=crs)
+        )
+        return traced
 
     def to_geodataframe(
         self,
