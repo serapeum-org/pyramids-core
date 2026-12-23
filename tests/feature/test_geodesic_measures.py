@@ -459,6 +459,24 @@ class TestGeodesicSegmentize:
         with pytest.raises(CRSError, match="grad"):
             fc.geodesic_segmentize(100_000)
 
+    def test_null_geometry_raises_invalid_geometry_error(self):
+        """A null (None) geometry row raises InvalidGeometryError, not AttributeError.
+
+        Missing geometry is standard GeoDataFrame content; the method must refuse it
+        with the exception its docstring promises, like the sibling point methods.
+        """
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 0)]), None], crs=4326)
+        )
+        with pytest.raises(InvalidGeometryError, match="null geomet"):
+            fc.geodesic_segmentize(100_000)
+
+    @pytest.mark.parametrize("step", [np.int64(100_000), np.float64(100_000.0)])
+    def test_numpy_scalar_step_is_accepted(self, step):
+        """A numpy integer/float step is accepted, matching the primitive's contract."""
+        dense = _fc([LineString([(0.0, 0.0), (2.0, 0.0)])]).geodesic_segmentize(step)
+        assert len(dense.geometry.iloc[0].coords) > 2
+
 
 class TestGradUnitGeodeticCRS:
     """A grad-axis geodetic counterpart must not be read as degrees (M1 sibling).

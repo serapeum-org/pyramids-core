@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Callable, Iterable, Iterator
-from numbers import Number
+from numbers import Number, Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -3464,7 +3464,7 @@ class FeatureCollection(GeoDataFrame):
 
         Raises:
             ValueError: `max_step_m` is not a positive finite number.
-            InvalidGeometryError: A geometry is not a line.
+            InvalidGeometryError: A geometry is null or is not a line.
             CRSError: This collection has no CRS, or its geographic counterpart
                 uses non-degree (grad) axes.
 
@@ -3490,7 +3490,7 @@ class FeatureCollection(GeoDataFrame):
             geodesic_length: The geodesic length the densified line preserves.
         """
         positive = (
-            isinstance(max_step_m, (int, float))
+            isinstance(max_step_m, Real)
             and not isinstance(max_step_m, bool)
             and math.isfinite(max_step_m)
             and max_step_m > 0.0
@@ -3543,8 +3543,14 @@ class FeatureCollection(GeoDataFrame):
             The same geometry type, with geodesic intermediate points inserted.
 
         Raises:
-            InvalidGeometryError: `geometry` is not a line.
+            InvalidGeometryError: `geometry` is null or is not a line.
         """
+        if geometry is None:
+            raise InvalidGeometryError(
+                "geodesic_segmentize does not accept null geometries; a row has a "
+                "missing geometry. Drop or filter the missing rows first (e.g. "
+                "`fc[~fc.geometry.isna()]`)."
+            )
         if isinstance(geometry, LineString):
             coords = np.asarray(geometry.coords, dtype=float)
             lons, lats = _geodesic_points_primitive(
