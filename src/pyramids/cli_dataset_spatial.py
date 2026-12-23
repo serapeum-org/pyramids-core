@@ -106,6 +106,11 @@ def _cmd_resample(args: argparse.Namespace) -> int:
     """
     _refuse_existing(args.output, args.overwrite)
     cell = args.cell_size
+    if len(cell) not in (1, 2):
+        raise ValueError(
+            "--cell-size takes one value (square cell) or two (x y); "
+            f"got {len(cell)} values"
+        )
     cell_size = cell[0] if len(cell) == 1 else (cell[0], cell[1])
     result = Dataset.read_file(args.input).spatial.resample(
         cell_size, method=args.resampling

@@ -643,6 +643,23 @@ class TestRasterResample:
         with pytest.raises(SystemExit):
             main(["raster", "resample", ramp, str(tmp_path / "o.tif")])
 
+    def test_three_cell_size_values_rejected(self, ramp, tmp_path, capsys):
+        """A third --cell-size value is rejected, not silently dropped (review N3)."""
+        rc = main(
+            [
+                "raster",
+                "resample",
+                ramp,
+                str(tmp_path / "o.tif"),
+                "--cell-size",
+                "2",
+                "4",
+                "6",
+            ]
+        )
+        assert rc != 0, "a 3rd --cell-size value must be refused"
+        assert "one value" in capsys.readouterr().err
+
     def test_refuses_existing_output(self, ramp, tmp_path, capsys):
         """Without --overwrite a second write is refused (non-zero exit)."""
         out = str(tmp_path / "coarse.tif")
