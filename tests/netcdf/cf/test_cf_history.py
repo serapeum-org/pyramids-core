@@ -23,6 +23,7 @@ pytestmark = pytest.mark.core
 GEO = GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326)
 EXTERNAL = "2020-01-01T00:00:00Z: external step"
 CUBE = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
+OWN_HISTORY = "tests/data/netcdf/cf__7v__1d3-2d3-3d1__y-asc.nc"
 GROUPED = "tests/data/netcdf/none__35v__1d35__groups-nc4.nc"
 
 
@@ -302,6 +303,19 @@ class TestAVariableKeepsItsHistoryOnWrite:
             tmp_path: pytest temp directory.
         """
         assert _written_history(tmp_path, _make_cube(), "plain.nc") is None
+
+    def test_an_untouched_variable_with_its_own_history_writes_none_either(
+        self, tmp_path
+    ):
+        """Its `history` attribute is about the variable, and is not made the file's.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        variable = NetCDFBase.read_file(OWN_HISTORY).get_variable("tos")
+
+        assert "CMOR altered the data" in variable.cf_history
+        assert _written_history(tmp_path, variable) is None
 
 
 class TestEveryNetcdfTransformIsStamped:

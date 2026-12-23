@@ -114,6 +114,8 @@ class CFHistoryMixin:
     _cf_history_override: str | None
     #: How many lines were stamped before the override was set: it stands in for those.
     _cf_history_override_at: int = 0
+    #: Whether the chain was handed on from another object, and is not this store's own.
+    _cf_history_inherited: bool = False
 
     def _init_cf_history(self, seed: str | None = None) -> None:
         """Initialise the chain, optionally seeding it from an input file's history.
@@ -261,9 +263,7 @@ class CFHistoryMixin:
         override: str | None = getattr(self, "_cf_history_override", None)
         if override is not None:
             return self._combined_history() or ""
-        if getattr(self, "_cf_history", None) or getattr(
-            self, "_cf_history_inherited", False
-        ):
+        if getattr(self, "_cf_history", None) or self._cf_history_inherited:
             return self._combined_history()
         return None
 

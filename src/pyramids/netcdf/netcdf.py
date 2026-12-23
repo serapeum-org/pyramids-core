@@ -13485,6 +13485,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
         NetCDFBase._carry_variable_attrs(container, name, self)
         container._inherit_cf_history(self)
+        # Only a change of form: what an untouched variable does not write, this does not either.
+        container._cf_history_inherited = self._cf_history_inherited
         return container
 
     def _write_netcdf(self, path: Path) -> None:
