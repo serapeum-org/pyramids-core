@@ -33,6 +33,8 @@ _HELP_VAR = "data variable to act on; required only when the mesh has >1 data va
 _HELP_DIM = "the dimension to operate along (default: the time dimension)"
 _HELP_LIMIT = "maximum number of consecutive gaps to fill (default: no limit)"
 _HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
+_HELP_METHOD = "interpolation method (default: linear)"
+_HELP_Q = "quantile in [0, 1] when --how quantile"
 
 
 def _apply(
@@ -772,7 +774,7 @@ def add_ugrid_interp_commands(
         "--method",
         default="linear",
         choices=("linear", "nearest"),
-        help="interpolation method (default: linear)",
+        help=_HELP_METHOD,
     )
     m_it.add_argument(
         "--bounds",
@@ -807,9 +809,7 @@ def add_ugrid_interp_commands(
         "interpolate-na", help="fill gaps by interpolating along a dimension"
     )
     _add_writer_io(m_in)
-    m_in.add_argument(
-        "--method", default="linear", help="interpolation method (default: linear)"
-    )
+    m_in.add_argument("--method", default="linear", help=_HELP_METHOD)
     m_in.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     m_in.add_argument("--dim", default=None, help=_HELP_DIM)
     m_in.add_argument(
@@ -956,9 +956,7 @@ def add_ugrid_interp_commands(
     m_rs.add_argument(
         "--how", default="mean", help="aggregation per bin (mean, sum, min, max, ...)"
     )
-    m_rs.add_argument(
-        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
-    )
+    m_rs.add_argument("--q", type=float, default=None, help=_HELP_Q)
     m_rs.add_argument(
         "--no-skipna",
         dest="skipna",
@@ -987,9 +985,7 @@ def add_ugrid_interp_commands(
         default=None,
         help="minimum valid steps in a window to produce a value",
     )
-    m_rl.add_argument(
-        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
-    )
+    m_rl.add_argument("--q", type=float, default=None, help=_HELP_Q)
     m_rl.add_argument("--dim", default=None, help=_HELP_DIM)
     m_rl.set_defaults(func=_cmd_mesh_rolling)
 
@@ -1086,9 +1082,7 @@ def add_ugrid_interp_commands(
         default=None,
         help="reduce within groups: a per-step label sequence or a pandas offset alias",
     )
-    m_rd.add_argument(
-        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
-    )
+    m_rd.add_argument("--q", type=float, default=None, help=_HELP_Q)
     m_rd.add_argument(
         "--min-count",
         dest="min_count",
@@ -1125,7 +1119,7 @@ def add_ugrid_interp_commands(
     m_ip.add_argument(
         "--method",
         default="linear",
-        help="interpolation method (default: linear)",
+        help=_HELP_METHOD,
     )
     m_ip.set_defaults(func=_cmd_mesh_interp)
 
@@ -1197,9 +1191,7 @@ def add_ugrid_interp_commands(
         default=True,
         help="exclude gaps from each bin's reduction (default: on)",
     )
-    m_gb.add_argument(
-        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
-    )
+    m_gb.add_argument("--q", type=float, default=None, help=_HELP_Q)
     m_gb.set_defaults(func=_cmd_mesh_groupby_bins)
 
     m_ac = adv.add_parser(
