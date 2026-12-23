@@ -395,3 +395,29 @@ class TestNcImportFromArray:
         assert main(base) == 0
         assert main(base) != 0
         assert "already exists" in capsys.readouterr().err
+
+    def test_geo_affine_placement_without_epsg(self, tmp_path):
+        """--geo sets the affine directly, and --epsg may be omitted entirely."""
+        arr = str(tmp_path / "arr.npy")
+        np.save(arr, np.arange(12.0).reshape(3, 4))
+        out = str(tmp_path / "geo.nc")
+        rc = main(
+            [
+                "nc",
+                "import",
+                "from-array",
+                arr,
+                out,
+                "--geo",
+                "0",
+                "1",
+                "0",
+                "3",
+                "0",
+                "-1",
+                "--variable",
+                "t",
+            ]
+        )
+        assert rc == 0
+        assert "t" in NetCDFBase.read_file(out).variable_names
