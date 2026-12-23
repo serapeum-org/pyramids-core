@@ -600,3 +600,70 @@ def test_cmd_warped_view_docstring_names_canonical_call():
     assert "spatial.to_crs" in doc, (
         "docstring should name the canonical spatial.to_crs call"
     )
+
+
+class TestRasterResample:
+    """`pyramids raster resample` (issue #1905) — a dedicated cell-size resample verb."""
+
+    def test_coarsen_to_double_cell_size(self, ramp, tmp_path):
+        """Resampling an 8x8 cell-size-1 ramp to cell size 2 halves each dimension."""
+        out = str(tmp_path / "coarse.tif")
+        assert main(["raster", "resample", ramp, out, "--cell-size", "2"]) == 0
+        back = Dataset.read_file(out)
+        assert (back.rows, back.columns) == (4, 4), f"got {(back.rows, back.columns)}"
+        assert back.cell_size == 2.0
+
+    def test_anisotropic_cell_size(self, ramp, tmp_path):
+        """Two --cell-size values set the x and y cell size independently."""
+        out = str(tmp_path / "aniso.tif")
+        assert main(["raster", "resample", ramp, out, "--cell-size", "2", "4"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_resampling_method_forwarded(self, ramp, tmp_path):
+        """--resampling is accepted and forwarded to the warp."""
+        out = str(tmp_path / "bilinear.tif")
+        assert (
+            main(
+                [
+                    "raster",
+                    "resample",
+                    ramp,
+                    out,
+                    "--cell-size",
+                    "2",
+                    "--resampling",
+                    "bilinear",
+                ]
+            )
+            == 0
+        )
+
+    def test_cell_size_required(self, ramp, tmp_path):
+        """--cell-size is required; argparse rejects the call without it."""
+        with pytest.raises(SystemExit):
+            main(["raster", "resample", ramp, str(tmp_path / "o.tif")])
+
+    def test_three_cell_size_values_rejected(self, ramp, tmp_path, capsys):
+        """A third --cell-size value is rejected, not silently dropped (review N3)."""
+        rc = main(
+            [
+                "raster",
+                "resample",
+                ramp,
+                str(tmp_path / "o.tif"),
+                "--cell-size",
+                "2",
+                "4",
+                "6",
+            ]
+        )
+        assert rc != 0, "a 3rd --cell-size value must be refused"
+        assert "one value" in capsys.readouterr().err
+
+    def test_refuses_existing_output(self, ramp, tmp_path, capsys):
+        """Without --overwrite a second write is refused (non-zero exit)."""
+        out = str(tmp_path / "coarse.tif")
+        assert main(["raster", "resample", ramp, out, "--cell-size", "2"]) == 0
+        rc = main(["raster", "resample", ramp, out, "--cell-size", "2"])
+        assert rc != 0, "a second write without --overwrite must fail"
+        assert "already exists" in capsys.readouterr().err

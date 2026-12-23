@@ -14,6 +14,32 @@ suggestion.
 - `reduce` — write a time reduction of a stack
 - `reproject` — reproject every timestep to a target CRS
 - `resample` — calendar-frequency time reduction (one raster per window)
+- `analytics` …
+  - `anomaly` — departure from a per-calendar-group climatology
+  - `argmax` — index of the maximum over time
+  - `argmin` — index of the minimum over time
+  - `bfill` — back-fill gaps over time
+  - `cumprod` — running product over time
+  - `cumsum` — running sum over time
+  - `cumulative-integrate` — running integral along the time axis
+  - `diff` — n-th discrete difference over time
+  - `differentiate` — derivative of values along the time axis
+  - `dropna` — drop timesteps that carry gaps
+  - `ffill` — forward-fill gaps over time
+  - `harmonic` — harmonic (seasonal) decomposition per pixel
+  - `idxmax` — time of the maximum per pixel
+  - `idxmin` — time of the minimum per pixel
+  - `integrate` — integral over the time axis
+  - `interp` — interpolate the stack onto new numeric timestamps
+  - `interpolate-na` — interpolate gaps along the time axis
+  - `mann-kendall` — Mann-Kendall trend test with Sen's slope, per pixel
+  - `pad` — pad the time axis with a constant
+  - `polyfit` — per-pixel least-squares polynomial trend
+  - `rank` — rank each pixel's values over time (ties averaged)
+  - `rolling` — moving-window reduction over time
+  - `rolling-exp` — exponentially weighted moving reduction over time
+  - `shift` — shift timesteps by --periods
+  - `weighted` — weighted reduction over the time axis
 - `export` …
   - `cog` — write each timestep as its own COG
   - `file` — write every timestep to a directory
@@ -211,6 +237,721 @@ pyramids collection resample [-h] [--source {files,zarr,archive}] [--member-glob
 | `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
 | `--pattern` | optional | per-window filename template with an {i} index placeholder |
 | `--overwrite` | optional | replace the output if it already exists |
+
+## Subsystem `collection analytics`
+
+#### `pyramids collection analytics anomaly`
+
+departure from a per-calendar-group climatology
+
+```text
+pyramids collection analytics anomaly [-h]
+                                             [--source {files,zarr,archive}]
+                                             [--member-glob MEMBER_GLOB]
+                                             [--date-format DATE_FORMAT]
+                                             [--driver DRIVER] [--overwrite]
+                                             [--times TIMES]
+                                             [--climatology {month,doy}]
+                                             [--no-z]
+                                             glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--climatology` | optional | grouping (choices: `month`, `doy`) |
+| `--no-z` | optional | plain departure, not a z-score |
+
+#### `pyramids collection analytics argmax`
+
+index of the maximum over time
+
+```text
+pyramids collection analytics argmax [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--overwrite]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids collection analytics argmin`
+
+index of the minimum over time
+
+```text
+pyramids collection analytics argmin [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--overwrite]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids collection analytics bfill`
+
+back-fill gaps over time
+
+```text
+pyramids collection analytics bfill [-h]
+                                           [--source {files,zarr,archive}]
+                                           [--member-glob MEMBER_GLOB]
+                                           [--date-format DATE_FORMAT]
+                                           [--driver DRIVER] [--overwrite]
+                                           [--limit LIMIT]
+                                           glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--limit` | optional | maximum number of consecutive gaps to fill (default: no limit) |
+
+#### `pyramids collection analytics cumprod`
+
+running product over time
+
+```text
+pyramids collection analytics cumprod [-h]
+                                             [--source {files,zarr,archive}]
+                                             [--member-glob MEMBER_GLOB]
+                                             [--date-format DATE_FORMAT]
+                                             [--driver DRIVER] [--overwrite]
+                                             [--no-skipna]
+                                             glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | propagate NaN instead of ignoring it within the reduction |
+
+#### `pyramids collection analytics cumsum`
+
+running sum over time
+
+```text
+pyramids collection analytics cumsum [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--driver DRIVER] [--overwrite]
+                                            [--no-skipna]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | propagate NaN instead of ignoring it within the reduction |
+
+#### `pyramids collection analytics cumulative-integrate`
+
+running integral along the time axis
+
+```text
+pyramids collection analytics cumulative-integrate [-h]
+                                                          [--source {files,zarr,archive}]
+                                                          [--member-glob MEMBER_GLOB]
+                                                          [--date-format DATE_FORMAT]
+                                                          [--driver DRIVER]
+                                                          [--overwrite]
+                                                          [--times TIMES]
+                                                          glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+
+#### `pyramids collection analytics diff`
+
+n-th discrete difference over time
+
+```text
+pyramids collection analytics diff [-h] [--source {files,zarr,archive}]
+                                          [--member-glob MEMBER_GLOB]
+                                          [--date-format DATE_FORMAT]
+                                          [--driver DRIVER] [--overwrite]
+                                          [--n N]
+                                          glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--n` | optional | difference order (>= 1) |
+
+#### `pyramids collection analytics differentiate`
+
+derivative of values along the time axis
+
+```text
+pyramids collection analytics differentiate [-h]
+                                                   [--source {files,zarr,archive}]
+                                                   [--member-glob MEMBER_GLOB]
+                                                   [--date-format DATE_FORMAT]
+                                                   [--driver DRIVER]
+                                                   [--overwrite]
+                                                   [--times TIMES]
+                                                   glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+
+#### `pyramids collection analytics dropna`
+
+drop timesteps that carry gaps
+
+```text
+pyramids collection analytics dropna [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--driver DRIVER] [--overwrite]
+                                            [--how {any,all}]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--how` | optional | drop if any/all cells are gaps (choices: `any`, `all`) |
+
+#### `pyramids collection analytics ffill`
+
+forward-fill gaps over time
+
+```text
+pyramids collection analytics ffill [-h]
+                                           [--source {files,zarr,archive}]
+                                           [--member-glob MEMBER_GLOB]
+                                           [--date-format DATE_FORMAT]
+                                           [--driver DRIVER] [--overwrite]
+                                           [--limit LIMIT]
+                                           glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--limit` | optional | maximum number of consecutive gaps to fill (default: no limit) |
+
+#### `pyramids collection analytics harmonic`
+
+harmonic (seasonal) decomposition per pixel
+
+```text
+pyramids collection analytics harmonic [-h]
+                                              [--source {files,zarr,archive}]
+                                              [--member-glob MEMBER_GLOB]
+                                              [--date-format DATE_FORMAT]
+                                              [--overwrite] [--times TIMES]
+                                              [--n-harmonics N_HARMONICS]
+                                              [--period PERIOD]
+                                              glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--n-harmonics` | optional | harmonics K (>=1) |
+| `--period` | optional | period in day units |
+
+#### `pyramids collection analytics idxmax`
+
+time of the maximum per pixel
+
+```text
+pyramids collection analytics idxmax [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--overwrite] [--times TIMES]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+
+#### `pyramids collection analytics idxmin`
+
+time of the minimum per pixel
+
+```text
+pyramids collection analytics idxmin [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--overwrite] [--times TIMES]
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+
+#### `pyramids collection analytics integrate`
+
+integral over the time axis
+
+```text
+pyramids collection analytics integrate [-h]
+                                               [--source {files,zarr,archive}]
+                                               [--member-glob MEMBER_GLOB]
+                                               [--date-format DATE_FORMAT]
+                                               [--overwrite] [--times TIMES]
+                                               glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+
+#### `pyramids collection analytics interp`
+
+interpolate the stack onto new numeric timestamps
+
+```text
+pyramids collection analytics interp [-h]
+                                            [--source {files,zarr,archive}]
+                                            [--member-glob MEMBER_GLOB]
+                                            [--date-format DATE_FORMAT]
+                                            [--driver DRIVER] [--overwrite]
+                                            [--times TIMES]
+                                            --new-times NEW_TIMES
+                                            glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--new-times` | **required** | comma-separated numeric target times to interpolate onto |
+
+#### `pyramids collection analytics interpolate-na`
+
+interpolate gaps along the time axis
+
+```text
+pyramids collection analytics interpolate-na [-h]
+                                                    [--source {files,zarr,archive}]
+                                                    [--member-glob MEMBER_GLOB]
+                                                    [--date-format DATE_FORMAT]
+                                                    [--driver DRIVER]
+                                                    [--overwrite]
+                                                    [--times TIMES]
+                                                    [--method METHOD]
+                                                    [--limit LIMIT]
+                                                    glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--method` | optional | interpolation method |
+| `--limit` | optional | maximum number of consecutive gaps to fill (default: no limit) |
+
+#### `pyramids collection analytics mann-kendall`
+
+Mann-Kendall trend test with Sen's slope, per pixel
+
+```text
+pyramids collection analytics mann-kendall [-h]
+                                                  [--source {files,zarr,archive}]
+                                                  [--member-glob MEMBER_GLOB]
+                                                  [--date-format DATE_FORMAT]
+                                                  [--overwrite]
+                                                  [--times TIMES]
+                                                  [--alpha ALPHA]
+                                                  glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--alpha` | optional | significance level |
+
+#### `pyramids collection analytics pad`
+
+pad the time axis with a constant
+
+```text
+pyramids collection analytics pad [-h] [--source {files,zarr,archive}]
+                                         [--member-glob MEMBER_GLOB]
+                                         [--date-format DATE_FORMAT]
+                                         [--driver DRIVER] [--overwrite]
+                                         [--before BEFORE] [--after AFTER]
+                                         [--constant-values CONSTANT_VALUES]
+                                         glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--before` | optional | steps to prepend |
+| `--after` | optional | steps to append |
+| `--constant-values` | optional | fill value for the padding |
+
+#### `pyramids collection analytics polyfit`
+
+per-pixel least-squares polynomial trend
+
+```text
+pyramids collection analytics polyfit [-h]
+                                             [--source {files,zarr,archive}]
+                                             [--member-glob MEMBER_GLOB]
+                                             [--date-format DATE_FORMAT]
+                                             [--overwrite] [--times TIMES]
+                                             --deg DEG
+                                             glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
+| `--deg` | **required** | polynomial degree (>= 0) |
+
+#### `pyramids collection analytics rank`
+
+rank each pixel's values over time (ties averaged)
+
+```text
+pyramids collection analytics rank [-h] [--source {files,zarr,archive}]
+                                          [--member-glob MEMBER_GLOB]
+                                          [--date-format DATE_FORMAT]
+                                          [--driver DRIVER] [--overwrite]
+                                          [--pct]
+                                          glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--pct` | optional | ranks as percentiles in [0, 1] |
+
+#### `pyramids collection analytics rolling`
+
+moving-window reduction over time
+
+```text
+pyramids collection analytics rolling [-h]
+                                             [--source {files,zarr,archive}]
+                                             [--member-glob MEMBER_GLOB]
+                                             [--date-format DATE_FORMAT]
+                                             [--driver DRIVER] [--overwrite]
+                                             --window WINDOW [--how HOW]
+                                             [--center]
+                                             [--min-periods MIN_PERIODS]
+                                             glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--window` | **required** | window length in steps |
+| `--how` | optional | reduction to apply (mean, sum, min, max, std, median, ...) |
+| `--center` | optional | center the window |
+| `--min-periods` | optional | min valid steps |
+
+#### `pyramids collection analytics rolling-exp`
+
+exponentially weighted moving reduction over time
+
+```text
+pyramids collection analytics rolling-exp [-h]
+                                                 [--source {files,zarr,archive}]
+                                                 [--member-glob MEMBER_GLOB]
+                                                 [--date-format DATE_FORMAT]
+                                                 [--driver DRIVER]
+                                                 [--overwrite] --alpha ALPHA
+                                                 [--how HOW]
+                                                 glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--alpha` | **required** | smoothing factor in (0, 1] |
+| `--how` | optional | reduction to apply (mean, sum, min, max, std, median, ...) |
+
+#### `pyramids collection analytics shift`
+
+shift timesteps by --periods
+
+```text
+pyramids collection analytics shift [-h]
+                                           [--source {files,zarr,archive}]
+                                           [--member-glob MEMBER_GLOB]
+                                           [--date-format DATE_FORMAT]
+                                           [--driver DRIVER] [--overwrite]
+                                           [--periods PERIODS]
+                                           [--fill-value FILL_VALUE]
+                                           glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--driver` | optional | output driver / catalog key (default: geotiff) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--periods` | optional | steps to shift |
+| `--fill-value` | optional | value for the vacated steps |
+
+#### `pyramids collection analytics weighted`
+
+weighted reduction over the time axis
+
+```text
+pyramids collection analytics weighted [-h]
+                                              [--source {files,zarr,archive}]
+                                              [--member-glob MEMBER_GLOB]
+                                              [--date-format DATE_FORMAT]
+                                              [--overwrite] --weights WEIGHTS
+                                              [--how HOW]
+                                              glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--weights` | **required** | comma-separated weight per timestep |
+| `--how` | optional | reduction to apply (mean, sum, min, max, std, median, ...) |
 
 ## Subsystem `collection export`
 

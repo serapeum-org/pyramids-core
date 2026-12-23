@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 
+import numpy as np
 import pandas as pd
 
 from pyramids._cli_shared import (
@@ -24,7 +25,7 @@ from pyramids._cli_shared import (
     needs_lazy_backend,
     refuse_existing,
 )
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
@@ -253,6 +254,75 @@ def _cmd_nc_from_dict(args: argparse.Namespace) -> int:
     return 0
 
 
+def _geo_ref_from_args(args: argparse.Namespace) -> GeoReference:
+    """Build the required `GeoReference` from the placement flags.
+
+    Reads `--geo` (a six-term affine) or `--top-left` + `--cell-size` (a north-up
+    grid), plus `--epsg`.
+
+    Args:
+        args: Parsed args carrying `geo`, `top_left`, `cell_size`, `epsg`.
+
+    Returns:
+        GeoReference: The reference for the new cube.
+
+    Raises:
+        ValueError: Neither `--geo` nor `--top-left` + `--cell-size` was given.
+    """
+    kwargs: dict = {}
+    if args.epsg is not None:
+        kwargs["epsg"] = args.epsg
+    if args.geo is not None:
+        kwargs["geo"] = tuple(args.geo)
+    elif args.top_left is not None and args.cell_size is not None:
+        kwargs["top_left_corner"] = tuple(args.top_left)
+        kwargs["cell_size"] = args.cell_size
+    else:
+        raise ValueError(
+            "from-array needs a placement: pass --geo, or --top-left with --cell-size"
+        )
+    return GeoReference(**kwargs)
+
+
+def _cmd_nc_from_array(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc import from-array` — build a cube from a NumPy `.npy` array.
+
+    Loads `file` as a NumPy array, places it with the georeference flags, and writes a
+    NetCDF via `NetCDFBase.from_array`. A 3-D array gets a leading band dimension from
+    `--dim-name` / `--dim-values` when given.
+
+    Args:
+        args: Parsed args with `file`, `output`, `variable`, `dim_name`,
+            `dim_values`, the geo-placement flags, and `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: No placement flag was given (raised by `_geo_ref_from_args`), or
+            the array/dims are invalid (raised by `from_array`).
+    """
+    refuse_existing(args.output, args.overwrite)
+    array = np.load(args.file)
+    dims = None
+    if args.dim_name is not None:
+        values = (
+            [float(v) for v in args.dim_values.split(",") if v.strip()]
+            if args.dim_values
+            else list(range(array.shape[0]))
+        )
+        dims = ExtraDimensions(name=args.dim_name, values=values)
+    result = NetCDFBase.from_array(
+        array,
+        geo_ref=_geo_ref_from_args(args),
+        variable_name=args.variable,
+        dims=dims,
+    )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_nc_concat(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc import concat`` — join cubes end to end along a dimension.
 
@@ -447,6 +517,46 @@ def add_nc_io_commands(
     nc_fd.add_argument("output", help=_HELP_DST_NETCDF)
     nc_fd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_fd.set_defaults(func=_cmd_nc_from_dict)
+
+    nc_fa = import_sub.add_parser(
+        "from-array", help="build a cube from a NumPy .npy array"
+    )
+    nc_fa.add_argument("file", help="source NumPy .npy array path")
+    nc_fa.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_fa.add_argument("--variable", default=None, help="name for the created variable")
+    nc_fa.add_argument(
+        "--geo",
+        nargs=6,
+        type=float,
+        metavar=("X", "DX", "RX", "Y", "RY", "DY"),
+        help="affine geotransform (x_min, pixel_width, row_rot, y_max, col_rot, pixel_height)",
+    )
+    nc_fa.add_argument(
+        "--top-left",
+        dest="top_left",
+        nargs=2,
+        type=float,
+        metavar=("X", "Y"),
+        help="top-left corner (used with --cell-size for a north-up grid)",
+    )
+    nc_fa.add_argument(
+        "--cell-size", dest="cell_size", type=float, help="square pixel size"
+    )
+    nc_fa.add_argument("--epsg", type=int, default=None, help="EPSG code of the CRS")
+    nc_fa.add_argument(
+        "--dim-name",
+        dest="dim_name",
+        default=None,
+        help="name of the leading non-spatial dimension (3-D arrays)",
+    )
+    nc_fa.add_argument(
+        "--dim-values",
+        dest="dim_values",
+        default=None,
+        help="comma-separated coordinate values for --dim-name (default: 0..n-1)",
+    )
+    nc_fa.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fa.set_defaults(func=_cmd_nc_from_array)
 
     nc_cat = import_sub.add_parser(
         "concat", help="join cubes end to end along a dimension"

@@ -460,3 +460,63 @@ class TestErrors:
         out = str(tmp_path / "out.nc")
         with pytest.raises(ValueError, match="data variable"):
             _dispatch(["mesh", "advanced", "integrate", plain, out, "--var", "nope"])
+
+
+class TestMeshAnalyticsTail:
+    """`pyramids mesh advanced` xarray-style analytics tail (issue #1903).
+
+    Thin CLI exposure of the batch selection-engine ops beside the already exposed
+    rolling/coarsen/ffill verbs; `ffill`/`bfill` already existed and are not re-added.
+    """
+
+    @staticmethod
+    def _file(tmp_path, steps=6):
+        """A written two-face mesh with a monotone `steps`-long temporal ramp."""
+        path = str(tmp_path / "tail.nc")
+        _temporal([[float(i), float(i) + 0.5] for i in range(steps)]).io.to_file(path)
+        return path
+
+    @pytest.mark.parametrize(
+        "argv_tail",
+        [
+            ["diff"],
+            ["diff", "--n", "2", "--label", "lower"],
+            ["rank"],
+            ["rank", "--pct"],
+            ["sortby"],
+            ["sortby", "--descending"],
+            ["cumsum"],
+            ["cumsum", "--no-skipna"],
+            ["cumprod"],
+            ["argmin"],
+            ["argmax"],
+            ["idxmin"],
+            ["idxmax"],
+        ],
+    )
+    def test_tail_verb_round_trips(self, tmp_path, argv_tail):
+        """Each mesh tail verb exits 0 and writes a file that re-reads with `depth`."""
+        src = self._file(tmp_path)
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(["mesh", "advanced", argv_tail[0], src, out, *argv_tail[1:]])
+        assert rc == 0, f"mesh {argv_tail[0]} should exit 0"
+        assert _reopen_has_depth(out), "output must re-read with depth"
+
+    def test_cumsum_accumulates(self, tmp_path):
+        """cumsum writes the running sum along the time axis for each face."""
+        src = str(tmp_path / "c.nc")
+        _temporal([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]]).io.to_file(src)
+        out = str(tmp_path / "out.nc")
+        assert _dispatch(["mesh", "advanced", "cumsum", src, out]) == 0
+        col0 = np.asarray(MeshDataset.read_file(out)["depth"].data)[:, 0].tolist()
+        assert col0 == [1.0, 3.0, 6.0], f"got {col0}"
+
+    def test_ffill_bfill_still_present(self, tmp_path):
+        """The pre-existing ffill/bfill verbs are untouched by the new tail ops."""
+        src = self._file(tmp_path)
+        assert (
+            _dispatch(["mesh", "advanced", "ffill", src, str(tmp_path / "f.nc")]) == 0
+        )
+        assert (
+            _dispatch(["mesh", "advanced", "bfill", src, str(tmp_path / "b.nc")]) == 0
+        )

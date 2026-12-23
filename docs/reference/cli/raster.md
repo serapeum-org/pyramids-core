@@ -13,6 +13,7 @@ suggestion.
 - `calc` — evaluate a band expression into a new raster
 - `cell-area` — per-cell ground area summary
 - `clip` — clamp a raster's values to [lower, upper]
+- `aspect` — down-slope compass direction of a DEM
 - `cluster` — label connected cells within a value range
 - `combine` — combine two aligned rasters cell by cell
 - `contour` — trace iso-value contours into a vector file
@@ -28,9 +29,12 @@ suggestion.
 - `empty-like` — allocate a header-only raster aligned to a template
 - `extract` — pull a raster's values (optionally at point locations)
 - `fillna` — give every gap a constant value
+- `focal-mean` — moving-window neighbourhood mean
+- `focal-std` — moving-window neighbourhood standard deviation
 - `footprint` — the covered extent of a band as polygons
 - `georeference` — warp a raster from ground-control points
 - `get-metadata` — a GDAL metadata domain's contents
+- `hillshade` — shaded relief of a DEM
 - `histogram` — a band's value histogram
 - `info` — print raster metadata
 - `match-histogram` — match a band onto a reference's distribution
@@ -47,15 +51,22 @@ suggestion.
 - `select-bands` — subset bands into a new raster
 - `set-color-ramp` — attach an interpolated colour table and save a copy
 - `shapes` — vectorize a raster to a vector file (one feature per cell)
+- `sieve` — drop pixel clumps below a size threshold
+- `slope` — surface slope of a DEM
 - `stats` — band statistics (min/max/mean/std)
 - `subdataset` — extract one subdataset of a container to a raster
 - `reproject` — reproject a raster to a target CRS
+- `resample` — resample a raster to a new cell size
 - `warp` — deprecated alias of `reproject` (#1883)
 - `where` — keep the cells a condition selects and mask the rest
 - `zonal-stats` — statistics per polygon zone or raster category
 - `advanced` …
+  - `band-color` — read or set per-band colour interpretation
+  - `band-units` — read or relabel per-band unit labels
   - `blocks` — list a raster's native block (tile) windows
+  - `cell-coords` — coordinates of each in-domain cell
   - `checksum` — per-band GDAL checksum for integrity verification
+  - `color-table` — read or set the colour table
   - `create-mask-band` — add a mask band and save the result
   - `geolocate` — warp a raster from its geolocation arrays onto a grid
   - `get-attribute-table` — a band's raster attribute table
@@ -63,6 +74,7 @@ suggestion.
   - `get-mask` — write one band's mask as a raster (0/255)
   - `mask-flags` — decode a band's GDAL mask flags
   - `point` — sample band value(s) at a map coordinate
+  - `rowcol` — map map coordinates (x, y) to (row, col) indices
   - `preview` — write a whole-image decimated thumbnail raster
   - `read-masks` — write per-band mask array(s) as a raster (0/255)
   - `read-overview-array` — read one overview level to a raster or --json stats
@@ -75,6 +87,7 @@ suggestion.
   - `translate` — subset / rescale / retype a raster (gdal_translate-style)
   - `warped-view` — write an on-the-fly reprojected raster (optional grid/window)
   - `wrap-longitude` — shift a global grid from the 0..360 to the -180..180 frame
+  - `xy` — map (row, col) indices to map coordinates (x, y)
 - `cog` …
   - `create` — write a raster as a COG
   - `info` — print structured COG metadata
@@ -985,6 +998,25 @@ pyramids raster reproject [-h] --crs CRS [--resampling RESAMPLING] [--overwrite]
 | `--resampling` | optional | resampling method |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids raster resample`
+
+resample a raster to a new cell size
+
+```text
+pyramids raster resample [-h] --cell-size SIZE [SIZE ...] [--resampling RESAMPLING] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--cell-size` | **required** | target cell size: one value (square) or two (x y) |
+| `--resampling` | optional | resampling method |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids raster where`
 
 keep the cells a condition selects and mask the rest
@@ -1025,6 +1057,121 @@ pyramids raster zonal-stats [-h] [--classes CLASSES] [--stats STATS [STATS ...]]
 | `--band` | optional | zero-based band index (default: 0) |
 | `--output` | optional | write the table to this CSV path |
 | `--json` | optional | emit JSON |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster aspect`
+
+down-slope compass direction of a DEM
+
+```text
+pyramids raster aspect [-h] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster focal-mean`
+
+moving-window neighbourhood mean
+
+```text
+pyramids raster focal-mean [-h] [--radius RADIUS] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--radius` | optional | window radius in cells (default: 1) |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster focal-std`
+
+moving-window neighbourhood standard deviation
+
+```text
+pyramids raster focal-std [-h] [--radius RADIUS] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--radius` | optional | window radius in cells (default: 1) |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster hillshade`
+
+shaded relief of a DEM
+
+```text
+pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--azimuth` | optional | light azimuth in degrees |
+| `--altitude` | optional | light altitude in degrees |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster sieve`
+
+drop pixel clumps below a size threshold
+
+```text
+pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness {4,8}] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--threshold` | **required** | minimum clump size in pixels |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--connectedness` | optional | pixel connectivity: 4 (default) or 8 (choices: `4`, `8`) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster slope`
+
+surface slope of a DEM
+
+```text
+pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--band` | optional | zero-based band index (default: 0) |
+| `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `raster advanced`
@@ -1437,6 +1584,113 @@ pyramids raster advanced wrap-longitude [-h] [--overwrite] input output
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster advanced band-color`
+
+read or set per-band colour interpretation
+
+```text
+pyramids raster advanced band-color [-h] [--set BAND=COLOR [BAND=COLOR ...]] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--set` | optional | set colour(s) in place, e.g. --set 0=gray_index 1=red |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced band-units`
+
+read or relabel per-band unit labels
+
+```text
+pyramids raster advanced band-units [-h] [--set UNIT [UNIT ...]] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--set` | optional | relabel units in place, one per band, e.g. --set m m/s |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced cell-coords`
+
+coordinates of each in-domain cell
+
+```text
+pyramids raster advanced cell-coords [-h] [--location LOCATION] [--domain-only] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--location` | optional | cell anchor to report (default: center) |
+| `--domain-only` | optional | only cells that are not no-data |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced color-table`
+
+read or set the colour table
+
+```text
+pyramids raster advanced color-table [-h] [--from-csv FROM_CSV] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--from-csv` | optional | read the colour table from this CSV and write it in place |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced rowcol`
+
+map map coordinates (x, y) to (row, col) indices
+
+```text
+pyramids raster advanced rowcol [-h] --x X [X ...] --y Y [Y ...] [--clip] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--x` | **required** | x coordinate(s) |
+| `--y` | **required** | y coordinate(s) |
+| `--clip` | optional | clip indices to the raster's extent |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced xy`
+
+map (row, col) indices to map coordinates (x, y)
+
+```text
+pyramids raster advanced xy [-h] --row ROW [ROW ...] --col COL [COL ...] [--corner] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--row` | **required** | row index/indices |
+| `--col` | **required** | column index/indices |
+| `--corner` | optional | return the cell's top-left corner instead of its center |
+| `--json` | optional | emit JSON |
 
 ## Subsystem `raster cog`
 

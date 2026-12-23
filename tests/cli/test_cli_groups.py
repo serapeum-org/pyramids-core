@@ -252,6 +252,121 @@ class TestGroupedCliStructure:
             f"{domain}: core verbs missing from the root: {core_verbs - root_verbs}"
         )
 
+    @pytest.mark.parametrize(
+        "domain, subgroup, verbs",
+        [
+            # #1902 — statistical trend ops, one consistent verb set across the
+            # three temporal domains.
+            ("nc", "calc", {"mann-kendall", "harmonic", "anomaly"}),
+            ("mesh", "analysis", {"mann-kendall", "harmonic", "anomaly"}),
+            # #1903 — the xarray-style analytics tail under each domain's advanced tier.
+            (
+                "nc",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "transpose",
+                    "cumsum",
+                    "cumprod",
+                    "ffill",
+                    "bfill",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
+            (
+                "mesh",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "cumsum",
+                    "cumprod",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
+            # #1907 — nc import from-array (the only CLI-shaped member of the issue).
+            ("nc", "import", {"from-array"}),
+            # #1900 — raster terrain verbs matching the mesh terrain surface.
+            ("raster", "", {"slope", "aspect", "hillshade"}),
+            # #1904 — raster focal statistics + sieve matching the mesh CLI.
+            ("raster", "", {"focal-mean", "focal-std", "sieve"}),
+            # #1905 — a dedicated raster resample verb.
+            ("raster", "", {"resample"}),
+            # #1906 — raster cell lookups + band metadata under the advanced tier.
+            (
+                "raster",
+                "advanced",
+                {
+                    "xy",
+                    "rowcol",
+                    "cell-coords",
+                    "band-color",
+                    "band-units",
+                    "color-table",
+                },
+            ),
+            # #1899 — DatasetCollection time-series analytics, verb spellings shared
+            # with the nc/mesh ops above.
+            (
+                "collection",
+                "analytics",
+                {
+                    "mann-kendall",
+                    "harmonic",
+                    "anomaly",
+                    "polyfit",
+                    "integrate",
+                    "weighted",
+                    "argmax",
+                    "argmin",
+                    "idxmax",
+                    "idxmin",
+                    "rank",
+                    "diff",
+                    "cumsum",
+                    "cumprod",
+                    "ffill",
+                    "bfill",
+                    "interpolate-na",
+                    "rolling",
+                    "rolling-exp",
+                    "differentiate",
+                    "cumulative-integrate",
+                    "interp",
+                    "shift",
+                    "pad",
+                    "dropna",
+                },
+            ),
+        ],
+    )
+    def test_coverage_gap_verbs_are_registered(self, root, domain, subgroup, verbs):
+        """The CLI-coverage-gap slate (#1899-#1907) wired each method to a verb.
+
+        Args:
+            root: The top-level subparsers action.
+            domain: The domain group the verbs live under.
+            subgroup: The subgroup (or ``""`` for the domain root) holding the verbs.
+            verbs: The verb names that must resolve under ``<domain> <subgroup>``.
+
+        Test scenario:
+            Each verb from the coverage-gap issues resolves under its group, so a
+            regression that drops one fails here rather than only in a help-surface test.
+        """
+        group = self._group(root, domain)
+        holder = group if not subgroup else _subparsers(group.choices[subgroup])
+        present = set(holder.choices)
+        assert verbs <= present, f"{domain} {subgroup}: missing verbs {verbs - present}"
+
     def test_process_tool_pair_is_a_subgroup(self, root):
         """`process tool` resolves the old `tools`/`tool` ambiguity into `list`/`show`."""
         process = self._group(root, "process")

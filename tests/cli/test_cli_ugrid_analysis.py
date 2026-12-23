@@ -24,6 +24,7 @@ from pyramids._cli_groups import add_group
 from pyramids.cli_ugrid_analysis import add_ugrid_analysis_commands
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
 
 pytestmark = pytest.mark.core
 
@@ -928,3 +929,117 @@ class TestCurvefit:
         _run(["mesh", "analysis", "curvefit", src, out, "--model", "linear"])
         with pytest.raises(ValueError, match="already exists"):
             _run(["mesh", "analysis", "curvefit", src, out, "--model", "linear"])
+
+
+class TestMeshTrendOps:
+    """`mesh analysis mann-kendall|harmonic|anomaly` (issue #1902).
+
+    Thin CLI exposure of the three statistical trend operations already on the mesh
+    selection engine; the kernels themselves are covered by the engine unit tests.
+    """
+
+    @staticmethod
+    def _ramp_file(tmp_path, steps=6):
+        """A four-face mesh carrying a monotone `steps`-long temporal ramp on `v`."""
+        rows = [[float(i)] * 4 for i in range(steps)]
+        ds = MeshDataset.from_arrays(
+            node_x=_NODE_X,
+            node_y=_NODE_Y,
+            face_node_connectivity=_FACES,
+            data={"v": np.array(rows)},
+            data_locations={"v": "face"},
+        )
+        ds["v"].attributes = {
+            **ds["v"].attributes,
+            "time_values": [float(i) for i in range(steps)],
+        }
+        path = tmp_path / "ramp_trend.nc"
+        ds.io.to_file(str(path))
+        return str(path)
+
+    def test_mann_kendall_writes_statistic_axis(self, tmp_path):
+        """mann-kendall replaces the time axis with a 4-band `statistic` axis."""
+        src = self._ramp_file(tmp_path)
+        out = str(tmp_path / "mk.nc")
+        assert _run(["mesh", "analysis", "mann-kendall", src, out]) == 0
+        back = MeshDataset.read_file(out)
+        assert back["v"].dimensions[0] == "statistic", f"got {back['v'].dimensions}"
+        assert np.asarray(back["v"].data).shape == (4, 4)
+
+    def test_harmonic_writes_harmonic_axis(self, tmp_path):
+        """harmonic with one harmonic writes a 3-band `harmonic` axis."""
+        src = self._ramp_file(tmp_path)
+        out = str(tmp_path / "h.nc")
+        assert (
+            _run(
+                [
+                    "mesh",
+                    "analysis",
+                    "harmonic",
+                    src,
+                    out,
+                    "--n-harmonics",
+                    "1",
+                    "--period",
+                    "6",
+                ]
+            )
+            == 0
+        )
+        back = MeshDataset.read_file(out)
+        assert back["v"].dimensions[0] == "harmonic", f"got {back['v'].dimensions}"
+
+    def test_anomaly_verb_is_registered(self, tmp_path):
+        """anomaly parses and dispatches to its handler (calendar decoding is engine-tested)."""
+        src = self._ramp_file(tmp_path)
+        parser = argparse.ArgumentParser()
+        sub = parser.add_subparsers(dest="group", required=True)
+        mesh = sub.add_parser("mesh")
+        msub = mesh.add_subparsers(dest="command", required=True)
+        add_ugrid_analysis_commands(
+            add_group(msub, "analysis", "terrain/field analysis over the mesh")
+        )
+        ns = parser.parse_args(
+            ["mesh", "analysis", "anomaly", src, str(tmp_path / "a.nc"), "--no-z"]
+        )
+        assert ns.func is not None, "anomaly must register a handler"
+        assert ns.z is False, "anomaly --no-z must clear z"
+
+    def test_mann_kendall_refuses_existing_output(self, tmp_path):
+        """Without --overwrite, writing over an existing file is refused."""
+        src = self._ramp_file(tmp_path)
+        out = str(tmp_path / "mk.nc")
+        assert _run(["mesh", "analysis", "mann-kendall", src, out]) == 0
+        with pytest.raises(ValueError, match="already exists"):
+            _run(["mesh", "analysis", "mann-kendall", src, out])
+
+    def test_anomaly_executes_against_a_monthly_climatology(self, tmp_path):
+        """anomaly runs end-to-end over a decodable monthly axis and keeps the time length.
+
+        The registration test above only parses the verb; this drives the handler body on a
+        24-step mesh carrying CF time units, so the file round-trip restores a decoded datetime
+        axis (the anomaly kernel refuses a plain-numeric one) and the month grouping resolves.
+        """
+        steps = 24
+        ds = MeshDataset.from_arrays(
+            node_x=_NODE_X,
+            node_y=_NODE_Y,
+            face_node_connectivity=_FACES,
+            data={"v": np.array([[float(i % 12)] * 4 for i in range(steps)])},
+            data_locations={"v": "face"},
+        )
+        ds["v"].dimensions = ("time", ds["v"].dimensions[-1])
+        ds["v"].attributes = {
+            **ds["v"].attributes,
+            "time_values": [float(i) for i in range(steps)],
+            TIME_UNITS_ATTR: "days since 2000-01-01",
+            TIME_CALENDAR_ATTR: "standard",
+        }
+        src = str(tmp_path / "anom_src.nc")
+        ds.io.to_file(src)
+        out = str(tmp_path / "anom.nc")
+        assert (
+            _run(["mesh", "analysis", "anomaly", src, out, "--climatology", "month"])
+            == 0
+        ), "anomaly should exit 0"
+        assert np.asarray(MeshDataset.read_file(out)["v"].data).shape == (steps, 4)
