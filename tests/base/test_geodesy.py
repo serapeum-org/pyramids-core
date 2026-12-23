@@ -306,7 +306,8 @@ class TestGeodesicPoints:
         )
         assert lons.shape[0] > 2
         assert float(lats.max()) >= 48.0
-        assert float(lons.min()) < -170.0 and float(lons.max()) > 170.0
+        assert float(lons.min()) < -170.0
+        assert float(lons.max()) > 170.0
 
     def test_non_finite_coordinate_raises(self):
         """A non-finite coordinate is refused, naming the argument."""
@@ -335,7 +336,8 @@ class TestGeodesicPoints:
         b_lon, b_lat = geodesic_points(
             [0.0, 1.0], [0.0, 0.0], max_step_m=50_000, crs=32636
         )
-        assert np.allclose(a_lon, b_lon) and np.allclose(a_lat, b_lat)
+        assert np.allclose(a_lon, b_lon)
+        assert np.allclose(a_lat, b_lat)
 
 
 class TestGroundDistanceInCRS:
