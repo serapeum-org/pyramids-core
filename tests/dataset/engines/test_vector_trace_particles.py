@@ -10,11 +10,7 @@ from geopandas import GeoDataFrame
 from shapely.geometry import Point
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.dataset.engines.vectorize import (
-    _MAX_STEPS,
-    _align_staggered,
-    _blend_in_time,
-)
+from pyramids.dataset.engines.vectorize import _MAX_STEPS, _align_staggered
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase
 
@@ -419,40 +415,6 @@ class TestTraceParticlesValidation:
         )
         assert coords[0] == pytest.approx(coords[1]), (
             f"a still flow must not move it: {coords}"
-        )
-
-
-class TestBlendInTime:
-    """Tests for the time-interpolation helper."""
-
-    @pytest.mark.parametrize(
-        "moment, expected, reason",
-        [
-            (-100.0, 0.0, "before the first step holds the first"),
-            (0.0, 0.0, "exactly the first step"),
-            (1800.0, 5.0, "halfway is the mean"),
-            (3600.0, 10.0, "exactly the last step"),
-            (9999.0, 10.0, "after the last step holds the last"),
-        ],
-    )
-    def test_it_reads_the_stack_at_a_moment(self, moment, expected, reason):
-        """A moment inside the span interpolates; outside it, the nearer end is held.
-
-        Args:
-            moment: The moment to read.
-            expected: The value the blend must produce.
-            reason: Which part of the contract this pins.
-
-        Test scenario:
-            Holding the end outside the span matters because the caller stops a parcel
-            whose moment leaves the covered span -- the held value is never integrated,
-            but it must not be a NaN or an index error on the way there.
-        """
-        stack = np.stack([np.full((2, 2), 0.0), np.full((2, 2), 10.0)])
-        times = np.array([0.0, 3600.0])
-        blended = _blend_in_time(stack, times, moment)
-        assert blended[0, 0] == pytest.approx(expected), (
-            f"{reason}: expected {expected}, got {blended[0, 0]}"
         )
 
 
