@@ -112,6 +112,8 @@ class CFHistoryMixin:
     _cf_history: list[str]
     _cf_history_seed: str | None
     _cf_history_override: str | None
+    #: How many lines were stamped before the override was set: it stands in for those.
+    _cf_history_override_at: int = 0
 
     def _init_cf_history(self, seed: str | None = None) -> None:
         """Initialise the chain, optionally seeding it from an input file's history.
@@ -129,9 +131,15 @@ class CFHistoryMixin:
         self._cf_history_override = None
 
     def _combined_history(self) -> str | None:
-        """The verbatim seed with this session's stamped lines appended below it."""
+        """The verbatim seed with this session's stamped lines appended below it.
+
+        A hand-set override takes the place of the seed and of the lines stamped before it.
+        """
         seed: str | None = getattr(self, "_cf_history_seed", None)
         lines: list[str] = getattr(self, "_cf_history", []) or []
+        override: str | None = getattr(self, "_cf_history_override", None)
+        if override is not None:
+            seed, lines = override, lines[self._cf_history_override_at :]
         if seed and lines:
             return seed + "\n" + "\n".join(lines)
         if lines:
@@ -177,6 +185,7 @@ class CFHistoryMixin:
         self._cf_history = list(getattr(parent, "_cf_history", []) or [])
         self._cf_history_seed = getattr(parent, "_cf_history_seed", None)
         self._cf_history_override = getattr(parent, "_cf_history_override", None)
+        self._cf_history_override_at = parent._cf_history_override_at
         # The result's chain is now authoritative (it carries the parent's seed and
         # lines); mark it seeded so writing it never re-reads its own backing file.
         self._cf_history_seeded = True
@@ -199,11 +208,15 @@ class CFHistoryMixin:
     def _set_history_override(self, value: str | None) -> None:
         """Record a hand-set ``history`` that takes precedence over the chain.
 
+        :attr:`cf_history` answers with it, and lists the steps stamped afterwards below. The
+        chain it hides is kept, and is back when the override is cleared.
+
         Args:
             value: The exact string a caller set through
                 ``set_global_attribute("history", value)``. ``None`` clears it.
         """
         self._cf_history_override = value
+        self._cf_history_override_at = len(getattr(self, "_cf_history", None) or [])
 
     @property
     def cf_history(self) -> str:

@@ -113,6 +113,51 @@ class TestNetcdfHistoryProvenance:
         )
 
 
+class TestAHandSetHistoryStartsTheChain:
+    """`cf_history` answers with the text set by hand, whatever the cube came from."""
+
+    @pytest.mark.parametrize(
+        "derive",
+        [
+            lambda c: c,
+            lambda c: c.copy(),
+            lambda c: c.isel(time=[0, 1]),
+            lambda c: c.rename_dims(time="time_"),
+            lambda c: c.diff("time"),
+        ],
+        ids=["as built", "copy", "isel", "rename_dims", "diff"],
+    )
+    def test_it_is_what_the_property_reports(self, derive):
+        """A derived cube carries a chain already, which the new text replaces.
+
+        Args:
+            derive: Makes the cube the history is set on.
+        """
+        cube = derive(NetCDFBase.read_file(CUBE).copy())
+
+        cube.set_global_attribute("history", EXTERNAL)
+
+        assert cube.cf_history == EXTERNAL
+
+    def test_using_the_cube_first_makes_no_difference(self):
+        """Handing a history on reads the source's, which must not freeze what it answers."""
+        cube = NetCDFBase.read_file(CUBE).copy()
+        cube.isel(time=0)
+
+        cube.set_global_attribute("history", EXTERNAL)
+
+        assert cube.cf_history == EXTERNAL
+
+    def test_a_later_step_goes_below_it(self):
+        """The object still tells what was done after the text was set."""
+        cube = NetCDFBase.read_file(CUBE).diff("time")
+        cube.set_global_attribute("history", EXTERNAL)
+
+        lines = cube.reduce("time", "mean").cf_history.splitlines()
+
+        assert [line.split(": ", 1)[1] for line in lines] == ["external step", "reduce"]
+
+
 class TestStreamingPathSeam:
     """The streaming `to_crs(path=)` / `resample(path=)` seam and CF history (#1706 H1)."""
 
