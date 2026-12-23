@@ -30,6 +30,23 @@ DEGREE_AT_EQUATOR_M = 111319.49079327357
 DEGREE_AT_60N_M = 55799.47039326038
 
 
+class _ZeroGeodesicNoiseGeod:
+    """Wrap a `Geod` so a zero-length leg reports ~1e-11 m, like macOS PROJ.
+
+    Reproduces the documented macOS zero-geodesic noise on any platform, so the
+    coincident-point `nan` sentinel can be exercised where PROJ returns exact 0.0.
+    """
+
+    def __init__(self, geod: Geod):
+        self._geod = geod
+
+    def inv(self, lon1, lat1, lon2, lat2):
+        """Delegate to the real `Geod`, nudging an exact 0 m distance to ~1e-11."""
+        forward, back, metres = self._geod.inv(lon1, lat1, lon2, lat2)
+        metres = np.where(np.asarray(metres, dtype=float) == 0.0, 1.26e-11, metres)
+        return forward, back, metres
+
+
 class TestLengthScale:
     """The unit table behind both public functions."""
 
@@ -216,6 +233,25 @@ class TestGeodesicAzimuth:
     def test_projected_crs_contributes_its_datum_ellipsoid(self):
         """A projected CRS measures on its own datum (UTM 36N is WGS 84)."""
         assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0, crs=32636) == pytest.approx(90.0)
+
+    def test_identical_points_are_nan_despite_proj_noise(self, monkeypatch):
+        """Coincident points yield nan even when PROJ reports ~1e-11 m, not 0.0.
+
+        macOS PROJ returns a tiny non-zero distance for a zero-length geodesic, so
+        the nan sentinel must key on identical inputs, not an exact metres==0 test;
+        a genuinely distinct pair still gets its real bearing under the same noise.
+        """
+        real_resolve = geodesy_module._resolve_geod
+        monkeypatch.setattr(
+            geodesy_module,
+            "_resolve_geod",
+            lambda crs: (
+                real_resolve(crs)[0],
+                _ZeroGeodesicNoiseGeod(real_resolve(crs)[1]),
+            ),
+        )
+        assert np.isnan(geodesic_azimuth(12.5, 41.9, 12.5, 41.9))
+        assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0) == pytest.approx(90.0)
 
 
 class TestGeodesicPoints:

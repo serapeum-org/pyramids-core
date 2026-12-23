@@ -487,15 +487,21 @@ def geodesic_azimuth(
     x2 = _as_degrees("lon2", lon2)
     y2 = _as_degrees("lat2", lat2, latitude=True)
     try:
-        forward, _, metres = geod.inv(x1, y1, x2, y2)
+        forward, _, _ = geod.inv(x1, y1, x2, y2)
     except (ProjError, GeodError) as exc:
         raise ValueError(
             f"could not measure a geodesic azimuth: {exc} All four coordinate "
             "arguments must be scalars or arrays of the same length."
         ) from exc
     azimuth = np.mod(np.asarray(forward, dtype=float), 360.0)
-    # A zero-length leg has no direction; `nan` says so, unlike PROJ's 180.0.
-    azimuth = np.where(np.asarray(metres, dtype=float) == 0.0, np.nan, azimuth)
+    # A zero-length leg has no direction; `nan` says so, unlike PROJ's 180.0. Key
+    # the sentinel on the *inputs* being identical, not on the PROJ distance being
+    # exactly 0.0: macOS PROJ returns ~1e-11 m (not 0.0) for a zero-length geodesic
+    # (see memory/reference_macos_proj_zero_geodesic_noise.md), so a `metres == 0.0`
+    # test would miss coincident points there -- and it is the S1244 float-equality
+    # anti-pattern. Identical inputs compare exactly equal on every platform.
+    coincident = (x1 == x2) & (y1 == y2)
+    azimuth = np.where(coincident, np.nan, azimuth)
     result: float | FloatArray = float(azimuth) if azimuth.ndim == 0 else azimuth
     return result
 
