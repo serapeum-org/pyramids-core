@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from geopandas import GeoDataFrame
@@ -14,6 +16,7 @@ from pyramids.dataset.engines.vectorize import (
     _blend_in_time,
 )
 from pyramids.feature import FeatureCollection
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -548,3 +551,52 @@ class TestTraceParticlesPartialGaps:
             f"the sentinel must not reach `fastest` and pin the run to the ceiling; "
             f"got {len(coords)} vertices"
         )
+
+
+class TestTraceParticlesPreReadArrays:
+    """Tests tracing from components read before the call."""
+
+    def test_a_staggered_wrf_pair_traces(self):
+        """The committed WRF fixture traces, staggered components and all.
+
+        Test scenario:
+            Round 1 M2. A GDAL raster has one size for every band, so a staggered pair --
+            `U` at (3, 27, 60, 74) and `V` at (3, 27, 61, 73) -- can never be two bands of
+            one `Dataset`, which made `_align_staggered` unreachable through the API and
+            the docstring's promise untrue. Passing the components as arrays reaches it:
+            the `Dataset` supplies the georeferencing and the arrays supply the field.
+        """
+        nc = NetCDFBase.read_file(
+            str(
+                Path(__file__).parents[3]
+                / "examples/data/netcdf/samples/none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
+            )
+        )
+        level = 5
+        u_steps = [nc.get_variable("U").read_array()[step, level] for step in range(3)]
+        v_steps = [nc.get_variable("V").read_array()[step, level] for step in range(3)]
+        assert u_steps[0].shape != v_steps[0].shape, (
+            f"the fixture must be staggered for this test to mean anything: "
+            f"{u_steps[0].shape} vs {v_steps[0].shape}"
+        )
+        rows, cols = u_steps[0].shape[0], v_steps[0].shape[1]
+        grid = Dataset.from_array(
+            arr=np.zeros((1, rows, cols)),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, rows * 4000.0), cell_size=4000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+        out = grid.vector.trace_particles(
+            u_bands=u_steps,
+            v_bands=v_steps,
+            times=[0.0, 10800.0, 21600.0],
+            seeds=20,
+            duration=21600.0,
+            rng=0,
+        )
+        assert len(out) > 0, "the WRF wind must trace at least one path"
+        assert (out.geometry.geom_type == "LineString").all(), (
+            "every path is a LineString"
+        )
+        assert out.crs.to_epsg() == 32633, f"the grid's CRS, got {out.crs.to_epsg()}"

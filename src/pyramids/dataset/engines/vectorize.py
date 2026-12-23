@@ -741,8 +741,8 @@ class _Vector(_Engine["Dataset"]):
 
     def _check_particle_arguments(
         self,
-        u_bands: Sequence[int],
-        v_bands: Sequence[int],
+        u_bands: Sequence[int | np.ndarray],
+        v_bands: Sequence[int | np.ndarray],
         times: Sequence[float],
         duration: float,
         step: float | None,
@@ -785,12 +785,50 @@ class _Vector(_Engine["Dataset"]):
                 "duration must be non-zero; a negative value traces the flow backwards."
             )
         # Reuse the shared guards on one representative pair, then widen to every band.
-        self._check_trace_arguments(abs(duration), step, seeds, u_bands[0], v_bands[0])
-        for band in (*u_bands, *v_bands):
-            validate_band_index(band, self._ds.band_count, name="a flow band")
+        # A component given as an array was read by the caller and has no band index to
+        # check, so band 0 stands in for the shared guards -- which care about the raster,
+        # the CRS and the seeds, none of which depend on which band was named.
+        indices = [b for b in (*u_bands, *v_bands) if isinstance(b, (int, np.integer))]
+        representative = indices[0] if indices else 0
+        self._check_trace_arguments(
+            abs(duration), step, seeds, representative, representative
+        )
+        for band in indices:
+            validate_band_index(int(band), self._ds.band_count, name="a flow band")
+
+    def _read_component(
+        self, component: int | np.integer | np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """One time step's component and its data mask, from a band or an array.
+
+        A band index is read through `_domain_read`, which judges the mask in stored units
+        so a packed sentinel is not mistaken for a measurement. An array has already been
+        read by the caller, so its mask comes from the dataset's declared sentinel and from
+        finiteness -- which is the only way a staggered pair can be traced at all, since a
+        GDAL raster has one size for every band and `u` and `v` differ in shape.
+
+        Args:
+            component: A zero-based band index, or a 2-D array already read.
+
+        Returns:
+            tuple: `(values, mask)` -- the component, and True where it holds data.
+        """
+        if isinstance(component, (int, np.integer)):
+            values, mask = self._ds.analysis._domain_read(int(component))
+            read = (np.asarray(values), np.asarray(mask))
+        else:
+            values = np.asarray(component, dtype="float64")
+            sentinel = self._ds.no_data_value[0] if self._ds.no_data_value else None
+            mask = np.isfinite(values)
+            if sentinel is not None:
+                mask = mask & ~is_no_data(values, sentinel)
+            read = (values, mask)
+        return read
 
     def _read_flow_stack(
-        self, u_bands: Sequence[int], v_bands: Sequence[int]
+        self,
+        u_bands: Sequence[int | np.ndarray],
+        v_bands: Sequence[int | np.ndarray],
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Read every time step's components, aligned and masked as one stack.
 
@@ -810,8 +848,8 @@ class _Vector(_Engine["Dataset"]):
         v_fields: list[np.ndarray] = []
         domain: np.ndarray | None = None
         for u_band, v_band in zip(u_bands, v_bands):
-            u_raw, u_domain = self._ds.analysis._domain_read(u_band)
-            v_raw, v_domain = self._ds.analysis._domain_read(v_band)
+            u_raw, u_domain = self._read_component(u_band)
+            v_raw, v_domain = self._read_component(v_band)
             u_arr, v_arr = _align_staggered(
                 np.asarray(u_raw).astype("float64"), np.asarray(v_raw).astype("float64")
             )
@@ -881,8 +919,8 @@ class _Vector(_Engine["Dataset"]):
 
     def trace_particles(
         self,
-        u_bands: Sequence[int],
-        v_bands: Sequence[int],
+        u_bands: Sequence[int | np.ndarray],
+        v_bands: Sequence[int | np.ndarray],
         times: Sequence[float],
         *,
         seeds: int | FeatureCollection | GeoDataFrame = 200,
@@ -911,10 +949,14 @@ class _Vector(_Engine["Dataset"]):
         documents.
 
         Args:
-            u_bands: The eastward component at each time step, one band index per step.
-            v_bands: The northward component, the same length and order. A pair staggered
-                Arakawa-C style -- `u` one column wider, `v` one row taller -- is averaged
-                onto the shared cells first.
+            u_bands: The eastward component at each time step: one band index per step,
+                or one already-read 2-D array per step. Arrays are what a staggered product
+                needs -- a GDAL raster has a single size for every band, so a WRF `U` of
+                (60, 74) and `V` of (61, 73) cannot be two bands of one dataset. Given
+                arrays, this dataset supplies the georeferencing and they supply the field.
+            v_bands: The northward component, the same length, order and form. A pair
+                staggered Arakawa-C style -- `u` one column wider, `v` one row taller -- is
+                averaged onto the shared cells first.
             times: When each step holds, in seconds, ascending. A forward trace starts at
                 the first entry; a backward one starts at the last and walks down.
             seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how
