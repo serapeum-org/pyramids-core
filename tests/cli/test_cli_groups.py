@@ -252,6 +252,33 @@ class TestGroupedCliStructure:
             f"{domain}: core verbs missing from the root: {core_verbs - root_verbs}"
         )
 
+    @pytest.mark.parametrize(
+        "domain, subgroup, verbs",
+        [
+            # #1902 — statistical trend ops, one consistent verb set across the
+            # three temporal domains.
+            ("nc", "calc", {"mann-kendall", "harmonic", "anomaly"}),
+            ("mesh", "analysis", {"mann-kendall", "harmonic", "anomaly"}),
+        ],
+    )
+    def test_coverage_gap_verbs_are_registered(self, root, domain, subgroup, verbs):
+        """The CLI-coverage-gap slate (#1899-#1907) wired each method to a verb.
+
+        Args:
+            root: The top-level subparsers action.
+            domain: The domain group the verbs live under.
+            subgroup: The subgroup (or ``""`` for the domain root) holding the verbs.
+            verbs: The verb names that must resolve under ``<domain> <subgroup>``.
+
+        Test scenario:
+            Each verb from the coverage-gap issues resolves under its group, so a
+            regression that drops one fails here rather than only in a help-surface test.
+        """
+        group = self._group(root, domain)
+        holder = group if not subgroup else _subparsers(group.choices[subgroup])
+        present = set(holder.choices)
+        assert verbs <= present, f"{domain} {subgroup}: missing verbs {verbs - present}"
+
     def test_process_tool_pair_is_a_subgroup(self, root):
         """`process tool` resolves the old `tools`/`tool` ambiguity into `list`/`show`."""
         process = self._group(root, "process")

@@ -1043,6 +1043,133 @@ def _cmd_curvefit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mann_kendall(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh analysis mann-kendall`` — per-element trend test.
+
+    Replaces the time axis with a 4-band ``statistic`` axis (`tau`, `p_value`,
+    `direction`, `sens_slope`), matching the `nc` / `collection` siblings.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``var``, ``alpha``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.mann_kendall(variable_name=args.var, alpha=args.alpha)
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_harmonic(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh analysis harmonic`` — per-element seasonal decomposition.
+
+    Replaces the time axis with a ``harmonic`` axis of length ``2 * n_harmonics + 1``.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``var``, ``n_harmonics``,
+            ``period``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.harmonic(
+            variable_name=args.var, n_harmonics=args.n_harmonics, period=args.period
+        )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_anomaly(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh analysis anomaly`` — per-element climatological departure.
+
+    Keeps the time axis; each step becomes its anomaly (or z-score) against the normal
+    for its calendar group.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``var``, ``climatology``, ``z``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.anomaly(
+            variable_name=args.var, climatology=args.climatology, z=args.z
+        )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _register_trend(msub: argparse._SubParsersAction) -> None:
+    """Register the statistical trend verbs on the ``mesh analysis`` sub-command action.
+
+    Args:
+        msub: The ``mesh analysis`` group's ``add_subparsers`` action.
+    """
+    mk = msub.add_parser(
+        "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per element"
+    )
+    mk.add_argument("file", help=_HELP_MESH_FILE)
+    mk.add_argument("output", help=_HELP_MESH_OUT)
+    mk.add_argument(
+        "--alpha", type=float, default=0.05, help="two-sided significance level"
+    )
+    _add_var(mk)
+    _add_overwrite(mk)
+    mk.set_defaults(func=_cmd_mann_kendall)
+
+    hm = msub.add_parser(
+        "harmonic", help="harmonic (seasonal) decomposition per element"
+    )
+    hm.add_argument("file", help=_HELP_MESH_FILE)
+    hm.add_argument("output", help=_HELP_MESH_OUT)
+    hm.add_argument(
+        "--n-harmonics",
+        dest="n_harmonics",
+        type=int,
+        default=2,
+        help="number of harmonics K (>= 1)",
+    )
+    hm.add_argument(
+        "--period", type=float, default=365.25, help="fundamental period in days"
+    )
+    _add_var(hm)
+    _add_overwrite(hm)
+    hm.set_defaults(func=_cmd_harmonic)
+
+    an = msub.add_parser(
+        "anomaly", help="departure from a per-calendar-group climatology"
+    )
+    an.add_argument("file", help=_HELP_MESH_FILE)
+    an.add_argument("output", help=_HELP_MESH_OUT)
+    an.add_argument(
+        "--climatology",
+        default="month",
+        choices=("month", "doy"),
+        help="group by calendar month or day-of-year",
+    )
+    an.add_argument(
+        "--no-z",
+        dest="z",
+        action="store_false",
+        help="return the plain departure x - mu instead of a z-score",
+    )
+    _add_var(an)
+    _add_overwrite(an)
+    an.set_defaults(func=_cmd_anomaly, z=True)
+
+
 def _register_fitting(msub: argparse._SubParsersAction) -> None:
     """Register the along-time fitting verbs on the ``mesh`` sub-command action.
 
@@ -1096,3 +1223,4 @@ def add_ugrid_analysis_commands(msub: argparse._SubParsersAction) -> None:
     _register_summaries(msub)
     _register_sampling(msub)
     _register_fitting(msub)
+    _register_trend(msub)

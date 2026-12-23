@@ -37,10 +37,13 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `squeeze` — drop length-one band dimensions
   - `weighted` — weighted reduction over dimension(s)
 - `calc` …
+  - `anomaly` — departure from a per-calendar-group climatology
   - `convert-calendar` — recast the time axis to a calendar
+  - `harmonic` — harmonic (seasonal) decomposition per cell
   - `interp` — interpolate onto new coordinate values
   - `interp-calendar` — interpolate onto a target's time axis
   - `interpolate-na` — fill gaps along a dimension
+  - `mann-kendall` — Mann-Kendall trend test with Sen's slope, per cell
   - `polyfit` — least-squares polynomial fit along a dimension
   - `reduce` — collapse a dimension with an aggregation
 - `export` …
@@ -738,6 +741,65 @@ pyramids nc calc interpolate-na [-h] --dim DIM [--method METHOD] [--limit LIMIT]
 | `--dim` | **required** | the dimension to operate along |
 | `--method` | optional | interpolation method (default: linear) |
 | `--limit` | optional | max consecutive gaps to fill |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc anomaly`
+
+departure from a per-calendar-group climatology
+
+```text
+pyramids nc calc anomaly [-h] --dim DIM [--climatology {month,doy}] [--no-z] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--climatology` | optional | group by calendar month or day-of-year |
+| `--no-z` | optional | return the plain departure x - mu instead of a z-score |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc harmonic`
+
+harmonic (seasonal) decomposition per cell
+
+```text
+pyramids nc calc harmonic [-h] --dim DIM [--n-harmonics N_HARMONICS] [--period PERIOD] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--n-harmonics` | optional | number of harmonics K (>= 1) |
+| `--period` | optional | fundamental period in the dimension's own units |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc mann-kendall`
+
+Mann-Kendall trend test with Sen's slope, per cell
+
+```text
+pyramids nc calc mann-kendall [-h] --dim DIM [--alpha ALPHA] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--alpha` | optional | two-sided significance level |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc calc polyfit`

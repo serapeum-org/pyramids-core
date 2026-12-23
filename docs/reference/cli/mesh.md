@@ -37,6 +37,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `values` — describe every data variable
   - `with-variable` — add a data variable from a NumPy .npy array
 - `analysis` …
+  - `anomaly` — departure from a per-calendar-group climatology
   - `aspect` — per-face aspect (clockwise from north)
   - `binary-dilation` — grow a boolean face mask over its neighbours
   - `binary-erosion` — shrink a boolean face mask at its border
@@ -49,8 +50,10 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `focal-reduce` — k-ring neighbourhood aggregated with a named reducer
   - `focal-std` — k-ring neighbourhood standard deviation
   - `footprint` — dissolved outline of the valid-value faces
+  - `harmonic` — harmonic (seasonal) decomposition per element
   - `hillshade` — per-face shaded relief
   - `histogram` — the variable's value distribution as data
+  - `mann-kendall` — Mann-Kendall trend test with Sen's slope, per element
   - `polyfit` — per-element polynomial trend along time (writes coefficients)
   - `proximity` — topological hop distance to target faces
   - `sample` — element-resolved values at point locations
@@ -967,6 +970,65 @@ pyramids mesh analysis histogram [-h] [--bins BINS] [--range LOW HIGH] [--var VA
 | `--var` | optional | mesh variable to act on; defaults to the only data variable |
 | `--output` | optional | write bin_left/bin_right/count to this CSV path |
 | `--json` | optional | emit JSON |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh analysis anomaly`
+
+departure from a per-calendar-group climatology
+
+```text
+pyramids mesh analysis anomaly [-h] [--climatology {month,doy}] [--no-z] [--var VAR] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh (NetCDF) path |
+
+| option | | description |
+|---|---|---|
+| `--climatology` | optional | group by calendar month or day-of-year |
+| `--no-z` | optional | return the plain departure x - mu instead of a z-score |
+| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh analysis harmonic`
+
+harmonic (seasonal) decomposition per element
+
+```text
+pyramids mesh analysis harmonic [-h] [--n-harmonics N_HARMONICS] [--period PERIOD] [--var VAR] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh (NetCDF) path |
+
+| option | | description |
+|---|---|---|
+| `--n-harmonics` | optional | number of harmonics K (>= 1) |
+| `--period` | optional | fundamental period in days |
+| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh analysis mann-kendall`
+
+Mann-Kendall trend test with Sen's slope, per element
+
+```text
+pyramids mesh analysis mann-kendall [-h] [--alpha ALPHA] [--var VAR] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh (NetCDF) path |
+
+| option | | description |
+|---|---|---|
+| `--alpha` | optional | two-sided significance level |
+| `--var` | optional | mesh variable to act on; defaults to the only data variable |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis polyfit`

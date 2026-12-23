@@ -454,3 +454,53 @@ class TestWeighted:
         out = str(tmp_path / "o.nc")
         with pytest.raises(ValueError):
             run(["weighted", str(_NC_PLEV), out, "--weights", "area", "--how", "nope"])
+
+
+class TestTrendOps:
+    """`pyramids nc calc mann-kendall|harmonic|anomaly` (issue #1902).
+
+    Thin CLI exposure of the three statistical trend operations already on
+    `NetCDFBase`; the math itself is covered by the selection-engine unit tests.
+    """
+
+    def test_mann_kendall_writes_statistic_dim(self, tmp_path):
+        """mann-kendall replaces `time` with a 4-band `statistic` dimension."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(8)])
+        out = str(tmp_path / "mk.nc")
+        rc = run(["mann-kendall", src, out, _DIM, _TIME, "--alpha", "0.05"])
+        assert rc == 0, "mann-kendall should exit 0"
+        dims = _dims(out)
+        assert dims.get("statistic") == 4, f"expected statistic=4, got {dims}"
+
+    def test_harmonic_writes_harmonic_dim(self, tmp_path):
+        """harmonic with one harmonic replaces `time` with a 3-band `harmonic` dim."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(12)])
+        out = str(tmp_path / "h.nc")
+        rc = run(
+            ["harmonic", src, out, _DIM, _TIME, "--n-harmonics", "1", "--period", "12"]
+        )
+        assert rc == 0, "harmonic should exit 0"
+        assert _dims(out).get("harmonic") == 3, "expected a harmonic dim of length 3"
+
+    def test_anomaly_keeps_the_time_dim(self, tmp_path):
+        """anomaly de-seasonalises in place, so the time length is preserved."""
+        out = str(tmp_path / "anom.nc")
+        rc = run(
+            ["anomaly", str(_NC_TIME24), out, _DIM, _TIME, "--climatology", "month"]
+        )
+        assert rc == 0, "anomaly should exit 0"
+        assert _dims(out).get("time") == _dims(str(_NC_TIME24)).get("time"), (
+            "anomaly must preserve the time dimension length"
+        )
+
+    def test_anomaly_plain_departure_runs(self, tmp_path):
+        """--no-z selects the plain `x - mu` departure rather than a z-score."""
+        out = str(tmp_path / "anom2.nc")
+        rc = run(["anomaly", str(_NC_TIME24), out, _DIM, _TIME, "--no-z"])
+        assert rc == 0, "anomaly --no-z should exit 0"
+
+    def test_bad_dimension_raises(self, tmp_path):
+        """An unknown --dim surfaces as a caught ValueError."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(8)])
+        with pytest.raises(ValueError):
+            run(["mann-kendall", src, str(tmp_path / "o.nc"), _DIM, _BAD_DIM])

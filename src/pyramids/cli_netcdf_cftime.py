@@ -266,6 +266,72 @@ def _cmd_nc_polyfit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_mann_kendall(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc mann-kendall`` — the Mann-Kendall trend test per cell.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``alpha``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+
+    Raises:
+        ValueError: ``--dim`` is a spatial axis, is not a band dimension, carries no
+            coordinate values, or is shorter than 4 steps.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).mann_kendall(args.dim, alpha=args.alpha)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_harmonic(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc harmonic`` — the harmonic (seasonal) decomposition per cell.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``n_harmonics``,
+            ``period``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+
+    Raises:
+        ValueError: ``--dim`` is a spatial axis, is not a band dimension, carries no
+            coordinate values, or is shorter than ``2 * n_harmonics + 2`` steps.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).harmonic(
+        args.dim, n_harmonics=args.n_harmonics, period=args.period
+    )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_anomaly(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc anomaly`` — the departure from a per-group climatology.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``climatology``, ``z``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+
+    Raises:
+        ValueError: ``--dim`` is a spatial axis, is not a band dimension, or carries no
+            decodable CF calendar coordinates.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).anomaly(
+        args.dim, climatology=args.climatology, z=args.z
+    )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_nc_interp(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc interp`` — interpolate onto new coordinate values.
 
@@ -584,6 +650,61 @@ def add_nc_cftime_commands(
     )
     nc_pf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_pf.set_defaults(func=_cmd_nc_polyfit)
+
+    nc_mk = ncsub.add_parser(
+        "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per cell"
+    )
+    nc_mk.add_argument("file", help=_HELP_NC_FILE)
+    nc_mk.add_argument("output", help=_HELP_OUTPUT)
+    nc_mk.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_mk.add_argument(
+        "--alpha", type=float, default=0.05, help="two-sided significance level"
+    )
+    nc_mk.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_mk.set_defaults(func=_cmd_nc_mann_kendall)
+
+    nc_hm = ncsub.add_parser(
+        "harmonic", help="harmonic (seasonal) decomposition per cell"
+    )
+    nc_hm.add_argument("file", help=_HELP_NC_FILE)
+    nc_hm.add_argument("output", help=_HELP_OUTPUT)
+    nc_hm.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_hm.add_argument(
+        "--n-harmonics",
+        dest="n_harmonics",
+        type=int,
+        default=2,
+        help="number of harmonics K (>= 1)",
+    )
+    nc_hm.add_argument(
+        "--period",
+        type=float,
+        default=365.25,
+        help="fundamental period in the dimension's own units",
+    )
+    nc_hm.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_hm.set_defaults(func=_cmd_nc_harmonic)
+
+    nc_an = ncsub.add_parser(
+        "anomaly", help="departure from a per-calendar-group climatology"
+    )
+    nc_an.add_argument("file", help=_HELP_NC_FILE)
+    nc_an.add_argument("output", help=_HELP_OUTPUT)
+    nc_an.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_an.add_argument(
+        "--climatology",
+        default="month",
+        choices=("month", "doy"),
+        help="group by calendar month or day-of-year",
+    )
+    nc_an.add_argument(
+        "--no-z",
+        dest="z",
+        action="store_false",
+        help="return the plain departure x - mu instead of a z-score",
+    )
+    nc_an.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_an.set_defaults(func=_cmd_nc_anomaly, z=True)
 
     nc_ip = ncsub.add_parser("interp", help="interpolate onto new coordinate values")
     nc_ip.add_argument("file", help=_HELP_NC_FILE)
