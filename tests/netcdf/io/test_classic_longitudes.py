@@ -7,7 +7,6 @@ where a cell is.
 
 from __future__ import annotations
 
-import h5py
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -26,8 +25,8 @@ SHIFTED = [
 
 def _stored(file: str, variable: str) -> tuple[np.ndarray, np.ndarray]:
     """The values in the file, north-up like every pyramids read, and which are not fill."""
-    with h5py.File(DATA + file) as store:
-        values = store[variable][()][::-1]
+    store = gdal.OpenEx(DATA + file, gdal.OF_MULTIDIM_RASTER)
+    values = store.GetRootGroup().OpenMDArray(variable).ReadAsArray()[::-1]
     return values, np.abs(values) < 1e6
 
 
