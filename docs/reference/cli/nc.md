@@ -80,6 +80,7 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `open-mf` — report a lazy variable stack over files
 - `inspect` …
   - `del-attr` — delete a global attribute
+  - `curvilinear-coords` — the 2-D (lon, lat) arrays of a curvilinear variable
   - `dim-values` — a dimension's coordinate values
   - `metadata` — the full metadata record
   - `set-attr` — set a global attribute
@@ -1386,6 +1387,25 @@ pyramids nc import open-mf [-h] --paths PATHS [PATHS ...] --var VAR [--json]
 | `--json` | optional | emit JSON |
 
 ## Subsystem `nc inspect`
+
+#### `pyramids nc inspect curvilinear-coords`
+
+the 2-D (lon, lat) arrays of a curvilinear variable
+
+```text
+pyramids nc inspect curvilinear-coords [-h] [--var VAR] [--output OUTPUT] [--overwrite] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--var` | optional | variable to read (required for a container) |
+| `--output` | optional | write lon/lat to this .npz path (default: print shapes) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--json` | optional | emit JSON |
 
 #### `pyramids nc inspect del-attr`
 

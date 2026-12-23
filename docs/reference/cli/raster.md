@@ -61,6 +61,7 @@ suggestion.
 - `slope` — surface slope of a DEM
 - `stats` — band statistics (min/max/mean/std)
 - `streamlines` — trace a u/v vector field into line features
+- `particles` — trace a time-varying u/v vector field into line features
 - `subdataset` — extract one subdataset of a container to a raster
 - `reproject` — reproject a raster to a target CRS
 - `resample` — resample a raster to a new cell size
@@ -1272,6 +1273,30 @@ pyramids raster streamlines [-h] [--u-band U_BAND] [--v-band V_BAND] [--seeds SE
 | `--v-band` | optional | v-component band index (default: 1) |
 | `--seeds` | optional | number of random seed points (default: 200) |
 | `--duration` | **required** | how long each parcel is traced through the field |
+| `--step` | optional | integration step (default: derived) |
+| `--rng` | optional | random seed for reproducible seed placement |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster particles`
+
+trace a time-varying u/v vector field into line features
+
+```text
+pyramids raster particles [-h] --u-bands U_BANDS [U_BANDS ...] --v-bands V_BANDS [V_BANDS ...] --times TIMES [TIMES ...] --duration DURATION [--seeds SEEDS] [--step STEP] [--rng RNG] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination vector path |
+
+| option | | description |
+|---|---|---|
+| `--u-bands` | **required** | u-component band index per time step |
+| `--v-bands` | **required** | v-component band index per time step (same length as --u-bands) |
+| `--times` | **required** | the second each step holds, ascending (same length as --u-bands) |
+| `--duration` | **required** | how long each particle is traced through the field |
+| `--seeds` | optional | number of random seed points (default: 200) |
 | `--step` | optional | integration step (default: derived) |
 | `--rng` | optional | random seed for reproducible seed placement |
 | `--overwrite` | optional | replace the output if it already exists |
