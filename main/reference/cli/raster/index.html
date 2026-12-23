@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4604,6 +4604,94 @@
     <span class="md-ellipsis">
       
         pyramids raster slope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-normalize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster normalize
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-data-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster data-extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-fill-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster fill-domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-extract-series" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster extract-series
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-streamlines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster streamlines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-particles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster particles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-change-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster change-no-data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-set-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster set-metadata
       
     </span>
   </a>
@@ -9668,6 +9756,94 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-normalize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster normalize
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-data-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster data-extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-fill-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster fill-domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-extract-series" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster extract-series
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-streamlines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster streamlines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-particles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster particles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-change-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster change-no-data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-raster-set-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids raster set-metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -10342,6 +10518,7 @@ suggestion.</p>
 <li><code>bounds</code> — print the raster bounding box</li>
 <li><code>calc</code> — evaluate a band expression into a new raster</li>
 <li><code>cell-area</code> — per-cell ground area summary</li>
+<li><code>change-no-data</code> — replace the no-data sentinel across the bands</li>
 <li><code>clip</code> — clamp a raster's values to [lower, upper]</li>
 <li><code>aspect</code> — down-slope compass direction of a DEM</li>
 <li><code>cluster</code> — label connected cells within a value range</li>
@@ -10353,11 +10530,14 @@ suggestion.</p>
 <li><code>create</code> — allocate a new raster (placement optional; sparse/out-of-core for .tif)</li>
 <li><code>create-empty</code> — deprecated alias of <code>create</code> (warns and forwards; #1882)</li>
 <li><code>crop</code> — crop a raster by bbox or vector mask</li>
+<li><code>data-extent</code> — map-space bounding box of a band's data cells</li>
 <li><code>dataset-like</code> — stamp a template's georeference onto a .npy array</li>
 <li><code>domain-area</code> — ground area of a band's valid cells</li>
 <li><code>edit-info</code> — edit a raster's CRS / nodata / tags in place</li>
 <li><code>empty-like</code> — allocate a header-only raster aligned to a template</li>
 <li><code>extract</code> — pull a raster's values (optionally at point locations)</li>
+<li><code>extract-series</code> — per-band series sampled at features (CSV)</li>
+<li><code>fill-domain</code> — fill every valid (domain) cell with a value</li>
 <li><code>fillna</code> — give every gap a constant value</li>
 <li><code>focal-mean</code> — moving-window neighbourhood mean</li>
 <li><code>focal-std</code> — moving-window neighbourhood standard deviation</li>
@@ -10369,6 +10549,7 @@ suggestion.</p>
 <li><code>info</code> — print raster metadata</li>
 <li><code>match-histogram</code> — match a band onto a reference's distribution</li>
 <li><code>merge</code> — mosaic rasters into one file</li>
+<li><code>normalize</code> — rescale every band into 0..1</li>
 <li><code>orthorectify</code> — orthorectify a raster from its RPC sensor model</li>
 <li><code>pan-sharpen</code> — fuse a multispectral raster with a finer pan band</li>
 <li><code>percentile-stretch</code> — stretch a band between two percentiles into [0, 1]</li>
@@ -10380,10 +10561,13 @@ suggestion.</p>
 <li><code>sample</code> — read band values at points</li>
 <li><code>select-bands</code> — subset bands into a new raster</li>
 <li><code>set-color-ramp</code> — attach an interpolated colour table and save a copy</li>
+<li><code>set-metadata</code> — set a named GDAL metadata domain's items in place</li>
 <li><code>shapes</code> — vectorize a raster to a vector file (one feature per cell)</li>
 <li><code>sieve</code> — drop pixel clumps below a size threshold</li>
 <li><code>slope</code> — surface slope of a DEM</li>
 <li><code>stats</code> — band statistics (min/max/mean/std)</li>
+<li><code>streamlines</code> — trace a u/v vector field into line features</li>
+<li><code>particles</code> — trace a time-varying u/v vector field into line features</li>
 <li><code>subdataset</code> — extract one subdataset of a container to a raster</li>
 <li><code>reproject</code> — reproject a raster to a target CRS</li>
 <li><code>resample</code> — resample a raster to a new cell size</li>
@@ -13360,13 +13544,436 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-raster-normalize"><a class="toclink" href="#pyramids-raster-normalize"><code>pyramids raster normalize</code></a><a class="headerlink" href="#pyramids-raster-normalize" title="Permanent link">#</a></h4>
+<p>rescale every band into 0..1</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>pyramids raster normalize [-h] [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination raster path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-data-extent"><a class="toclink" href="#pyramids-raster-data-extent"><code>pyramids raster data-extent</code></a><a class="headerlink" href="#pyramids-raster-data-extent" title="Permanent link">#</a></h4>
+<p>print the map-space bounding box of a band's data cells</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>pyramids raster data-extent [-h] [--band BAND] [--json] input
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>raster path to inspect</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>0-based band index (default 0)</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>optional</td>
+<td>emit JSON</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-fill-domain"><a class="toclink" href="#pyramids-raster-fill-domain"><code>pyramids raster fill-domain</code></a><a class="headerlink" href="#pyramids-raster-fill-domain" title="Permanent link">#</a></h4>
+<p>fill every valid (domain) cell with a value</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>pyramids raster fill-domain [-h] --value VALUE [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination raster path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--value</code></td>
+<td><strong>required</strong></td>
+<td>value written into every valid (non-no-data) cell</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-extract-series"><a class="toclink" href="#pyramids-raster-extract-series"><code>pyramids raster extract-series</code></a><a class="headerlink" href="#pyramids-raster-extract-series" title="Permanent link">#</a></h4>
+<p>write a per-band series sampled at features to a CSV</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>pyramids raster extract-series [-h] --features FEATURES [--reducer REDUCER] [--name NAME] [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination CSV path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--features</code></td>
+<td><strong>required</strong></td>
+<td>point/polygon vector file to sample at</td>
+</tr>
+<tr>
+<td><code>--reducer</code></td>
+<td>optional</td>
+<td>per-polygon reducer (default: mean)</td>
+</tr>
+<tr>
+<td><code>--name</code></td>
+<td>optional</td>
+<td>name for the sampled series (default: value)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-streamlines"><a class="toclink" href="#pyramids-raster-streamlines"><code>pyramids raster streamlines</code></a><a class="headerlink" href="#pyramids-raster-streamlines" title="Permanent link">#</a></h4>
+<p>trace a u/v vector field into line features</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>pyramids raster streamlines [-h] [--u-band U_BAND] [--v-band V_BAND] [--seeds SEEDS] --duration DURATION [--step STEP] [--rng RNG] [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination vector path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--u-band</code></td>
+<td>optional</td>
+<td>u-component band index (default: 0)</td>
+</tr>
+<tr>
+<td><code>--v-band</code></td>
+<td>optional</td>
+<td>v-component band index (default: 1)</td>
+</tr>
+<tr>
+<td><code>--seeds</code></td>
+<td>optional</td>
+<td>number of random seed points (default: 200)</td>
+</tr>
+<tr>
+<td><code>--duration</code></td>
+<td><strong>required</strong></td>
+<td>how long each parcel is traced through the field</td>
+</tr>
+<tr>
+<td><code>--step</code></td>
+<td>optional</td>
+<td>integration step (default: derived)</td>
+</tr>
+<tr>
+<td><code>--rng</code></td>
+<td>optional</td>
+<td>random seed for reproducible seed placement</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-particles"><a class="toclink" href="#pyramids-raster-particles"><code>pyramids raster particles</code></a><a class="headerlink" href="#pyramids-raster-particles" title="Permanent link">#</a></h4>
+<p>trace a time-varying u/v vector field into line features</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids raster particles [-h] --u-bands U_BANDS [U_BANDS ...] --v-bands V_BANDS [V_BANDS ...] --times TIMES [TIMES ...] --duration DURATION [--seeds SEEDS] [--step STEP] [--rng RNG] [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination vector path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--u-bands</code></td>
+<td><strong>required</strong></td>
+<td>u-component band index per time step</td>
+</tr>
+<tr>
+<td><code>--v-bands</code></td>
+<td><strong>required</strong></td>
+<td>v-component band index per time step (same length as --u-bands)</td>
+</tr>
+<tr>
+<td><code>--times</code></td>
+<td><strong>required</strong></td>
+<td>the second each step holds, ascending (same length as --u-bands)</td>
+</tr>
+<tr>
+<td><code>--duration</code></td>
+<td><strong>required</strong></td>
+<td>how long each particle is traced through the field</td>
+</tr>
+<tr>
+<td><code>--seeds</code></td>
+<td>optional</td>
+<td>number of random seed points (default: 200)</td>
+</tr>
+<tr>
+<td><code>--step</code></td>
+<td>optional</td>
+<td>integration step (default: derived)</td>
+</tr>
+<tr>
+<td><code>--rng</code></td>
+<td>optional</td>
+<td>random seed for reproducible seed placement</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-change-no-data"><a class="toclink" href="#pyramids-raster-change-no-data"><code>pyramids raster change-no-data</code></a><a class="headerlink" href="#pyramids-raster-change-no-data" title="Permanent link">#</a></h4>
+<p>replace the no-data sentinel across the bands</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>pyramids raster change-no-data [-h] --new-value NEW_VALUE [--old-value OLD_VALUE] [--overwrite] input output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input</code></td>
+<td>required</td>
+<td>source raster path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination raster path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--new-value</code></td>
+<td><strong>required</strong></td>
+<td>the new no-data value</td>
+</tr>
+<tr>
+<td><code>--old-value</code></td>
+<td>optional</td>
+<td>only change cells holding this value (default: the current sentinel)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-raster-set-metadata"><a class="toclink" href="#pyramids-raster-set-metadata"><code>pyramids raster set-metadata</code></a><a class="headerlink" href="#pyramids-raster-set-metadata" title="Permanent link">#</a></h4>
+<p>set a named GDAL metadata domain's items in place</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>pyramids raster set-metadata [-h] --item KEY=VALUE --domain DOMAIN file
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>required</td>
+<td>raster path to edit in place</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--item</code></td>
+<td><strong>required</strong></td>
+<td>a metadata item KEY=VALUE to set; repeat for each item</td>
+</tr>
+<tr>
+<td><code>--domain</code></td>
+<td><strong>required</strong></td>
+<td>the named GDAL metadata domain to write (the default domain is set by <code>raster edit-info</code>)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="subsystem-raster-advanced"><a class="toclink" href="#subsystem-raster-advanced">Subsystem <code>raster advanced</code></a><a class="headerlink" href="#subsystem-raster-advanced" title="Permanent link">#</a></h2>
 <p>Power-user <strong>primitives</strong> — low-level / rarely-one-shot operations (array, coord &amp; dimension mechanics, internal
 reads, geometry micro-ops). Kept here, rather than at the domain's top level, so the common task verbs stay
 uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h4 id="pyramids-raster-advanced-blocks"><a class="toclink" href="#pyramids-raster-advanced-blocks"><code>pyramids raster advanced blocks</code></a><a class="headerlink" href="#pyramids-raster-advanced-blocks" title="Permanent link">#</a></h4>
 <p>list a raster's native block (tile) windows</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>pyramids raster advanced blocks [-h] [--band BAND] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>pyramids raster advanced blocks [-h] [--band BAND] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -13407,7 +14014,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-checksum"><a class="toclink" href="#pyramids-raster-advanced-checksum"><code>pyramids raster advanced checksum</code></a><a class="headerlink" href="#pyramids-raster-advanced-checksum" title="Permanent link">#</a></h4>
 <p>per-band GDAL checksum for integrity verification</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>pyramids raster advanced checksum [-h] [--band BAND] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>pyramids raster advanced checksum [-h] [--band BAND] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -13448,7 +14055,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-create-mask-band"><a class="toclink" href="#pyramids-raster-advanced-create-mask-band"><code>pyramids raster advanced create-mask-band</code></a><a class="headerlink" href="#pyramids-raster-advanced-create-mask-band" title="Permanent link">#</a></h4>
 <p>add a mask band and save the result</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>pyramids raster advanced create-mask-band [-h] [--per-band] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>pyramids raster advanced create-mask-band [-h] [--per-band] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13494,7 +14101,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-geolocate"><a class="toclink" href="#pyramids-raster-advanced-geolocate"><code>pyramids raster advanced geolocate</code></a><a class="headerlink" href="#pyramids-raster-advanced-geolocate" title="Permanent link">#</a></h4>
 <p>warp a raster from its geolocation arrays onto a grid</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>pyramids raster advanced geolocate [-h] [--to-crs TO_CRS] [--resampling RESAMPLING] [--cell-size CELL_SIZE] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>pyramids raster advanced geolocate [-h] [--to-crs TO_CRS] [--resampling RESAMPLING] [--cell-size CELL_SIZE] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13550,7 +14157,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-get-attribute-table"><a class="toclink" href="#pyramids-raster-advanced-get-attribute-table"><code>pyramids raster advanced get-attribute-table</code></a><a class="headerlink" href="#pyramids-raster-advanced-get-attribute-table" title="Permanent link">#</a></h4>
 <p>a band's raster attribute table</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>pyramids raster advanced get-attribute-table [-h] [--band BAND] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>pyramids raster advanced get-attribute-table [-h] [--band BAND] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -13591,7 +14198,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-get-band-by-color"><a class="toclink" href="#pyramids-raster-advanced-get-band-by-color"><code>pyramids raster advanced get-band-by-color</code></a><a class="headerlink" href="#pyramids-raster-advanced-get-band-by-color" title="Permanent link">#</a></h4>
 <p>print the band index for a colour interpretation</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids raster advanced get-band-by-color [-h] --color COLOR [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>pyramids raster advanced get-band-by-color [-h] --color COLOR [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -13632,7 +14239,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-get-mask"><a class="toclink" href="#pyramids-raster-advanced-get-mask"><code>pyramids raster advanced get-mask</code></a><a class="headerlink" href="#pyramids-raster-advanced-get-mask" title="Permanent link">#</a></h4>
 <p>write one band's mask as a raster (0/255)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>pyramids raster advanced get-mask [-h] [--band BAND] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>pyramids raster advanced get-mask [-h] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13678,7 +14285,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-mask-flags"><a class="toclink" href="#pyramids-raster-advanced-mask-flags"><code>pyramids raster advanced mask-flags</code></a><a class="headerlink" href="#pyramids-raster-advanced-mask-flags" title="Permanent link">#</a></h4>
 <p>decode a band's GDAL mask flags</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>pyramids raster advanced mask-flags [-h] [--band BAND] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>pyramids raster advanced mask-flags [-h] [--band BAND] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -13719,7 +14326,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-point"><a class="toclink" href="#pyramids-raster-advanced-point"><code>pyramids raster advanced point</code></a><a class="headerlink" href="#pyramids-raster-advanced-point" title="Permanent link">#</a></h4>
 <p>sample band value(s) at a map coordinate</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>pyramids raster advanced point [-h] [--point-crs POINT_CRS] [--band BAND] [--json] input x y
+<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>pyramids raster advanced point [-h] [--point-crs POINT_CRS] [--band BAND] [--json] input x y
 </code></pre></div>
 <table>
 <thead>
@@ -13775,7 +14382,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-preview"><a class="toclink" href="#pyramids-raster-advanced-preview"><code>pyramids raster advanced preview</code></a><a class="headerlink" href="#pyramids-raster-advanced-preview" title="Permanent link">#</a></h4>
 <p>write a whole-image decimated thumbnail raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>pyramids raster advanced preview [-h] [--max-size MAX_SIZE] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>pyramids raster advanced preview [-h] [--max-size MAX_SIZE] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13831,7 +14438,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-read-masks"><a class="toclink" href="#pyramids-raster-advanced-read-masks"><code>pyramids raster advanced read-masks</code></a><a class="headerlink" href="#pyramids-raster-advanced-read-masks" title="Permanent link">#</a></h4>
 <p>write per-band mask array(s) as a raster (0/255)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>pyramids raster advanced read-masks [-h] [--band BAND] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-71-1" name="__codelineno-71-1" href="#__codelineno-71-1"></a>pyramids raster advanced read-masks [-h] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13877,7 +14484,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-read-overview-array"><a class="toclink" href="#pyramids-raster-advanced-read-overview-array"><code>pyramids raster advanced read-overview-array</code></a><a class="headerlink" href="#pyramids-raster-advanced-read-overview-array" title="Permanent link">#</a></h4>
 <p>read one overview level to a raster or --json stats</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>pyramids raster advanced read-overview-array [-h] [--band BAND] [--overview-index OVERVIEW_INDEX] [--json] [--overwrite] input [output]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>pyramids raster advanced read-overview-array [-h] [--band BAND] [--overview-index OVERVIEW_INDEX] [--json] [--overwrite] input [output]
 </code></pre></div>
 <table>
 <thead>
@@ -13933,7 +14540,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-read-part"><a class="toclink" href="#pyramids-raster-advanced-read-part"><code>pyramids raster advanced read-part</code></a><a class="headerlink" href="#pyramids-raster-advanced-read-part" title="Permanent link">#</a></h4>
 <p>read a geographic window to a raster (overview-decimated)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>pyramids raster advanced read-part [-h] --bbox MINX MINY MAXX MAXY [--dst-width DST_WIDTH] [--dst-height DST_HEIGHT] [--gsd GSD] [--bbox-crs BBOX_CRS] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-73-1" name="__codelineno-73-1" href="#__codelineno-73-1"></a>pyramids raster advanced read-part [-h] --bbox MINX MINY MAXX MAXY [--dst-width DST_WIDTH] [--dst-height DST_HEIGHT] [--gsd GSD] [--bbox-crs BBOX_CRS] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14009,7 +14616,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-read-tile"><a class="toclink" href="#pyramids-raster-advanced-read-tile"><code>pyramids raster advanced read-tile</code></a><a class="headerlink" href="#pyramids-raster-advanced-read-tile" title="Permanent link">#</a></h4>
 <p>read a Web-Mercator XYZ tile to an EPSG:3857 raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>pyramids raster advanced read-tile [-h] [--tilesize TILESIZE] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output z x y
+<div class="highlight"><pre><span></span><code><a id="__codelineno-74-1" name="__codelineno-74-1" href="#__codelineno-74-1"></a>pyramids raster advanced read-tile [-h] [--tilesize TILESIZE] [--resampling RESAMPLING] [--band BAND] [--overwrite] input output z x y
 </code></pre></div>
 <table>
 <thead>
@@ -14080,7 +14687,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-same-grid"><a class="toclink" href="#pyramids-raster-advanced-same-grid"><code>pyramids raster advanced same-grid</code></a><a class="headerlink" href="#pyramids-raster-advanced-same-grid" title="Permanent link">#</a></h4>
 <p>whether two rasters share a grid (and CRS)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>pyramids raster advanced same-grid [-h] [--no-compare-crs] [--json] a b
+<div class="highlight"><pre><span></span><code><a id="__codelineno-75-1" name="__codelineno-75-1" href="#__codelineno-75-1"></a>pyramids raster advanced same-grid [-h] [--no-compare-crs] [--json] a b
 </code></pre></div>
 <table>
 <thead>
@@ -14126,7 +14733,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-set-attribute-table"><a class="toclink" href="#pyramids-raster-advanced-set-attribute-table"><code>pyramids raster advanced set-attribute-table</code></a><a class="headerlink" href="#pyramids-raster-advanced-set-attribute-table" title="Permanent link">#</a></h4>
 <p>attach an attribute table to a raster band (edits the raster in place)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>pyramids raster advanced set-attribute-table [-h] [--band BAND] input table
+<div class="highlight"><pre><span></span><code><a id="__codelineno-76-1" name="__codelineno-76-1" href="#__codelineno-76-1"></a>pyramids raster advanced set-attribute-table [-h] [--band BAND] input table
 </code></pre></div>
 <table>
 <thead>
@@ -14167,7 +14774,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-set-rpcs"><a class="toclink" href="#pyramids-raster-advanced-set-rpcs"><code>pyramids raster advanced set-rpcs</code></a><a class="headerlink" href="#pyramids-raster-advanced-set-rpcs" title="Permanent link">#</a></h4>
 <p>attach RPC sensor-model metadata and save a copy</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>pyramids raster advanced set-rpcs [-h] --rpc-json RPC_JSON [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-77-1" name="__codelineno-77-1" href="#__codelineno-77-1"></a>pyramids raster advanced set-rpcs [-h] --rpc-json RPC_JSON [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14213,7 +14820,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-transect"><a class="toclink" href="#pyramids-raster-advanced-transect"><code>pyramids raster advanced transect</code></a><a class="headerlink" href="#pyramids-raster-advanced-transect" title="Permanent link">#</a></h4>
 <p>sample a band along a line into a profile</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>pyramids raster advanced transect [-h] --line LINE (--n N | --step STEP) [--band BAND] [--driver DRIVER] [--json] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-78-1" name="__codelineno-78-1" href="#__codelineno-78-1"></a>pyramids raster advanced transect [-h] --line LINE (--n N | --step STEP) [--band BAND] [--driver DRIVER] [--json] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14284,7 +14891,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-translate"><a class="toclink" href="#pyramids-raster-advanced-translate"><code>pyramids raster advanced translate</code></a><a class="headerlink" href="#pyramids-raster-advanced-translate" title="Permanent link">#</a></h4>
 <p>subset / rescale / retype a raster (gdal_translate-style)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-71-1" name="__codelineno-71-1" href="#__codelineno-71-1"></a>pyramids raster advanced translate [-h] [--unscale] [--output-type OUTPUT_TYPE] [--nodata NODATA] [--src-win XOFF YOFF XSIZE YSIZE] [--proj-win ULX ULY LRX LRY] [--scale V [V ...]] [--bands N [N ...]] [--resampling RESAMPLING] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids raster advanced translate [-h] [--unscale] [--output-type OUTPUT_TYPE] [--nodata NODATA] [--src-win XOFF YOFF XSIZE YSIZE] [--proj-win ULX ULY LRX LRY] [--scale V [V ...]] [--bands N [N ...]] [--resampling RESAMPLING] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14365,7 +14972,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-warped-view"><a class="toclink" href="#pyramids-raster-advanced-warped-view"><code>pyramids raster advanced warped-view</code></a><a class="headerlink" href="#pyramids-raster-advanced-warped-view" title="Permanent link">#</a></h4>
 <p>write an on-the-fly reprojected raster (optional grid/window)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>pyramids raster advanced warped-view [-h] --crs CRS [--resampling RESAMPLING] [--cell-size CELL_SIZE] [--bbox MINX MINY MAXX MAXY] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids raster advanced warped-view [-h] --crs CRS [--resampling RESAMPLING] [--cell-size CELL_SIZE] [--bbox MINX MINY MAXX MAXY] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14426,7 +15033,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-wrap-longitude"><a class="toclink" href="#pyramids-raster-advanced-wrap-longitude"><code>pyramids raster advanced wrap-longitude</code></a><a class="headerlink" href="#pyramids-raster-advanced-wrap-longitude" title="Permanent link">#</a></h4>
 <p>shift a global grid from the 0..360 to the -180..180 frame</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-73-1" name="__codelineno-73-1" href="#__codelineno-73-1"></a>pyramids raster advanced wrap-longitude [-h] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-81-1" name="__codelineno-81-1" href="#__codelineno-81-1"></a>pyramids raster advanced wrap-longitude [-h] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14467,7 +15074,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-band-color"><a class="toclink" href="#pyramids-raster-advanced-band-color"><code>pyramids raster advanced band-color</code></a><a class="headerlink" href="#pyramids-raster-advanced-band-color" title="Permanent link">#</a></h4>
 <p>read or set per-band colour interpretation</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-74-1" name="__codelineno-74-1" href="#__codelineno-74-1"></a>pyramids raster advanced band-color [-h] [--set BAND=COLOR [BAND=COLOR ...]] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-82-1" name="__codelineno-82-1" href="#__codelineno-82-1"></a>pyramids raster advanced band-color [-h] [--set BAND=COLOR [BAND=COLOR ...]] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14508,7 +15115,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-band-units"><a class="toclink" href="#pyramids-raster-advanced-band-units"><code>pyramids raster advanced band-units</code></a><a class="headerlink" href="#pyramids-raster-advanced-band-units" title="Permanent link">#</a></h4>
 <p>read or relabel per-band unit labels</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-75-1" name="__codelineno-75-1" href="#__codelineno-75-1"></a>pyramids raster advanced band-units [-h] [--set UNIT [UNIT ...]] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-83-1" name="__codelineno-83-1" href="#__codelineno-83-1"></a>pyramids raster advanced band-units [-h] [--set UNIT [UNIT ...]] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14549,7 +15156,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-cell-coords"><a class="toclink" href="#pyramids-raster-advanced-cell-coords"><code>pyramids raster advanced cell-coords</code></a><a class="headerlink" href="#pyramids-raster-advanced-cell-coords" title="Permanent link">#</a></h4>
 <p>coordinates of each in-domain cell</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-76-1" name="__codelineno-76-1" href="#__codelineno-76-1"></a>pyramids raster advanced cell-coords [-h] [--location LOCATION] [--domain-only] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-84-1" name="__codelineno-84-1" href="#__codelineno-84-1"></a>pyramids raster advanced cell-coords [-h] [--location LOCATION] [--domain-only] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14595,7 +15202,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-color-table"><a class="toclink" href="#pyramids-raster-advanced-color-table"><code>pyramids raster advanced color-table</code></a><a class="headerlink" href="#pyramids-raster-advanced-color-table" title="Permanent link">#</a></h4>
 <p>read or set the colour table</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-77-1" name="__codelineno-77-1" href="#__codelineno-77-1"></a>pyramids raster advanced color-table [-h] [--from-csv FROM_CSV] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a>pyramids raster advanced color-table [-h] [--from-csv FROM_CSV] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14636,7 +15243,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-rowcol"><a class="toclink" href="#pyramids-raster-advanced-rowcol"><code>pyramids raster advanced rowcol</code></a><a class="headerlink" href="#pyramids-raster-advanced-rowcol" title="Permanent link">#</a></h4>
 <p>map map coordinates (x, y) to (row, col) indices</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-78-1" name="__codelineno-78-1" href="#__codelineno-78-1"></a>pyramids raster advanced rowcol [-h] --x X [X ...] --y Y [Y ...] [--clip] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a>pyramids raster advanced rowcol [-h] --x X [X ...] --y Y [Y ...] [--clip] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14687,7 +15294,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-advanced-xy"><a class="toclink" href="#pyramids-raster-advanced-xy"><code>pyramids raster advanced xy</code></a><a class="headerlink" href="#pyramids-raster-advanced-xy" title="Permanent link">#</a></h4>
 <p>map (row, col) indices to map coordinates (x, y)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids raster advanced xy [-h] --row ROW [ROW ...] --col COL [COL ...] [--corner] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-87-1" name="__codelineno-87-1" href="#__codelineno-87-1"></a>pyramids raster advanced xy [-h] --row ROW [ROW ...] --col COL [COL ...] [--corner] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14740,7 +15347,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Cloud-Optimized GeoTIFF create / validate / inspect.</p>
 <h4 id="pyramids-raster-cog-create"><a class="toclink" href="#pyramids-raster-cog-create"><code>pyramids raster cog create</code></a><a class="headerlink" href="#pyramids-raster-cog-create" title="Permanent link">#</a></h4>
 <p>write a raster as a COG</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids raster cog create [-h] [--profile {deflate,jpeg,lerc,lerc_deflate,lerc_zstd,lzw,packbits,raw,webp,zstd}] [--compress COMPRESS] [--blocksize BLOCKSIZE] [--no-validate] [--overwrite] [--json] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-88-1" name="__codelineno-88-1" href="#__codelineno-88-1"></a>pyramids raster cog create [-h] [--profile {deflate,jpeg,lerc,lerc_deflate,lerc_zstd,lzw,packbits,raw,webp,zstd}] [--compress COMPRESS] [--blocksize BLOCKSIZE] [--no-validate] [--overwrite] [--json] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14806,7 +15413,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-cog-info"><a class="toclink" href="#pyramids-raster-cog-info"><code>pyramids raster cog info</code></a><a class="headerlink" href="#pyramids-raster-cog-info" title="Permanent link">#</a></h4>
 <p>print structured COG metadata</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-81-1" name="__codelineno-81-1" href="#__codelineno-81-1"></a>pyramids raster cog info [-h] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-89-1" name="__codelineno-89-1" href="#__codelineno-89-1"></a>pyramids raster cog info [-h] file
 </code></pre></div>
 <table>
 <thead>
@@ -14826,7 +15433,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-cog-validate"><a class="toclink" href="#pyramids-raster-cog-validate"><code>pyramids raster cog validate</code></a><a class="headerlink" href="#pyramids-raster-cog-validate" title="Permanent link">#</a></h4>
 <p>validate a COG</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-82-1" name="__codelineno-82-1" href="#__codelineno-82-1"></a>pyramids raster cog validate [-h] [--strict] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-90-1" name="__codelineno-90-1" href="#__codelineno-90-1"></a>pyramids raster cog validate [-h] [--strict] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14869,7 +15476,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Write the data out to a file or format.</p>
 <h4 id="pyramids-raster-export-bytes"><a class="toclink" href="#pyramids-raster-export-bytes"><code>pyramids raster export bytes</code></a><a class="headerlink" href="#pyramids-raster-export-bytes" title="Permanent link">#</a></h4>
 <p>serialize a raster to raw bytes</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-83-1" name="__codelineno-83-1" href="#__codelineno-83-1"></a>pyramids raster export bytes [-h] [--driver DRIVER] [--overwrite] input [output]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-91-1" name="__codelineno-91-1" href="#__codelineno-91-1"></a>pyramids raster export bytes [-h] [--driver DRIVER] [--overwrite] input [output]
 </code></pre></div>
 <table>
 <thead>
@@ -14915,7 +15522,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-cog-bytes"><a class="toclink" href="#pyramids-raster-export-cog-bytes"><code>pyramids raster export cog-bytes</code></a><a class="headerlink" href="#pyramids-raster-export-cog-bytes" title="Permanent link">#</a></h4>
 <p>serialize a raster to Cloud Optimized GeoTIFF bytes</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-84-1" name="__codelineno-84-1" href="#__codelineno-84-1"></a>pyramids raster export cog-bytes [-h] [--compression COMPRESSION] [--blocksize BLOCKSIZE] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a>pyramids raster export cog-bytes [-h] [--compression COMPRESSION] [--blocksize BLOCKSIZE] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -14966,7 +15573,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-dataframe"><a class="toclink" href="#pyramids-raster-export-dataframe"><code>pyramids raster export dataframe</code></a><a class="headerlink" href="#pyramids-raster-export-dataframe" title="Permanent link">#</a></h4>
 <p>write a per-cell table (CSV, or Parquet by extension)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a>pyramids raster export dataframe [-h] [--bands BANDS [BANDS ...]] [--dropna] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a>pyramids raster export dataframe [-h] [--bands BANDS [BANDS ...]] [--dropna] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15017,7 +15624,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-image"><a class="toclink" href="#pyramids-raster-export-image"><code>pyramids raster export image</code></a><a class="headerlink" href="#pyramids-raster-export-image" title="Permanent link">#</a></h4>
 <p>write a colour-mapped RGB image of a band (PNG/JPEG)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a>pyramids raster export image [-h] [--band BAND] [--cmap CMAP] [--exclude-value EXCLUDE_VALUE] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a>pyramids raster export image [-h] [--band BAND] [--cmap CMAP] [--exclude-value EXCLUDE_VALUE] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15073,7 +15680,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-polygons"><a class="toclink" href="#pyramids-raster-export-polygons"><code>pyramids raster export polygons</code></a><a class="headerlink" href="#pyramids-raster-export-polygons" title="Permanent link">#</a></h4>
 <p>dissolve connected equal-valued cells into polygons (vector file)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-87-1" name="__codelineno-87-1" href="#__codelineno-87-1"></a>pyramids raster export polygons [-h] [--band BAND] [--driver DRIVER] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-95-1" name="__codelineno-95-1" href="#__codelineno-95-1"></a>pyramids raster export polygons [-h] [--band BAND] [--driver DRIVER] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15124,7 +15731,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-raster"><a class="toclink" href="#pyramids-raster-export-raster"><code>pyramids raster export raster</code></a><a class="headerlink" href="#pyramids-raster-export-raster" title="Permanent link">#</a></h4>
 <p>write a raster (to_file alias) with band/tiling options</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-88-1" name="__codelineno-88-1" href="#__codelineno-88-1"></a>pyramids raster export raster [-h] [--band BAND] [--tile-length TILE_LENGTH] [--driver DRIVER] [--creation-option KEY=VALUE] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-96-1" name="__codelineno-96-1" href="#__codelineno-96-1"></a>pyramids raster export raster [-h] [--band BAND] [--tile-length TILE_LENGTH] [--driver DRIVER] [--creation-option KEY=VALUE] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15185,7 +15792,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-stac-item"><a class="toclink" href="#pyramids-raster-export-stac-item"><code>pyramids raster export stac-item</code></a><a class="headerlink" href="#pyramids-raster-export-stac-item" title="Permanent link">#</a></h4>
 <p>write a STAC Item JSON document</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-89-1" name="__codelineno-89-1" href="#__codelineno-89-1"></a>pyramids raster export stac-item [-h] --item-id ITEM_ID [--asset-href ASSET_HREF] [--datetime DATETIME] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>pyramids raster export stac-item [-h] --item-id ITEM_ID [--asset-href ASSET_HREF] [--datetime DATETIME] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15241,7 +15848,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-terrain-rgb"><a class="toclink" href="#pyramids-raster-export-terrain-rgb"><code>pyramids raster export terrain-rgb</code></a><a class="headerlink" href="#pyramids-raster-export-terrain-rgb" title="Permanent link">#</a></h4>
 <p>encode a DEM to Mapbox/Terrarium terrain-RGB</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-90-1" name="__codelineno-90-1" href="#__codelineno-90-1"></a>pyramids raster export terrain-rgb [-h] [--encoding {mapbox,terrarium}] [--band BAND] [--tiles] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-98-1" name="__codelineno-98-1" href="#__codelineno-98-1"></a>pyramids raster export terrain-rgb [-h] [--encoding {mapbox,terrarium}] [--band BAND] [--tiles] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15307,7 +15914,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-xyz"><a class="toclink" href="#pyramids-raster-export-xyz"><code>pyramids raster export xyz</code></a><a class="headerlink" href="#pyramids-raster-export-xyz" title="Permanent link">#</a></h4>
 <p>write a lon/lat/value XYZ point table</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-91-1" name="__codelineno-91-1" href="#__codelineno-91-1"></a>pyramids raster export xyz [-h] [--bands BANDS [BANDS ...]] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids raster export xyz [-h] [--bands BANDS [BANDS ...]] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15353,7 +15960,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-export-zarr"><a class="toclink" href="#pyramids-raster-export-zarr"><code>pyramids raster export zarr</code></a><a class="headerlink" href="#pyramids-raster-export-zarr" title="Permanent link">#</a></h4>
 <p>write the raster to a Zarr store</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a>pyramids raster export zarr [-h] [--mode MODE] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids raster export zarr [-h] [--mode MODE] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -15401,7 +16008,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Read / construct the data from another source.</p>
 <h4 id="pyramids-raster-import-archive"><a class="toclink" href="#pyramids-raster-import-archive"><code>pyramids raster import archive</code></a><a class="headerlink" href="#pyramids-raster-import-archive" title="Permanent link">#</a></h4>
 <p>stack the raster members of a zip/tar/gzip archive</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a>pyramids raster import archive [-h] [--kind KIND] [--member-glob MEMBER_GLOB] [--band-names BAND_NAMES [BAND_NAMES ...]] [--align] [--no-data-value NO_DATA_VALUE] [--overwrite] archive output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pyramids raster import archive [-h] [--kind KIND] [--member-glob MEMBER_GLOB] [--band-names BAND_NAMES [BAND_NAMES ...]] [--align] [--no-data-value NO_DATA_VALUE] [--overwrite] archive output
 </code></pre></div>
 <table>
 <thead>
@@ -15467,7 +16074,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-band-files"><a class="toclink" href="#pyramids-raster-import-band-files"><code>pyramids raster import band-files</code></a><a class="headerlink" href="#pyramids-raster-import-band-files" title="Permanent link">#</a></h4>
 <p>stack single-band rasters into a multiband raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a>pyramids raster import band-files [-h] [--band-names BAND_NAMES [BAND_NAMES ...]] [--align] [--resampling RESAMPLING] [--no-data-value NO_DATA_VALUE] [--overwrite] files [files ...] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>pyramids raster import band-files [-h] [--band-names BAND_NAMES [BAND_NAMES ...]] [--align] [--resampling RESAMPLING] [--no-data-value NO_DATA_VALUE] [--overwrite] files [files ...] output
 </code></pre></div>
 <table>
 <thead>
@@ -15528,7 +16135,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-bytes"><a class="toclink" href="#pyramids-raster-import-bytes"><code>pyramids raster import bytes</code></a><a class="headerlink" href="#pyramids-raster-import-bytes" title="Permanent link">#</a></h4>
 <p>open a raster held as raw bytes</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-95-1" name="__codelineno-95-1" href="#__codelineno-95-1"></a>pyramids raster import bytes [-h] [--stdin] [--suffix SUFFIX] [--name NAME] [--overwrite] [input] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pyramids raster import bytes [-h] [--stdin] [--suffix SUFFIX] [--name NAME] [--overwrite] [input] output
 </code></pre></div>
 <table>
 <thead>
@@ -15584,7 +16191,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-dataframe"><a class="toclink" href="#pyramids-raster-import-dataframe"><code>pyramids raster import dataframe</code></a><a class="headerlink" href="#pyramids-raster-import-dataframe" title="Permanent link">#</a></h4>
 <p>rebuild a raster from a (band, y, x) CSV table</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-96-1" name="__codelineno-96-1" href="#__codelineno-96-1"></a>pyramids raster import dataframe [-h] --x X --y Y [--band BAND] [--value VALUE] [--crs CRS] [--no-data-value NO_DATA_VALUE] [--overwrite] csv output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pyramids raster import dataframe [-h] --x X --y Y [--band BAND] [--value VALUE] [--crs CRS] [--no-data-value NO_DATA_VALUE] [--overwrite] csv output
 </code></pre></div>
 <table>
 <thead>
@@ -15655,7 +16262,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-point-arrays"><a class="toclink" href="#pyramids-raster-import-point-arrays"><code>pyramids raster import point-arrays</code></a><a class="headerlink" href="#pyramids-raster-import-point-arrays" title="Permanent link">#</a></h4>
 <p>grid raw x/y/z columns of a CSV</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
 </code></pre></div>
 <table>
 <thead>
@@ -15746,7 +16353,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-points"><a class="toclink" href="#pyramids-raster-import-points"><code>pyramids raster import points</code></a><a class="headerlink" href="#pyramids-raster-import-points" title="Permanent link">#</a></h4>
 <p>interpolate a point vector layer to a grid</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-98-1" name="__codelineno-98-1" href="#__codelineno-98-1"></a>pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--epsg EPSG] [--overwrite] vector output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--epsg EPSG] [--overwrite] vector output
 </code></pre></div>
 <table>
 <thead>
@@ -15822,7 +16429,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-zarr"><a class="toclink" href="#pyramids-raster-import-zarr"><code>pyramids raster import zarr</code></a><a class="headerlink" href="#pyramids-raster-import-zarr" title="Permanent link">#</a></h4>
 <p>read a pyramids-written Zarr store</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids raster import zarr [-h] [--level LEVEL] [--data-name DATA_NAME] [--storage-options STORAGE_OPTIONS] [--overwrite] store output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-107-1" name="__codelineno-107-1" href="#__codelineno-107-1"></a>pyramids raster import zarr [-h] [--level LEVEL] [--data-name DATA_NAME] [--storage-options STORAGE_OPTIONS] [--overwrite] store output
 </code></pre></div>
 <table>
 <thead>
@@ -15880,7 +16487,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Build or rebuild a raster's image pyramids (overviews).</p>
 <h4 id="pyramids-raster-overview-create"><a class="toclink" href="#pyramids-raster-overview-create"><code>pyramids raster overview create</code></a><a class="headerlink" href="#pyramids-raster-overview-create" title="Permanent link">#</a></h4>
 <p>build a raster's image pyramids in place</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids raster overview create [-h] [--resampling RESAMPLING] [--levels LEVELS [LEVELS ...]] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-108-1" name="__codelineno-108-1" href="#__codelineno-108-1"></a>pyramids raster overview create [-h] [--resampling RESAMPLING] [--levels LEVELS [LEVELS ...]] file
 </code></pre></div>
 <table>
 <thead>
@@ -15921,7 +16528,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-overview-recreate"><a class="toclink" href="#pyramids-raster-overview-recreate"><code>pyramids raster overview recreate</code></a><a class="headerlink" href="#pyramids-raster-overview-recreate" title="Permanent link">#</a></h4>
 <p>regenerate a raster's existing overviews in place</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pyramids raster overview recreate [-h] [--resampling RESAMPLING] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pyramids raster overview recreate [-h] [--resampling RESAMPLING] file
 </code></pre></div>
 <table>
 <thead>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4123,6 +4123,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-collection-animate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection animate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-collection-clip" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4160,6 +4171,17 @@
     <span class="md-ellipsis">
       
         pyramids collection merge
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-collection-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection plot
       
     </span>
   </a>
@@ -8381,6 +8403,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-collection-animate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection animate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-collection-clip" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8418,6 +8451,17 @@
     <span class="md-ellipsis">
       
         pyramids collection merge
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-collection-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection plot
       
     </span>
   </a>
@@ -8905,10 +8949,12 @@ suggestion.</p>
 <h2 id="command-tree"><a class="toclink" href="#command-tree">Command tree</a><a class="headerlink" href="#command-tree" title="Permanent link">#</a></h2>
 <ul>
 <li><code>align</code> — align every timestep to a reference raster grid</li>
+<li><code>animate</code> — animate the stack's rasters (alias of plot)</li>
 <li><code>clip</code> — clamp every timestep's values to [lower, upper]</li>
 <li><code>crop</code> — crop every timestep to a mask or bbox</li>
 <li><code>info</code> — summarize a raster stack</li>
 <li><code>merge</code> — mosaic every timestep into one raster</li>
+<li><code>plot</code> — render the stack as an animation via cleopatra</li>
 <li><code>reduce</code> — write a time reduction of a stack</li>
 <li><code>reproject</code> — reproject every timestep to a target CRS</li>
 <li><code>resample</code> — calendar-frequency time reduction (one raster per window)</li>
@@ -9016,11 +9062,79 @@ suggestion.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-collection-animate"><a class="toclink" href="#pyramids-collection-animate"><code>pyramids collection animate</code></a><a class="headerlink" href="#pyramids-collection-animate" title="Permanent link">#</a></h4>
+<p>animate the stack's rasters (alias of plot)</p>
+<p>Renders the stack of timestep slices as an animation through cleopatra; the Agg backend is forced first so a
+headless run never pops a GUI window. Identical to <code>plot</code> under the cross-class name.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids collection animate [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--band BAND] [--fps FPS] [--overwrite] glob output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>glob</code></td>
+<td>required</td>
+<td>glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination animation path (e.g. .gif)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--source</code></td>
+<td>optional</td>
+<td>how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: <code>files</code>, <code>zarr</code>, <code>archive</code>)</td>
+</tr>
+<tr>
+<td><code>--member-glob</code></td>
+<td>optional</td>
+<td>with --source archive: glob selecting members inside the archive</td>
+</tr>
+<tr>
+<td><code>--date-format</code></td>
+<td>optional</td>
+<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis</td>
+</tr>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>band to render (default: 0)</td>
+</tr>
+<tr>
+<td><code>--fps</code></td>
+<td>optional</td>
+<td>frames per second (default: 2)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-collection-clip"><a class="toclink" href="#pyramids-collection-clip"><code>pyramids collection clip</code></a><a class="headerlink" href="#pyramids-collection-clip" title="Permanent link">#</a></h4>
 <p>clamp every timestep's values to [lower, upper]</p>
 <p>Each timestep runs the per-raster clamp, so a declared no-data cell survives rather than being
 lifted to <code>--lower</code> (#1851, #1854).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--lower LOWER] [--upper UPPER] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--lower LOWER] [--upper UPPER] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9086,7 +9200,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-crop"><a class="toclink" href="#pyramids-collection-crop"><code>pyramids collection crop</code></a><a class="headerlink" href="#pyramids-collection-crop" title="Permanent link">#</a></h4>
 <p>crop every timestep to a mask or bbox</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9162,7 +9276,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-info"><a class="toclink" href="#pyramids-collection-info"><code>pyramids collection info</code></a><a class="headerlink" href="#pyramids-collection-info" title="Permanent link">#</a></h4>
 <p>summarize a raster stack</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
 </code></pre></div>
 <table>
 <thead>
@@ -9213,7 +9327,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-merge"><a class="toclink" href="#pyramids-collection-merge"><code>pyramids collection merge</code></a><a class="headerlink" href="#pyramids-collection-merge" title="Permanent link">#</a></h4>
 <p>mosaic every timestep into one raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9287,9 +9401,77 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-collection-plot"><a class="toclink" href="#pyramids-collection-plot"><code>pyramids collection plot</code></a><a class="headerlink" href="#pyramids-collection-plot" title="Permanent link">#</a></h4>
+<p>render the stack as an animation via cleopatra</p>
+<p>Renders the stack of timestep slices as animation frames through cleopatra; the Agg backend is forced first so a
+headless run never pops a GUI window.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids collection plot [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--band BAND] [--fps FPS] [--overwrite] glob output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>glob</code></td>
+<td>required</td>
+<td>glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination animation path (e.g. .gif)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--source</code></td>
+<td>optional</td>
+<td>how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: <code>files</code>, <code>zarr</code>, <code>archive</code>)</td>
+</tr>
+<tr>
+<td><code>--member-glob</code></td>
+<td>optional</td>
+<td>with --source archive: glob selecting members inside the archive</td>
+</tr>
+<tr>
+<td><code>--date-format</code></td>
+<td>optional</td>
+<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis</td>
+</tr>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>band to render (default: 0)</td>
+</tr>
+<tr>
+<td><code>--fps</code></td>
+<td>optional</td>
+<td>frames per second (default: 2)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-collection-reduce"><a class="toclink" href="#pyramids-collection-reduce"><code>pyramids collection reduce</code></a><a class="headerlink" href="#pyramids-collection-reduce" title="Permanent link">#</a></h4>
 <p>write a time reduction of a stack</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection reduce [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --reduce {mean,sum,min,max,std,var} [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids collection reduce [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --reduce {mean,sum,min,max,std,var} [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9350,7 +9532,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-reproject"><a class="toclink" href="#pyramids-collection-reproject"><code>pyramids collection reproject</code></a><a class="headerlink" href="#pyramids-collection-reproject" title="Permanent link">#</a></h4>
 <p>reproject every timestep to a target CRS</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids collection reproject [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --crs CRS [--resampling RESAMPLING] [--maintain-alignment] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids collection reproject [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --crs CRS [--resampling RESAMPLING] [--maintain-alignment] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9421,7 +9603,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-resample"><a class="toclink" href="#pyramids-collection-resample"><code>pyramids collection resample</code></a><a class="headerlink" href="#pyramids-collection-resample" title="Permanent link">#</a></h4>
 <p>calendar-frequency time reduction (one raster per window)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids collection resample [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --freq FREQ [--op {mean,sum,min,max,std,var,median,quantile,percentile,mode,trend,sens_slope}] [--q Q] [--no-skipna] [--times TIMES] [--pattern PATTERN] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids collection resample [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --freq FREQ [--op {mean,sum,min,max,std,var,median,quantile,percentile,mode,trend,sens_slope}] [--q Q] [--no-skipna] [--times TIMES] [--pattern PATTERN] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9508,15 +9690,15 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 <h2 id="subsystem-collection-analytics"><a class="toclink" href="#subsystem-collection-analytics">Subsystem <code>collection analytics</code></a><a class="headerlink" href="#subsystem-collection-analytics" title="Permanent link">#</a></h2>
 <h4 id="pyramids-collection-analytics-anomaly"><a class="toclink" href="#pyramids-collection-analytics-anomaly"><code>pyramids collection analytics anomaly</code></a><a class="headerlink" href="#pyramids-collection-analytics-anomaly" title="Permanent link">#</a></h4>
 <p>departure from a per-calendar-group climatology</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids collection analytics anomaly [-h]
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>                                             [--source {files,zarr,archive}]
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>                                             [--member-glob MEMBER_GLOB]
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>                                             [--date-format DATE_FORMAT]
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>                                             [--driver DRIVER] [--overwrite]
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>                                             [--times TIMES]
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>                                             [--climatology {month,doy}]
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>                                             [--no-z]
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>                                             glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids collection analytics anomaly [-h]
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>                                             [--source {files,zarr,archive}]
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>                                             [--member-glob MEMBER_GLOB]
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>                                             [--date-format DATE_FORMAT]
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>                                             [--driver DRIVER] [--overwrite]
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>                                             [--times TIMES]
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>                                             [--climatology {month,doy}]
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>                                             [--no-z]
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>                                             glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9592,12 +9774,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-argmax"><a class="toclink" href="#pyramids-collection-analytics-argmax"><code>pyramids collection analytics argmax</code></a><a class="headerlink" href="#pyramids-collection-analytics-argmax" title="Permanent link">#</a></h4>
 <p>index of the maximum over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids collection analytics argmax [-h]
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>                                            [--overwrite]
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids collection analytics argmax [-h]
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>                                            [--overwrite]
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9653,12 +9835,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-argmin"><a class="toclink" href="#pyramids-collection-analytics-argmin"><code>pyramids collection analytics argmin</code></a><a class="headerlink" href="#pyramids-collection-analytics-argmin" title="Permanent link">#</a></h4>
 <p>index of the minimum over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids collection analytics argmin [-h]
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>                                            [--overwrite]
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids collection analytics argmin [-h]
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>                                            [--overwrite]
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9714,13 +9896,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-bfill"><a class="toclink" href="#pyramids-collection-analytics-bfill"><code>pyramids collection analytics bfill</code></a><a class="headerlink" href="#pyramids-collection-analytics-bfill" title="Permanent link">#</a></h4>
 <p>back-fill gaps over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids collection analytics bfill [-h]
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>                                           [--source {files,zarr,archive}]
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>                                           [--member-glob MEMBER_GLOB]
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>                                           [--date-format DATE_FORMAT]
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>                                           [--driver DRIVER] [--overwrite]
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>                                           [--limit LIMIT]
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>                                           glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids collection analytics bfill [-h]
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>                                           [--source {files,zarr,archive}]
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>                                           [--member-glob MEMBER_GLOB]
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>                                           [--date-format DATE_FORMAT]
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>                                           [--driver DRIVER] [--overwrite]
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>                                           [--limit LIMIT]
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>                                           glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9786,13 +9968,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-cumprod"><a class="toclink" href="#pyramids-collection-analytics-cumprod"><code>pyramids collection analytics cumprod</code></a><a class="headerlink" href="#pyramids-collection-analytics-cumprod" title="Permanent link">#</a></h4>
 <p>running product over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids collection analytics cumprod [-h]
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>                                             [--source {files,zarr,archive}]
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>                                             [--member-glob MEMBER_GLOB]
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>                                             [--date-format DATE_FORMAT]
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>                                             [--driver DRIVER] [--overwrite]
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>                                             [--no-skipna]
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>                                             glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids collection analytics cumprod [-h]
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>                                             [--source {files,zarr,archive}]
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>                                             [--member-glob MEMBER_GLOB]
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>                                             [--date-format DATE_FORMAT]
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>                                             [--driver DRIVER] [--overwrite]
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>                                             [--no-skipna]
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>                                             glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9858,13 +10040,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-cumsum"><a class="toclink" href="#pyramids-collection-analytics-cumsum"><code>pyramids collection analytics cumsum</code></a><a class="headerlink" href="#pyramids-collection-analytics-cumsum" title="Permanent link">#</a></h4>
 <p>running sum over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids collection analytics cumsum [-h]
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>                                            [--driver DRIVER] [--overwrite]
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>                                            [--no-skipna]
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pyramids collection analytics cumsum [-h]
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>                                            [--driver DRIVER] [--overwrite]
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>                                            [--no-skipna]
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9930,14 +10112,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-cumulative-integrate"><a class="toclink" href="#pyramids-collection-analytics-cumulative-integrate"><code>pyramids collection analytics cumulative-integrate</code></a><a class="headerlink" href="#pyramids-collection-analytics-cumulative-integrate" title="Permanent link">#</a></h4>
 <p>running integral along the time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids collection analytics cumulative-integrate [-h]
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>                                                          [--source {files,zarr,archive}]
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>                                                          [--member-glob MEMBER_GLOB]
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>                                                          [--date-format DATE_FORMAT]
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>                                                          [--driver DRIVER]
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>                                                          [--overwrite]
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>                                                          [--times TIMES]
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>                                                          glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>pyramids collection analytics cumulative-integrate [-h]
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>                                                          [--source {files,zarr,archive}]
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>                                                          [--member-glob MEMBER_GLOB]
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>                                                          [--date-format DATE_FORMAT]
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>                                                          [--driver DRIVER]
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>                                                          [--overwrite]
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>                                                          [--times TIMES]
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>                                                          glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10003,12 +10185,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-diff"><a class="toclink" href="#pyramids-collection-analytics-diff"><code>pyramids collection analytics diff</code></a><a class="headerlink" href="#pyramids-collection-analytics-diff" title="Permanent link">#</a></h4>
 <p>n-th discrete difference over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pyramids collection analytics diff [-h] [--source {files,zarr,archive}]
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>                                          [--member-glob MEMBER_GLOB]
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>                                          [--date-format DATE_FORMAT]
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>                                          [--driver DRIVER] [--overwrite]
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>                                          [--n N]
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>                                          glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>pyramids collection analytics diff [-h] [--source {files,zarr,archive}]
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>                                          [--member-glob MEMBER_GLOB]
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>                                          [--date-format DATE_FORMAT]
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>                                          [--driver DRIVER] [--overwrite]
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>                                          [--n N]
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>                                          glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10074,14 +10256,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-differentiate"><a class="toclink" href="#pyramids-collection-analytics-differentiate"><code>pyramids collection analytics differentiate</code></a><a class="headerlink" href="#pyramids-collection-analytics-differentiate" title="Permanent link">#</a></h4>
 <p>derivative of values along the time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>pyramids collection analytics differentiate [-h]
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>                                                   [--source {files,zarr,archive}]
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>                                                   [--member-glob MEMBER_GLOB]
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>                                                   [--date-format DATE_FORMAT]
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>                                                   [--driver DRIVER]
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>                                                   [--overwrite]
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>                                                   [--times TIMES]
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>                                                   glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>pyramids collection analytics differentiate [-h]
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>                                                   [--source {files,zarr,archive}]
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>                                                   [--member-glob MEMBER_GLOB]
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>                                                   [--date-format DATE_FORMAT]
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>                                                   [--driver DRIVER]
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>                                                   [--overwrite]
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>                                                   [--times TIMES]
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>                                                   glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10147,13 +10329,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-dropna"><a class="toclink" href="#pyramids-collection-analytics-dropna"><code>pyramids collection analytics dropna</code></a><a class="headerlink" href="#pyramids-collection-analytics-dropna" title="Permanent link">#</a></h4>
 <p>drop timesteps that carry gaps</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>pyramids collection analytics dropna [-h]
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>                                            [--driver DRIVER] [--overwrite]
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>                                            [--how {any,all}]
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>pyramids collection analytics dropna [-h]
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>                                            [--driver DRIVER] [--overwrite]
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>                                            [--how {any,all}]
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10219,13 +10401,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-ffill"><a class="toclink" href="#pyramids-collection-analytics-ffill"><code>pyramids collection analytics ffill</code></a><a class="headerlink" href="#pyramids-collection-analytics-ffill" title="Permanent link">#</a></h4>
 <p>forward-fill gaps over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>pyramids collection analytics ffill [-h]
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>                                           [--source {files,zarr,archive}]
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>                                           [--member-glob MEMBER_GLOB]
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>                                           [--date-format DATE_FORMAT]
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>                                           [--driver DRIVER] [--overwrite]
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>                                           [--limit LIMIT]
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>                                           glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>pyramids collection analytics ffill [-h]
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>                                           [--source {files,zarr,archive}]
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>                                           [--member-glob MEMBER_GLOB]
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>                                           [--date-format DATE_FORMAT]
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>                                           [--driver DRIVER] [--overwrite]
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>                                           [--limit LIMIT]
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>                                           glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10291,14 +10473,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-harmonic"><a class="toclink" href="#pyramids-collection-analytics-harmonic"><code>pyramids collection analytics harmonic</code></a><a class="headerlink" href="#pyramids-collection-analytics-harmonic" title="Permanent link">#</a></h4>
 <p>harmonic (seasonal) decomposition per pixel</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>pyramids collection analytics harmonic [-h]
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>                                              [--source {files,zarr,archive}]
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>                                              [--member-glob MEMBER_GLOB]
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>                                              [--date-format DATE_FORMAT]
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>                                              [--overwrite] [--times TIMES]
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>                                              [--n-harmonics N_HARMONICS]
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>                                              [--period PERIOD]
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>                                              glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>pyramids collection analytics harmonic [-h]
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>                                              [--source {files,zarr,archive}]
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>                                              [--member-glob MEMBER_GLOB]
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>                                              [--date-format DATE_FORMAT]
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>                                              [--overwrite] [--times TIMES]
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>                                              [--n-harmonics N_HARMONICS]
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>                                              [--period PERIOD]
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a>                                              glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10369,12 +10551,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-idxmax"><a class="toclink" href="#pyramids-collection-analytics-idxmax"><code>pyramids collection analytics idxmax</code></a><a class="headerlink" href="#pyramids-collection-analytics-idxmax" title="Permanent link">#</a></h4>
 <p>time of the maximum per pixel</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>pyramids collection analytics idxmax [-h]
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>                                            [--overwrite] [--times TIMES]
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>pyramids collection analytics idxmax [-h]
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>                                            [--overwrite] [--times TIMES]
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10435,12 +10617,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-idxmin"><a class="toclink" href="#pyramids-collection-analytics-idxmin"><code>pyramids collection analytics idxmin</code></a><a class="headerlink" href="#pyramids-collection-analytics-idxmin" title="Permanent link">#</a></h4>
 <p>time of the minimum per pixel</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>pyramids collection analytics idxmin [-h]
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>                                            [--overwrite] [--times TIMES]
-<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>pyramids collection analytics idxmin [-h]
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>                                            [--overwrite] [--times TIMES]
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10501,12 +10683,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-integrate"><a class="toclink" href="#pyramids-collection-analytics-integrate"><code>pyramids collection analytics integrate</code></a><a class="headerlink" href="#pyramids-collection-analytics-integrate" title="Permanent link">#</a></h4>
 <p>integral over the time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>pyramids collection analytics integrate [-h]
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>                                               [--source {files,zarr,archive}]
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>                                               [--member-glob MEMBER_GLOB]
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>                                               [--date-format DATE_FORMAT]
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>                                               [--overwrite] [--times TIMES]
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>                                               glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>pyramids collection analytics integrate [-h]
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>                                               [--source {files,zarr,archive}]
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>                                               [--member-glob MEMBER_GLOB]
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>                                               [--date-format DATE_FORMAT]
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>                                               [--overwrite] [--times TIMES]
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>                                               glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10567,14 +10749,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-interp"><a class="toclink" href="#pyramids-collection-analytics-interp"><code>pyramids collection analytics interp</code></a><a class="headerlink" href="#pyramids-collection-analytics-interp" title="Permanent link">#</a></h4>
 <p>interpolate the stack onto new numeric timestamps</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>pyramids collection analytics interp [-h]
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>                                            [--source {files,zarr,archive}]
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>                                            [--member-glob MEMBER_GLOB]
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>                                            [--date-format DATE_FORMAT]
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>                                            [--driver DRIVER] [--overwrite]
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>                                            [--times TIMES]
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>                                            --new-times NEW_TIMES
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a>                                            glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>pyramids collection analytics interp [-h]
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>                                            [--source {files,zarr,archive}]
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>                                            [--member-glob MEMBER_GLOB]
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>                                            [--date-format DATE_FORMAT]
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>                                            [--driver DRIVER] [--overwrite]
+<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>                                            [--times TIMES]
+<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a>                                            --new-times NEW_TIMES
+<a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a>                                            glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10645,16 +10827,16 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-interpolate-na"><a class="toclink" href="#pyramids-collection-analytics-interpolate-na"><code>pyramids collection analytics interpolate-na</code></a><a class="headerlink" href="#pyramids-collection-analytics-interpolate-na" title="Permanent link">#</a></h4>
 <p>interpolate gaps along the time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>pyramids collection analytics interpolate-na [-h]
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>                                                    [--source {files,zarr,archive}]
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>                                                    [--member-glob MEMBER_GLOB]
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>                                                    [--date-format DATE_FORMAT]
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>                                                    [--driver DRIVER]
-<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>                                                    [--overwrite]
-<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a>                                                    [--times TIMES]
-<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a>                                                    [--method METHOD]
-<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a>                                                    [--limit LIMIT]
-<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a>                                                    glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>pyramids collection analytics interpolate-na [-h]
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>                                                    [--source {files,zarr,archive}]
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>                                                    [--member-glob MEMBER_GLOB]
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>                                                    [--date-format DATE_FORMAT]
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a>                                                    [--driver DRIVER]
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>                                                    [--overwrite]
+<a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a>                                                    [--times TIMES]
+<a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a>                                                    [--method METHOD]
+<a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a>                                                    [--limit LIMIT]
+<a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a>                                                    glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10730,14 +10912,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-mann-kendall"><a class="toclink" href="#pyramids-collection-analytics-mann-kendall"><code>pyramids collection analytics mann-kendall</code></a><a class="headerlink" href="#pyramids-collection-analytics-mann-kendall" title="Permanent link">#</a></h4>
 <p>Mann-Kendall trend test with Sen's slope, per pixel</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>pyramids collection analytics mann-kendall [-h]
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>                                                  [--source {files,zarr,archive}]
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>                                                  [--member-glob MEMBER_GLOB]
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>                                                  [--date-format DATE_FORMAT]
-<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>                                                  [--overwrite]
-<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>                                                  [--times TIMES]
-<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a>                                                  [--alpha ALPHA]
-<a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a>                                                  glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>pyramids collection analytics mann-kendall [-h]
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>                                                  [--source {files,zarr,archive}]
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>                                                  [--member-glob MEMBER_GLOB]
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>                                                  [--date-format DATE_FORMAT]
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>                                                  [--overwrite]
+<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>                                                  [--times TIMES]
+<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>                                                  [--alpha ALPHA]
+<a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a>                                                  glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10803,13 +10985,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-pad"><a class="toclink" href="#pyramids-collection-analytics-pad"><code>pyramids collection analytics pad</code></a><a class="headerlink" href="#pyramids-collection-analytics-pad" title="Permanent link">#</a></h4>
 <p>pad the time axis with a constant</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>pyramids collection analytics pad [-h] [--source {files,zarr,archive}]
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>                                         [--member-glob MEMBER_GLOB]
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>                                         [--date-format DATE_FORMAT]
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>                                         [--driver DRIVER] [--overwrite]
-<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a>                                         [--before BEFORE] [--after AFTER]
-<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>                                         [--constant-values CONSTANT_VALUES]
-<a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a>                                         glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>pyramids collection analytics pad [-h] [--source {files,zarr,archive}]
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>                                         [--member-glob MEMBER_GLOB]
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>                                         [--date-format DATE_FORMAT]
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>                                         [--driver DRIVER] [--overwrite]
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>                                         [--before BEFORE] [--after AFTER]
+<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a>                                         [--constant-values CONSTANT_VALUES]
+<a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a>                                         glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10885,13 +11067,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-polyfit"><a class="toclink" href="#pyramids-collection-analytics-polyfit"><code>pyramids collection analytics polyfit</code></a><a class="headerlink" href="#pyramids-collection-analytics-polyfit" title="Permanent link">#</a></h4>
 <p>per-pixel least-squares polynomial trend</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>pyramids collection analytics polyfit [-h]
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>                                             [--source {files,zarr,archive}]
-<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>                                             [--member-glob MEMBER_GLOB]
-<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>                                             [--date-format DATE_FORMAT]
-<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>                                             [--overwrite] [--times TIMES]
-<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>                                             --deg DEG
-<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>                                             glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>pyramids collection analytics polyfit [-h]
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>                                             [--source {files,zarr,archive}]
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>                                             [--member-glob MEMBER_GLOB]
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>                                             [--date-format DATE_FORMAT]
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>                                             [--overwrite] [--times TIMES]
+<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>                                             --deg DEG
+<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a>                                             glob output
 </code></pre></div>
 <table>
 <thead>
@@ -10957,12 +11139,12 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-rank"><a class="toclink" href="#pyramids-collection-analytics-rank"><code>pyramids collection analytics rank</code></a><a class="headerlink" href="#pyramids-collection-analytics-rank" title="Permanent link">#</a></h4>
 <p>rank each pixel's values over time (ties averaged)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>pyramids collection analytics rank [-h] [--source {files,zarr,archive}]
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>                                          [--member-glob MEMBER_GLOB]
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>                                          [--date-format DATE_FORMAT]
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>                                          [--driver DRIVER] [--overwrite]
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>                                          [--pct]
-<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a>                                          glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>pyramids collection analytics rank [-h] [--source {files,zarr,archive}]
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>                                          [--member-glob MEMBER_GLOB]
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>                                          [--date-format DATE_FORMAT]
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>                                          [--driver DRIVER] [--overwrite]
+<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a>                                          [--pct]
+<a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>                                          glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11028,15 +11210,15 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-rolling"><a class="toclink" href="#pyramids-collection-analytics-rolling"><code>pyramids collection analytics rolling</code></a><a class="headerlink" href="#pyramids-collection-analytics-rolling" title="Permanent link">#</a></h4>
 <p>moving-window reduction over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>pyramids collection analytics rolling [-h]
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>                                             [--source {files,zarr,archive}]
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>                                             [--member-glob MEMBER_GLOB]
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>                                             [--date-format DATE_FORMAT]
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>                                             [--driver DRIVER] [--overwrite]
-<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>                                             --window WINDOW [--how HOW]
-<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a>                                             [--center]
-<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a>                                             [--min-periods MIN_PERIODS]
-<a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a>                                             glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>pyramids collection analytics rolling [-h]
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>                                             [--source {files,zarr,archive}]
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>                                             [--member-glob MEMBER_GLOB]
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>                                             [--date-format DATE_FORMAT]
+<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a>                                             [--driver DRIVER] [--overwrite]
+<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a>                                             --window WINDOW [--how HOW]
+<a id="__codelineno-31-7" name="__codelineno-31-7" href="#__codelineno-31-7"></a>                                             [--center]
+<a id="__codelineno-31-8" name="__codelineno-31-8" href="#__codelineno-31-8"></a>                                             [--min-periods MIN_PERIODS]
+<a id="__codelineno-31-9" name="__codelineno-31-9" href="#__codelineno-31-9"></a>                                             glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11117,14 +11299,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-rolling-exp"><a class="toclink" href="#pyramids-collection-analytics-rolling-exp"><code>pyramids collection analytics rolling-exp</code></a><a class="headerlink" href="#pyramids-collection-analytics-rolling-exp" title="Permanent link">#</a></h4>
 <p>exponentially weighted moving reduction over time</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>pyramids collection analytics rolling-exp [-h]
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>                                                 [--source {files,zarr,archive}]
-<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>                                                 [--member-glob MEMBER_GLOB]
-<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>                                                 [--date-format DATE_FORMAT]
-<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a>                                                 [--driver DRIVER]
-<a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>                                                 [--overwrite] --alpha ALPHA
-<a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a>                                                 [--how HOW]
-<a id="__codelineno-30-8" name="__codelineno-30-8" href="#__codelineno-30-8"></a>                                                 glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>pyramids collection analytics rolling-exp [-h]
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>                                                 [--source {files,zarr,archive}]
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>                                                 [--member-glob MEMBER_GLOB]
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>                                                 [--date-format DATE_FORMAT]
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a>                                                 [--driver DRIVER]
+<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>                                                 [--overwrite] --alpha ALPHA
+<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>                                                 [--how HOW]
+<a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a>                                                 glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11195,14 +11377,14 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-shift"><a class="toclink" href="#pyramids-collection-analytics-shift"><code>pyramids collection analytics shift</code></a><a class="headerlink" href="#pyramids-collection-analytics-shift" title="Permanent link">#</a></h4>
 <p>shift timesteps by --periods</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>pyramids collection analytics shift [-h]
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>                                           [--source {files,zarr,archive}]
-<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>                                           [--member-glob MEMBER_GLOB]
-<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>                                           [--date-format DATE_FORMAT]
-<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a>                                           [--driver DRIVER] [--overwrite]
-<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a>                                           [--periods PERIODS]
-<a id="__codelineno-31-7" name="__codelineno-31-7" href="#__codelineno-31-7"></a>                                           [--fill-value FILL_VALUE]
-<a id="__codelineno-31-8" name="__codelineno-31-8" href="#__codelineno-31-8"></a>                                           glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>pyramids collection analytics shift [-h]
+<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a>                                           [--source {files,zarr,archive}]
+<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a>                                           [--member-glob MEMBER_GLOB]
+<a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a>                                           [--date-format DATE_FORMAT]
+<a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a>                                           [--driver DRIVER] [--overwrite]
+<a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a>                                           [--periods PERIODS]
+<a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a>                                           [--fill-value FILL_VALUE]
+<a id="__codelineno-33-8" name="__codelineno-33-8" href="#__codelineno-33-8"></a>                                           glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11273,13 +11455,13 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-analytics-weighted"><a class="toclink" href="#pyramids-collection-analytics-weighted"><code>pyramids collection analytics weighted</code></a><a class="headerlink" href="#pyramids-collection-analytics-weighted" title="Permanent link">#</a></h4>
 <p>weighted reduction over the time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>pyramids collection analytics weighted [-h]
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>                                              [--source {files,zarr,archive}]
-<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>                                              [--member-glob MEMBER_GLOB]
-<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>                                              [--date-format DATE_FORMAT]
-<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a>                                              [--overwrite] --weights WEIGHTS
-<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>                                              [--how HOW]
-<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>                                              glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids collection analytics weighted [-h]
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>                                              [--source {files,zarr,archive}]
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>                                              [--member-glob MEMBER_GLOB]
+<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a>                                              [--date-format DATE_FORMAT]
+<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>                                              [--overwrite] --weights WEIGHTS
+<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a>                                              [--how HOW]
+<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a>                                              glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11347,7 +11529,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 <p>Write the data out to a file or format.</p>
 <h4 id="pyramids-collection-export-cog"><a class="toclink" href="#pyramids-collection-export-cog"><code>pyramids collection export cog</code></a><a class="headerlink" href="#pyramids-collection-export-cog" title="Permanent link">#</a></h4>
 <p>write each timestep as its own COG</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>pyramids collection export cog [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--pattern PATTERN] [--name NAME] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>pyramids collection export cog [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--pattern PATTERN] [--name NAME] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11413,7 +11595,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-export-file"><a class="toclink" href="#pyramids-collection-export-file"><code>pyramids collection export file</code></a><a class="headerlink" href="#pyramids-collection-export-file" title="Permanent link">#</a></h4>
 <p>write every timestep to a directory</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids collection export file [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--driver DRIVER] [--band BAND] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>pyramids collection export file [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--driver DRIVER] [--band BAND] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11479,7 +11661,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-export-kerchunk"><a class="toclink" href="#pyramids-collection-export-kerchunk"><code>pyramids collection export kerchunk</code></a><a class="headerlink" href="#pyramids-collection-export-kerchunk" title="Permanent link">#</a></h4>
 <p>write a kerchunk reference JSON (NetCDF/HDF5 sources)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>pyramids collection export kerchunk [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--concat-dim CONCAT_DIM] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>pyramids collection export kerchunk [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--concat-dim CONCAT_DIM] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11540,7 +11722,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-export-netcdf"><a class="toclink" href="#pyramids-collection-export-netcdf"><code>pyramids collection export netcdf</code></a><a class="headerlink" href="#pyramids-collection-export-netcdf" title="Permanent link">#</a></h4>
 <p>write the (T,B,R,C) cube to a NetCDF file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>pyramids collection export netcdf [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--time-dim TIME_DIM] [--no-var-per-band] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>pyramids collection export netcdf [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--time-dim TIME_DIM] [--no-var-per-band] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11606,7 +11788,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-export-zarr"><a class="toclink" href="#pyramids-collection-export-zarr"><code>pyramids collection export zarr</code></a><a class="headerlink" href="#pyramids-collection-export-zarr" title="Permanent link">#</a></h4>
 <p>write the (T,B,R,C) cube to a Zarr store</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>pyramids collection export zarr [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--mode MODE] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>pyramids collection export zarr [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--mode MODE] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -11669,7 +11851,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 <p>Read / construct the data from another source.</p>
 <h4 id="pyramids-collection-import-point"><a class="toclink" href="#pyramids-collection-import-point"><code>pyramids collection import point</code></a><a class="headerlink" href="#pyramids-collection-import-point" title="Permanent link">#</a></h4>
 <p>build a point-centred STAC cube (needs the [stac] extra + a live endpoint)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>pyramids collection import point [-h] --lat LAT --lon LON --collection COLLECTION --bands BANDS --start START --end END --edge-size EDGE_SIZE --resolution RESOLUTION [--units {px,m}] [--stac STAC] [--query QUERY] [--no-align] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>pyramids collection import point [-h] --lat LAT --lon LON --collection COLLECTION --bands BANDS --start START --end END --edge-size EDGE_SIZE --resolution RESOLUTION [--units {px,m}] [--stac STAC] [--query QUERY] [--no-align] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -11765,7 +11947,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-import-stac"><a class="toclink" href="#pyramids-collection-import-stac"><code>pyramids collection import stac</code></a><a class="headerlink" href="#pyramids-collection-import-stac" title="Permanent link">#</a></h4>
 <p>build a cube from a saved STAC ItemCollection / item-list JSON file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>pyramids collection import stac [-h] --asset ASSET [--bbox MINX MINY MAXX MAXY] [--max-items MAX_ITEMS] [--groupby GROUPBY] [--overwrite] items output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>pyramids collection import stac [-h] --asset ASSET [--bbox MINX MINY MAXX MAXY] [--max-items MAX_ITEMS] [--groupby GROUPBY] [--overwrite] items output
 </code></pre></div>
 <table>
 <thead>

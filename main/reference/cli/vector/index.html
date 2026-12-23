@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4100,6 +4100,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-vector-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector plot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-vector-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4844,6 +4855,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pyramids-vector-inspect-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector inspect schema
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5077,6 +5099,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-vector-tess-geodesic-azimuth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector tess geodesic-azimuth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-vector-tess-geodesic-distance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5092,6 +5125,17 @@
     <span class="md-ellipsis">
       
         pyramids vector tess geodesic-length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-vector-tess-geodesic-segmentize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector tess geodesic-segmentize
       
     </span>
   </a>
@@ -9065,6 +9109,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-vector-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector plot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-vector-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9809,6 +9864,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pyramids-vector-inspect-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector inspect schema
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -10042,6 +10108,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-vector-tess-geodesic-azimuth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector tess geodesic-azimuth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-vector-tess-geodesic-distance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10057,6 +10134,17 @@
     <span class="md-ellipsis">
       
         pyramids vector tess geodesic-length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-vector-tess-geodesic-segmentize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids vector tess geodesic-segmentize
       
     </span>
   </a>
@@ -10210,6 +10298,7 @@ suggestion.</p>
 <li><code>clip</code> — spatially subset a vector</li>
 <li><code>convert</code> — re-save a vector in another format</li>
 <li><code>info</code> — print vector metadata</li>
+<li><code>plot</code> — render features to an image (headless)</li>
 <li><code>reproject</code> — reproject a vector to a target CRS</li>
 <li><code>warp</code> — deprecated alias of <code>reproject</code> (#1883)</li>
 <li><code>advanced</code> …</li>
@@ -10276,6 +10365,7 @@ suggestion.</p>
 <li><code>is-valid-coverage</code> — whether polygons form a valid coverage</li>
 <li><code>is-valid-reason</code> — per-feature geometry-validity reason</li>
 <li><code>list-layers</code> — list the vector-layer names</li>
+<li><code>schema</code> — OGR-style schema (geometry + field types)</li>
 <li><code>overlay</code> …</li>
 <li><code>apply</code> — spatial overlay of two layers (--how)</li>
 <li><code>clip-by-rect</code> — clip to an axis-aligned window</li>
@@ -10296,8 +10386,10 @@ suggestion.</p>
 <li><code>distance</code> — planar distance to --other</li>
 <li><code>fishnet</code> — a grid of square cell polygons</li>
 <li><code>geodesic-area</code> — ellipsoidal area per feature</li>
+<li><code>geodesic-azimuth</code> — forward bearing to --other</li>
 <li><code>geodesic-distance</code> — ground distance to --other</li>
 <li><code>geodesic-length</code> — ellipsoidal length per feature</li>
+<li><code>geodesic-segmentize</code> — densify lines along the geodesic</li>
 <li><code>get-coordinates</code> — the vertex coordinate table</li>
 <li><code>h3-bin</code> — aggregate points into H3 hexagon cells</li>
 <li><code>interpolate-to-raster</code> — grid a point column onto a raster via IDW</li>
@@ -10509,9 +10601,75 @@ suggestion.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-vector-plot"><a class="toclink" href="#pyramids-vector-plot"><code>pyramids vector plot</code></a><a class="headerlink" href="#pyramids-vector-plot" title="Permanent link">#</a></h4>
+<p>render features to an image (headless)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids vector plot [-h] [--column COLUMN] [--basemap [BASEMAP]] [--title TITLE] [--dpi DPI] [--layer LAYER] [--overwrite] src output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src</code></td>
+<td>required</td>
+<td>source vector path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination image path (e.g. .png)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--column</code></td>
+<td>optional</td>
+<td>attribute column to colour by</td>
+</tr>
+<tr>
+<td><code>--basemap</code></td>
+<td>optional</td>
+<td>draw a basemap (bare flag, or a named provider)</td>
+</tr>
+<tr>
+<td><code>--title</code></td>
+<td>optional</td>
+<td>plot title</td>
+</tr>
+<tr>
+<td><code>--dpi</code></td>
+<td>optional</td>
+<td>output DPI (default: 150)</td>
+</tr>
+<tr>
+<td><code>--layer</code></td>
+<td>optional</td>
+<td>layer name/index</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it exists</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-vector-reproject"><a class="toclink" href="#pyramids-vector-reproject"><code>pyramids vector reproject</code></a><a class="headerlink" href="#pyramids-vector-reproject" title="Permanent link">#</a></h4>
 <p>reproject a vector to a target CRS (the deprecated <code>warp</code> alias forwards here)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -10571,7 +10729,7 @@ reads, geometry micro-ops). Kept here, rather than at the domain's top level, so
 uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h4 id="pyramids-vector-advanced-affine-transform"><a class="toclink" href="#pyramids-vector-advanced-affine-transform"><code>pyramids vector advanced affine-transform</code></a><a class="headerlink" href="#pyramids-vector-advanced-affine-transform" title="Permanent link">#</a></h4>
 <p>apply a 2-D affine matrix</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids vector advanced affine-transform [-h] [--layer LAYER] [--overwrite] --matrix A B D E XOFF YOFF src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids vector advanced affine-transform [-h] [--layer LAYER] [--overwrite] --matrix A B D E XOFF YOFF src output
 </code></pre></div>
 <table>
 <thead>
@@ -10622,7 +10780,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-build-area"><a class="toclink" href="#pyramids-vector-advanced-build-area"><code>pyramids vector advanced build-area</code></a><a class="headerlink" href="#pyramids-vector-advanced-build-area" title="Permanent link">#</a></h4>
 <p>build polygonal areas from linework</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids vector advanced build-area [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids vector advanced build-area [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -10668,7 +10826,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-extract-unique-points"><a class="toclink" href="#pyramids-vector-advanced-extract-unique-points"><code>pyramids vector advanced extract-unique-points</code></a><a class="headerlink" href="#pyramids-vector-advanced-extract-unique-points" title="Permanent link">#</a></h4>
 <p>the distinct vertices of each geometry</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids vector advanced extract-unique-points [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids vector advanced extract-unique-points [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -10714,7 +10872,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-force-2d"><a class="toclink" href="#pyramids-vector-advanced-force-2d"><code>pyramids vector advanced force-2d</code></a><a class="headerlink" href="#pyramids-vector-advanced-force-2d" title="Permanent link">#</a></h4>
 <p>drop the Z coordinate</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids vector advanced force-2d [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids vector advanced force-2d [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -10760,7 +10918,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-force-3d"><a class="toclink" href="#pyramids-vector-advanced-force-3d"><code>pyramids vector advanced force-3d</code></a><a class="headerlink" href="#pyramids-vector-advanced-force-3d" title="Permanent link">#</a></h4>
 <p>add a constant Z coordinate</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids vector advanced force-3d [-h] [--layer LAYER] [--overwrite] [--z Z] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids vector advanced force-3d [-h] [--layer LAYER] [--overwrite] [--z Z] src output
 </code></pre></div>
 <table>
 <thead>
@@ -10811,7 +10969,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-frechet-distance"><a class="toclink" href="#pyramids-vector-advanced-frechet-distance"><code>pyramids vector advanced frechet-distance</code></a><a class="headerlink" href="#pyramids-vector-advanced-frechet-distance" title="Permanent link">#</a></h4>
 <p>Frechet distance to --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids vector advanced frechet-distance [-h] --other OTHER [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids vector advanced frechet-distance [-h] --other OTHER [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -10852,7 +11010,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-hausdorff-distance"><a class="toclink" href="#pyramids-vector-advanced-hausdorff-distance"><code>pyramids vector advanced hausdorff-distance</code></a><a class="headerlink" href="#pyramids-vector-advanced-hausdorff-distance" title="Permanent link">#</a></h4>
 <p>Hausdorff distance to --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids vector advanced hausdorff-distance [-h] --other OTHER [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids vector advanced hausdorff-distance [-h] --other OTHER [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -10893,7 +11051,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-hilbert-distance"><a class="toclink" href="#pyramids-vector-advanced-hilbert-distance"><code>pyramids vector advanced hilbert-distance</code></a><a class="headerlink" href="#pyramids-vector-advanced-hilbert-distance" title="Permanent link">#</a></h4>
 <p>Hilbert-curve index per feature</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids vector advanced hilbert-distance [-h] [--level LEVEL] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids vector advanced hilbert-distance [-h] [--level LEVEL] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -10934,7 +11092,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-maximum-inscribed-circle"><a class="toclink" href="#pyramids-vector-advanced-maximum-inscribed-circle"><code>pyramids vector advanced maximum-inscribed-circle</code></a><a class="headerlink" href="#pyramids-vector-advanced-maximum-inscribed-circle" title="Permanent link">#</a></h4>
 <p>the largest circle fitting inside</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids vector advanced maximum-inscribed-circle [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids vector advanced maximum-inscribed-circle [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] src output
 </code></pre></div>
 <table>
 <thead>
@@ -10985,7 +11143,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-minimum-clearance"><a class="toclink" href="#pyramids-vector-advanced-minimum-clearance"><code>pyramids vector advanced minimum-clearance</code></a><a class="headerlink" href="#pyramids-vector-advanced-minimum-clearance" title="Permanent link">#</a></h4>
 <p>minimum clearance per feature</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids vector advanced minimum-clearance [-h] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pyramids vector advanced minimum-clearance [-h] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -11021,7 +11179,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-minimum-rotated-rectangle"><a class="toclink" href="#pyramids-vector-advanced-minimum-rotated-rectangle"><code>pyramids vector advanced minimum-rotated-rectangle</code></a><a class="headerlink" href="#pyramids-vector-advanced-minimum-rotated-rectangle" title="Permanent link">#</a></h4>
 <p>the smallest enclosing rectangle</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pyramids vector advanced minimum-rotated-rectangle [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>pyramids vector advanced minimum-rotated-rectangle [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11067,7 +11225,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-normalize"><a class="toclink" href="#pyramids-vector-advanced-normalize"><code>pyramids vector advanced normalize</code></a><a class="headerlink" href="#pyramids-vector-advanced-normalize" title="Permanent link">#</a></h4>
 <p>normalize geometries to canonical form</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>pyramids vector advanced normalize [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>pyramids vector advanced normalize [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11113,7 +11271,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-offset-curve"><a class="toclink" href="#pyramids-vector-advanced-offset-curve"><code>pyramids vector advanced offset-curve</code></a><a class="headerlink" href="#pyramids-vector-advanced-offset-curve" title="Permanent link">#</a></h4>
 <p>offset a line by a distance</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>pyramids vector advanced offset-curve [-h] [--layer LAYER] [--overwrite] --distance DISTANCE src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>pyramids vector advanced offset-curve [-h] [--layer LAYER] [--overwrite] --distance DISTANCE src output
 </code></pre></div>
 <table>
 <thead>
@@ -11164,7 +11322,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-remove-repeated-points"><a class="toclink" href="#pyramids-vector-advanced-remove-repeated-points"><code>pyramids vector advanced remove-repeated-points</code></a><a class="headerlink" href="#pyramids-vector-advanced-remove-repeated-points" title="Permanent link">#</a></h4>
 <p>drop duplicate vertices</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>pyramids vector advanced remove-repeated-points [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>pyramids vector advanced remove-repeated-points [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11215,7 +11373,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-representative-point"><a class="toclink" href="#pyramids-vector-advanced-representative-point"><code>pyramids vector advanced representative-point</code></a><a class="headerlink" href="#pyramids-vector-advanced-representative-point" title="Permanent link">#</a></h4>
 <p>a point guaranteed inside each geometry</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>pyramids vector advanced representative-point [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>pyramids vector advanced representative-point [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11261,7 +11419,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-reverse"><a class="toclink" href="#pyramids-vector-advanced-reverse"><code>pyramids vector advanced reverse</code></a><a class="headerlink" href="#pyramids-vector-advanced-reverse" title="Permanent link">#</a></h4>
 <p>reverse coordinate (winding) order</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>pyramids vector advanced reverse [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>pyramids vector advanced reverse [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11307,7 +11465,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-segmentize"><a class="toclink" href="#pyramids-vector-advanced-segmentize"><code>pyramids vector advanced segmentize</code></a><a class="headerlink" href="#pyramids-vector-advanced-segmentize" title="Permanent link">#</a></h4>
 <p>densify edges to a max segment length</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>pyramids vector advanced segmentize [-h] [--layer LAYER] [--overwrite] --max-length MAX_LENGTH src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>pyramids vector advanced segmentize [-h] [--layer LAYER] [--overwrite] --max-length MAX_LENGTH src output
 </code></pre></div>
 <table>
 <thead>
@@ -11358,7 +11516,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-set-precision"><a class="toclink" href="#pyramids-vector-advanced-set-precision"><code>pyramids vector advanced set-precision</code></a><a class="headerlink" href="#pyramids-vector-advanced-set-precision" title="Permanent link">#</a></h4>
 <p>snap coordinates to a grid size</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>pyramids vector advanced set-precision [-h] [--layer LAYER] [--overwrite] --grid-size GRID_SIZE src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>pyramids vector advanced set-precision [-h] [--layer LAYER] [--overwrite] --grid-size GRID_SIZE src output
 </code></pre></div>
 <table>
 <thead>
@@ -11409,7 +11567,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-shared-paths"><a class="toclink" href="#pyramids-vector-advanced-shared-paths"><code>pyramids vector advanced shared-paths</code></a><a class="headerlink" href="#pyramids-vector-advanced-shared-paths" title="Permanent link">#</a></h4>
 <p>shared paths with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>pyramids vector advanced shared-paths [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>pyramids vector advanced shared-paths [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -11460,7 +11618,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-shortest-line"><a class="toclink" href="#pyramids-vector-advanced-shortest-line"><code>pyramids vector advanced shortest-line</code></a><a class="headerlink" href="#pyramids-vector-advanced-shortest-line" title="Permanent link">#</a></h4>
 <p>shortest line with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>pyramids vector advanced shortest-line [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>pyramids vector advanced shortest-line [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -11511,7 +11669,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-simplify-coverage"><a class="toclink" href="#pyramids-vector-advanced-simplify-coverage"><code>pyramids vector advanced simplify-coverage</code></a><a class="headerlink" href="#pyramids-vector-advanced-simplify-coverage" title="Permanent link">#</a></h4>
 <p>topology-preserving coverage simplification</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>pyramids vector advanced simplify-coverage [-h] [--layer LAYER] [--overwrite] --tolerance TOLERANCE src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>pyramids vector advanced simplify-coverage [-h] [--layer LAYER] [--overwrite] --tolerance TOLERANCE src output
 </code></pre></div>
 <table>
 <thead>
@@ -11562,7 +11720,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-snap"><a class="toclink" href="#pyramids-vector-advanced-snap"><code>pyramids vector advanced snap</code></a><a class="headerlink" href="#pyramids-vector-advanced-snap" title="Permanent link">#</a></h4>
 <p>snap geometries to another layer's vertices</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>pyramids vector advanced snap [-h] [--layer LAYER] [--overwrite] --other OTHER --tolerance TOLERANCE src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>pyramids vector advanced snap [-h] [--layer LAYER] [--overwrite] --other OTHER --tolerance TOLERANCE src output
 </code></pre></div>
 <table>
 <thead>
@@ -11618,7 +11776,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-with-centroid"><a class="toclink" href="#pyramids-vector-advanced-with-centroid"><code>pyramids vector advanced with-centroid</code></a><a class="headerlink" href="#pyramids-vector-advanced-with-centroid" title="Permanent link">#</a></h4>
 <p>attach per-feature centroid columns</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>pyramids vector advanced with-centroid [-h] [--layer LAYER] [--overwrite] [--driver DRIVER] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>pyramids vector advanced with-centroid [-h] [--layer LAYER] [--overwrite] [--driver DRIVER] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11669,7 +11827,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-advanced-with-coordinates"><a class="toclink" href="#pyramids-vector-advanced-with-coordinates"><code>pyramids vector advanced with-coordinates</code></a><a class="headerlink" href="#pyramids-vector-advanced-with-coordinates" title="Permanent link">#</a></h4>
 <p>attach per-vertex x/y coordinate columns</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>pyramids vector advanced with-coordinates [-h] [--layer LAYER] [--overwrite] [--driver DRIVER] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>pyramids vector advanced with-coordinates [-h] [--layer LAYER] [--overwrite] [--driver DRIVER] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11722,7 +11880,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Write the data out to a file or format.</p>
 <h4 id="pyramids-vector-export-feather"><a class="toclink" href="#pyramids-vector-export-feather"><code>pyramids vector export feather</code></a><a class="headerlink" href="#pyramids-vector-export-feather" title="Permanent link">#</a></h4>
 <p>write a GeoFeather file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>pyramids vector export feather [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>pyramids vector export feather [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11768,7 +11926,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-geo-dict"><a class="toclink" href="#pyramids-vector-export-geo-dict"><code>pyramids vector export geo-dict</code></a><a class="headerlink" href="#pyramids-vector-export-geo-dict" title="Permanent link">#</a></h4>
 <p>print the GeoJSON mapping</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>pyramids vector export geo-dict [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>pyramids vector export geo-dict [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -11809,7 +11967,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-json"><a class="toclink" href="#pyramids-vector-export-json"><code>pyramids vector export json</code></a><a class="headerlink" href="#pyramids-vector-export-json" title="Permanent link">#</a></h4>
 <p>emit the GeoJSON string (stdout or --out)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>pyramids vector export json [-h] [--layer LAYER] [--out OUT] [--overwrite] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>pyramids vector export json [-h] [--layer LAYER] [--out OUT] [--overwrite] src
 </code></pre></div>
 <table>
 <thead>
@@ -11855,7 +12013,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-mvt"><a class="toclink" href="#pyramids-vector-export-mvt"><code>pyramids vector export mvt</code></a><a class="headerlink" href="#pyramids-vector-export-mvt" title="Permanent link">#</a></h4>
 <p>write a Mapbox Vector Tiles archive</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>pyramids vector export mvt [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>pyramids vector export mvt [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11911,7 +12069,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-parquet"><a class="toclink" href="#pyramids-vector-export-parquet"><code>pyramids vector export parquet</code></a><a class="headerlink" href="#pyramids-vector-export-parquet" title="Permanent link">#</a></h4>
 <p>write a GeoParquet file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>pyramids vector export parquet [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids vector export parquet [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -11957,7 +12115,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-pmtiles"><a class="toclink" href="#pyramids-vector-export-pmtiles"><code>pyramids vector export pmtiles</code></a><a class="headerlink" href="#pyramids-vector-export-pmtiles" title="Permanent link">#</a></h4>
 <p>write a PMTiles archive</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids vector export pmtiles [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>pyramids vector export pmtiles [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max-zoom MAX_ZOOM] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12013,7 +12171,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-wkb"><a class="toclink" href="#pyramids-vector-export-wkb"><code>pyramids vector export wkb</code></a><a class="headerlink" href="#pyramids-vector-export-wkb" title="Permanent link">#</a></h4>
 <p>write a WKB table to CSV</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>pyramids vector export wkb [-h] [--layer LAYER] [--hex] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>pyramids vector export wkb [-h] [--layer LAYER] [--hex] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12064,7 +12222,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-export-wkt"><a class="toclink" href="#pyramids-vector-export-wkt"><code>pyramids vector export wkt</code></a><a class="headerlink" href="#pyramids-vector-export-wkt" title="Permanent link">#</a></h4>
 <p>write a WKT table to CSV</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>pyramids vector export wkt [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>pyramids vector export wkt [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12111,7 +12269,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-vector-geom"><a class="toclink" href="#subsystem-vector-geom">Subsystem <code>vector geom</code></a><a class="headerlink" href="#subsystem-vector-geom" title="Permanent link">#</a></h2>
 <h4 id="pyramids-vector-geom-buffer"><a class="toclink" href="#pyramids-vector-geom-buffer"><code>pyramids vector geom buffer</code></a><a class="headerlink" href="#pyramids-vector-geom-buffer" title="Permanent link">#</a></h4>
 <p>buffer each geometry by a distance</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>pyramids vector geom buffer [-h] [--layer LAYER] [--overwrite] --distance DISTANCE [--resolution RESOLUTION] [--cap-style {round,flat,square}] [--join-style {round,mitre,bevel}] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>pyramids vector geom buffer [-h] [--layer LAYER] [--overwrite] --distance DISTANCE [--resolution RESOLUTION] [--cap-style {round,flat,square}] [--join-style {round,mitre,bevel}] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12177,7 +12335,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-concave-hull"><a class="toclink" href="#pyramids-vector-geom-concave-hull"><code>pyramids vector geom concave-hull</code></a><a class="headerlink" href="#pyramids-vector-geom-concave-hull" title="Permanent link">#</a></h4>
 <p>the concave hull of each geometry</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>pyramids vector geom concave-hull [-h] [--layer LAYER] [--overwrite] [--ratio RATIO] [--allow-holes] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>pyramids vector geom concave-hull [-h] [--layer LAYER] [--overwrite] [--ratio RATIO] [--allow-holes] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12233,7 +12391,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-make-valid"><a class="toclink" href="#pyramids-vector-geom-make-valid"><code>pyramids vector geom make-valid</code></a><a class="headerlink" href="#pyramids-vector-geom-make-valid" title="Permanent link">#</a></h4>
 <p>repair invalid geometries</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>pyramids vector geom make-valid [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>pyramids vector geom make-valid [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12279,7 +12437,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-minimum-bounding-circle"><a class="toclink" href="#pyramids-vector-geom-minimum-bounding-circle"><code>pyramids vector geom minimum-bounding-circle</code></a><a class="headerlink" href="#pyramids-vector-geom-minimum-bounding-circle" title="Permanent link">#</a></h4>
 <p>the smallest enclosing circle</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>pyramids vector geom minimum-bounding-circle [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>pyramids vector geom minimum-bounding-circle [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12325,7 +12483,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-rotate"><a class="toclink" href="#pyramids-vector-geom-rotate"><code>pyramids vector geom rotate</code></a><a class="headerlink" href="#pyramids-vector-geom-rotate" title="Permanent link">#</a></h4>
 <p>rotate geometries about an origin</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>pyramids vector geom rotate [-h] [--layer LAYER] [--overwrite] --angle ANGLE [--origin ORIGIN] [--radians] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>pyramids vector geom rotate [-h] [--layer LAYER] [--overwrite] --angle ANGLE [--origin ORIGIN] [--radians] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12386,7 +12544,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-scale"><a class="toclink" href="#pyramids-vector-geom-scale"><code>pyramids vector geom scale</code></a><a class="headerlink" href="#pyramids-vector-geom-scale" title="Permanent link">#</a></h4>
 <p>scale geometries about their center</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>pyramids vector geom scale [-h] [--layer LAYER] [--overwrite] [--xfact XFACT] [--yfact YFACT] [--zfact ZFACT] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>pyramids vector geom scale [-h] [--layer LAYER] [--overwrite] [--xfact XFACT] [--yfact YFACT] [--zfact ZFACT] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12447,7 +12605,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-simplify"><a class="toclink" href="#pyramids-vector-geom-simplify"><code>pyramids vector geom simplify</code></a><a class="headerlink" href="#pyramids-vector-geom-simplify" title="Permanent link">#</a></h4>
 <p>Douglas-Peucker simplification</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>pyramids vector geom simplify [-h] [--layer LAYER] [--overwrite] --tolerance TOLERANCE [--no-preserve-topology] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>pyramids vector geom simplify [-h] [--layer LAYER] [--overwrite] --tolerance TOLERANCE [--no-preserve-topology] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12503,7 +12661,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-geom-translate"><a class="toclink" href="#pyramids-vector-geom-translate"><code>pyramids vector geom translate</code></a><a class="headerlink" href="#pyramids-vector-geom-translate" title="Permanent link">#</a></h4>
 <p>shift geometries by an offset</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>pyramids vector geom translate [-h] [--layer LAYER] [--overwrite] [--xoff XOFF] [--yoff YOFF] [--zoff ZOFF] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>pyramids vector geom translate [-h] [--layer LAYER] [--overwrite] [--xoff XOFF] [--yoff YOFF] [--zoff ZOFF] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12566,7 +12724,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>Read / construct the data from another source.</p>
 <h4 id="pyramids-vector-import-bbox"><a class="toclink" href="#pyramids-vector-import-bbox"><code>pyramids vector import bbox</code></a><a class="headerlink" href="#pyramids-vector-import-bbox" title="Permanent link">#</a></h4>
 <p>write a one-feature bbox polygon</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>pyramids vector import bbox [-h] --bbox MINX MINY MAXX MAXY --epsg EPSG [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>pyramids vector import bbox [-h] --bbox MINX MINY MAXX MAXY --epsg EPSG [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -12612,7 +12770,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-features"><a class="toclink" href="#pyramids-vector-import-features"><code>pyramids vector import features</code></a><a class="headerlink" href="#pyramids-vector-import-features" title="Permanent link">#</a></h4>
 <p>build an FC from a GeoJSON features file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>pyramids vector import features [-h] [--crs CRS] [--driver DRIVER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>pyramids vector import features [-h] [--crs CRS] [--driver DRIVER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12663,7 +12821,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-featureserver"><a class="toclink" href="#pyramids-vector-import-featureserver"><code>pyramids vector import featureserver</code></a><a class="headerlink" href="#pyramids-vector-import-featureserver" title="Permanent link">#</a></h4>
 <p>read an Esri FeatureServer layer</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>pyramids vector import featureserver [-h] --url URL [--where WHERE] [--out-fields OUT_FIELDS] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>pyramids vector import featureserver [-h] --url URL [--where WHERE] [--out-fields OUT_FIELDS] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -12714,7 +12872,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-gpx"><a class="toclink" href="#pyramids-vector-import-gpx"><code>pyramids vector import gpx</code></a><a class="headerlink" href="#pyramids-vector-import-gpx" title="Permanent link">#</a></h4>
 <p>write every non-empty GPX sub-layer to a multi-layer output</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>pyramids vector import gpx [-h] [--driver DRIVER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>pyramids vector import gpx [-h] [--driver DRIVER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12760,7 +12918,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-ogc-features"><a class="toclink" href="#pyramids-vector-import-ogc-features"><code>pyramids vector import ogc-features</code></a><a class="headerlink" href="#pyramids-vector-import-ogc-features" title="Permanent link">#</a></h4>
 <p>read an OGC API Features service</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>pyramids vector import ogc-features [-h] --endpoint ENDPOINT --collection COLLECTION [--bbox MINX MINY MAXX MAXY] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>pyramids vector import ogc-features [-h] --endpoint ENDPOINT --collection COLLECTION [--bbox MINX MINY MAXX MAXY] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -12811,7 +12969,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-parquet"><a class="toclink" href="#pyramids-vector-import-parquet"><code>pyramids vector import parquet</code></a><a class="headerlink" href="#pyramids-vector-import-parquet" title="Permanent link">#</a></h4>
 <p>convert a GeoParquet to a vector file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>pyramids vector import parquet [-h] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>pyramids vector import parquet [-h] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -12852,7 +13010,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-records"><a class="toclink" href="#pyramids-vector-import-records"><code>pyramids vector import records</code></a><a class="headerlink" href="#pyramids-vector-import-records" title="Permanent link">#</a></h4>
 <p>build an FC from a CSV with a WKT geometry column</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>pyramids vector import records [-h] [--geometry GEOMETRY] [--crs CRS] [--driver DRIVER] [--overwrite] csv output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>pyramids vector import records [-h] [--geometry GEOMETRY] [--crs CRS] [--driver DRIVER] [--overwrite] csv output
 </code></pre></div>
 <table>
 <thead>
@@ -12908,7 +13066,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-vectortileserver"><a class="toclink" href="#pyramids-vector-import-vectortileserver"><code>pyramids vector import vectortileserver</code></a><a class="headerlink" href="#pyramids-vector-import-vectortileserver" title="Permanent link">#</a></h4>
 <p>read a vector-tile service</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>pyramids vector import vectortileserver [-h] --url URL [--layer LAYER] [--bbox MINX MINY MAXX MAXY] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>pyramids vector import vectortileserver [-h] --url URL [--layer LAYER] [--bbox MINX MINY MAXX MAXY] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -12959,7 +13117,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-import-xyz"><a class="toclink" href="#pyramids-vector-import-xyz"><code>pyramids vector import xyz</code></a><a class="headerlink" href="#pyramids-vector-import-xyz" title="Permanent link">#</a></h4>
 <p>build a point layer from CSV x/y/z columns</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>pyramids vector import xyz [-h] --x X --y Y [--z Z] [--crs CRS] [--z-column Z_COLUMN] [--driver DRIVER] [--overwrite] csv output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>pyramids vector import xyz [-h] --x X --y Y [--z Z] [--crs CRS] [--z-column Z_COLUMN] [--driver DRIVER] [--overwrite] csv output
 </code></pre></div>
 <table>
 <thead>
@@ -13031,7 +13189,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-vector-inspect"><a class="toclink" href="#subsystem-vector-inspect">Subsystem <code>vector inspect</code></a><a class="headerlink" href="#subsystem-vector-inspect" title="Permanent link">#</a></h2>
 <h4 id="pyramids-vector-inspect-count-coordinates"><a class="toclink" href="#pyramids-vector-inspect-count-coordinates"><code>pyramids vector inspect count-coordinates</code></a><a class="headerlink" href="#pyramids-vector-inspect-count-coordinates" title="Permanent link">#</a></h4>
 <p>per-feature coordinate count</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>pyramids vector inspect count-coordinates [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>pyramids vector inspect count-coordinates [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13072,7 +13230,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-count-geometries"><a class="toclink" href="#pyramids-vector-inspect-count-geometries"><code>pyramids vector inspect count-geometries</code></a><a class="headerlink" href="#pyramids-vector-inspect-count-geometries" title="Permanent link">#</a></h4>
 <p>per-feature geometry count</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>pyramids vector inspect count-geometries [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>pyramids vector inspect count-geometries [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13113,7 +13271,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-count-interior-rings"><a class="toclink" href="#pyramids-vector-inspect-count-interior-rings"><code>pyramids vector inspect count-interior-rings</code></a><a class="headerlink" href="#pyramids-vector-inspect-count-interior-rings" title="Permanent link">#</a></h4>
 <p>per-feature interior-ring count</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>pyramids vector inspect count-interior-rings [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>pyramids vector inspect count-interior-rings [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13154,7 +13312,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-estimate-utm"><a class="toclink" href="#pyramids-vector-inspect-estimate-utm"><code>pyramids vector inspect estimate-utm</code></a><a class="headerlink" href="#pyramids-vector-inspect-estimate-utm" title="Permanent link">#</a></h4>
 <p>estimate the best UTM CRS</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>pyramids vector inspect estimate-utm [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids vector inspect estimate-utm [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13195,7 +13353,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-feature-count"><a class="toclink" href="#pyramids-vector-inspect-feature-count"><code>pyramids vector inspect feature-count</code></a><a class="headerlink" href="#pyramids-vector-inspect-feature-count" title="Permanent link">#</a></h4>
 <p>count features</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids vector inspect feature-count [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>pyramids vector inspect feature-count [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13236,7 +13394,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-feature-info"><a class="toclink" href="#pyramids-vector-inspect-feature-info"><code>pyramids vector inspect feature-info</code></a><a class="headerlink" href="#pyramids-vector-inspect-feature-info" title="Permanent link">#</a></h4>
 <p>metadata read without geometry</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>pyramids vector inspect feature-info [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>pyramids vector inspect feature-info [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13277,7 +13435,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-invalid-coverage-edges"><a class="toclink" href="#pyramids-vector-inspect-invalid-coverage-edges"><code>pyramids vector inspect invalid-coverage-edges</code></a><a class="headerlink" href="#pyramids-vector-inspect-invalid-coverage-edges" title="Permanent link">#</a></h4>
 <p>write the invalid coverage edges</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>pyramids vector inspect invalid-coverage-edges [-h] [--layer LAYER] [--gap-width GAP_WIDTH] [--driver DRIVER] [--overwrite] src out
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>pyramids vector inspect invalid-coverage-edges [-h] [--layer LAYER] [--gap-width GAP_WIDTH] [--driver DRIVER] [--overwrite] src out
 </code></pre></div>
 <table>
 <thead>
@@ -13333,7 +13491,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-is-valid-coverage"><a class="toclink" href="#pyramids-vector-inspect-is-valid-coverage"><code>pyramids vector inspect is-valid-coverage</code></a><a class="headerlink" href="#pyramids-vector-inspect-is-valid-coverage" title="Permanent link">#</a></h4>
 <p>whether polygons form a valid coverage</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>pyramids vector inspect is-valid-coverage [-h] [--layer LAYER] [--gap-width GAP_WIDTH] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>pyramids vector inspect is-valid-coverage [-h] [--layer LAYER] [--gap-width GAP_WIDTH] src
 </code></pre></div>
 <table>
 <thead>
@@ -13374,7 +13532,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-is-valid-reason"><a class="toclink" href="#pyramids-vector-inspect-is-valid-reason"><code>pyramids vector inspect is-valid-reason</code></a><a class="headerlink" href="#pyramids-vector-inspect-is-valid-reason" title="Permanent link">#</a></h4>
 <p>per-feature geometry-validity reason</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>pyramids vector inspect is-valid-reason [-h] [--layer LAYER] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>pyramids vector inspect is-valid-reason [-h] [--layer LAYER] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13415,7 +13573,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-inspect-list-layers"><a class="toclink" href="#pyramids-vector-inspect-list-layers"><code>pyramids vector inspect list-layers</code></a><a class="headerlink" href="#pyramids-vector-inspect-list-layers" title="Permanent link">#</a></h4>
 <p>list the vector-layer names</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>pyramids vector inspect list-layers [-h] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>pyramids vector inspect list-layers [-h] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -13449,10 +13607,51 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-vector-inspect-schema"><a class="toclink" href="#pyramids-vector-inspect-schema"><code>pyramids vector inspect schema</code></a><a class="headerlink" href="#pyramids-vector-inspect-schema" title="Permanent link">#</a></h4>
+<p>OGR-style schema (geometry + field types)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>pyramids vector inspect schema [-h] [--layer LAYER] [--json] src
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src</code></td>
+<td>required</td>
+<td>source vector path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--layer</code></td>
+<td>optional</td>
+<td>layer name/index for multi-layer sources</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>optional</td>
+<td>emit JSON</td>
+</tr>
+</tbody>
+</table>
 <h2 id="subsystem-vector-overlay"><a class="toclink" href="#subsystem-vector-overlay">Subsystem <code>vector overlay</code></a><a class="headerlink" href="#subsystem-vector-overlay" title="Permanent link">#</a></h2>
 <h4 id="pyramids-vector-overlay-apply"><a class="toclink" href="#pyramids-vector-overlay-apply"><code>pyramids vector overlay apply</code></a><a class="headerlink" href="#pyramids-vector-overlay-apply" title="Permanent link">#</a></h4>
 <p>spatial overlay of two layers (--how)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>pyramids vector overlay apply [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {intersection,union,identity,symmetric_difference,difference}] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>pyramids vector overlay apply [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {intersection,union,identity,symmetric_difference,difference}] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13508,7 +13707,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-clip-by-rect"><a class="toclink" href="#pyramids-vector-overlay-clip-by-rect"><code>pyramids vector overlay clip-by-rect</code></a><a class="headerlink" href="#pyramids-vector-overlay-clip-by-rect" title="Permanent link">#</a></h4>
 <p>clip to an axis-aligned window</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>pyramids vector overlay clip-by-rect [-h] [--layer LAYER] [--overwrite] --rect XMIN YMIN XMAX YMAX src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>pyramids vector overlay clip-by-rect [-h] [--layer LAYER] [--overwrite] --rect XMIN YMIN XMAX YMAX src output
 </code></pre></div>
 <table>
 <thead>
@@ -13559,7 +13758,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-difference"><a class="toclink" href="#pyramids-vector-overlay-difference"><code>pyramids vector overlay difference</code></a><a class="headerlink" href="#pyramids-vector-overlay-difference" title="Permanent link">#</a></h4>
 <p>difference with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>pyramids vector overlay difference [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>pyramids vector overlay difference [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -13610,7 +13809,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-dissolve"><a class="toclink" href="#pyramids-vector-overlay-dissolve"><code>pyramids vector overlay dissolve</code></a><a class="headerlink" href="#pyramids-vector-overlay-dissolve" title="Permanent link">#</a></h4>
 <p>merge features, optionally grouped</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>pyramids vector overlay dissolve [-h] [--layer LAYER] [--overwrite] [--by BY] [--aggfunc AGGFUNC] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>pyramids vector overlay dissolve [-h] [--layer LAYER] [--overwrite] [--by BY] [--aggfunc AGGFUNC] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13666,7 +13865,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-explode"><a class="toclink" href="#pyramids-vector-overlay-explode"><code>pyramids vector overlay explode</code></a><a class="headerlink" href="#pyramids-vector-overlay-explode" title="Permanent link">#</a></h4>
 <p>split multi-part geometries into parts</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>pyramids vector overlay explode [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>pyramids vector overlay explode [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13712,7 +13911,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-filter"><a class="toclink" href="#pyramids-vector-overlay-filter"><code>pyramids vector overlay filter</code></a><a class="headerlink" href="#pyramids-vector-overlay-filter" title="Permanent link">#</a></h4>
 <p>keep features matching a mask predicate</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>pyramids vector overlay filter [-h] [--layer LAYER] [--overwrite] --predicate {contains,within,intersects,covers,covered_by,crosses,disjoint,overlaps,touches,dwithin} --mask MASK [--distance DISTANCE] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-71-1" name="__codelineno-71-1" href="#__codelineno-71-1"></a>pyramids vector overlay filter [-h] [--layer LAYER] [--overwrite] --predicate {contains,within,intersects,covers,covered_by,crosses,disjoint,overlaps,touches,dwithin} --mask MASK [--distance DISTANCE] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13773,7 +13972,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-intersection"><a class="toclink" href="#pyramids-vector-overlay-intersection"><code>pyramids vector overlay intersection</code></a><a class="headerlink" href="#pyramids-vector-overlay-intersection" title="Permanent link">#</a></h4>
 <p>intersection with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>pyramids vector overlay intersection [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>pyramids vector overlay intersection [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -13824,7 +14023,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-intersection-all"><a class="toclink" href="#pyramids-vector-overlay-intersection-all"><code>pyramids vector overlay intersection-all</code></a><a class="headerlink" href="#pyramids-vector-overlay-intersection-all" title="Permanent link">#</a></h4>
 <p>intersection of all features</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-71-1" name="__codelineno-71-1" href="#__codelineno-71-1"></a>pyramids vector overlay intersection-all [-h] [--layer LAYER] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-73-1" name="__codelineno-73-1" href="#__codelineno-73-1"></a>pyramids vector overlay intersection-all [-h] [--layer LAYER] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13870,7 +14069,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-sjoin"><a class="toclink" href="#pyramids-vector-overlay-sjoin"><code>pyramids vector overlay sjoin</code></a><a class="headerlink" href="#pyramids-vector-overlay-sjoin" title="Permanent link">#</a></h4>
 <p>predicate-based spatial join</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>pyramids vector overlay sjoin [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {inner,left,right}] [--predicate {intersects,contains,within,covers,covered_by,crosses,overlaps,touches}] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-74-1" name="__codelineno-74-1" href="#__codelineno-74-1"></a>pyramids vector overlay sjoin [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {inner,left,right}] [--predicate {intersects,contains,within,covers,covered_by,crosses,overlaps,touches}] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13931,7 +14130,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-sjoin-nearest"><a class="toclink" href="#pyramids-vector-overlay-sjoin-nearest"><code>pyramids vector overlay sjoin-nearest</code></a><a class="headerlink" href="#pyramids-vector-overlay-sjoin-nearest" title="Permanent link">#</a></h4>
 <p>nearest-neighbour spatial join</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-73-1" name="__codelineno-73-1" href="#__codelineno-73-1"></a>pyramids vector overlay sjoin-nearest [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {inner,left,right}] [--max-distance MAX_DISTANCE] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-75-1" name="__codelineno-75-1" href="#__codelineno-75-1"></a>pyramids vector overlay sjoin-nearest [-h] [--layer LAYER] [--overwrite] --right RIGHT [--how {inner,left,right}] [--max-distance MAX_DISTANCE] src output
 </code></pre></div>
 <table>
 <thead>
@@ -13992,7 +14191,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-symmetric-difference"><a class="toclink" href="#pyramids-vector-overlay-symmetric-difference"><code>pyramids vector overlay symmetric-difference</code></a><a class="headerlink" href="#pyramids-vector-overlay-symmetric-difference" title="Permanent link">#</a></h4>
 <p>symmetric difference with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-74-1" name="__codelineno-74-1" href="#__codelineno-74-1"></a>pyramids vector overlay symmetric-difference [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-76-1" name="__codelineno-76-1" href="#__codelineno-76-1"></a>pyramids vector overlay symmetric-difference [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -14043,7 +14242,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-union"><a class="toclink" href="#pyramids-vector-overlay-union"><code>pyramids vector overlay union</code></a><a class="headerlink" href="#pyramids-vector-overlay-union" title="Permanent link">#</a></h4>
 <p>union with --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-75-1" name="__codelineno-75-1" href="#__codelineno-75-1"></a>pyramids vector overlay union [-h] [--layer LAYER] [--overwrite] --other OTHER src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-77-1" name="__codelineno-77-1" href="#__codelineno-77-1"></a>pyramids vector overlay union [-h] [--layer LAYER] [--overwrite] --other OTHER src output
 </code></pre></div>
 <table>
 <thead>
@@ -14094,7 +14293,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-overlay-union-all"><a class="toclink" href="#pyramids-vector-overlay-union-all"><code>pyramids vector overlay union-all</code></a><a class="headerlink" href="#pyramids-vector-overlay-union-all" title="Permanent link">#</a></h4>
 <p>the single union of all features</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-76-1" name="__codelineno-76-1" href="#__codelineno-76-1"></a>pyramids vector overlay union-all [-h] [--layer LAYER] [--overwrite] [--method {unary,coverage}] [--grid-size GRID_SIZE] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-78-1" name="__codelineno-78-1" href="#__codelineno-78-1"></a>pyramids vector overlay union-all [-h] [--layer LAYER] [--overwrite] [--method {unary,coverage}] [--grid-size GRID_SIZE] src output
 </code></pre></div>
 <table>
 <thead>
@@ -14151,7 +14350,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-vector-tess"><a class="toclink" href="#subsystem-vector-tess">Subsystem <code>vector tess</code></a><a class="headerlink" href="#subsystem-vector-tess" title="Permanent link">#</a></h2>
 <h4 id="pyramids-vector-tess-constrained-delaunay-triangles"><a class="toclink" href="#pyramids-vector-tess-constrained-delaunay-triangles"><code>pyramids vector tess constrained-delaunay-triangles</code></a><a class="headerlink" href="#pyramids-vector-tess-constrained-delaunay-triangles" title="Permanent link">#</a></h4>
 <p>constrained Delaunay triangulation of each polygon</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-77-1" name="__codelineno-77-1" href="#__codelineno-77-1"></a>pyramids vector tess constrained-delaunay-triangles [-h] [--layer LAYER] [--overwrite] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids vector tess constrained-delaunay-triangles [-h] [--layer LAYER] [--overwrite] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14197,7 +14396,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-delaunay-triangles"><a class="toclink" href="#pyramids-vector-tess-delaunay-triangles"><code>pyramids vector tess delaunay-triangles</code></a><a class="headerlink" href="#pyramids-vector-tess-delaunay-triangles" title="Permanent link">#</a></h4>
 <p>Delaunay triangulation</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-78-1" name="__codelineno-78-1" href="#__codelineno-78-1"></a>pyramids vector tess delaunay-triangles [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] [--only-edges] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids vector tess delaunay-triangles [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] [--only-edges] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14253,7 +14452,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-distance"><a class="toclink" href="#pyramids-vector-tess-distance"><code>pyramids vector tess distance</code></a><a class="headerlink" href="#pyramids-vector-tess-distance" title="Permanent link">#</a></h4>
 <p>planar distance to --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids vector tess distance [-h] --other OTHER [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-81-1" name="__codelineno-81-1" href="#__codelineno-81-1"></a>pyramids vector tess distance [-h] --other OTHER [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -14294,7 +14493,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-fishnet"><a class="toclink" href="#pyramids-vector-tess-fishnet"><code>pyramids vector tess fishnet</code></a><a class="headerlink" href="#pyramids-vector-tess-fishnet" title="Permanent link">#</a></h4>
 <p>a grid of square cell polygons</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids vector tess fishnet [-h] --bounds MINX MINY MAXX MAXY --cell-size CELL_SIZE --epsg EPSG [--overwrite] dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-82-1" name="__codelineno-82-1" href="#__codelineno-82-1"></a>pyramids vector tess fishnet [-h] --bounds MINX MINY MAXX MAXY --cell-size CELL_SIZE --epsg EPSG [--overwrite] dst
 </code></pre></div>
 <table>
 <thead>
@@ -14345,7 +14544,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-geodesic-area"><a class="toclink" href="#pyramids-vector-tess-geodesic-area"><code>pyramids vector tess geodesic-area</code></a><a class="headerlink" href="#pyramids-vector-tess-geodesic-area" title="Permanent link">#</a></h4>
 <p>ellipsoidal area per feature</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-81-1" name="__codelineno-81-1" href="#__codelineno-81-1"></a>pyramids vector tess geodesic-area [-h] [--layer LAYER] [--unit UNIT] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-83-1" name="__codelineno-83-1" href="#__codelineno-83-1"></a>pyramids vector tess geodesic-area [-h] [--layer LAYER] [--unit UNIT] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -14389,9 +14588,50 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-vector-tess-geodesic-azimuth"><a class="toclink" href="#pyramids-vector-tess-geodesic-azimuth"><code>pyramids vector tess geodesic-azimuth</code></a><a class="headerlink" href="#pyramids-vector-tess-geodesic-azimuth" title="Permanent link">#</a></h4>
+<p>forward bearing to --other</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-84-1" name="__codelineno-84-1" href="#__codelineno-84-1"></a>pyramids vector tess geodesic-azimuth [-h] --other OTHER [--json] src
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src</code></td>
+<td>required</td>
+<td>source vector path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--other</code></td>
+<td><strong>required</strong></td>
+<td>second vector file, compared element-wise against the source</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>optional</td>
+<td>emit the raw per-feature values as JSON</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-vector-tess-geodesic-distance"><a class="toclink" href="#pyramids-vector-tess-geodesic-distance"><code>pyramids vector tess geodesic-distance</code></a><a class="headerlink" href="#pyramids-vector-tess-geodesic-distance" title="Permanent link">#</a></h4>
 <p>ground distance to --other</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-82-1" name="__codelineno-82-1" href="#__codelineno-82-1"></a>pyramids vector tess geodesic-distance [-h] --other OTHER [--unit UNIT] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a>pyramids vector tess geodesic-distance [-h] --other OTHER [--unit UNIT] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -14437,7 +14677,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-geodesic-length"><a class="toclink" href="#pyramids-vector-tess-geodesic-length"><code>pyramids vector tess geodesic-length</code></a><a class="headerlink" href="#pyramids-vector-tess-geodesic-length" title="Permanent link">#</a></h4>
 <p>ellipsoidal length per feature</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-83-1" name="__codelineno-83-1" href="#__codelineno-83-1"></a>pyramids vector tess geodesic-length [-h] [--unit UNIT] [--json] src
+<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a>pyramids vector tess geodesic-length [-h] [--unit UNIT] [--json] src
 </code></pre></div>
 <table>
 <thead>
@@ -14476,9 +14716,60 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-vector-tess-geodesic-segmentize"><a class="toclink" href="#pyramids-vector-tess-geodesic-segmentize"><code>pyramids vector tess geodesic-segmentize</code></a><a class="headerlink" href="#pyramids-vector-tess-geodesic-segmentize" title="Permanent link">#</a></h4>
+<p>densify lines along the geodesic</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-87-1" name="__codelineno-87-1" href="#__codelineno-87-1"></a>pyramids vector tess geodesic-segmentize [-h] [--layer LAYER] [--overwrite] --max-step MAX_STEP src dst
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src</code></td>
+<td>required</td>
+<td>source vector path</td>
+</tr>
+<tr>
+<td><code>dst</code></td>
+<td>required</td>
+<td>destination vector path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--layer</code></td>
+<td>optional</td>
+<td>layer name/index for multi-layer sources</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it exists</td>
+</tr>
+<tr>
+<td><code>--max-step</code></td>
+<td><strong>required</strong></td>
+<td>maximum spacing in metres between inserted points</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-vector-tess-get-coordinates"><a class="toclink" href="#pyramids-vector-tess-get-coordinates"><code>pyramids vector tess get-coordinates</code></a><a class="headerlink" href="#pyramids-vector-tess-get-coordinates" title="Permanent link">#</a></h4>
 <p>the vertex coordinate table</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-84-1" name="__codelineno-84-1" href="#__codelineno-84-1"></a>pyramids vector tess get-coordinates [-h] [--json] [--overwrite] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-88-1" name="__codelineno-88-1" href="#__codelineno-88-1"></a>pyramids vector tess get-coordinates [-h] [--json] [--overwrite] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14524,7 +14815,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-h3-bin"><a class="toclink" href="#pyramids-vector-tess-h3-bin"><code>pyramids vector tess h3-bin</code></a><a class="headerlink" href="#pyramids-vector-tess-h3-bin" title="Permanent link">#</a></h4>
 <p>aggregate points into H3 hexagon cells</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a>pyramids vector tess h3-bin [-h] [--layer LAYER] [--overwrite] --resolution RESOLUTION [--agg AGG] [--column COLUMN] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-89-1" name="__codelineno-89-1" href="#__codelineno-89-1"></a>pyramids vector tess h3-bin [-h] [--layer LAYER] [--overwrite] --resolution RESOLUTION [--agg AGG] [--column COLUMN] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14585,7 +14876,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-interpolate-to-raster"><a class="toclink" href="#pyramids-vector-tess-interpolate-to-raster"><code>pyramids vector tess interpolate-to-raster</code></a><a class="headerlink" href="#pyramids-vector-tess-interpolate-to-raster" title="Permanent link">#</a></h4>
 <p>grid a point column onto a raster via IDW</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a>pyramids vector tess interpolate-to-raster [-h] [--layer LAYER] --column COLUMN [--method METHOD] [--cell-size CELL_SIZE] [--bounds MINX MINY MAXX MAXY] [--power POWER] [--n-neighbors N_NEIGHBORS] [--nodata NODATA] [--overwrite] src output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-90-1" name="__codelineno-90-1" href="#__codelineno-90-1"></a>pyramids vector tess interpolate-to-raster [-h] [--layer LAYER] --column COLUMN [--method METHOD] [--cell-size CELL_SIZE] [--bounds MINX MINY MAXX MAXY] [--power POWER] [--n-neighbors N_NEIGHBORS] [--nodata NODATA] [--overwrite] src output
 </code></pre></div>
 <table>
 <thead>
@@ -14666,7 +14957,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-polygonize"><a class="toclink" href="#pyramids-vector-tess-polygonize"><code>pyramids vector tess polygonize</code></a><a class="headerlink" href="#pyramids-vector-tess-polygonize" title="Permanent link">#</a></h4>
 <p>build polygons from noded line work</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-87-1" name="__codelineno-87-1" href="#__codelineno-87-1"></a>pyramids vector tess polygonize [-h] [--layer LAYER] [--overwrite] [--full] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-91-1" name="__codelineno-91-1" href="#__codelineno-91-1"></a>pyramids vector tess polygonize [-h] [--layer LAYER] [--overwrite] [--full] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14717,7 +15008,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-quadtree"><a class="toclink" href="#pyramids-vector-tess-quadtree"><code>pyramids vector tess quadtree</code></a><a class="headerlink" href="#pyramids-vector-tess-quadtree" title="Permanent link">#</a></h4>
 <p>adaptive quad-tree binning of points</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-88-1" name="__codelineno-88-1" href="#__codelineno-88-1"></a>pyramids vector tess quadtree [-h] [--layer LAYER] [--overwrite] [--column COLUMN] [--agg AGG] [--nmax NMAX] [--nmin NMIN] [--clip CLIP] [--driver DRIVER] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a>pyramids vector tess quadtree [-h] [--layer LAYER] [--overwrite] [--column COLUMN] [--agg AGG] [--nmax NMAX] [--nmin NMIN] [--clip CLIP] [--driver DRIVER] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14793,7 +15084,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-sample-points"><a class="toclink" href="#pyramids-vector-tess-sample-points"><code>pyramids vector tess sample-points</code></a><a class="headerlink" href="#pyramids-vector-tess-sample-points" title="Permanent link">#</a></h4>
 <p>random points within each geometry</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-89-1" name="__codelineno-89-1" href="#__codelineno-89-1"></a>pyramids vector tess sample-points [-h] [--layer LAYER] [--overwrite] --size SIZE [--method METHOD] [--seed SEED] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a>pyramids vector tess sample-points [-h] [--layer LAYER] [--overwrite] --size SIZE [--method METHOD] [--seed SEED] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14854,7 +15145,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-to-h3"><a class="toclink" href="#pyramids-vector-tess-to-h3"><code>pyramids vector tess to-h3</code></a><a class="headerlink" href="#pyramids-vector-tess-to-h3" title="Permanent link">#</a></h4>
 <p>attach each point's H3 cell index</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-90-1" name="__codelineno-90-1" href="#__codelineno-90-1"></a>pyramids vector tess to-h3 [-h] [--layer LAYER] [--overwrite] --resolution RESOLUTION src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a>pyramids vector tess to-h3 [-h] [--layer LAYER] [--overwrite] --resolution RESOLUTION src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14905,7 +15196,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-voronoi"><a class="toclink" href="#pyramids-vector-tess-voronoi"><code>pyramids vector tess voronoi</code></a><a class="headerlink" href="#pyramids-vector-tess-voronoi" title="Permanent link">#</a></h4>
 <p>Thiessen tessellation with optional values/clip</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-91-1" name="__codelineno-91-1" href="#__codelineno-91-1"></a>pyramids vector tess voronoi [-h] [--layer LAYER] [--overwrite] [--values VALUES] [--clip CLIP] [--driver DRIVER] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-95-1" name="__codelineno-95-1" href="#__codelineno-95-1"></a>pyramids vector tess voronoi [-h] [--layer LAYER] [--overwrite] [--values VALUES] [--clip CLIP] [--driver DRIVER] src dst
 </code></pre></div>
 <table>
 <thead>
@@ -14966,7 +15257,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-vector-tess-voronoi-polygons"><a class="toclink" href="#pyramids-vector-tess-voronoi-polygons"><code>pyramids vector tess voronoi-polygons</code></a><a class="headerlink" href="#pyramids-vector-tess-voronoi-polygons" title="Permanent link">#</a></h4>
 <p>Voronoi cells of the inputs</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a>pyramids vector tess voronoi-polygons [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] [--only-edges] src dst
+<div class="highlight"><pre><span></span><code><a id="__codelineno-96-1" name="__codelineno-96-1" href="#__codelineno-96-1"></a>pyramids vector tess voronoi-polygons [-h] [--layer LAYER] [--overwrite] [--tolerance TOLERANCE] [--only-edges] src dst
 </code></pre></div>
 <table>
 <thead>
