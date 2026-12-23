@@ -9890,6 +9890,7 @@ def _rewrapped_container(nc: NetCDFBase) -> NetCDFBase:
     # Assigned unconditionally: `_open_options` defaults to `()` on every container, so it is
     # never absent and never `None` — the guard this replaces had an arm nothing could reach.
     fresh._open_options = nc._open_options
+    fresh._inherit_cf_history(nc)
     return fresh
 
 

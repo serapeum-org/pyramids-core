@@ -10,7 +10,8 @@ mutating operations records itself and is stamped onto the written file.
 
 The chain is the single source of truth: it is seeded from an input file's own
 ``history`` on read, every mutating operation appends one line, and both NetCDFBase
-write seams emit it. A value set by hand through
+write seams emit it. An operation that records nothing, such as ``isel``, hands the
+chain on as it found it. A value set by hand through
 :meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
 mixin lives only on the two classes that write CF NetCDFBase.
@@ -179,6 +180,7 @@ class CFHistoryMixin:
         # The result's chain is now authoritative (it carries the parent's seed and
         # lines); mark it seeded so writing it never re-reads its own backing file.
         self._cf_history_seeded = True
+        self._cf_history_inherited = True
 
     def _drop_cf_history(self) -> None:
         """Clear all CF-history state so a deleted ``history`` is not resurrected on write.
@@ -192,6 +194,7 @@ class CFHistoryMixin:
         self._cf_history_seed = None
         self._cf_history_override = None
         self._cf_history_seeded = True
+        self._cf_history_inherited = False
 
     def _set_history_override(self, value: str | None) -> None:
         """Record a hand-set ``history`` that takes precedence over the chain.
@@ -214,20 +217,24 @@ class CFHistoryMixin:
         A hand-set override wins outright (it is not duplicated by the chain).
         Otherwise, when this session stamped at least one line, the combined
         chain (verbatim seed + new lines) is returned so the lineage is extended.
+        So is an inherited chain that is only a seed: the object was built in memory from
+        another, and its store has no ``history`` of its own for the writer to copy.
         With no override and no stamped line, ``None`` is returned so the writer
         leaves whatever it already copied untouched — a pristine cube keeps no
         ``history`` key, and an unmodified round-trip preserves the source's
         ``history`` **verbatim** rather than rewriting a normalised copy of it.
 
         Returns:
-            str | None: The override, else the combined chain when ops ran, else
-            ``None``.
+            str | None: The override, else the combined chain when ops ran or it was
+            inherited, else ``None``.
         """
         self._ensure_cf_history_seeded()
         override: str | None = getattr(self, "_cf_history_override", None)
         if override is not None:
             return override
-        if getattr(self, "_cf_history", None):
+        if getattr(self, "_cf_history", None) or getattr(
+            self, "_cf_history_inherited", False
+        ):
             return self._combined_history()
         return None
 

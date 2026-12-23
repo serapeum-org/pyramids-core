@@ -7014,6 +7014,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # of one step read back as four, and a `sortby` came back unsorted. The flag makes
         # that path refuse in words, exactly as it already does for `where()`/`fillna()`.
         wrapped._rebuilt_in_memory = True
+        # A cut or a relabel records no step, but the steps before it still describe its cells.
+        # `to_crs` and `resample` come here with theirs already recorded, below the earlier ones.
+        if not wrapped._cf_history:
+            wrapped._inherit_cf_history(self)
         return wrapped
 
     def crop(self, *args, **kwargs) -> NetCDFBase:
@@ -8171,6 +8175,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._carry_aux_dimension_coordinates(
             cast("NetCDFBase", result), aux_vars, operation
         )
+        cast("NetCDFBase", result)._inherit_cf_history(self)
         return cast("NetCDFBase", result)
 
     @staticmethod
@@ -9136,6 +9141,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 dims=ExtraDimensions(dims=extra, attrs=dim_attrs),
                 spatial_names=spatial_names,
             )
+            # Here, where every rebuild along a dimension starts, so an operation that records
+            # nothing keeps the steps before it. One that records takes them afresh.
+            result._inherit_cf_history(self)
         else:
             # A Dataset stores at most one (flattened) band axis, so collapse the
             # trailing band dimensions to a single (prod(sizes), rows, cols) store.
@@ -11212,6 +11220,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # A group view's pickle recipe reopens the parent file, so it inherits the
         # parent's captured GDAL open options (#1025).
         view._open_options = self._open_options
+        if self._cf_history:
+            view._inherit_cf_history(self)
         return view
 
     def get_variable_names(self) -> list[str]:
@@ -12026,6 +12036,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # Record the raster built from the store, after every step above that may replace it, so a
         # streamed read is used only while this variable still reads as its store.
         cube._store_raster = cube._raster
+        # Only steps taken in this session: a variable of a file nothing was done to does not
+        # claim the file's own history, and reading it costs no look at the attribute.
+        if self._cf_history:
+            cube._inherit_cf_history(self)
         return cube
 
     @staticmethod
@@ -12619,7 +12633,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             updated = [*kept, *[ref for ref in add if ref not in kept]]
             if updated != current:
                 NetCDFBase._write_coordinate_refs(array, updated)
-        return NetCDF(dataset)
+        result = NetCDF(dataset)
+        result._inherit_cf_history(self)
+        return result
 
     @staticmethod
     def _write_coordinate_refs(array: gdal.MDArray, refs: list[str]) -> None:
@@ -12977,7 +12993,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return layout
 
     def _label_combined(self, result: Any, source: Any) -> None:
-        """Copy the band layout onto the raster `_Analysis._combine` built.
+        """Copy the band layout and the history onto the raster `_Analysis._combine` built.
+
+        The result also takes this variable's CF history, the left operand's for two of them.
 
         Dimensions the operands disagree on keep their name and length and lose their
         coordinates, and the units carried for them in `_band_dim_time_attrs`, since neither
@@ -12995,6 +13013,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 disagreeing dimensions, and the partner to fill missing labels from, or `None`.
         """
         layout_source, disagreeing, partner = source
+        if isinstance(result, NetCDFBase):
+            result._inherit_cf_history(self)
         NetCDFBase._label_result_bands(result, layout_source)
         labelled = (
             (disagreeing or partner is not None)
@@ -13647,6 +13667,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         result._scale = self._scale
         result._offset = self._offset
         NetCDFBase._copy_band_dim_metadata(result, self)
+        result._inherit_cf_history(self)
         return result
 
     @staticmethod
@@ -14521,6 +14542,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 if not (spans_dropped or src_arr.GetFullName() in coordinates):
                     remap.recreate(dst_sub, array_name, src_arr)
         rebuilt = NetCDF(dst_ds)
+        rebuilt._inherit_cf_history(self)
         return rebuilt if not self._group_path else rebuilt.get_group(self._group_path)
 
     @staticmethod

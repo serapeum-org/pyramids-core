@@ -351,3 +351,153 @@ class TestEveryNetcdfTransformIsStamped:
         assert not hasattr(getattr(_Analysis, op), "__wrapped__"), (
             f"{op} is a raster cell-wise op inherited from Dataset; out of scope for #1706"
         )
+
+
+#: Operations that record nothing: each has to hand on the steps recorded before it.
+UNRECORDED = {
+    "argmax": lambda c: c.argmax("time"),
+    "assign_coords": lambda c: c.assign_coords(time=[1.0, 2.0, 3.0]),
+    "broadcast_like": lambda c: c.broadcast_like(c),
+    "convert_calendar": lambda c: c.convert_calendar("noleap"),
+    "copy": lambda c: c.copy(),
+    "cumulative_integrate": lambda c: c.cumulative_integrate("time"),
+    "differentiate": lambda c: c.differentiate("time"),
+    "groupby_bins": lambda c: c.groupby_bins("time", 1),
+    "idxmax": lambda c: c.idxmax("time"),
+    "integrate": lambda c: c.integrate("time"),
+    "interp_like": lambda c: c.interp_like(c),
+    "isel": lambda c: c.isel(time=0),
+    "polyfit": lambda c: c.polyfit("time", 1),
+    "rename_dims": lambda c: c.rename_dims(time="step"),
+    "sel": lambda c: c.sel(time=c.get_dimension_values("time")[0]),
+    "squeeze": lambda c: c.squeeze(),
+    "squeeze a step": lambda c: c.isel(time=[0]).squeeze("time"),
+    "transpose": lambda c: c.transpose(),
+    "weighted": lambda c: c.weighted(np.ones(3), "time"),
+    "clip": lambda c: c.analysis.clip(0, 300),
+}
+UNRECORDED_ON_A_VARIABLE = {
+    "drop_duplicates": lambda c: c.drop_duplicates("time"),
+    "drop_isel": lambda c: c.drop_isel(time=0),
+    "expand_dims": lambda c: c.expand_dims("run"),
+    "head": lambda c: c.head(time=1),
+    "sortby": lambda c: c.sortby("time"),
+    "tail": lambda c: c.tail(time=1),
+    "thin": lambda c: c.thin(time=2),
+    "astype": lambda c: c.analysis.astype("float64"),
+    "fillna": lambda c: c.analysis.fillna(0),
+    "isnull": lambda c: c.analysis.isnull(),
+    "round": lambda c: c.analysis.round(1),
+    "where": lambda c: c.analysis.where(lambda values: values > 0),
+    "* 2": lambda c: c * 2,
+    "2 -": lambda c: 2 - c,
+    "+ itself": lambda c: c + c,
+    "> 0": lambda c: c > 0,
+}
+UNRECORDED_ON_A_FILE = {
+    "drop_dims": lambda c: c.drop_dims("time"),
+    "reset_coords": lambda c: c.reset_coords(),
+    "get_variable": lambda c: c.get_variable("temperature"),
+    "concat": lambda c: NetCDFBase.concat([c, c], "time"),
+    "merge": lambda c: NetCDFBase.merge([c]),
+}
+
+
+class TestAnUnrecordedOperationKeepsTheHistory:
+    """An operation that records no step of its own must not erase the earlier ones (#1893)."""
+
+    @pytest.mark.parametrize("name", [*UNRECORDED, *UNRECORDED_ON_A_VARIABLE])
+    def test_on_a_variable(self, name):
+        """The result carries the steps of the variable it came from, and no new one.
+
+        Args:
+            name: The operation.
+        """
+        operation = {**UNRECORDED, **UNRECORDED_ON_A_VARIABLE}[name]
+        changed = _make_cube().diff("time")
+
+        assert _steps(operation(changed)) == ["diff"]
+
+    @pytest.mark.parametrize("name", [*UNRECORDED, *UNRECORDED_ON_A_FILE])
+    def test_on_a_whole_file(self, name):
+        """The same for a container, whose results are built elsewhere.
+
+        Args:
+            name: The operation.
+        """
+        operation = {**UNRECORDED, **UNRECORDED_ON_A_FILE}[name]
+        changed = NetCDFBase.read_file(CUBE).diff("time")
+
+        assert _steps(operation(changed)) == ["diff"]
+
+    def test_promoting_a_coordinate_keeps_it(self):
+        """`set_coords` and `reset_coords` rewrite references on a copy of the store."""
+        cube = _make_nc()
+        cube.variables.set("mask", _make_nc().get_variable("temp"))
+        cube._stamp_history("earlier")
+
+        promoted = cube.set_coords("mask")
+
+        assert _steps(promoted) == ["earlier"]
+        assert _steps(promoted.reset_coords("mask")) == ["earlier"]
+
+    def test_a_recorded_step_after_it_is_added_once(self):
+        """The kept lines are not doubled when the next operation records its own."""
+        cube = _make_cube().diff("time").isel(time=[0, 1]).reduce("time", "mean")
+
+        assert _steps(cube) == ["diff", "reduce"]
+
+    def test_the_result_does_not_share_the_list(self):
+        """A step recorded on the result must not appear on its source."""
+        changed = _make_cube().diff("time")
+
+        changed.isel(time=0)._stamp_history("later")
+
+        assert _steps(changed) == ["diff"]
+
+    def test_the_kept_steps_reach_the_file(self, tmp_path):
+        """What the issue is about: the saved file said nothing about the `diff`.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        selected = NetCDFBase.read_file(CUBE).diff("time").isel(time=0)
+
+        assert _written_history(tmp_path, selected) == selected.cf_history
+        assert _steps(selected) == ["diff"]
+
+    def test_the_history_a_file_came_with_reaches_the_next_file(self, tmp_path):
+        """With no step recorded, the file's own history still has to survive a selection.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        source = tmp_path / "source.nc"
+        cube = NetCDFBase.read_file(CUBE).diff("time")
+        cube.set_global_attribute("history", EXTERNAL)
+        cube.to_file(source)
+
+        selected = NetCDFBase.read_file(source).isel(time=0)
+
+        assert selected.cf_history == EXTERNAL
+        assert _written_history(tmp_path, selected) == EXTERNAL
+
+    def test_a_recorded_step_written_straight_to_a_path_is_in_the_file(self, tmp_path):
+        """Handing on the earlier steps must not replace the one the operation just recorded.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        path = tmp_path / "moved.nc"
+
+        _make_cube().diff("time").to_crs(3857, path=path)
+
+        written = NetCDFBase.read_file(path)
+        assert _steps(written) == ["diff", "to_crs"]
+
+    def test_a_variable_of_an_unprocessed_file_still_has_none(self):
+        """Reading a variable does not pull in the file's own history, as before."""
+        cube = _make_nc()
+        cube.set_global_attribute("history", EXTERNAL)
+
+        assert cube.get_variable("temp").cf_history == ""
