@@ -328,6 +328,9 @@ class TestGroupedCliStructure:
             ("nc", "import", {"bytes"}),
             ("nc", "calc", {"curvefit"}),
             ("nc", "advanced", {"update", "broadcast-like"}),
+            # follow-ups: trace_particles (#1912 sibling of streamlines) + nc curvilinear-coords.
+            ("raster", "", {"particles"}),
+            ("nc", "inspect", {"curvilinear-coords"}),
             # #1919 — vector geodesic/schema/plot + collection plot/animate.
             ("vector", "tess", {"geodesic-azimuth", "geodesic-segmentize"}),
             ("vector", "inspect", {"schema"}),

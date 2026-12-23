@@ -642,3 +642,44 @@ class TestRasterGapParity:
         )
         assert rc == 0
         assert FeatureCollection.read_file(out) is not None
+
+    def test_particles_traces_a_timevarying_field(self, tmp_path):
+        """particles traces a 2-step u/v field (constant eastward flow) into line features."""
+        uv = str(tmp_path / "uv4.tif")
+        Dataset.from_array(
+            np.stack(
+                [
+                    np.ones((8, 8), dtype="float32"),
+                    np.zeros((8, 8), dtype="float32"),
+                    np.ones((8, 8), dtype="float32"),
+                    np.zeros((8, 8), dtype="float32"),
+                ]
+            ),
+            geo_ref=_GEO,
+        ).io.to_file(uv)
+        out = str(tmp_path / "tracks.geojson")
+        rc = main(
+            [
+                "raster",
+                "particles",
+                uv,
+                out,
+                "--u-bands",
+                "0",
+                "2",
+                "--v-bands",
+                "1",
+                "3",
+                "--times",
+                "0",
+                "3600",
+                "--duration",
+                "5",
+                "--seeds",
+                "10",
+                "--rng",
+                "0",
+            ]
+        )
+        assert rc == 0
+        assert FeatureCollection.read_file(out) is not None

@@ -591,6 +591,37 @@ def _cmd_streamlines(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_particles(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster particles` — trace a time-varying u/v field into lines.
+
+    The unsteady counterpart of `streamlines`: one u/v band pair per time step
+    (`--u-bands`/`--v-bands`), with `--times` giving the second each step holds; the field is
+    interpolated linearly between steps as well as between cells.
+
+    Args:
+        args: Parsed args with `input`, `output`, `u_bands`, `v_bands`, `times`, `seeds`,
+            `duration`, `step`, `rng`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    with map_lookup_errors():
+        tracks = ds.vector.trace_particles(
+            u_bands=args.u_bands,
+            v_bands=args.v_bands,
+            times=args.times,
+            seeds=args.seeds,
+            duration=args.duration,
+            step=args.step,
+            rng=args.rng,
+        )
+    tracks.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     """Register the raster-analysis commands on ``sub``.
 
@@ -989,3 +1020,55 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     )
     streamlines.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     streamlines.set_defaults(func=_cmd_streamlines)
+
+    particles = sub.add_parser(
+        "particles", help="trace a time-varying u/v vector field into line features"
+    )
+    particles.add_argument("input", help=_HELP_SRC_RASTER)
+    particles.add_argument("output", help="destination vector path")
+    particles.add_argument(
+        "--u-bands",
+        dest="u_bands",
+        nargs="+",
+        type=int,
+        required=True,
+        help="u-component band index per time step",
+    )
+    particles.add_argument(
+        "--v-bands",
+        dest="v_bands",
+        nargs="+",
+        type=int,
+        required=True,
+        help="v-component band index per time step (same length as --u-bands)",
+    )
+    particles.add_argument(
+        "--times",
+        nargs="+",
+        type=float,
+        required=True,
+        help="the second each step holds, ascending (same length as --u-bands)",
+    )
+    particles.add_argument(
+        "--duration",
+        type=float,
+        required=True,
+        help="how long each particle is traced through the field",
+    )
+    particles.add_argument(
+        "--seeds",
+        type=int,
+        default=200,
+        help="number of random seed points (default: 200)",
+    )
+    particles.add_argument(
+        "--step", type=float, default=None, help="integration step (default: derived)"
+    )
+    particles.add_argument(
+        "--rng",
+        type=int,
+        default=None,
+        help="random seed for reproducible seed placement",
+    )
+    particles.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    particles.set_defaults(func=_cmd_particles)
