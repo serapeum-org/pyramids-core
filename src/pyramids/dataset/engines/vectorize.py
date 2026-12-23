@@ -21,7 +21,7 @@ from osgeo import gdal, ogr
 from pyproj import CRS
 from shapely.geometry import LineString
 
-from pyramids.base._domain import is_no_data
+from pyramids.base._domain import is_no_data, is_stored_no_data
 from pyramids.base._utils import gdal_to_ogr_dtype, normalize_band_selection
 from pyramids.base.crs import (
     crs_equal,
@@ -836,7 +836,13 @@ class _Vector(_Engine["Dataset"]):
             sentinel = self._ds.no_data_value[0] if self._ds.no_data_value else None
             mask = np.isfinite(values)
             if sentinel is not None:
-                mask = mask & ~is_no_data(values, sentinel)
+                # The STORAGE tolerance, matching `_domain_read` in the band arm.
+                # `is_no_data` carries an operational `rtol=0.001`, which made a relative
+                # band around the sentinel no-data: `-9995.0` was a gap here and data
+                # there, on identical numbers. `base/_domain.py` states the rule -- use the
+                # storage tolerance wherever the answer decides what a reader draws, counts
+                # or writes -- and a tracer deciding where a path ends is such a reader.
+                mask = mask & ~is_stored_no_data(values, sentinel)
             read = (values, mask)
         return read
 

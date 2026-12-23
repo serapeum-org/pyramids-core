@@ -647,6 +647,38 @@ class TestReadComponentWithoutSentinel:
         assert mask.sum() == 15, f"15 of 16 cells hold data, got {mask.sum()}"
         assert values[2, 2] == -9999.0, f"the value is unchanged, got {values[2, 2]}"
 
+    def test_a_value_near_the_sentinel_stays_data(self):
+        """A cell merely close to the sentinel is a measurement, not a gap.
+
+        Test scenario:
+            Round 2 M2. The array arm masked with `is_no_data`, whose default `rtol=0.001`
+            treats a relative band around the sentinel as no-data, while the band arm goes
+            through `_domain_read` and `is_stored_no_data`. On identical numbers `-9995.0`
+            was a gap in one arm and data in the other. `base/_domain.py` states the rule
+            the array arm was breaking: use the storage tolerance "wherever the answer
+            decides what a reader draws, counts or writes, so that cells which merely lie
+            near the sentinel stay data" -- and a tracer deciding where a path ends is such
+            a reader, so the near-sentinel cell truncated paths.
+        """
+        grid = Dataset.from_array(
+            arr=np.zeros((1, 2, 4)),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 2000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+        component = np.array(
+            [[-9999.0, -9995.0, -9990.0, -10005.0], [0.0, 3.0, 7.0, 9.0]]
+        )
+        _, mask = grid.vector._read_component(component)
+        assert not mask[0, 0], "the sentinel itself is a gap"
+        assert mask[0, 1], (
+            f"-9995.0 is 4 away from the sentinel and is data; got {mask[0, 1]}"
+        )
+        assert mask[0, 2], f"-9990.0 is data; got {mask[0, 2]}"
+        assert mask[0, 3], f"-10005.0 is data; got {mask[0, 3]}"
+        assert mask.sum() == 7, f"7 of 8 cells hold data, got {mask.sum()}"
+
 
 class TestTraceParticlesGridMismatch:
     """Tests that pre-read components must match the dataset's own grid."""
