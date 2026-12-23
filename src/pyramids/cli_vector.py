@@ -187,7 +187,7 @@ def _cmd_vector_clip(args: argparse.Namespace) -> int:
 
 
 def _cmd_vector_plot(args: argparse.Namespace) -> int:
-    """Handle ``pyramids vector plot`` — render features to an image via cleopatra.
+    """Handle ``pyramids vector plot`` — render features to an image (headless).
 
     The Agg backend is forced before any plot import so a headless CLI/CI run never pops a
     blocking GUI window.
@@ -222,7 +222,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
         dest="command", required=True, parser_class=SuggestingArgumentParser
     )
 
-    v_plot = vsub.add_parser("plot", help="render features to an image via cleopatra")
+    v_plot = vsub.add_parser("plot", help="render features to an image (headless)")
     v_plot.add_argument("src", help=_HELP_SRC_VECTOR)
     v_plot.add_argument("output", help="destination image path (e.g. .png)")
     v_plot.add_argument("--column", default=None, help="attribute column to colour by")

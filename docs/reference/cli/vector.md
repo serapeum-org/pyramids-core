@@ -10,7 +10,7 @@ suggestion.
 - `clip` — spatially subset a vector
 - `convert` — re-save a vector in another format
 - `info` — print vector metadata
-- `plot` — render features to an image via cleopatra
+- `plot` — render features to an image (headless)
 - `reproject` — reproject a vector to a target CRS
 - `warp` — deprecated alias of `reproject` (#1883)
 - `advanced` …
@@ -193,7 +193,7 @@ pyramids vector info [-h] [--layer LAYER] [--json] src
 
 #### `pyramids vector plot`
 
-render features to an image via cleopatra
+render features to an image (headless)
 
 ```text
 pyramids vector plot [-h] [--column COLUMN] [--basemap [BASEMAP]] [--title TITLE] [--dpi DPI] [--layer LAYER] [--overwrite] src output
