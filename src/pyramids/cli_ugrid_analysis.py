@@ -392,21 +392,23 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
 
 
 def _cmd_domain_area(args: argparse.Namespace) -> int:
-    """Handle ``mesh domain-area`` — total area of the mesh domain.
+    """Handle ``mesh domain-area`` — area of the mesh, or of the faces a variable holds data on.
 
     Args:
-        args: Parsed args with ``file`` and ``json``.
+        args: Parsed args with ``file``, ``var``, ``unit`` and ``json``.
 
     Returns:
         int: ``0`` on success.
     """
     mesh = MeshDataset.read_file(args.file)
-    _print_payload(args, {"area": float(mesh.analysis.domain_area())})
+    with map_lookup_errors():
+        area = mesh.analysis.domain_area(variable_name=args.var, unit=args.unit)
+    _print_payload(args, {"area": float(area)})
     return 0
 
 
 def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
-    """Handle ``mesh count-domain-cells`` — number of active mesh faces.
+    """Handle ``mesh count-domain-cells`` — number of faces, or of those holding data.
 
     Args:
         args: Parsed args with ``file``, ``var``, ``json``.
@@ -856,12 +858,23 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     _add_overwrite(hist)
     hist.set_defaults(func=_cmd_histogram)
 
-    area = msub.add_parser("domain-area", help="total area of the mesh domain")
+    area = msub.add_parser(
+        "domain-area", help="area of the mesh, or of the faces a variable holds data on"
+    )
     area.add_argument("file", help=_HELP_MESH_FILE)
+    _add_var(area)
+    area.add_argument(
+        "--unit",
+        choices=("m2", "km2", "ha"),
+        help="measure on the ground in this unit (default: the mesh's coordinate units)",
+    )
     area.add_argument("--json", action="store_true", help=_HELP_JSON)
     area.set_defaults(func=_cmd_domain_area)
 
-    count = msub.add_parser("count-domain-cells", help="number of active mesh faces")
+    count = msub.add_parser(
+        "count-domain-cells",
+        help="number of faces, or of those a variable holds data on",
+    )
     count.add_argument("file", help=_HELP_MESH_FILE)
     _add_var(count)
     count.add_argument("--json", action="store_true", help=_HELP_JSON)

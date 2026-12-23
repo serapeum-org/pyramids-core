@@ -447,8 +447,11 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("other", "func", "band", "no_data_value"),
         ("other", "func", "variable_name"),
     ),
-    "analysis.count_domain_cells": (("band",), ("variable_name",)),
-    "analysis.domain_area": (("band", "unit"), ()),
+    "analysis.count_domain_cells": (("band",), ("variable_name", "time_index")),
+    "analysis.domain_area": (
+        ("band", "unit"),
+        ("variable_name", "unit", "time_index"),
+    ),
     "analysis.extract": (
         ("band", "exclude_value", "mask"),
         ("x", "y", "variable_name"),

@@ -38,7 +38,9 @@ import shapely
 from pandas import DataFrame
 
 from pyramids.base import _array_ops
+from pyramids.base._errors import CRSError
 from pyramids.base._reductions import gaps_as_nan, reduce_by_label
+from pyramids.base.geodesy import _area_scale, geodesic_geometry_area
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import fill as _fill
 from pyramids.netcdf.ugrid import focal as _focal
@@ -1285,46 +1287,208 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("get_histogram", variable_name)
         return _analysis.histogram(np.asarray(var.data), var.nodata, bins, value_range)
 
-    def domain_area(self) -> float:
-        """Total area of the mesh domain.
+    def _faces_with_data(
+        self, operation: str, variable_name: str, time_index: int
+    ) -> np.typing.NDArray:
+        """Which faces hold data at one step: neither a gap nor dry.
 
-        Returns:
-            float: Sum of all face areas in the mesh's coordinate
-                units squared.
-
-        See Also:
-            count_domain_cells: Count of active faces rather than
-                their total area.
-        """
-        mesh = self._ds._require_mesh2d("domain_area")
-        return float(mesh.face_areas.sum())
-
-    def count_domain_cells(self, variable_name: str | None = None) -> int:
-        """Number of active (non-masked) mesh faces.
-
-        When the variable carries no active mask, all faces are counted.
+        The one definition :meth:`domain_area` and :meth:`count_domain_cells` share, so the
+        area and the count can never describe two different sets of faces.
 
         Args:
-            variable_name: Variable whose active mask to consult.
-                ``None`` counts all faces.
+            operation: The calling method's name, for the message.
+            variable_name: The face variable to read.
+            time_index: The step read from a temporal variable.
 
         Returns:
-            int: Active face count.
+            np.ndarray: One boolean per face.
+
+        Raises:
+            ValueError: The variable is not located on the faces, or is not one value per face
+                once a step is taken.
+        """
+        location = self._ds._facade_variable(operation, variable_name).location
+        if location != "face":
+            raise ValueError(
+                f"{operation}: {variable_name!r} is located on the {location}s, and only a "
+                "face variable covers an area. Remap it first with "
+                "`to_location('face', ...)`."
+            )
+        _, values = self._ds._element_values(
+            variable_name, time_index, apply_active=True
+        )
+        return np.asarray(np.isfinite(values))
+
+    def _face_ground_areas(self, unit: str) -> np.typing.NDArray:
+        """The ground area of every face, on the ellipsoid when the CRS is geographic.
+
+        Args:
+            unit: `m2`, `km2` or `ha`.
+
+        Returns:
+            np.ndarray: One area per face, in `unit`.
+
+        Raises:
+            CRSError: The mesh has no CRS, so its coordinates have no size on the ground.
+            ValueError: `unit` is not recognised.
+        """
+        scale = _area_scale(unit)
+        crs = self._ds.crs
+        if crs is None:
+            raise CRSError(
+                f"domain_area: unit={unit!r} needs a CRS to measure the ground with, and "
+                "this mesh has none. Declare one with `spatial.set_crs`, or leave `unit` out "
+                "for the area in the mesh's own coordinate units."
+            )
+        if crs.is_geographic:
+            areas = np.array(
+                [
+                    geodesic_geometry_area(face, crs=crs, unit=unit)
+                    for face in self._ds._build_geometries("face")
+                ],
+                dtype="float64",
+            )
+        else:
+            # Metres per CRS unit, so an area takes it squared -- as `Cell.cell_area` does.
+            metres = crs.axis_info[0].unit_conversion_factor
+            areas = self._ds.mesh.face_areas * metres**2 / scale
+        return cast("np.typing.NDArray", areas)
+
+    def domain_area(
+        self,
+        variable_name: str | None = None,
+        *,
+        unit: str | None = None,
+        time_index: int = -1,
+    ) -> float:
+        """Area of the mesh, or of the faces a variable holds data on.
+
+        Naming a variable answers the question the raster `domain_area` answers: how much area
+        the data covers. A face counts when it holds a value and is not dry, exactly the faces
+        :meth:`count_domain_cells` counts.
+
+        Args:
+            variable_name: Measure only the faces this variable holds data on. `None` (the
+                default) measures the whole mesh.
+            unit: `m2`, `km2` or `ha` for the area on the ground: on the ellipsoid for a
+                geographic CRS, and converted from the CRS's linear unit for a projected one.
+                `None` (the default) gives the plain area in the mesh's own coordinate units,
+                which on a geographic mesh is square degrees.
+            time_index: The step read from a temporal variable. Defaults to the last one.
+
+        Returns:
+            float: The summed area.
+
+        Raises:
+            CRSError: `unit` is given and the mesh has no CRS.
+            KeyError: `variable_name` is not a variable of this mesh.
+            ValueError: The variable is not located on the faces, or `unit` is not recognised.
+
+        !!! note "Changed in 0.91.0"
+            `variable_name`, `unit` and `time_index` are new (#1921). A call without them is
+            unchanged.
+
+        Examples:
+            - Two unit squares, one of them a gap:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, np.nan])},
+                ...     epsg=32631,
+                ... )
+                >>> mesh.analysis.domain_area()
+                2.0
+                >>> mesh.analysis.domain_area("depth")
+                1.0
+
+                ```
+            - A one-degree square, in degrees and then on the ground:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2, 3]]),
+                ...     epsg=4326,
+                ... )
+                >>> mesh.analysis.domain_area()
+                1.0
+                >>> round(mesh.analysis.domain_area(unit="km2"), 1)
+                12308.8
+
+                ```
 
         See Also:
-            domain_area: Total area rather than face count.
-
+            count_domain_cells: The number of those faces rather than their area.
         """
-        # Counts the active faces; a 1D mesh has no faces (#1652).
-        mesh = self._ds._require_mesh2d("count_domain_cells")
-        result = int(mesh.n_face)
+        # Areas belong to faces; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("domain_area")
+        areas = mesh.face_areas if unit is None else self._face_ground_areas(unit)
         if variable_name is not None:
-            mask = self._ds.topology.active_mask(variable_name)
-            if mask is not None:
-                if mask.ndim > 1:
-                    mask = mask[-1]
-                result = int(np.count_nonzero(mask))
-        return result
+            areas = areas[
+                self._faces_with_data("domain_area", variable_name, time_index)
+            ]
+        return float(areas.sum())
+
+    def count_domain_cells(
+        self, variable_name: str | None = None, *, time_index: int = -1
+    ) -> int:
+        """Number of faces in the mesh, or of the faces a variable holds data on.
+
+        A face counts when it holds a value -- neither the no-data value nor NaN -- and is not
+        dry in the variable's active mask.
+
+        Args:
+            variable_name: Count only the faces this variable holds data on. `None` (the
+                default) counts every face.
+            time_index: The step read from a temporal variable. Defaults to the last one.
+
+        Returns:
+            int: The number of faces.
+
+        Raises:
+            KeyError: `variable_name` is not a variable of this mesh.
+            ValueError: The variable is not located on the faces.
+
+        !!! warning "Changed in 0.91.0"
+            A named variable's gaps are no longer counted, as on `Dataset` and `NetCDF`. Until
+            then only the active mask was read, so a gap counted as data and a node variable
+            was accepted (#1921).
+
+        Examples:
+            - Two faces, one of them a gap:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([5.0, np.nan])},
+                ... )
+                >>> mesh.analysis.count_domain_cells(), mesh.analysis.count_domain_cells("depth")
+                (2, 1)
+
+                ```
+
+        See Also:
+            domain_area: The area of those faces rather than their number.
+        """
+        # Counts the faces that hold data; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("count_domain_cells")
+        if variable_name is None:
+            count = int(mesh.n_face)
+        else:
+            held = self._faces_with_data(
+                "count_domain_cells", variable_name, time_index
+            )
+            count = int(np.count_nonzero(held))
+        return count
 
     def masked_values(self, variable_name: str) -> np.typing.NDArray:
         """The variable's values with both ``nodata`` **and** the active mask blanked to NaN.

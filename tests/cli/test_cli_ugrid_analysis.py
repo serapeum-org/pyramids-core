@@ -18,6 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from pyproj import Geod
 from shapely.geometry import Polygon
 
 from pyramids._cli_groups import add_group
@@ -239,6 +240,30 @@ class TestSummaries:
     def test_domain_area_text(self, ramp_file, capsys):
         assert _run(["mesh", "analysis", "domain-area", ramp_file]) == 0
         assert "area:" in capsys.readouterr().out
+
+    def test_domain_area_of_a_variable_in_ground_units(self, ramp_file, capsys):
+        """`--var` and `--unit` reach the method (#1921)."""
+        geod = Geod(ellps="WGS84")
+        expected = sum(
+            abs(geod.polygon_area_perimeter(_NODE_X[face], _NODE_Y[face])[0])
+            for face in _FACES
+        )
+        rc, payload = _run_capture(
+            [
+                "mesh",
+                "analysis",
+                "domain-area",
+                ramp_file,
+                "--var",
+                "v",
+                "--unit",
+                "km2",
+                "--json",
+            ],
+            capsys,
+        )
+        assert rc == 0
+        assert payload["area"] == pytest.approx(expected / 1e6)
 
     def test_count_domain_cells_json(self, ramp_file, capsys):
         rc, payload = _run_capture(
