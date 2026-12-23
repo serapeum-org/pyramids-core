@@ -293,6 +293,8 @@ class TestGroupedCliStructure:
                     "idxmax",
                 },
             ),
+            # #1907 — nc import from-array (the only CLI-shaped member of the issue).
+            ("nc", "import", {"from-array"}),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.

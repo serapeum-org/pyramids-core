@@ -69,6 +69,7 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `concat` — join cubes end to end along a dimension
   - `dataframe` — build a cube from a MultiIndex CSV
   - `dict` — build a cube from a JSON structure dump
+  - `from-array` — build a cube from a NumPy .npy array
   - `merge` — put the variables of several cubes together
   - `open-mf` — report a lazy variable stack over files
 - `inspect` …
@@ -1196,6 +1197,30 @@ pyramids nc import dict [-h] [--overwrite] file output
 
 | option | | description |
 |---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc import from-array`
+
+build a cube from a NumPy .npy array
+
+```text
+pyramids nc import from-array [-h] [--variable VARIABLE] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--dim-name DIM_NAME] [--dim-values DIM_VALUES] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source NumPy .npy array path |
+| `output` | required | destination NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--variable` | optional | name for the created variable |
+| `--geo` | optional | affine geotransform (x_min, pixel_width, row_rot, y_max, col_rot, pixel_height) |
+| `--top-left` | optional | top-left corner (used with --cell-size for a north-up grid) |
+| `--cell-size` | optional | square pixel size |
+| `--epsg` | optional | EPSG code of the CRS |
+| `--dim-name` | optional | name of the leading non-spatial dimension (3-D arrays) |
+| `--dim-values` | optional | comma-separated coordinate values for --dim-name (default: 0..n-1) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc import merge`
