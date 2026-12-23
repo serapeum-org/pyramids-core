@@ -331,7 +331,8 @@ class _Vector(_Engine["Dataset"]):
             duration: How long to follow each parcel, in seconds.
             step: Seconds between vertices. `None` moves the fastest parcel about half a
                 cell. The actual step is `duration` divided by a whole number of steps, so
-                the last vertex lands on `duration` exactly.
+                a path that runs the whole way lands its last vertex on `duration` exactly;
+                one cut short by no-data or the raster edge ends at the time it stopped.
             rng: Seed for the random starts, so a call can be repeated.
 
         Returns:
