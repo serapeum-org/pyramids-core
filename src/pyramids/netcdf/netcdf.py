@@ -8609,6 +8609,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         is a later cube holding the first cube's sentinel as a real measurement, which is
         then read as missing — change one of the sentinels before joining such cubes.
 
+        The result keeps the CF history of the first cube; the steps of the others are not in it.
+
         Callable either way: `NetCDFBase.concat([first, second], dim)` joins the list, and
         `first.concat([second], dim)` joins the receiver ahead of it. The two answer the
         same cube.
@@ -8685,6 +8687,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         one of them, coordinates included — two measurements a hundred hours apart are
         refused rather than fused into one step carrying the first's stamp. Use
         :meth:`concat` to put them end to end instead.
+
+        The result keeps the CF history of the first cube; the steps of the others are not in it.
 
         Args:
             objs: The cubes, containers or variables, all on the same grid. On an
@@ -12792,6 +12796,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         take the ones the other side has. Where both sides have agreeing coordinates, this
         variable's are kept, in its own units: hours `[0, 6]` plus days `[0, 0.25]` since one
         origin comes back as hours `[0, 6]`, the reverse as days `[0, 0.25]`, the same instants.
+
+        The CF history is this variable's as well. `other`'s steps are not in the result.
 
         When both carry band dimensions, their names and sizes must match, or the planes do not
         pair up and the call is refused. Their coordinate values may differ: two cuts of one

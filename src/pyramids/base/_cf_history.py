@@ -207,7 +207,22 @@ class CFHistoryMixin:
 
     @property
     def cf_history(self) -> str:
-        """The full provenance chain (verbatim seed + stamped lines) as text, ``""`` if empty."""
+        """The full provenance chain (verbatim seed + stamped lines) as text, ``""`` if empty.
+
+        An operation that records no step of its own, such as `isel` or `v * 2`, keeps the lines
+        it was given.
+
+        Examples:
+            - A selection after a recorded step still names that step:
+                ```python
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> cube = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> first = cube.diff("time").isel(time=0)
+                >>> [line.split(": ")[1] for line in first.cf_history.splitlines()]
+                ['diff']
+
+                ```
+        """
         self._ensure_cf_history_seeded()
         return self._combined_history() or ""
 
