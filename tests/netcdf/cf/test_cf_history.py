@@ -157,6 +157,31 @@ class TestAHandSetHistoryStartsTheChain:
 
         assert [line.split(": ", 1)[1] for line in lines] == ["external step", "reduce"]
 
+    @pytest.mark.parametrize(
+        "derive",
+        [
+            lambda c: c.reduce("time", "mean"),
+            lambda c: c.copy().reduce("time", "mean"),
+            lambda c: c.isel(time=[0, 1]).reduce("time", "mean"),
+            lambda c: c.reduce("time", "mean").get_variable("temperature"),
+        ],
+        ids=["directly", "after copy", "after isel", "one variable"],
+    )
+    def test_the_file_says_what_the_property_does(self, tmp_path, derive):
+        """The writer used to put down the hand-set text alone, without the later step.
+
+        Args:
+            tmp_path: pytest temp directory.
+            derive: Records a step below the text.
+        """
+        cube = NetCDFBase.read_file(CUBE).copy()
+        cube.set_global_attribute("history", EXTERNAL)
+
+        result = derive(cube)
+
+        assert _steps(result) == ["external step", "reduce"]
+        assert _written_history(tmp_path, result) == result.cf_history
+
 
 class TestStreamingPathSeam:
     """The streaming `to_crs(path=)` / `resample(path=)` seam and CF history (#1706 H1)."""

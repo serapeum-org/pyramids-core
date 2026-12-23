@@ -242,7 +242,8 @@ class CFHistoryMixin:
     def _history_to_write(self) -> str | None:
         """The ``history`` value a writer should force onto the file, or ``None`` to leave it.
 
-        A hand-set override wins outright (it is not duplicated by the chain).
+        A hand-set override wins over the chain it was set on (it is not duplicated by
+        it), and the steps stamped after it follow below.
         Otherwise, when this session stamped at least one line, the combined
         chain (verbatim seed + new lines) is returned so the lineage is extended.
         So is an inherited chain that is only a seed: the object was built in memory from
@@ -253,13 +254,13 @@ class CFHistoryMixin:
         ``history`` **verbatim** rather than rewriting a normalised copy of it.
 
         Returns:
-            str | None: The override, else the combined chain when ops ran or it was
-            inherited, else ``None``.
+            str | None: The override with any later steps, else the combined chain when ops
+            ran or it was inherited, else ``None``.
         """
         self._ensure_cf_history_seeded()
         override: str | None = getattr(self, "_cf_history_override", None)
         if override is not None:
-            return override
+            return self._combined_history() or ""
         if getattr(self, "_cf_history", None) or getattr(
             self, "_cf_history_inherited", False
         ):
