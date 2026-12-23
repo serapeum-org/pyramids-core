@@ -602,3 +602,72 @@ class TestChecksum:
         """
         assert main(["raster", "advanced", "checksum", _MISSING]) == 1
         assert "Traceback" not in capsys.readouterr().err
+
+
+class TestCellAndBandMetadata:
+    """`pyramids raster advanced` cell lookups + band metadata (issue #1906)."""
+
+    def test_xy_maps_index_to_coords(self, raster, capsys):
+        """xy maps a (row, col) index to its cell-centre map coordinates."""
+        rc = main(
+            ["raster", "advanced", "xy", raster, "--row", "0", "--col", "0", "--json"]
+        )
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["x"] == [0.5] and payload["y"] == [7.5], f"got {payload}"
+
+    def test_rowcol_maps_coords_to_index(self, raster, capsys):
+        """rowcol maps a map coordinate back to its (row, col) index."""
+        rc = main(
+            [
+                "raster",
+                "advanced",
+                "rowcol",
+                raster,
+                "--x",
+                "0.5",
+                "--y",
+                "7.5",
+                "--json",
+            ]
+        )
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["row"] == [0] and payload["col"] == [0], f"got {payload}"
+
+    def test_cell_coords_lists_domain_cells(self, raster, capsys):
+        """cell-coords lists one coordinate pair per in-domain cell."""
+        rc = main(["raster", "advanced", "cell-coords", raster, "--json"])
+        assert rc == 0
+        coords = json.loads(capsys.readouterr().out)["coords"]
+        assert len(coords) == 64, f"expected 64 cells, got {len(coords)}"
+
+    def test_band_units_read_then_set(self, multiband, capsys):
+        """band-units reads the labels and --set relabels them in place."""
+        assert main(["raster", "advanced", "band-units", multiband, "--json"]) == 0
+        assert (
+            main(["raster", "advanced", "band-units", multiband, "--set", "m", "m/s"])
+            == 0
+        )
+        capsys.readouterr()
+        assert main(["raster", "advanced", "band-units", multiband, "--json"]) == 0
+        units = json.loads(capsys.readouterr().out)["band_units"]
+        assert units == ["m", "m/s"], f"units did not persist: {units}"
+
+    def test_band_color_read(self, multiband, capsys):
+        """band-color prints the per-band colour interpretation as a JSON mapping."""
+        rc = main(["raster", "advanced", "band-color", multiband, "--json"])
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert isinstance(payload, dict) and len(payload) == 2, f"got {payload}"
+
+    def test_band_color_set_in_place(self, multiband):
+        """band-color --set edits the colour interpretation in place without error."""
+        rc = main(["raster", "advanced", "band-color", multiband, "--set", "0=red"])
+        assert rc == 0
+
+    def test_color_table_read_empty(self, raster, capsys):
+        """color-table emits an empty table for a raster that carries no colour table."""
+        rc = main(["raster", "advanced", "color-table", raster, "--json"])
+        assert rc == 0
+        assert json.loads(capsys.readouterr().out)["color_table"] == []

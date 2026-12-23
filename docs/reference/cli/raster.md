@@ -61,8 +61,12 @@ suggestion.
 - `where` — keep the cells a condition selects and mask the rest
 - `zonal-stats` — statistics per polygon zone or raster category
 - `advanced` …
+  - `band-color` — read or set per-band colour interpretation
+  - `band-units` — read or relabel per-band unit labels
   - `blocks` — list a raster's native block (tile) windows
+  - `cell-coords` — coordinates of each in-domain cell
   - `checksum` — per-band GDAL checksum for integrity verification
+  - `color-table` — read or set the colour table
   - `create-mask-band` — add a mask band and save the result
   - `geolocate` — warp a raster from its geolocation arrays onto a grid
   - `get-attribute-table` — a band's raster attribute table
@@ -70,6 +74,7 @@ suggestion.
   - `get-mask` — write one band's mask as a raster (0/255)
   - `mask-flags` — decode a band's GDAL mask flags
   - `point` — sample band value(s) at a map coordinate
+  - `rowcol` — map map coordinates (x, y) to (row, col) indices
   - `preview` — write a whole-image decimated thumbnail raster
   - `read-masks` — write per-band mask array(s) as a raster (0/255)
   - `read-overview-array` — read one overview level to a raster or --json stats
@@ -82,6 +87,7 @@ suggestion.
   - `translate` — subset / rescale / retype a raster (gdal_translate-style)
   - `warped-view` — write an on-the-fly reprojected raster (optional grid/window)
   - `wrap-longitude` — shift a global grid from the 0..360 to the -180..180 frame
+  - `xy` — map (row, col) indices to map coordinates (x, y)
 - `cog` …
   - `create` — write a raster as a COG
   - `info` — print structured COG metadata
@@ -1578,6 +1584,113 @@ pyramids raster advanced wrap-longitude [-h] [--overwrite] input output
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster advanced band-color`
+
+read or set per-band colour interpretation
+
+```text
+pyramids raster advanced band-color [-h] [--set BAND=COLOR [BAND=COLOR ...]] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--set` | optional | set colour(s) in place, e.g. --set 0=gray_index 1=red |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced band-units`
+
+read or relabel per-band unit labels
+
+```text
+pyramids raster advanced band-units [-h] [--set UNIT [UNIT ...]] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--set` | optional | relabel units in place, one per band, e.g. --set m m/s |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced cell-coords`
+
+coordinates of each in-domain cell
+
+```text
+pyramids raster advanced cell-coords [-h] [--location LOCATION] [--domain-only] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--location` | optional | cell anchor to report (default: center) |
+| `--domain-only` | optional | only cells that are not no-data |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced color-table`
+
+read or set the colour table
+
+```text
+pyramids raster advanced color-table [-h] [--from-csv FROM_CSV] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--from-csv` | optional | read the colour table from this CSV and write it in place |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced rowcol`
+
+map map coordinates (x, y) to (row, col) indices
+
+```text
+pyramids raster advanced rowcol [-h] --x X [X ...] --y Y [Y ...] [--clip] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--x` | **required** | x coordinate(s) |
+| `--y` | **required** | y coordinate(s) |
+| `--clip` | optional | clip indices to the raster's extent |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster advanced xy`
+
+map (row, col) indices to map coordinates (x, y)
+
+```text
+pyramids raster advanced xy [-h] --row ROW [ROW ...] --col COL [COL ...] [--corner] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source raster path |
+
+| option | | description |
+|---|---|---|
+| `--row` | **required** | row index/indices |
+| `--col` | **required** | column index/indices |
+| `--corner` | optional | return the cell's top-left corner instead of its center |
+| `--json` | optional | emit JSON |
 
 ## Subsystem `raster cog`
 

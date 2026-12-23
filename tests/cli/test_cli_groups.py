@@ -299,6 +299,19 @@ class TestGroupedCliStructure:
             ("raster", "", {"focal-mean", "focal-std", "sieve"}),
             # #1905 — a dedicated raster resample verb.
             ("raster", "", {"resample"}),
+            # #1906 — raster cell lookups + band metadata under the advanced tier.
+            (
+                "raster",
+                "advanced",
+                {
+                    "xy",
+                    "rowcol",
+                    "cell-coords",
+                    "band-color",
+                    "band-units",
+                    "color-table",
+                },
+            ),
             # #1899 — DatasetCollection time-series analytics, verb spellings shared
             # with the nc/mesh ops above.
             (
