@@ -563,14 +563,21 @@ class TestMacOSRunsOnMainButNotOnPullRequests:
     """
 
     @staticmethod
-    def _os_expressions() -> dict[str, str]:
-        """Return `{job name: the raw `os` matrix value}` for every job that declares one."""
+    def _os_expressions() -> dict[str, object]:
+        """Return `{job name: the raw `os` matrix value}` for every job that declares one.
+
+        The return type is deliberately `object`, not `str`: a static YAML list parses as a `list`,
+        and catching exactly that is what the assertions below exist for.
+        """
         parsed = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))
-        found = {
-            name: job["strategy"]["matrix"]["os"]
+        matrices = {
+            name: job.get("strategy", {}).get("matrix", {})
             for name, job in parsed["jobs"].items()
-            if isinstance(job.get("strategy", {}).get("matrix", {}), dict)
-            and "os" in job["strategy"]["matrix"]
+        }
+        found = {
+            name: matrix["os"]
+            for name, matrix in matrices.items()
+            if isinstance(matrix, dict) and "os" in matrix
         }
         assert found, (
             "no job in tests.yml declares `strategy.matrix.os`. If the matrices were "
@@ -681,9 +688,9 @@ class TestCodecovCanReachItsUploadCount:
 
     def test_after_n_builds_fits_the_pull_request_matrix(self):
         """The configured count is reachable on a pull request, the smaller of the two arms."""
-        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"]["notify"][
-            "after_n_builds"
-        ]
+        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"][
+            "notify"
+        ]["after_n_builds"]
         uploads = self._uploads_per_event()
         assert configured <= uploads["pull_request"], (
             f"codecov.yml's `after_n_builds` is {configured} but a pull-request run of tests.yml "
@@ -695,9 +702,9 @@ class TestCodecovCanReachItsUploadCount:
 
     def test_the_count_is_not_stale_against_the_push_matrix(self):
         """The count never exceeds a push-to-main run either, which is the larger arm."""
-        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"]["notify"][
-            "after_n_builds"
-        ]
+        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"][
+            "notify"
+        ]["after_n_builds"]
         uploads = self._uploads_per_event()
         assert configured <= uploads["push"], (
             f"codecov.yml's `after_n_builds` is {configured} but a push to main produces only "
