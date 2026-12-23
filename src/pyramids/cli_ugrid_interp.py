@@ -32,6 +32,7 @@ _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "data variable to act on; required only when the mesh has >1 data variable"
 _HELP_DIM = "the dimension to operate along (default: the time dimension)"
 _HELP_LIMIT = "maximum number of consecutive gaps to fill (default: no limit)"
+_HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
 
 
 def _apply(
@@ -338,6 +339,116 @@ def _cmd_mesh_differentiate(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_mesh_diff(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh diff`` — the n-th discrete difference along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``n``, ``label``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.diff(args.n, label=args.label))
+
+
+def _cmd_mesh_rank(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh rank`` — rank each element's values along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``var``, ``pct``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(
+        args, lambda mesh: mesh.selection.rank(variable_name=args.var, pct=args.pct)
+    )
+
+
+def _cmd_mesh_sortby(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh sortby`` — sort the time axis by its coordinate.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``ascending``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.sortby(ascending=args.ascending))
+
+
+def _cmd_mesh_cumsum(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh cumsum`` — running sum along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.cumsum(skipna=args.skipna))
+
+
+def _cmd_mesh_cumprod(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh cumprod`` — running product along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.cumprod(skipna=args.skipna))
+
+
+def _cmd_mesh_argmin(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh argmin`` — index of the minimum along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.argmin(skipna=args.skipna))
+
+
+def _cmd_mesh_argmax(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh argmax`` — index of the maximum along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.argmax(skipna=args.skipna))
+
+
+def _cmd_mesh_idxmin(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh idxmin`` — coordinate of the minimum along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.idxmin(skipna=args.skipna))
+
+
+def _cmd_mesh_idxmax(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh idxmax`` — coordinate of the maximum along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.idxmax(skipna=args.skipna))
+
+
 def _cmd_mesh_convert_units(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh convert-units`` — convert a variable to target units.
 
@@ -496,6 +607,91 @@ def add_ugrid_interp_commands(
     m_bf.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     m_bf.add_argument("--dim", default=None, help=_HELP_DIM)
     m_bf.set_defaults(func=_cmd_mesh_bfill)
+
+    m_di = (advanced or msub).add_parser(
+        "diff", help="n-th discrete difference along time"
+    )
+    _add_writer_io(m_di)
+    m_di.add_argument("--n", type=int, default=1, help="difference order (>= 1)")
+    m_di.add_argument(
+        "--label",
+        default="upper",
+        choices=("upper", "lower"),
+        help="which end labels the differenced axis",
+    )
+    m_di.set_defaults(func=_cmd_mesh_diff)
+
+    m_rk = (advanced or msub).add_parser(
+        "rank", help="rank each element's values along time (ties averaged)"
+    )
+    _add_writer_io(m_rk)
+    m_rk.add_argument("--var", default=None, help=_HELP_VAR)
+    m_rk.add_argument(
+        "--pct", action="store_true", help="return ranks as percentiles in [0, 1]"
+    )
+    m_rk.set_defaults(func=_cmd_mesh_rank)
+
+    m_sb = (advanced or msub).add_parser(
+        "sortby", help="sort the time axis by its coordinate"
+    )
+    _add_writer_io(m_sb)
+    m_sb.add_argument(
+        "--descending",
+        dest="ascending",
+        action="store_false",
+        help="sort high to low instead of low to high",
+    )
+    m_sb.set_defaults(func=_cmd_mesh_sortby, ascending=True)
+
+    m_cs = (advanced or msub).add_parser("cumsum", help="running sum along time")
+    _add_writer_io(m_cs)
+    m_cs.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_cs.set_defaults(func=_cmd_mesh_cumsum, skipna=True)
+
+    m_cp = (advanced or msub).add_parser("cumprod", help="running product along time")
+    _add_writer_io(m_cp)
+    m_cp.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_cp.set_defaults(func=_cmd_mesh_cumprod, skipna=True)
+
+    m_am = (advanced or msub).add_parser(
+        "argmin", help="index of the minimum along time"
+    )
+    _add_writer_io(m_am)
+    m_am.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_am.set_defaults(func=_cmd_mesh_argmin, skipna=True)
+
+    m_ax = (advanced or msub).add_parser(
+        "argmax", help="index of the maximum along time"
+    )
+    _add_writer_io(m_ax)
+    m_ax.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_ax.set_defaults(func=_cmd_mesh_argmax, skipna=True)
+
+    m_im = (advanced or msub).add_parser(
+        "idxmin", help="coordinate of the minimum along time"
+    )
+    _add_writer_io(m_im)
+    m_im.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_im.set_defaults(func=_cmd_mesh_idxmin, skipna=True)
+
+    m_ix = (advanced or msub).add_parser(
+        "idxmax", help="coordinate of the maximum along time"
+    )
+    _add_writer_io(m_ix)
+    m_ix.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_ix.set_defaults(func=_cmd_mesh_idxmax, skipna=True)
 
     m_fs = msub.add_parser(
         "fill-na-spatial", help="fill gaps from nearby cells in space"

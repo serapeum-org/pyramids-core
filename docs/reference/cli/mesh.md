@@ -10,12 +10,17 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
 - `info` — print mesh metadata
 - `advanced` …
   - `active-mask` — a variable's active-cell mask
+  - `argmax` — index of the maximum along time
+  - `argmin` — index of the minimum along time
   - `bfill` — back-fill gaps along a dimension
   - `coarsen` — block-reduce the time axis by a window
   - `collapse-layer` — collapse a 3-D volume to a 2-D face field
   - `connected-components` — label the mesh's connected components
+  - `cumprod` — running product along time
+  - `cumsum` — running sum along time
   - `cumulative-integrate` — running integral along the time axis
   - `differentiate` — derivative of a variable along the time axis
+  - `diff` — n-th discrete difference along time
   - `drop-duplicates` — keep the first of each repeated time stamp
   - `drop-isel` — drop time steps by position
   - `drop-sel` — drop time steps by coordinate value
@@ -23,14 +28,18 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `dropna` — drop time steps that carry missing values
   - `ffill` — forward-fill gaps along a dimension
   - `get` — describe a single data variable
+  - `idxmax` — coordinate of the maximum along time
+  - `idxmin` — coordinate of the minimum along time
   - `integrate` — integrate a variable over the time axis
   - `items` — describe every (name, variable) pair
   - `keys` — list the data-variable names
   - `masked-values` — a variable's no-data-masked values
+  - `rank` — rank each element's values along time (ties averaged)
   - `rename-variable` — rename a data variable
   - `rolling` — moving-window reduction along a dimension
   - `set-crs` — declare the mesh's CRS without reprojecting
   - `shift` — shift values along the time axis
+  - `sortby` — sort the time axis by its coordinate
   - `sparse-adjacency` — the mesh adjacency matrix (summary / .npz)
   - `squeeze` — drop a length-1 time dimension
   - `thin` — keep every N-th time step
@@ -216,6 +225,170 @@ pyramids mesh advanced active-mask [-h] [--output OUTPUT] [--overwrite] [--json]
 | `--output` | optional | write the array to this .npy file |
 | `--overwrite` | optional | replace --output if it exists |
 | `--json` | optional | emit JSON |
+
+#### `pyramids mesh advanced argmax`
+
+index of the maximum along time
+
+```text
+pyramids mesh advanced argmax [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced argmin`
+
+index of the minimum along time
+
+```text
+pyramids mesh advanced argmin [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced cumprod`
+
+running product along time
+
+```text
+pyramids mesh advanced cumprod [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced cumsum`
+
+running sum along time
+
+```text
+pyramids mesh advanced cumsum [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced diff`
+
+n-th discrete difference along time
+
+```text
+pyramids mesh advanced diff [-h] [--overwrite] [--n N] [--label {upper,lower}] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--n` | optional | difference order (>= 1) |
+| `--label` | optional | which end labels the differenced axis |
+
+#### `pyramids mesh advanced idxmax`
+
+coordinate of the maximum along time
+
+```text
+pyramids mesh advanced idxmax [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced idxmin`
+
+coordinate of the minimum along time
+
+```text
+pyramids mesh advanced idxmin [-h] [--overwrite] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced rank`
+
+rank each element's values along time (ties averaged)
+
+```text
+pyramids mesh advanced rank [-h] [--overwrite] [--var VAR] [--pct] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--pct` | optional | return ranks as percentiles in [0, 1] |
+
+#### `pyramids mesh advanced sortby`
+
+sort the time axis by its coordinate
+
+```text
+pyramids mesh advanced sortby [-h] [--overwrite] [--descending] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--descending` | optional | sort high to low instead of low to high |
 
 #### `pyramids mesh advanced bfill`
 

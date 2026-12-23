@@ -14,27 +14,39 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
 - `list-vars` — list variables/subdatasets
 - `sel` — select along time into a new NetCDF
 - `advanced` …
+  - `argmax` — index of the maximum along a dimension
+  - `argmin` — index of the minimum along a dimension
   - `assign-coords` — restamp existing band dimensions
+  - `bfill` — back-fill gaps along a dimension
   - `coarsen` — block-reduce a dimension by a window
+  - `cumprod` — running product along a dimension
+  - `cumsum` — running sum along a dimension
   - `cumulative` — running total/product along a dimension
   - `cumulative-integrate` — running integral along a dimension
   - `differentiate` — derivative of values along a dimension
+  - `diff` — n-th discrete difference along a dimension
   - `drop-dims` — drop band dimensions
   - `drop-duplicates` — drop repeated-stamp bands
   - `drop-isel` — drop bands by position
   - `drop-sel` — drop bands by coordinate label
   - `expand-dims` — lift a variable onto a new band dim
+  - `ffill` — forward-fill gaps along a dimension
   - `groupby-bins` — bin a dimension and reduce each bin
+  - `idxmax` — coordinate of the maximum along a dimension
+  - `idxmin` — coordinate of the minimum along a dimension
   - `integrate` — integrate over a dimension
   - `interp-like` — interpolate onto a target cube's band axes
   - `pad` — grow dimensions with a constant fill
+  - `rank` — rank values along a dimension (ties averaged)
   - `rename-dims` — rename band dimensions
   - `reset-coords` — demote aux coordinates to variables
   - `rolling` — moving-window reduction along a dimension
   - `rolling-exp` — exponentially weighted moving reduction
   - `set-coords` — promote variables to aux coordinates
   - `shift` — shift values along a dimension
+  - `sortby` — sort one variable along a dimension by its coordinate
   - `squeeze` — drop length-one band dimensions
+  - `transpose` — reorder dimensions (reverse when none given)
   - `weighted` — weighted reduction over dimension(s)
 - `calc` …
   - `anomaly` — departure from a per-calendar-group climatology
@@ -661,6 +673,175 @@ pyramids nc advanced weighted [-h] --weights WEIGHTS [--dims DIMS [DIMS ...]] [-
 | `--dims` | optional | dimension(s) to reduce over (default: both spatial axes) |
 | `--how` | optional | aggregation to apply (mean, sum, min, max, std, median, ...) |
 | `--q` | optional | quantile in [0, 1] when --how quantile |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced argmax`
+
+index of the maximum along a dimension
+
+```text
+pyramids nc advanced argmax [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced argmin`
+
+index of the minimum along a dimension
+
+```text
+pyramids nc advanced argmin [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced bfill`
+
+back-fill gaps along a dimension
+
+```text
+pyramids nc advanced bfill [-h] --dim DIM [--limit LIMIT] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--limit` | optional | max consecutive gaps to fill |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced cumprod`
+
+running product along a dimension
+
+```text
+pyramids nc advanced cumprod [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced cumsum`
+
+running sum along a dimension
+
+```text
+pyramids nc advanced cumsum [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced diff`
+
+n-th discrete difference along a dimension
+
+```text
+pyramids nc advanced diff [-h] --dim DIM [--n N] [--label {upper,lower}] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--n` | optional | difference order (>= 1) |
+| `--label` | optional | which end labels the differenced axis |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced ffill`
+
+forward-fill gaps along a dimension
+
+```text
+pyramids nc advanced ffill [-h] --dim DIM [--limit LIMIT] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--limit` | optional | max consecutive gaps to fill |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced idxmax`
+
+coordinate of the maximum along a dimension
+
+```text
+pyramids nc advanced idxmax [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced idxmin`
+
+coordinate of the minimum along a dimension
+
+```text
+pyramids nc advanced idxmin [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced rank`
+
+rank values along a dimension (ties averaged)
+
+```text
+pyramids nc advanced rank [-h] --dim DIM [--pct] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--pct` | optional | return ranks as percentiles in [0, 1] |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced sortby`
+
+sort one variable along a dimension by its coordinate
+
+```text
+pyramids nc advanced sortby [-h] --dim DIM [--var VAR] [--descending] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--var` | optional | variable to sort; required only when the file has more than one |
+| `--descending` | optional | sort high to low instead of low to high |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced transpose`
+
+reorder dimensions (reverse when none given)
+
+```text
+pyramids nc advanced transpose [-h] [--dims [DIMS ...]] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dims` | optional | target dimension order |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `nc calc`

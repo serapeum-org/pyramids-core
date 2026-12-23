@@ -25,6 +25,7 @@ _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DIM = "the dimension to operate along"
 _HELP_HOW = "aggregation to apply (mean, sum, min, max, std, median, ...)"
 _HELP_METHOD = "interpolation method (default: linear)"
+_HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
 _WEIGHTS_AREA = "area"
 
 
@@ -327,6 +328,217 @@ def _cmd_nc_anomaly(args: argparse.Namespace) -> int:
     result = NetCDFBase.read_file(args.file).anomaly(
         args.dim, climatology=args.climatology, z=args.z
     )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_diff(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc diff`` — the n-th discrete difference along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``n``, ``label``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).diff(args.dim, args.n, label=args.label)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_rank(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc rank`` — rank values along a dimension (ties averaged).
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``pct``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).rank(args.dim, pct=args.pct)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_sortby(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc sortby`` — sort one variable along a dimension by its coordinate.
+
+    ``sortby`` is a single-variable operation (reordering a container's variables together
+    is ambiguous), so a variable is selected: ``--var`` when given, else the sole variable
+    of a single-variable file.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``var``, ``ascending``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+
+    Raises:
+        ValueError: The file has more than one variable and ``--var`` was not given.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    name = args.var
+    if name is None:
+        names = list(nc.variable_names)
+        if len(names) != 1:
+            raise ValueError(
+                f"sortby acts on one variable; pass --var to choose among {names}"
+            )
+        name = names[0]
+    result = nc.get_variable(name).sortby(args.dim, ascending=args.ascending)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_transpose(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc transpose`` — reorder dimensions (reverse when none given).
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dims``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = NetCDFBase.read_file(args.file)
+    result = ds.transpose(*args.dims) if args.dims else ds.transpose()
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_cumsum(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc cumsum`` — running sum along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).cumsum(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_cumprod(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc cumprod`` — running product along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).cumprod(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_ffill(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc ffill`` — forward-fill gaps along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``limit``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).ffill(args.dim, limit=args.limit)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_bfill(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc bfill`` — back-fill gaps along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``limit``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).bfill(args.dim, limit=args.limit)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_argmin(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc argmin`` — index of the minimum along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).argmin(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_argmax(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc argmax`` — index of the maximum along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).argmax(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_idxmin(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc idxmin`` — coordinate of the minimum along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).idxmin(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_idxmax(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc idxmax`` — coordinate of the maximum along a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).idxmax(args.dim, skipna=args.skipna)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -638,6 +850,159 @@ def add_nc_cftime_commands(
     nc_df.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_df.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_df.set_defaults(func=_cmd_nc_differentiate)
+
+    nc_di = (advanced or ncsub).add_parser(
+        "diff", help="n-th discrete difference along a dimension"
+    )
+    nc_di.add_argument("file", help=_HELP_NC_FILE)
+    nc_di.add_argument("output", help=_HELP_OUTPUT)
+    nc_di.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_di.add_argument("--n", type=int, default=1, help="difference order (>= 1)")
+    nc_di.add_argument(
+        "--label",
+        default="upper",
+        choices=("upper", "lower"),
+        help="which end labels the differenced axis",
+    )
+    nc_di.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_di.set_defaults(func=_cmd_nc_diff)
+
+    nc_rk = (advanced or ncsub).add_parser(
+        "rank", help="rank values along a dimension (ties averaged)"
+    )
+    nc_rk.add_argument("file", help=_HELP_NC_FILE)
+    nc_rk.add_argument("output", help=_HELP_OUTPUT)
+    nc_rk.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_rk.add_argument(
+        "--pct", action="store_true", help="return ranks as percentiles in [0, 1]"
+    )
+    nc_rk.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rk.set_defaults(func=_cmd_nc_rank)
+
+    nc_sb = (advanced or ncsub).add_parser(
+        "sortby", help="sort along a dimension by its coordinate"
+    )
+    nc_sb.add_argument("file", help=_HELP_NC_FILE)
+    nc_sb.add_argument("output", help=_HELP_OUTPUT)
+    nc_sb.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_sb.add_argument(
+        "--var",
+        default=None,
+        help="variable to sort; required only when the file has more than one",
+    )
+    nc_sb.add_argument(
+        "--descending",
+        dest="ascending",
+        action="store_false",
+        help="sort high to low instead of low to high",
+    )
+    nc_sb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sb.set_defaults(func=_cmd_nc_sortby, ascending=True)
+
+    nc_tp = (advanced or ncsub).add_parser(
+        "transpose", help="reorder dimensions (reverse when none given)"
+    )
+    nc_tp.add_argument("file", help=_HELP_NC_FILE)
+    nc_tp.add_argument("output", help=_HELP_OUTPUT)
+    nc_tp.add_argument("--dims", nargs="*", default=None, help="target dimension order")
+    nc_tp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_tp.set_defaults(func=_cmd_nc_transpose)
+
+    nc_cs = (advanced or ncsub).add_parser(
+        "cumsum", help="running sum along a dimension"
+    )
+    nc_cs.add_argument("file", help=_HELP_NC_FILE)
+    nc_cs.add_argument("output", help=_HELP_OUTPUT)
+    nc_cs.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cs.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_cs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cs.set_defaults(func=_cmd_nc_cumsum, skipna=True)
+
+    nc_cp = (advanced or ncsub).add_parser(
+        "cumprod", help="running product along a dimension"
+    )
+    nc_cp.add_argument("file", help=_HELP_NC_FILE)
+    nc_cp.add_argument("output", help=_HELP_OUTPUT)
+    nc_cp.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cp.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_cp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cp.set_defaults(func=_cmd_nc_cumprod, skipna=True)
+
+    nc_fl = (advanced or ncsub).add_parser(
+        "ffill", help="forward-fill gaps along a dimension"
+    )
+    nc_fl.add_argument("file", help=_HELP_NC_FILE)
+    nc_fl.add_argument("output", help=_HELP_OUTPUT)
+    nc_fl.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_fl.add_argument(
+        "--limit", type=int, default=None, help="max consecutive gaps to fill"
+    )
+    nc_fl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fl.set_defaults(func=_cmd_nc_ffill)
+
+    nc_bl = (advanced or ncsub).add_parser(
+        "bfill", help="back-fill gaps along a dimension"
+    )
+    nc_bl.add_argument("file", help=_HELP_NC_FILE)
+    nc_bl.add_argument("output", help=_HELP_OUTPUT)
+    nc_bl.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_bl.add_argument(
+        "--limit", type=int, default=None, help="max consecutive gaps to fill"
+    )
+    nc_bl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_bl.set_defaults(func=_cmd_nc_bfill)
+
+    nc_am = (advanced or ncsub).add_parser(
+        "argmin", help="index of the minimum along a dimension"
+    )
+    nc_am.add_argument("file", help=_HELP_NC_FILE)
+    nc_am.add_argument("output", help=_HELP_OUTPUT)
+    nc_am.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_am.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_am.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_am.set_defaults(func=_cmd_nc_argmin, skipna=True)
+
+    nc_ax = (advanced or ncsub).add_parser(
+        "argmax", help="index of the maximum along a dimension"
+    )
+    nc_ax.add_argument("file", help=_HELP_NC_FILE)
+    nc_ax.add_argument("output", help=_HELP_OUTPUT)
+    nc_ax.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_ax.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_ax.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ax.set_defaults(func=_cmd_nc_argmax, skipna=True)
+
+    nc_im = (advanced or ncsub).add_parser(
+        "idxmin", help="coordinate of the minimum along a dimension"
+    )
+    nc_im.add_argument("file", help=_HELP_NC_FILE)
+    nc_im.add_argument("output", help=_HELP_OUTPUT)
+    nc_im.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_im.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_im.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_im.set_defaults(func=_cmd_nc_idxmin, skipna=True)
+
+    nc_ix = (advanced or ncsub).add_parser(
+        "idxmax", help="coordinate of the maximum along a dimension"
+    )
+    nc_ix.add_argument("file", help=_HELP_NC_FILE)
+    nc_ix.add_argument("output", help=_HELP_OUTPUT)
+    nc_ix.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_ix.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_ix.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ix.set_defaults(func=_cmd_nc_idxmax, skipna=True)
 
     nc_pf = ncsub.add_parser(
         "polyfit", help="least-squares polynomial fit along a dimension"

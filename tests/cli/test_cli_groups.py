@@ -259,6 +259,40 @@ class TestGroupedCliStructure:
             # three temporal domains.
             ("nc", "calc", {"mann-kendall", "harmonic", "anomaly"}),
             ("mesh", "analysis", {"mann-kendall", "harmonic", "anomaly"}),
+            # #1903 — the xarray-style analytics tail under each domain's advanced tier.
+            (
+                "nc",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "transpose",
+                    "cumsum",
+                    "cumprod",
+                    "ffill",
+                    "bfill",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
+            (
+                "mesh",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "cumsum",
+                    "cumprod",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
         ],
     )
     def test_coverage_gap_verbs_are_registered(self, root, domain, subgroup, verbs):
