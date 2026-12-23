@@ -77,8 +77,10 @@ _AUTO_TILE_BYTES = 256 * 1024 * 1024
 # outlier -- sets the step for every parcel: a 50x50 field of 1 m/s with one 500 m/s cell
 # asked for 49,000 steps over a day, for parcels that never move faster than 1 m/s. This
 # bounds that the way `_AUTO_TILE_BYTES` above bounds `to_geodataframe`'s whole-array
-# read. 20,000 steps is ~160 KB of coordinates per path, so 200 seeds stay inside a few
-# tens of MB.
+# read. Measured at the ceiling: one path is 20,001 vertices x 2 coords x 8 B = 313 KB,
+# and the position history for the default 200 seeds is 61 MB, which `np.stack` then
+# copies once more before the geometries are built. That is the per-call peak the figure
+# is chosen against.
 _MAX_STEPS = 20_000
 
 
@@ -372,8 +374,10 @@ class _Vector(_Engine["Dataset"]):
 
         Each step is fourth-order Runge-Kutta over bilinearly interpolated components, so
         a closed orbit stays closed; a first-order step would spiral out of one. A path
-        ends where its interpolation stencil reaches a gap -- a no-data cell or a NaN -- or
-        the edge of the raster, and keeps the vertices it already had; one left with fewer than two vertices is
+        ends where its interpolation stencil reaches a gap -- a no-data cell, a NaN or an
+        infinity -- or the centre of an outermost cell, which is where the 2x2 stencil runs
+        out: on a 1000 m grid spanning x to 20000 the last vertex lands at 19500, half a
+        cell short of the extent. A path keeps the vertices it already had; one left with fewer than two vertices is
         dropped.
 
         On a **geographic** CRS the components are converted to degrees at each parcel's
@@ -390,7 +394,8 @@ class _Vector(_Engine["Dataset"]):
                 second on a projected CRS, see above.
             v_band: The northward component, in metres per second, on the same terms.
             seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how
-                many to place at random on cells that hold data (a `numpy` integer counts).
+                many to place at random on cells that hold data, capped at the number of
+                such cells (a `numpy` integer counts).
                 A frame's own declared CRS is adopted and reprojected into the raster's, the
                 rule `sample` follows; a frame declaring no CRS is read as-is, in the
                 raster's.
@@ -399,7 +404,7 @@ class _Vector(_Engine["Dataset"]):
                 cell. The actual step is `duration` divided by a whole number of steps, so
                 a path that runs the whole way lands its last vertex on `duration` exactly;
                 one cut short by a gap or the raster edge ends at the time it stopped.
-                No call integrates more than `_MAX_STEPS` steps: a step this method chose
+                No call integrates more than 20,000 steps (`_MAX_STEPS`): a step this method chose
                 is coarsened to that ceiling, while one the caller named is refused, since
                 silently coarsening it would make `timestamps` disagree with the request.
             rng: Seed for the random starts, so a call can be repeated.
@@ -416,8 +421,8 @@ class _Vector(_Engine["Dataset"]):
                 `u_band` or `v_band` is outside the dataset's bands, if the dataset has no
                 CRS to measure a parcel's travel in, if the u/v pair is no-data everywhere,
                 if the raster is smaller than 2x2 (bilinear interpolation needs that
-                stencil), or if an explicit `step` would need more than `_MAX_STEPS` steps
-                to cover `duration`.
+                stencil), or if an explicit `step` would need more than 20,000 steps to
+                cover `duration`.
 
         Examples:
             - Trace a uniform eastward field and read how far a parcel got:
@@ -480,18 +485,18 @@ class _Vector(_Engine["Dataset"]):
                 "movement; this dataset declares none."
             )
 
-        # The mask has to be judged where the sentinel lives. `read_array` answers in
-        # physical units (#1124) while `no_data_value` is a stored value, so comparing the
-        # two matches nothing on a packed band: a `-9999` sentinel at `scale=0.01` reads
-        # back as `-99.99`, every gap is promoted to a real measurement, and the sentinel's
-        # physical magnitude then sets the default step. `_domain_read` already solves
-        # this -- reuse it rather than repeat it.
         if self._ds.rows < 2 or self._ds.columns < 2:
             raise ValueError(
                 "bilinear interpolation needs a 2x2 stencil, so tracing needs at least "
                 f"two rows and two columns; this raster is "
                 f"{self._ds.rows}x{self._ds.columns}."
             )
+        # The mask has to be judged where the sentinel lives. `read_array` answers in
+        # physical units (#1124) while `no_data_value` is a stored value, so comparing the
+        # two matches nothing on a packed band: a `-9999` sentinel at `scale=0.01` reads
+        # back as `-99.99`, every gap is promoted to a real measurement, and the sentinel's
+        # physical magnitude then sets the default step. `_domain_read` already solves
+        # this -- reuse it rather than repeat it.
         u_raw, u_domain = self._ds.analysis._domain_read(u_band)
         v_raw, v_domain = self._ds.analysis._domain_read(v_band)
         u_arr = np.asarray(u_raw).astype("float64")
