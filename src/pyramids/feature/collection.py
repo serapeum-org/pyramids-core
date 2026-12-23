@@ -3441,6 +3441,8 @@ class FeatureCollection(GeoDataFrame):
         geodesic instead, so the densified line traces the true ground path and
         keeps its geodesic length. Only intermediate points are added; the
         original vertices, the attribute columns and the CRS are all preserved.
+        The output is 2-D: a `Z` (or `M`) coordinate on an input line is dropped,
+        since a geodesic intermediate point has no meaningful third value.
 
         A projected collection is reprojected to its datum's geographic
         counterpart to compute the geodesic, then back, so the result comes home

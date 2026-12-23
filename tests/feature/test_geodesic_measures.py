@@ -477,6 +477,14 @@ class TestGeodesicSegmentize:
         dense = _fc([LineString([(0.0, 0.0), (2.0, 0.0)])]).geodesic_segmentize(step)
         assert len(dense.geometry.iloc[0].coords) > 2
 
+    def test_three_dimensional_line_is_densified_in_2d(self):
+        """A Z coordinate on an input line is dropped: the output is 2-D (documented)."""
+        line = LineString([(0.0, 0.0, 10.0), (2.0, 0.0, 20.0)])
+        dense = _fc([line]).geodesic_segmentize(100_000)
+        densified = dense.geometry.iloc[0]
+        assert not densified.has_z
+        assert len(densified.coords) > 2
+
 
 class TestGradUnitGeodeticCRS:
     """A grad-axis geodetic counterpart must not be read as degrees (M1 sibling).
