@@ -16,11 +16,17 @@ Public surface:
 
 * :func:`geodesic_distance` -- metres between geographic points by the inverse
   geodesic problem, scalar or vectorised.
+* :func:`geodesic_azimuth` -- the forward bearing from the same inverse problem,
+  in degrees clockwise from north, which `FeatureCollection.geodesic_azimuth` is
+  built on.
 * :func:`ground_distance_in_crs` -- how many of a CRS's units span a ground
   distance at a location.
 * :func:`geodesic_geometry_length` / :func:`geodesic_geometry_area` -- the same
   measurement for a whole shapely geometry, which is what
   `FeatureCollection.geodesic_length` / `geodesic_area` are built on.
+* :func:`geodesic_points` -- points along the geodesic through a vertex sequence,
+  densified so no ground gap exceeds a step, which
+  `FeatureCollection.geodesic_segmentize` is built on.
 
 Every function here takes **geographic** coordinates and uses `crs` only to pick
 the ellipsoid. Reprojecting a projected geometry before measuring is the
