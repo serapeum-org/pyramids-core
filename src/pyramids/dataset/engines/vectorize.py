@@ -292,6 +292,29 @@ def _paths_to_geometry(
     return lines, stamps
 
 
+def _align_staggered_shape(
+    shape: tuple[int, ...], grid: tuple[int, int]
+) -> tuple[int, int] | None:
+    """Whether a pre-read component's shape can be brought onto a dataset's grid.
+
+    Args:
+        shape: The array's own shape.
+        grid: The dataset's `(rows, columns)`.
+
+    Returns:
+        tuple | None: `shape` when it is 2-D and either equals `grid` or is a single
+        Arakawa-C stagger of it (one row or one column longer), otherwise `None`.
+    """
+    rows, columns = grid
+    if len(shape) != 2:
+        acceptable = None
+    elif shape in {(rows, columns), (rows, columns + 1), (rows + 1, columns)}:
+        acceptable = (shape[0], shape[1])
+    else:
+        acceptable = None
+    return acceptable
+
+
 def _align_staggered(
     u_arr: np.ndarray, v_arr: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -834,12 +857,32 @@ class _Vector(_Engine["Dataset"]):
             throughout, because a parcel may pass through that cell at any moment.
 
         Raises:
-            ValueError: If the whole stack is no-data.
+            ValueError: If a pre-read component is not the dataset's grid or a single
+                Arakawa-C stagger of it, if `u` and `v` disagree with each other by
+                anything but that stagger, or if the whole stack is no-data.
         """
         u_fields: list[np.ndarray] = []
         v_fields: list[np.ndarray] = []
         domain: np.ndarray | None = None
-        for u_band, v_band in zip(u_bands, v_bands):
+        grid = (self._ds.rows, self._ds.columns)
+        for step, (u_band, v_band) in enumerate(zip(u_bands, v_bands)):
+            # A pre-read pair is checked against the carrier's own grid BEFORE anything
+            # unpacks it. Downstream takes the field's bounds from `domain.shape` while
+            # positions come from the geotransform, so a mismatched stack silently
+            # describes a different grid: an oversized one traced a path clean off the
+            # raster, an undersized one returned an empty collection, and a 3-D array --
+            # one dropped index from the documented `read_array()[step, level]` -- died on
+            # "too many values to unpack". One check covers all of them.
+            for name, component in (("u", u_band), ("v", v_band)):
+                if isinstance(component, (int, np.integer)):
+                    continue
+                shape = np.asarray(component).shape
+                if _align_staggered_shape(shape, grid) is None:
+                    raise ValueError(
+                        f"the {name} array for step {step} has shape {shape}, which does "
+                        f"not match the dataset grid {grid}; a pre-read component must be "
+                        "2-D and either that grid or a single Arakawa-C stagger of it."
+                    )
             u_raw, u_domain = self._read_component(u_band)
             v_raw, v_domain = self._read_component(v_band)
             u_arr, v_arr = _align_staggered(
@@ -980,8 +1023,10 @@ class _Vector(_Engine["Dataset"]):
                 zero, if `step` is not positive, if `seeds` is a count that is not
                 positive or a frame holding no point geometry, if a band index is out of
                 range, if the dataset has no CRS, if the raster is smaller than 2x2, if
-                the u/v pair is no-data everywhere, or if an explicit `step` would need
-                more than 20,000 steps to cover `duration`.
+                the u/v pair is no-data everywhere, if an explicit `step` would need more
+                than 20,000 steps to cover `duration`, if a pre-read component is not this
+                dataset's grid or a single Arakawa-C stagger of it, or if `u` and `v`
+                disagree with each other by anything but that stagger.
 
         Examples:
             - A flow that triples between two time steps carries a parcel the average:

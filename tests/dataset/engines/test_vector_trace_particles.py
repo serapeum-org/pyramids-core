@@ -646,3 +646,62 @@ class TestReadComponentWithoutSentinel:
         )
         assert mask.sum() == 15, f"15 of 16 cells hold data, got {mask.sum()}"
         assert values[2, 2] == -9999.0, f"the value is unchanged, got {values[2, 2]}"
+
+
+class TestTraceParticlesGridMismatch:
+    """Tests that pre-read components must match the dataset's own grid."""
+
+    @staticmethod
+    def _carrier():
+        """A 40x40 / 1000 m EPSG:32633 dataset to carry the georeferencing."""
+        return Dataset.from_array(
+            arr=np.zeros((1, 40, 40)),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 40000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+
+    @pytest.mark.parametrize(
+        "shape, label",
+        [
+            ((80, 80), "larger"),
+            ((20, 20), "smaller"),
+            ((5, 40, 40), "three-dimensional"),
+            ((40,), "one-dimensional"),
+        ],
+        ids=["larger", "smaller", "3-D", "1-D"],
+    )
+    def test_a_stack_that_is_not_the_dataset_grid_is_refused(self, shape, label):
+        """A pre-read stack whose shape is not the carrier's grid raises.
+
+        Args:
+            shape: The shape of the arrays handed in.
+            label: What is wrong with it, for the failure message.
+
+        Test scenario:
+            Round 2 H1. The array form took the field's bounds from `domain.shape` while
+            positions came from the dataset's geotransform, so a mismatched stack described
+            a different grid with no signal: an (80, 80) stack traced to x=79500 on a raster
+            ending at 40000, and a (20, 20) stack returned an empty collection
+            indistinguishable from "nothing traced". The 3-D case is one dropped index away
+            from the documented `read_array()[step, level]` workflow and died on
+            "too many values to unpack".
+        """
+        stack = [np.full(shape, 10.0), np.full(shape, 10.0)]
+        with pytest.raises(
+            ValueError, match="does not match the dataset grid"
+        ) as excinfo:
+            self._carrier().vector.trace_particles(
+                u_bands=stack,
+                v_bands=[np.zeros(shape), np.zeros(shape)],
+                times=[0.0, 3600.0],
+                seeds=_seed(2000.0, 20000.0, 32633),
+                duration=3600.0,
+            )
+        assert "(40, 40)" in str(excinfo.value), (
+            f"the error must name the grid the dataset declares; got {excinfo.value}"
+        )
+        assert "step 0" in str(excinfo.value), (
+            f"the error must name which step is wrong ({label}); got {excinfo.value}"
+        )
