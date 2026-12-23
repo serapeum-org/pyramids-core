@@ -11224,8 +11224,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # A group view's pickle recipe reopens the parent file, so it inherits the
         # parent's captured GDAL open options (#1025).
         view._open_options = self._open_options
-        if self._cf_history:
-            view._inherit_cf_history(self)
+        self._hand_on_recorded_steps(view)
         return view
 
     def get_variable_names(self) -> list[str]:
@@ -12040,11 +12039,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # Record the raster built from the store, after every step above that may replace it, so a
         # streamed read is used only while this variable still reads as its store.
         cube._store_raster = cube._raster
-        # Only steps taken in this session: a variable of a file nothing was done to does not
-        # claim the file's own history, and reading it costs no look at the attribute.
-        if self._cf_history:
-            cube._inherit_cf_history(self)
+        self._hand_on_recorded_steps(cube)
         return cube
+
+    def _hand_on_recorded_steps(self, part: NetCDFBase) -> None:
+        """Give a variable or a group taken from this container the steps recorded on it.
+
+        Only steps taken in this session count: a part of a file nothing was done to does not
+        claim the file's own history, and taking it costs no look at the attribute.
+
+        Args:
+            part: The variable or group view, edited in place.
+        """
+        if self._cf_history:
+            part._inherit_cf_history(self)
 
     @staticmethod
     def _correct_flipped_geotransform(cube: NetCDFBase) -> None:
