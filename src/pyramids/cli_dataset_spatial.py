@@ -91,18 +91,18 @@ def _cmd_align(args: argparse.Namespace) -> int:
 
 
 def _cmd_resample(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster resample`` — resample a raster to a new cell size.
+    """Handle `pyramids raster resample` — resample a raster to a new cell size.
 
-    Resamples to ``--cell-size`` with ``--resampling``, keeping the source CRS and
-    extent (``Dataset.resample``). One ``--cell-size`` value is a square cell; two give
+    Resamples to `--cell-size` with `--resampling`, keeping the source CRS and
+    extent (`Dataset.resample`). One `--cell-size` value is a square cell; two give
     (x, y).
 
     Args:
-        args: Parsed arguments with ``input``, ``output``, ``cell_size``, ``resampling``,
-            ``overwrite``.
+        args: Parsed arguments with `input`, `output`, `cell_size`, `resampling`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     _refuse_existing(args.output, args.overwrite)
     cell = args.cell_size
@@ -397,7 +397,7 @@ def _add_align(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_resample(sub: argparse._SubParsersAction) -> None:
-    """Register the ``resample`` command on ``sub``."""
+    """Register the `resample` command on `sub`."""
     resample = sub.add_parser("resample", help="resample a raster to a new cell size")
     resample.add_argument("input", help=_HELP_SRC_RASTER)
     resample.add_argument("output", help=_HELP_DST_RASTER)
