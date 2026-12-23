@@ -1052,7 +1052,7 @@ class _Vector(_Engine["Dataset"]):
 
         u_stack, v_stack, domain = self._read_flow_stack(u_bands, v_bands)
         transform = self._ds.geotransform
-        _, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
+        cell_x = transform[1]
         crs = CRS.from_user_input(self._ds.crs)
         geographic = crs.is_geographic
         semi_major, eccentricity_squared, metres_per_cell_unit = self._crs_scaling(
@@ -1290,37 +1290,12 @@ class _Vector(_Engine["Dataset"]):
             )
 
         transform = self._ds.geotransform
-        _, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
+        _, cell_x, row_rotation, _, col_rotation, cell_y = transform
         crs = CRS.from_user_input(self._ds.crs)
         geographic = crs.is_geographic
-        if geographic:
-            ellipsoid = crs.ellipsoid
-            if (
-                ellipsoid is None
-            ):  # pragma: no cover - every real geographic CRS has one
-                raise ValueError(
-                    f"the CRS {crs.name!r} is geographic but declares no ellipsoid, so a "
-                    "speed in metres per second cannot be turned into degrees."
-                )
-            semi_major = ellipsoid.semi_major_metre
-            semi_minor = ellipsoid.semi_minor_metre
-            eccentricity_squared = 1.0 - (semi_minor * semi_minor) / (
-                semi_major * semi_major
-            )
-            # The cell's own metric size, used only to pick a default step. Metres per
-            # degree of LATITUDE is the stable choice: the longitude figure collapses to
-            # zero at a pole, which on a global grid would drive the step to zero.
-            mid_latitude = y_origin + 0.5 * cell_y * domain.shape[0]
-            _, per_degree_latitude = _metres_per_degree(
-                np.asarray(mid_latitude, dtype="float64"),
-                semi_major,
-                eccentricity_squared,
-            )
-            metres_per_cell_unit = float(per_degree_latitude)
-        else:
-            semi_major = 0.0
-            eccentricity_squared = 0.0
-            metres_per_cell_unit = float(crs.axis_info[0].unit_conversion_factor)
+        semi_major, eccentricity_squared, metres_per_cell_unit = self._crs_scaling(
+            crs, geographic, transform, domain
+        )
 
         def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float = 0.0):
             """Ground velocity in CRS units per second, and where it could be read.
