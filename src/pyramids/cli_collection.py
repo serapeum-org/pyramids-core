@@ -73,6 +73,7 @@ _TIME_OPS = (
 # Overlap-resolution rules accepted by DatasetCollection.merge / merge_rasters.
 _MERGE_METHODS = ("first", "last", "min", "max", "sum", "count", "mean")
 _HELP_DST_DIR = "destination directory (one file per timestep)"
+_HELP_DST_RASTER = "destination raster path"
 _HELP_TIMES = (
     "comma-separated timestamps, one per timestep (default: the stack's own time axis)"
 )
@@ -872,7 +873,7 @@ def _add_stats(csub: argparse._SubParsersAction) -> None:
     """Register the ``stats`` command (the six associative reducers)."""
     c_stats = csub.add_parser("reduce", help="write a time reduction of a stack")
     _add_open_args(c_stats)
-    c_stats.add_argument("output", help="destination raster path")
+    c_stats.add_argument("output", help=_HELP_DST_RASTER)
     c_stats.add_argument(
         "--reduce", required=True, choices=_REDUCERS, help="time-reduction function"
     )
@@ -924,7 +925,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
     """Register the ``merge`` command (mosaic every timestep into one raster)."""
     c = csub.add_parser("merge", help="mosaic every timestep into one raster")
     _add_open_args(c)
-    c.add_argument("output", help="destination raster path")
+    c.add_argument("output", help=_HELP_DST_RASTER)
     c.add_argument(
         "--method",
         default="last",
@@ -1218,7 +1219,7 @@ def _analytics_raster_parser(
     """
     parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
     _add_open_args(parser)
-    parser.add_argument("output", help="destination raster path")
+    parser.add_argument("output", help=_HELP_DST_RASTER)
     parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     return parser
 

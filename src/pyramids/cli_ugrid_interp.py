@@ -514,6 +514,7 @@ def add_ugrid_interp_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
             ``mesh`` commands).
     """
+    adv = advanced or msub
     m_il = msub.add_parser("interp-like", help="interpolate onto another mesh's grid")
     _add_writer_io(m_il)
     m_il.add_argument(
@@ -592,25 +593,19 @@ def add_ugrid_interp_commands(
     m_fn.add_argument("--var", default=None, help=_HELP_VAR)
     m_fn.set_defaults(func=_cmd_mesh_fillna)
 
-    m_ff = (advanced or msub).add_parser(
-        "ffill", help="forward-fill gaps along a dimension"
-    )
+    m_ff = adv.add_parser("ffill", help="forward-fill gaps along a dimension")
     _add_writer_io(m_ff)
     m_ff.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     m_ff.add_argument("--dim", default=None, help=_HELP_DIM)
     m_ff.set_defaults(func=_cmd_mesh_ffill)
 
-    m_bf = (advanced or msub).add_parser(
-        "bfill", help="back-fill gaps along a dimension"
-    )
+    m_bf = adv.add_parser("bfill", help="back-fill gaps along a dimension")
     _add_writer_io(m_bf)
     m_bf.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     m_bf.add_argument("--dim", default=None, help=_HELP_DIM)
     m_bf.set_defaults(func=_cmd_mesh_bfill)
 
-    m_di = (advanced or msub).add_parser(
-        "diff", help="n-th discrete difference along time"
-    )
+    m_di = adv.add_parser("diff", help="n-th discrete difference along time")
     _add_writer_io(m_di)
     m_di.add_argument("--n", type=int, default=1, help="difference order (>= 1)")
     m_di.add_argument(
@@ -621,7 +616,7 @@ def add_ugrid_interp_commands(
     )
     m_di.set_defaults(func=_cmd_mesh_diff)
 
-    m_rk = (advanced or msub).add_parser(
+    m_rk = adv.add_parser(
         "rank", help="rank each element's values along time (ties averaged)"
     )
     _add_writer_io(m_rk)
@@ -631,9 +626,7 @@ def add_ugrid_interp_commands(
     )
     m_rk.set_defaults(func=_cmd_mesh_rank)
 
-    m_sb = (advanced or msub).add_parser(
-        "sortby", help="sort the time axis by its coordinate"
-    )
+    m_sb = adv.add_parser("sortby", help="sort the time axis by its coordinate")
     _add_writer_io(m_sb)
     m_sb.add_argument(
         "--descending",
@@ -643,50 +636,42 @@ def add_ugrid_interp_commands(
     )
     m_sb.set_defaults(func=_cmd_mesh_sortby, ascending=True)
 
-    m_cs = (advanced or msub).add_parser("cumsum", help="running sum along time")
+    m_cs = adv.add_parser("cumsum", help="running sum along time")
     _add_writer_io(m_cs)
     m_cs.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
     )
     m_cs.set_defaults(func=_cmd_mesh_cumsum, skipna=True)
 
-    m_cp = (advanced or msub).add_parser("cumprod", help="running product along time")
+    m_cp = adv.add_parser("cumprod", help="running product along time")
     _add_writer_io(m_cp)
     m_cp.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
     )
     m_cp.set_defaults(func=_cmd_mesh_cumprod, skipna=True)
 
-    m_am = (advanced or msub).add_parser(
-        "argmin", help="index of the minimum along time"
-    )
+    m_am = adv.add_parser("argmin", help="index of the minimum along time")
     _add_writer_io(m_am)
     m_am.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
     )
     m_am.set_defaults(func=_cmd_mesh_argmin, skipna=True)
 
-    m_ax = (advanced or msub).add_parser(
-        "argmax", help="index of the maximum along time"
-    )
+    m_ax = adv.add_parser("argmax", help="index of the maximum along time")
     _add_writer_io(m_ax)
     m_ax.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
     )
     m_ax.set_defaults(func=_cmd_mesh_argmax, skipna=True)
 
-    m_im = (advanced or msub).add_parser(
-        "idxmin", help="coordinate of the minimum along time"
-    )
+    m_im = adv.add_parser("idxmin", help="coordinate of the minimum along time")
     _add_writer_io(m_im)
     m_im.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
     )
     m_im.set_defaults(func=_cmd_mesh_idxmin, skipna=True)
 
-    m_ix = (advanced or msub).add_parser(
-        "idxmax", help="coordinate of the maximum along time"
-    )
+    m_ix = adv.add_parser("idxmax", help="coordinate of the maximum along time")
     _add_writer_io(m_ix)
     m_ix.add_argument(
         "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
@@ -747,9 +732,7 @@ def add_ugrid_interp_commands(
     )
     m_rs.set_defaults(func=_cmd_mesh_resample)
 
-    m_rl = (advanced or msub).add_parser(
-        "rolling", help="moving-window reduction along a dimension"
-    )
+    m_rl = adv.add_parser("rolling", help="moving-window reduction along a dimension")
     _add_writer_io(m_rl)
     m_rl.add_argument(
         "--window", type=int, required=True, help="window length in steps"
@@ -775,9 +758,7 @@ def add_ugrid_interp_commands(
     m_rl.add_argument("--dim", default=None, help=_HELP_DIM)
     m_rl.set_defaults(func=_cmd_mesh_rolling)
 
-    m_co = (advanced or msub).add_parser(
-        "coarsen", help="block-reduce the time axis by a window"
-    )
+    m_co = adv.add_parser("coarsen", help="block-reduce the time axis by a window")
     _add_writer_io(m_co)
     m_co.add_argument(
         "--window", type=int, required=True, help="number of steps per block"
@@ -809,21 +790,19 @@ def add_ugrid_interp_commands(
     )
     m_co.set_defaults(func=_cmd_mesh_coarsen)
 
-    m_ig = (advanced or msub).add_parser(
-        "integrate", help="integrate a variable over the time axis"
-    )
+    m_ig = adv.add_parser("integrate", help="integrate a variable over the time axis")
     _add_writer_io(m_ig)
     m_ig.add_argument("--var", default=None, help=_HELP_VAR)
     m_ig.set_defaults(func=_cmd_mesh_integrate)
 
-    m_ci = (advanced or msub).add_parser(
+    m_ci = adv.add_parser(
         "cumulative-integrate", help="running integral along the time axis"
     )
     _add_writer_io(m_ci)
     m_ci.add_argument("--var", default=None, help=_HELP_VAR)
     m_ci.set_defaults(func=_cmd_mesh_cumulative_integrate)
 
-    m_df = (advanced or msub).add_parser(
+    m_df = adv.add_parser(
         "differentiate", help="derivative of a variable along the time axis"
     )
     _add_writer_io(m_df)
@@ -838,18 +817,14 @@ def add_ugrid_interp_commands(
     m_cu.add_argument("--var", default=None, help=_HELP_VAR)
     m_cu.set_defaults(func=_cmd_mesh_convert_units)
 
-    m_sh = (advanced or msub).add_parser(
-        "shift", help="shift values along the time axis"
-    )
+    m_sh = adv.add_parser("shift", help="shift values along the time axis")
     _add_writer_io(m_sh)
     m_sh.add_argument(
         "--periods", type=int, default=1, help="number of steps to shift (default: 1)"
     )
     m_sh.set_defaults(func=_cmd_mesh_shift)
 
-    m_dn = (advanced or msub).add_parser(
-        "dropna", help="drop time steps that carry missing values"
-    )
+    m_dn = adv.add_parser("dropna", help="drop time steps that carry missing values")
     _add_writer_io(m_dn)
     m_dn.add_argument(
         "--how",

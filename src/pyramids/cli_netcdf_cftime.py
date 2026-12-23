@@ -27,6 +27,7 @@ _HELP_DIM = "the dimension to operate along"
 _HELP_HOW = "aggregation to apply (mean, sum, min, max, std, median, ...)"
 _HELP_METHOD = "interpolation method (default: linear)"
 _HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
+_HELP_LIMIT = "max consecutive gaps to fill"
 _WEIGHTS_AREA = "area"
 
 
@@ -745,6 +746,7 @@ def add_nc_cftime_commands(
             When given, rarely-one-shot primitive verbs register there instead of on the
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
+    adv = advanced or ncsub
     nc_cc = ncsub.add_parser(
         "convert-calendar", help="recast the time axis to a calendar"
     )
@@ -772,9 +774,7 @@ def add_nc_cftime_commands(
     nc_ic.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ic.set_defaults(func=_cmd_nc_interp_calendar)
 
-    nc_gb = (advanced or ncsub).add_parser(
-        "groupby-bins", help="bin a dimension and reduce each bin"
-    )
+    nc_gb = adv.add_parser("groupby-bins", help="bin a dimension and reduce each bin")
     nc_gb.add_argument("file", help=_HELP_NC_FILE)
     nc_gb.add_argument("output", help=_HELP_OUTPUT)
     nc_gb.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -785,9 +785,7 @@ def add_nc_cftime_commands(
     nc_gb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_gb.set_defaults(func=_cmd_nc_groupby_bins)
 
-    nc_rl = (advanced or ncsub).add_parser(
-        "rolling", help="moving-window reduction along a dimension"
-    )
+    nc_rl = adv.add_parser("rolling", help="moving-window reduction along a dimension")
     nc_rl.add_argument("file", help=_HELP_NC_FILE)
     nc_rl.add_argument("output", help=_HELP_OUTPUT)
     nc_rl.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -801,7 +799,7 @@ def add_nc_cftime_commands(
     nc_rl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_rl.set_defaults(func=_cmd_nc_rolling)
 
-    nc_re = (advanced or ncsub).add_parser(
+    nc_re = adv.add_parser(
         "rolling-exp", help="exponentially weighted moving reduction"
     )
     nc_re.add_argument("file", help=_HELP_NC_FILE)
@@ -814,9 +812,7 @@ def add_nc_cftime_commands(
     nc_re.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_re.set_defaults(func=_cmd_nc_rolling_exp)
 
-    nc_sh = (advanced or ncsub).add_parser(
-        "shift", help="shift values along a dimension"
-    )
+    nc_sh = adv.add_parser("shift", help="shift values along a dimension")
     nc_sh.add_argument("file", help=_HELP_NC_FILE)
     nc_sh.add_argument("output", help=_HELP_OUTPUT)
     nc_sh.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -826,16 +822,14 @@ def add_nc_cftime_commands(
     nc_sh.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_sh.set_defaults(func=_cmd_nc_shift)
 
-    nc_in = (advanced or ncsub).add_parser(
-        "integrate", help="integrate over a dimension"
-    )
+    nc_in = adv.add_parser("integrate", help="integrate over a dimension")
     nc_in.add_argument("file", help=_HELP_NC_FILE)
     nc_in.add_argument("output", help=_HELP_OUTPUT)
     nc_in.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_in.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_in.set_defaults(func=_cmd_nc_integrate)
 
-    nc_ci = (advanced or ncsub).add_parser(
+    nc_ci = adv.add_parser(
         "cumulative-integrate", help="running integral along a dimension"
     )
     nc_ci.add_argument("file", help=_HELP_NC_FILE)
@@ -844,7 +838,7 @@ def add_nc_cftime_commands(
     nc_ci.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ci.set_defaults(func=_cmd_nc_cumulative_integrate)
 
-    nc_df = (advanced or ncsub).add_parser(
+    nc_df = adv.add_parser(
         "differentiate", help="derivative of values along a dimension"
     )
     nc_df.add_argument("file", help=_HELP_NC_FILE)
@@ -853,9 +847,7 @@ def add_nc_cftime_commands(
     nc_df.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_df.set_defaults(func=_cmd_nc_differentiate)
 
-    nc_di = (advanced or ncsub).add_parser(
-        "diff", help="n-th discrete difference along a dimension"
-    )
+    nc_di = adv.add_parser("diff", help="n-th discrete difference along a dimension")
     nc_di.add_argument("file", help=_HELP_NC_FILE)
     nc_di.add_argument("output", help=_HELP_OUTPUT)
     nc_di.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -869,9 +861,7 @@ def add_nc_cftime_commands(
     nc_di.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_di.set_defaults(func=_cmd_nc_diff)
 
-    nc_rk = (advanced or ncsub).add_parser(
-        "rank", help="rank values along a dimension (ties averaged)"
-    )
+    nc_rk = adv.add_parser("rank", help="rank values along a dimension (ties averaged)")
     nc_rk.add_argument("file", help=_HELP_NC_FILE)
     nc_rk.add_argument("output", help=_HELP_OUTPUT)
     nc_rk.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -881,9 +871,7 @@ def add_nc_cftime_commands(
     nc_rk.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_rk.set_defaults(func=_cmd_nc_rank)
 
-    nc_sb = (advanced or ncsub).add_parser(
-        "sortby", help="sort along a dimension by its coordinate"
-    )
+    nc_sb = adv.add_parser("sortby", help="sort along a dimension by its coordinate")
     nc_sb.add_argument("file", help=_HELP_NC_FILE)
     nc_sb.add_argument("output", help=_HELP_OUTPUT)
     nc_sb.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -901,7 +889,7 @@ def add_nc_cftime_commands(
     nc_sb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_sb.set_defaults(func=_cmd_nc_sortby, ascending=True)
 
-    nc_tp = (advanced or ncsub).add_parser(
+    nc_tp = adv.add_parser(
         "transpose", help="reorder dimensions (reverse when none given)"
     )
     nc_tp.add_argument("file", help=_HELP_NC_FILE)
@@ -910,9 +898,7 @@ def add_nc_cftime_commands(
     nc_tp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_tp.set_defaults(func=_cmd_nc_transpose)
 
-    nc_cs = (advanced or ncsub).add_parser(
-        "cumsum", help="running sum along a dimension"
-    )
+    nc_cs = adv.add_parser("cumsum", help="running sum along a dimension")
     nc_cs.add_argument("file", help=_HELP_NC_FILE)
     nc_cs.add_argument("output", help=_HELP_OUTPUT)
     nc_cs.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -922,9 +908,7 @@ def add_nc_cftime_commands(
     nc_cs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_cs.set_defaults(func=_cmd_nc_cumsum, skipna=True)
 
-    nc_cp = (advanced or ncsub).add_parser(
-        "cumprod", help="running product along a dimension"
-    )
+    nc_cp = adv.add_parser("cumprod", help="running product along a dimension")
     nc_cp.add_argument("file", help=_HELP_NC_FILE)
     nc_cp.add_argument("output", help=_HELP_OUTPUT)
     nc_cp.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -934,33 +918,23 @@ def add_nc_cftime_commands(
     nc_cp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_cp.set_defaults(func=_cmd_nc_cumprod, skipna=True)
 
-    nc_fl = (advanced or ncsub).add_parser(
-        "ffill", help="forward-fill gaps along a dimension"
-    )
+    nc_fl = adv.add_parser("ffill", help="forward-fill gaps along a dimension")
     nc_fl.add_argument("file", help=_HELP_NC_FILE)
     nc_fl.add_argument("output", help=_HELP_OUTPUT)
     nc_fl.add_argument("--dim", required=True, help=_HELP_DIM)
-    nc_fl.add_argument(
-        "--limit", type=int, default=None, help="max consecutive gaps to fill"
-    )
+    nc_fl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     nc_fl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_fl.set_defaults(func=_cmd_nc_ffill)
 
-    nc_bl = (advanced or ncsub).add_parser(
-        "bfill", help="back-fill gaps along a dimension"
-    )
+    nc_bl = adv.add_parser("bfill", help="back-fill gaps along a dimension")
     nc_bl.add_argument("file", help=_HELP_NC_FILE)
     nc_bl.add_argument("output", help=_HELP_OUTPUT)
     nc_bl.add_argument("--dim", required=True, help=_HELP_DIM)
-    nc_bl.add_argument(
-        "--limit", type=int, default=None, help="max consecutive gaps to fill"
-    )
+    nc_bl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     nc_bl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_bl.set_defaults(func=_cmd_nc_bfill)
 
-    nc_am = (advanced or ncsub).add_parser(
-        "argmin", help="index of the minimum along a dimension"
-    )
+    nc_am = adv.add_parser("argmin", help="index of the minimum along a dimension")
     nc_am.add_argument("file", help=_HELP_NC_FILE)
     nc_am.add_argument("output", help=_HELP_OUTPUT)
     nc_am.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -970,9 +944,7 @@ def add_nc_cftime_commands(
     nc_am.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_am.set_defaults(func=_cmd_nc_argmin, skipna=True)
 
-    nc_ax = (advanced or ncsub).add_parser(
-        "argmax", help="index of the maximum along a dimension"
-    )
+    nc_ax = adv.add_parser("argmax", help="index of the maximum along a dimension")
     nc_ax.add_argument("file", help=_HELP_NC_FILE)
     nc_ax.add_argument("output", help=_HELP_OUTPUT)
     nc_ax.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -982,9 +954,7 @@ def add_nc_cftime_commands(
     nc_ax.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ax.set_defaults(func=_cmd_nc_argmax, skipna=True)
 
-    nc_im = (advanced or ncsub).add_parser(
-        "idxmin", help="coordinate of the minimum along a dimension"
-    )
+    nc_im = adv.add_parser("idxmin", help="coordinate of the minimum along a dimension")
     nc_im.add_argument("file", help=_HELP_NC_FILE)
     nc_im.add_argument("output", help=_HELP_OUTPUT)
     nc_im.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -994,9 +964,7 @@ def add_nc_cftime_commands(
     nc_im.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_im.set_defaults(func=_cmd_nc_idxmin, skipna=True)
 
-    nc_ix = (advanced or ncsub).add_parser(
-        "idxmax", help="coordinate of the maximum along a dimension"
-    )
+    nc_ix = adv.add_parser("idxmax", help="coordinate of the maximum along a dimension")
     nc_ix.add_argument("file", help=_HELP_NC_FILE)
     nc_ix.add_argument("output", help=_HELP_OUTPUT)
     nc_ix.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -1092,9 +1060,7 @@ def add_nc_cftime_commands(
     nc_na.add_argument("output", help=_HELP_OUTPUT)
     nc_na.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_na.add_argument("--method", default="linear", help=_HELP_METHOD)
-    nc_na.add_argument(
-        "--limit", type=int, default=None, help="max consecutive gaps to fill"
-    )
+    nc_na.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     nc_na.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_na.set_defaults(func=_cmd_nc_interpolate_na)
 
@@ -1109,7 +1075,7 @@ def add_nc_cftime_commands(
     nc_rd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_rd.set_defaults(func=_cmd_nc_reduce)
 
-    nc_il = (advanced or ncsub).add_parser(
+    nc_il = adv.add_parser(
         "interp-like", help="interpolate onto a target cube's band axes"
     )
     nc_il.add_argument("file", help=_HELP_NC_FILE)
@@ -1123,9 +1089,7 @@ def add_nc_cftime_commands(
     nc_il.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_il.set_defaults(func=_cmd_nc_interp_like)
 
-    nc_co = (advanced or ncsub).add_parser(
-        "coarsen", help="block-reduce a dimension by a window"
-    )
+    nc_co = adv.add_parser("coarsen", help="block-reduce a dimension by a window")
     nc_co.add_argument("file", help=_HELP_NC_FILE)
     nc_co.add_argument("output", help=_HELP_OUTPUT)
     nc_co.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -1145,9 +1109,7 @@ def add_nc_cftime_commands(
     nc_co.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_co.set_defaults(func=_cmd_nc_coarsen)
 
-    nc_cu = (advanced or ncsub).add_parser(
-        "cumulative", help="running total/product along a dimension"
-    )
+    nc_cu = adv.add_parser("cumulative", help="running total/product along a dimension")
     nc_cu.add_argument("file", help=_HELP_NC_FILE)
     nc_cu.add_argument("output", help=_HELP_OUTPUT)
     nc_cu.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -1160,9 +1122,7 @@ def add_nc_cftime_commands(
     nc_cu.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_cu.set_defaults(func=_cmd_nc_cumulative)
 
-    nc_we = (advanced or ncsub).add_parser(
-        "weighted", help="weighted reduction over dimension(s)"
-    )
+    nc_we = adv.add_parser("weighted", help="weighted reduction over dimension(s)")
     nc_we.add_argument("file", help=_HELP_NC_FILE)
     nc_we.add_argument("output", help=_HELP_OUTPUT)
     nc_we.add_argument(
