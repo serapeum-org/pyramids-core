@@ -1216,7 +1216,7 @@ def _analytics_raster_parser(
     Returns:
         argparse.ArgumentParser: The parser, with open/output/overwrite args added.
     """
-    parser = group.add_parser(name, help=help_)
+    parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
     _add_open_args(parser)
     parser.add_argument("output", help="destination raster path")
     parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
@@ -1236,7 +1236,7 @@ def _analytics_stack_parser(
     Returns:
         argparse.ArgumentParser: The parser, with open/output/driver/overwrite args added.
     """
-    parser = group.add_parser(name, help=help_)
+    parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
     _add_open_args(parser)
     parser.add_argument("output", help=_HELP_DST_DIR)
     parser.add_argument(

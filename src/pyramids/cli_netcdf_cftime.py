@@ -14,6 +14,7 @@ NetCDFBase to a new file. Reads go through the ``NetCDFBase`` class; no xarray i
 from __future__ import annotations
 
 import argparse
+from typing import cast
 
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
@@ -393,7 +394,8 @@ def _cmd_nc_sortby(args: argparse.Namespace) -> int:
                 f"sortby acts on one variable; pass --var to choose among {names}"
             )
         name = names[0]
-    result = nc.get_variable(name).sortby(args.dim, ascending=args.ascending)
+    variable = cast(NetCDFBase, nc.get_variable(name))
+    result = variable.sortby(args.dim, ascending=args.ascending)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
