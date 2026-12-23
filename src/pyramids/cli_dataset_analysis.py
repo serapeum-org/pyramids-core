@@ -357,13 +357,13 @@ def _cmd_contour(args: argparse.Namespace) -> int:
 
 
 def _cmd_slope(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster slope`` — surface slope of a DEM.
+    """Handle `pyramids raster slope` — surface slope of a DEM.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``band``, ``units``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `band`, `units`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -378,13 +378,13 @@ def _cmd_slope(args: argparse.Namespace) -> int:
 
 
 def _cmd_aspect(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster aspect`` — down-slope compass direction of a DEM.
+    """Handle `pyramids raster aspect` — down-slope compass direction of a DEM.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``band``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `band`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -399,14 +399,14 @@ def _cmd_aspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_hillshade(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster hillshade`` — shaded relief of a DEM.
+    """Handle `pyramids raster hillshade` — shaded relief of a DEM.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``azimuth``, ``altitude``,
-            ``band``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `azimuth`, `altitude`,
+            `band`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -423,13 +423,13 @@ def _cmd_hillshade(args: argparse.Namespace) -> int:
 
 
 def _cmd_focal_mean(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster focal-mean`` — moving-window neighbourhood mean.
+    """Handle `pyramids raster focal-mean` — moving-window neighbourhood mean.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``radius``, ``band``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -444,13 +444,13 @@ def _cmd_focal_mean(args: argparse.Namespace) -> int:
 
 
 def _cmd_focal_std(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster focal-std`` — moving-window neighbourhood std.
+    """Handle `pyramids raster focal-std` — moving-window neighbourhood std.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``radius``, ``band``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -465,14 +465,14 @@ def _cmd_focal_std(args: argparse.Namespace) -> int:
 
 
 def _cmd_sieve(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster sieve`` — drop pixel clumps below a size threshold.
+    """Handle `pyramids raster sieve` — drop pixel clumps below a size threshold.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``threshold``, ``band``,
-            ``connectedness``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `threshold`, `band`,
+            `connectedness`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
