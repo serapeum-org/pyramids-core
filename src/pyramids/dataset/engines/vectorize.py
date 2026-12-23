@@ -99,10 +99,14 @@ def _sample_bilinear(
         domain: True where a cell holds data, as `is_no_data` defines it.
         rows_f: Fractional row positions, where 0.0 is the centre of row 0.
         cols_f: Fractional column positions, measured the same way.
+        wrap: Whether the column axis closes on itself, so the column after the last is the
+            first. Only the columns wrap; latitude has no equivalent.
 
     Returns:
         The two interpolated components and a mask that is True only where the position is
-        finite and the whole 2x2 stencil lies inside the raster and holds data. Values
+        finite, the whole 2x2 stencil holds data, and -- unless `wrap` is set -- that
+        stencil lies inside the raster. With `wrap` the column half of that test is
+        dropped, because the stencil closes modularly rather than running out. Values
         where the mask is False are arithmetic on clamped indices -- a non-finite position
         is read at index 0 -- and carry no meaning: a caller must read the mask before the
         values.
@@ -804,12 +808,18 @@ class _Vector(_Engine["Dataset"]):
         # check, so band 0 stands in for the shared guards -- which care about the raster,
         # the CRS and the seeds, none of which depend on which band was named.
         indices = [b for b in (*u_bands, *v_bands) if isinstance(b, (int, np.integer))]
+        # Every index under the same name FIRST, so the message does not depend on which
+        # step holds the bad one. `_check_trace_arguments` validates its own two arguments
+        # as `u_band`/`v_band`, which `trace_particles` does not have: a bad index in step
+        # 0 used to report `u_band=9` and one in a later step `a flow band=9`. A
+        # representative that has already passed cannot trip it, so what it reports now is
+        # only the raster, CRS and seed guards.
+        for band in indices:
+            validate_band_index(int(band), self._ds.band_count, name="a flow band")
         representative = indices[0] if indices else 0
         self._check_trace_arguments(
             abs(duration), step, seeds, representative, representative
         )
-        for band in indices:
-            validate_band_index(int(band), self._ds.band_count, name="a flow band")
 
     def _read_component(
         self, component: int | np.integer | np.ndarray
@@ -1134,7 +1144,7 @@ class _Vector(_Engine["Dataset"]):
             float(moments[-1] - moments[0]),
         )
 
-        def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float = 0.0):
+        def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float):
             """Ground velocity in CRS units per second at a position and a moment."""
             # A path is entitled to reach the final moment exactly. The last stage lands
             # on `times[-1]` and accumulated float error puts it a few ulps beyond, which
@@ -1369,7 +1379,7 @@ class _Vector(_Engine["Dataset"]):
             crs, geographic, transform, domain
         )
 
-        def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float = 0.0):
+        def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float):
             """Ground velocity in CRS units per second, and where it could be read.
 
             A closure rather than a module function so it keeps the field, the domain and
