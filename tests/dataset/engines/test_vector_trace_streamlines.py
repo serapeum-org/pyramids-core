@@ -775,6 +775,35 @@ class TestTraceStreamlinesNaN:
             f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
         )
 
+    def test_an_inf_cell_is_a_gap_too(self):
+        """An infinite cell is excluded from the domain, like a NaN.
+
+        Test scenario:
+            Round 2 M1. `~np.isnan` admits `inf`, so an infinite cell stayed in the domain,
+            `fastest` became `inf`, the requested step became `0.0`, and the step count
+            divided by zero -- the same defect shape, from the same line, that round 1's M2
+            was filed for. `_sample_bilinear` already used `np.isfinite` for positions, so
+            the method had drawn this distinction correctly one level down.
+        """
+        ds = _uniform_field(
+            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+        )
+        arr = ds.io.read_array()
+        arr[0, 10, 10] = np.inf
+        with_inf = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            no_data_value=-9999.0,
+        )
+        out = with_inf.vector.trace_streamlines(
+            seeds=_seed(2000.0, 10000.0, 32633), duration=600.0
+        )
+        assert len(out) == 1, f"an inf cell must not sink the whole trace, got {len(out)}"
+        spacing = float(np.diff(np.asarray(out.geometry.iloc[0].coords)[:, 0])[0])
+        assert spacing == pytest.approx(500.0), (
+            f"inf must not reach `fastest`; first spacing {spacing}"
+        )
+
 
 class TestTraceStreamlinesStepBound:
     """Tests that a single fast cell cannot make the step count unbounded."""
