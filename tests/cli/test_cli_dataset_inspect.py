@@ -671,3 +671,31 @@ class TestCellAndBandMetadata:
         rc = main(["raster", "advanced", "color-table", raster, "--json"])
         assert rc == 0
         assert json.loads(capsys.readouterr().out)["color_table"] == []
+
+    def test_band_color_set_without_equals_errors(self, raster, capsys):
+        """A --set token missing the BAND=COLOR `=` is a clean one-line error."""
+        assert main(["raster", "advanced", "band-color", raster, "--set", "red"]) == 1
+        assert "unexpected failure" not in capsys.readouterr().err
+
+    def test_band_color_set_non_integer_band_errors(self, raster, capsys):
+        """A --set token whose band index is not an integer is a clean one-line error."""
+        assert main(["raster", "advanced", "band-color", raster, "--set", "x=red"]) == 1
+        assert "unexpected failure" not in capsys.readouterr().err
+
+    def test_color_table_set_from_csv_round_trips(self, tmp_path, capsys):
+        """--from-csv writes a colour table in place that then reads back non-empty."""
+        path = str(tmp_path / "byte.tif")
+        Dataset.from_array(
+            np.array([[0, 1], [1, 0]], dtype="uint8"),
+            geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
+        ).io.to_file(path)
+        csv = str(tmp_path / "ct.csv")
+        pd.DataFrame(
+            {"band": [1, 1], "values": [0, 1], "color": ["#000000", "#ffffff"]}
+        ).to_csv(csv, index=False)
+        assert main(["raster", "advanced", "color-table", path, "--from-csv", csv]) == 0
+        capsys.readouterr()
+        assert main(["raster", "advanced", "color-table", path, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["color_table"], (
+            "the written colour table must read back non-empty"
+        )
