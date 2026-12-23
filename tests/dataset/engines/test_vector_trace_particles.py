@@ -705,3 +705,61 @@ class TestTraceParticlesGridMismatch:
         assert "step 0" in str(excinfo.value), (
             f"the error must name which step is wrong ({label}); got {excinfo.value}"
         )
+
+
+class TestTraceParticlesEpochTimes:
+    """Tests that an absolute time origin does not change the result."""
+
+    def test_an_epoch_origin_traces_the_same_path_as_a_relative_one(self):
+        """`times` on a 2026 epoch gives the same path as the same span at zero.
+
+        Test scenario:
+            Round 2 M1. `covered_tolerance` scaled with the time SPAN, while the rounding of
+            `moment = moment + seconds_per_step` scales with the MAGNITUDE of `moment`. On a
+            CF epoch -- which is what this repo's own fixtures carry, `seconds since
+            1970-01-01` -- the accumulated moment drifted +8.6e-4 s against a 3.6e-6 s
+            allowance, so `reach` refused the final step: 18000 vertices ending at 3599.8 s
+            and 35,997 m, against 18001 ending at 3600.0 s and 36,000 m. The drift is
+            systematic, not a knife-edge, so it dropped the last step every time.
+        """
+        shape = (40, 40)
+        arr = np.stack(
+            [
+                np.full(shape, 10.0),
+                np.full(shape, 10.0),
+                np.zeros(shape),
+                np.zeros(shape),
+            ]
+        )
+        epoch = 1766003600.0 - 3600.0
+        runs = {}
+        for label, start in (("relative", 0.0), ("epoch", epoch)):
+            flow = Dataset.from_array(
+                arr=arr,
+                geo_ref=GeoReference(
+                    top_left_corner=(0.0, 40000.0), cell_size=1000.0, epsg=32633
+                ),
+                no_data_value=-9999.0,
+            )
+            out = flow.vector.trace_particles(
+                u_bands=[0, 1],
+                v_bands=[2, 3],
+                times=[start, start + 3600.0],
+                seeds=_seed(1000.0, 20000.0, 32633),
+                duration=3600.0,
+                step=0.2,
+            )
+            coords = np.asarray(out.geometry.iloc[0].coords)
+            # `timestamps` counts from the start of the trace, not from `times[0]`.
+            runs[label] = (
+                len(coords),
+                out["timestamps"].iloc[0][-1],
+                coords[-1, 0] - coords[0, 0],
+            )
+        assert runs["epoch"] == runs["relative"], (
+            f"an absolute time origin must not change the path: relative gave "
+            f"{runs['relative']}, epoch gave {runs['epoch']}"
+        )
+        assert runs["epoch"][1] == pytest.approx(3600.0, abs=1e-6), (
+            f"the last vertex must land on `duration`; got {runs['epoch'][1]}"
+        )

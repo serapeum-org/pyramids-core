@@ -1105,7 +1105,17 @@ class _Vector(_Engine["Dataset"]):
         )
         span = float(abs(cell_x)) * self._ds.columns
         wrapping = (geographic and span >= 359.0) if wrap is None else bool(wrap)
-        covered_tolerance = 1e-9 * max(1.0, float(moments[-1] - moments[0]))
+        # Scaled by the MAGNITUDE being compared, not only the span. `_integrate_paths`
+        # accumulates `moment = moment + seconds_per_step`, whose rounding grows with
+        # `moment` itself, so a CF epoch origin (`seconds since 1970-01-01`, which this
+        # repo's own fixtures carry) drifted 8.6e-4 s against a span-only allowance of
+        # 3.6e-6 s and `reach` refused the whole final step.
+        covered_tolerance = 1e-9 * max(
+            1.0,
+            abs(float(moments[0])),
+            abs(float(moments[-1])),
+            float(moments[-1] - moments[0]),
+        )
 
         def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float = 0.0):
             """Ground velocity in CRS units per second at a position and a moment."""
