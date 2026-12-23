@@ -59,6 +59,11 @@ See [the FeatureCollection reference](../feature/index.md).
         show_root_heading: true
         heading_level: 3
 
+::: pyramids.base.geodesy.geodesic_azimuth
+    options:
+        show_root_heading: true
+        heading_level: 3
+
 ::: pyramids.base.geodesy.ground_distance_in_crs
     options:
         show_root_heading: true
@@ -70,6 +75,11 @@ See [the FeatureCollection reference](../feature/index.md).
         heading_level: 3
 
 ::: pyramids.base.geodesy.geodesic_geometry_area
+    options:
+        show_root_heading: true
+        heading_level: 3
+
+::: pyramids.base.geodesy.geodesic_points
     options:
         show_root_heading: true
         heading_level: 3
