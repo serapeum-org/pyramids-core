@@ -23,7 +23,12 @@ from shapely.geometry import LineString
 
 from pyramids.base._domain import is_no_data
 from pyramids.base._utils import gdal_to_ogr_dtype, normalize_band_selection
-from pyramids.base.crs import sr_from_wkt
+from pyramids.base.crs import (
+    crs_equal,
+    reproject_coordinates,
+    require_crs_spec,
+    sr_from_wkt,
+)
 from pyramids.feature import FeatureCollection
 from pyramids.feature import _ogr as _feature_ogr
 
@@ -505,13 +510,33 @@ class _Vector(_Engine["Dataset"]):
             x_pos = x_origin + (cols_valid[picked] + 0.5) * cell_x
             y_pos = y_origin + (rows_valid[picked] + 0.5) * cell_y
         else:
-            points = GeoDataFrame(seeds).geometry
+            frame = GeoDataFrame(seeds)
+            points = frame.geometry
             if points.empty or not (points.geom_type == "Point").all():
                 raise ValueError(
                     "seeds must be a frame of point geometries, or a positive count."
                 )
             x_pos = points.x.to_numpy(dtype="float64")
             y_pos = points.y.to_numpy(dtype="float64")
+            # Read the seeds in the CRS they declare, not in the raster's. Same policy and
+            # same helper as `sample` (#H2 of its own review round): adopt the frame's CRS
+            # when it has one, leave a CRS-less frame alone, and reproject into the
+            # raster's before any of these numbers are treated as map coordinates.
+            seeds_crs = self._ds.analysis._resolve_points_crs(frame, None)
+            if seeds_crs is not None:
+                target = require_crs_spec(
+                    self._ds.epsg, self._ds.crs, "seeds given in another CRS"
+                )
+                if not crs_equal(seeds_crs, target):
+                    reprojected_x, reprojected_y = reproject_coordinates(
+                        x_pos.tolist(),
+                        y_pos.tolist(),
+                        from_crs=seeds_crs,
+                        to_crs=target,
+                        precision=None,
+                    )
+                    x_pos = np.asarray(reprojected_x, dtype="float64")
+                    y_pos = np.asarray(reprojected_y, dtype="float64")
 
         x_pos = np.asarray(x_pos, dtype="float64")
         y_pos = np.asarray(y_pos, dtype="float64")

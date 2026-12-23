@@ -545,3 +545,54 @@ class TestTraceStreamlinesPackedBands:
         with pytest.raises(ValueError, match="nothing to trace") as excinfo:
             Dataset(raster).vector.trace_streamlines(duration=60.0)
         assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+
+class TestTraceStreamlinesSeedCrs:
+    """Tests that a seeds frame is read in the CRS it declares."""
+
+    def test_seeds_in_another_crs_are_reprojected(self):
+        """A seed declared in a different CRS lands where it actually is.
+
+        Test scenario:
+            Round 1 H2, the same defect `tests/dataset/engines/test_sample_points_crs.py`
+            records for `sample`. The policy `_resolve_points_crs` implements is to adopt
+            the features' declared CRS and reproject into the raster's. Before the fix the
+            frame's CRS was discarded and the numbers were read as if they were already the
+            raster's, putting the path hundreds of kilometres from the seed.
+        """
+        ds = _uniform_field(
+            10.0, 0.0, epsg=32633, top_left=(400000.0, 6700000.0), cell_size=1000.0
+        )
+        here = Point(410000.0, 6680000.0)
+        elsewhere = (
+            GeoDataFrame(geometry=[here], crs="EPSG:32633").to_crs("EPSG:4326").geometry.iloc[0]
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=GeoDataFrame(geometry=[elsewhere], crs="EPSG:4326"), duration=600.0
+        )
+        assert len(out) == 1, f"the reprojected seed must fall inside the raster, got {len(out)}"
+        start = out.geometry.iloc[0].coords[0]
+        assert start[0] == pytest.approx(here.x, abs=1.0), (
+            f"the path must start where the seed really is: {start[0]} vs {here.x}"
+        )
+        assert start[1] == pytest.approx(here.y, abs=1.0), (
+            f"the path must start where the seed really is: {start[1]} vs {here.y}"
+        )
+
+    def test_a_crs_less_seeds_frame_is_taken_as_the_rasters(self):
+        """A frame declaring no CRS is read in the raster's own, unchanged.
+
+        Test scenario:
+            Round 1 H2. `_resolve_points_crs` leaves a CRS-less frame alone, so the numbers
+            are taken at face value -- the behaviour callers relied on before.
+        """
+        ds = _uniform_field(
+            10.0, 0.0, epsg=32633, top_left=(400000.0, 6700000.0), cell_size=1000.0
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=GeoDataFrame(geometry=[Point(410000.0, 6680000.0)]), duration=600.0
+        )
+        start = out.geometry.iloc[0].coords[0]
+        assert start[0] == pytest.approx(410000.0, abs=1e-6), (
+            f"a CRS-less frame must be read as-is, got {start[0]}"
+        )
