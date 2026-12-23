@@ -32,7 +32,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
+        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
+        # itself is resolved from the event. main still covers macOS, which matters: PROJ there
+        # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
+        # the other two platforms.
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+              && '["ubuntu-latest","windows-latest"]'
+              || '["ubuntu-latest","windows-latest","macos-15"]') }}
         environment: [py311, py312, py313, py314, py315]  # python-matrix
 
     steps:
@@ -117,7 +125,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
+        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
+        # itself is resolved from the event. main still covers macOS, which matters: PROJ there
+        # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
+        # the other two platforms.
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+              && '["ubuntu-latest","windows-latest"]'
+              || '["ubuntu-latest","windows-latest","macos-15"]') }}
         target:
           # Each target runs in an env that HAS its extra and selects its tests (by marker, or by a
           # path where env-specific routing is needed), so they EXECUTE here instead of skipping in
