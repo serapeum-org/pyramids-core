@@ -679,3 +679,20 @@ class TestSelectionParity:
             _dispatch(["mesh", "advanced", "update", plain, out, "--other", plain]) == 0
         )
         assert _reopen_has_depth(out)
+
+    def test_pad_rejects_three_widths(self, plain, tmp_path):
+        """pad rejects a 3rd+ --width value instead of silently dropping it (review N2)."""
+        with pytest.raises(ValueError, match="width"):
+            _dispatch(
+                [
+                    "mesh",
+                    "advanced",
+                    "pad",
+                    plain,
+                    str(tmp_path / "o.nc"),
+                    "--width",
+                    "1",
+                    "2",
+                    "3",
+                ]
+            )

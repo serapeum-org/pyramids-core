@@ -556,6 +556,11 @@ def _cmd_mesh_pad(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
+    if len(args.width) not in (1, 2):
+        raise ValueError(
+            f"--width takes one value (both sides) or two (before after), got "
+            f"{len(args.width)}: {args.width}"
+        )
     width: int | tuple[int, int] = (
         (int(args.width[0]), int(args.width[1]))
         if len(args.width) == 2
