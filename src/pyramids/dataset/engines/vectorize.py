@@ -926,9 +926,13 @@ class _Vector(_Engine["Dataset"]):
             step: Seconds between vertices. `None` moves the fastest parcel about half a
                 cell, measured on the fastest time step.
             rng: Seed for the random starts, so a call can be repeated.
-            wrap: Whether a path crossing the antimeridian continues on the other side.
-                `None` decides from the data: a geographic CRS whose columns span the
-                globe wraps, anything else does not.
+            wrap: Whether a path crossing the grid's longitude seam continues instead of
+                stopping. `None` decides from the data: a geographic CRS whose columns span
+                the globe wraps, anything else does not. A crossing path's longitudes are
+                returned **unwrapped** -- they keep counting past the seam, so a path
+                leaving a 0..360 grid at 359.5 reads 360.5 rather than 0.5. That keeps the
+                returned line continuous and its length, bounds and rendering correct; fold
+                the coordinates yourself if a caller needs them inside the window.
 
         Returns:
             FeatureCollection: One `LineString` per path in the dataset's CRS, with a
@@ -1074,8 +1078,13 @@ class _Vector(_Engine["Dataset"]):
         track_x, track_y, vertices = _integrate_paths(
             velocity, x_pos, y_pos, count, signed_step, start_time=start_time
         )
-        if wrapping:
-            track_x = _wrap_longitude(track_x, transform, self._ds.columns)
+        # The output is NOT folded. Folding every vertex into the grid's own longitude
+        # window put 179.99 next to -179.52 either side of the seam, and joining those in
+        # order drew one segment 359.5 degrees the wrong way round the world: the geometry
+        # measured 390 degrees against a real 31, and `is_simple` was False. A crossing
+        # path keeps counting instead, so the line is the trajectory it claims to be. The
+        # fold stays inside `velocity`, which is where it is needed -- to read the field
+        # at a longitude past the east edge.
         lines, stamps = _paths_to_geometry(track_x, track_y, vertices, signed_step)
         traced = FeatureCollection(
             GeoDataFrame({"timestamps": stamps}, geometry=lines, crs=crs)

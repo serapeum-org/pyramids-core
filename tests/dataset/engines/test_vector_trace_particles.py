@@ -240,10 +240,22 @@ class TestTraceParticlesDateLine:
         assert len(xs) > 2, (
             f"the path must not stop at the seam, got {len(xs)} vertices"
         )
-        assert xs.min() < -170.0, (
-            f"an eastward path must reappear west of the date line, min longitude {xs.min()}"
+        assert xs.max() > 180.0, (
+            f"an eastward path must keep counting past the seam, max longitude {xs.max()}"
         )
-        assert xs.max() <= 180.0, f"no vertex may sit outside the grid, max {xs.max()}"
+        # Round 1 H2. Asserting that a vertex appears WEST of the seam pinned the broken
+        # shape in place: folding every vertex into the grid's window put 179.99 next to
+        # -179.52, and `_paths_to_geometry` joined them into one segment running 359.5
+        # degrees the wrong way round the world. The path is stored unwrapped instead, so
+        # these three invariants hold and the geometry is the trajectory it claims to be.
+        assert np.abs(np.diff(xs)).max() < 180.0, (
+            f"no segment may jump the world; largest step {np.abs(np.diff(xs)).max()}"
+        )
+        assert out.geometry.iloc[0].is_simple, "a traced path must not cross itself"
+        assert out.geometry.iloc[0].length < 40.0, (
+            f"the line's length must be the path's, not the globe's, got "
+            f"{out.geometry.iloc[0].length}"
+        )
 
 
 class TestTraceParticlesValidation:
