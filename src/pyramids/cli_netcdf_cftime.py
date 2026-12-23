@@ -269,16 +269,16 @@ def _cmd_nc_polyfit(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_mann_kendall(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc mann-kendall`` — the Mann-Kendall trend test per cell.
+    """Handle `pyramids nc mann-kendall` — the Mann-Kendall trend test per cell.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``alpha``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `alpha`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--dim`` is a spatial axis, is not a band dimension, carries no
+        ValueError: `--dim` is a spatial axis, is not a band dimension, carries no
             coordinate values, or is shorter than 4 steps.
     """
     refuse_existing(args.output, args.overwrite)
@@ -289,18 +289,18 @@ def _cmd_nc_mann_kendall(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_harmonic(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc harmonic`` — the harmonic (seasonal) decomposition per cell.
+    """Handle `pyramids nc harmonic` — the harmonic (seasonal) decomposition per cell.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``n_harmonics``,
-            ``period``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `n_harmonics`,
+            `period`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--dim`` is a spatial axis, is not a band dimension, carries no
-            coordinate values, or is shorter than ``2 * n_harmonics + 2`` steps.
+        ValueError: `--dim` is a spatial axis, is not a band dimension, carries no
+            coordinate values, or is shorter than `2 * n_harmonics + 2` steps.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).harmonic(
@@ -312,17 +312,17 @@ def _cmd_nc_harmonic(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_anomaly(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc anomaly`` — the departure from a per-group climatology.
+    """Handle `pyramids nc anomaly` — the departure from a per-group climatology.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``climatology``, ``z``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `climatology`, `z`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--dim`` is a spatial axis, is not a band dimension, or carries no
+        ValueError: `--dim` is a spatial axis, is not a band dimension, or carries no
             decodable CF calendar coordinates.
     """
     refuse_existing(args.output, args.overwrite)
@@ -335,14 +335,14 @@ def _cmd_nc_anomaly(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_diff(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc diff`` — the n-th discrete difference along a dimension.
+    """Handle `pyramids nc diff` — the n-th discrete difference along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``n``, ``label``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `n`, `label`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).diff(args.dim, args.n, label=args.label)
@@ -352,13 +352,13 @@ def _cmd_nc_diff(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_rank(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc rank`` — rank values along a dimension (ties averaged).
+    """Handle `pyramids nc rank` — rank values along a dimension (ties averaged).
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``pct``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `pct`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).rank(args.dim, pct=args.pct)
@@ -368,21 +368,21 @@ def _cmd_nc_rank(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_sortby(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc sortby`` — sort one variable along a dimension by its coordinate.
+    """Handle `pyramids nc sortby` — sort one variable along a dimension by its coordinate.
 
-    ``sortby`` is a single-variable operation (reordering a container's variables together
-    is ambiguous), so a variable is selected: ``--var`` when given, else the sole variable
+    `sortby` is a single-variable operation (reordering a container's variables together
+    is ambiguous), so a variable is selected: `--var` when given, else the sole variable
     of a single-variable file.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``var``, ``ascending``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `var`, `ascending`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: The file has more than one variable and ``--var`` was not given.
+        ValueError: The file has more than one variable and `--var` was not given.
     """
     refuse_existing(args.output, args.overwrite)
     nc = NetCDFBase.read_file(args.file)
@@ -402,13 +402,13 @@ def _cmd_nc_sortby(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_transpose(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc transpose`` — reorder dimensions (reverse when none given).
+    """Handle `pyramids nc transpose` — reorder dimensions (reverse when none given).
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dims``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dims`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = NetCDFBase.read_file(args.file)
@@ -419,13 +419,13 @@ def _cmd_nc_transpose(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_cumsum(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc cumsum`` — running sum along a dimension.
+    """Handle `pyramids nc cumsum` — running sum along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).cumsum(args.dim, skipna=args.skipna)
@@ -435,13 +435,13 @@ def _cmd_nc_cumsum(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_cumprod(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc cumprod`` — running product along a dimension.
+    """Handle `pyramids nc cumprod` — running product along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).cumprod(args.dim, skipna=args.skipna)
@@ -451,13 +451,13 @@ def _cmd_nc_cumprod(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_ffill(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc ffill`` — forward-fill gaps along a dimension.
+    """Handle `pyramids nc ffill` — forward-fill gaps along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``limit``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `limit`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).ffill(args.dim, limit=args.limit)
@@ -467,13 +467,13 @@ def _cmd_nc_ffill(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_bfill(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc bfill`` — back-fill gaps along a dimension.
+    """Handle `pyramids nc bfill` — back-fill gaps along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``limit``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `limit`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).bfill(args.dim, limit=args.limit)
@@ -483,13 +483,13 @@ def _cmd_nc_bfill(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_argmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc argmin`` — index of the minimum along a dimension.
+    """Handle `pyramids nc argmin` — index of the minimum along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).argmin(args.dim, skipna=args.skipna)
@@ -499,13 +499,13 @@ def _cmd_nc_argmin(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_argmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc argmax`` — index of the maximum along a dimension.
+    """Handle `pyramids nc argmax` — index of the maximum along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).argmax(args.dim, skipna=args.skipna)
@@ -515,13 +515,13 @@ def _cmd_nc_argmax(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_idxmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc idxmin`` — coordinate of the minimum along a dimension.
+    """Handle `pyramids nc idxmin` — coordinate of the minimum along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).idxmin(args.dim, skipna=args.skipna)
@@ -531,13 +531,13 @@ def _cmd_nc_idxmin(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_idxmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc idxmax`` — coordinate of the maximum along a dimension.
+    """Handle `pyramids nc idxmax` — coordinate of the maximum along a dimension.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``dim``, ``skipna``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = NetCDFBase.read_file(args.file).idxmax(args.dim, skipna=args.skipna)
