@@ -320,6 +320,9 @@ class TestGroupedCliStructure:
                 "analysis",
                 {"stats", "weighted", "combine", "extract-series"},
             ),
+            # #1916 — mesh constructors + dimension-values inspection.
+            ("mesh", "read", {"mesh1d", "combine-partitions"}),
+            ("mesh", "inspect", {"dim-values"}),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.

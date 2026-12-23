@@ -379,6 +379,137 @@ def _add_open_mf(msub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=_cmd_open_mf)
 
 
+def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh read mesh1d`` — build a 1D-topology mesh from ``.npy`` arrays.
+
+    The 1D counterpart of ``mesh read arrays``: node coordinates plus
+    ``edge_node_connectivity`` (instead of ``face_node_connectivity``), optionally one ``.npy``
+    per data variable.
+
+    Args:
+        args: Parsed args with ``node_x``, ``node_y``, ``edges``, ``output``, ``data``,
+            ``data_location``, ``directed``, ``epsg``, ``mesh_name``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    data_paths = _parse_kv(args.data)
+    data = {
+        name: np.load(path, allow_pickle=False) for name, path in data_paths.items()
+    }
+    kwargs: dict = {
+        "directed": args.directed,
+        "epsg": args.epsg,
+        "mesh_name": args.mesh_name,
+    }
+    if data:
+        kwargs["data"] = data
+        kwargs["data_locations"] = _parse_kv(args.data_location)
+    mesh = MeshDataset.from_mesh1d(
+        np.load(args.node_x, allow_pickle=False),
+        np.load(args.node_y, allow_pickle=False),
+        np.load(args.edges, allow_pickle=False),
+        **kwargs,
+    )
+    mesh.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_combine_partitions(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh read combine-partitions`` — stitch MPI partitions into one mesh.
+
+    Args:
+        args: Parsed args with ``files`` (>= 1), ``output``, ``owner``, ``global_id``,
+            ``node_tol``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    kwargs: dict = {}
+    if args.owner is not None:
+        kwargs["owner"] = args.owner
+    if args.global_id is not None:
+        kwargs["global_id"] = args.global_id
+    if args.node_tol is not None:
+        kwargs["node_tol"] = args.node_tol
+    with map_lookup_errors():
+        partitions = [MeshDataset.read_file(path) for path in args.files]
+        combined = MeshDataset.combine_partitions(partitions, **kwargs)
+    combined.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _add_from_mesh1d(msub: argparse._SubParsersAction) -> None:
+    """Register ``mesh1d``."""
+    parser = msub.add_parser(
+        "mesh1d", help="build a 1D-network mesh from node/edge .npy arrays"
+    )
+    parser.add_argument("node_x", help=".npy of node x coordinates")
+    parser.add_argument("node_y", help=".npy of node y coordinates")
+    parser.add_argument("edges", help=".npy of edge-node connectivity (n_edge, 2)")
+    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument(
+        "--data",
+        action="append",
+        metavar="NAME=PATH",
+        help="a per-variable .npy of values (repeatable)",
+    )
+    parser.add_argument(
+        "--data-location",
+        dest="data_location",
+        action="append",
+        metavar="NAME=LOC",
+        help="mesh location for a --data variable: node / edge (repeatable)",
+    )
+    parser.add_argument(
+        "--directed", action="store_true", help="treat edges as directed"
+    )
+    parser.add_argument(
+        "--epsg",
+        type=int,
+        default=4326,
+        help="EPSG code of the mesh CRS (default: 4326)",
+    )
+    parser.add_argument(
+        "--mesh-name", dest="mesh_name", default="mesh1d", help=_HELP_MESH_NAME
+    )
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.set_defaults(func=_cmd_from_mesh1d)
+
+
+def _add_combine_partitions(msub: argparse._SubParsersAction) -> None:
+    """Register ``combine-partitions``."""
+    parser = msub.add_parser(
+        "combine-partitions", help="stitch MPI-partitioned meshes into one global mesh"
+    )
+    parser.add_argument(
+        "files", nargs="+", help="the per-domain partition mesh files (>= 1)"
+    )
+    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument(
+        "--owner", default=None, help="name of the owning-domain variable"
+    )
+    parser.add_argument(
+        "--global-id",
+        dest="global_id",
+        default=None,
+        help="name of the global-id variable (fuses seam nodes/edges)",
+    )
+    parser.add_argument(
+        "--node-tol",
+        dest="node_tol",
+        type=float,
+        default=None,
+        help="coordinate tolerance for fusing seam nodes",
+    )
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.set_defaults(func=_cmd_combine_partitions)
+
+
 def add_ugrid_read_commands(msub: argparse._SubParsersAction) -> None:
     """Register the mesh read / construct verbs on the ``mesh`` sub-action.
 
@@ -387,8 +518,10 @@ def add_ugrid_read_commands(msub: argparse._SubParsersAction) -> None:
     """
     _add_read_all(msub)
     _add_from_arrays(msub)
+    _add_from_mesh1d(msub)
     _add_from_geodataframe(msub)
     _add_from_structured(msub)
     _add_from_zarr(msub)
     _add_from_bytes(msub)
     _add_open_mf(msub)
+    _add_combine_partitions(msub)
