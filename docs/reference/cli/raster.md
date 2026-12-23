@@ -56,6 +56,7 @@ suggestion.
 - `stats` — band statistics (min/max/mean/std)
 - `subdataset` — extract one subdataset of a container to a raster
 - `reproject` — reproject a raster to a target CRS
+- `resample` — resample a raster to a new cell size
 - `warp` — deprecated alias of `reproject` (#1883)
 - `where` — keep the cells a condition selects and mask the rest
 - `zonal-stats` — statistics per polygon zone or raster category
@@ -988,6 +989,25 @@ pyramids raster reproject [-h] --crs CRS [--resampling RESAMPLING] [--overwrite]
 | option | | description |
 |---|---|---|
 | `--crs` | **required** | target CRS (EPSG code, WKT, PROJ4) |
+| `--resampling` | optional | resampling method |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster resample`
+
+resample a raster to a new cell size
+
+```text
+pyramids raster resample [-h] --cell-size SIZE [SIZE ...] [--resampling RESAMPLING] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--cell-size` | **required** | target cell size: one value (square) or two (x y) |
 | `--resampling` | optional | resampling method |
 | `--overwrite` | optional | replace the output if it already exists |
 

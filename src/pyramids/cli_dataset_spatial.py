@@ -90,6 +90,31 @@ def _cmd_align(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_resample(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster resample`` — resample a raster to a new cell size.
+
+    Resamples to ``--cell-size`` with ``--resampling``, keeping the source CRS and
+    extent (``Dataset.resample``). One ``--cell-size`` value is a square cell; two give
+    (x, y).
+
+    Args:
+        args: Parsed arguments with ``input``, ``output``, ``cell_size``, ``resampling``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    _refuse_existing(args.output, args.overwrite)
+    cell = args.cell_size
+    cell_size = cell[0] if len(cell) == 1 else (cell[0], cell[1])
+    result = Dataset.read_file(args.input).spatial.resample(
+        cell_size, method=args.resampling
+    )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_combine(args: argparse.Namespace) -> int:
     """Handle `pyramids raster combine` — combine two aligned rasters cell by cell.
 
@@ -366,6 +391,27 @@ def _add_align(sub: argparse._SubParsersAction) -> None:
     align.set_defaults(func=_cmd_align)
 
 
+def _add_resample(sub: argparse._SubParsersAction) -> None:
+    """Register the ``resample`` command on ``sub``."""
+    resample = sub.add_parser("resample", help="resample a raster to a new cell size")
+    resample.add_argument("input", help=_HELP_SRC_RASTER)
+    resample.add_argument("output", help=_HELP_DST_RASTER)
+    resample.add_argument(
+        "--cell-size",
+        dest="cell_size",
+        type=float,
+        nargs="+",
+        required=True,
+        metavar="SIZE",
+        help="target cell size: one value (square) or two (x y)",
+    )
+    resample.add_argument(
+        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
+    )
+    resample.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    resample.set_defaults(func=_cmd_resample)
+
+
 def _add_combine(sub: argparse._SubParsersAction) -> None:
     """Register the ``combine`` command on ``sub``."""
     combine = sub.add_parser("combine", help="combine two aligned rasters cell by cell")
@@ -551,6 +597,7 @@ def add_dataset_spatial_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
     _add_align(sub)
+    _add_resample(sub)
     _add_combine(sub)
     _add_warped_view(advanced or sub)
     _add_wrap_longitude(advanced or sub)

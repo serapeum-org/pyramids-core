@@ -297,6 +297,8 @@ class TestGroupedCliStructure:
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.
             ("raster", "", {"focal-mean", "focal-std", "sieve"}),
+            # #1905 — a dedicated raster resample verb.
+            ("raster", "", {"resample"}),
             # #1899 — DatasetCollection time-series analytics, verb spellings shared
             # with the nc/mesh ops above.
             (
