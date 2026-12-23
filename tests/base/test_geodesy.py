@@ -282,6 +282,17 @@ class TestGeodesicPoints:
         with pytest.raises(ValueError, match="same length"):
             geodesic_points([0.0, 1.0, 2.0], [0.0, 0.0], max_step_m=100_000)
 
+    def test_two_dimensional_input_raises(self):
+        """A vertex sequence is 1-D; a 2-D array is refused."""
+        with pytest.raises(ValueError, match="1-D"):
+            geodesic_points([[0.0, 1.0]], [[0.0, 0.0]], max_step_m=100_000)
+
+    def test_single_vertex_is_returned_unchanged(self):
+        """Fewer than two vertices leave nothing to densify."""
+        lons, lats = geodesic_points([5.0], [10.0], max_step_m=100_000)
+        assert lons.tolist() == [5.0]
+        assert lats.tolist() == [10.0]
+
     def test_projected_crs_uses_its_datum(self):
         """`crs` selects the ellipsoid; UTM 36N (WGS 84) matches the default."""
         a_lon, a_lat = geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=50_000)

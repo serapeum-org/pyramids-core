@@ -446,6 +446,19 @@ class TestGeodesicSegmentize:
         with pytest.raises(CRSError, match="has no CRS"):
             fc.geodesic_segmentize(100_000)
 
+    def test_grad_axis_geographic_counterpart_is_refused(self):
+        """A grad-datum collection (its geographic CRS is grad) is refused clearly.
+
+        Unlike the read-only `geodesic_length`, densifying has to round-trip the
+        geometry, so a grad geographic axis is refused rather than silently
+        mishandled; EPSG:27562 (a legacy French Lambert zone on NTF/Paris) has a
+        grad geographic counterpart.
+        """
+        line = LineString([(600000.0, 2200000.0), (700000.0, 2200000.0)])
+        fc = _fc([line], crs=27562)
+        with pytest.raises(CRSError, match="grad"):
+            fc.geodesic_segmentize(100_000)
+
 
 class TestGradUnitGeodeticCRS:
     """A grad-axis geodetic counterpart must not be read as degrees (M1 sibling).
