@@ -223,7 +223,7 @@ class CFHistoryMixin:
         """The full provenance chain (verbatim seed + stamped lines) as text, ``""`` if empty.
 
         An operation that records no step of its own, such as `isel` or `v * 2`, keeps the lines
-        it was given.
+        it was given. A `history` set by hand replaces them, and later steps are listed below it.
 
         Examples:
             - A selection after a recorded step still names that step:
