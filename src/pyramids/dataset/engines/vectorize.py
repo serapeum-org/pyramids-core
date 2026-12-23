@@ -513,7 +513,7 @@ class _Vector(_Engine["Dataset"]):
             )
 
         transform = self._ds.geotransform
-        x_origin, cell_x, _, y_origin, _, cell_y = transform
+        x_origin, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
         crs = CRS.from_user_input(self._ds.crs)
         geographic = crs.is_geographic
         if geographic:
@@ -570,10 +570,20 @@ class _Vector(_Engine["Dataset"]):
         if step is None:
             speed = np.hypot(u_arr, v_arr)
             fastest = float(speed[domain].max())
+            # Half of the SHORTER cell extent, not of `cell_x`. `GeoTransform.cell_size`
+            # reports the x term alone, and taking a physical step from it strands a
+            # parcel on an anisotropic grid: on a 1000 m x 10 m raster a half-`cell_x`
+            # step moves 50 rows at once and every path is dropped with one vertex. The
+            # hypot form also covers a rotated grid, where a column's true width is
+            # `hypot(gt[1], gt[4])` rather than `gt[1]`.
+            cell_span = min(
+                float(np.hypot(cell_x, col_rotation)),
+                float(np.hypot(row_rotation, cell_y)),
+            )
             requested = (
                 duration
                 if fastest <= 0.0
-                else 0.5 * abs(cell_x) * metres_per_cell_unit / fastest
+                else 0.5 * cell_span * metres_per_cell_unit / fastest
             )
         else:
             requested = step

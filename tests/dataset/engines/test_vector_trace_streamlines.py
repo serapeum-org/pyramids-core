@@ -918,3 +918,35 @@ class TestTraceStreamlinesSmallRasters:
         assert (out.geometry.geom_type == "LineString").all(), (
             "every path is a LineString"
         )
+
+
+class TestTraceStreamlinesAnisotropicCells:
+    """Tests the default step on a grid whose cells are not square."""
+
+    def test_a_tall_thin_field_still_traces(self):
+        """A 1000 m x 10 m grid with a northward field traces rather than returning empty.
+
+        Test scenario:
+            Round 2 H2. The default step took half a cell from `abs(cell_x)` alone, so on
+            a grid 100x wider than it is tall the step moved a parcel 500 m -- 50 rows --
+            on its first attempt. Every parcel left the 400 m-tall raster immediately and
+            was dropped for having one vertex, and the whole call returned an empty
+            collection with no error. `GeoTransform.cell_size`'s own docstring warns that
+            the scalar "reports the x term alone"; this took that scalar and made a
+            physical claim on it.
+        """
+        arr = np.stack([np.zeros((40, 40)), np.full((40, 40), 10.0)])
+        ds = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(geo=(0.0, 1000.0, 0.0, 400.0, 0.0, -10.0), epsg=32633),
+            no_data_value=-9999.0,
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=_seed(20000.0, 200.0, 32633), duration=3600.0
+        )
+        assert len(out) == 1, f"a tall thin grid must still trace, got {len(out)} paths"
+        ys = np.asarray(out.geometry.iloc[0].coords)[:, 1]
+        assert len(ys) >= 3, f"the path needs more than a single step, got {len(ys)} vertices"
+        assert float(np.diff(ys)[0]) == pytest.approx(5.0, abs=1e-6), (
+            f"the step must be half the SHORTER cell extent (5 m), got {np.diff(ys)[0]}"
+        )
