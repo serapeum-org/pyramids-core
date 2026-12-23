@@ -565,3 +565,27 @@ class TestAnalyticsTail:
         src = _time_cube(str(tmp_path / "src.nc"), [1.0, 2.0, 3.0])
         with pytest.raises(ValueError):
             run(["cumsum", src, str(tmp_path / "o.nc"), _DIM, _BAD_DIM])
+
+
+class TestSortbyVariableResolution:
+    """`pyramids nc sortby` variable resolution (coverage gap #1899).
+
+    The other tail verbs infer the single variable on a one-variable file; these pin the
+    two branches ``sortby`` leaves otherwise uncovered: an explicit ``--var`` (skipping the
+    inference) and the multi-variable ambiguity error (when inference cannot choose).
+    """
+
+    def test_explicit_var_is_used(self, tmp_path):
+        """Passing --var skips the single-variable inference and sorts that variable."""
+        src = _time_cube(str(tmp_path / "src.nc"), [3.0, 1.0, 2.0])
+        out = str(tmp_path / "sb.nc")
+        assert run(["sortby", src, out, _DIM, _TIME, "--var", "t"]) == 0, (
+            "sortby --var should exit 0"
+        )
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_ambiguous_variable_without_var_raises(self, tmp_path):
+        """A multi-variable file with no --var surfaces a caught ValueError naming the fix."""
+        out = str(tmp_path / "sb.nc")
+        with pytest.raises(ValueError, match="pass --var"):
+            run(["sortby", str(_NC_PLEV), out, _DIM, "plev"])
