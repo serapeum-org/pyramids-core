@@ -5,9 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from geopandas import GeoDataFrame
-from shapely.geometry import Point
+from osgeo import gdal
+from shapely.geometry import LineString, Point
 
 from pyramids.dataset import Dataset, GeoReference
+from pyramids.dataset.engines.vectorize import _sample_bilinear
 from pyramids.feature import FeatureCollection
 
 
@@ -194,4 +196,287 @@ class TestTraceStreamlines:
         assert out.crs.to_epsg() == 4326, f"expected EPSG:4326, got {out.crs.to_epsg()}"
         assert (out.geometry.geom_type == "LineString").all(), (
             "every path must be a LineString"
+        )
+
+
+class TestTraceStreamlinesValidation:
+    """Tests for the arguments `trace_streamlines` refuses."""
+
+    @pytest.fixture(scope="function")
+    def field(self):
+        """A small uniform eastward field in a metre CRS."""
+        return _uniform_field(
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"duration": 0.0}, "duration must be positive"),
+            ({"duration": -1.0}, "duration must be positive"),
+            ({"duration": 60.0, "step": 0.0}, "step must be positive"),
+            ({"duration": 60.0, "step": -5.0}, "step must be positive"),
+            ({"duration": 60.0, "seeds": 0}, "seeds must be a positive count"),
+            ({"duration": 60.0, "seeds": -3}, "seeds must be a positive count"),
+        ],
+    )
+    def test_a_non_positive_argument_is_refused(self, field, kwargs, message):
+        """Zero and negative durations, steps and seed counts raise `ValueError`.
+
+        Args:
+            field: The uniform-field fixture.
+            kwargs: The call arguments under test.
+            message: The fragment the error must name.
+
+        Test scenario:
+            Each of these would otherwise produce an empty or non-terminating integration,
+            so the method refuses them before reading a band.
+        """
+        with pytest.raises(ValueError, match=message) as excinfo:
+            field.vector.trace_streamlines(**kwargs)
+        assert message in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+    @pytest.mark.parametrize("band_kwarg", ["u_band", "v_band"])
+    def test_a_band_outside_the_raster_is_refused(self, field, band_kwarg):
+        """A `u_band` or `v_band` beyond the raster's bands raises `ValueError`.
+
+        Args:
+            field: The uniform-field fixture.
+            band_kwarg: Which of the two band arguments to push out of range.
+
+        Test scenario:
+            The field has two bands, so index 5 is out of range on either argument, and the
+            error names the argument the caller actually passed.
+        """
+        with pytest.raises(ValueError, match="out of range") as excinfo:
+            field.vector.trace_streamlines(duration=60.0, **{band_kwarg: 5})
+        assert band_kwarg in str(excinfo.value), (
+            f"the error should name {band_kwarg}, got: {excinfo.value}"
+        )
+
+    def test_a_dataset_without_a_crs_is_refused(self):
+        """A raster carrying no projection raises `ValueError`.
+
+        Test scenario:
+            Metres per second cannot be turned into ground movement without knowing the
+            units, so a projectionless raster is refused rather than silently treated as
+            metres. Built through a bare GDAL MEM raster, which is the only way to get a
+            `Dataset` whose `crs` is empty -- a `GeoReference` with no `epsg` still
+            defaults to WGS84.
+        """
+        raster = gdal.GetDriverByName("MEM").Create("", 5, 5, 2, gdal.GDT_Float64)
+        raster.SetGeoTransform((0.0, 1.0, 0.0, 5.0, 0.0, -1.0))
+        for band in (1, 2):
+            raster.GetRasterBand(band).WriteArray(
+                np.full((5, 5), 10.0 if band == 1 else 0.0)
+            )
+            raster.GetRasterBand(band).SetNoDataValue(-9999.0)
+
+        with pytest.raises(ValueError, match="needs a CRS") as excinfo:
+            Dataset(raster).vector.trace_streamlines(duration=60.0)
+        assert "declares none" in str(excinfo.value), (
+            f"unexpected message: {excinfo.value}"
+        )
+
+    def test_an_all_no_data_pair_is_refused(self):
+        """A u/v pair that is no-data everywhere raises `ValueError`.
+
+        Test scenario:
+            There is no cell to seed from and nothing to interpolate, so the method says so
+            instead of returning an empty collection that looks like a traced result.
+        """
+        ds = _uniform_field(
+            -9999.0,
+            -9999.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        with pytest.raises(ValueError, match="nothing to trace") as excinfo:
+            ds.vector.trace_streamlines(duration=60.0)
+        assert "no-data" in str(excinfo.value), f"unexpected message: {excinfo.value}"
+
+    @pytest.mark.parametrize(
+        "frame",
+        [
+            GeoDataFrame(geometry=[], crs="EPSG:32633"),
+            GeoDataFrame(
+                geometry=[LineString([(0.0, 0.0), (1.0, 1.0)])], crs="EPSG:32633"
+            ),
+        ],
+        ids=["empty", "lines-not-points"],
+    )
+    def test_a_seeds_frame_without_points_is_refused(self, field, frame):
+        """An empty seeds frame, or one holding lines, raises `ValueError`.
+
+        Args:
+            field: The uniform-field fixture.
+            frame: The unusable seeds frame under test.
+
+        Test scenario:
+            `seeds` is either a count or point geometry; anything else cannot say where a
+            parcel starts.
+        """
+        with pytest.raises(ValueError, match="point geometries") as excinfo:
+            field.vector.trace_streamlines(seeds=frame, duration=60.0)
+        assert "positive count" in str(excinfo.value), (
+            f"unexpected message: {excinfo.value}"
+        )
+
+
+class TestTraceStreamlinesEdgeCases:
+    """Tests for the paths that produce no line, or no movement."""
+
+    def test_a_seed_outside_the_raster_yields_no_path(self):
+        """A seed whose stencil is already invalid is dropped, leaving an empty result.
+
+        Test scenario:
+            A path needs at least two vertices to be a line; a parcel that cannot take its
+            first step has only its start, so it is dropped rather than emitted as a
+            degenerate one-point geometry.
+        """
+        ds = _uniform_field(
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=_seed(-5000.0, -5000.0, 32633), duration=600.0
+        )
+        assert len(out) == 0, (
+            f"a seed outside the raster must yield no path, got {len(out)}"
+        )
+        assert isinstance(out, FeatureCollection), (
+            f"still a FeatureCollection, got {type(out)}"
+        )
+
+    def test_a_motionless_field_still_returns_a_path(self):
+        """A field that is zero everywhere takes the whole duration as one step.
+
+        Test scenario:
+            The default step divides half a cell by the fastest speed, which is undefined
+            when nothing moves. That branch falls back to a single step over the whole
+            duration, so the parcel stays where it started.
+        """
+        ds = _uniform_field(
+            0.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=_seed(5000.0, 15000.0, 32633), duration=600.0
+        )
+        coords = np.asarray(out.geometry.iloc[0].coords)
+        assert len(coords) == 2, (
+            f"one step over the whole duration gives 2 vertices, got {len(coords)}"
+        )
+        assert coords[0] == pytest.approx(coords[1]), (
+            f"a still field must not move the parcel: {coords}"
+        )
+        assert list(out["timestamps"].iloc[0]) == [0.0, 600.0], (
+            f"the single step must span the duration, got {list(out['timestamps'].iloc[0])}"
+        )
+
+    def test_an_explicit_step_sets_the_vertex_spacing(self):
+        """Passing `step` fixes how many vertices a path carries.
+
+        Test scenario:
+            3600 s at a 600 s step is six steps, so a path that stays inside has seven
+            vertices and the timestamps advance by exactly 600 s.
+        """
+        ds = _uniform_field(
+            1.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 40000.0),
+            cell_size=1000.0,
+            shape=(40, 40),
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=_seed(5000.0, 20000.0, 32633), duration=3600.0, step=600.0
+        )
+        times = list(out["timestamps"].iloc[0])
+        assert times == [0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0, 3600.0], (
+            f"expected seven vertices 600 s apart, got {times}"
+        )
+
+
+class TestSampleBilinear:
+    """Tests for the `_sample_bilinear` helper."""
+
+    def test_it_interpolates_between_cell_centres(self):
+        """Halfway between two cell centres returns the mean of their values.
+
+        Test scenario:
+            A field whose value equals its column index is linear, so the reading at a
+            half-cell offset is the midpoint of the two neighbouring centres.
+        """
+        field = np.tile(np.arange(4, dtype="float64"), (4, 1))
+        domain = np.ones((4, 4), dtype=bool)
+        values, _, usable = _sample_bilinear(
+            (field, field), domain, np.array([1.0]), np.array([1.5])
+        )
+        assert usable.all(), (
+            "a stencil wholly inside a full-domain raster must be usable"
+        )
+        assert values[0] == pytest.approx(1.5), (
+            f"expected the midpoint 1.5, got {values[0]}"
+        )
+
+    @pytest.mark.parametrize(
+        "row, col, reason",
+        [
+            (-0.5, 1.0, "above the top edge"),
+            (1.0, 3.5, "past the right edge"),
+            (9.0, 1.0, "below the bottom edge"),
+        ],
+    )
+    def test_it_reports_a_stencil_outside_the_raster(self, row, col, reason):
+        """A position off the grid is reported unusable, whatever value comes back.
+
+        Args:
+            row: Fractional row position.
+            col: Fractional column position.
+            reason: Which edge the position falls outside.
+
+        Test scenario:
+            Out-of-range indices are clamped before the arithmetic, so the returned values
+            are meaningless by design -- the contract is that a caller reads the mask, and
+            this pins that the mask is False ({reason}).
+        """
+        domain = np.ones((4, 4), dtype=bool)
+        field = np.zeros((4, 4), dtype="float64")
+        _, _, usable = _sample_bilinear(
+            (field, field), domain, np.array([row]), np.array([col])
+        )
+        assert not usable.any(), f"a stencil {reason} must be reported unusable"
+
+    def test_it_reports_a_stencil_touching_no_data(self):
+        """A stencil with any no-data corner is unusable, even inside the raster.
+
+        Test scenario:
+            Bilinear interpolation reads four cells, so one gap among them taints the
+            reading -- this is what stops a path one cell short of a barrier rather than
+            interpolating across it.
+        """
+        domain = np.ones((4, 4), dtype=bool)
+        domain[1, 2] = False
+        field = np.zeros((4, 4), dtype="float64")
+        _, _, usable = _sample_bilinear(
+            (field, field), domain, np.array([1.0]), np.array([1.5])
+        )
+        assert not usable.any(), (
+            "a stencil covering a no-data cell must be reported unusable"
         )

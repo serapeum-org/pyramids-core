@@ -342,9 +342,10 @@ class _Vector(_Engine["Dataset"]):
 
         Raises:
             ValueError: If `duration` or `step` is not positive, if `seeds` is a count
-                that is not positive, if `seeds` is a frame holding no point geometry, or
-                if the dataset has no CRS to measure a parcel's travel in.
-            OutOfBoundsError: If `u_band` or `v_band` is outside the dataset's bands.
+                that is not positive, if `seeds` is a frame holding no point geometry, if
+                `u_band` or `v_band` is outside the dataset's bands, if the dataset has no
+                CRS to measure a parcel's travel in, or if the u/v pair is no-data
+                everywhere.
 
         Examples:
             - Trace a uniform eastward field and read how far a parcel got:
@@ -424,7 +425,9 @@ class _Vector(_Engine["Dataset"]):
         geographic = crs.is_geographic
         if geographic:
             ellipsoid = crs.ellipsoid
-            if ellipsoid is None:
+            if (
+                ellipsoid is None
+            ):  # pragma: no cover - every real geographic CRS has one
                 raise ValueError(
                     f"the CRS {crs.name!r} is geographic but declares no ellipsoid, so a "
                     "speed in metres per second cannot be turned into degrees."
