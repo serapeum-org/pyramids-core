@@ -394,6 +394,11 @@ def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
+    if args.data_location and not args.data:
+        raise ValueError(
+            "--data-location has no effect without --data; pass the variable's values "
+            "with --data NAME=PATH too, or drop --data-location"
+        )
     data_paths = _parse_kv(args.data)
     data = {
         name: np.load(path, allow_pickle=False) for name, path in data_paths.items()

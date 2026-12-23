@@ -347,3 +347,26 @@ class TestMeshMiscParity:
         out = str(tmp_path / "global.nc")
         assert _run(["mesh", "read", "combine-partitions", p0, out]) == 0
         assert "waterlevel" in MeshDataset.read_file(out).variable_names
+
+    def test_mesh1d_rejects_data_location_without_data(self, tmp_path):
+        """mesh1d rejects --data-location passed without --data (review L1)."""
+        nx = tmp_path / "nx.npy"
+        ny = tmp_path / "ny.npy"
+        edges = tmp_path / "edges.npy"
+        np.save(nx, np.array([0.0, 1.0, 2.0]))
+        np.save(ny, np.array([0.0, 0.0, 0.0]))
+        np.save(edges, np.array([[0, 1], [1, 2]], dtype=np.intp))
+        with pytest.raises(ValueError, match="data-location"):
+            _run(
+                [
+                    "mesh",
+                    "read",
+                    "mesh1d",
+                    str(nx),
+                    str(ny),
+                    str(edges),
+                    str(tmp_path / "o.nc"),
+                    "--data-location",
+                    "v=node",
+                ]
+            )
