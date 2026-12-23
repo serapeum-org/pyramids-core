@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from pyramids._cli_groups import add_group
 from pyramids.cli_ugrid_analysis import add_ugrid_analysis_commands
@@ -1043,3 +1043,87 @@ class TestMeshTrendOps:
             == 0
         ), "anomaly should exit 0"
         assert np.asarray(MeshDataset.read_file(out)["v"].data).shape == (steps, 4)
+
+
+class TestReducerParity:
+    """#1915 — mesh analysis reducers / stats / extract-series / combine."""
+
+    def _temporal_file(self, tmp_path) -> str:
+        """A written strip mesh carrying a temporal `v` of shape (2, 4)."""
+        path = str(tmp_path / "temporal.nc")
+        mesh = MeshDataset.from_arrays(
+            node_x=_NODE_X,
+            node_y=_NODE_Y,
+            face_node_connectivity=_FACES,
+            data={"v": np.array([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]])},
+            data_locations={"v": "face"},
+        )
+        mesh["v"].dimensions = ("time", "mesh2d_nFaces")
+        mesh["v"].attributes = {**mesh["v"].attributes, "time_values": [0, 1]}
+        mesh.io.to_file(path)
+        return path
+
+    def test_stats_writes_a_table(self, ramp_file, tmp_path):
+        """stats writes one CSV row per data variable with min/max/mean/std."""
+        out = str(tmp_path / "stats.csv")
+        assert _run(["mesh", "analysis", "stats", ramp_file, "--output", out]) == 0
+        frame = pd.read_csv(out)
+        assert "variable" in frame.columns and {"min", "max", "mean", "std"} <= set(
+            frame.columns
+        ), f"got columns {list(frame.columns)}"
+        assert float(frame.loc[frame["variable"] == "v", "mean"].iloc[0]) == 2.5
+
+    def test_weighted_prints_a_value(self, ramp_file, capsys):
+        """weighted prints the area-weighted statistic of the face variable."""
+        rc, payload = _run_capture(
+            ["mesh", "analysis", "weighted", ramp_file, "--var", "v", "--json"], capsys
+        )
+        assert rc == 0
+        assert "weighted" in payload
+
+    def test_combine_subtracts_two_meshes(self, ramp_file, tmp_path):
+        """combine --op subtract of a mesh with itself writes all-zero values."""
+        out = str(tmp_path / "combined.nc")
+        rc = _run(
+            [
+                "mesh",
+                "analysis",
+                "combine",
+                ramp_file,
+                ramp_file,
+                out,
+                "--op",
+                "subtract",
+            ]
+        )
+        assert rc == 0
+        values = np.asarray(MeshDataset.read_file(out)["v"].data)
+        assert np.allclose(values, 0.0), (
+            f"self-subtraction should be zero, got {values}"
+        )
+
+    def test_extract_series_writes_csv(self, tmp_path):
+        """extract-series reads a temporal variable at a point feature into a CSV."""
+        src = self._temporal_file(tmp_path)
+        points = str(tmp_path / "pts.geojson")
+        FeatureCollection(
+            gpd.GeoDataFrame({"name": ["p0"]}, geometry=[Point(1.0, 0.3)])
+        ).to_file(points, driver="geojson")
+        out = str(tmp_path / "series.csv")
+        rc = _run(
+            [
+                "mesh",
+                "analysis",
+                "extract-series",
+                src,
+                out,
+                "--features",
+                points,
+                "--var",
+                "v",
+            ]
+        )
+        assert rc == 0
+        assert len(pd.read_csv(out)) >= 1, (
+            "the series CSV should carry at least one row"
+        )

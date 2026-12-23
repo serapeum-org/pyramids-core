@@ -314,6 +314,12 @@ class TestGroupedCliStructure:
                     "update",
                 },
             ),
+            # #1915 — mesh analysis reducers / stats / extract-series / combine.
+            (
+                "mesh",
+                "analysis",
+                {"stats", "weighted", "combine", "extract-series"},
+            ),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.
