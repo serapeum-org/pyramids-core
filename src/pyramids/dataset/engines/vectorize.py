@@ -843,16 +843,18 @@ class _Vector(_Engine["Dataset"]):
             read = (np.asarray(values), np.asarray(mask))
         else:
             values = np.asarray(component, dtype="float64")
-            sentinel = self._ds.no_data_value[0] if self._ds.no_data_value else None
+            declared_no_data = (
+                self._ds.no_data_value[0] if self._ds.no_data_value else None
+            )
             mask = np.isfinite(values)
-            if sentinel is not None:
+            if declared_no_data is not None:
                 # The STORAGE tolerance, matching `_domain_read` in the band arm.
                 # `is_no_data` carries an operational `rtol=0.001`, which made a relative
                 # band around the sentinel no-data: `-9995.0` was a gap here and data
                 # there, on identical numbers. `base/_domain.py` states the rule -- use the
                 # storage tolerance wherever the answer decides what a reader draws, counts
                 # or writes -- and a tracer deciding where a path ends is such a reader.
-                mask = mask & ~is_stored_no_data(values, sentinel)
+                mask = mask & ~is_stored_no_data(values, declared_no_data)
             read = (values, mask)
         return read
 
