@@ -122,6 +122,37 @@ def _sample_bilinear(
     return read[0], read[1], usable
 
 
+def _world_to_fractional_cell(
+    geotransform: tuple[float, ...], x: np.ndarray, y: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Map world coordinates to fractional cell positions, rotation included.
+
+    The full affine inverse, not a division by `gt[1]`/`gt[5]`: that shortcut ignores the
+    `gt[2]`/`gt[4]` rotation terms and reads the wrong cells on a rotated or sheared grid.
+    This is the same inversion `world_to_pixel` documents and `_Analysis.sample` applies,
+    written array-at-a-time because the tracer carries every parcel together.
+
+    Args:
+        geotransform: The dataset's GDAL geotransform.
+        x: World x coordinates.
+        y: World y coordinates.
+
+    Returns:
+        Fractional column and row positions measured from each cell's CENTRE, so 0.0 is
+        the middle of the first cell. `world_to_pixel` measures from the cell edge, so
+        these are its values less 0.5.
+    """
+    x_origin, cell_x, row_rotation, y_origin, col_rotation, cell_y = geotransform
+    determinant = cell_x * cell_y - row_rotation * col_rotation
+    delta_x = x - x_origin
+    delta_y = y - y_origin
+    position = (
+        (cell_y * delta_x - row_rotation * delta_y) / determinant - 0.5,
+        (-col_rotation * delta_x + cell_x * delta_y) / determinant - 0.5,
+    )
+    return position
+
+
 def _metres_per_degree(
     latitude: np.ndarray, semi_major: float, eccentricity_squared: float
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -469,8 +500,7 @@ class _Vector(_Engine["Dataset"]):
             A closure rather than a module function so it keeps the field, the domain and
             the CRS scaling without threading eight arguments through every RK4 stage.
             """
-            cols_f = (x_pos - x_origin) / cell_x - 0.5
-            rows_f = (y_pos - y_origin) / cell_y - 0.5
+            cols_f, rows_f = _world_to_fractional_cell(transform, x_pos, y_pos)
             east, north, usable = _sample_bilinear(
                 (u_arr, v_arr), domain, rows_f, cols_f
             )

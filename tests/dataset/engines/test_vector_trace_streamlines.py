@@ -10,7 +10,11 @@ from pyproj import CRS
 from shapely.geometry import LineString, Point
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.dataset.engines.vectorize import _sample_bilinear
+from pyramids.dataset.engines._validate import world_to_pixel
+from pyramids.dataset.engines.vectorize import (
+    _sample_bilinear,
+    _world_to_fractional_cell,
+)
 from pyramids.feature import FeatureCollection
 
 
@@ -595,4 +599,42 @@ class TestTraceStreamlinesSeedCrs:
         start = out.geometry.iloc[0].coords[0]
         assert start[0] == pytest.approx(410000.0, abs=1e-6), (
             f"a CRS-less frame must be read as-is, got {start[0]}"
+        )
+
+
+class TestTraceStreamlinesRotatedGrid:
+    """Tests that a rotated geotransform is inverted, not divided through."""
+
+    def test_a_rotated_grid_samples_the_cells_the_shared_inverse_names(self):
+        """On a sheared grid the tracer reads the cell `world_to_pixel` names.
+
+        Test scenario:
+            Round 1 M1. Dividing by `gt[1]`/`gt[5]` ignores the `gt[2]`/`gt[4]` rotation
+            terms, so a rotated raster was sampled about eight rows away from the right
+            cell. Rotated grids are a tested invariant across this repo, not a corner
+            case. The oracle is `world_to_pixel`, the shared affine inverse that
+            `_validate` exposes and `sample` uses.
+        """
+        angle = np.radians(30.0)
+        cell = 1000.0
+        geo = (
+            0.0,
+            cell * np.cos(angle),
+            -cell * np.sin(angle),
+            30000.0,
+            -cell * np.sin(angle),
+            -cell * np.cos(angle),
+        )
+        arr = np.stack([np.full((30, 30), 10.0), np.zeros((30, 30))])
+        ds = Dataset.from_array(
+            arr=arr, geo_ref=GeoReference(geo=geo, epsg=32633), no_data_value=-9999.0
+        )
+        probe_x, probe_y = 10000.0, 20000.0
+        expected_col, expected_row = world_to_pixel(ds.geotransform, probe_x, probe_y)
+        cols_f, rows_f = _world_to_fractional_cell(ds.geotransform, probe_x, probe_y)
+        assert float(cols_f) == pytest.approx(expected_col - 0.5, abs=1e-6), (
+            f"column must match the shared inverse: {cols_f} vs {expected_col - 0.5}"
+        )
+        assert float(rows_f) == pytest.approx(expected_row - 0.5, abs=1e-6), (
+            f"row must match the shared inverse: {rows_f} vs {expected_row - 0.5}"
         )
