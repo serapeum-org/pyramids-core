@@ -9,7 +9,9 @@ on:
   pull_request:
 
 # Cancel superseded runs on PRs: a new push to a PR cancels the previous in-progress run
-# instead of letting both compete for the (limited, especially macOS) hosted-runner pool.
+# instead of letting both compete for the hosted-runner pool. A pull request competes for ubuntu
+# and windows only -- macOS scarcity is why the matrices below leave it off the pull-request arm,
+# not why these runs cancel each other.
 # main is exempt — every commit merged to main must run the full suite independently, so a
 # later merge never cancels an earlier commit's verification. main gets a unique run_id group
 # (never shared, never cancelled); PRs keep the per-ref group with cancel-in-progress.
@@ -32,7 +34,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
+        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
+        # itself is resolved from the event. main still covers macOS, which matters: PROJ there
+        # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
+        # the other two platforms.
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+              && '["ubuntu-latest","windows-latest"]'
+              || '["ubuntu-latest","windows-latest","macos-15"]') }}
         environment: [py311, py312, py313, py314, py315]  # python-matrix
 
     steps:
@@ -117,7 +127,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
+        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
+        # itself is resolved from the event. main still covers macOS, which matters: PROJ there
+        # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
+        # the other two platforms.
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+              && '["ubuntu-latest","windows-latest"]'
+              || '["ubuntu-latest","windows-latest","macos-15"]') }}
         target:
           # Each target runs in an env that HAS its extra and selects its tests (by marker, or by a
           # path where env-specific routing is needed), so they EXECUTE here instead of skipping in
