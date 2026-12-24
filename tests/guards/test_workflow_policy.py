@@ -1,6 +1,6 @@
-"""Guard four workflow policies that nothing else can enforce from inside the test suite.
+"""Guard five workflow policies that nothing else can enforce from inside the test suite.
 
-All four are CI configuration with no importable unit, so these are assertions rather than a test
+All five are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -32,6 +32,15 @@ module -- each one fails if the change that introduced it is reverted.
    branch names are not unique across forks, so without `head_repository.full_name ==
    github.repository` a fork PR on a branch of its own called `main` passes the branch check anyway
    (#1865).
+
+5. `pure-wheel-test.yml` must check out the COMMIT that triggered it, not the branch. On a push
+   `github.ref` is `refs/heads/main`, a moving pointer, so `actions/checkout` resolves it to
+   whatever main's tip is when each JOB starts -- jobs in one run then test different trees and the
+   run's result stops describing its own commit. The slow macOS legs drifted furthest, which made a
+   repo-wide break read as macOS-only and attributed it to a commit whose tree lacked the failing
+   test entirely. Both spellings type-check under `actionlint` and lint clean as YAML, so a revert
+   of this single token is invisible to every other check, and the workflow has no `pull_request`
+   trigger to catch it before merge.
 """
 
 from __future__ import annotations
@@ -48,6 +57,7 @@ pytestmark = pytest.mark.core
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPI_INSTALL_TEST = _REPO_ROOT / ".github" / "workflows" / "pypi-install-test.yml"
+_PURE_WHEEL_TEST = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
 _BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
@@ -58,7 +68,7 @@ _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 # env names (py311...) instead, which would need translating.
 _TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
 _CODECOV = _REPO_ROOT / "codecov.yml"
-_MARKER_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
+_MARKER_WORKFLOW = _PURE_WHEEL_TEST
 _MARKER_SOURCE = _MARKER_WORKFLOW.read_text(encoding="utf-8")
 
 
@@ -545,6 +555,50 @@ class TestBenchmarksRunAfterTheBundle:
                 f"also what this workflow's own zizmor-ignore comment claims it does "
                 f"(#1865): {guard}"
             )
+
+
+class TestTheWheelTestChecksOutTheTriggeringCommit:
+    """`pure-wheel-test.yml` must resolve its checkouts to `github.sha`, never `github.ref`.
+
+    On a push `github.ref` is `refs/heads/main` -- a moving pointer, not the pushed commit -- so
+    `actions/checkout` gives each job whatever main's tip is at the moment that job starts. Jobs in
+    one run then build and test different trees, and the run stops describing the commit it is
+    attributed to. Both spellings are valid expressions, so `actionlint` and YAML linting accept the
+    revert silently, and the workflow never runs on `pull_request`, so nothing would catch it before
+    merge. CI config with no importable unit, so it is an assertion that fails if the fix is reverted.
+    """
+
+    @staticmethod
+    def _checkout_refs() -> list[str]:
+        """Return the `with.ref` expression of every actions/checkout step in pure-wheel-test.yml."""
+        parsed = yaml.safe_load(_PURE_WHEEL_TEST.read_text(encoding="utf-8"))
+        refs: list[str] = []
+        for job in (parsed.get("jobs") or {}).values():
+            for step in job.get("steps") or []:
+                uses = step.get("uses") or "" if isinstance(step, dict) else ""
+                if uses.startswith("actions/checkout@"):
+                    refs.append((step.get("with") or {}).get("ref", ""))
+        return refs
+
+    def test_every_checkout_pins_the_triggering_sha(self):
+        """Each checkout `ref:` falls back to `github.sha`, so one run tests exactly one tree.
+
+        Test scenario:
+            Parse every `actions/checkout` step in the workflow and assert its `ref:` names
+            `github.sha` and not the moving `github.ref`. Reverting either token on any of the three
+            checkouts fails this.
+        """
+        refs = self._checkout_refs()
+        assert refs, (
+            "no actions/checkout step found in pure-wheel-test.yml -- has it been renamed?"
+        )
+        drifting = [r for r in refs if "github.ref" in r or "github.sha" not in r]
+        assert not drifting, (
+            f"every actions/checkout in pure-wheel-test.yml must fall back to `github.sha` so all "
+            f"jobs in a run test the triggering commit; `github.ref` is `refs/heads/main` on a push "
+            f"and resolves per-job to main's tip at job start, so one run tests several trees. "
+            f"Offending ref expressions: {drifting}"
+        )
 
 
 class TestMacOSRunsOnMainButNotOnPullRequests:
