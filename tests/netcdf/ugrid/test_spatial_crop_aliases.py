@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon, box
 
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 from tests.netcdf.ugrid.conftest import make_square_row
 
@@ -95,3 +96,32 @@ class TestCropByABoxInAnotherCrs:
         assert mesh.epsg is None
         kept = mesh.spatial.crop(bbox=(-0.5, -0.5, 1.0, 1.5), epsg=4326)
         assert kept["depth"].data.tolist() == [1.0]
+
+
+class TestFeaturesInAnotherCrs:
+    """Features are placed on the mesh by their CRS, whichever method takes them (#1948)."""
+
+    #: Inside the first of two squares, on a mesh in degrees.
+    REGION = box(0.1, 0.1, 0.9, 0.9)
+
+    @pytest.mark.parametrize("epsg", [4326, 3857, 32631])
+    @pytest.mark.parametrize(
+        "kind", [gpd.GeoDataFrame, FeatureCollection, gpd.GeoSeries]
+    )
+    def test_every_method_finds_the_same_face(self, epsg, kind):
+        mesh = make_square_row([1.0, 2.0], epsg=4326)
+        region = gpd.GeoSeries([self.REGION], crs=4326).to_crs(epsg)
+        if kind is not gpd.GeoSeries:
+            region = kind(geometry=region)
+        assert mesh.spatial.crop(region)["depth"].data.tolist() == [1.0]
+        burned = mesh.io.burn(region, 5.0)["burned"].data
+        np.testing.assert_array_equal(burned, [5.0, np.nan])
+        if kind is not gpd.GeoSeries:
+            table = mesh.vector.to_geodataframe("depth", mask=region)
+            assert table["depth"].tolist() == [1.0]
+
+    def test_features_without_a_crs_are_in_the_mesh_coordinates(self):
+        mesh = make_square_row([1.0, 2.0], epsg=4326)
+        region = gpd.GeoDataFrame(geometry=[self.REGION])
+        assert mesh.spatial.crop(region).n_face == 1
+        assert mesh.spatial.crop(self.REGION).n_face == 1

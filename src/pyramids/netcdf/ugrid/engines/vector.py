@@ -167,10 +167,7 @@ class _MeshVector(_MeshEngine):
         table: gpd.GeoDataFrame, mask: gpd.GeoDataFrame, touch: bool
     ) -> gpd.GeoDataFrame:
         """The rows of a table inside some features, or touching them with `touch`."""
-        region = mask
-        if region.crs is not None and table.crs is not None:
-            region = region.to_crs(table.crs)
-        outline = region.union_all()
+        outline = _vector_ops.in_mesh_crs(mask, table.crs).union_all()
         return table[table.intersects(outline) if touch else table.within(outline)]
 
     def _element_geometries(self, location: str, geometry: str | None) -> list:

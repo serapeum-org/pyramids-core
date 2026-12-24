@@ -39,6 +39,7 @@ from pyramids.netcdf.ugrid.spatial import (
     resolve_crs,
     wrap_mesh_longitude,
 )
+from pyramids.netcdf.ugrid.vector_ops import in_mesh_crs
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -99,6 +100,7 @@ class _MeshSpatial(_MeshEngine):
         Args:
             mask (Any):
                 Polygon mask — a shapely geometry, ``GeoDataFrame``, or ``FeatureCollection``.
+                Features that declare a CRS are reprojected to the mesh's.
                 Mutually exclusive with ``bbox``.
             touch (bool):
                 Applies only to a polygon ``mask``: if ``True`` (default), keep faces that touch the
@@ -179,7 +181,8 @@ class _MeshSpatial(_MeshEngine):
             # Call the private clipper directly. This used to avoid a deprecation warning
             # from the `analysis.clip` alias; that alias was removed at 0.90.0 and
             # `analysis.clip` is the value clamp now, so this is the only route left.
-            mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
+            features = in_mesh_crs(mask, self._ds.crs)
+            mesh, data_variables = clip_mesh(self._ds, features, touch=touch)
             result = self._ds._wrap_subset(mesh, data_variables)
         else:
             raise TypeError(
