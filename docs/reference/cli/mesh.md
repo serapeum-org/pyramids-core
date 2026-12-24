@@ -450,7 +450,7 @@ pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [-
 | `--how` | optional | aggregation per block (mean, sum, min, max, ...) |
 | `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
 | `--boundary` | optional | `exact` (default, refuses a leftover step), `trim` (drop it) or `pad` (keep it) |
-| `--skipna` / `--no-skipna` | optional | skip gaps inside a block instead of letting them poison it |
+| `--skipna` / `--no-skipna` | optional | skip gaps (default: on); off, NaN spreads and no-data reads as a number |
 | `--q` | optional | quantile in `[0, 1]`, required with `--how quantile` |
 
 #### `pyramids mesh advanced collapse-layer`

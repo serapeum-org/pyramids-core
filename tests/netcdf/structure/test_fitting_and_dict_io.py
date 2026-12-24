@@ -1613,7 +1613,17 @@ class TestRollingExpNonFiniteInput:
 
 
 class TestCurveFitBoundsChecks:
-    """`_assert_bounds` names the caller's mistake instead of letting NumPy or scipy do it."""
+    """`fit_bounds` names the caller's mistake instead of letting NumPy or scipy do it."""
+
+    def test_one_entry_stands_for_every_parameter(self):
+        """It passed the check, and `curve_fit` then refused it for every cell (#1934)."""
+        var = _cube([1.0, 3.0, 7.0, 13.0]).get_variable("t")
+
+        one = var.curvefit("level", _line, [1.0, 1.0], bounds=([-9.0], [9.0]))
+        both = var.curvefit("level", _line, [1.0, 1.0], bounds=(-9.0, 9.0))
+
+        np.testing.assert_allclose(one.read_array(), both.read_array())
+        assert np.isfinite(one.read_array()).all()
 
     def test_bounds_of_the_wrong_length_are_refused(self):
         """`broadcast_to` would raise a NumPy shape message about its own arguments.
@@ -1636,7 +1646,7 @@ class TestCurveFitBoundsChecks:
         """
         var = _cube([1.0, 3.0, 7.0, 13.0]).get_variable("t")
 
-        with pytest.raises(ValueError, match="at or below its upper"):
+        with pytest.raises(ValueError, match="below its upper"):
             var.curvefit("level", _line, [1.0, 1.0], bounds=([5.0, 0.0], [1.0, 9.0]))
 
 

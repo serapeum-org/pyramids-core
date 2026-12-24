@@ -258,7 +258,7 @@ both paths.
 | `focal_std(rings, variable_name)` | **(F)** | Standard deviation over the same neighbourhood |
 | `focal_apply(func, rings, variable_name)` | **(F)** | Arbitrary aggregation over the same neighbourhood |
 | `summary(variables, metrics, skipna, ddof)` | **(D)** | Per-variable summary table |
-| `weighted(variable_name, how, time_index, q)` | **(D)** | Area-weighted statistic |
+| `weighted(variable_name, *, how, time_index, skipna, q)` | **(D)** | Area-weighted statistic |
 | `zonal_stats(zones, variable_name, stats, ...)` | **(D)** | Aggregate within polygon zones |
 
 ---
@@ -293,7 +293,7 @@ both paths.
 | Method | Source | Description |
 |--------|--------|-------------|
 | `polyfit(deg, variable_name)` | **(D)** | Per-element polynomial fit along time (trend map) |
-| `curvefit(func, p0, variable_name)` | **(D)** | Per-element fit of an arbitrary model along time |
+| `curvefit(func, p0, variable_name, *, bounds, full)` | **(D)** | Per-element fit of an arbitrary model along time |
 | `differentiate(variable_name)` | **(D)** | Derivative along time, honouring the coordinate spacing |
 | `integrate(variable_name)` | **(D)** | Definite integral along time (consumes the axis) |
 | `cumulative_integrate(variable_name)` | **(D)** | Running integral along time (keeps the axis) |

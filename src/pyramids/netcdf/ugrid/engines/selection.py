@@ -481,8 +481,9 @@ class _MeshSelection(_MeshEngine):
                 it as a shorter final window. Same name, default and meaning as
                 :meth:`pyramids.netcdf.NetCDFBase.coarsen` -- both resolve it through the shared
                 ``window_positions``. The default was effectively ``"trim"`` before #1816.
-            skipna: Whether a gap inside a window is skipped rather than poisoning the whole
-                block. Defaults to ``True``, as on :meth:`reduce`.
+            skipna: Whether a gap inside a window is skipped. Defaults to `True`, as on
+                :meth:`reduce`. With `False` a `NaN` makes the whole block `NaN`, and the declared
+                no-data value counts as the number it is.
             q: The quantile for ``how="quantile"``, in ``[0, 1]``; rejected for any other
                 ``how``. Defaults to ``None``, as on :meth:`reduce`.
 
@@ -1183,6 +1184,7 @@ class _MeshSelection(_MeshEngine):
         *,
         how: str = "mean",
         time_index: int = 0,
+        skipna: bool = True,
         q: float | None = None,
     ) -> float:
         """Area-weighted statistic of a face variable over the mesh.
@@ -1197,6 +1199,9 @@ class _MeshSelection(_MeshEngine):
             how: One of ``"mean"``, ``"sum"``, ``"sum_of_weights"``, ``"std"``, ``"var"``,
                 ``"quantile"`` (which needs ``q``). Defaults to ``"mean"``.
             time_index: Step for a temporal variable. Defaults to 0.
+            skipna: Whether the declared no-data value counts as a gap (the default). With
+                `False` it is weighted as the number it is. A `NaN` is left out either way, as
+                on `NetCDFBase.weighted`.
             q: The quantile in ``[0, 1]`` when ``how="quantile"`` (the area-weighted quantile
                 uses the Hazen convention and does not match ``reduce(how="quantile")``); must be
                 ``None`` otherwise.
@@ -1240,6 +1245,23 @@ class _MeshSelection(_MeshEngine):
                 20.0
 
                 ```
+            - A no-data value is left out, or weighted as a number on request:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"rain": np.array([10.0, -1.0])},
+                ... )
+                >>> mesh["rain"].nodata = -1.0
+                >>> mesh.selection.weighted("rain")
+                10.0
+                >>> mesh.selection.weighted("rain", skipna=False)
+                4.5
+
+                ```
         """
         # Area weights come from face areas; a 1D mesh has no faces (#1652).
         self._ds._require_mesh2d("area-weighted statistics (weighted)")
@@ -1259,7 +1281,9 @@ class _MeshSelection(_MeshEngine):
             raise ValueError(
                 f"weighted(q=...) is only valid with how='quantile', not {how!r}."
             )
-        var, arr = self._ds._element_values(variable_name, time_index=time_index)
+        var, arr = self._ds._element_values(
+            variable_name, time_index=time_index, skipna=skipna
+        )
         if var.location != "face":
             raise ValueError(
                 "area-weighted statistics need a face-located variable; "
@@ -1271,8 +1295,8 @@ class _MeshSelection(_MeshEngine):
                 f"variable {variable_name!r} has {arr.shape[-1]} face value(s) but the "
                 f"mesh has {areas.shape[0]} face(s)."
             )
-        # `arr` already carries NaN for gaps, so `ndv=None` and `skipna=True` reduce over
-        # the single face axis; the kernel keeps the axis as length 1, squeezed off here.
+        # `skipna` was settled when the values were read, so `ndv=None` leaves the kernel only
+        # the NaN to skip. It keeps the single face axis as length 1, squeezed off here.
         result = weighted_statistic(arr, areas, (0,), how, None, True, q)
         return float(np.asarray(result).ravel()[0])
 
@@ -1312,7 +1336,13 @@ class _MeshSelection(_MeshEngine):
         )
 
     def curvefit(
-        self, func: Any, p0: Any = None, variable_name: str | None = None
+        self,
+        func: Any,
+        p0: Any = None,
+        variable_name: str | None = None,
+        *,
+        bounds: Any = None,
+        full: bool = False,
     ) -> MeshDataset:
         """Fit an arbitrary model per element along time (#1377).
 
@@ -1320,19 +1350,53 @@ class _MeshSelection(_MeshEngine):
         closed form; an element whose fit does not converge yields ``NaN`` parameters rather
         than failing the whole call, so one bad face does not lose the other thousands.
 
+        Not every failed fit is a `NaN`. The solver can give up without saying so and hand `p0`
+        back, which looks like a result. `full=True` adds the sum of the squared residuals, which
+        is far larger there than for a fit that worked.
+
         Args:
             func: The model ``f(x, *params)``. ``x`` is the time coordinate as seconds elapsed
                 from the first stamp when the axis carries datetimes.
             p0: Initial parameter guess. Without one the parameter count is read from ``func``'s
                 signature.
             variable_name: Variable to fit (default: every temporal variable).
+            bounds: `(lower, upper)` limits for the parameters, each a number or one entry per
+                parameter, with `np.inf` for no limit. `None` (the default) leaves them free.
+            full: Put the sum of the squared residuals first on the `parameter` axis, before the
+                parameters.
 
         Returns:
             MeshDataset: A new dataset whose variables carry the fitted parameters along a
-            ``parameter`` axis.
+            ``parameter`` axis, one entry longer with `full`.
 
         Raises:
-            ValueError: No variable has a time dimension.
+            TypeError: `bounds` is not a pair.
+            ValueError: No variable has a time dimension; a lower bound is not below its upper
+                one; `p0` lies outside `bounds`; or a side of `bounds` holds another number of
+                entries than there are parameters.
+
+        Examples:
+            - A rate kept at 0 or above, with the residual first:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"h": np.array([[1.0, 5.0], [3.0, 1.0], [5.0, 4.0], [7.0, 2.0]])},
+                ... )
+                >>> fit = mesh.selection.curvefit(
+                ...     lambda x, rate, start: rate * x + start,
+                ...     [1.0, 1.0],
+                ...     bounds=([0.0, -10.0], [10.0, 10.0]),
+                ...     full=True,
+                ... )
+                >>> residual, rate, start = fit["h"].data.round(3)
+                >>> residual.tolist(), rate.tolist()
+                ([0.0, 10.0], [2.0, 0.0])
+
+                ```
 
         See Also:
             polyfit: The closed-form polynomial case, much faster.
@@ -1342,7 +1406,7 @@ class _MeshSelection(_MeshEngine):
         return self._ds._fit_alongtime(
             variable_name,
             lambda values, axis, nodata, coord: _timeseries.curvefit_axis(
-                values, coord, func, p0, axis, nodata
+                values, coord, func, p0, axis, nodata, bounds=bounds, full=full
             ),
             "parameter",
         )

@@ -8,6 +8,7 @@ before the fixes landed, so each assertion fails on the pre-fix code.
 import numpy as np
 import pytest
 
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 NODE_X = np.array([0.0, 1.0, 1.0, 0.0])
@@ -191,6 +192,52 @@ class TestCoarsenReducerVocabulary:
         assert how in str(excinfo.value), (
             f"the refusal should list {how!r} among what coarsen takes: {excinfo.value}"
         )
+
+
+class TestCoarsenReadsSentinelsAsValues:
+    """`coarsen(skipna=False)` against the twin and the mesh `reduce` (#1935)."""
+
+    SENTINEL = -9999.0
+
+    def _both(self, gap):
+        """The same three steps on a mesh and on a cube, one step of cell 0 being a gap."""
+        steps = np.array([[1.0, 2.0], [gap, 4.0], [3.0, 1.0]])
+        mesh = _mesh({"t": steps})
+        mesh.variables["t"].nodata = self.SENTINEL
+        cube = NetCDFBase.from_array(
+            steps.reshape(3, 1, 2),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+            variable_name="t",
+            no_data_value=self.SENTINEL,
+            dims=ExtraDimensions(name="time", values=[0.0, 1.0, 2.0]),
+        )
+        return mesh.selection, cube.get_variable("t")
+
+    @pytest.mark.parametrize("gap", [SENTINEL, np.nan], ids=["sentinel", "nan"])
+    @pytest.mark.parametrize("skipna", [True, False])
+    @pytest.mark.parametrize(
+        ("window", "boundary"), [(3, "exact"), (2, "pad"), (2, "trim")]
+    )
+    def test_it_answers_what_the_twin_answers(self, gap, skipna, window, boundary):
+        on_mesh, cube = self._both(gap)
+        options = {"how": "mean", "boundary": boundary, "skipna": skipna}
+
+        got = on_mesh.coarsen(window, **options)["t"].data
+        twin = cube.coarsen("time", window, **options).read_array()
+
+        np.testing.assert_allclose(np.ravel(got), np.ravel(twin))
+
+    @pytest.mark.parametrize(
+        ("how", "expected"), [("mean", -9995.0 / 3), ("sum", -9995.0), ("max", 3.0)]
+    )
+    def test_one_window_over_every_step_is_the_reduction(self, how, expected):
+        on_mesh, _ = self._both(self.SENTINEL)
+
+        coarse = on_mesh.coarsen(3, how, skipna=False)["t"].data.ravel()
+
+        assert coarse[0] == pytest.approx(expected)
+        whole = on_mesh.reduce(how, skipna=False)["t"].data.ravel()
+        np.testing.assert_allclose(coarse, whole)
 
 
 class TestCumulativeReadsSentinelsAsValues:

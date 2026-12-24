@@ -4000,7 +4000,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return cast("np.typing.NDArray", values)
 
     def _element_values(
-        self, variable_name: str, time_index: int = 0, *, apply_active: bool = False
+        self,
+        variable_name: str,
+        time_index: int = 0,
+        *,
+        apply_active: bool = False,
+        skipna: bool = True,
     ) -> tuple[MeshVariable, np.typing.NDArray]:
         """The per-element values of a variable, no-data blanked to NaN.
 
@@ -4019,6 +4024,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 NaN, the mask reduced to the same step. Defaults to ``False`` — the mask is
                 never applied unless a caller asks, so "dry" stays distinct from "missing"
                 (issue #1331).
+            skipna: Blank the declared no-data value (the default). `False` hands it over as the
+                number it is.
 
         Returns:
             tuple: The :class:`MeshVariable` and its ``(n_elements,)`` float64 values.
@@ -4038,7 +4045,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = np.take(
                 np.asarray(data), time_index, axis=cast("int", var.time_axis_index)
             )
-        result = gaps_as_nan(np.asarray(data), var.nodata)
+        result = gaps_as_nan(np.asarray(data), var.nodata if skipna else None)
         if apply_active and var.active is not None and result.ndim == 1:
             # Reduce a per-step mask to the same step, then blank dry elements. A static mask
             # is used as-is. Only meaningful once `result` is the 1-D per-element vector.
@@ -6560,13 +6567,18 @@ def _coarsened_variable(
     axis = cast("int", var.time_axis_index)
     # One coarsen implementation (D6): the window positions and the grouped reduction are the
     # shared raster/mesh primitives, and `boundary` is now the caller's to choose rather than a
-    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. The sentinel is
-    # masked to NaN first and `ndv=None` is passed, so
-    # a declared gap is skipped (not averaged in) and an all-missing block stays NaN rather than
-    # declaring the sentinel — the positional binner's long-standing convention.
+    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. While gaps are
+    # skipped the sentinel is masked to NaN first and `ndv=None` is passed, so a declared gap is
+    # not averaged in and an all-missing block stays NaN rather than declaring the sentinel — the
+    # positional binner's long-standing convention. Without `skipna` it is read as the number it
+    # is, as `reduce` and `groupby_bins` read it (#1935).
     resized, positions = window_positions("time", len(coord), window, boundary)
     labels = [coord[int(group[0])] for group in positions]
-    masked = gaps_as_nan(np.asarray(data), var.nodata)
+    masked = (
+        gaps_as_nan(np.asarray(data), var.nodata)
+        if skipna
+        else np.asarray(data, dtype="float64")
+    )
     if resized > masked.shape[axis]:
         # `boundary="pad"` reports a trailing partial window, so its last group indexes past the
         # real steps -- `window_positions(size=3, window=2, "pad")` returns groups [[0, 1],

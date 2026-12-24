@@ -212,8 +212,7 @@ DIVERGENT: dict[str, str] = {
     "convert_units": "vocabulary: `band=` versus `variable_name=` for the same concept",
     "cumulative_integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
     "curvefit": (
-        "the mesh fits over its time axis, so it selects a variable instead of a `dim`; it "
-        "also lacks `bounds` and `full`, which are axis-agnostic -- see #1816"
+        "the mesh fits over its time axis, so it selects a variable instead of a `dim`"
     ),
     "differentiate": "NetCDF differentiates along `dim`; a mesh has only its time axis",
     "focal_apply": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
@@ -232,8 +231,8 @@ DIVERGENT: dict[str, str] = {
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": (
-        "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form. It "
-        "also lacks `skipna`, which is axis-agnostic -- see #1816"
+        "a mesh weights every face by its area at one `time_index`; `weights=`/`dims=` are "
+        "the rectangular form"
     ),
     # constructors and readers. Recovered by the `__func__` unwrap above; the first version
     # of this sweep never compared them, because `inspect.signature` refuses a raw classmethod.
@@ -541,7 +540,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "selection.cumulative_integrate": (('dim',), ('variable_name',)),
     "selection.curvefit": (
         ('dim', 'func', 'p0', 'bounds', 'full'),
-        ('func', 'p0', 'variable_name'),
+        ('func', 'p0', 'variable_name', 'bounds', 'full'),
     ),
     "selection.diff": (('dim', 'n', 'label'), ('n', 'label')),
     "selection.differentiate": (('dim',), ('variable_name',)),
@@ -592,7 +591,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "selection.thin": (('indexers', 'indexers_kwargs'), ('step',)),
     "selection.weighted": (
         ('weights', 'dims', 'how', 'skipna', 'q'),
-        ('variable_name', 'how', 'time_index', 'q'),
+        ('variable_name', 'how', 'time_index', 'skipna', 'q'),
     ),
     "spatial.resample": (('cell_size', 'method'), ('freq', 'how', 'skipna', 'q')),
     "spatial.to_crs": (

@@ -13,6 +13,7 @@ import pytest
 from shapely.geometry import box
 
 from pyramids.feature import FeatureCollection
+from pyramids.netcdf import GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 
@@ -301,6 +302,45 @@ class TestRound2AnalysisFixes:
         assert row["count"] == layered.size
         assert row["min"] == float(layered.min())
         assert row["max"] == float(layered.max())
+
+
+class TestWeightedSkipna:
+    """`skipna` means on a mesh what it means on `NetCDFBase.weighted` (#1934)."""
+
+    @pytest.mark.parametrize("gap", [-9999.0, np.nan], ids=["sentinel", "nan"])
+    @pytest.mark.parametrize("skipna", [True, False])
+    @pytest.mark.parametrize(
+        "options",
+        [
+            {"how": "mean"},
+            {"how": "sum"},
+            {"how": "std"},
+            {"how": "quantile", "q": 0.5},
+        ],
+        ids=lambda options: options["how"],
+    )
+    def test_it_answers_what_the_twin_answers(self, unit_mesh, gap, skipna, options):
+        """The cube is weighted by the areas of the two faces, 4 and 2."""
+        values = np.array([10.0, gap])
+        mesh = unit_mesh.variables.with_variable("v", values, location="face")
+        mesh["v"].nodata = -9999.0
+        cube = NetCDFBase.from_array(
+            values.reshape(1, 2),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+            variable_name="v",
+            no_data_value=-9999.0,
+        ).get_variable("v")
+
+        got = mesh.selection.weighted("v", skipna=skipna, **options)
+        twin = cube.weighted(np.array([[4.0, 2.0]]), skipna=skipna, **options)
+
+        assert got == pytest.approx(float(twin.read_array().ravel()[0]))
+
+    def test_the_sentinel_is_weighted_only_on_request(self, unit_mesh):
+        unit_mesh["depth"].nodata = 20.0
+        assert unit_mesh.selection.weighted("depth") == pytest.approx(10.0)
+        unskipped = unit_mesh.selection.weighted("depth", skipna=False)
+        assert unskipped == pytest.approx((10.0 * 4 + 20.0 * 2) / 6)
 
 
 class TestWeightedQuantile:
