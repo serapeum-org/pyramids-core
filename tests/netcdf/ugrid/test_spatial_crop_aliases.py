@@ -16,6 +16,7 @@ import pytest
 from shapely.geometry import Polygon, box
 
 from pyramids.netcdf.ugrid import MeshDataset
+from tests.netcdf.ugrid.conftest import make_square_row
 
 pytestmark = pytest.mark.core
 
@@ -70,3 +71,27 @@ class TestCropBboxReprojectsWithEpsg:
         assert via_epsg.n_face == expected.n_face, (
             f"{via_epsg.n_face} vs {expected.n_face}"
         )
+
+
+class TestCropByABoxInAnotherCrs:
+    """The box is placed on the mesh with its edges followed, not its corners alone (#1944)."""
+
+    BOX = (-100.0, 20.0, -80.0, 50.0)
+
+    def test_a_face_past_the_corners_is_kept(self):
+        """On a conic projection the edge between two corners bulges past both of them.
+
+        The southern edge of this box reaches y = -324039 in EPSG:5070, and its corners only
+        -315034. The face lies between the two.
+        """
+        mesh = make_square_row([1.0], epsg=5070, size=1000.0, x0=0.0, y0=-320000.0)
+        assert mesh.spatial.crop(bbox=self.BOX, epsg=4326).n_face == 1
+        part = mesh.selection.subset("depth", bbox=self.BOX, crs=4326)
+        assert part.n_face == 1
+
+    def test_a_mesh_whose_crs_has_no_epsg_code(self):
+        """It has a CRS, so a box in another one can be placed on it."""
+        mesh = make_square_row([1.0, 2.0], epsg=4326).spatial.to_crs("ESRI:54030")
+        assert mesh.epsg is None
+        kept = mesh.spatial.crop(bbox=(-0.5, -0.5, 1.0, 1.5), epsg=4326)
+        assert kept["depth"].data.tolist() == [1.0]

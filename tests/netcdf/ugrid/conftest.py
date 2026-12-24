@@ -378,6 +378,7 @@ def make_square_row(
     location: str = "face",
     nodata: float | None = -9999.0,
     x0: float = 0.0,
+    y0: float = 0.0,
     size: float = 1.0,
     n: int | None = None,
 ) -> MeshDataset:
@@ -390,7 +391,7 @@ def make_square_row(
     n = array.shape[-1] if n is None else n
     mesh = MeshDataset.from_arrays(
         node_x=np.tile(x0 + size * np.arange(n + 1.0), 2),
-        node_y=np.repeat([0.0, size], n + 1),
+        node_y=np.repeat([y0, y0 + size], n + 1),
         face_node_connectivity=np.array(
             [[i, i + 1, i + n + 2, i + n + 1] for i in range(n)]
         ),

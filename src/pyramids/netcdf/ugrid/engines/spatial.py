@@ -15,11 +15,10 @@ import warnings
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-import geopandas as gpd
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import box
 
+from pyramids.base._bbox import transform as transform_bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import CRSError
 from pyramids.base.crs import (
@@ -159,19 +158,19 @@ class _MeshSpatial(_MeshEngine):
                 )
             west, south, east, north = bbox
             if epsg is not None and (
-                self._ds.epsg is None or int(epsg) != int(self._ds.epsg)
+                self._ds.epsg is None
+                or crs_from_user_input(epsg).to_epsg() != self._ds.epsg
             ):
-                if self._ds.epsg is None:
+                if self._ds.crs is None:
                     raise ValueError(
-                        f"cannot reproject a bbox given in EPSG:{int(epsg)} into a mesh that has no "
+                        f"cannot reproject a bbox given in {epsg!r} into a mesh that has no "
                         "CRS; drop epsg to treat the bbox as native coordinates"
                     )
                 # Reproject the bbox to the mesh CRS and subset by its envelope, so the bbox path
-                # selects faces with the same rule (subset_by_bounds) regardless of the source CRS.
-                west, south, east, north = (
-                    gpd.GeoSeries([box(west, south, east, north)], crs=epsg)
-                    .to_crs(self._ds.epsg)
-                    .total_bounds
+                # selects faces with the same rule (subset_by_bounds) regardless of the source
+                # CRS. The edges are followed, not the corners alone: a projected edge bulges.
+                west, south, east, north = transform_bbox(
+                    (west, south, east, north), epsg, self._ds.crs
                 )
             # Call the private subsetter directly, not the now-deprecated `subset_by_bounds`
             # alias, so a bbox crop does not emit a deprecation warning from inside `crop`.
