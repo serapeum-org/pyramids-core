@@ -201,7 +201,7 @@ class _MeshSelection(_MeshEngine):
     @stamps_history()
     def reduce(
         self,
-        how: str,
+        how: str = "mean",
         *,
         skipna: bool = True,
         q: float | None = None,
@@ -224,7 +224,7 @@ class _MeshSelection(_MeshEngine):
         with ``has_time`` still True.
 
         Args:
-            how: One of ``"mean"``, ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``,
+            how: ``"mean"`` (the default), ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``,
                 ``"median"``, ``"prod"``, ``"quantile"``, ``"count"``, ``"all"`` or ``"any"``.
             skipna: Skip the declared no-data value and NaN. Defaults to True.
             q: The quantile for ``how="quantile"``; must stay ``None`` otherwise.
@@ -281,6 +281,40 @@ class _MeshSelection(_MeshEngine):
         return self._ds._reduce_impl(
             how, skipna=skipna, q=q, groupby=groupby, min_count=min_count
         )
+
+    @stamps_history()
+    def resample(
+        self,
+        freq: str,
+        how: str = "mean",
+        *,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin the time axis by a calendar frequency and reduce each bin.
+
+        Sugar over ``reduce(how, groupby=freq)``: the calendar-aware counterpart of
+        :meth:`coarsen`. The time coordinates must be date-like, since the bins come from a pandas
+        offset alias (``"1MS"``, ``"YS"``, ``"7D"``, …). The time dimension is kept, one step
+        per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
+        start for a start-anchored alias and its end for an end-anchored one. Over steps in
+        January, February and March 2020, ``"MS"`` labels the bins 01-01 / 02-01 / 03-01 while
+        ``"ME"`` labels them 01-31 / 02-29 / 03-31, and ``"W"`` labels each week by its Sunday.
+
+        Args:
+            freq: A pandas offset alias naming the bin width.
+            how: The statistic each bin is reduced with. Defaults to ``"mean"``.
+            skipna: Skip the declared no-data value and NaN. Defaults to True.
+            q: The quantile, required when ``how="quantile"``.
+
+        Returns:
+            MeshDataset: A new dataset with one time step per bin.
+
+        Raises:
+            ValueError: No variable has a time dimension, the coordinates are not date-like,
+                or ``how``/``q`` is invalid.
+        """
+        return self.reduce(how, skipna=skipna, q=q, groupby=freq)
 
     @stamps_history()
     def coarsen(
@@ -2107,7 +2141,7 @@ class _MeshSelection(_MeshEngine):
         bins: int | Sequence[float],
         how: str = "mean",
         right: bool = True,
-        include_lowest: bool = True,
+        include_lowest: bool = False,
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
@@ -2122,9 +2156,10 @@ class _MeshSelection(_MeshEngine):
             bins: A bin count (the stamp range is split into that many equal-width bins) or an
                 explicit sequence of edges.
             how: The per-bin reducer, as :meth:`reduce` takes it.
-            right: Whether each bin includes its right edge, as pandas' `cut` spells it.
-            include_lowest: Whether the first bin includes its left edge, so the earliest
-                stamp is not dropped.
+            right: Whether each bin between explicit edges includes its right edge, as pandas'
+                `cut` spells it. Bins made from a count always do.
+            include_lowest: Whether the first of the explicit edges belongs to the first bin.
+                Bins made from a count always include it.
             skipna: Whether a gap is left out of its bin's reduction.
             q: The quantile, when `how="quantile"`.
 
@@ -2132,8 +2167,14 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with one step per bin, stamped at each bin's centre.
 
         Raises:
-            ValueError: If `bins` is fewer than one bin or fewer than two edges, or `how` is
-                not a reducer the shared gate admits.
+            ValueError: If `bins` is not a count of at least one or two or more increasing
+                edges, a count is given for steps that all share one stamp, a step falls outside
+                every bin, or `how` is not a reducer the shared gate admits.
+
+        !!! warning "Changed in 0.91.0"
+            `include_lowest` defaults to `False`, and a step outside every bin is refused, both
+            as on `NetCDFBase`. The mesh used to include the first edge and drop such a step
+            without a word (#1923).
 
         Examples:
             - Four steps in two bins average to their bin means:
@@ -2153,14 +2194,6 @@ class _MeshSelection(_MeshEngine):
 
                 ```
         """
-        if isinstance(bins, int):
-            if bins < 1:
-                raise ValueError(f"groupby_bins: bins must be at least 1, got {bins}.")
-        elif len(list(bins)) < 2:
-            raise ValueError(
-                f"groupby_bins: an explicit edge sequence needs at least two edges to make "
-                f"one bin, got {list(bins)}."
-            )
         return cast(
             "MeshDataset",
             self._ds._groupby_bins_impl(bins, how, right, include_lowest, skipna, q),

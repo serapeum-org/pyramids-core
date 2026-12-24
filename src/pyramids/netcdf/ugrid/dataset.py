@@ -58,9 +58,11 @@ from pyramids.base._reductions import (
     REDUCERS,
     _check_min_periods,
     _check_window,
+    bin_membership,
     gaps_as_nan,
     reduce_axis,
     reduce_groups,
+    refuse_unbinned,
     validate_min_count,
     window_members,
     window_positions,
@@ -4784,7 +4786,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         bins: Any,
         how: str,
         right: bool = True,
-        include_lowest: bool = True,
+        include_lowest: bool = False,
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
@@ -4799,7 +4801,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             MeshDataset: A new dataset with one step per bin, stamped at the bin centres.
 
         Raises:
-            ValueError: If a temporal variable has no loaded data.
+            ValueError: If a temporal variable has no loaded data, the bins make no sense, or a
+                step falls outside every one of them.
         """
         self._require_temporal("groupby_bins")
         _check_reduce_how(how, q)
@@ -4814,21 +4817,20 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 raise ValueError(f"Variable {name!r} has no loaded data to bin.")
             stamps = _variable_time_coord(var)
             coord = np.asarray(stamps, dtype="float64")
-            if isinstance(bins, int):
-                edges = np.linspace(coord.min(), coord.max(), bins + 1)
-                # The last bin has to include the final stamp; `np.digitize` is half-open, so
-                # nudging the top edge is what keeps that stamp out of a phantom extra bin.
-                edges[-1] = np.nextafter(edges[-1], np.inf)
-            else:
-                edges = np.asarray(list(bins), dtype="float64")
-            # `right` and `include_lowest` are pandas' `cut` semantics, which `np.digitize`
-            # spells as its own `right` flag inverted: digitize's `right=True` means
-            # "bins[i-1] < x <= bins[i]", which is pandas' right-closed bin.
-            slot = np.digitize(coord, edges, right=right) - 1
-            if include_lowest:
-                # A stamp exactly on the first edge lands in bin -1 under a right-closed rule;
-                # pandas' `include_lowest` pulls it into the first bin instead of dropping it.
-                slot = np.where(coord == edges[0], 0, slot)
+            dated = _is_dated(stamps)
+            edges, slot = bin_membership(
+                coord, bins, right=right, include_lowest=include_lowest
+            )
+            refuse_unbinned(
+                coord,
+                edges,
+                slot,
+                "time",
+                include_lowest,
+                shown=(lambda given: [str(_as_date(n)) for n in given])
+                if dated
+                else None,
+            )
             groups = [np.flatnonzero(slot == b) for b in range(len(edges) - 1)]
             masked = (
                 gaps_as_nan(np.asarray(data, dtype="float64"), var.nodata)
@@ -4842,7 +4844,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
             moved.attributes = {
                 **var.attributes,
-                "time_values": _bin_centres(edges, dated=_is_dated(stamps)),
+                "time_values": _bin_centres(edges, dated=dated),
             }
             new_vars[name] = moved
         return self._rebuild(new_vars)
@@ -6385,7 +6387,12 @@ def _bin_centres(edges: np.typing.NDArray, dated: bool) -> list:
         list: One `datetime64[ns]` or float per bin.
     """
     centres = [float(centre) for centre in (edges[:-1] + edges[1:]) / 2.0]
-    return [np.datetime64(round(c), "ns") for c in centres] if dated else centres
+    return [_as_date(centre) for centre in centres] if dated else centres
+
+
+def _as_date(nanoseconds: float) -> np.datetime64:
+    """A number of nanoseconds since 1970 as the date it stands for."""
+    return np.datetime64(round(nanoseconds), "ns")
 
 
 def _as_stamps(given: list) -> list:

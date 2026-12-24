@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast
 import cftime
 import geopandas as gpd
 import numpy as np
-import pandas as pd
 from osgeo import gdal
 from shapely import box, contains_xy
 
@@ -39,6 +38,8 @@ from pyramids.base._errors import AlignmentError
 from pyramids.base._reductions import (
     _check_min_periods,
     _check_window,
+    bin_membership,
+    refuse_unbinned,
     window_positions,
 )
 from pyramids.base._utils import apply_unpack, carry_band_packing
@@ -2795,26 +2796,10 @@ class _Selection(_Engine["NetCDFBase"]):
         _check_how(how, {*REDUCERS, *COUNTING_REDUCERS})
         q = _check_quantile(how, q)
         coords = _bin_coordinates(nc, dim)
-        edges, codes = _bin_membership(
+        edges, codes = bin_membership(
             coords, bins, right=right, include_lowest=include_lowest
         )
-        outside = int(np.isnan(codes).sum())
-        if outside:
-            # The reduce path groups must cover the axis exactly; a coordinate in no bin has no
-            # group, so rather than drop data silently, refuse and name which coordinates miss.
-            # `include_lowest` only rescues a coordinate equal to the lowest edge, so only
-            # suggest it when that is what happened.
-            outside_vals = sorted(float(v) for v in coords[np.isnan(codes)])
-            hint = (
-                " (or pass include_lowest=True to include the lowest edge)"
-                if not include_lowest and float(edges[0]) in outside_vals
-                else ""
-            )
-            raise ValueError(
-                f"groupby_bins() found {outside} {dim!r} coordinate(s) outside every bin "
-                f"{[float(e) for e in edges]}: {outside_vals}. Widen the bins{hint} so every "
-                "coordinate falls in one."
-            )
+        refuse_unbinned(coords, edges, codes, dim, include_lowest)
         codes = codes.astype(int)
         positions: list = []
         left_edges: list = []
@@ -8452,77 +8437,6 @@ def _bin_coordinates(nc: NetCDFBase, dim: str) -> np.ndarray:
             "no interval. Drop or fill the NaN coordinate first."
         )
     return values
-
-
-def _bin_membership(
-    coords: np.ndarray,
-    bins: int | Sequence[float],
-    *,
-    right: bool,
-    include_lowest: bool,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The bin edges and each coordinate's bin index, via `pandas.cut`.
-
-    Args:
-        coords: The numeric coordinates to bin.
-        bins: An `int` count of equal-width bins, or a sequence of strictly increasing edges.
-        right: Whether the intervals are right-closed `(a, b]`.
-        include_lowest: Whether the first edge joins the first bin (explicit edges only; an
-            `int` `bins` always includes it, as `pandas.cut` does).
-
-    Returns:
-        tuple: `(edges, codes)` — the `float64` edges (`n` of them, `n - 1` bins) and one
-        bin index per coordinate, `NaN` for a coordinate outside every bin.
-
-    Raises:
-        ValueError: `bins` is not an `int` count or a sequence of edges (a `bool` or a `float`
-            is refused); an `int` count below one; an `int` count for a constant axis (every
-            coordinate shares one value, so there is no range to divide — pass explicit edges);
-            or an explicit sequence with fewer than two edges or edges that are not strictly
-            increasing.
-    """
-    if isinstance(bins, bool):
-        raise ValueError(
-            "groupby_bins() bins must be an int count or a sequence of edges, not a bool."
-        )
-    if isinstance(bins, (int, np.integer)):
-        if int(bins) < 1:
-            raise ValueError(
-                f"groupby_bins() needs at least one bin; got bins={bins!r}."
-            )
-        if float(coords.min()) == float(coords.max()):
-            # A constant axis has no range to divide, and `np.histogram_bin_edges` would expand
-            # it by +-0.5 so the first label falls below the value. Refuse it (pass explicit
-            # edges for a constant axis) rather than mislabel the bin.
-            raise ValueError(
-                f"groupby_bins() cannot form {int(bins)} equal-width bins from a constant axis "
-                f"(every coordinate is {float(coords.min())}); pass explicit edges instead."
-            )
-        # Edges span exactly [min, max], so the first label is the data minimum rather than
-        # pandas' range-expanded edge (`cut(x, int)` widens the ends ~0.1%, which for a level
-        # axis starting at 0 gives a negative first label). The int form is right-closed with
-        # the lowest edge included; `right` / `include_lowest` apply to explicit edges only.
-        edges = np.histogram_bin_edges(coords, bins=int(bins))
-        codes = pd.cut(coords, edges, right=True, include_lowest=True, labels=False)
-    elif isinstance(bins, (list, tuple, np.ndarray)):
-        edges = np.asarray(list(bins), dtype="float64")
-        if edges.size < 2:
-            raise ValueError(
-                f"groupby_bins() needs at least two bin edges to form a bin; got {list(edges)}."
-            )
-        if not np.all(np.diff(edges) > 0):
-            raise ValueError(
-                f"groupby_bins() needs strictly increasing bin edges; got {list(edges)}."
-            )
-        codes = pd.cut(
-            coords, edges, right=right, include_lowest=include_lowest, labels=False
-        )
-    else:
-        raise ValueError(
-            "groupby_bins() bins must be an int count of equal-width bins or a sequence of "
-            f"edges; got {type(bins).__name__}."
-        )
-    return np.asarray(edges, dtype="float64"), np.asarray(codes, dtype="float64")
 
 
 def _band_dimension_size(nc: NetCDFBase, dim: str, *, is_variable: bool) -> int:

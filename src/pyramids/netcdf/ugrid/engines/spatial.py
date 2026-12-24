@@ -2,8 +2,8 @@
 
 Owns the spatial-subset / reprojection / resampling family -- ``crop`` (polygon or bbox),
 ``subset_by_bounds`` (axis-aligned envelope), ``to_crs`` (reproject node coordinates),
-``set_crs`` (declare a CRS without warping) and ``resample`` (bin the time axis by a calendar
-frequency). Mirrors the raster ``Dataset.spatial`` engine; the per-operation maths live in
+``set_crs`` (declare a CRS without warping) and ``regrid`` (move a variable onto another
+mesh). Mirrors the raster ``Dataset.spatial`` engine; the per-operation maths live in
 :mod:`pyramids.netcdf.ugrid.spatial` (the subsetters) and :mod:`pyramids.netcdf.ugrid.mesh`,
 with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports ``ugrid.dataset`` and
 the import graph stays acyclic.
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 
 class _MeshSpatial(_MeshEngine):
-    """Spatial ops for a mesh: crop, subset_by_bounds, to_crs, set_crs, resample (``mesh.spatial``)."""
+    """Spatial ops for a mesh: crop, to_crs, set_crs, regrid (``mesh.spatial``)."""
 
     __slots__ = ()
 
@@ -479,7 +479,6 @@ class _MeshSpatial(_MeshEngine):
             )
         return result
 
-    @stamps_history()
     def resample(
         self,
         freq: str,
@@ -488,15 +487,10 @@ class _MeshSpatial(_MeshEngine):
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
-        """Bin the time axis by a calendar frequency and reduce each bin.
+        """Deprecated alias of `mesh.selection.resample`, removed in 0.100.0.
 
-        Sugar over ``reduce(how, groupby=freq)``: the mesh counterpart of the raster
-        ``resample``. The time coordinates must be date-like, since the bins come from a pandas
-        offset alias (``"1MS"``, ``"YS"``, ``"7D"``, …). The time dimension is kept, one step
-        per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
-        start for a start-anchored alias and its end for an end-anchored one. Over steps in
-        January, February and March 2020, ``"MS"`` labels the bins 01-01 / 02-01 / 03-01 while
-        ``"ME"`` labels them 01-31 / 02-29 / 03-31, and ``"W"`` labels each week by its Sunday.
+        Binning the time axis is not a spatial operation, and on `NetCDFBase` the member of this
+        name changes the cell size. The mesh counterpart of that is :meth:`regrid`.
 
         Args:
             freq: A pandas offset alias naming the bin width.
@@ -505,15 +499,15 @@ class _MeshSpatial(_MeshEngine):
             q: The quantile, required when ``how="quantile"``.
 
         Returns:
-            MeshDataset: A new dataset with one time step per bin.
-
-        Raises:
-            ValueError: No variable has a time dimension, the coordinates are not date-like,
-                or ``how``/``q`` is invalid.
+            MeshDataset: Whatever `mesh.selection.resample` returns.
         """
-        # Call the selection engine, not the deprecated flat `reduce` facade, so a resample
-        # does not emit the `reduce` deprecation warning from inside `spatial.resample`.
-        return self._ds.selection.reduce(how, skipna=skipna, q=q, groupby=freq)
+        warnings.warn(
+            "`mesh.spatial.resample` is deprecated and will be removed in 0.100.0; use "
+            "`mesh.selection.resample`, which bins the time axis the same way (#1923).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._ds.selection.resample(freq, how, skipna=skipna, q=q)
 
     def regrid(
         self, target: Any, *, method: str = "overlap", variable_name: str | None = None
