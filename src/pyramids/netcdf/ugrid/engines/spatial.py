@@ -561,8 +561,9 @@ class _MeshSpatial(_MeshEngine):
     def wrap_longitude(self) -> MeshDataset:
         """Move a mesh from the 0/360 longitude frame to -180/180.
 
-        No face is lost, split or resampled: each moves whole to the side its centre is on, so
-        one that straddles the 180 line sticks out past it a little. A node that both sides use
+        No face is lost, split or resampled: each moves whole to the side the middle of its
+        corners is on, so one that straddles the 180 line sticks out past it a little. A stored
+        centre moves with its face. A node that both sides use
         is repeated, with its values, and the nodes at 0 and 360 become one, so the mesh is
         joined where it used to be cut. The faces keep their numbers.
 

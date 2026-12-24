@@ -321,12 +321,19 @@ class _MeshIO(_MeshEngine):
             asset_roles: Roles of the asset. Defaults to `("data",)`.
             footprint: How the geometry is derived and rounded. `None` (the default) is the
                 bounding rectangle; `Footprint(mode="data")` is the outline of the faces
-                `variable_name` holds data on, at any of its steps. Its `band` and `max_samples` do not apply.
+                `variable_name` holds data on, at any of its steps, or the rectangle again,
+                with a `RuntimeWarning`, when there are none or the mesh has no EPSG code. Its
+                `band` and `max_samples` do not apply.
             variable_name: The variable `Footprint(mode="data")` outlines (default: the only
                 one).
 
         Returns:
             dict: The STAC Item.
+
+        Raises:
+            KeyError: `Footprint(mode="data")` is asked for a variable the mesh does not have.
+            ValueError: It is asked for a variable that is not on the faces, or for none by name
+                when the mesh has several.
 
         Examples:
             - A mesh with no dates, given one:

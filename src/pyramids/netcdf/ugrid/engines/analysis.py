@@ -277,7 +277,8 @@ class _MeshAnalysis(_MeshEngine):
             AlignmentError: The meshes do not share a topology.
             KeyError: A mesh has no variable of that name.
             ValueError: There are more than 26 inputs, the expression uses something it may not,
-                or the variable has another shape or location in one of the meshes.
+                the variable has another shape or location in one of the meshes, or `dtype` is
+                an integer type and the result has gaps.
             SyntaxError: `expr` is not a valid expression.
 
         Examples:
@@ -1979,8 +1980,8 @@ class _MeshAnalysis(_MeshEngine):
 
         Returns:
             np.ndarray: The values as one flat array, in element order, one step after another
-            for a temporal variable. With `x` and `y`, one value per point instead, `NaN`
-            outside the mesh.
+            for a temporal variable. With `x` and `y`, one value per point instead, and one
+            row per step for a temporal variable, `NaN` outside the mesh.
 
         Raises:
             ValueError: Only one of `x` and `y` is given, or `exclude_value` is combined
