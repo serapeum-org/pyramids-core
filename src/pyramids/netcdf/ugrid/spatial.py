@@ -501,10 +501,10 @@ def _subset_mesh_by_face_indices(
         elements: np.ndarray | None = None
         if var.location == "face":
             elements = selected_faces_arr
-            new_data = data[..., selected_faces_arr] if data is not None else None
+            new_data = var._take_elements(selected_faces_arr)
         elif var.location == "node":
             elements = kept_node_indices
-            new_data = data[..., kept_node_indices] if data is not None else None
+            new_data = var._take_elements(kept_node_indices)
         elif var.location == "edge":
             if kept_edge_indices is None:
                 # An edge-located variable cannot be subset without edge topology
@@ -519,7 +519,7 @@ def _subset_mesh_by_face_indices(
                 )
                 continue
             elements = kept_edge_indices
-            new_data = data[..., kept_edge_indices] if data is not None else None
+            new_data = var._take_elements(kept_edge_indices)
         else:
             # Non-located variables (e.g. scalars or time-only) carry through whole.
             new_data = data

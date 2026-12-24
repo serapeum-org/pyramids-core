@@ -245,6 +245,22 @@ class TestWhereDrop:
             kept["depth"].data, [[np.nan, 9.0], [8.0, np.nan]]
         )
 
+    @pytest.mark.parametrize("cut", ["drop", "isel", "crop"])
+    def test_time_on_the_last_axis(self, cut):
+        """A file may store `(face, time)`; the faces are cut, not the steps."""
+        values = np.arange(8.0).reshape(4, 2)
+        mesh = make_square_row([1.0] * 4)
+        mesh["depth"]._data = values
+        mesh["depth"].shape = values.shape
+        mesh["depth"].dimensions = ("mesh2d_nFaces", "time")
+        kept = {
+            "drop": lambda: mesh.analysis.where(values >= 4, drop=True),
+            "isel": lambda: mesh.selection.isel(element=[2, 3]),
+            "crop": lambda: mesh.spatial.crop(bbox=(2.0, 0.0, 4.0, 1.0)),
+        }[cut]()
+        assert kept.n_face == 2
+        assert kept["depth"].data.tolist() == [[4.0, 5.0], [6.0, 7.0]]
+
     def test_a_condition_per_face_keeps_every_step(self):
         mesh = make_square_row([[1.0, 2.0], [3.0, 4.0]])
         kept = mesh.analysis.where([False, True], drop=True)

@@ -619,7 +619,7 @@ class _MeshSpatial(_MeshEngine):
                 var
                 if source is None
                 else var.with_data(
-                    None if var.data is None else np.asarray(var.data)[..., source],
+                    var._take_elements(source),
                     active=var._element_sliced_active(source),
                 )
             )

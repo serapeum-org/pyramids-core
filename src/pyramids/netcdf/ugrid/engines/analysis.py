@@ -920,7 +920,12 @@ class _MeshAnalysis(_MeshEngine):
                 "where: drop=True needs the condition to select at least one face; it "
                 "selects none, which leaves no mesh to build."
             )
-        faces = np.flatnonzero(selected.any(axis=tuple(range(selected.ndim - 1))))
+        # The faces are on the last axis unless the file stores time there.
+        face_axis = selected.ndim - 1
+        if face_axis and var.time_axis_index == face_axis:
+            face_axis -= 1
+        across = tuple(axis for axis in range(selected.ndim) if axis != face_axis)
+        faces = np.flatnonzero(selected.any(axis=across))
         trimmed = masked._wrap_subset(
             *subset_mesh_by_faces(masked, [int(face) for face in faces])
         )
