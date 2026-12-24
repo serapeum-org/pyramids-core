@@ -190,6 +190,8 @@ class TestCurvefitOptions:
         [
             (([5.0, 0.0], [1.0, 9.0]), "below its upper"),
             (([1.0, 0.0], [1.0, 9.0]), "below its upper"),
+            ((0.0, None), "below its upper"),
+            (([np.nan, 0.0], [9.0, 9.0]), "below its upper"),
             ((2.0, 9.0), "inside its bounds"),
             (([0.0] * 3, [9.0] * 3), "1 or 2 entries"),
         ],

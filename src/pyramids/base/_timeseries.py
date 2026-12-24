@@ -705,31 +705,45 @@ def fit_bounds(
     Raises:
         TypeError: `bounds` is not a pair.
         ValueError: Either side has a length that is neither 1 nor `count`; a lower bound is not
-            below its upper one; or an entry of `p0` lies outside its bounds.
+            below its upper one, or either is `None` or `NaN`; or an entry of `p0` lies outside
+            its bounds.
 
     Examples:
         >>> lower, upper = fit_bounds([1.0, 1.0], (0.0, [5.0, 9.0]), 2)
         >>> lower.tolist(), upper.tolist()
         ([0.0, 0.0], [5.0, 9.0])
     """
-    if bounds is None:
-        return None
-    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
-        raise TypeError(
-            f"curvefit() needs bounds as a (lower, upper) pair, but got {bounds!r}."
-        )
-    sides = []
-    for label, side in zip(("lower", "upper"), bounds):
-        values = np.asarray(side, dtype="float64").ravel()
-        if values.size not in (1, count):
-            raise ValueError(
-                f"curvefit() needs the {label} bound to hold 1 or {count} entries, one per "
-                f"parameter, but it holds {values.size}."
+    pair = None
+    if bounds is not None:
+        if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
+            raise TypeError(
+                f"curvefit() needs bounds as a (lower, upper) pair, but got {bounds!r}."
             )
-        sides.append(np.broadcast_to(values, (count,)).copy())
-    lower, upper = sides
-    # `curve_fit` refuses equal bounds too: a parameter that cannot move is not one to fit.
-    crossed = np.flatnonzero(lower >= upper)
+        lower = _bound_side("lower", bounds[0], count)
+        upper = _bound_side("upper", bounds[1], count)
+        _refuse_unusable_bounds(p0, lower, upper)
+        pair = lower, upper
+    return pair
+
+
+def _bound_side(label: str, side: Any, count: int) -> np.typing.NDArray:
+    """One side of the bounds with an entry per parameter, a single entry standing for all."""
+    values = np.asarray(side, dtype="float64").ravel()
+    if values.size not in (1, count):
+        raise ValueError(
+            f"curvefit() needs the {label} bound to hold 1 or {count} entries, one per "
+            f"parameter, but it holds {values.size}."
+        )
+    return np.broadcast_to(values, (count,)).copy()
+
+
+def _refuse_unusable_bounds(
+    p0: Any, lower: np.typing.NDArray, upper: np.typing.NDArray
+) -> None:
+    """Refuse the bounds `curve_fit` would refuse for every element in turn."""
+    # Asked as "is it below", so that a NaN, which `None` becomes, is refused as well. Equal
+    # bounds are refused by `curve_fit` too: a parameter that cannot move is not one to fit.
+    crossed = np.flatnonzero(~(lower < upper))
     if crossed.size:
         raise ValueError(
             "curvefit() needs every lower bound below its upper, and "
@@ -737,7 +751,7 @@ def fit_bounds(
                 f"lower[{index}]={lower[index]}, upper[{index}]={upper[index]}"
                 for index in crossed
             )
-            + "."
+            + ". Use -np.inf or np.inf for a side without a limit."
         )
     if p0 is not None:
         start = np.atleast_1d(np.asarray(p0, dtype="float64"))
@@ -751,7 +765,6 @@ def fit_bounds(
                 )
                 + "."
             )
-    return lower, upper
 
 
 def curvefit_axis(
