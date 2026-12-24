@@ -91,6 +91,15 @@ class TestAdjacency:
         with pytest.raises(ValueError, match="rule"):
             _grid().adjacency(rule="bishop")
 
+    def test_non_string_rule_raises_value_error(self):
+        """A non-string rule is refused as a ValueError, not an AttributeError.
+
+        The `isinstance(rule, str)` guard skips `.strip()` for a non-string so it
+        reaches the membership check and raises the documented ValueError.
+        """
+        with pytest.raises(ValueError, match="rule"):
+            _grid().adjacency(rule=5)
+
     def test_non_polygon_raises(self):
         """Points have no contiguity, so a point collection is refused."""
         fc = FeatureCollection(
@@ -150,6 +159,15 @@ class TestGreedyColors:
         """A strategy other than balanced/largest_first is refused."""
         with pytest.raises(ValueError, match="strategy"):
             _grid().greedy_colors(strategy="rainbow")
+
+    def test_non_string_strategy_raises_value_error(self):
+        """A non-string strategy is refused as a ValueError, not an AttributeError.
+
+        The `isinstance(strategy, str)` guard skips `.strip()` for a non-string so
+        it reaches the membership check and raises the documented ValueError.
+        """
+        with pytest.raises(ValueError, match="strategy"):
+            _grid().greedy_colors(strategy=5)
 
     def test_unknown_rule_propagates(self):
         """An unknown rule is refused by the adjacency it delegates to."""
