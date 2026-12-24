@@ -201,6 +201,7 @@ _FACE_ONLY_OPS = [
     ("terrain.aspect", lambda d: d.terrain.aspect("s1")),
     ("terrain.hillshade", lambda d: d.terrain.hillshade("s1")),
     ("topology.circumcenters", lambda d: d.topology.circumcenters()),
+    ("topology.aspect_ratios", lambda d: d.topology.aspect_ratios()),
     ("topology.exterior_edges", lambda d: d.topology.exterior_edges()),
     ("topology.exterior_faces", lambda d: d.topology.exterior_faces()),
     ("topology.bounding_polygon", lambda d: d.topology.bounding_polygon()),
