@@ -108,6 +108,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `voronoi-polygons` — Voronoi (Thiessen) cells of the mesh nodes, as a vector file
   - `zarr` — write the mesh to a Zarr store
 - `inspect` …
+  - `aspect-ratios` — score the shape of every triangle (1.0 is best)
   - `bounding-polygon` — write the mesh outline polygon
   - `circumcenters` — write triangle circumcenters as points
   - `dim-values` — the coordinate values of a dimension
@@ -2037,6 +2038,24 @@ pyramids mesh export zarr [-h] [--overwrite] file output
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `mesh inspect`
+
+#### `pyramids mesh inspect aspect-ratios`
+
+score the shape of every triangle (1.0 is best)
+
+```text
+pyramids mesh inspect aspect-ratios [-h] [--output OUTPUT] [--overwrite] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--output` | optional | write the array to this .npy file |
+| `--overwrite` | optional | replace --output if it exists |
+| `--json` | optional | emit JSON |
 
 #### `pyramids mesh inspect bounding-polygon`
 

@@ -203,6 +203,7 @@ both paths.
 | `exterior_faces()` | **(F)** | Face indices touching the boundary |
 | `bounding_polygon()` | **(F)** | Mesh footprint as dissolved polygon |
 | `circumcenters()` | **(F)** | Circumcentre of each face (triangles) |
+| `aspect_ratios()` | **(F)** | Quality of each face, 1.0 being best (triangles) |
 | `voronoi()` | **(F)** | Voronoi tessellation (mesh dual) |
 | `sparse_adjacency(kind)` | **(F)** | Adjacency as a scipy sparse matrix |
 | `binary_dilation(variable_name, ...)` | **(F)** | Grow a boolean face mask |
