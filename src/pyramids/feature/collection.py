@@ -3686,13 +3686,16 @@ class FeatureCollection(GeoDataFrame):
         lats = geographic.y.to_numpy()
         # Broadcast each point (column) against the shared ring (row) into an
         # (n_points, n_vertices) grid of destinations in one call.
-        ring_lons, ring_lats = _geodesic_destination(
+        # Array inputs guarantee array outputs; coerce so the types say so too.
+        destination = _geodesic_destination(
             lons[:, None],
             lats[:, None],
             azimuths[None, :],
             distances[None, :],
             crs=resolved,
         )
+        ring_lons = np.asarray(destination[0], dtype=float)
+        ring_lats = np.asarray(destination[1], dtype=float)
         # `geodesic_destination` wraps longitudes to [-180, 180], so a ring around a
         # point near +-180 jumps from +180 to -180 and shapely would join the two
         # ends the long way round -- a globe-spanning, invalid polygon. Shift each
@@ -3940,7 +3943,8 @@ class FeatureCollection(GeoDataFrame):
                 f"{op}: only polygon geometries have contiguity; this collection "
                 f"holds {sorted(kinds)}. Polygonise or buffer the geometries first."
             )
-        return geometries.to_numpy()
+        values: np.ndarray = geometries.to_numpy()
+        return values
 
     def adjacency(self, *, rule: str = "queen") -> dict[int, list[int]]:
         """Neighbour indices per polygon, by Queen or Rook contiguity.
