@@ -713,3 +713,67 @@ class TestWindowedReadIsStripped:
         assert all(args[3] <= 2 for args in calls), (
             f"each strip must respect the ceiling of 12 / 6 = 2 rows, got {calls}"
         )
+
+
+class TestSampleOnADegenerateTransform:
+    """Tests that a non-invertible geotransform is refused rather than sampled."""
+
+    @staticmethod
+    def _singular() -> Dataset:
+        """A raster whose geotransform has a zero determinant."""
+        src = gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Float32)
+        src.SetGeoTransform((0.0, 1.0, 1.0, 0.0, 1.0, 1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        src.SetProjection(srs.ExportToWkt())
+        src.GetRasterBand(1).WriteArray(np.arange(16, dtype="float32").reshape(4, 4))
+        return Dataset(src)
+
+    @pytest.mark.parametrize(
+        "on_out_of_bounds", ["nodata", "raise", "snap"], ids=["nodata", "raise", "snap"]
+    )
+    def test_a_singular_geotransform_raises(self, on_out_of_bounds):
+        """Every `on_out_of_bounds` policy reports the transform, not the extent.
+
+        Args:
+            on_out_of_bounds: The policy to exercise.
+
+        Test scenario:
+            Issue #1958. `_Analysis.sample` held a second world-to-index solve with no
+            invertibility guard, so a zero determinant divided to `nan`, floored to
+            `-9223372036854775808`, read out of bounds and filled with no-data -- returning
+            a plausible answer where `GeoTransform.invert`, `world_to_pixel` and
+            `_rowcol_indices` all raise. `on_out_of_bounds="raise"` was worse than silent:
+            it blamed the extent for a degenerate transform.
+        """
+        with pytest.raises(ValueError, match="not invertible") as excinfo:
+            self._singular().analysis.sample(
+                GeoDataFrame(geometry=[Point(2.0, 2.0)], crs=3857),
+                bands=0,
+                on_out_of_bounds=on_out_of_bounds,
+            )
+        assert "geotransform" in str(excinfo.value), (
+            f"the error must name the geotransform; got {excinfo.value}"
+        )
+
+    def test_a_point_outside_a_healthy_raster_still_yields_nodata(self):
+        """A genuine out-of-extent point is unaffected by the guard.
+
+        Test scenario:
+            Issue #1958's companion assertion. The guard must fire on a zero determinant
+            only -- an invertible transform with a point beyond its edge keeps returning
+            no-data, which is what `test_sample.py`'s existing out-of-bounds assertions
+            depend on.
+        """
+        arr = np.arange(25, dtype="float32").reshape(1, 5, 5)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=None,
+            geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
+        )
+        result = ds.analysis.sample(
+            GeoDataFrame(geometry=[Point(2.5, 2.5), Point(99.0, 99.0)], crs=4326),
+            bands=0,
+        )
+        assert result[0] == pytest.approx(12.0), f"inside value wrong: {result[0]}"
+        assert np.isnan(result[1]), f"outside point must stay NaN, got {result[1]}"
