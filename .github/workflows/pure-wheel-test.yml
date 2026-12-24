@@ -38,10 +38,17 @@ jobs:
   build-wheel:
     runs-on: ubuntu-latest
     steps:
+      # `github.sha` and NOT `github.ref`: on a push `github.ref` is `refs/heads/main`, a
+      # MOVING pointer, so each job checked out whatever main's tip was when that job
+      # started rather than the commit that triggered the run. macOS legs queue far longer
+      # than linux/windows, so one run could test two different trees -- run 51348658492
+      # (head 2294eef80) had its linux legs test a tree WITHOUT a test that its macOS legs
+      # then failed on, making a repo-wide break look macOS-only. `inputs.branch` still wins
+      # for workflow_dispatch / workflow_call (github-release always passes it).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.branch || github.ref }}
+          ref: ${{ inputs.branch || github.sha }}
 
       - name: Set up Pixi
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
@@ -81,7 +88,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.branch || github.ref }}
+          ref: ${{ inputs.branch || github.sha }}
 
       - name: Download wheel artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -239,7 +246,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.branch || github.ref }}
+          ref: ${{ inputs.branch || github.sha }}
 
       - name: Download wheel artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
