@@ -7014,25 +7014,19 @@ def _band_dims_of(nc: NetCDFBase) -> list[str]:
 def _same_spatial_grid(nc: NetCDFBase, other: NetCDFBase) -> bool:
     """Whether two cubes occupy the same horizontal grid (CRS, size and geotransform).
 
-    Compared from the raster properties directly rather than through `Dataset.same_grid`, so it
-    holds for a root MDIM container whose geotransform is derived.
+    :meth:`Spatial.same_grid <pyramids.dataset.engines.Spatial.same_grid>`, the rule arithmetic
+    between two cubes follows. It compares the CRSs themselves, since two different ones without an
+    EPSG code both report `epsg` as `None`. Its tolerance is tight enough to tell apart two UTM
+    grids that lie one cell from each other (#1947).
 
     Args:
         nc: One cube.
         other: The other cube.
 
     Returns:
-        bool: `True` iff both share EPSG, row/column counts and geotransform.
+        bool: `True` iff both share the CRS, row/column counts and geotransform.
     """
-    return bool(
-        nc.epsg == other.epsg
-        and nc.rows == other.rows
-        and nc.columns == other.columns
-        and np.allclose(
-            np.asarray(nc.geotransform, dtype="float64"),
-            np.asarray(other.geotransform, dtype="float64"),
-        )
-    )
+    return bool(nc.spatial.same_grid(other))
 
 
 def _refuse_spatial_band_op(
