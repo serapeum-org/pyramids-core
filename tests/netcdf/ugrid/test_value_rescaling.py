@@ -179,6 +179,18 @@ class TestCalc:
         with pytest.raises(ValueError, match=r"calc: .*no_data_value=.* on the result"):
             make_square_row(VALUES).analysis.calc("A * 2", dtype="int32")
 
+    @pytest.mark.parametrize("expr", ["A / A", "1 / A", "np.log10(A - 1)"])
+    def test_a_gap_the_expression_makes(self, expr):
+        """The inputs have none, so the values computed have to be looked at."""
+        whole = make_square_row([0.0, 1.0, 4.0])
+        with np.errstate(all="ignore"):
+            with pytest.raises(ValueError, match="calc: the result has gaps"):
+                whole.analysis.calc(expr, dtype="int32")
+            narrow = whole.analysis.calc(expr, dtype="float32")["depth"]
+            wide = whole.analysis.calc(expr)["depth"]
+        np.testing.assert_allclose(narrow.data, wide.data)
+        assert np.isnan(narrow.nodata), "its gaps are NaN, so it says so"
+
     def test_what_it_refuses(self):
         mesh = make_square_row(VALUES)
         with pytest.raises(TypeError, match="expected another MeshDataset"):

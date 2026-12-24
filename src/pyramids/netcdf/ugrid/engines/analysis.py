@@ -265,7 +265,8 @@ class _MeshAnalysis(_MeshEngine):
             variable_name: The variable to read, named alike in every mesh (default: the only
                 one).
             dtype: Cast the result to this type. An integer type is refused while the result
-                has gaps, since it could not mark them.
+                has gaps, since it could not mark them. That includes the ones the expression
+                makes, by dividing by zero for example.
 
         Returns:
             MeshDataset: This mesh with the variable replaced by the result, as floating point
@@ -331,14 +332,21 @@ class _MeshAnalysis(_MeshEngine):
         result[domain] = values
         declared: Any = np.nan
         if dtype is not None:
-            if np.dtype(dtype).kind in "iu" and not domain.all():
+            # Read off the values computed, not the inputs: `A / A` makes a gap of a zero.
+            floating = np.dtype(dtype).kind == "f"
+            held = ~np.isnan(result) if floating else np.isfinite(result)
+            if np.dtype(dtype).kind in "iu" and not held.all():
                 raise ValueError(
                     f"calc: the result has gaps, which {np.dtype(dtype).name} cannot mark. "
                     "Leave `dtype` out and use `analysis.astype(dtype, no_data_value=...)` "
                     "on the result."
                 )
             result, declared = _array_ops.astype_values(
-                result, dtype, domain=domain, sentinel=None, operation="calc"
+                result,
+                dtype,
+                domain=held,
+                sentinel=np.nan if floating else None,
+                operation="calc",
             )
         return cast("MeshDataset", self._ds._rewrap(mine, result, nodata=declared))
 
