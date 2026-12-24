@@ -5559,24 +5559,27 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 kept.append(i)
         return self._select_steps(np.asarray(kept, dtype=np.intp))
 
-    def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
-        """Refuse ``operation`` unless ``other`` sits on the same mesh as ``self``.
-
-        Same mesh means the same node/face/edge counts and the same node coordinates and
-        face-node connectivity — combining data across different meshes is meaningless.
-        """
+    def _shares_mesh(self, other: MeshDataset) -> bool:
+        """Whether `other` has this mesh's elements, coordinates and connectivity, exactly."""
         mine, theirs = self._mesh, other._mesh
         # `n_face` is undefined on a 1D mesh, and the defining connectivity differs by topology
         # kind (faces for 2D, edges for 1D), so both go through `_same_topology_connectivity`
         # rather than reaching for `n_face` / `face_node_connectivity` unconditionally (#1652).
-        same = (
+        return bool(
             mine.n_node == theirs.n_node
             and mine.n_edge == theirs.n_edge
             and np.array_equal(mine.node_x, theirs.node_x)
             and np.array_equal(mine.node_y, theirs.node_y)
             and self._same_topology_connectivity(mine, theirs)
         )
-        if not same:
+
+    def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
+        """Refuse ``operation`` unless ``other`` sits on the same mesh as ``self``.
+
+        Same mesh means the same node/face/edge counts and the same node coordinates and
+        face-node connectivity — combining data across different meshes is meaningless.
+        """
+        if not self._shares_mesh(other):
             raise AlignmentError(
                 f"{operation} requires datasets on the same mesh topology "
                 f"(matching node/face/edge counts, coordinates and connectivity)."

@@ -46,7 +46,7 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 81 *measured* disagreements, each stored with the parameter names both
+     ``ENGINE_BASELINE`` is 83 *measured* disagreements, each stored with the parameter names both
      sides take, so a new one fails and so does an old one whose names or order change (#1863). It
      asserts nothing about whether those 75 are acceptable.
 
@@ -557,6 +557,33 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
         ('path', 'driver', 'network', 'options'),
     ),
+    "io.to_stac_item": (
+        (
+            'item_id',
+            'asset_href',
+            'datetime',
+            'start_datetime',
+            'end_datetime',
+            'asset_key',
+            'asset_media_type',
+            'asset_roles',
+            'bands',
+            'footprint',
+            'extensions',
+        ),
+        (
+            'item_id',
+            'asset_href',
+            'datetime',
+            'start_datetime',
+            'end_datetime',
+            'asset_key',
+            'asset_media_type',
+            'asset_roles',
+            'footprint',
+            'variable_name',
+        ),
+    ),
     "io.to_xyz": (('bands', 'path'), ('variable',)),
     "io.to_zarr": (('store', 'chunks', 'kwargs'), ('store', 'kwargs')),
     "io.write_array": (
@@ -627,6 +654,10 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "selection.shift": (('dim', 'periods', 'fill_value'), ('periods', 'fill_value')),
     "selection.sortby": (('dim', 'ascending'), ('ascending',)),
     "selection.squeeze": (('dim',), ()),
+    "selection.subset": (
+        ('variable', 'time', 'bbox', 'crs', 'densify', 'y_dim', 'x_dim', 'dims'),
+        ('variable', 'time', 'bbox', 'crs', 'densify'),
+    ),
     "selection.tail": (('indexers', 'indexers_kwargs'), ('n',)),
     "selection.thin": (('indexers', 'indexers_kwargs'), ('step',)),
     "selection.weighted": (
@@ -1777,7 +1808,7 @@ class TestTheEngineBaselineRecordsHow:
 
     def test_the_baseline_holds_the_measured_count(self):
         """Growing or shrinking the baseline has to be a visible edit here too."""
-        assert len(ENGINE_BASELINE) == 81, f"now {len(ENGINE_BASELINE)} entries"
+        assert len(ENGINE_BASELINE) == 83, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_the_recorded_pair_is_the_parameters_of_both_sides(self):
         """The pair is ordered `NetCDFBase` first, mesh second."""

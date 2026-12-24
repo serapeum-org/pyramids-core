@@ -532,6 +532,154 @@ def _subset_mesh_by_face_indices(
     return new_mesh, new_data_vars
 
 
+def _corner_longitudes(mesh: Mesh2d) -> np.ma.MaskedArray:
+    """Every face's node longitudes, moved together into the -180/180 frame.
+
+    A face is first unrolled around its own first node, so one stored across the 0/360 seam
+    (nodes at 359 and 1) is as narrow as it is on the ground. The whole face then moves by a
+    multiple of 360 that puts its centre in the frame, so no face is ever torn apart.
+
+    Args:
+        mesh: The mesh to read, in degrees.
+
+    Returns:
+        numpy.ma.MaskedArray: One row per face, masked where the face has no such corner.
+    """
+    corners = mesh.face_node_connectivity.as_masked()
+    filled = np.ma.getmaskarray(corners)
+    x = np.ma.array(mesh.node_x[np.where(filled, 0, corners.data)], mask=filled)
+    first = x[:, :1]
+    unrolled = first + (x - first + 180.0) % 360.0 - 180.0
+    centre = np.ma.mean(unrolled, axis=1, keepdims=True)
+    return np.ma.asarray(unrolled - 360.0 * np.floor((centre + 180.0) / 360.0))
+
+
+def wrap_mesh_longitude(
+    mesh: Mesh2d,
+) -> tuple[Mesh2d, np.typing.NDArray, np.typing.NDArray | None]:
+    """Move a mesh from the 0/360 longitude frame to -180/180, keeping every face.
+
+    A node that faces on both sides of the 180 line use is needed at both longitudes, so it is
+    repeated. The nodes at 0 and at 360 stand at the same place, so they become one.
+
+    Args:
+        mesh: The mesh to move, in degrees.
+
+    Returns:
+        tuple: The moved mesh, the old index of every new node, and the old index of every new
+        edge (`None` when the mesh carries no edges).
+    """
+    corners = mesh.face_node_connectivity.as_masked()
+    used = ~np.ma.getmaskarray(corners)
+    longitudes = _corner_longitudes(mesh)
+    node = corners.data[used].astype(np.intp)
+    # Rounded only to compare: two faces reach one longitude by different sums.
+    turn = np.round((longitudes.data[used] - mesh.node_x[node]) / 360.0).astype(np.intp)
+    twin = _seam_twins(mesh)
+    # A node at 360 is the node at 0, one turn further round.
+    turn = np.where(twin[node] != node, turn + 1, turn)
+    keys, first, new_id = np.unique(
+        np.column_stack([twin[node], turn]),
+        axis=0,
+        return_index=True,
+        return_inverse=True,
+    )
+    node_source = keys[:, 0].astype(np.intp)
+    new_corners = np.full(corners.shape, -1, dtype=np.intp)
+    new_corners[used] = np.asarray(new_id).ravel()
+    node_x = mesh.node_x[node_source] + 360.0 * keys[:, 1]
+
+    edges, edge_source, edge_x, edge_y = None, None, None, None
+    if mesh.edge_node_connectivity is not None:
+        edges, edge_source = _rebuilt_edges(mesh, new_corners, twin, node_source)
+        if mesh.edge_x is not None and mesh.edge_y is not None:
+            middle = node_x[edges].mean(axis=1)
+            offset = (mesh.edge_x[edge_source] - middle + 180.0) % 360.0 - 180.0
+            edge_x, edge_y = middle + offset, mesh.edge_y[edge_source]
+    moved = Mesh2d(
+        node_x=node_x,
+        node_y=mesh.node_y[node_source],
+        face_node_connectivity=Connectivity(
+            data=new_corners,
+            fill_value=-1,
+            cf_role="face_node_connectivity",
+            original_start_index=mesh.face_node_connectivity.original_start_index,
+        ),
+        edge_node_connectivity=None
+        if edges is None
+        else Connectivity(
+            data=edges,
+            fill_value=-1,
+            cf_role="edge_node_connectivity",
+            original_start_index=0,
+        ),
+        face_x=None if mesh.face_x is None else (mesh.face_x + 180.0) % 360.0 - 180.0,
+        face_y=mesh.face_y,
+        edge_x=edge_x,
+        edge_y=edge_y,
+        crs=mesh.crs,
+    )
+    return moved, node_source, edge_source
+
+
+def _seam_twins(mesh: Mesh2d) -> np.typing.NDArray:
+    """For every node, the node it becomes: the one at longitude 0 for a node at 360.
+
+    Only a node at 360 with a counterpart at 0 on the same latitude is matched. Nodes that share
+    a place anywhere else (either side of a thin dam, say) are kept apart, as they were.
+
+    Args:
+        mesh: The mesh to read, in degrees.
+
+    Returns:
+        np.ndarray: One node index per node, its own for every node without a counterpart.
+    """
+    twin = np.arange(mesh.n_node, dtype=np.intp)
+    start = np.flatnonzero(np.isclose(mesh.node_x, 0.0, atol=1e-9))
+    end = np.flatnonzero(np.isclose(mesh.node_x, 360.0, atol=1e-9))
+    at_start = {round(float(mesh.node_y[i]), 9): i for i in start}
+    for index in end:
+        twin[index] = at_start.get(round(float(mesh.node_y[index]), 9), index)
+    return twin
+
+
+def _rebuilt_edges(
+    mesh: Mesh2d,
+    new_corners: np.typing.NDArray,
+    twin: np.typing.NDArray,
+    node_source: np.typing.NDArray,
+) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+    """The edges of a mesh whose nodes were renumbered, and the old edge each one came from.
+
+    Args:
+        mesh: The mesh before the renumbering, carrying its edges.
+        new_corners: The new face-node table, `-1` where a face has no such corner.
+        twin: The old node each old node was merged into.
+        node_source: The old node each new node came from.
+
+    Returns:
+        tuple: The `(n, 2)` new edge-node table and the old edge index of every row, in the old
+        edges' order. An edge on no face is left out: nothing says which side it belongs to.
+    """
+    count = (new_corners >= 0).sum(axis=1)
+    rows = np.repeat(np.arange(len(new_corners)), count)
+    place = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
+    here = new_corners[rows, place]
+    there = new_corners[rows, (place + 1) % count[rows]]
+    pairs = np.unique(np.sort(np.column_stack([here, there]), axis=1), axis=0)
+
+    old = np.asarray(mesh.edge_node_connectivity.data)  # type: ignore[union-attr]
+    named = np.sort(twin[old], axis=1)
+    lookup = {(int(a), int(b)): i for i, (a, b) in reversed(list(enumerate(named)))}
+    wanted = np.sort(node_source[pairs], axis=1)
+    source = np.array(
+        [lookup.get((int(a), int(b)), -1) for a, b in wanted], dtype=np.intp
+    )
+    known = source >= 0
+    order = np.argsort(source[known], kind="stable")
+    return pairs[known][order].astype(np.intp), source[known][order]
+
+
 def resolve_crs(
     mesh: Mesh2d | Mesh1d,
     crs: str | None = None,

@@ -30,6 +30,7 @@ import numpy as np
 from pandas import DataFrame
 
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.dataset._stac import mesh_to_stac_item
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyramids.dataset import Dataset
+    from pyramids.dataset.stac_options import Footprint
     from pyramids.netcdf.ugrid.branches import Network
 
 
@@ -286,6 +288,77 @@ class _MeshIO(_MeshEngine):
                 byte buffer.
         """
         return self._ds._to_bytes_impl()
+
+    def to_stac_item(
+        self,
+        item_id: str,
+        *,
+        asset_href: str,
+        datetime: Any = None,
+        start_datetime: Any = None,
+        end_datetime: Any = None,
+        asset_key: str = "data",
+        asset_media_type: str | None = None,
+        asset_roles: Sequence[str] = ("data",),
+        footprint: Footprint | None = None,
+        variable_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Describe this mesh as a STAC Item: a GeoJSON feature a catalogue can hold.
+
+        The mesh form of the raster `to_stac_item`. A mesh has no pixel grid, so the Item
+        carries the `proj` CRS and box without a shape or transform, and no `raster:bands`.
+
+        Args:
+            item_id: The Item's id.
+            asset_href: Where the mesh file can be read from.
+            datetime: The Item's moment, as a `datetime` or an RFC 3339 string. When neither it
+                nor a range is given, the mesh's own steps are used if they are dates, and the
+                current time otherwise.
+            start_datetime: Start of the range the Item covers.
+            end_datetime: End of the range the Item covers.
+            asset_key: Key of the data asset. Defaults to `"data"`.
+            asset_media_type: Media type of the asset, e.g. `"application/x-netcdf"`.
+            asset_roles: Roles of the asset. Defaults to `("data",)`.
+            footprint: How the geometry is derived and rounded. `None` (the default) is the
+                bounding rectangle; `Footprint(mode="data")` is the outline of the faces
+                `variable_name` holds data on. Its `band` and `max_samples` do not apply.
+            variable_name: The variable `Footprint(mode="data")` outlines (default: the only
+                one).
+
+        Returns:
+            dict: The STAC Item.
+
+        Examples:
+            - A mesh with no dates, given one:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([5.0, 6.0, 6.0, 5.0]),
+                ...     node_y=np.array([52.0, 52.0, 53.0, 53.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2, 3]]),
+                ... )
+                >>> item = mesh.io.to_stac_item(
+                ...     "run-1", asset_href="run.nc", datetime="2020-01-01T00:00:00Z"
+                ... )
+                >>> item["bbox"], item["properties"]["proj:code"]
+                ([5.0, 52.0, 6.0, 53.0], 'EPSG:4326')
+
+                ```
+        """
+        return mesh_to_stac_item(
+            self._ds,
+            item_id,
+            asset_href=asset_href,
+            datetime=datetime,
+            start_datetime=start_datetime,
+            end_datetime=end_datetime,
+            asset_key=asset_key,
+            asset_media_type=asset_media_type,
+            asset_roles=asset_roles,
+            footprint=footprint,
+            variable_name=variable_name,
+        )
 
     def to_dataset(
         self,

@@ -30,9 +30,15 @@ from pyramids.base.crs import (
     sr_from_wkt,
 )
 from pyramids.netcdf.ugrid import regrid as _regrid
+from pyramids.netcdf.ugrid._facades import _MeshFacades
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.mesh import Mesh2d
-from pyramids.netcdf.ugrid.spatial import clip_mesh, resolve_crs, subset_by_bounds
+from pyramids.netcdf.ugrid.spatial import (
+    clip_mesh,
+    resolve_crs,
+    subset_by_bounds,
+    wrap_mesh_longitude,
+)
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -508,6 +514,126 @@ class _MeshSpatial(_MeshEngine):
             stacklevel=2,
         )
         return self._ds.selection.resample(freq, how, skipna=skipna, q=q)
+
+    def same_grid(self, other: MeshDataset, *, compare_crs: bool = True) -> bool:
+        """Whether another mesh has exactly this one's elements, so the two combine directly.
+
+        The mesh form of the raster `same_grid`: the same nodes at the same coordinates, joined
+        the same way, in the same CRS. It is what :meth:`combine` and `merge` ask for before
+        they run; :meth:`regrid` brings a variable onto another mesh.
+
+        Args:
+            other: The mesh to compare with.
+            compare_crs: Also require the same CRS. Two meshes that declare none agree.
+
+        Returns:
+            bool: `True` when the meshes match.
+
+        Raises:
+            TypeError: `other` is not a mesh.
+
+        Examples:
+            - A shifted copy is another mesh:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def mesh(shift):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0]) + shift,
+                ...         node_y=np.array([0.0, 0.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     )
+                >>> mesh(0).spatial.same_grid(mesh(0)), mesh(0).spatial.same_grid(mesh(5))
+                (True, False)
+
+                ```
+        """
+        if not isinstance(other, _MeshFacades):
+            raise TypeError(
+                f"same_grid: expected another MeshDataset, got {type(other).__name__}."
+            )
+        same = self._ds._shares_mesh(other)  # type: ignore[arg-type]
+        if same and compare_crs:
+            same = bool(self._ds.crs == other.crs)  # type: ignore[attr-defined]
+        return same
+
+    @stamps_history()
+    def wrap_longitude(self) -> MeshDataset:
+        """Move a mesh from the 0/360 longitude frame to -180/180.
+
+        No face is lost, split or resampled: each moves whole to the side its centre is on, so
+        one that straddles the 180 line sticks out past it a little. A node that both sides use
+        is repeated, with its values, and the nodes at 0 and 360 become one, so the mesh is
+        joined where it used to be cut. The faces keep their numbers.
+
+        Returns:
+            MeshDataset: The same data on the moved mesh.
+
+        Raises:
+            ValueError: The mesh is not in degrees, or no part of it lies past 180.
+
+        Examples:
+            - Four 90-degree squares round the globe:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.tile([0.0, 90.0, 180.0, 270.0, 360.0], 2),
+                ...     node_y=np.repeat([0.0, 45.0], 5),
+                ...     face_node_connectivity=np.array(
+                ...         [[i, i + 1, i + 6, i + 5] for i in range(4)]
+                ...     ),
+                ...     data={"t": np.array([1.0, 2.0, 3.0, 4.0])},
+                ... )
+                >>> wrapped = mesh.spatial.wrap_longitude()
+                >>> wrapped.total_bounds.tolist()
+                [-180.0, 0.0, 180.0, 45.0]
+                >>> wrapped.analysis.sample("t", [45.0, -135.0], [10.0, 10.0]).tolist()
+                [1.0, 3.0]
+
+                ```
+
+        See Also:
+            to_crs: Reproject the coordinates.
+        """
+        # A 1D network's edges are its elements, with no face to say which side they are on.
+        mesh = self._ds._require_mesh2d("wrap_longitude")
+        crs = self._ds.crs
+        if crs is not None and not crs.is_geographic:
+            raise ValueError(
+                "wrap_longitude: the mesh is in a projected CRS, so its x is not a longitude. "
+                "Reproject it first with `to_crs(4326)`."
+            )
+        west, east = float(mesh.node_x.min()), float(mesh.node_x.max())
+        if not (east > 180.0 and west >= -180.0 and east - west <= 360.0 + 1e-6):
+            raise ValueError(
+                "wrap_longitude: expected longitudes in the 0/360 frame, some of them past "
+                f"180; this mesh runs from {west:g} to {east:g}."
+            )
+        moved, node_source, edge_source = wrap_mesh_longitude(mesh)
+        sources = {"node": node_source, "edge": edge_source}
+        variables = {}
+        for name, var in self._ds._data_variables.items():
+            source = sources.get(var.location)
+            variables[name] = (
+                var
+                if source is None
+                else var.with_data(
+                    None if var.data is None else np.asarray(var.data)[..., source],
+                    active=var._element_sliced_active(source),
+                )
+            )
+        return type(self._ds)(
+            mesh=moved,
+            data_variables=variables,
+            global_attributes=self._ds._global_attributes,
+            topology_info=self._ds._topology_info,
+            crs_wkt=self._ds._crs_wkt,
+            file_name=self._ds._file_name,
+            # The faces keep their numbers, so what hangs off them still fits.
+            volume_topology=self._ds._volume_topology,
+            layer_coordinate=self._ds._layer_coordinate,
+        )
 
     def regrid(
         self, target: Any, *, method: str = "overlap", variable_name: str | None = None

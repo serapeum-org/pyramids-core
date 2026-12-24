@@ -3502,23 +3502,51 @@ def _data_footprint_4326(
         )
         result = _footprint_4326(list(dataset.total_bounds), epsg, precision)
     else:
-        native = gdf.geometry.union_all()
-        # Taken before the reprojection, from the native geometry, so it is
-        # unambiguously inside the footprint rather than inside the dataset's
-        # bounding rectangle (see `_Footprint`). `representative_point` is
-        # guaranteed to lie within the geometry even for a multi-part or
-        # concave footprint, which a centroid is not.
-        point = native.representative_point()
-        center = (float(point.x), float(point.y))
-        geom = native
-        if densify:
-            geom = shapely.segmentize(geom, max_segment_length=densify)
-        geom = _reproject_geometry_4326(geom, int(epsg), precision)
-        if simplify_tolerance is not None:
-            geom = geom.simplify(simplify_tolerance, preserve_topology=True)
-        bounds = [round(float(v), precision) for v in geom.bounds]
-        result = _Footprint(_geojson_geometry(geom, precision), bounds, center)
+        result = _outline_footprint_4326(
+            gdf.geometry.union_all(),
+            epsg,
+            precision,
+            simplify_tolerance=simplify_tolerance,
+            densify=densify,
+        )
     return result
+
+
+def _outline_footprint_4326(
+    native: Any,
+    epsg: int,
+    precision: int,
+    *,
+    simplify_tolerance: float | None,
+    densify: float | None,
+) -> _Footprint:
+    """Reproject an outline in a native CRS to an EPSG:4326 footprint.
+
+    Args:
+        native: The outline, in the CRS of `epsg`.
+        epsg: The EPSG code `native` is in.
+        precision: Decimal places to round the reprojected coordinates to.
+        simplify_tolerance: Douglas-Peucker tolerance in degrees, or `None`.
+        densify: Maximum segment length in native units, or `None`/`0`.
+
+    Returns:
+        The footprint, with a point inside `native` as its centre.
+    """
+    # Taken before the reprojection, from the native geometry, so it is
+    # unambiguously inside the footprint rather than inside the dataset's
+    # bounding rectangle (see `_Footprint`). `representative_point` is
+    # guaranteed to lie within the geometry even for a multi-part or
+    # concave footprint, which a centroid is not.
+    point = native.representative_point()
+    center = (float(point.x), float(point.y))
+    geom = native
+    if densify:
+        geom = shapely.segmentize(geom, max_segment_length=densify)
+    geom = _reproject_geometry_4326(geom, int(epsg), precision)
+    if simplify_tolerance is not None:
+        geom = geom.simplify(simplify_tolerance, preserve_topology=True)
+    bounds = [round(float(v), precision) for v in geom.bounds]
+    return _Footprint(_geojson_geometry(geom, precision), bounds, center)
 
 
 def _to_iso(value: Any) -> Any:
@@ -4038,17 +4066,132 @@ def to_stac_item(
             "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
         )
 
+    return _item(
+        item_id, geometry, bbox_4326, properties, {asset_key: asset}, stac_extensions
+    )
+
+
+def _item(
+    item_id: str,
+    geometry: dict[str, Any],
+    bbox: list[float],
+    properties: dict[str, Any],
+    assets: dict[str, Any],
+    stac_extensions: list[str],
+) -> dict[str, Any]:
+    """Assemble the STAC Item from its parts."""
     return {
         "type": "Feature",
         "stac_version": "1.0.0",
         "id": item_id,
         "geometry": geometry,
-        "bbox": bbox_4326,
+        "bbox": bbox,
         "properties": properties,
-        "assets": {asset_key: asset},
+        "assets": assets,
         "links": [],
         "stac_extensions": stac_extensions,
     }
+
+
+def mesh_to_stac_item(
+    mesh: Any,
+    item_id: str,
+    *,
+    asset_href: str,
+    datetime: Any = None,
+    start_datetime: Any = None,
+    end_datetime: Any = None,
+    asset_key: str = "data",
+    asset_media_type: str | None = None,
+    asset_roles: Sequence[str] = ("data",),
+    footprint: Footprint | None = None,
+    variable_name: str | None = None,
+) -> dict[str, Any]:
+    """Describe a :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` as a STAC Item dict.
+
+    See `mesh.io.to_stac_item`, which is how it is called.
+
+    Args:
+        mesh: The mesh to describe.
+        item_id: The Item's id.
+        asset_href: Where the mesh file can be read from.
+        datetime: The Item's moment. Left out together with the range, the mesh's own
+            dates are used when it has any.
+        start_datetime: Start of the range the Item covers.
+        end_datetime: End of the range the Item covers.
+        asset_key: Key of the data asset.
+        asset_media_type: Media type of the asset.
+        asset_roles: Roles of the asset.
+        footprint: How the geometry is derived and rounded.
+        variable_name: The variable whose data `Footprint(mode="data")` outlines.
+
+    Returns:
+        The STAC Item as a dict.
+    """
+    spec = Footprint() if footprint is None else footprint
+    epsg = mesh.epsg
+    native_bbox = [float(edge) for edge in mesh.total_bounds]
+    outline = None
+    if spec.mode == "data" and epsg:
+        table = mesh.analysis.footprint(variable_name)
+        outline = None if table is None else table.union_all()
+    if outline is None:
+        if spec.mode == "data":
+            warnings.warn(
+                "footprint='data' needs an EPSG code and a face that holds data; "
+                "falling back to the bbox footprint.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+        derived = _footprint_4326(native_bbox, epsg, spec.precision)
+    else:
+        derived = _outline_footprint_4326(
+            outline,
+            int(epsg),
+            spec.precision,
+            simplify_tolerance=spec.simplify_tolerance,
+            densify=spec.densify,
+        )
+    geometry, bbox = derived.split_antimeridian(epsg, spec.precision)
+
+    if datetime is None and start_datetime is None and end_datetime is None:
+        datetime, start_datetime, end_datetime = _mesh_moments(mesh)
+    properties = _datetime_properties(datetime, start_datetime, end_datetime)
+    stac_extensions = []
+    if epsg:
+        properties.update(
+            {"proj:epsg": epsg, "proj:code": f"EPSG:{epsg}", "proj:bbox": native_bbox}
+        )
+        stac_extensions.append(
+            "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+        )
+    asset: dict[str, Any] = {"href": asset_href, "roles": list(asset_roles)}
+    if asset_media_type is not None:
+        asset["type"] = asset_media_type
+    return _item(
+        item_id, geometry, bbox, properties, {asset_key: asset}, stac_extensions
+    )
+
+
+def _mesh_moments(mesh: Any) -> tuple[str | None, str | None, str | None]:
+    """The moment or the range a mesh's own steps cover.
+
+    Args:
+        mesh: The mesh to read.
+
+    Returns:
+        `(datetime, start, end)`: one moment for a single dated step, a range for several, and
+        three `None` when the steps are not dates of the standard calendar.
+    """
+    stamps = mesh.time_stamp
+    moments: tuple[str | None, str | None, str | None] = (None, None, None)
+    if stamps and all(isinstance(stamp, np.datetime64) for stamp in stamps):
+        first, last = (
+            str(np.datetime_as_string(edge.astype("datetime64[s]"), timezone="UTC"))
+            for edge in (min(stamps), max(stamps))
+        )
+        moments = (first, None, None) if len(stamps) == 1 else (None, first, last)
+    return moments
 
 
 __all__ = ["from_point", "from_stac", "to_stac_item"]
