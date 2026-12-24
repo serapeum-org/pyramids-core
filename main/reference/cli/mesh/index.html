@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5290,6 +5290,17 @@
   
     <nav class="md-nav" aria-label="Subsystem mesh inspect">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pyramids-mesh-inspect-aspect-ratios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids mesh inspect aspect-ratios
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#pyramids-mesh-inspect-bounding-polygon" class="md-nav__link">
@@ -10774,6 +10785,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pyramids-mesh-inspect-aspect-ratios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids mesh inspect aspect-ratios
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-mesh-inspect-bounding-polygon" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11510,6 +11532,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>voronoi-polygons</code> — Voronoi (Thiessen) cells of the mesh nodes, as a vector file</li>
 <li><code>zarr</code> — write the mesh to a Zarr store</li>
 <li><code>inspect</code> …</li>
+<li><code>aspect-ratios</code> — score the shape of every triangle (1.0 is best)</li>
 <li><code>bounding-polygon</code> — write the mesh outline polygon</li>
 <li><code>circumcenters</code> — write triangle circumcenters as points</li>
 <li><code>dim-values</code> — the coordinate values of a dimension</li>
@@ -16567,9 +16590,55 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tbody>
 </table>
 <h2 id="subsystem-mesh-inspect"><a class="toclink" href="#subsystem-mesh-inspect">Subsystem <code>mesh inspect</code></a><a class="headerlink" href="#subsystem-mesh-inspect" title="Permanent link">#</a></h2>
+<h4 id="pyramids-mesh-inspect-aspect-ratios"><a class="toclink" href="#pyramids-mesh-inspect-aspect-ratios"><code>pyramids mesh inspect aspect-ratios</code></a><a class="headerlink" href="#pyramids-mesh-inspect-aspect-ratios" title="Permanent link">#</a></h4>
+<p>score the shape of every triangle (1.0 is best)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>pyramids mesh inspect aspect-ratios [-h] [--output OUTPUT] [--overwrite] [--json] file
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>required</td>
+<td>UGRID NetCDF path</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--output</code></td>
+<td>optional</td>
+<td>write the array to this .npy file</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace --output if it exists</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>optional</td>
+<td>emit JSON</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-mesh-inspect-bounding-polygon"><a class="toclink" href="#pyramids-mesh-inspect-bounding-polygon"><code>pyramids mesh inspect bounding-polygon</code></a><a class="headerlink" href="#pyramids-mesh-inspect-bounding-polygon" title="Permanent link">#</a></h4>
 <p>write the mesh outline polygon</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>pyramids mesh inspect bounding-polygon [-h] [--driver DRIVER] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-98-1" name="__codelineno-98-1" href="#__codelineno-98-1"></a>pyramids mesh inspect bounding-polygon [-h] [--driver DRIVER] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16615,7 +16684,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-circumcenters"><a class="toclink" href="#pyramids-mesh-inspect-circumcenters"><code>pyramids mesh inspect circumcenters</code></a><a class="headerlink" href="#pyramids-mesh-inspect-circumcenters" title="Permanent link">#</a></h4>
 <p>write triangle circumcenters as points</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-98-1" name="__codelineno-98-1" href="#__codelineno-98-1"></a>pyramids mesh inspect circumcenters [-h] [--driver DRIVER] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids mesh inspect circumcenters [-h] [--driver DRIVER] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16661,7 +16730,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-exterior-edges"><a class="toclink" href="#pyramids-mesh-inspect-exterior-edges"><code>pyramids mesh inspect exterior-edges</code></a><a class="headerlink" href="#pyramids-mesh-inspect-exterior-edges" title="Permanent link">#</a></h4>
 <p>write the boundary edges as a vector</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids mesh inspect exterior-edges [-h] [--driver DRIVER] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids mesh inspect exterior-edges [-h] [--driver DRIVER] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16707,7 +16776,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-exterior-faces"><a class="toclink" href="#pyramids-mesh-inspect-exterior-faces"><code>pyramids mesh inspect exterior-faces</code></a><a class="headerlink" href="#pyramids-mesh-inspect-exterior-faces" title="Permanent link">#</a></h4>
 <p>write the boundary faces as a vector</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids mesh inspect exterior-faces [-h] [--driver DRIVER] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pyramids mesh inspect exterior-faces [-h] [--driver DRIVER] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16753,7 +16822,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-mesh-names"><a class="toclink" href="#pyramids-mesh-inspect-mesh-names"><code>pyramids mesh inspect mesh-names</code></a><a class="headerlink" href="#pyramids-mesh-inspect-mesh-names" title="Permanent link">#</a></h4>
 <p>list the topology names in a file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pyramids mesh inspect mesh-names [-h] [--driver DRIVER] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>pyramids mesh inspect mesh-names [-h] [--driver DRIVER] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -16794,7 +16863,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-summary"><a class="toclink" href="#pyramids-mesh-inspect-summary"><code>pyramids mesh inspect summary</code></a><a class="headerlink" href="#pyramids-mesh-inspect-summary" title="Permanent link">#</a></h4>
 <p>per-variable summary statistics</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>pyramids mesh inspect summary [-h] [--variables VARIABLES [VARIABLES ...]] [--metrics METRICS [METRICS ...]] [--no-skipna] [--ddof DDOF] [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pyramids mesh inspect summary [-h] [--variables VARIABLES [VARIABLES ...]] [--metrics METRICS [METRICS ...]] [--no-skipna] [--ddof DDOF] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -16850,7 +16919,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-inspect-dim-values"><a class="toclink" href="#pyramids-mesh-inspect-dim-values"><code>pyramids mesh inspect dim-values</code></a><a class="headerlink" href="#pyramids-mesh-inspect-dim-values" title="Permanent link">#</a></h4>
 <p>the coordinate values of a dimension</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pyramids mesh inspect dim-values [-h] --dim DIM [--json] file
+<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pyramids mesh inspect dim-values [-h] --dim DIM [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -16892,7 +16961,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-mesh-interp"><a class="toclink" href="#subsystem-mesh-interp">Subsystem <code>mesh interp</code></a><a class="headerlink" href="#subsystem-mesh-interp" title="Permanent link">#</a></h2>
 <h4 id="pyramids-mesh-interp-convert-calendar"><a class="toclink" href="#pyramids-mesh-interp-convert-calendar"><code>pyramids mesh interp convert-calendar</code></a><a class="headerlink" href="#pyramids-mesh-interp-convert-calendar" title="Permanent link">#</a></h4>
 <p>recast the time axis to a calendar</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pyramids mesh interp convert-calendar [-h] [--overwrite] --calendar CALENDAR [--align-on ALIGN_ON] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pyramids mesh interp convert-calendar [-h] [--overwrite] --calendar CALENDAR [--align-on ALIGN_ON] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16943,7 +17012,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-convert-units"><a class="toclink" href="#pyramids-mesh-interp-convert-units"><code>pyramids mesh interp convert-units</code></a><a class="headerlink" href="#pyramids-mesh-interp-convert-units" title="Permanent link">#</a></h4>
 <p>convert a variable to target units</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pyramids mesh interp convert-units [-h] [--overwrite] --to TARGET [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pyramids mesh interp convert-units [-h] [--overwrite] --to TARGET [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16994,7 +17063,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-fill-na-spatial"><a class="toclink" href="#pyramids-mesh-interp-fill-na-spatial"><code>pyramids mesh interp fill-na-spatial</code></a><a class="headerlink" href="#pyramids-mesh-interp-fill-na-spatial" title="Permanent link">#</a></h4>
 <p>fill gaps from nearby cells in space</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pyramids mesh interp fill-na-spatial [-h] [--overwrite] [--var VAR] [--max-distance MAX_DISTANCE] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-107-1" name="__codelineno-107-1" href="#__codelineno-107-1"></a>pyramids mesh interp fill-na-spatial [-h] [--overwrite] [--var VAR] [--max-distance MAX_DISTANCE] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17045,7 +17114,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-fillna"><a class="toclink" href="#pyramids-mesh-interp-fillna"><code>pyramids mesh interp fillna</code></a><a class="headerlink" href="#pyramids-mesh-interp-fillna" title="Permanent link">#</a></h4>
 <p>replace missing values with a constant</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-107-1" name="__codelineno-107-1" href="#__codelineno-107-1"></a>pyramids mesh interp fillna [-h] [--overwrite] --value VALUE [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-108-1" name="__codelineno-108-1" href="#__codelineno-108-1"></a>pyramids mesh interp fillna [-h] [--overwrite] --value VALUE [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17096,7 +17165,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-interp-calendar"><a class="toclink" href="#pyramids-mesh-interp-interp-calendar"><code>pyramids mesh interp interp-calendar</code></a><a class="headerlink" href="#pyramids-mesh-interp-interp-calendar" title="Permanent link">#</a></h4>
 <p>interpolate onto a target's time axis</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-108-1" name="__codelineno-108-1" href="#__codelineno-108-1"></a>pyramids mesh interp interp-calendar [-h] [--overwrite] --target TARGET file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pyramids mesh interp interp-calendar [-h] [--overwrite] --target TARGET file output
 </code></pre></div>
 <table>
 <thead>
@@ -17142,7 +17211,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-interp-like"><a class="toclink" href="#pyramids-mesh-interp-interp-like"><code>pyramids mesh interp interp-like</code></a><a class="headerlink" href="#pyramids-mesh-interp-interp-like" title="Permanent link">#</a></h4>
 <p>interpolate onto another mesh's grid</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pyramids mesh interp interp-like [-h] [--overwrite] --other OTHER file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-110-1" name="__codelineno-110-1" href="#__codelineno-110-1"></a>pyramids mesh interp interp-like [-h] [--overwrite] --other OTHER file output
 </code></pre></div>
 <table>
 <thead>
@@ -17188,7 +17257,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-interp-time"><a class="toclink" href="#pyramids-mesh-interp-interp-time"><code>pyramids mesh interp interp-time</code></a><a class="headerlink" href="#pyramids-mesh-interp-interp-time" title="Permanent link">#</a></h4>
 <p>resample variables onto new time coordinates</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-110-1" name="__codelineno-110-1" href="#__codelineno-110-1"></a>pyramids mesh interp interp-time [-h] [--overwrite] --time TIME [TIME ...] [--method {linear,nearest}] [--bounds {nan,clamp}] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-111-1" name="__codelineno-111-1" href="#__codelineno-111-1"></a>pyramids mesh interp interp-time [-h] [--overwrite] --time TIME [TIME ...] [--method {linear,nearest}] [--bounds {nan,clamp}] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17244,7 +17313,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-interpolate-na"><a class="toclink" href="#pyramids-mesh-interp-interpolate-na"><code>pyramids mesh interp interpolate-na</code></a><a class="headerlink" href="#pyramids-mesh-interp-interpolate-na" title="Permanent link">#</a></h4>
 <p>fill gaps by interpolating along a dimension</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-111-1" name="__codelineno-111-1" href="#__codelineno-111-1"></a>pyramids mesh interp interpolate-na [-h] [--overwrite] [--method METHOD] [--limit LIMIT] [--dim DIM] [--no-use-coordinate] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-112-1" name="__codelineno-112-1" href="#__codelineno-112-1"></a>pyramids mesh interp interpolate-na [-h] [--overwrite] [--method METHOD] [--limit LIMIT] [--dim DIM] [--no-use-coordinate] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17305,7 +17374,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-laplace-interpolate"><a class="toclink" href="#pyramids-mesh-interp-laplace-interpolate"><code>pyramids mesh interp laplace-interpolate</code></a><a class="headerlink" href="#pyramids-mesh-interp-laplace-interpolate" title="Permanent link">#</a></h4>
 <p>fill gaps by solving Laplace's equation</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-112-1" name="__codelineno-112-1" href="#__codelineno-112-1"></a>pyramids mesh interp laplace-interpolate [-h] [--overwrite] [--var VAR] [--no-weights] [--direct-solve] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-113-1" name="__codelineno-113-1" href="#__codelineno-113-1"></a>pyramids mesh interp laplace-interpolate [-h] [--overwrite] [--var VAR] [--no-weights] [--direct-solve] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17361,7 +17430,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-interp-resample"><a class="toclink" href="#pyramids-mesh-interp-resample"><code>pyramids mesh interp resample</code></a><a class="headerlink" href="#pyramids-mesh-interp-resample" title="Permanent link">#</a></h4>
 <p>bin the time axis to a frequency and reduce</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-113-1" name="__codelineno-113-1" href="#__codelineno-113-1"></a>pyramids mesh interp resample [-h] [--overwrite] --freq FREQ [--how HOW] [--q Q] [--no-skipna] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-114-1" name="__codelineno-114-1" href="#__codelineno-114-1"></a>pyramids mesh interp resample [-h] [--overwrite] --freq FREQ [--how HOW] [--q Q] [--no-skipna] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17423,7 +17492,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-mesh-join"><a class="toclink" href="#subsystem-mesh-join">Subsystem <code>mesh join</code></a><a class="headerlink" href="#subsystem-mesh-join" title="Permanent link">#</a></h2>
 <h4 id="pyramids-mesh-join-concat"><a class="toclink" href="#pyramids-mesh-join-concat"><code>pyramids mesh join concat</code></a><a class="headerlink" href="#pyramids-mesh-join-concat" title="Permanent link">#</a></h4>
 <p>concatenate several same-topology meshes into one</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-114-1" name="__codelineno-114-1" href="#__codelineno-114-1"></a>pyramids mesh join concat [-h] --inputs MESH [MESH ...] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-115-1" name="__codelineno-115-1" href="#__codelineno-115-1"></a>pyramids mesh join concat [-h] --inputs MESH [MESH ...] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -17464,7 +17533,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-join-merge"><a class="toclink" href="#pyramids-mesh-join-merge"><code>pyramids mesh join merge</code></a><a class="headerlink" href="#pyramids-mesh-join-merge" title="Permanent link">#</a></h4>
 <p>merge the variables of several same-topology meshes into one</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-115-1" name="__codelineno-115-1" href="#__codelineno-115-1"></a>pyramids mesh join merge [-h] --inputs MESH [MESH ...] [--compat COMPAT] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-116-1" name="__codelineno-116-1" href="#__codelineno-116-1"></a>pyramids mesh join merge [-h] --inputs MESH [MESH ...] [--compat COMPAT] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -17511,7 +17580,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-mesh-plot"><a class="toclink" href="#subsystem-mesh-plot">Subsystem <code>mesh plot</code></a><a class="headerlink" href="#subsystem-mesh-plot" title="Permanent link">#</a></h2>
 <h4 id="pyramids-mesh-plot-animate"><a class="toclink" href="#pyramids-mesh-plot-animate"><code>pyramids mesh plot animate</code></a><a class="headerlink" href="#pyramids-mesh-plot-animate" title="Permanent link">#</a></h4>
 <p>save an animation of a temporal mesh variable (GIF/MP4)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-116-1" name="__codelineno-116-1" href="#__codelineno-116-1"></a>pyramids mesh plot animate [-h] [--var VAR] [--interval INTERVAL] [--dpi DPI] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-117-1" name="__codelineno-117-1" href="#__codelineno-117-1"></a>pyramids mesh plot animate [-h] [--var VAR] [--interval INTERVAL] [--dpi DPI] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17567,7 +17636,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-plot-plot"><a class="toclink" href="#pyramids-mesh-plot-plot"><code>pyramids mesh plot plot</code></a><a class="headerlink" href="#pyramids-mesh-plot-plot" title="Permanent link">#</a></h4>
 <p>save a filled plot of a mesh variable (PNG)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-117-1" name="__codelineno-117-1" href="#__codelineno-117-1"></a>pyramids mesh plot plot [-h] --var VAR [--cmap CMAP] [--title TITLE] [--basemap BASEMAP] [--dpi DPI] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-118-1" name="__codelineno-118-1" href="#__codelineno-118-1"></a>pyramids mesh plot plot [-h] --var VAR [--cmap CMAP] [--title TITLE] [--basemap BASEMAP] [--dpi DPI] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17633,7 +17702,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-plot-plot-histogram"><a class="toclink" href="#pyramids-mesh-plot-plot-histogram"><code>pyramids mesh plot plot-histogram</code></a><a class="headerlink" href="#pyramids-mesh-plot-plot-histogram" title="Permanent link">#</a></h4>
 <p>save a variable's value-distribution histogram (PNG)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-118-1" name="__codelineno-118-1" href="#__codelineno-118-1"></a>pyramids mesh plot plot-histogram [-h] [--var VAR] [--bins BINS] [--dpi DPI] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-119-1" name="__codelineno-119-1" href="#__codelineno-119-1"></a>pyramids mesh plot plot-histogram [-h] [--var VAR] [--bins BINS] [--dpi DPI] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17689,7 +17758,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-plot-plot-outline"><a class="toclink" href="#pyramids-mesh-plot-plot-outline"><code>pyramids mesh plot plot-outline</code></a><a class="headerlink" href="#pyramids-mesh-plot-plot-outline" title="Permanent link">#</a></h4>
 <p>save the mesh wireframe/outline (PNG)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-119-1" name="__codelineno-119-1" href="#__codelineno-119-1"></a>pyramids mesh plot plot-outline [-h] [--basemap BASEMAP] [--dpi DPI] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-120-1" name="__codelineno-120-1" href="#__codelineno-120-1"></a>pyramids mesh plot plot-outline [-h] [--basemap BASEMAP] [--dpi DPI] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17740,7 +17809,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-plot-plot-vector-field"><a class="toclink" href="#pyramids-mesh-plot-plot-vector-field"><code>pyramids mesh plot plot-vector-field</code></a><a class="headerlink" href="#pyramids-mesh-plot-plot-vector-field" title="Permanent link">#</a></h4>
 <p>save a two-variable (u, v) vector-field plot (PNG)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-120-1" name="__codelineno-120-1" href="#__codelineno-120-1"></a>pyramids mesh plot plot-vector-field [-h] --u U --v V [--kind {quiver,barbs,streamplot}] [--thin THIN] [--time-index TIME_INDEX] [--dpi DPI] [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-121-1" name="__codelineno-121-1" href="#__codelineno-121-1"></a>pyramids mesh plot plot-vector-field [-h] --u U --v V [--kind {quiver,barbs,streamplot}] [--thin THIN] [--time-index TIME_INDEX] [--dpi DPI] [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>
@@ -17812,7 +17881,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h2 id="subsystem-mesh-read"><a class="toclink" href="#subsystem-mesh-read">Subsystem <code>mesh read</code></a><a class="headerlink" href="#subsystem-mesh-read" title="Permanent link">#</a></h2>
 <h4 id="pyramids-mesh-read-arrays"><a class="toclink" href="#pyramids-mesh-read-arrays"><code>pyramids mesh read arrays</code></a><a class="headerlink" href="#pyramids-mesh-read-arrays" title="Permanent link">#</a></h4>
 <p>build a mesh from node/face .npy arrays</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-121-1" name="__codelineno-121-1" href="#__codelineno-121-1"></a>pyramids mesh read arrays [-h] [--data NAME=PATH] [--data-location NAME=LOC] [--epsg EPSG] [--mesh-name MESH_NAME] [--overwrite] node_x node_y faces output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-122-1" name="__codelineno-122-1" href="#__codelineno-122-1"></a>pyramids mesh read arrays [-h] [--data NAME=PATH] [--data-location NAME=LOC] [--epsg EPSG] [--mesh-name MESH_NAME] [--overwrite] node_x node_y faces output
 </code></pre></div>
 <table>
 <thead>
@@ -17883,7 +17952,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-bytes"><a class="toclink" href="#pyramids-mesh-read-bytes"><code>pyramids mesh read bytes</code></a><a class="headerlink" href="#pyramids-mesh-read-bytes" title="Permanent link">#</a></h4>
 <p>open a mesh held as raw bytes</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-122-1" name="__codelineno-122-1" href="#__codelineno-122-1"></a>pyramids mesh read bytes [-h] [--stdin] [--suffix SUFFIX] [--overwrite] [input] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-123-1" name="__codelineno-123-1" href="#__codelineno-123-1"></a>pyramids mesh read bytes [-h] [--stdin] [--suffix SUFFIX] [--overwrite] [input] output
 </code></pre></div>
 <table>
 <thead>
@@ -17934,7 +18003,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-geodataframe"><a class="toclink" href="#pyramids-mesh-read-geodataframe"><code>pyramids mesh read geodataframe</code></a><a class="headerlink" href="#pyramids-mesh-read-geodataframe" title="Permanent link">#</a></h4>
 <p>build a mesh from a polygon vector layer</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-123-1" name="__codelineno-123-1" href="#__codelineno-123-1"></a>pyramids mesh read geodataframe [-h] [--mesh-name MESH_NAME] [--overwrite] vector output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-124-1" name="__codelineno-124-1" href="#__codelineno-124-1"></a>pyramids mesh read geodataframe [-h] [--mesh-name MESH_NAME] [--overwrite] vector output
 </code></pre></div>
 <table>
 <thead>
@@ -17980,7 +18049,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-open-mf"><a class="toclink" href="#pyramids-mesh-read-open-mf"><code>pyramids mesh read open-mf</code></a><a class="headerlink" href="#pyramids-mesh-read-open-mf" title="Permanent link">#</a></h4>
 <p>concatenate several mesh files into one dataset</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-124-1" name="__codelineno-124-1" href="#__codelineno-124-1"></a>pyramids mesh read open-mf [-h] [--driver DRIVER] [--mesh-name MESH_NAME] [--no-sort] [--overwrite] files [files ...] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-125-1" name="__codelineno-125-1" href="#__codelineno-125-1"></a>pyramids mesh read open-mf [-h] [--driver DRIVER] [--mesh-name MESH_NAME] [--no-sort] [--overwrite] files [files ...] output
 </code></pre></div>
 <table>
 <thead>
@@ -18036,7 +18105,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-read-all"><a class="toclink" href="#pyramids-mesh-read-read-all"><code>pyramids mesh read read-all</code></a><a class="headerlink" href="#pyramids-mesh-read-read-all" title="Permanent link">#</a></h4>
 <p>write every topology in a file to its own NetCDF</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-125-1" name="__codelineno-125-1" href="#__codelineno-125-1"></a>pyramids mesh read read-all [-h] [--driver DRIVER] [--eager] [--overwrite] file output_dir
+<div class="highlight"><pre><span></span><code><a id="__codelineno-126-1" name="__codelineno-126-1" href="#__codelineno-126-1"></a>pyramids mesh read read-all [-h] [--driver DRIVER] [--eager] [--overwrite] file output_dir
 </code></pre></div>
 <table>
 <thead>
@@ -18087,7 +18156,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-structured"><a class="toclink" href="#pyramids-mesh-read-structured"><code>pyramids mesh read structured</code></a><a class="headerlink" href="#pyramids-mesh-read-structured" title="Permanent link">#</a></h4>
 <p>build a quad mesh from a raster (one quad per cell)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-126-1" name="__codelineno-126-1" href="#__codelineno-126-1"></a>pyramids mesh read structured [-h] [--band-names BAND_NAMES [BAND_NAMES ...]] [--mesh-name MESH_NAME] [--overwrite] raster output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-127-1" name="__codelineno-127-1" href="#__codelineno-127-1"></a>pyramids mesh read structured [-h] [--band-names BAND_NAMES [BAND_NAMES ...]] [--mesh-name MESH_NAME] [--overwrite] raster output
 </code></pre></div>
 <table>
 <thead>
@@ -18138,7 +18207,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-zarr"><a class="toclink" href="#pyramids-mesh-read-zarr"><code>pyramids mesh read zarr</code></a><a class="headerlink" href="#pyramids-mesh-read-zarr" title="Permanent link">#</a></h4>
 <p>read a pyramids-written Zarr store (needs the pyramids-lazy backend)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-127-1" name="__codelineno-127-1" href="#__codelineno-127-1"></a>pyramids mesh read zarr [-h] [--overwrite] store output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-128-1" name="__codelineno-128-1" href="#__codelineno-128-1"></a>pyramids mesh read zarr [-h] [--overwrite] store output
 </code></pre></div>
 <table>
 <thead>
@@ -18179,8 +18248,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-mesh1d"><a class="toclink" href="#pyramids-mesh-read-mesh1d"><code>pyramids mesh read mesh1d</code></a><a class="headerlink" href="#pyramids-mesh-read-mesh1d" title="Permanent link">#</a></h4>
 <p>build a 1D-network mesh from node/edge .npy arrays</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-128-1" name="__codelineno-128-1" href="#__codelineno-128-1"></a>pyramids mesh read mesh1d [-h] [--data NAME=PATH] [--data-location NAME=LOC] [--directed] [--epsg EPSG]
-<a id="__codelineno-128-2" name="__codelineno-128-2" href="#__codelineno-128-2"></a>                          [--mesh-name MESH_NAME] [--overwrite] node_x node_y edges output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-129-1" name="__codelineno-129-1" href="#__codelineno-129-1"></a>pyramids mesh read mesh1d [-h] [--data NAME=PATH] [--data-location NAME=LOC] [--directed] [--epsg EPSG]
+<a id="__codelineno-129-2" name="__codelineno-129-2" href="#__codelineno-129-2"></a>                          [--mesh-name MESH_NAME] [--overwrite] node_x node_y edges output
 </code></pre></div>
 <table>
 <thead>
@@ -18256,8 +18325,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-read-combine-partitions"><a class="toclink" href="#pyramids-mesh-read-combine-partitions"><code>pyramids mesh read combine-partitions</code></a><a class="headerlink" href="#pyramids-mesh-read-combine-partitions" title="Permanent link">#</a></h4>
 <p>stitch MPI-partitioned meshes into one global mesh</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-129-1" name="__codelineno-129-1" href="#__codelineno-129-1"></a>pyramids mesh read combine-partitions [-h] [--owner OWNER] [--global-id GLOBAL_ID] [--node-tol NODE_TOL]
-<a id="__codelineno-129-2" name="__codelineno-129-2" href="#__codelineno-129-2"></a>                                      [--overwrite] files [files ...] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-130-1" name="__codelineno-130-1" href="#__codelineno-130-1"></a>pyramids mesh read combine-partitions [-h] [--owner OWNER] [--global-id GLOBAL_ID] [--node-tol NODE_TOL]
+<a id="__codelineno-130-2" name="__codelineno-130-2" href="#__codelineno-130-2"></a>                                      [--overwrite] files [files ...] output
 </code></pre></div>
 <table>
 <thead>
@@ -18316,7 +18385,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <p>clamp a variable's values to [lower, upper]</p>
 <p><code>clip</code> named a polygon crop here until 0.90.0. It clamps on both surfaces now, matching
 <code>mesh.analysis.clip</code> — the polygon path is <a href="#pyramids-mesh-select-crop"><code>crop --mask</code></a> (#1848).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-130-1" name="__codelineno-130-1" href="#__codelineno-130-1"></a>pyramids mesh select clip [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-131-1" name="__codelineno-131-1" href="#__codelineno-131-1"></a>pyramids mesh select clip [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18373,7 +18442,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h4 id="pyramids-mesh-select-clip-values"><a class="toclink" href="#pyramids-mesh-select-clip-values"><code>pyramids mesh select clip-values</code></a><a class="headerlink" href="#pyramids-mesh-select-clip-values" title="Permanent link">#</a></h4>
 <p><em>Deprecated</em> alias of <a href="#pyramids-mesh-select-clip"><code>clip</code></a>; removed in 0.100.0. Same arguments,
 and it prints a notice to stderr.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-131-1" name="__codelineno-131-1" href="#__codelineno-131-1"></a>pyramids mesh select clip-values [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-132-1" name="__codelineno-132-1" href="#__codelineno-132-1"></a>pyramids mesh select clip-values [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18429,7 +18498,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-crop"><a class="toclink" href="#pyramids-mesh-select-crop"><code>pyramids mesh select crop</code></a><a class="headerlink" href="#pyramids-mesh-select-crop" title="Permanent link">#</a></h4>
 <p>keep faces inside a polygon mask or a bbox</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-132-1" name="__codelineno-132-1" href="#__codelineno-132-1"></a>pyramids mesh select crop [-h] [--overwrite] (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-133-1" name="__codelineno-133-1" href="#__codelineno-133-1"></a>pyramids mesh select crop [-h] [--overwrite] (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18490,7 +18559,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-head"><a class="toclink" href="#pyramids-mesh-select-head"><code>pyramids mesh select head</code></a><a class="headerlink" href="#pyramids-mesh-select-head" title="Permanent link">#</a></h4>
 <p>keep the first N time steps</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-133-1" name="__codelineno-133-1" href="#__codelineno-133-1"></a>pyramids mesh select head [-h] [--overwrite] [--n N] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-134-1" name="__codelineno-134-1" href="#__codelineno-134-1"></a>pyramids mesh select head [-h] [--overwrite] [--n N] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18536,7 +18605,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-isel"><a class="toclink" href="#pyramids-mesh-select-isel"><code>pyramids mesh select isel</code></a><a class="headerlink" href="#pyramids-mesh-select-isel" title="Permanent link">#</a></h4>
 <p>select by time and/or element position</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-134-1" name="__codelineno-134-1" href="#__codelineno-134-1"></a>pyramids mesh select isel [-h] [--overwrite] [--time TIME [TIME ...]] [--element ELEMENT [ELEMENT ...]] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-135-1" name="__codelineno-135-1" href="#__codelineno-135-1"></a>pyramids mesh select isel [-h] [--overwrite] [--time TIME [TIME ...]] [--element ELEMENT [ELEMENT ...]] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18587,7 +18656,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-isel-layer"><a class="toclink" href="#pyramids-mesh-select-isel-layer"><code>pyramids mesh select isel-layer</code></a><a class="headerlink" href="#pyramids-mesh-select-isel-layer" title="Permanent link">#</a></h4>
 <p>select a layer by position</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-135-1" name="__codelineno-135-1" href="#__codelineno-135-1"></a>pyramids mesh select isel-layer [-h] [--overwrite] --index INDEX file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-136-1" name="__codelineno-136-1" href="#__codelineno-136-1"></a>pyramids mesh select isel-layer [-h] [--overwrite] --index INDEX file output
 </code></pre></div>
 <table>
 <thead>
@@ -18633,7 +18702,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-isel-time"><a class="toclink" href="#pyramids-mesh-select-isel-time"><code>pyramids mesh select isel-time</code></a><a class="headerlink" href="#pyramids-mesh-select-isel-time" title="Permanent link">#</a></h4>
 <p>select a single time step by position (collapses the axis)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-136-1" name="__codelineno-136-1" href="#__codelineno-136-1"></a>pyramids mesh select isel-time [-h] [--overwrite] --index INDEX file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-137-1" name="__codelineno-137-1" href="#__codelineno-137-1"></a>pyramids mesh select isel-time [-h] [--overwrite] --index INDEX file output
 </code></pre></div>
 <table>
 <thead>
@@ -18679,7 +18748,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-isel-time-range"><a class="toclink" href="#pyramids-mesh-select-isel-time-range"><code>pyramids mesh select isel-time-range</code></a><a class="headerlink" href="#pyramids-mesh-select-isel-time-range" title="Permanent link">#</a></h4>
 <p>select a half-open range of time steps</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-137-1" name="__codelineno-137-1" href="#__codelineno-137-1"></a>pyramids mesh select isel-time-range [-h] [--overwrite] --start START --stop STOP file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-138-1" name="__codelineno-138-1" href="#__codelineno-138-1"></a>pyramids mesh select isel-time-range [-h] [--overwrite] --start START --stop STOP file output
 </code></pre></div>
 <table>
 <thead>
@@ -18730,7 +18799,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-sel"><a class="toclink" href="#pyramids-mesh-select-sel"><code>pyramids mesh select sel</code></a><a class="headerlink" href="#pyramids-mesh-select-sel" title="Permanent link">#</a></h4>
 <p>select time steps by coordinate value</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-138-1" name="__codelineno-138-1" href="#__codelineno-138-1"></a>pyramids mesh select sel [-h] [--overwrite] --time TIME [TIME ...] [--method {nearest}] [--tolerance TOLERANCE] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-139-1" name="__codelineno-139-1" href="#__codelineno-139-1"></a>pyramids mesh select sel [-h] [--overwrite] --time TIME [TIME ...] [--method {nearest}] [--tolerance TOLERANCE] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18786,7 +18855,7 @@ and it prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-sel-layer"><a class="toclink" href="#pyramids-mesh-select-sel-layer"><code>pyramids mesh select sel-layer</code></a><a class="headerlink" href="#pyramids-mesh-select-sel-layer" title="Permanent link">#</a></h4>
 <p>select a layer by coordinate value</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-139-1" name="__codelineno-139-1" href="#__codelineno-139-1"></a>pyramids mesh select sel-layer [-h] [--overwrite] --value VALUE file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-140-1" name="__codelineno-140-1" href="#__codelineno-140-1"></a>pyramids mesh select sel-layer [-h] [--overwrite] --value VALUE file output
 </code></pre></div>
 <table>
 <thead>
@@ -18833,7 +18902,7 @@ and it prints a notice to stderr.</p>
 <h4 id="pyramids-mesh-select-subset-by-bounds"><a class="toclink" href="#pyramids-mesh-select-subset-by-bounds"><code>pyramids mesh select subset-by-bounds</code></a><a class="headerlink" href="#pyramids-mesh-select-subset-by-bounds" title="Permanent link">#</a></h4>
 <p><em>Deprecated</em> alias of <a href="#pyramids-mesh-select-crop"><code>crop --bbox</code></a>; removed in 0.100.0. Keeps the
 faces inside a bounding box, and prints a notice to stderr.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-140-1" name="__codelineno-140-1" href="#__codelineno-140-1"></a>pyramids mesh select subset-by-bounds [-h] [--overwrite] --bbox MINX MINY MAXX MAXY file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-141-1" name="__codelineno-141-1" href="#__codelineno-141-1"></a>pyramids mesh select subset-by-bounds [-h] [--overwrite] --bbox MINX MINY MAXX MAXY file output
 </code></pre></div>
 <table>
 <thead>
@@ -18879,7 +18948,7 @@ faces inside a bounding box, and prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-tail"><a class="toclink" href="#pyramids-mesh-select-tail"><code>pyramids mesh select tail</code></a><a class="headerlink" href="#pyramids-mesh-select-tail" title="Permanent link">#</a></h4>
 <p>keep the last N time steps</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-141-1" name="__codelineno-141-1" href="#__codelineno-141-1"></a>pyramids mesh select tail [-h] [--overwrite] [--n N] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-142-1" name="__codelineno-142-1" href="#__codelineno-142-1"></a>pyramids mesh select tail [-h] [--overwrite] [--n N] file output
 </code></pre></div>
 <table>
 <thead>
@@ -18925,7 +18994,7 @@ faces inside a bounding box, and prints a notice to stderr.</p>
 </table>
 <h4 id="pyramids-mesh-select-where"><a class="toclink" href="#pyramids-mesh-select-where"><code>pyramids mesh select where</code></a><a class="headerlink" href="#pyramids-mesh-select-where" title="Permanent link">#</a></h4>
 <p>mask elements a comparison does not select</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-142-1" name="__codelineno-142-1" href="#__codelineno-142-1"></a>pyramids mesh select where [-h] [--overwrite] --cond COND [--other OTHER] [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-143-1" name="__codelineno-143-1" href="#__codelineno-143-1"></a>pyramids mesh select where [-h] [--overwrite] --cond COND [--other OTHER] [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
