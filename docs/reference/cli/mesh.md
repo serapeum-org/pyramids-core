@@ -81,7 +81,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `proximity` — topological hop distance to target faces
   - `sample` — element-resolved values at point locations
   - `sample-line` — one sample per face crossing along a line
-  - `sample-point` — variable values at arbitrary x/y coordinates
+  - `sample-point` — variable values at arbitrary x/y coordinates, at the first step
   - `sample-random` — draw spatially random samples from the domain
   - `sieve` — drop value-connected groups below a size
   - `slope` — per-face slope magnitude
@@ -1540,7 +1540,7 @@ pyramids mesh analysis sample-line [-h] --coords COORDS [COORDS ...] [--var VAR]
 
 #### `pyramids mesh analysis sample-point`
 
-variable values at arbitrary x/y coordinates
+variable values at arbitrary x/y coordinates, at the first step
 
 ```text
 pyramids mesh analysis sample-point [-h] --x X [X ...] --y Y [Y ...] [--var VAR] [--output OUTPUT] [--json] [--overwrite] file

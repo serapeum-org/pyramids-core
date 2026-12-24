@@ -67,7 +67,8 @@ grouped by category.
 | `to_file(path, driver, **options)` | **(D)** | Write to file |
 | `to_bytes()` | **(D)** | Serialize to in-memory NetCDF bytes |
 | `to_dataset(variable_name, cell_size, ...)` | **(D)** | Rasterize to regular-grid `Dataset` |
-| `to_geodataframe(variable_name, location)` | **(D)** | Convert to GeoDataFrame |
+| `to_geodataframe(variable_name, location, *, geometry, dropna, mask, touch, crs)` | **(D)** | One row per element |
+| `to_stac_item(item_id, asset_href, ..., footprint, variable_name)` | **(D)** | Describe the mesh as a STAC Item |
 | `to_feature_collection(variable_name, loc)` | **(D)** | Convert to pyramids FeatureCollection |
 | `to_dataframe(...)` | **(D)** | Convert to pandas DataFrame |
 | `to_xarray()` | **(F)** | Export as xarray.Dataset (UGRID-CF) |
@@ -252,7 +253,7 @@ both paths.
 
 | Method | Source | Description |
 |--------|--------|-------------|
-| `get_histogram(bins, variable_name, *, min_value, max_value, ...)` | **(F)** | Histogram counts and bin edges |
+| `get_histogram(bins, *, variable_name=..., min_value=..., max_value=...)` | **(F)** | Histogram counts and bin edges |
 | `focal_mean(rings, variable_name)` | **(F)** | Mean over each face's k-ring neighbourhood |
 | `focal_std(rings, variable_name)` | **(F)** | Standard deviation over the same neighbourhood |
 | `focal_apply(func, rings, variable_name)` | **(F)** | Arbitrary aggregation over the same neighbourhood |

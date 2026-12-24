@@ -1058,7 +1058,8 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-command action to register on.
     """
     sample_point = msub.add_parser(
-        "sample-point", help="variable values at arbitrary x/y coordinates"
+        "sample-point",
+        help="variable values at arbitrary x/y coordinates, at the first step",
     )
     sample_point.add_argument("file", help=_HELP_MESH_FILE)
     sample_point.add_argument(
