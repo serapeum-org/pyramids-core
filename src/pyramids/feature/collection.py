@@ -3729,9 +3729,10 @@ class FeatureCollection(GeoDataFrame):
         projected collection is measured on its datum's ellipsoid and the polygons
         come home in the collection's own CRS. A circle crossing the antimeridian
         keeps continuous longitudes (which may fall just outside +-180) so the
-        polygon stays valid instead of wrapping the globe; one enclosing a pole is
-        valid but spans the full longitude range. Splitting at the antimeridian is
-        map-drawing work left to the caller.
+        polygon stays valid instead of wrapping the globe; one near a pole is valid
+        but spans the full longitude range (a centre exactly at +-90 is degenerate
+        and may be invalid). Splitting at the antimeridian is map-drawing work left
+        to the caller.
 
         Args:
             radius_m: The circle radius in metres. Must be positive.
@@ -3793,7 +3794,8 @@ class FeatureCollection(GeoDataFrame):
         datum's ellipsoid and the polygons come home in the collection's own CRS. A
         footprint crossing the antimeridian keeps continuous longitudes (which may
         fall just outside +-180) so the polygon stays valid instead of wrapping the
-        globe; one enclosing a pole is valid but spans the full longitude range.
+        globe; one near a pole is valid but spans the full longitude range (a centre
+        exactly at +-90 is degenerate and may be invalid).
 
         Args:
             a_m: Semi-major axis length in metres. Must be positive.
@@ -3859,7 +3861,8 @@ class FeatureCollection(GeoDataFrame):
         datum's ellipsoid and the polygons come home in the collection's own CRS. A
         footprint crossing the antimeridian keeps continuous longitudes (which may
         fall just outside +-180) so the polygon stays valid instead of wrapping the
-        globe; one enclosing a pole is valid but spans the full longitude range.
+        globe; one near a pole is valid but spans the full longitude range (a centre
+        exactly at +-90 is degenerate and may be invalid).
 
         Args:
             width_m: The side perpendicular to `bearing`, in metres. Must be positive.

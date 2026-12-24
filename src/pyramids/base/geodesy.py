@@ -640,9 +640,10 @@ def _as_finite_array(name: str, value: Any) -> FloatArray:
         FloatArray: `value` as a float array.
 
     Raises:
-        ValueError: `value` is not numeric or holds a non-finite entry. A `bool`
-            (scalar or array) is refused for the same reason as elsewhere in this
-            module -- it passes every numeric test but is never a real distance.
+        ValueError: `value` is not numeric or holds a non-finite entry. A scalar
+            `bool` is refused -- it passes every numeric test but is never a real
+            distance; a bool *array* is coerced to floats like any numeric array,
+            the same convention :func:`_as_degrees` follows for coordinates.
     """
     if isinstance(value, (bool, np.bool_)):
         raise ValueError(f"{name} must be numeric metres, got {value!r}")
