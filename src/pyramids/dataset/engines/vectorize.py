@@ -1499,8 +1499,9 @@ class _Vector(_Engine["Dataset"]):
                 always drops gaps).
             mask: A `GeoDataFrame` to crop to before converting — honoured on both the values
                 and the geometry-only path. Cells are selected by `touch`.
-            touch: With `mask`, include cells that merely touch the mask, not only those fully
-                inside it. Default `True`.
+            touch: With `mask`, take every cell the mask overlaps (`True`, the default), or only
+                those whose centre it holds. A grid with 2-D coordinates is always taken by the
+                centres.
             tile: Read the raster in tiles rather than in one pass, bounding peak memory on a
                 large raster (with `values=True`). `None` (default) auto-selects by array size;
                 the rows are identical either way. Ignored when `values=False`.
@@ -1597,7 +1598,14 @@ class _Vector(_Engine["Dataset"]):
         # a masked `values=False` call must return the AOI's cell footprints, not silently the
         # whole raster.
         if mask is not None:
-            src_ds = self._ds._crop(mask=mask, touch=touch)
+            # `crop` takes a polygon by the cell centres whatever `touch` says, so the cells it
+            # merely overlaps are asked for separately (#1974).
+            touched = touch and isinstance(mask, gpd.GeoDataFrame)
+            src_ds = (
+                self._ds._crop_touched(mask)
+                if touched
+                else self._ds._crop(mask=mask, touch=touch)
+            )
         else:
             src_ds = self._ds
 
@@ -1612,7 +1620,7 @@ class _Vector(_Engine["Dataset"]):
             else:
                 gdf = src_ds.cell._cell_polygons(domain_only=drop)
             if crs is not None:
-                gdf = self._relabel_crs(gdf, crs)
+                gdf = self._relabel_crs(gdf, crs, stacklevel=3)
             return FeatureCollection(gdf)
 
         # Bound by the band-column count actually indexed in `_values_geodataframe` below
@@ -1795,18 +1803,21 @@ class _Vector(_Engine["Dataset"]):
         return df.dropna(axis=0, subset=[band_names[0]], ignore_index=True)
 
     @staticmethod
-    def _relabel_crs(gdf: gpd.GeoDataFrame, crs: Any) -> gpd.GeoDataFrame:
+    def _relabel_crs(
+        gdf: gpd.GeoDataFrame, crs: Any, stacklevel: int = 4
+    ) -> gpd.GeoDataFrame:
         """Relabel a frame's CRS without reprojecting, warning on a differing override.
 
         `set_crs` changes the label only; if the frame already carries a *different* CRS the
         coordinates stay put and would be mislabelled, so warn — reprojection is `to_crs`.
+        `stacklevel` counts the frames from here up to the user's call.
         """
         existing = gdf.crs
         if existing is not None and not existing.equals(CRS.from_user_input(crs)):
             warnings.warn(
                 f"to_geodataframe(crs={crs!r}) relabels the CRS without reprojecting; the "
                 f"coordinates stay in {existing.srs}. Use to_crs() to reproject.",
-                stacklevel=4,
+                stacklevel=stacklevel,
             )
         return gdf.set_crs(crs, allow_override=True)
 

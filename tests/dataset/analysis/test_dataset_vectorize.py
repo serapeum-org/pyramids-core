@@ -10,12 +10,13 @@ import pytest
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
 from pandas import DataFrame
-from shapely.geometry import MultiPoint, Point, Polygon
+from shapely.geometry import MultiPoint, Point, Polygon, box
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.vectorize import _Vector
 from pyramids.feature import FeatureCollection
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -1070,3 +1071,34 @@ class TestTiledRowOrder:
         uneven.vector.to_geodataframe(tile=False)
         assert full_spy.call_count == 1, "explicit tile=False must read the whole array"
         assert tiled_spy.call_count == 0, "explicit tile=False must not tile"
+
+
+class TestMaskTouch:
+    """`touch` decides which cells a mask selects, on a raster and on a cube (#1974)."""
+
+    @staticmethod
+    def _sources():
+        values = np.arange(1.0, 17.0).reshape(4, 4)
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
+        cube = NetCDFBase.from_array(
+            values, geo_ref=geo_ref, variable_name="v", no_data_value=-9999.0
+        )
+        return {"raster": raster, "cube": cube.get_variable("v")}
+
+    @pytest.mark.parametrize("source", ["raster", "cube"])
+    @pytest.mark.parametrize("epsg", [4326, 3857])
+    def test_overlapped_cells_or_centres(self, source, epsg):
+        """The mask overlaps nine cells and holds the centre of one, row 2, column 1."""
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326).to_crs(epsg)
+        vector = self._sources()[source].vector
+        touched = vector.to_geodataframe(mask=mask)
+        assert sorted(touched.iloc[:, 0]) == [5, 6, 7, 9, 10, 11, 13, 14, 15]
+        centred = vector.to_geodataframe(mask=mask, touch=False)
+        assert centred.iloc[:, 0].tolist() == [10.0]
+
+    def test_crop_keeps_its_own_rule(self):
+        """`crop` takes a mask by the cell centres, whatever `touch` says."""
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
+        cropped = self._sources()["raster"].spatial.crop(mask)
+        assert cropped.io.read_array().tolist() == [[10.0]]
