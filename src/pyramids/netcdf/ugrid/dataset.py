@@ -5574,7 +5574,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
 
     def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
-        """Refuse ``operation`` unless ``other`` sits on the same mesh as ``self``.
+        """Refuse `operation` unless `other` sits on the same mesh as `self`.
 
         Same mesh means the same node/face/edge counts and the same node coordinates and
         face-node connectivity — combining data across different meshes is meaningless.

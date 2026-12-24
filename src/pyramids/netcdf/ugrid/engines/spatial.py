@@ -2,8 +2,8 @@
 
 Owns the spatial-subset / reprojection / resampling family -- ``crop`` (polygon or bbox),
 ``subset_by_bounds`` (axis-aligned envelope), ``to_crs`` (reproject node coordinates),
-``set_crs`` (declare a CRS without warping) and ``regrid`` (move a variable onto another
-mesh). Mirrors the raster ``Dataset.spatial`` engine; the per-operation maths live in
+`set_crs` (declare a CRS without warping) and `regrid` (move a variable onto another
+mesh). Mirrors the raster `Dataset.spatial` engine; the per-operation maths live in
 :mod:`pyramids.netcdf.ugrid.spatial` (the subsetters) and :mod:`pyramids.netcdf.ugrid.mesh`,
 with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports ``ugrid.dataset`` and
 the import graph stays acyclic.
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
 
 class _MeshSpatial(_MeshEngine):
-    """Spatial ops for a mesh: crop, to_crs, set_crs, regrid (``mesh.spatial``)."""
+    """Spatial ops for a mesh: crop, to_crs, set_crs, regrid (`mesh.spatial`)."""
 
     __slots__ = ()
 

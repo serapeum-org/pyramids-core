@@ -375,7 +375,7 @@ def _interpolate_idw(
 
     Each target cell averages its ``k`` nearest source points, weighting by
     ``1 / distance**power``. Cells whose nearest source lies beyond ``max_distance`` get
-    ``nodata``; a cell coinciding with a source point takes that source value exactly. A NaN
+    `nodata`; a cell coinciding with a source point takes that source value exactly. A NaN
     source is a gap: it is left out of the average, and a cell nearest to one answers NaN.
 
     Args:

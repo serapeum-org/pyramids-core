@@ -77,29 +77,29 @@ class _MeshVector(_MeshEngine):
     ) -> FeatureCollection:
         """Convert the mesh to a table with one row per face, node or edge.
 
-        A face is a polygon, a node a point and an edge a line, unless ``geometry`` asks for
+        A face is a polygon, a node a point and an edge a line, unless `geometry` asks for
         points.
 
         Args:
-            variable_name: Data variable to include as a column. A gap reads as ``NaN``, and a
+            variable_name: Data variable to include as a column. A gap reads as `NaN`, and a
                 temporal variable gives its first step.
             location: Mesh location ("face", "node", or "edge").
-            geometry: ``"point"`` for the centre of each element, ``"polygon"`` for the faces
-                themselves, or ``None`` (the default) for the element's own shape.
+            geometry: `"point"` for the centre of each element, `"polygon"` for the faces
+                themselves, or `None` (the default) for the element's own shape.
             dropna: Leave out the rows where the variable has a gap.
             mask: Keep only the elements inside these features, which are reprojected when
                 they declare another CRS.
-            touch: With ``mask``, keep the elements that merely touch it as well.
+            touch: With `mask`, keep the elements that merely touch it as well.
             crs: Declare this CRS on the result instead of the mesh's. It relabels and does not
-                reproject; use ``to_crs`` for that.
+                reproject; use `to_crs` for that.
 
         Returns:
             FeatureCollection: One row per element, indexed by its number in the mesh. It is a
-            ``geopandas.GeoDataFrame`` with the pyramids methods added.
+            `geopandas.GeoDataFrame` with the pyramids methods added.
 
         Raises:
-            ValueError: ``location`` or ``geometry`` is unknown, polygons are asked of nodes or
-                edges, or ``dropna`` is set without a variable on ``location``.
+            ValueError: `location` or `geometry` is unknown, polygons are asked of nodes or
+                edges, or `dropna` is set without a variable on `location`.
 
         Examples:
             - The centres of the faces that hold data:
@@ -164,13 +164,13 @@ class _MeshVector(_MeshEngine):
 
         Args:
             location: Mesh location ("face", "node", or "edge").
-            geometry: ``"point"``, ``"polygon"`` or ``None``.
+            geometry: `"point"`, `"polygon"` or `None`.
 
         Returns:
             list: One shapely geometry per element.
 
         Raises:
-            ValueError: ``geometry`` is unknown, or asks for polygons away from the faces.
+            ValueError: `geometry` is unknown, or asks for polygons away from the faces.
         """
         if geometry not in (None, "point", "polygon"):
             raise ValueError(
@@ -221,21 +221,21 @@ class _MeshVector(_MeshEngine):
 
         Args:
             fixed_levels: The levels to trace, or how many to spread over the values. Named
-                ``levels`` until 0.91.0; the old name still works as a keyword, with a warning.
+                `levels` until 0.91.0; the old name still works as a keyword, with a warning.
             variable_name: Variable to contour (default: the only one).
-            interval: The spacing between levels, instead of ``fixed_levels``. Ten levels are
+            interval: The spacing between levels, instead of `fixed_levels`. Ten levels are
                 spread over the values when neither is given.
-            base: The level ``interval`` is anchored to.
-            attribute: The column holding the level. With ``polygonize`` the band is written to
-                ``<attribute>_min`` and ``<attribute>_max``.
+            base: The level `interval` is anchored to.
+            attribute: The column holding the level. With `polygonize` the band is written to
+                `<attribute>_min` and `<attribute>_max`.
             polygonize: Fill the bands between successive levels instead of tracing lines.
 
         Returns:
             FeatureCollection: One feature per contour or patch, in the mesh CRS. It is a
-            ``geopandas.GeoDataFrame`` with the pyramids methods added.
+            `geopandas.GeoDataFrame` with the pyramids methods added.
 
         Raises:
-            ValueError: Both ``fixed_levels`` and ``interval`` are given, ``interval`` is not
+            ValueError: Both `fixed_levels` and `interval` are given, `interval` is not
                 positive, the variable holds no data, or it has more than one time step (select
                 a single step first).
 
@@ -291,9 +291,9 @@ class _MeshVector(_MeshEngine):
         numbered ``1..k``.
 
         Args:
-            lower_bound: Inclusive lower bound. Named ``lower`` until 0.91.0; the old name
+            lower_bound: Inclusive lower bound. Named `lower` until 0.91.0; the old name
                 still works as a keyword, with a warning.
-            upper_bound: Inclusive upper bound. Named ``upper`` until 0.91.0, on the same terms.
+            upper_bound: Inclusive upper bound. Named `upper` until 0.91.0, on the same terms.
             variable_name: Variable to act on (default: the only one).
 
         Returns:
@@ -301,6 +301,23 @@ class _MeshVector(_MeshEngine):
 
         Raises:
             ValueError: The variable is not one value per face (select a step first).
+
+        Examples:
+            - One flooded face and one dry one:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, 0.0])},
+                ...     epsg=32631,
+                ... )
+                >>> mesh.vector.cluster(0.1, 10.0)["depth"].data.tolist()
+                [1, 0]
+
+                ```
 
         See Also:
             connected_components: Topology-only labelling, ignoring values.

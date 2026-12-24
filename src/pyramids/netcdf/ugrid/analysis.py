@@ -213,7 +213,7 @@ def _triangulated(
     Args:
         mesh: The mesh topology.
         values: One value per element, a gap as NaN.
-        location: ``"face"``, whose values are averaged onto the nodes, or ``"node"``.
+        location: `"face"`, whose values are averaged onto the nodes, or `"node"`.
 
     Returns:
         tuple: The triangulation, with every triangle that touches a gap masked, and the node
@@ -258,7 +258,7 @@ def contour_levels(
         np.ndarray: The levels, ascending.
 
     Raises:
-        ValueError: ``interval`` is not positive.
+        ValueError: `interval` is not positive.
 
     Examples:
         >>> import numpy as np
@@ -294,14 +294,14 @@ def contour_lines(
         values: 1-D variable data (one value per element), a gap as NaN.
         levels: Contour levels (int for count, array for explicit).
         location: ``"face"`` or ``"node"``.
-        crs: CRS to stamp on the result. The caller (``mesh.vector.contour``) passes the
+        crs: CRS to stamp on the result. The caller (`mesh.vector.contour`) passes the
             dataset's own CRS, so the single owner of the dataset's coordinate system is the
             dataset -- geometry exports no longer depend on the mesh carrying a duplicate
             copy (D4). Falls back to ``mesh.crs`` when not given, for a direct caller.
         attribute: The column holding each line's level.
 
     Returns:
-        GeoDataFrame: Contour lines with their level in the ``attribute`` column.
+        GeoDataFrame: Contour lines with their level in the `attribute` column.
     """
     from pyramids.base._utils import require_cleopatra
 
@@ -339,7 +339,7 @@ def _filled_polygons(rings: Iterable[Any]) -> list[Any]:
     which is why they are not simply handed to a polygonizer: it loses the ones that do.
 
     Args:
-        rings: Closed ``(n, 2)`` coordinate rings.
+        rings: Closed `(n, 2)` coordinate rings.
 
     Returns:
         list: One polygon per separate patch.
@@ -385,13 +385,13 @@ def contour_bands(
         mesh: The mesh topology.
         values: 1-D variable data (one value per element), a gap as NaN.
         levels: Contour levels (int for count, array for explicit).
-        location: ``"face"`` or ``"node"``.
-        crs: CRS to stamp on the result; ``mesh.crs`` when not given.
+        location: `"face"` or `"node"`.
+        crs: CRS to stamp on the result; `mesh.crs` when not given.
         attribute: The stem of the two columns holding each polygon's bounds.
 
     Returns:
-        GeoDataFrame: One polygon per separate patch, with its band in ``<attribute>_min`` and
-        ``<attribute>_max``.
+        GeoDataFrame: One polygon per separate patch, with its band in `<attribute>_min` and
+        `<attribute>_max`.
     """
     from pyramids.base._utils import require_cleopatra
 
@@ -539,8 +539,8 @@ def histogram(
         values: The data array, of any shape.
         nodata: No-data sentinel to exclude, or ``None``.
         bins: Number of equal-width bins. Defaults to 256, as the raster version does.
-        min_value: Low end of the binned range, or ``None`` for the smallest value.
-        max_value: High end of the binned range, or ``None`` for the largest value.
+        min_value: Low end of the binned range, or `None` for the smallest value.
+        max_value: High end of the binned range, or `None` for the largest value.
         include_out_of_range: Count the values outside the range in the first and last bins.
 
     Returns:

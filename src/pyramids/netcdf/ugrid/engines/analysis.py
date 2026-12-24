@@ -1,9 +1,9 @@
 """Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
 
-Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``combine`` / ``calc`` /
-``astype`` / ``round`` / ``clip`` / ``fillna`` / ``fill_domain`` / ``where`` / ``isin`` /
-``isnull`` / ``notnull``), the rescalers (``normalize`` / ``percentile_stretch`` /
-``match_histogram``), the
+Owns the per-element analysis family -- the cell-wise transforms (`apply` / `combine` / `calc` /
+`astype` / `round` / `clip` / `fillna` / `fill_domain` / `where` / `isin` /
+`isnull` / `notnull`), the rescalers (`normalize` / `percentile_stretch` /
+`match_histogram`), the
 value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
 (``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
@@ -600,6 +600,24 @@ class _MeshAnalysis(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with the new dtype.
 
+        Examples:
+            - A type that cannot hold the old gap marker needs a new one:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, np.nan])},
+                ...     epsg=32631,
+                ... )
+                >>> whole = mesh.analysis.astype("uint8", no_data_value=255)
+                >>> whole["depth"].data.tolist(), whole["depth"].nodata
+                ([5, 255], 255.0)
+
+                ```
+
         See Also:
             round: Round floating-point values before an integer cast.
 
@@ -828,17 +846,36 @@ class _MeshAnalysis(_MeshEngine):
             cond: A boolean array broadcastable to the variable's values.
             other: What an unselected element holds. Defaults to NaN.
             variable_name: Variable to act on (default: the only one).
-            drop: Trim the mesh to the faces ``cond`` selected in at least one step, and a
+            drop: Trim the mesh to the faces `cond` selected in at least one step, and a
                 condition with a time axis to the steps it selected a face in. Read off the
                 condition, so a selected gap keeps its face. Every variable is trimmed alike.
 
         Returns:
             MeshDataset: A new dataset with the unselected elements masked, trimmed when
-            ``drop`` is set.
+            `drop` is set.
 
         Raises:
-            ValueError: ``cond`` does not broadcast onto the values; or ``drop`` is set and
-                the variable is not on the faces, or ``cond`` selects nothing.
+            ValueError: `cond` does not broadcast onto the values; or `drop` is set and
+                the variable is not on the faces, or `cond` selects nothing.
+
+        Examples:
+            - Keep the deep face, then trim the mesh to it:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, 0.2])},
+                ...     epsg=32631,
+                ... )
+                >>> mesh.analysis.where(mesh["depth"].data > 1)["depth"].data.tolist()
+                [5.0, nan]
+                >>> mesh.analysis.where(mesh["depth"].data > 1, drop=True).n_face
+                1
+
+                ```
 
         See Also:
             clip: Clamp values to a range instead of masking outside it.
@@ -905,6 +942,23 @@ class _MeshAnalysis(_MeshEngine):
 
         Returns:
             MeshDataset: A new dataset with boolean data.
+
+        Examples:
+            - Flag the faces of two land-use classes:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([3, 7])},
+                ...     epsg=32631,
+                ... )
+                >>> mesh.analysis.isin([1, 7])["depth"].data.tolist()
+                [False, True]
+
+                ```
         """
         var = self._ds._facade_variable("isin", variable_name)
         values = np.asarray(var.data)
@@ -1350,20 +1404,20 @@ class _MeshAnalysis(_MeshEngine):
         Args:
             threshold: The smallest patch, in faces, that is kept.
             variable_name: Variable to sieve (default: the only one).
-            method: ``"blank"`` (the default) sets to NaN every separate piece of the mesh
-                smaller than ``threshold``, whatever its values. ``"merge"`` is what the
-                raster ``sieve`` does: a patch is a group of adjacent faces holding the same
+            method: `"blank"` (the default) sets to NaN every separate piece of the mesh
+                smaller than `threshold`, whatever its values. `"merge"` is what the
+                raster `sieve` does: a patch is a group of adjacent faces holding the same
                 value, and a small one takes the value of its largest neighbour. A small patch
                 with no neighbour large enough, or cut off by gaps, stays as it is.
-            mask: One boolean per face, ``True`` where the face takes part. The others keep
+            mask: One boolean per face, `True` where the face takes part. The others keep
                 their value, lend it to nobody and separate the patches either side of them.
-                ``None`` (the default) lets every face take part.
+                `None` (the default) lets every face take part.
 
         Returns:
             MeshDataset: A new dataset with the small patches blanked or merged.
 
         Raises:
-            ValueError: ``method`` is unknown, ``mask`` is not one value per face, or the
+            ValueError: `method` is unknown, `mask` is not one value per face, or the
                 variable is not on the faces or has more than one time step (select a single
                 step first).
 
@@ -1436,29 +1490,29 @@ class _MeshAnalysis(_MeshEngine):
     ) -> np.typing.NDArray:
         """Distance from every face to the nearest target face.
 
-        The targets are named by index with ``target_faces``, or found in a variable as the
-        raster ``proximity`` finds them: the faces holding one of ``target_values``, or any
+        The targets are named by index with `target_faces`, or found in a variable as the
+        raster `proximity` finds them: the faces holding one of `target_values`, or any
         value but zero.
 
         Args:
             target_faces: The indices of the target faces. An index outside the mesh is
                 ignored.
-            variable_name: The face variable to find the targets in, when ``target_faces`` is
+            variable_name: The face variable to find the targets in, when `target_faces` is
                 left out (default: the only one).
-            target_values: The values that make a face a target. ``None`` takes every face
+            target_values: The values that make a face a target. `None` takes every face
                 holding a value other than zero.
-            distance_units: ``"FACES"`` (the default) counts the faces crossed. ``"GEO"``
+            distance_units: `"FACES"` (the default) counts the faces crossed. `"GEO"`
                 measures straight between face centres in the CRS's units, the raster's
                 default.
             max_distance: Report nothing further away than this, in the same units.
 
         Returns:
-            np.ndarray: One distance per face. For ``"FACES"``, whole numbers with ``-1`` where
-            no target can be reached; for ``"GEO"``, floating point with ``NaN`` there.
+            np.ndarray: One distance per face. For `"FACES"`, whole numbers with `-1` where
+            no target can be reached; for `"GEO"`, floating point with `NaN` there.
 
         Raises:
-            ValueError: ``target_faces`` is combined with ``variable_name`` or
-                ``target_values``, ``distance_units`` is unknown, ``max_distance`` is
+            ValueError: `target_faces` is combined with `variable_name` or
+                `target_values`, `distance_units` is unknown, `max_distance` is
                 negative, or the variable is not one value per face.
 
         Examples:
@@ -1562,20 +1616,20 @@ class _MeshAnalysis(_MeshEngine):
 
         Args:
             variable_name: Variable to act on (default: the only one).
-            exclude_values: Values to leave out as well as the no-data value, e.g. ``[0]`` for
+            exclude_values: Values to leave out as well as the no-data value, e.g. `[0]` for
                 the extent of a flood in a depth field that is zero where it is dry.
 
         Returns:
             GeoDataFrame | None: One row per separate outline in the mesh CRS, with the value
-            ``2.0`` in a column named after the variable, as the raster ``footprint`` answers.
-            ``None``, with a logged warning, when no face is covered.
+            `2.0` in a column named after the variable, as the raster `footprint` answers.
+            `None`, with a logged warning, when no face is covered.
 
         Raises:
             ValueError: The variable is not one value per face (select a step first).
 
         !!! warning "Changed in 0.91.0"
             This returned a bare shapely geometry with no CRS (#1923).
-            ``footprint().union_all()`` gives that geometry back.
+            `footprint().union_all()` gives that geometry back.
 
         Examples:
             - The outline of the faces that are not dry:
@@ -1780,9 +1834,9 @@ class _MeshAnalysis(_MeshEngine):
             variable_name: Name of the data variable (default: the only one).
             x: Query x-coordinate(s), in the mesh CRS.
             y: Query y-coordinate(s), in the mesh CRS.
-            points: The locations as a table instead of ``x`` and ``y``, which is how the
-                raster ``sample`` takes them: point features, reprojected when they declare
-                another CRS, or a ``DataFrame`` with ``x`` and ``y`` columns in the mesh CRS.
+            points: The locations as a table instead of `x` and `y`, which is how the
+                raster `sample` takes them: point features, reprojected when they declare
+                another CRS, or a `DataFrame` with `x` and `y` columns in the mesh CRS.
             method: ``"contains"`` (point-in-face, face variables only) or ``"nearest"``.
                 Defaults to ``"contains"``.
             time_index: Step for a temporal variable. Defaults to 0.
@@ -1793,9 +1847,30 @@ class _MeshAnalysis(_MeshEngine):
 
         Raises:
             ValueError: An unknown ``method``, ``"contains"`` on a non-face variable, or a
-                variable located on edges (unsupported); neither or both of ``points`` and
-                ``x`` / ``y`` are given; or ``points`` holds something other than points.
-            TypeError: ``points`` is not a table.
+                variable located on edges (unsupported); neither or both of `points` and
+                `x` / `y` are given; or `points` holds something other than points.
+            TypeError: `points` is not a table.
+
+        Examples:
+            - At one x and y, and at a table of points:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, 7.0])},
+                ...     epsg=32631,
+                ... )
+                >>> import pandas as pd
+                >>> mesh.analysis.sample("depth", 0.5, 0.5).tolist()
+                [5.0]
+                >>> gauges = pd.DataFrame({"x": [1.5, 9.0], "y": [0.5, 0.5]})
+                >>> mesh.analysis.sample(points=gauges).tolist()
+                [7.0, nan]
+
+                ```
         """
         # Sampling resolves each point to a face through the spatial index (#1652).
         mesh = self._ds._require_mesh2d("sample")
@@ -1826,7 +1901,7 @@ class _MeshAnalysis(_MeshEngine):
 
         Returns:
             tuple: ``(distances, values, face_indices)``, one entry per crossing in
-            along-line order. A crossed face without data reads as `NaN`. ``face_indices`` is
+            along-line order. A crossed face without data reads as `NaN`. `face_indices` is
             not unique when the line re-enters a face.
 
         Raises:
@@ -1882,26 +1957,26 @@ class _MeshAnalysis(_MeshEngine):
         *,
         exclude_value: Any = None,
     ) -> np.typing.NDArray:
-        """Every value a variable holds, with the gaps left out, as the raster ``extract`` gives.
+        """Every value a variable holds, with the gaps left out, as the raster `extract` gives.
 
         Args:
-            x: Deprecated, with ``y``: query x-coordinates. Reading values at points is
+            x: Deprecated, with `y`: query x-coordinates. Reading values at points is
                 :meth:`sample`.
-            y: Deprecated, with ``x``: query y-coordinates.
+            y: Deprecated, with `x`: query y-coordinates.
             variable_name: Variable to extract (default: the only one).
             exclude_value: A value, or several, to leave out as well as the no-data value.
 
         Returns:
             np.ndarray: The values as one flat array, in element order, one step after another
-            for a temporal variable. With ``x`` and ``y``, one value per point instead, ``NaN``
+            for a temporal variable. With `x` and `y`, one value per point instead, `NaN`
             outside the mesh.
 
         Raises:
-            ValueError: Only one of ``x`` and ``y`` is given, or ``exclude_value`` is combined
+            ValueError: Only one of `x` and `y` is given, or `exclude_value` is combined
                 with them.
 
         !!! warning "Changed in 0.91.0"
-            ``extract(x, y)`` is deprecated and will be removed in 0.100.0 (#1923).
+            `extract(x, y)` is deprecated and will be removed in 0.100.0 (#1923).
 
         Examples:
             - The values without the gap, and without the zeros:
@@ -1975,11 +2050,11 @@ class _MeshAnalysis(_MeshEngine):
 
         Args:
             bins: Number of equal-width bins. Defaults to 256.
-            value_range: Deprecated: ``(low, high)`` to bin within. Use ``min_value`` and
-                ``max_value``.
+            value_range: Deprecated: `(low, high)` to bin within. Use `min_value` and
+                `max_value`.
             variable_name: Variable to act on (default: the only one).
-            min_value: Low end of the binned range. ``None`` takes the smallest value.
-            max_value: High end of the binned range. ``None`` takes the largest value.
+            min_value: Low end of the binned range. `None` takes the smallest value.
+            max_value: High end of the binned range. `None` takes the largest value.
             include_out_of_range: Count the values outside the range in the first and last
                 bins instead of leaving them out.
 
@@ -1989,7 +2064,7 @@ class _MeshAnalysis(_MeshEngine):
 
         Raises:
             ValueError: Nothing survives the no-data masking, so there is no distribution;
-                ``value_range`` is combined with ``min_value`` or ``max_value``; or the range
+                `value_range` is combined with `min_value` or `max_value`; or the range
                 is upside down.
 
         Examples:

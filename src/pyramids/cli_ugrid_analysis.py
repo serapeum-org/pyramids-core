@@ -402,10 +402,10 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
 
 
 def _cmd_domain_area(args: argparse.Namespace) -> int:
-    """Handle ``mesh domain-area`` — area of the mesh, or of the faces a variable holds data on.
+    """Handle `mesh domain-area` — area of the mesh, or of the faces a variable holds data on.
 
     Args:
-        args: Parsed args with ``file``, ``var``, ``unit`` and ``json``.
+        args: Parsed args with `file`, `var`, `unit` and `json`.
 
     Returns:
         int: ``0`` on success.
@@ -418,7 +418,7 @@ def _cmd_domain_area(args: argparse.Namespace) -> int:
 
 
 def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
-    """Handle ``mesh count-domain-cells`` — number of faces, or of those holding data.
+    """Handle `mesh count-domain-cells` — number of faces, or of those holding data.
 
     Args:
         args: Parsed args with ``file``, ``var``, ``json``.

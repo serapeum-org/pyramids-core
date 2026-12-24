@@ -1197,7 +1197,7 @@ def sieve(
         values: 1-D variable data (one value per face).
         threshold: Minimum component size to keep.
         taking_part: One boolean per face; the others are left as they are and do not join
-            two regions. ``None`` (the default) lets every face take part.
+            two regions. `None` (the default) lets every face take part.
 
     Returns:
         np.ndarray: A copy of *values* with small-region faces blanked.

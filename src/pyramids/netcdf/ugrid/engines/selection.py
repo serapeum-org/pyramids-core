@@ -227,7 +227,7 @@ class _MeshSelection(_MeshEngine):
         with ``has_time`` still True.
 
         Args:
-            how: ``"mean"`` (the default), ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``,
+            how: `"mean"` (the default), `"sum"`, `"min"`, `"max"`, `"std"`, `"var"`,
                 ``"median"``, ``"prod"``, ``"quantile"``, ``"count"``, ``"all"`` or ``"any"``.
             skipna: Skip the declared no-data value and NaN. Defaults to True.
             q: The quantile for ``how="quantile"``; must stay ``None`` otherwise.
@@ -400,26 +400,46 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Bin the time axis by a calendar frequency and reduce each bin.
 
-        Sugar over ``reduce(how, groupby=freq)``: the calendar-aware counterpart of
+        Sugar over `reduce(how, groupby=freq)`: the calendar-aware counterpart of
         :meth:`coarsen`. The time coordinates must be date-like, since the bins come from a pandas
-        offset alias (``"1MS"``, ``"YS"``, ``"7D"``, …). The time dimension is kept, one step
+        offset alias (`"1MS"`, `"YS"`, `"7D"`, …). The time dimension is kept, one step
         per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
         start for a start-anchored alias and its end for an end-anchored one. Over steps in
-        January, February and March 2020, ``"MS"`` labels the bins 01-01 / 02-01 / 03-01 while
-        ``"ME"`` labels them 01-31 / 02-29 / 03-31, and ``"W"`` labels each week by its Sunday.
+        January, February and March 2020, `"MS"` labels the bins 01-01 / 02-01 / 03-01 while
+        `"ME"` labels them 01-31 / 02-29 / 03-31, and `"W"` labels each week by its Sunday.
 
         Args:
             freq: A pandas offset alias naming the bin width.
-            how: The statistic each bin is reduced with. Defaults to ``"mean"``.
+            how: The statistic each bin is reduced with. Defaults to `"mean"`.
             skipna: Skip the declared no-data value and NaN. Defaults to True.
-            q: The quantile, required when ``how="quantile"``.
+            q: The quantile, required when `how="quantile"`.
 
         Returns:
             MeshDataset: A new dataset with one time step per bin.
 
         Raises:
             ValueError: No variable has a time dimension, the coordinates are not date-like,
-                or ``how``/``q`` is invalid.
+                or `how`/`q` is invalid.
+
+        Examples:
+            - Three dated steps in two months:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"rain": np.array([[1.0], [3.0], [10.0]])},
+                ...     data_locations={"rain": "face"},
+                ... )
+                >>> mesh["rain"].attributes = {
+                ...     "time_values": ["2020-01-01", "2020-01-15", "2020-02-01"]
+                ... }
+                >>> mesh.selection.resample("1MS")["rain"].data.tolist()
+                [[2.0], [10.0]]
+
+                ```
         """
         return self.reduce(how, skipna=skipna, q=q, groupby=freq)
 
