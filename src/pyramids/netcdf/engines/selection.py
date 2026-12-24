@@ -5013,15 +5013,15 @@ class _Selection(_Engine["NetCDFBase"]):
             TypeError: `func` is not callable, does not take `x` plus one parameter per `p0`
                 entry, `p0` is not a sequence of numbers, or `bounds` is not a `(lower, upper)`
                 pair.
-            ValueError: The container has no data variables; `dim` is a spatial axis, is not a
-                band dimension, resolves to no usable coordinates, or is shorter than `len(p0)`
-                steps, which is the fewest the fit is determined by; an entry of `p0` lies
-                outside its bounds; a lower bound is not below its upper one, or a side of
-                `bounds` holds another number of entries than there are parameters; `p0` is empty; or the cube already carries a dimension named
-                `param`, which the fitted values would collide with. Unlike the other
-                coordinate-aware members this does **not** require a monotonic axis: a
-                least-squares fit treats the coordinates as scattered samples and is indifferent
-                to their order.
+            ValueError: The container has no data variables; `dim` is a spatial axis, is not a band
+                dimension, resolves to no usable coordinates, or is shorter than `len(p0)` steps,
+                which is the fewest the fit is determined by; an entry of `p0` lies outside its
+                bounds; a lower bound is not below its upper one, or a side of `bounds` holds
+                another number of entries than there are parameters; `p0` is empty; or the cube
+                already carries a dimension named `param`, which the fitted values would collide
+                with. Unlike the other coordinate-aware members this does **not** require a
+                monotonic axis: a least-squares fit treats the coordinates as scattered samples and
+                is indifferent to their order.
 
         Examples:
             - A straight line recovered as a two-parameter model:
