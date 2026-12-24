@@ -46,7 +46,7 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 83 *measured* disagreements, each stored with the parameter names both
+     ``ENGINE_BASELINE`` is 85 *measured* disagreements, each stored with the parameter names both
      sides take, so a new one fails and so does an old one whose names or order change (#1863). It
      asserts nothing about whether those 75 are acceptable.
 
@@ -712,6 +712,14 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             'crs',
         ),
         ('variable_name', 'location', 'geometry', 'dropna', 'mask', 'touch', 'crs'),
+    ),
+    "vector.trace_particles": (
+        ('u_bands', 'v_bands', 'times', 'seeds', 'duration', 'step', 'rng', 'wrap'),
+        ('u', 'v', 'times', 'seeds', 'duration', 'step', 'rng'),
+    ),
+    "vector.trace_streamlines": (
+        ('u_band', 'v_band', 'seeds', 'duration', 'step', 'rng'),
+        ('u', 'v', 'seeds', 'duration', 'step', 'rng', 'time_index'),
     ),
 }
 
@@ -1808,7 +1816,7 @@ class TestTheEngineBaselineRecordsHow:
 
     def test_the_baseline_holds_the_measured_count(self):
         """Growing or shrinking the baseline has to be a visible edit here too."""
-        assert len(ENGINE_BASELINE) == 83, f"now {len(ENGINE_BASELINE)} entries"
+        assert len(ENGINE_BASELINE) == 85, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_the_recorded_pair_is_the_parameters_of_both_sides(self):
         """The pair is ordered `NetCDFBase` first, mesh second."""

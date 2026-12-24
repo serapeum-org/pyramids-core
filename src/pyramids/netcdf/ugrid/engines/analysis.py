@@ -1801,7 +1801,7 @@ class _MeshAnalysis(_MeshEngine):
         if (x is None) != (y is None) or (x is None) == (points is None):
             raise ValueError("sample: give either `points`, or both `x` and `y`.")
         if points is not None:
-            x, y = self._point_coordinates(points)
+            x, y = self._ds._point_coordinates("sample", "points", points)
         xs = np.atleast_1d(np.asarray(x, dtype="float64"))
         ys = np.atleast_1d(np.asarray(y, dtype="float64"))
         idx = self._locate_elements(variable_name, var, mesh, xs, ys, method)
@@ -1809,42 +1809,6 @@ class _MeshAnalysis(_MeshEngine):
         inside = idx >= 0
         out[inside] = arr[idx[inside]]
         return out
-
-    def _point_coordinates(
-        self, points: Any
-    ) -> tuple[np.typing.NDArray, np.typing.NDArray]:
-        """The x and y of a table of points, in the mesh CRS.
-
-        Args:
-            points: Point features, or a `DataFrame` with `x` and `y` columns.
-
-        Returns:
-            tuple: The x and y coordinates.
-
-        Raises:
-            TypeError: `points` is not a table.
-            ValueError: The table has no `x` / `y` columns, or a geometry that is not a point.
-        """
-        if isinstance(points, gpd.GeoDataFrame):
-            geometry = points.geometry
-            if not (geometry.geom_type == "Point").all():
-                raise ValueError(
-                    "sample: `points` holds geometries that are not points; use `zonal_stats` "
-                    "for polygons and `sample_line` for a line."
-                )
-            if geometry.crs is not None and self._ds.crs is not None:
-                geometry = geometry.to_crs(self._ds.crs)
-            x, y = geometry.x, geometry.y
-        elif isinstance(points, DataFrame):
-            if not {"x", "y"} <= set(points.columns):
-                raise ValueError("sample: `points` needs an 'x' and a 'y' column.")
-            x, y = points["x"], points["y"]
-        else:
-            raise TypeError(
-                "sample: `points` must be a FeatureCollection, a GeoDataFrame or a "
-                f"DataFrame, got {type(points).__name__}."
-            )
-        return x.to_numpy(dtype="float64"), y.to_numpy(dtype="float64")
 
     def sample_line(self, line: Any, variable_name: str | None = None) -> Any:
         """Sample a variable along a line, ordered by distance along it.

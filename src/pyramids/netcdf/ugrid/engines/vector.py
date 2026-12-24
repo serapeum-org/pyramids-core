@@ -11,7 +11,8 @@ live in :mod:`pyramids.netcdf.ugrid.analysis`, :mod:`~pyramids.netcdf.ugrid.grap
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -23,6 +24,38 @@ from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import graph as _graph
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
+from pyramids.netcdf.ugrid.tracing import MeshFlow
+
+if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.models import MeshVariable
+
+
+def _seconds(var: MeshVariable) -> np.typing.NDArray:
+    """When each of a variable's steps holds, in seconds since the first.
+
+    Args:
+        var: The temporal variable, whose steps must be dated.
+
+    Returns:
+        np.ndarray: One value per step.
+
+    Raises:
+        ValueError: The steps are numbers, or carry no time at all. Their unit is unknown, and
+            guessing seconds would scale every path by the mistake.
+    """
+    stamps = var.attributes.get("time_values")
+    if stamps is None or len(stamps) != var.n_time_steps:
+        stamps = []
+    if len(stamps) and isinstance(stamps[0], np.datetime64):
+        gaps = [(stamp - stamps[0]) / np.timedelta64(1, "s") for stamp in stamps]
+    elif len(stamps) and hasattr(stamps[0], "isoformat"):
+        gaps = [(stamp - stamps[0]).total_seconds() for stamp in stamps]
+    else:
+        raise ValueError(
+            f"trace_particles: the steps of {var.name!r} are not dates, so when they hold is "
+            "unknown; pass `times` in seconds."
+        )
+    return np.asarray(gaps, dtype="float64")
 
 
 class _MeshVector(_MeshEngine):
@@ -283,6 +316,257 @@ class _MeshVector(_MeshEngine):
             var.nodata,
         )
         return self._ds._rewrap(var, labels, nodata=None)
+
+    def trace_streamlines(
+        self,
+        u: str,
+        v: str,
+        *,
+        seeds: int | FeatureCollection | gpd.GeoDataFrame = 200,
+        duration: float,
+        step: float | None = None,
+        rng: int | None = None,
+        time_index: int = 0,
+    ) -> FeatureCollection:
+        """Trace the path a parcel takes through a steady flow on the mesh.
+
+        The mesh form of the raster `trace_streamlines`, run by the same fourth-order
+        Runge-Kutta scheme. The components are interpolated between the nodes of each face; a
+        face variable is averaged onto the nodes first. A path ends where it leaves the mesh or
+        meets a face without data, and keeps the vertices it had. One that cannot take a first
+        step is dropped.
+
+        On a geographic CRS the components become degrees at each parcel's own latitude, on the
+        ellipsoid. On a projected one they are applied in the CRS's own units, without its
+        point scale factor.
+
+        Args:
+            u: The variable holding the eastward component, in metres per second.
+            v: The variable holding the northward component, at the same location as `u`.
+            seeds: Where the paths start: point features, reprojected when they declare another
+                CRS, a `DataFrame` with `x` and `y` columns, or how many to place at random in
+                the centres of faces that hold data.
+            duration: How long to follow each parcel, in seconds.
+            step: Seconds between vertices. `None` lets a parcel cross at most about half a face
+                at a time, going by all but the smallest faces.
+            rng: Seed for the random starts, so a call can be repeated.
+            time_index: The step read from temporal variables. Defaults to the first.
+
+        Returns:
+            FeatureCollection: One `LineString` per path in the mesh CRS, with a `timestamps`
+            column holding the seconds since the path started, one per vertex.
+
+        Raises:
+            KeyError: `u` or `v` is not a variable of this mesh.
+            ValueError: `duration`, `step` or a count of `seeds` is not positive; `u` and `v`
+                are not both on the faces or both on the nodes; the mesh has no CRS or no face
+                holding both components; or `step` would need more than 20,000 steps.
+
+        Examples:
+            - Ten minutes in an eastward flow of 1 m/s:
+                ```python
+                >>> import numpy as np
+                >>> import pandas as pd
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1000.0, 1000.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1000.0, 1000.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"u": np.ones(2), "v": np.zeros(2)},
+                ...     epsg=32631,
+                ... )
+                >>> start = pd.DataFrame({"x": [100.0], "y": [500.0]})
+                >>> path = mesh.vector.trace_streamlines("u", "v", seeds=start, duration=600.0)
+                >>> [round(value) for value in path.geometry.iloc[0].coords[-1]]
+                [700, 500]
+
+                ```
+
+        See Also:
+            trace_particles: Follow a flow that changes in time.
+            pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot_vector_field: Draw the same
+                pair as arrows.
+        """
+        if duration <= 0:
+            raise ValueError(f"duration must be positive, got {duration!r}.")
+        flow = self._flow("trace_streamlines", u, v, None, time_index)
+        return self._traced("trace_streamlines", flow, seeds, duration, step, rng)
+
+    def trace_particles(
+        self,
+        u: str,
+        v: str,
+        times: Sequence[float] | None = None,
+        *,
+        seeds: int | FeatureCollection | gpd.GeoDataFrame = 200,
+        duration: float,
+        step: float | None = None,
+        rng: int | None = None,
+    ) -> FeatureCollection:
+        """Trace the path a particle takes through a flow that changes in time.
+
+        As :meth:`trace_streamlines`, with the components also interpolated between the time
+        steps either side of each moment. A path ends as well where the steps run out. A mesh
+        that closes the globe is not joined across its cut: a path stops there.
+
+        Args:
+            u: The temporal variable holding the eastward component, in metres per second.
+            v: The temporal variable holding the northward component, with the same steps and
+                location as `u`.
+            times: When each step holds, in seconds, ascending. `None` reads it from the dates
+                of `u`.
+            seeds: Where the paths start, as on :meth:`trace_streamlines`.
+            duration: How long to follow each parcel, in seconds. A negative value starts at the
+                last step and follows the flow backwards, to show where something came from.
+            step: Seconds between vertices, as on :meth:`trace_streamlines`.
+            rng: Seed for the random starts, so a call can be repeated.
+
+        Returns:
+            FeatureCollection: As :meth:`trace_streamlines`, with negative `timestamps` when
+            tracing backwards.
+
+        Raises:
+            KeyError: `u` or `v` is not a variable of this mesh.
+            ValueError: `duration` is zero; `u` and `v` are not temporal, or differ in their
+                steps or location; `times` is left out and the steps are not dates; `times` does
+                not ascend or does not fit the steps; or as on :meth:`trace_streamlines`.
+
+        Examples:
+            - A flow growing from 0 to 2 m/s in 600 s carries a parcel 600 m:
+                ```python
+                >>> import numpy as np
+                >>> import pandas as pd
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1000.0, 1000.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1000.0, 1000.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"u": np.array([[0.0, 0.0], [2.0, 2.0]]), "v": np.zeros((2, 2))},
+                ...     data_locations={"u": "face", "v": "face"},
+                ...     epsg=32631,
+                ... )
+                >>> start = pd.DataFrame({"x": [100.0], "y": [500.0]})
+                >>> path = mesh.vector.trace_particles(
+                ...     "u", "v", [0.0, 600.0], seeds=start, duration=600.0
+                ... )
+                >>> [round(value) for value in path.geometry.iloc[0].coords[-1]]
+                [700, 500]
+
+                ```
+
+        See Also:
+            trace_streamlines: Follow a steady flow, one time step of the same variables.
+        """
+        if duration == 0:
+            raise ValueError(
+                "duration must be non-zero; a negative value traces the flow backwards."
+            )
+        first = self._ds._facade_variable("trace_particles", u)
+        if not first.has_time or (first.n_time_steps or 0) < 2:
+            raise ValueError(
+                f"trace_particles: a changing flow needs at least two time steps, and {u!r} "
+                "has fewer; use trace_streamlines for a steady flow."
+            )
+        moments = _seconds(first) if times is None else np.asarray(times, dtype=float)
+        if moments.shape != (first.n_time_steps,) or not np.all(np.diff(moments) > 0):
+            raise ValueError(
+                f"trace_particles: `times` needs {first.n_time_steps} ascending values, one "
+                f"per step; got {moments.tolist()}."
+            )
+        flow = self._flow("trace_particles", u, v, moments, 0)
+        return self._traced("trace_particles", flow, seeds, duration, step, rng)
+
+    def _flow(
+        self,
+        operation: str,
+        u: str,
+        v: str,
+        times: np.ndarray | None,
+        time_index: int,
+    ) -> MeshFlow:
+        """Read two variables as the flow a tracer follows.
+
+        Args:
+            operation: The calling method's name, for the messages.
+            u: The eastward variable.
+            v: The northward variable.
+            times: When every step holds, or `None` to read the one at `time_index`.
+            time_index: The step of a steady flow.
+
+        Returns:
+            MeshFlow: The flow.
+
+        Raises:
+            ValueError: The mesh has no CRS, or the variables do not pair up on its faces or
+                nodes.
+        """
+        # A path crosses faces; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d(operation)
+        if self._ds.crs is None:
+            raise ValueError(
+                f"{operation} needs a CRS to convert metres per second into ground movement; "
+                "this mesh declares none."
+            )
+        parts, locations = [], []
+        for name in (u, v):
+            var = self._ds._facade_variable(operation, name)
+            locations.append(var.location)
+            if times is None:
+                _, values = self._ds._element_values(name, time_index)
+                parts.append(values[None, :])
+            else:
+                values = self._ds._gap_free(var)
+                if var.has_time:
+                    values = np.moveaxis(values, var.time_axis_index, 0)
+                parts.append(np.asarray(values, dtype="float64"))
+        if locations[0] != locations[1] or locations[0] not in ("face", "node"):
+            raise ValueError(
+                f"{operation}: {u!r} and {v!r} must both be on the faces or both on the "
+                f"nodes; they are on the {locations[0]}s and the {locations[1]}s."
+            )
+        shapes = [part.shape for part in parts]
+        if shapes[0] != shapes[1] or parts[0].ndim != 2:
+            raise ValueError(
+                f"{operation}: {u!r} and {v!r} need the same steps, one value per element; "
+                f"got shapes {shapes[0]} and {shapes[1]}."
+            )
+        moments = np.zeros(1) if times is None else times
+        return MeshFlow(mesh, parts[0], parts[1], locations[0], moments, self._ds.crs)
+
+    def _traced(
+        self,
+        operation: str,
+        flow: MeshFlow,
+        seeds: Any,
+        duration: float,
+        step: float | None,
+        rng: int | None,
+    ) -> FeatureCollection:
+        """Place the starts and follow them.
+
+        Args:
+            operation: The calling method's name, for the messages.
+            flow: The flow to follow.
+            seeds: A table of points, or how many random starts to place.
+            duration: Seconds to follow each parcel, either sign.
+            step: Seconds between vertices, or `None`.
+            rng: Seed for the random starts.
+
+        Returns:
+            FeatureCollection: The paths.
+
+        Raises:
+            ValueError: `step` or a count of `seeds` is not positive.
+        """
+        if step is not None and step <= 0:
+            raise ValueError(f"step must be positive, got {step!r}.")
+        if isinstance(seeds, (int, np.integer)):
+            if seeds <= 0:
+                raise ValueError(f"seeds must be a positive count, got {seeds!r}.")
+            x, y = flow.random_starts(int(seeds), rng)
+        else:
+            x, y = self._ds._point_coordinates(operation, "seeds", seeds)
+        return flow.trace(x, y, duration, step)
 
     def voronoi(self) -> Any:
         """The Voronoi tesselation of the mesh nodes (the mesh dual).
