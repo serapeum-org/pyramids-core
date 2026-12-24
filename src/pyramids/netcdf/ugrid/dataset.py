@@ -6560,13 +6560,18 @@ def _coarsened_variable(
     axis = cast("int", var.time_axis_index)
     # One coarsen implementation (D6): the window positions and the grouped reduction are the
     # shared raster/mesh primitives, and `boundary` is now the caller's to choose rather than a
-    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. The sentinel is
-    # masked to NaN first and `ndv=None` is passed, so
-    # a declared gap is skipped (not averaged in) and an all-missing block stays NaN rather than
-    # declaring the sentinel — the positional binner's long-standing convention.
+    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. While gaps are
+    # skipped the sentinel is masked to NaN first and `ndv=None` is passed, so a declared gap is
+    # not averaged in and an all-missing block stays NaN rather than declaring the sentinel — the
+    # positional binner's long-standing convention. Without `skipna` it is read as the number it
+    # is, as `reduce` and `groupby_bins` read it (#1935).
     resized, positions = window_positions("time", len(coord), window, boundary)
     labels = [coord[int(group[0])] for group in positions]
-    masked = gaps_as_nan(np.asarray(data), var.nodata)
+    masked = (
+        gaps_as_nan(np.asarray(data), var.nodata)
+        if skipna
+        else np.asarray(data, dtype="float64")
+    )
     if resized > masked.shape[axis]:
         # `boundary="pad"` reports a trailing partial window, so its last group indexes past the
         # real steps -- `window_positions(size=3, window=2, "pad")` returns groups [[0, 1],

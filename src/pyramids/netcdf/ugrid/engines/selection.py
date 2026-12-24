@@ -481,8 +481,9 @@ class _MeshSelection(_MeshEngine):
                 it as a shorter final window. Same name, default and meaning as
                 :meth:`pyramids.netcdf.NetCDFBase.coarsen` -- both resolve it through the shared
                 ``window_positions``. The default was effectively ``"trim"`` before #1816.
-            skipna: Whether a gap inside a window is skipped rather than poisoning the whole
-                block. Defaults to ``True``, as on :meth:`reduce`.
+            skipna: Whether a gap inside a window is skipped. Defaults to `True`, as on
+                :meth:`reduce`. With `False` a `NaN` makes the whole block `NaN`, and the declared
+                no-data value counts as the number it is.
             q: The quantile for ``how="quantile"``, in ``[0, 1]``; rejected for any other
                 ``how``. Defaults to ``None``, as on :meth:`reduce`.
 
