@@ -50,6 +50,19 @@ def _broken_loader():
     raise ImportError("no module named 'ghost'")
 
 
+def _registration_raising_loader():
+    """Return an ``add_<domain>_commands`` callable that raises when it is invoked.
+
+    The callable imports cleanly (``ep.load()`` succeeds) but blows up while
+    registering its verbs — the exact case #1963 is about.
+    """
+
+    def add(sub):
+        raise RuntimeError("registration blew up")
+
+    return add
+
+
 class TestDiscoverPlugins:
     """`discover_plugins` records load status without registering anything."""
 
@@ -133,3 +146,30 @@ class TestPluginsListCLI:
         ep = _FakeEP("myplug", _good_loader)
         monkeypatch.setattr(cli_plugins, "entry_points", lambda group=None: [ep])
         assert main(["myplugcmd"]) == 0, "the plugin-contributed verb should dispatch"
+
+    def test_list_reports_registration_failure_json(self, monkeypatch, capsys):
+        """A plugin that imports but raises while registering is reported as failed (#1963)."""
+        ep = _FakeEP(
+            "breaker",
+            _registration_raising_loader,
+            dist=_FakeDist("pyramids-breaker", "0.1"),
+        )
+        monkeypatch.setattr(cli_plugins, "entry_points", lambda group=None: [ep])
+        assert main(["plugins", "list", "--json"]) == 0
+        (record,) = json.loads(capsys.readouterr().out)
+        assert record["status"] == "error", (
+            "a plugin that raised while registering must not report ok"
+        )
+        assert "registration blew up" in record["error"], (
+            "the registration error text should be surfaced by plugins list"
+        )
+
+    def test_list_reports_registration_failure_text(self, monkeypatch, capsys):
+        """The text rendering of `plugins list` also marks a registration failure."""
+        ep = _FakeEP("breaker", _registration_raising_loader)
+        monkeypatch.setattr(cli_plugins, "entry_points", lambda group=None: [ep])
+        assert main(["plugins", "list"]) == 0
+        out = capsys.readouterr().out
+        assert "ERROR" in out and "registration blew up" in out, (
+            "text output should name the registration failure"
+        )
