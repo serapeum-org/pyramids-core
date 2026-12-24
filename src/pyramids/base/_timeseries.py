@@ -31,6 +31,7 @@ __all__ = [
     "cumulative_integrate_axis",
     "curvefit_axis",
     "differentiate_axis",
+    "fit_bounds",
     "harmonic_axis",
     "integrate_axis",
     "interp_axis",
@@ -683,6 +684,71 @@ def _fit_parameter_count(func: Any, p0: Any) -> int:
     return len(fitted)
 
 
+def fit_bounds(
+    p0: Any, bounds: Any, count: int
+) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
+    """The bounds of a fit, one lower and one upper value per parameter.
+
+    `curve_fit` refuses bounds it cannot use for every element in turn, which the per-element
+    handlers read as an element that cannot be fitted. A typo in `p0` or `bounds` then gave a
+    result of nothing but `NaN` and blamed the data, so the mistake is named here instead.
+
+    Args:
+        p0: The initial guess, or `None` to let `curve_fit` start inside the bounds.
+        bounds: `(lower, upper)`, each a number or one entry per parameter, or `None`.
+        count: How many parameters are fitted.
+
+    Returns:
+        tuple | None: The lower and the upper bounds, each of length `count`, or `None` for an
+        unbounded fit.
+
+    Raises:
+        TypeError: `bounds` is not a pair.
+        ValueError: Either side has a length that is neither 1 nor `count`; a lower bound is not
+            below its upper one; or an entry of `p0` lies outside its bounds.
+    """
+    if bounds is None:
+        return None
+    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
+        raise TypeError(
+            f"curvefit() needs bounds as a (lower, upper) pair, but got {bounds!r}."
+        )
+    sides = []
+    for label, side in zip(("lower", "upper"), bounds):
+        values = np.asarray(side, dtype="float64").ravel()
+        if values.size not in (1, count):
+            raise ValueError(
+                f"curvefit() needs the {label} bound to hold 1 or {count} entries, one per "
+                f"parameter, but it holds {values.size}."
+            )
+        sides.append(np.broadcast_to(values, (count,)).copy())
+    lower, upper = sides
+    # `curve_fit` refuses equal bounds too: a parameter that cannot move is not one to fit.
+    crossed = np.flatnonzero(lower >= upper)
+    if crossed.size:
+        raise ValueError(
+            "curvefit() needs every lower bound below its upper, and "
+            + "; ".join(
+                f"lower[{index}]={lower[index]}, upper[{index}]={upper[index]}"
+                for index in crossed
+            )
+            + "."
+        )
+    if p0 is not None:
+        start = np.atleast_1d(np.asarray(p0, dtype="float64"))
+        outside = np.flatnonzero((start < lower) | (start > upper))
+        if outside.size:
+            raise ValueError(
+                "curvefit() needs every p0 entry inside its bounds, and "
+                + "; ".join(
+                    f"p0[{index}]={start[index]} not in [{lower[index]}, {upper[index]}]"
+                    for index in outside
+                )
+                + "."
+            )
+    return lower, upper
+
+
 def curvefit_axis(
     values: np.ndarray,
     coord: Any,
@@ -690,6 +756,9 @@ def curvefit_axis(
     p0: Any = None,
     axis: int = 0,
     nodata: Any = None,
+    *,
+    bounds: Any = None,
+    full: bool = False,
 ) -> np.typing.NDArray:
     """Fit an arbitrary model per element along ``axis``.
 
@@ -704,34 +773,47 @@ def curvefit_axis(
         p0: Initial parameter guess, or ``None``.
         axis: The axis to fit along.
         nodata: Sentinel to exclude alongside NaN, or ``None``.
+        bounds: `(lower, upper)` limits for the parameters, as :func:`fit_bounds` takes them.
+        full: Put the sum of the squared residuals before the parameters. `curve_fit` can give up
+            and hand `p0` back without raising, and only the residual shows it.
 
     Returns:
-        np.ndarray: Fitted parameters with ``axis`` replaced by one of length ``n_params``.
+        np.ndarray: Fitted parameters with ``axis`` replaced by one of length ``n_params``, or
+        `n_params + 1` with `full`.
 
     Raises:
-        ValueError: The number of parameters cannot be determined from ``func`` without ``p0``
-            — it is variadic (``*args``) or declares none after ``x``. Keyword-only parameters
-            and ``**kwargs`` are not counted as fitted.
+        TypeError: `bounds` is not a pair.
+        ValueError: `bounds` cannot be used (see :func:`fit_bounds`), or the number of
+            parameters cannot be determined from ``func`` without ``p0`` — it is variadic
+            (``*args``) or declares none after ``x``. Keyword-only parameters and ``**kwargs``
+            are not counted as fitted.
     """
     array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
     x = numeric_coordinate(coord)
     flat = array.reshape(array.shape[0], -1).copy()
     flat[nodata_mask(flat, nodata)] = np.nan
     n_params = _fit_parameter_count(func, p0)
-    out = np.full((n_params, flat.shape[1]), np.nan, dtype="float64")
+    pair = fit_bounds(p0, bounds, n_params)
+    limits = {} if pair is None else {"bounds": pair}
+    first = 1 if full else 0
+    width = first + n_params
+    out = np.full((width, flat.shape[1]), np.nan, dtype="float64")
     for column in range(flat.shape[1]):
         series = flat[:, column]
         finite = np.isfinite(series)
         if finite.sum() < n_params:
             continue
         try:
-            popt, _ = curve_fit(func, x[finite], series[finite], p0=p0)
+            popt, _ = curve_fit(func, x[finite], series[finite], p0=p0, **limits)
+            if full:
+                misses = series[finite] - np.asarray(func(x[finite], *popt))
+                out[0, column] = float(np.sum(misses**2))
         except (RuntimeError, ValueError, TypeError):
             # Non-convergence (or a model the data cannot support) is per element: leave this
             # one NaN and carry on.
             continue
-        out[:, column] = popt
-    return np.moveaxis(out.reshape((n_params, *array.shape[1:])), 0, axis)
+        out[first:, column] = popt
+    return np.moveaxis(out.reshape((width, *array.shape[1:])), 0, axis)
 
 
 def differentiate_axis(

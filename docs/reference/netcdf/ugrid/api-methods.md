@@ -293,7 +293,7 @@ both paths.
 | Method | Source | Description |
 |--------|--------|-------------|
 | `polyfit(deg, variable_name)` | **(D)** | Per-element polynomial fit along time (trend map) |
-| `curvefit(func, p0, variable_name)` | **(D)** | Per-element fit of an arbitrary model along time |
+| `curvefit(func, p0, variable_name, *, bounds, full)` | **(D)** | Per-element fit of an arbitrary model along time |
 | `differentiate(variable_name)` | **(D)** | Derivative along time, honouring the coordinate spacing |
 | `integrate(variable_name)` | **(D)** | Definite integral along time (consumes the axis) |
 | `cumulative_integrate(variable_name)` | **(D)** | Running integral along time (keeps the axis) |

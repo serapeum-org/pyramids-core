@@ -42,6 +42,7 @@ from pyramids.base._reductions import (
     refuse_unbinned,
     window_positions,
 )
+from pyramids.base._timeseries import fit_bounds
 from pyramids.base._utils import apply_unpack, carry_band_packing
 from pyramids.base.crs import crs_equal, crs_spec, sr_from_epsg, sr_from_user_input
 from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
@@ -5062,7 +5063,7 @@ class _Selection(_Engine["NetCDFBase"]):
         """
         count = _assert_initial_guess(p0)
         _assert_model(func, count)
-        _assert_bounds(p0, bounds, count)
+        pair = fit_bounds(p0, bounds, count)
         if dim != _PARAM_DIM:
             # Fitting *along* `param` replaces it, so there is nothing left to collide with —
             # refusing that case rejected a legitimate call, such as fitting the output of one
@@ -5074,7 +5075,7 @@ class _Selection(_Engine["NetCDFBase"]):
             _CurveFit(
                 func=func,
                 p0=tuple(float(value) for value in p0),
-                bounds=bounds,
+                bounds=pair,
                 full=bool(full),
             ),
             caller="curvefit",
@@ -7329,62 +7330,6 @@ def _assert_model(func: Any, count: int) -> None:
             f"curvefit() needs a model it can call as func(x, *p0) with {count} parameter(s), "
             f"but {getattr(func, '__name__', 'the model')} takes "
             f"{required}-{len(positional)} positional argument(s) including x."
-        )
-
-
-def _assert_bounds(p0: Any, bounds: Any, count: int) -> None:
-    """Refuse an initial guess that lies outside its own bounds.
-
-    `curve_fit` raises `ValueError("x0 is infeasible")` for every cell in that case, which the
-    per-cell handler counts as unfittable — so a typo in `p0` or `bounds` produced an all-NaN
-    raster and a warning blaming the data.
-
-    Args:
-        p0: The initial guess.
-        bounds: `(lower, upper)`, each a scalar or one entry per parameter, or `None`.
-        count: How many parameters `p0` declares.
-
-    Raises:
-        TypeError: `bounds` is not a two-item sequence.
-        ValueError: Either side has a length that is neither 1 nor `count`; a lower bound exceeds
-            its upper; or any entry of `p0` lies outside its bounds.
-    """
-    if bounds is None:
-        return
-    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
-        raise TypeError(
-            f"curvefit() needs bounds as a (lower, upper) pair, but got {bounds!r}."
-        )
-    for label, side in (("lower", bounds[0]), ("upper", bounds[1])):
-        if isinstance(side, (list, tuple, np.ndarray)) and len(side) not in (1, count):
-            # Otherwise `broadcast_to` raises a NumPy shape message, which is the same class of
-            # caller mistake this function exists to name.
-            raise ValueError(
-                f"curvefit() needs the {label} bound to hold 1 or {count} entries, one per p0 "
-                f"entry, but it holds {len(side)}."
-            )
-    start = np.asarray(list(p0), dtype="float64")
-    lower = np.broadcast_to(np.asarray(bounds[0], dtype="float64"), start.shape)
-    upper = np.broadcast_to(np.asarray(bounds[1], dtype="float64"), start.shape)
-    if bool(np.any(lower > upper)):
-        raise ValueError(
-            "curvefit() needs every lower bound at or below its upper, and "
-            + "; ".join(
-                f"lower[{index}]={lower[index]} > upper[{index}]={upper[index]}"
-                for index in np.flatnonzero(lower > upper)
-            )
-            + "."
-        )
-    outside = (start < lower) | (start > upper)
-    if bool(np.any(outside)):
-        offenders = [
-            f"p0[{index}]={start[index]} not in [{lower[index]}, {upper[index]}]"
-            for index in np.flatnonzero(outside)
-        ]
-        raise ValueError(
-            "curvefit() needs every p0 entry inside its bounds, and "
-            + "; ".join(offenders)
-            + "."
         )
 
 

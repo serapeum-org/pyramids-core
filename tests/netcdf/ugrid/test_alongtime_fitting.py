@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = pytest.mark.core
@@ -116,6 +117,92 @@ class TestCurvefit:
         )["v"]
         assert fitted.data.shape[0] == 3
         assert "parameter" in fitted.dimensions
+
+
+class TestCurvefitOptions:
+    """`bounds` and `full` answer what they answer on `NetCDFBase.curvefit` (#1934)."""
+
+    STEPS = np.array([[1.0, 5.0], [3.0, 1.0], [5.0, 4.0], [7.0, 2.0]])
+
+    @staticmethod
+    def _line(x, a, b):
+        return a * x + b
+
+    @staticmethod
+    def _stuck(x, a, b):
+        """A model `curve_fit` gives up on without raising, handing `p0` back."""
+        return a * np.exp(-b * (x + 1000.0))
+
+    def _both(self, model, **options):
+        """The fit of the same two series on a mesh and on a cube, as `(parameter, series)`."""
+        stamps = [0.0, 1.0, 2.0, 3.0]
+        cube = NetCDFBase.from_array(
+            self.STEPS.reshape(4, 1, 2),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+            variable_name="v",
+            dims=ExtraDimensions(name="time", values=stamps),
+        ).get_variable("v")
+        mesh = _temporal(self.STEPS, time_values=stamps).selection
+        got = mesh.curvefit(model, [1.0, 1.0], **options)["v"].data
+        twin = cube.curvefit("time", model, [1.0, 1.0], **options).read_array()
+        return got, twin.reshape(got.shape)
+
+    @pytest.mark.parametrize("full", [False, True])
+    @pytest.mark.parametrize(
+        "bounds",
+        [None, (0.0, 10.0), ([0.0, -10.0], [10.0, 10.0]), ([0.0], [10.0])],
+        ids=["none", "scalars", "per parameter", "one entry"],
+    )
+    def test_it_answers_what_the_twin_answers(self, bounds, full):
+        got, twin = self._both(self._line, bounds=bounds, full=full)
+        assert np.isfinite(got).all(), got
+        np.testing.assert_allclose(got, twin)
+
+    def test_a_bound_holds_the_slope(self):
+        """The second face falls by 0.6 a step, which a slope of at least 0 cannot follow."""
+        free, _ = self._both(self._line)
+        held, _ = self._both(self._line, bounds=([0.0, -10.0], [10.0, 10.0]))
+        assert free[0].tolist() == pytest.approx([2.0, -0.6])
+        assert held[0].tolist() == pytest.approx([2.0, 0.0], abs=1e-6)
+        assert held[1].tolist() == pytest.approx([1.0, 3.0], abs=1e-6)
+
+    @pytest.mark.filterwarnings("ignore:Covariance of the parameters")
+    def test_the_residual_tells_a_failed_fit(self):
+        """Both faces come back as `p0`, and only the residual, which comes first, says so."""
+        got, twin = self._both(self._stuck, full=True)
+        assert got.tolist() == [[84.0, 46.0], [1.0, 1.0], [1.0, 1.0]]
+        np.testing.assert_allclose(got, twin)
+
+    def test_a_face_that_cannot_be_fitted_has_no_residual(self):
+        values = self.STEPS.copy()
+        values[1:, 1] = np.nan
+        fitted = _temporal(values).selection.curvefit(self._line, full=True)["v"].data
+        assert fitted[0, 0] == pytest.approx(0.0, abs=1e-12)
+        assert np.isnan(fitted[:, 1]).all()
+
+    def test_bounds_work_without_a_first_guess(self):
+        mesh = _temporal(self.STEPS, time_values=[0.0, 1.0, 2.0, 3.0]).selection
+        fitted = mesh.curvefit(self._line, bounds=(0.0, 10.0))["v"].data
+        assert fitted[0].tolist() == pytest.approx([2.0, 0.0], abs=1e-6)
+
+    @pytest.mark.parametrize(
+        ("bounds", "message"),
+        [
+            (([5.0, 0.0], [1.0, 9.0]), "below its upper"),
+            (([1.0, 0.0], [1.0, 9.0]), "below its upper"),
+            ((2.0, 9.0), "inside its bounds"),
+            (([0.0] * 3, [9.0] * 3), "1 or 2 entries"),
+        ],
+    )
+    def test_bounds_it_refuses(self, bounds, message):
+        mesh = _temporal(self.STEPS).selection
+        with pytest.raises(ValueError, match=message):
+            mesh.curvefit(self._line, [1.0, 1.0], bounds=bounds)
+
+    def test_bounds_that_are_not_a_pair(self):
+        mesh = _temporal(self.STEPS).selection
+        with pytest.raises(TypeError, match="pair"):
+            mesh.curvefit(self._line, [1.0, 1.0], bounds=10.0)
 
 
 class TestDifferentiate:

@@ -1319,7 +1319,13 @@ class _MeshSelection(_MeshEngine):
         )
 
     def curvefit(
-        self, func: Any, p0: Any = None, variable_name: str | None = None
+        self,
+        func: Any,
+        p0: Any = None,
+        variable_name: str | None = None,
+        *,
+        bounds: Any = None,
+        full: bool = False,
     ) -> MeshDataset:
         """Fit an arbitrary model per element along time (#1377).
 
@@ -1327,19 +1333,53 @@ class _MeshSelection(_MeshEngine):
         closed form; an element whose fit does not converge yields ``NaN`` parameters rather
         than failing the whole call, so one bad face does not lose the other thousands.
 
+        Not every failed fit is a `NaN`. The solver can give up without saying so and hand `p0`
+        back, which looks like a result. `full=True` adds the sum of the squared residuals, which
+        is far larger there than for a fit that worked.
+
         Args:
             func: The model ``f(x, *params)``. ``x`` is the time coordinate as seconds elapsed
                 from the first stamp when the axis carries datetimes.
             p0: Initial parameter guess. Without one the parameter count is read from ``func``'s
                 signature.
             variable_name: Variable to fit (default: every temporal variable).
+            bounds: `(lower, upper)` limits for the parameters, each a number or one entry per
+                parameter. `None` (the default) leaves them free.
+            full: Put the sum of the squared residuals first on the `parameter` axis, before the
+                parameters.
 
         Returns:
             MeshDataset: A new dataset whose variables carry the fitted parameters along a
-            ``parameter`` axis.
+            ``parameter`` axis, one entry longer with `full`.
 
         Raises:
-            ValueError: No variable has a time dimension.
+            TypeError: `bounds` is not a pair.
+            ValueError: No variable has a time dimension; a lower bound is not below its upper
+                one; `p0` lies outside `bounds`; or a side of `bounds` holds another number of
+                entries than there are parameters.
+
+        Examples:
+            - A rate kept at 0 or above, with the residual first:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"h": np.array([[1.0, 5.0], [3.0, 1.0], [5.0, 4.0], [7.0, 2.0]])},
+                ... )
+                >>> fit = mesh.selection.curvefit(
+                ...     lambda x, rate, start: rate * x + start,
+                ...     [1.0, 1.0],
+                ...     bounds=([0.0, -10.0], [10.0, 10.0]),
+                ...     full=True,
+                ... )
+                >>> residual, rate, start = fit["h"].data.round(3)
+                >>> residual.tolist(), rate.tolist()
+                ([0.0, 10.0], [2.0, 0.0])
+
+                ```
 
         See Also:
             polyfit: The closed-form polynomial case, much faster.
@@ -1349,7 +1389,7 @@ class _MeshSelection(_MeshEngine):
         return self._ds._fit_alongtime(
             variable_name,
             lambda values, axis, nodata, coord: _timeseries.curvefit_axis(
-                values, coord, func, p0, axis, nodata
+                values, coord, func, p0, axis, nodata, bounds=bounds, full=full
             ),
             "parameter",
         )

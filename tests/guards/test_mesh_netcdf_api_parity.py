@@ -212,8 +212,7 @@ DIVERGENT: dict[str, str] = {
     "convert_units": "vocabulary: `band=` versus `variable_name=` for the same concept",
     "cumulative_integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
     "curvefit": (
-        "the mesh fits over its time axis, so it selects a variable instead of a `dim`; it "
-        "also lacks `bounds` and `full`, which are axis-agnostic -- see #1816"
+        "the mesh fits over its time axis, so it selects a variable instead of a `dim`"
     ),
     "differentiate": "NetCDF differentiates along `dim`; a mesh has only its time axis",
     "focal_apply": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
@@ -541,7 +540,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "selection.cumulative_integrate": (('dim',), ('variable_name',)),
     "selection.curvefit": (
         ('dim', 'func', 'p0', 'bounds', 'full'),
-        ('func', 'p0', 'variable_name'),
+        ('func', 'p0', 'variable_name', 'bounds', 'full'),
     ),
     "selection.diff": (('dim', 'n', 'label'), ('n', 'label')),
     "selection.differentiate": (('dim',), ('variable_name',)),
