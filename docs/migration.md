@@ -178,10 +178,10 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
-**`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the default,
-used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask that holds no
-centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is unchanged and goes
-by the cell centres ([#1974](https://github.com/serapeum-org/pyramids-core/issues/1974)).
+**`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the
+default, used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask
+that holds no centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is
+unchanged and goes by the cell centres ([#1974](https://github.com/serapeum-org/pyramids-core/issues/1974)).
 
 **The flat method surface is gone; the engine accessors are the API.** Every member that forwarded to an
 engine has been removed, along with the xarray-named aliases. `Dataset` went from 200 public members to 70

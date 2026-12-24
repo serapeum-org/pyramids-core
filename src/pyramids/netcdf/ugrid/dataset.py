@@ -7954,6 +7954,57 @@ def _element_dimension_names(rg: gdal.Group, topo_info: MeshTopologyInfo) -> set
     return names
 
 
+def _no_driver_message(path: str | Path, type_label: str) -> str:
+    """The error text for a file no installed driver reads as the thing asked for.
+
+    Every line that tells the caller what to do has to be one they can follow for this file. A
+    driver is suggested only if it claims the suffix and can open a file by itself, which a
+    `needs_mesh` one cannot. "Install a plugin" is kept for a suffix nobody claims. The pointer
+    to :meth:`MeshDataset.read_file` appears for a NetCDF suffix alone, where handing over a
+    surface mesh is the likely mistake.
+
+    Args:
+        path: The file that could not be read.
+        type_label: What it was to be read as, e.g. `"a 1D network"`.
+
+    Returns:
+        str: The message.
+    """
+    suffix = Path(path).suffix.lower()
+    claiming = sorted(
+        driver.name
+        for driver in drivers_for_suffix(suffix)
+        if "needs_mesh" not in driver.capabilities
+    )
+    # The path is interpolated bare rather than through `!r`: on Windows the repr doubles
+    # every separator, which is noisy in a message this long.
+    lines = [f"No installed driver reads {path} as {type_label}."]
+    if claiming:
+        lines.append(f"  Drivers claiming {suffix!r}: {', '.join(claiming)}")
+        lines.append(
+            f"  None recognised this file. Force one with "
+            f"read_file(path, driver='{claiming[0]}') if you know it is the right reader."
+        )
+    else:
+        installed = ", ".join(sorted(mesh_drivers())) or "none installed"
+        # "claims" would be false when a `needs_mesh` driver claims the suffix but cannot
+        # open a file by itself, which is exactly the case filtered out above.
+        lines.append(
+            f"  No installed driver opens {suffix!r} on its own. Installed: {installed}"
+        )
+        lines.append("  Install a mesh driver plugin that reads this format.")
+    if suffix in NETCDF_SUFFIXES:
+        lines.append(
+            f"  If this file holds a surface mesh rather than {type_label}, read it with "
+            "MeshDataset.read_file."
+        )
+    lines.append(
+        f"  The built-in UGRID reader is not a route to {type_label}: it builds a 2D mesh "
+        "whatever topology dimension a file declares."
+    )
+    return "\n".join(lines)
+
+
 def _read_object_through_driver(
     path: str | Path,
     driver: str | None,
@@ -7966,11 +8017,10 @@ def _read_object_through_driver(
 ) -> _MeshObject:
     """Resolve a mesh driver and read ``path`` as a ``cls``, for the driver-only read entries.
 
-    Shared by :meth:`Network.read_file` (#1702) and :meth:`Mesh1d2d.read_file` (#1701). Both
-    are driver-only, like :meth:`Mesh1d.read_file`: pyramids' built-in UGRID reader builds a
-    :class:`Mesh2d` whatever topology dimension a file declares, so a standalone branch layer
-    or a coupled 1D2D model always comes from a plugin. This mirrors
-    ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDF suffix short-circuits ahead
+    Shared by :meth:`Mesh1d.read_file`, :meth:`Network.read_file` (#1702),
+    :meth:`Mesh1d2d.read_file` (#1701) and :meth:`Mesh3d.read_file`. All are driver-only:
+    pyramids' built-in UGRID reader builds a :class:`Mesh2d` whatever topology dimension a file
+    declares, so anything else always comes from a plugin. A NetCDF suffix short-circuits ahead
     of driver discovery, so the NetCDFBase fallback runs here at resolution time rather than
     after a built-in read fails (there is none to fail).
 
@@ -7997,13 +8047,16 @@ def _read_object_through_driver(
         UnsupportedMeshFormatError: A reserved driver name was given; no installed driver
             reads the file; or the driver returned a different mesh type.
     """
+    # Before anything about drivers: a path that does not exist is a missing file, whatever
+    # reader was named.
     _require_existing_file(path)
     if driver is not None and driver.strip().lower() in RESERVED_NAMES:
         raise UnsupportedMeshFormatError(
             f"{driver!r} is a reserved name for pyramids' own built-in reading, not a "
             f"plugin, and it cannot produce a {cls.__name__}: the built-in UGRID reader "
-            f"builds a 2D mesh whatever topology dimension a file declares. Name a plugin "
-            f"driver that reads {path} as {type_label}."
+            f"builds a 2D mesh whatever topology dimension a file declares. Read {path} with "
+            f"MeshDataset.read_file to get that mesh, or name a plugin driver that reads this "
+            f"file as {type_label}."
         )
     selected, _native = _resolve_read_driver(path, driver, cls.__name__)
     if selected is None:
@@ -8011,10 +8064,7 @@ def _read_object_through_driver(
     if selected is None:
         if Path(path).is_dir():
             raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
-        raise UnsupportedMeshFormatError(
-            f"No installed mesh driver reads {path} as {type_label}. Install a plugin "
-            f"(for example pyramids-mesh) that declares a driver for this format."
-        )
+        raise UnsupportedMeshFormatError(_no_driver_message(path, type_label))
     return _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
 
 
