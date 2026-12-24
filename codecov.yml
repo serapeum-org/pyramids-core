@@ -1,29 +1,25 @@
 # Codecov configuration.
 #
 # Coverage is aggregated across the tests.yml matrix, which uploads once per cell from each of its
-# two jobs: main-package (OS x 5 Pythons) and extras-package (OS x 7 extra targets: parquet,
-# bare_core_contract, stac, e2e, lazy_plot, mesh_lazy, benchmark_smoke). With no config, Codecov
-# scores the `project` status on whatever shards have arrived when it decides CI is done, so a
-# mid-flight evaluation — or a single superseded/cancelled shard — makes the aggregate look lower
-# than base and flips `codecov/project` red on PRs that changed no source at all. Waiting for the
-# uploads before scoring removes that false negative; a real regression still trips the gate.
+# two jobs: main-package (OS x Pythons) and extras-package (OS x extra targets). Each cell covers a
+# different slice -- a different marker selector, a different set of extras installed -- so Codecov
+# has to merge them all before the aggregate means anything. `wait_for_ci: true` is what makes it
+# wait for CI to finish before scoring.
 #
-# Keep `after_n_builds` in step with the matrix: if the number of OS x (Python or extra-target)
-# combinations in tests.yml changes, update the count here, or Codecov will either score early
-# (too low) or wait forever (never enough uploads arrive).
+# There is deliberately NO `after_n_builds` here. It used to carry the matrix size so Codecov would
+# hold the statuses until that many uploads arrived, but the matrix size lives in tests.yml and the
+# count lived here, with nothing connecting them. It drifted twice: raised 24 -> 33 when the matrix
+# grew (#1460), lowered 33 -> 24 when the pull-request matrix shrank (#1928). The failure is silent
+# both ways -- a count above what a run produces means Codecov waits for uploads that never arrive
+# and never posts `project`/`patch` at all, no red check, just a missing one.
 #
-# It must fit the SMALLER of the two arms, which is a pull request. tests.yml resolves its `os`
-# list from the event, so a run uploads once per cell from each of its two jobs:
-#   pull_request   2 OS x (5 python + 7 extras) = 24 uploads
-#   push to main   3 OS x (5 python + 7 extras) = 36 uploads
-# A count above 24 is never reached on a pull request, and `project`/`patch` then never post at
-# all -- no red check, just a missing one. 24 is reachable on both arms;
-# `wait_for_ci: true` is what keeps a push from scoring on the first 24 of its 36.
-# `tests/guards/test_workflow_policy.py::TestCodecovCanReachItsUploadCount` holds both bounds.
+# Removing it removes the duplicated constant rather than policing it (#1932). If `wait_for_ci`
+# alone turns out not to be enough -- a status posting a figure materially below the true merged
+# coverage, or failing on a pull request that changed no source -- restore `after_n_builds` set to
+# the pull-request arm's upload count, and guard it then.
 codecov:
   require_ci_to_pass: true
   notify:
-    after_n_builds: 24
     wait_for_ci: true
 
 coverage:
