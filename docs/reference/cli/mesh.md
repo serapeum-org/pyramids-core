@@ -1011,8 +1011,8 @@ pyramids mesh advanced groupby-bins [-h] [--overwrite] --bins EDGE [EDGE ...] [-
 | `--overwrite` | optional | replace the output if it already exists |
 | `--bins` | **required** | a single bin count, or two-plus explicit edges |
 | `--how` | optional | aggregation per bin (mean, sum, min, max, ...) |
-| `--right` / `--no-right` | optional | include each bin's right edge (default: on) |
-| `--include-lowest` / `--no-include-lowest` | optional | include the first explicit edge in the first bin (default: off) |
+| `--right` / `--no-right` | optional | include each bin's right edge, for explicit edges (default: on) |
+| `--include-lowest` / `--no-include-lowest` | optional | include the first explicit edge in the first bin (default: on) |
 | `--skipna` / `--no-skipna` | optional | exclude gaps from each bin's reduction (default: on) |
 | `--q` | optional | quantile in [0, 1] when --how quantile |
 

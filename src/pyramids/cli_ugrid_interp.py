@@ -1176,14 +1176,14 @@ def add_ugrid_interp_commands(
         "--right",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="include each bin's right edge (default: on)",
+        help="include each bin's right edge, for explicit edges (default: on)",
     )
     m_gb.add_argument(
         "--include-lowest",
         dest="include_lowest",
         action=argparse.BooleanOptionalAction,
-        default=False,
-        help="include the first explicit edge in the first bin (default: off)",
+        default=True,
+        help="include the first explicit edge in the first bin (default: on)",
     )
     m_gb.add_argument(
         "--skipna",

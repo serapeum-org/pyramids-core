@@ -1427,7 +1427,9 @@ These change what an existing call answers, **without a warning**:
 - **`analysis.footprint`** returns a `GeoDataFrame` with the mesh CRS, one row per separate outline, or `None` when
   nothing is covered.
 - **`selection.groupby_bins`** with explicit edges leaves out a step on the first edge, and raises for a step outside
-  every bin, where it used to include the one and silently drop the other.
+  every bin, where it used to include the one and silently drop the other. With a number of bins, `right=False` has no
+  effect any more: those bins always include their right edge, as on `NetCDFBase`. The `mesh advanced groupby-bins`
+  command still includes the first edge by default, and follows the other two changes.
 
 ```python
 # before
