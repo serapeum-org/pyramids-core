@@ -6303,6 +6303,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids.netcdf.ugrid.graph.centre_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        centre_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids.netcdf.ugrid.graph.merge_small_patches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        merge_small_patches
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids.netcdf.ugrid.graph.sieve" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8391,6 +8413,28 @@
     <span class="md-ellipsis">
       
         proximity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids.netcdf.ugrid.graph.centre_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        centre_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pyramids.netcdf.ugrid.graph.merge_small_patches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        merge_small_patches
       
     </span>
   </a>
@@ -12277,8 +12321,421 @@ connected_components: Label each connected component.</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="pyramids.netcdf.ugrid.graph.centre_distance" class="doc doc-heading"><a href="#pyramids.netcdf.ugrid.graph.centre_distance" class="toclink">
+            <code class="highlight language-python"><span class="n">centre_distance</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">target_faces</span><span class="p">)</span></code>
+
+</a><a href="#pyramids.netcdf.ugrid.graph.centre_distance" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Straight distance from every face centre to the nearest target face's centre.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>mesh</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.Mesh2d&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.ugrid.mesh.Mesh2d&lt;/code&gt;)" href="../mesh/#pyramids.netcdf.ugrid.Mesh2d">Mesh2d</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The mesh topology.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>target_faces</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The indices of the target faces.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>np.ndarray: One distance per face in the units of the mesh coordinates, <code>NaN</code> throughout</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>when there is no target.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeshDataset</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid.graph</span><span class="w"> </span><span class="kn">import</span> <span class="n">centre_distance</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">squares</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">from_arrays</span><span class="p">(</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">... </span>    <span class="n">node_x</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]),</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="gp">... </span>    <span class="n">node_y</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]),</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="gp">... </span>    <span class="n">face_node_connectivity</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">]]),</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="gp">... </span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">centre_distance</span><span class="p">(</span><span class="n">squares</span><span class="o">.</span><span class="n">mesh</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">]))</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="go">[0.0, 1.0]</span>
+</code></pre></div>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyramids/netcdf/ugrid/graph.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1058">1058</a></span>
+<span class="normal"><a href="#__codelineno-0-1059">1059</a></span>
+<span class="normal"><a href="#__codelineno-0-1060">1060</a></span>
+<span class="normal"><a href="#__codelineno-0-1061">1061</a></span>
+<span class="normal"><a href="#__codelineno-0-1062">1062</a></span>
+<span class="normal"><a href="#__codelineno-0-1063">1063</a></span>
+<span class="normal"><a href="#__codelineno-0-1064">1064</a></span>
+<span class="normal"><a href="#__codelineno-0-1065">1065</a></span>
+<span class="normal"><a href="#__codelineno-0-1066">1066</a></span>
+<span class="normal"><a href="#__codelineno-0-1067">1067</a></span>
+<span class="normal"><a href="#__codelineno-0-1068">1068</a></span>
+<span class="normal"><a href="#__codelineno-0-1069">1069</a></span>
+<span class="normal"><a href="#__codelineno-0-1070">1070</a></span>
+<span class="normal"><a href="#__codelineno-0-1071">1071</a></span>
+<span class="normal"><a href="#__codelineno-0-1072">1072</a></span>
+<span class="normal"><a href="#__codelineno-0-1073">1073</a></span>
+<span class="normal"><a href="#__codelineno-0-1074">1074</a></span>
+<span class="normal"><a href="#__codelineno-0-1075">1075</a></span>
+<span class="normal"><a href="#__codelineno-0-1076">1076</a></span>
+<span class="normal"><a href="#__codelineno-0-1077">1077</a></span>
+<span class="normal"><a href="#__codelineno-0-1078">1078</a></span>
+<span class="normal"><a href="#__codelineno-0-1079">1079</a></span>
+<span class="normal"><a href="#__codelineno-0-1080">1080</a></span>
+<span class="normal"><a href="#__codelineno-0-1081">1081</a></span>
+<span class="normal"><a href="#__codelineno-0-1082">1082</a></span>
+<span class="normal"><a href="#__codelineno-0-1083">1083</a></span>
+<span class="normal"><a href="#__codelineno-0-1084">1084</a></span>
+<span class="normal"><a href="#__codelineno-0-1085">1085</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1058" name="__codelineno-0-1058"></a><span class="k">def</span><span class="w"> </span><span class="nf">centre_distance</span><span class="p">(</span><span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span> <span class="n">target_faces</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<a id="__codelineno-0-1059" name="__codelineno-0-1059"></a><span class="w">    </span><span class="sd">"""Straight distance from every face centre to the nearest target face's centre.</span>
+<a id="__codelineno-0-1060" name="__codelineno-0-1060"></a>
+<a id="__codelineno-0-1061" name="__codelineno-0-1061"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1062" name="__codelineno-0-1062"></a><span class="sd">        mesh: The mesh topology.</span>
+<a id="__codelineno-0-1063" name="__codelineno-0-1063"></a><span class="sd">        target_faces: The indices of the target faces.</span>
+<a id="__codelineno-0-1064" name="__codelineno-0-1064"></a>
+<a id="__codelineno-0-1065" name="__codelineno-0-1065"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1066" name="__codelineno-0-1066"></a><span class="sd">        np.ndarray: One distance per face in the units of the mesh coordinates, `NaN` throughout</span>
+<a id="__codelineno-0-1067" name="__codelineno-0-1067"></a><span class="sd">        when there is no target.</span>
+<a id="__codelineno-0-1068" name="__codelineno-0-1068"></a>
+<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1070" name="__codelineno-0-1070"></a><span class="sd">        &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1071" name="__codelineno-0-1071"></a><span class="sd">        &gt;&gt;&gt; from pyramids.netcdf.ugrid import MeshDataset</span>
+<a id="__codelineno-0-1072" name="__codelineno-0-1072"></a><span class="sd">        &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import centre_distance</span>
+<a id="__codelineno-0-1073" name="__codelineno-0-1073"></a><span class="sd">        &gt;&gt;&gt; squares = MeshDataset.from_arrays(</span>
+<a id="__codelineno-0-1074" name="__codelineno-0-1074"></a><span class="sd">        ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),</span>
+<a id="__codelineno-0-1075" name="__codelineno-0-1075"></a><span class="sd">        ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),</span>
+<a id="__codelineno-0-1076" name="__codelineno-0-1076"></a><span class="sd">        ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),</span>
+<a id="__codelineno-0-1077" name="__codelineno-0-1077"></a><span class="sd">        ... )</span>
+<a id="__codelineno-0-1078" name="__codelineno-0-1078"></a><span class="sd">        &gt;&gt;&gt; centre_distance(squares.mesh, np.array([0])).tolist()</span>
+<a id="__codelineno-0-1079" name="__codelineno-0-1079"></a><span class="sd">        [0.0, 1.0]</span>
+<a id="__codelineno-0-1080" name="__codelineno-0-1080"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1081" name="__codelineno-0-1081"></a>    <span class="n">centres</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">face_centroids</span><span class="p">)</span>
+<a id="__codelineno-0-1082" name="__codelineno-0-1082"></a>    <span class="n">distance</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">n_face</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+<a id="__codelineno-0-1083" name="__codelineno-0-1083"></a>    <span class="k">if</span> <span class="n">target_faces</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+<a id="__codelineno-0-1084" name="__codelineno-0-1084"></a>        <span class="n">distance</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">cKDTree</span><span class="p">(</span><span class="n">centres</span><span class="p">[</span><span class="n">target_faces</span><span class="p">])</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">centres</span><span class="p">)</span>
+<a id="__codelineno-0-1085" name="__codelineno-0-1085"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">distance</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float64"</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="pyramids.netcdf.ugrid.graph.merge_small_patches" class="doc doc-heading"><a href="#pyramids.netcdf.ugrid.graph.merge_small_patches" class="toclink">
+            <code class="highlight language-python"><span class="n">merge_small_patches</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">taking_part</span><span class="p">)</span></code>
+
+</a><a href="#pyramids.netcdf.ugrid.graph.merge_small_patches" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Give every small patch of equal values the value of its largest neighbour.</p>
+<p>The mesh form of <code>gdal.SieveFilter</code>. When the largest neighbour is itself too small, its own
+largest neighbour is tried, and so on; a patch that reaches none large enough is left alone.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>mesh</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.Mesh2d&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.ugrid.mesh.Mesh2d&lt;/code&gt;)" href="../mesh/#pyramids.netcdf.ugrid.Mesh2d">Mesh2d</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The mesh topology.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>values</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One value per face.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>threshold</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The smallest patch, in faces, that is kept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>taking_part</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One boolean per face. The others neither change nor lend their value.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>np.ndarray: A copy of <code>values</code> in its own type, with the small patches merged.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeshDataset</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid.graph</span><span class="w"> </span><span class="kn">import</span> <span class="n">merge_small_patches</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">strip</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">from_arrays</span><span class="p">(</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">... </span>    <span class="n">node_x</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]),</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="gp">... </span>    <span class="n">node_y</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]),</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="gp">... </span>    <span class="n">face_node_connectivity</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">]]),</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="gp">... </span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">everywhere</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">merge_small_patches</span><span class="p">(</span><span class="n">strip</span><span class="o">.</span><span class="n">mesh</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">]),</span> <span class="mi">2</span><span class="p">,</span> <span class="n">everywhere</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="go">[1, 1, 1]</span>
+</code></pre></div>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyramids/netcdf/ugrid/graph.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1131">1131</a></span>
+<span class="normal"><a href="#__codelineno-0-1132">1132</a></span>
+<span class="normal"><a href="#__codelineno-0-1133">1133</a></span>
+<span class="normal"><a href="#__codelineno-0-1134">1134</a></span>
+<span class="normal"><a href="#__codelineno-0-1135">1135</a></span>
+<span class="normal"><a href="#__codelineno-0-1136">1136</a></span>
+<span class="normal"><a href="#__codelineno-0-1137">1137</a></span>
+<span class="normal"><a href="#__codelineno-0-1138">1138</a></span>
+<span class="normal"><a href="#__codelineno-0-1139">1139</a></span>
+<span class="normal"><a href="#__codelineno-0-1140">1140</a></span>
+<span class="normal"><a href="#__codelineno-0-1141">1141</a></span>
+<span class="normal"><a href="#__codelineno-0-1142">1142</a></span>
+<span class="normal"><a href="#__codelineno-0-1143">1143</a></span>
+<span class="normal"><a href="#__codelineno-0-1144">1144</a></span>
+<span class="normal"><a href="#__codelineno-0-1145">1145</a></span>
+<span class="normal"><a href="#__codelineno-0-1146">1146</a></span>
+<span class="normal"><a href="#__codelineno-0-1147">1147</a></span>
+<span class="normal"><a href="#__codelineno-0-1148">1148</a></span>
+<span class="normal"><a href="#__codelineno-0-1149">1149</a></span>
+<span class="normal"><a href="#__codelineno-0-1150">1150</a></span>
+<span class="normal"><a href="#__codelineno-0-1151">1151</a></span>
+<span class="normal"><a href="#__codelineno-0-1152">1152</a></span>
+<span class="normal"><a href="#__codelineno-0-1153">1153</a></span>
+<span class="normal"><a href="#__codelineno-0-1154">1154</a></span>
+<span class="normal"><a href="#__codelineno-0-1155">1155</a></span>
+<span class="normal"><a href="#__codelineno-0-1156">1156</a></span>
+<span class="normal"><a href="#__codelineno-0-1157">1157</a></span>
+<span class="normal"><a href="#__codelineno-0-1158">1158</a></span>
+<span class="normal"><a href="#__codelineno-0-1159">1159</a></span>
+<span class="normal"><a href="#__codelineno-0-1160">1160</a></span>
+<span class="normal"><a href="#__codelineno-0-1161">1161</a></span>
+<span class="normal"><a href="#__codelineno-0-1162">1162</a></span>
+<span class="normal"><a href="#__codelineno-0-1163">1163</a></span>
+<span class="normal"><a href="#__codelineno-0-1164">1164</a></span>
+<span class="normal"><a href="#__codelineno-0-1165">1165</a></span>
+<span class="normal"><a href="#__codelineno-0-1166">1166</a></span>
+<span class="normal"><a href="#__codelineno-0-1167">1167</a></span>
+<span class="normal"><a href="#__codelineno-0-1168">1168</a></span>
+<span class="normal"><a href="#__codelineno-0-1169">1169</a></span>
+<span class="normal"><a href="#__codelineno-0-1170">1170</a></span>
+<span class="normal"><a href="#__codelineno-0-1171">1171</a></span>
+<span class="normal"><a href="#__codelineno-0-1172">1172</a></span>
+<span class="normal"><a href="#__codelineno-0-1173">1173</a></span>
+<span class="normal"><a href="#__codelineno-0-1174">1174</a></span>
+<span class="normal"><a href="#__codelineno-0-1175">1175</a></span>
+<span class="normal"><a href="#__codelineno-0-1176">1176</a></span>
+<span class="normal"><a href="#__codelineno-0-1177">1177</a></span>
+<span class="normal"><a href="#__codelineno-0-1178">1178</a></span>
+<span class="normal"><a href="#__codelineno-0-1179">1179</a></span>
+<span class="normal"><a href="#__codelineno-0-1180">1180</a></span>
+<span class="normal"><a href="#__codelineno-0-1181">1181</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1131" name="__codelineno-0-1131"></a><span class="k">def</span><span class="w"> </span><span class="nf">merge_small_patches</span><span class="p">(</span>
+<a id="__codelineno-0-1132" name="__codelineno-0-1132"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span> <span class="n">values</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">threshold</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">taking_part</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>
+<a id="__codelineno-0-1133" name="__codelineno-0-1133"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<a id="__codelineno-0-1134" name="__codelineno-0-1134"></a><span class="w">    </span><span class="sd">"""Give every small patch of equal values the value of its largest neighbour.</span>
+<a id="__codelineno-0-1135" name="__codelineno-0-1135"></a>
+<a id="__codelineno-0-1136" name="__codelineno-0-1136"></a><span class="sd">    The mesh form of `gdal.SieveFilter`. When the largest neighbour is itself too small, its own</span>
+<a id="__codelineno-0-1137" name="__codelineno-0-1137"></a><span class="sd">    largest neighbour is tried, and so on; a patch that reaches none large enough is left alone.</span>
+<a id="__codelineno-0-1138" name="__codelineno-0-1138"></a>
+<a id="__codelineno-0-1139" name="__codelineno-0-1139"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1140" name="__codelineno-0-1140"></a><span class="sd">        mesh: The mesh topology.</span>
+<a id="__codelineno-0-1141" name="__codelineno-0-1141"></a><span class="sd">        values: One value per face.</span>
+<a id="__codelineno-0-1142" name="__codelineno-0-1142"></a><span class="sd">        threshold: The smallest patch, in faces, that is kept.</span>
+<a id="__codelineno-0-1143" name="__codelineno-0-1143"></a><span class="sd">        taking_part: One boolean per face. The others neither change nor lend their value.</span>
+<a id="__codelineno-0-1144" name="__codelineno-0-1144"></a>
+<a id="__codelineno-0-1145" name="__codelineno-0-1145"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1146" name="__codelineno-0-1146"></a><span class="sd">        np.ndarray: A copy of `values` in its own type, with the small patches merged.</span>
+<a id="__codelineno-0-1147" name="__codelineno-0-1147"></a>
+<a id="__codelineno-0-1148" name="__codelineno-0-1148"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1149" name="__codelineno-0-1149"></a><span class="sd">        &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1150" name="__codelineno-0-1150"></a><span class="sd">        &gt;&gt;&gt; from pyramids.netcdf.ugrid import MeshDataset</span>
+<a id="__codelineno-0-1151" name="__codelineno-0-1151"></a><span class="sd">        &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import merge_small_patches</span>
+<a id="__codelineno-0-1152" name="__codelineno-0-1152"></a><span class="sd">        &gt;&gt;&gt; strip = MeshDataset.from_arrays(</span>
+<a id="__codelineno-0-1153" name="__codelineno-0-1153"></a><span class="sd">        ...     node_x=np.array([0.0, 1.0, 2.0, 3.0, 4.0]),</span>
+<a id="__codelineno-0-1154" name="__codelineno-0-1154"></a><span class="sd">        ...     node_y=np.array([0.0, 1.0, 0.0, 1.0, 0.0]),</span>
+<a id="__codelineno-0-1155" name="__codelineno-0-1155"></a><span class="sd">        ...     face_node_connectivity=np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]]),</span>
+<a id="__codelineno-0-1156" name="__codelineno-0-1156"></a><span class="sd">        ... )</span>
+<a id="__codelineno-0-1157" name="__codelineno-0-1157"></a><span class="sd">        &gt;&gt;&gt; everywhere = np.ones(3, dtype=bool)</span>
+<a id="__codelineno-0-1158" name="__codelineno-0-1158"></a><span class="sd">        &gt;&gt;&gt; merge_small_patches(strip.mesh, np.array([1, 1, 5]), 2, everywhere).tolist()</span>
+<a id="__codelineno-0-1159" name="__codelineno-0-1159"></a><span class="sd">        [1, 1, 1]</span>
+<a id="__codelineno-0-1160" name="__codelineno-0-1160"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1161" name="__codelineno-0-1161"></a>    <span class="n">labels</span> <span class="o">=</span> <span class="n">_patch_labels</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">taking_part</span><span class="p">,</span> <span class="n">values</span><span class="p">)</span>
+<a id="__codelineno-0-1162" name="__codelineno-0-1162"></a>    <span class="n">sizes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
+<a id="__codelineno-0-1163" name="__codelineno-0-1163"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-1164" name="__codelineno-0-1164"></a>    <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="n">_linked_faces</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">taking_part</span><span class="p">)</span>
+<a id="__codelineno-0-1165" name="__codelineno-0-1165"></a>    <span class="n">here</span><span class="p">,</span> <span class="n">there</span> <span class="o">=</span> <span class="n">labels</span><span class="p">[</span><span class="n">first</span><span class="p">],</span> <span class="n">labels</span><span class="p">[</span><span class="n">second</span><span class="p">]</span>
+<a id="__codelineno-0-1166" name="__codelineno-0-1166"></a>    <span class="n">apart</span> <span class="o">=</span> <span class="n">here</span> <span class="o">!=</span> <span class="n">there</span>
+<a id="__codelineno-0-1167" name="__codelineno-0-1167"></a>    <span class="n">here</span><span class="p">,</span> <span class="n">there</span> <span class="o">=</span> <span class="n">here</span><span class="p">[</span><span class="n">apart</span><span class="p">],</span> <span class="n">there</span><span class="p">[</span><span class="n">apart</span><span class="p">]</span>
+<a id="__codelineno-0-1168" name="__codelineno-0-1168"></a>    <span class="c1"># Sorted so the first row of each patch names its largest neighbour, the lower label on a tie.</span>
+<a id="__codelineno-0-1169" name="__codelineno-0-1169"></a>    <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">lexsort</span><span class="p">((</span><span class="n">there</span><span class="p">,</span> <span class="o">-</span><span class="n">sizes</span><span class="p">[</span><span class="n">there</span><span class="p">],</span> <span class="n">here</span><span class="p">))</span>
+<a id="__codelineno-0-1170" name="__codelineno-0-1170"></a>    <span class="n">patches</span><span class="p">,</span> <span class="n">firsts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">here</span><span class="p">[</span><span class="n">order</span><span class="p">],</span> <span class="n">return_index</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-1171" name="__codelineno-0-1171"></a>    <span class="n">largest</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">patches</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">there</span><span class="p">[</span><span class="n">order</span><span class="p">][</span><span class="n">firsts</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()))</span>
+<a id="__codelineno-0-1172" name="__codelineno-0-1172"></a>    <span class="n">_</span><span class="p">,</span> <span class="n">sample</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">return_index</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-1173" name="__codelineno-0-1173"></a>    <span class="k">for</span> <span class="n">patch</span> <span class="ow">in</span> <span class="n">patches</span><span class="p">[</span><span class="n">sizes</span><span class="p">[</span><span class="n">patches</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">threshold</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">():</span>
+<a id="__codelineno-0-1174" name="__codelineno-0-1174"></a>        <span class="n">visited</span> <span class="o">=</span> <span class="p">{</span><span class="n">patch</span><span class="p">}</span>
+<a id="__codelineno-0-1175" name="__codelineno-0-1175"></a>        <span class="n">target</span> <span class="o">=</span> <span class="n">largest</span><span class="p">[</span><span class="n">patch</span><span class="p">]</span>
+<a id="__codelineno-0-1176" name="__codelineno-0-1176"></a>        <span class="k">while</span> <span class="n">sizes</span><span class="p">[</span><span class="n">target</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">threshold</span> <span class="ow">and</span> <span class="n">target</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">visited</span><span class="p">:</span>
+<a id="__codelineno-0-1177" name="__codelineno-0-1177"></a>            <span class="n">visited</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">target</span><span class="p">)</span>
+<a id="__codelineno-0-1178" name="__codelineno-0-1178"></a>            <span class="n">target</span> <span class="o">=</span> <span class="n">largest</span><span class="p">[</span><span class="n">target</span><span class="p">]</span>
+<a id="__codelineno-0-1179" name="__codelineno-0-1179"></a>        <span class="k">if</span> <span class="n">sizes</span><span class="p">[</span><span class="n">target</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">threshold</span><span class="p">:</span>
+<a id="__codelineno-0-1180" name="__codelineno-0-1180"></a>            <span class="n">result</span><span class="p">[</span><span class="n">labels</span> <span class="o">==</span> <span class="n">patch</span><span class="p">]</span> <span class="o">=</span> <span class="n">values</span><span class="p">[</span><span class="n">sample</span><span class="p">[</span><span class="n">target</span><span class="p">]]</span>
+<a id="__codelineno-0-1181" name="__codelineno-0-1181"></a>    <span class="k">return</span> <span class="n">result</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="pyramids.netcdf.ugrid.graph.sieve" class="doc doc-heading"><a href="#pyramids.netcdf.ugrid.graph.sieve" class="toclink">
-            <code class="highlight language-python"><span class="n">sieve</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">threshold</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">sieve</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">taking_part</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </a><a href="#pyramids.netcdf.ugrid.graph.sieve" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -12347,6 +12804,23 @@ to NaN.  The result is always float64 regardless of the input dtype.</p>
             </td>
             <td>
                 <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>taking_part</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One boolean per face; the others are left as they are and do not join
+two regions. <code>None</code> (the default) lets every face take part.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -12425,149 +12899,159 @@ connected_components: The underlying labelling used to
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/graph.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1058">1058</a></span>
-<span class="normal"><a href="#__codelineno-0-1059">1059</a></span>
-<span class="normal"><a href="#__codelineno-0-1060">1060</a></span>
-<span class="normal"><a href="#__codelineno-0-1061">1061</a></span>
-<span class="normal"><a href="#__codelineno-0-1062">1062</a></span>
-<span class="normal"><a href="#__codelineno-0-1063">1063</a></span>
-<span class="normal"><a href="#__codelineno-0-1064">1064</a></span>
-<span class="normal"><a href="#__codelineno-0-1065">1065</a></span>
-<span class="normal"><a href="#__codelineno-0-1066">1066</a></span>
-<span class="normal"><a href="#__codelineno-0-1067">1067</a></span>
-<span class="normal"><a href="#__codelineno-0-1068">1068</a></span>
-<span class="normal"><a href="#__codelineno-0-1069">1069</a></span>
-<span class="normal"><a href="#__codelineno-0-1070">1070</a></span>
-<span class="normal"><a href="#__codelineno-0-1071">1071</a></span>
-<span class="normal"><a href="#__codelineno-0-1072">1072</a></span>
-<span class="normal"><a href="#__codelineno-0-1073">1073</a></span>
-<span class="normal"><a href="#__codelineno-0-1074">1074</a></span>
-<span class="normal"><a href="#__codelineno-0-1075">1075</a></span>
-<span class="normal"><a href="#__codelineno-0-1076">1076</a></span>
-<span class="normal"><a href="#__codelineno-0-1077">1077</a></span>
-<span class="normal"><a href="#__codelineno-0-1078">1078</a></span>
-<span class="normal"><a href="#__codelineno-0-1079">1079</a></span>
-<span class="normal"><a href="#__codelineno-0-1080">1080</a></span>
-<span class="normal"><a href="#__codelineno-0-1081">1081</a></span>
-<span class="normal"><a href="#__codelineno-0-1082">1082</a></span>
-<span class="normal"><a href="#__codelineno-0-1083">1083</a></span>
-<span class="normal"><a href="#__codelineno-0-1084">1084</a></span>
-<span class="normal"><a href="#__codelineno-0-1085">1085</a></span>
-<span class="normal"><a href="#__codelineno-0-1086">1086</a></span>
-<span class="normal"><a href="#__codelineno-0-1087">1087</a></span>
-<span class="normal"><a href="#__codelineno-0-1088">1088</a></span>
-<span class="normal"><a href="#__codelineno-0-1089">1089</a></span>
-<span class="normal"><a href="#__codelineno-0-1090">1090</a></span>
-<span class="normal"><a href="#__codelineno-0-1091">1091</a></span>
-<span class="normal"><a href="#__codelineno-0-1092">1092</a></span>
-<span class="normal"><a href="#__codelineno-0-1093">1093</a></span>
-<span class="normal"><a href="#__codelineno-0-1094">1094</a></span>
-<span class="normal"><a href="#__codelineno-0-1095">1095</a></span>
-<span class="normal"><a href="#__codelineno-0-1096">1096</a></span>
-<span class="normal"><a href="#__codelineno-0-1097">1097</a></span>
-<span class="normal"><a href="#__codelineno-0-1098">1098</a></span>
-<span class="normal"><a href="#__codelineno-0-1099">1099</a></span>
-<span class="normal"><a href="#__codelineno-0-1100">1100</a></span>
-<span class="normal"><a href="#__codelineno-0-1101">1101</a></span>
-<span class="normal"><a href="#__codelineno-0-1102">1102</a></span>
-<span class="normal"><a href="#__codelineno-0-1103">1103</a></span>
-<span class="normal"><a href="#__codelineno-0-1104">1104</a></span>
-<span class="normal"><a href="#__codelineno-0-1105">1105</a></span>
-<span class="normal"><a href="#__codelineno-0-1106">1106</a></span>
-<span class="normal"><a href="#__codelineno-0-1107">1107</a></span>
-<span class="normal"><a href="#__codelineno-0-1108">1108</a></span>
-<span class="normal"><a href="#__codelineno-0-1109">1109</a></span>
-<span class="normal"><a href="#__codelineno-0-1110">1110</a></span>
-<span class="normal"><a href="#__codelineno-0-1111">1111</a></span>
-<span class="normal"><a href="#__codelineno-0-1112">1112</a></span>
-<span class="normal"><a href="#__codelineno-0-1113">1113</a></span>
-<span class="normal"><a href="#__codelineno-0-1114">1114</a></span>
-<span class="normal"><a href="#__codelineno-0-1115">1115</a></span>
-<span class="normal"><a href="#__codelineno-0-1116">1116</a></span>
-<span class="normal"><a href="#__codelineno-0-1117">1117</a></span>
-<span class="normal"><a href="#__codelineno-0-1118">1118</a></span>
-<span class="normal"><a href="#__codelineno-0-1119">1119</a></span>
-<span class="normal"><a href="#__codelineno-0-1120">1120</a></span>
-<span class="normal"><a href="#__codelineno-0-1121">1121</a></span>
-<span class="normal"><a href="#__codelineno-0-1122">1122</a></span>
-<span class="normal"><a href="#__codelineno-0-1123">1123</a></span>
-<span class="normal"><a href="#__codelineno-0-1124">1124</a></span>
-<span class="normal"><a href="#__codelineno-0-1125">1125</a></span>
-<span class="normal"><a href="#__codelineno-0-1126">1126</a></span>
-<span class="normal"><a href="#__codelineno-0-1127">1127</a></span>
-<span class="normal"><a href="#__codelineno-0-1128">1128</a></span>
-<span class="normal"><a href="#__codelineno-0-1129">1129</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1058" name="__codelineno-0-1058"></a><span class="k">def</span><span class="w"> </span><span class="nf">sieve</span><span class="p">(</span>
-<a id="__codelineno-0-1059" name="__codelineno-0-1059"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span>
-<a id="__codelineno-0-1060" name="__codelineno-0-1060"></a>    <span class="n">values</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-<a id="__codelineno-0-1061" name="__codelineno-0-1061"></a>    <span class="n">threshold</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1062" name="__codelineno-0-1062"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<a id="__codelineno-0-1063" name="__codelineno-0-1063"></a><span class="w">    </span><span class="sd">"""Remove small connected regions below a size threshold.</span>
-<a id="__codelineno-0-1064" name="__codelineno-0-1064"></a>
-<a id="__codelineno-0-1065" name="__codelineno-0-1065"></a><span class="sd">    Faces in a connected component smaller than *threshold* are set</span>
-<a id="__codelineno-0-1066" name="__codelineno-0-1066"></a><span class="sd">    to NaN.  The result is always float64 regardless of the input dtype.</span>
-<a id="__codelineno-0-1067" name="__codelineno-0-1067"></a>
-<a id="__codelineno-0-1068" name="__codelineno-0-1068"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">        mesh: The mesh topology.</span>
-<a id="__codelineno-0-1070" name="__codelineno-0-1070"></a><span class="sd">        values: 1-D variable data (one value per face).</span>
-<a id="__codelineno-0-1071" name="__codelineno-0-1071"></a><span class="sd">        threshold: Minimum component size to keep.</span>
-<a id="__codelineno-0-1072" name="__codelineno-0-1072"></a>
-<a id="__codelineno-0-1073" name="__codelineno-0-1073"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1074" name="__codelineno-0-1074"></a><span class="sd">        np.ndarray: A copy of *values* with small-region faces blanked.</span>
-<a id="__codelineno-0-1075" name="__codelineno-0-1075"></a>
-<a id="__codelineno-0-1076" name="__codelineno-0-1076"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1077" name="__codelineno-0-1077"></a><span class="sd">        - Blank faces in a two-face mesh (one component of size 2)</span>
-<a id="__codelineno-0-1078" name="__codelineno-0-1078"></a><span class="sd">          when the threshold exceeds the component size:</span>
-<a id="__codelineno-0-1079" name="__codelineno-0-1079"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1080" name="__codelineno-0-1080"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1081" name="__codelineno-0-1081"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.connectivity import Connectivity</span>
-<a id="__codelineno-0-1082" name="__codelineno-0-1082"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.mesh import Mesh2d</span>
-<a id="__codelineno-0-1083" name="__codelineno-0-1083"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import sieve</span>
-<a id="__codelineno-0-1084" name="__codelineno-0-1084"></a><span class="sd">            &gt;&gt;&gt; fnc = Connectivity(</span>
-<a id="__codelineno-0-1085" name="__codelineno-0-1085"></a><span class="sd">            ...     np.array([[0, 1, 2], [1, 3, 2]]),</span>
-<a id="__codelineno-0-1086" name="__codelineno-0-1086"></a><span class="sd">            ...     -1, "face_node_connectivity", 0,</span>
-<a id="__codelineno-0-1087" name="__codelineno-0-1087"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1088" name="__codelineno-0-1088"></a><span class="sd">            &gt;&gt;&gt; mesh = Mesh2d(</span>
-<a id="__codelineno-0-1089" name="__codelineno-0-1089"></a><span class="sd">            ...     node_x=np.array([0.0, 1.0, 0.5, 1.5]),</span>
-<a id="__codelineno-0-1090" name="__codelineno-0-1090"></a><span class="sd">            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),</span>
-<a id="__codelineno-0-1091" name="__codelineno-0-1091"></a><span class="sd">            ...     face_node_connectivity=fnc,</span>
-<a id="__codelineno-0-1092" name="__codelineno-0-1092"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1093" name="__codelineno-0-1093"></a><span class="sd">            &gt;&gt;&gt; sieve(mesh, np.array([5.0, 7.0]), threshold=3)</span>
-<a id="__codelineno-0-1094" name="__codelineno-0-1094"></a><span class="sd">            array([nan, nan])</span>
-<a id="__codelineno-0-1095" name="__codelineno-0-1095"></a>
-<a id="__codelineno-0-1096" name="__codelineno-0-1096"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1097" name="__codelineno-0-1097"></a><span class="sd">        - Keep both faces when the threshold is small enough:</span>
-<a id="__codelineno-0-1098" name="__codelineno-0-1098"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1099" name="__codelineno-0-1099"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1100" name="__codelineno-0-1100"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.connectivity import Connectivity</span>
-<a id="__codelineno-0-1101" name="__codelineno-0-1101"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.mesh import Mesh2d</span>
-<a id="__codelineno-0-1102" name="__codelineno-0-1102"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import sieve</span>
-<a id="__codelineno-0-1103" name="__codelineno-0-1103"></a><span class="sd">            &gt;&gt;&gt; fnc = Connectivity(</span>
-<a id="__codelineno-0-1104" name="__codelineno-0-1104"></a><span class="sd">            ...     np.array([[0, 1, 2], [1, 3, 2]]),</span>
-<a id="__codelineno-0-1105" name="__codelineno-0-1105"></a><span class="sd">            ...     -1, "face_node_connectivity", 0,</span>
-<a id="__codelineno-0-1106" name="__codelineno-0-1106"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1107" name="__codelineno-0-1107"></a><span class="sd">            &gt;&gt;&gt; mesh = Mesh2d(</span>
-<a id="__codelineno-0-1108" name="__codelineno-0-1108"></a><span class="sd">            ...     node_x=np.array([0.0, 1.0, 0.5, 1.5]),</span>
-<a id="__codelineno-0-1109" name="__codelineno-0-1109"></a><span class="sd">            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),</span>
-<a id="__codelineno-0-1110" name="__codelineno-0-1110"></a><span class="sd">            ...     face_node_connectivity=fnc,</span>
-<a id="__codelineno-0-1111" name="__codelineno-0-1111"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1112" name="__codelineno-0-1112"></a><span class="sd">            &gt;&gt;&gt; sieve(mesh, np.array([5.0, 7.0]), threshold=1)</span>
-<a id="__codelineno-0-1113" name="__codelineno-0-1113"></a><span class="sd">            array([5., 7.])</span>
-<a id="__codelineno-0-1114" name="__codelineno-0-1114"></a>
-<a id="__codelineno-0-1115" name="__codelineno-0-1115"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1116" name="__codelineno-0-1116"></a>
-<a id="__codelineno-0-1117" name="__codelineno-0-1117"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-1118" name="__codelineno-0-1118"></a><span class="sd">        proximity: Compute graph distances from target faces.</span>
-<a id="__codelineno-0-1119" name="__codelineno-0-1119"></a><span class="sd">        connected_components: The underlying labelling used to</span>
-<a id="__codelineno-0-1120" name="__codelineno-0-1120"></a><span class="sd">            identify regions.</span>
-<a id="__codelineno-0-1121" name="__codelineno-0-1121"></a>
-<a id="__codelineno-0-1122" name="__codelineno-0-1122"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1123" name="__codelineno-0-1123"></a>    <span class="n">labels</span> <span class="o">=</span> <span class="n">connected_components</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span>
-<a id="__codelineno-0-1124" name="__codelineno-0-1124"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
-<a id="__codelineno-0-1125" name="__codelineno-0-1125"></a>    <span class="n">unique_labels</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-0-1126" name="__codelineno-0-1126"></a>    <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">unique_labels</span><span class="p">,</span> <span class="n">counts</span><span class="p">):</span>
-<a id="__codelineno-0-1127" name="__codelineno-0-1127"></a>        <span class="k">if</span> <span class="n">count</span> <span class="o">&lt;</span> <span class="n">threshold</span><span class="p">:</span>
-<a id="__codelineno-0-1128" name="__codelineno-0-1128"></a>            <span class="n">result</span><span class="p">[</span><span class="n">labels</span> <span class="o">==</span> <span class="n">label</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
-<a id="__codelineno-0-1129" name="__codelineno-0-1129"></a>    <span class="k">return</span> <span class="n">result</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1184">1184</a></span>
+<span class="normal"><a href="#__codelineno-0-1185">1185</a></span>
+<span class="normal"><a href="#__codelineno-0-1186">1186</a></span>
+<span class="normal"><a href="#__codelineno-0-1187">1187</a></span>
+<span class="normal"><a href="#__codelineno-0-1188">1188</a></span>
+<span class="normal"><a href="#__codelineno-0-1189">1189</a></span>
+<span class="normal"><a href="#__codelineno-0-1190">1190</a></span>
+<span class="normal"><a href="#__codelineno-0-1191">1191</a></span>
+<span class="normal"><a href="#__codelineno-0-1192">1192</a></span>
+<span class="normal"><a href="#__codelineno-0-1193">1193</a></span>
+<span class="normal"><a href="#__codelineno-0-1194">1194</a></span>
+<span class="normal"><a href="#__codelineno-0-1195">1195</a></span>
+<span class="normal"><a href="#__codelineno-0-1196">1196</a></span>
+<span class="normal"><a href="#__codelineno-0-1197">1197</a></span>
+<span class="normal"><a href="#__codelineno-0-1198">1198</a></span>
+<span class="normal"><a href="#__codelineno-0-1199">1199</a></span>
+<span class="normal"><a href="#__codelineno-0-1200">1200</a></span>
+<span class="normal"><a href="#__codelineno-0-1201">1201</a></span>
+<span class="normal"><a href="#__codelineno-0-1202">1202</a></span>
+<span class="normal"><a href="#__codelineno-0-1203">1203</a></span>
+<span class="normal"><a href="#__codelineno-0-1204">1204</a></span>
+<span class="normal"><a href="#__codelineno-0-1205">1205</a></span>
+<span class="normal"><a href="#__codelineno-0-1206">1206</a></span>
+<span class="normal"><a href="#__codelineno-0-1207">1207</a></span>
+<span class="normal"><a href="#__codelineno-0-1208">1208</a></span>
+<span class="normal"><a href="#__codelineno-0-1209">1209</a></span>
+<span class="normal"><a href="#__codelineno-0-1210">1210</a></span>
+<span class="normal"><a href="#__codelineno-0-1211">1211</a></span>
+<span class="normal"><a href="#__codelineno-0-1212">1212</a></span>
+<span class="normal"><a href="#__codelineno-0-1213">1213</a></span>
+<span class="normal"><a href="#__codelineno-0-1214">1214</a></span>
+<span class="normal"><a href="#__codelineno-0-1215">1215</a></span>
+<span class="normal"><a href="#__codelineno-0-1216">1216</a></span>
+<span class="normal"><a href="#__codelineno-0-1217">1217</a></span>
+<span class="normal"><a href="#__codelineno-0-1218">1218</a></span>
+<span class="normal"><a href="#__codelineno-0-1219">1219</a></span>
+<span class="normal"><a href="#__codelineno-0-1220">1220</a></span>
+<span class="normal"><a href="#__codelineno-0-1221">1221</a></span>
+<span class="normal"><a href="#__codelineno-0-1222">1222</a></span>
+<span class="normal"><a href="#__codelineno-0-1223">1223</a></span>
+<span class="normal"><a href="#__codelineno-0-1224">1224</a></span>
+<span class="normal"><a href="#__codelineno-0-1225">1225</a></span>
+<span class="normal"><a href="#__codelineno-0-1226">1226</a></span>
+<span class="normal"><a href="#__codelineno-0-1227">1227</a></span>
+<span class="normal"><a href="#__codelineno-0-1228">1228</a></span>
+<span class="normal"><a href="#__codelineno-0-1229">1229</a></span>
+<span class="normal"><a href="#__codelineno-0-1230">1230</a></span>
+<span class="normal"><a href="#__codelineno-0-1231">1231</a></span>
+<span class="normal"><a href="#__codelineno-0-1232">1232</a></span>
+<span class="normal"><a href="#__codelineno-0-1233">1233</a></span>
+<span class="normal"><a href="#__codelineno-0-1234">1234</a></span>
+<span class="normal"><a href="#__codelineno-0-1235">1235</a></span>
+<span class="normal"><a href="#__codelineno-0-1236">1236</a></span>
+<span class="normal"><a href="#__codelineno-0-1237">1237</a></span>
+<span class="normal"><a href="#__codelineno-0-1238">1238</a></span>
+<span class="normal"><a href="#__codelineno-0-1239">1239</a></span>
+<span class="normal"><a href="#__codelineno-0-1240">1240</a></span>
+<span class="normal"><a href="#__codelineno-0-1241">1241</a></span>
+<span class="normal"><a href="#__codelineno-0-1242">1242</a></span>
+<span class="normal"><a href="#__codelineno-0-1243">1243</a></span>
+<span class="normal"><a href="#__codelineno-0-1244">1244</a></span>
+<span class="normal"><a href="#__codelineno-0-1245">1245</a></span>
+<span class="normal"><a href="#__codelineno-0-1246">1246</a></span>
+<span class="normal"><a href="#__codelineno-0-1247">1247</a></span>
+<span class="normal"><a href="#__codelineno-0-1248">1248</a></span>
+<span class="normal"><a href="#__codelineno-0-1249">1249</a></span>
+<span class="normal"><a href="#__codelineno-0-1250">1250</a></span>
+<span class="normal"><a href="#__codelineno-0-1251">1251</a></span>
+<span class="normal"><a href="#__codelineno-0-1252">1252</a></span>
+<span class="normal"><a href="#__codelineno-0-1253">1253</a></span>
+<span class="normal"><a href="#__codelineno-0-1254">1254</a></span>
+<span class="normal"><a href="#__codelineno-0-1255">1255</a></span>
+<span class="normal"><a href="#__codelineno-0-1256">1256</a></span>
+<span class="normal"><a href="#__codelineno-0-1257">1257</a></span>
+<span class="normal"><a href="#__codelineno-0-1258">1258</a></span>
+<span class="normal"><a href="#__codelineno-0-1259">1259</a></span>
+<span class="normal"><a href="#__codelineno-0-1260">1260</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1184" name="__codelineno-0-1184"></a><span class="k">def</span><span class="w"> </span><span class="nf">sieve</span><span class="p">(</span>
+<a id="__codelineno-0-1185" name="__codelineno-0-1185"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span>
+<a id="__codelineno-0-1186" name="__codelineno-0-1186"></a>    <span class="n">values</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+<a id="__codelineno-0-1187" name="__codelineno-0-1187"></a>    <span class="n">threshold</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1188" name="__codelineno-0-1188"></a>    <span class="n">taking_part</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1189" name="__codelineno-0-1189"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<a id="__codelineno-0-1190" name="__codelineno-0-1190"></a><span class="w">    </span><span class="sd">"""Remove small connected regions below a size threshold.</span>
+<a id="__codelineno-0-1191" name="__codelineno-0-1191"></a>
+<a id="__codelineno-0-1192" name="__codelineno-0-1192"></a><span class="sd">    Faces in a connected component smaller than *threshold* are set</span>
+<a id="__codelineno-0-1193" name="__codelineno-0-1193"></a><span class="sd">    to NaN.  The result is always float64 regardless of the input dtype.</span>
+<a id="__codelineno-0-1194" name="__codelineno-0-1194"></a>
+<a id="__codelineno-0-1195" name="__codelineno-0-1195"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1196" name="__codelineno-0-1196"></a><span class="sd">        mesh: The mesh topology.</span>
+<a id="__codelineno-0-1197" name="__codelineno-0-1197"></a><span class="sd">        values: 1-D variable data (one value per face).</span>
+<a id="__codelineno-0-1198" name="__codelineno-0-1198"></a><span class="sd">        threshold: Minimum component size to keep.</span>
+<a id="__codelineno-0-1199" name="__codelineno-0-1199"></a><span class="sd">        taking_part: One boolean per face; the others are left as they are and do not join</span>
+<a id="__codelineno-0-1200" name="__codelineno-0-1200"></a><span class="sd">            two regions. `None` (the default) lets every face take part.</span>
+<a id="__codelineno-0-1201" name="__codelineno-0-1201"></a>
+<a id="__codelineno-0-1202" name="__codelineno-0-1202"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1203" name="__codelineno-0-1203"></a><span class="sd">        np.ndarray: A copy of *values* with small-region faces blanked.</span>
+<a id="__codelineno-0-1204" name="__codelineno-0-1204"></a>
+<a id="__codelineno-0-1205" name="__codelineno-0-1205"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1206" name="__codelineno-0-1206"></a><span class="sd">        - Blank faces in a two-face mesh (one component of size 2)</span>
+<a id="__codelineno-0-1207" name="__codelineno-0-1207"></a><span class="sd">          when the threshold exceeds the component size:</span>
+<a id="__codelineno-0-1208" name="__codelineno-0-1208"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1209" name="__codelineno-0-1209"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1210" name="__codelineno-0-1210"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.connectivity import Connectivity</span>
+<a id="__codelineno-0-1211" name="__codelineno-0-1211"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.mesh import Mesh2d</span>
+<a id="__codelineno-0-1212" name="__codelineno-0-1212"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import sieve</span>
+<a id="__codelineno-0-1213" name="__codelineno-0-1213"></a><span class="sd">            &gt;&gt;&gt; fnc = Connectivity(</span>
+<a id="__codelineno-0-1214" name="__codelineno-0-1214"></a><span class="sd">            ...     np.array([[0, 1, 2], [1, 3, 2]]),</span>
+<a id="__codelineno-0-1215" name="__codelineno-0-1215"></a><span class="sd">            ...     -1, "face_node_connectivity", 0,</span>
+<a id="__codelineno-0-1216" name="__codelineno-0-1216"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1217" name="__codelineno-0-1217"></a><span class="sd">            &gt;&gt;&gt; mesh = Mesh2d(</span>
+<a id="__codelineno-0-1218" name="__codelineno-0-1218"></a><span class="sd">            ...     node_x=np.array([0.0, 1.0, 0.5, 1.5]),</span>
+<a id="__codelineno-0-1219" name="__codelineno-0-1219"></a><span class="sd">            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),</span>
+<a id="__codelineno-0-1220" name="__codelineno-0-1220"></a><span class="sd">            ...     face_node_connectivity=fnc,</span>
+<a id="__codelineno-0-1221" name="__codelineno-0-1221"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1222" name="__codelineno-0-1222"></a><span class="sd">            &gt;&gt;&gt; sieve(mesh, np.array([5.0, 7.0]), threshold=3)</span>
+<a id="__codelineno-0-1223" name="__codelineno-0-1223"></a><span class="sd">            array([nan, nan])</span>
+<a id="__codelineno-0-1224" name="__codelineno-0-1224"></a>
+<a id="__codelineno-0-1225" name="__codelineno-0-1225"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1226" name="__codelineno-0-1226"></a><span class="sd">        - Keep both faces when the threshold is small enough:</span>
+<a id="__codelineno-0-1227" name="__codelineno-0-1227"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1228" name="__codelineno-0-1228"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1229" name="__codelineno-0-1229"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.connectivity import Connectivity</span>
+<a id="__codelineno-0-1230" name="__codelineno-0-1230"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.mesh import Mesh2d</span>
+<a id="__codelineno-0-1231" name="__codelineno-0-1231"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid.graph import sieve</span>
+<a id="__codelineno-0-1232" name="__codelineno-0-1232"></a><span class="sd">            &gt;&gt;&gt; fnc = Connectivity(</span>
+<a id="__codelineno-0-1233" name="__codelineno-0-1233"></a><span class="sd">            ...     np.array([[0, 1, 2], [1, 3, 2]]),</span>
+<a id="__codelineno-0-1234" name="__codelineno-0-1234"></a><span class="sd">            ...     -1, "face_node_connectivity", 0,</span>
+<a id="__codelineno-0-1235" name="__codelineno-0-1235"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1236" name="__codelineno-0-1236"></a><span class="sd">            &gt;&gt;&gt; mesh = Mesh2d(</span>
+<a id="__codelineno-0-1237" name="__codelineno-0-1237"></a><span class="sd">            ...     node_x=np.array([0.0, 1.0, 0.5, 1.5]),</span>
+<a id="__codelineno-0-1238" name="__codelineno-0-1238"></a><span class="sd">            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),</span>
+<a id="__codelineno-0-1239" name="__codelineno-0-1239"></a><span class="sd">            ...     face_node_connectivity=fnc,</span>
+<a id="__codelineno-0-1240" name="__codelineno-0-1240"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1241" name="__codelineno-0-1241"></a><span class="sd">            &gt;&gt;&gt; sieve(mesh, np.array([5.0, 7.0]), threshold=1)</span>
+<a id="__codelineno-0-1242" name="__codelineno-0-1242"></a><span class="sd">            array([5., 7.])</span>
+<a id="__codelineno-0-1243" name="__codelineno-0-1243"></a>
+<a id="__codelineno-0-1244" name="__codelineno-0-1244"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1245" name="__codelineno-0-1245"></a>
+<a id="__codelineno-0-1246" name="__codelineno-0-1246"></a><span class="sd">    See Also:</span>
+<a id="__codelineno-0-1247" name="__codelineno-0-1247"></a><span class="sd">        proximity: Compute graph distances from target faces.</span>
+<a id="__codelineno-0-1248" name="__codelineno-0-1248"></a><span class="sd">        connected_components: The underlying labelling used to</span>
+<a id="__codelineno-0-1249" name="__codelineno-0-1249"></a><span class="sd">            identify regions.</span>
+<a id="__codelineno-0-1250" name="__codelineno-0-1250"></a>
+<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1252" name="__codelineno-0-1252"></a>    <span class="k">if</span> <span class="n">taking_part</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1253" name="__codelineno-0-1253"></a>        <span class="n">taking_part</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">n_face</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+<a id="__codelineno-0-1254" name="__codelineno-0-1254"></a>    <span class="n">labels</span> <span class="o">=</span> <span class="n">_patch_labels</span><span class="p">(</span><span class="n">mesh</span><span class="p">,</span> <span class="n">taking_part</span><span class="p">)</span>
+<a id="__codelineno-0-1255" name="__codelineno-0-1255"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<a id="__codelineno-0-1256" name="__codelineno-0-1256"></a>    <span class="n">unique_labels</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-1257" name="__codelineno-0-1257"></a>    <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">unique_labels</span><span class="p">,</span> <span class="n">counts</span><span class="p">):</span>
+<a id="__codelineno-0-1258" name="__codelineno-0-1258"></a>        <span class="k">if</span> <span class="n">count</span> <span class="o">&lt;</span> <span class="n">threshold</span><span class="p">:</span>
+<a id="__codelineno-0-1259" name="__codelineno-0-1259"></a>            <span class="n">result</span><span class="p">[(</span><span class="n">labels</span> <span class="o">==</span> <span class="n">label</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">taking_part</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
+<a id="__codelineno-0-1260" name="__codelineno-0-1260"></a>    <span class="k">return</span> <span class="n">result</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

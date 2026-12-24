@@ -8514,9 +8514,14 @@ grouped by category.</p>
 <td>Rasterize to regular-grid <code>Dataset</code></td>
 </tr>
 <tr>
-<td><code>to_geodataframe(variable_name, location)</code></td>
+<td><code>to_geodataframe(variable_name, location, *, geometry, dropna, mask, touch, crs)</code></td>
 <td><strong>(D)</strong></td>
-<td>Convert to GeoDataFrame</td>
+<td>One row per element</td>
+</tr>
+<tr>
+<td><code>to_stac_item(item_id, asset_href, ..., footprint, variable_name)</code></td>
+<td><strong>(D)</strong></td>
+<td>Describe the mesh as a STAC Item</td>
 </tr>
 <tr>
 <td><code>to_feature_collection(variable_name, loc)</code></td>
@@ -8752,19 +8757,19 @@ both paths.</p>
 <td>Round to N decimal places</td>
 </tr>
 <tr>
-<td><code>astype(dtype, variable_name)</code></td>
+<td><code>astype(dtype, variable_name, *, no_data_value)</code></td>
 <td><strong>(F)</strong></td>
 <td>Cast variable to a different dtype</td>
 </tr>
 <tr>
-<td><code>isin(test_values, variable_name)</code></td>
+<td><code>isin(test_elements, variable_name)</code></td>
 <td><strong>(F)</strong></td>
 <td>Boolean mask for set membership</td>
 </tr>
 <tr>
-<td><code>where(cond, other, variable_name)</code></td>
+<td><code>where(cond, other, variable_name, *, drop)</code></td>
 <td><strong>(F)</strong></td>
-<td>Keep the elements a condition selects, mask the rest</td>
+<td>Keep the selected elements, mask or drop the rest</td>
 </tr>
 <tr>
 <td><code>apply(func, variable_name)</code></td>
@@ -8772,9 +8777,39 @@ both paths.</p>
 <td>Apply a function elementwise, keeping the shape</td>
 </tr>
 <tr>
-<td><code>combine(other, func, variable_name)</code></td>
+<td><code>combine(other, func, *, variable_name, no_data_value)</code></td>
 <td><strong>(F)</strong></td>
-<td>Combine a variable of two meshes, keeping their gaps</td>
+<td>Combine a variable of two meshes</td>
+</tr>
+<tr>
+<td><code>calc(expr, *others, variable_name, dtype)</code></td>
+<td><strong>(F)</strong></td>
+<td>Evaluate a string expression over several meshes</td>
+</tr>
+<tr>
+<td><code>fill_domain(value, variable_name)</code></td>
+<td><strong>(F)</strong></td>
+<td>Set every element that holds data to one value</td>
+</tr>
+<tr>
+<td><code>normalize(variable_name)</code></td>
+<td><strong>(F)</strong></td>
+<td>Values rescaled to 0–1, as an array</td>
+</tr>
+<tr>
+<td><code>percentile_stretch(lower, upper, *, variable_name)</code></td>
+<td><strong>(F)</strong></td>
+<td>Rescale so two percentiles become 0 and 1</td>
+</tr>
+<tr>
+<td><code>match_histogram(reference, *, variable_name, ...)</code></td>
+<td><strong>(F)</strong></td>
+<td>Match another variable's distribution</td>
+</tr>
+<tr>
+<td><code>extract(variable_name=..., exclude_value=...)</code></td>
+<td><strong>(F)</strong></td>
+<td>Every value a variable holds, without its gaps</td>
 </tr>
 <tr>
 <td><code>convert_units(target, variable_name)</code></td>
@@ -8818,19 +8853,24 @@ both paths.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>footprint(variable_name)</code></td>
+<td><code>footprint(variable_name, exclude_values)</code></td>
 <td><strong>(F)</strong></td>
-<td>Area actually covered by valid data (not the mesh outline)</td>
+<td>Outlines of the faces that hold data, as a table</td>
 </tr>
 <tr>
-<td><code>domain_area()</code></td>
+<td><code>data_extent(variable_name)</code></td>
 <td><strong>(F)</strong></td>
-<td>Total area of the mesh domain</td>
+<td>Bounding box of the faces that hold data</td>
 </tr>
 <tr>
-<td><code>count_domain_cells(variable_name)</code></td>
+<td><code>domain_area(variable_name, *, unit, time_index)</code></td>
 <td><strong>(F)</strong></td>
-<td>Number of active (non-masked) faces</td>
+<td>Area of the mesh, or of a variable's data</td>
+</tr>
+<tr>
+<td><code>count_domain_cells(variable_name, *, time_index)</code></td>
+<td><strong>(F)</strong></td>
+<td>Number of faces, or of those that hold data</td>
 </tr>
 </tbody>
 </table>
@@ -8866,9 +8906,19 @@ both paths.</p>
 <td>Crop to polygon or bbox</td>
 </tr>
 <tr>
-<td><code>extract(x, y, variable_name)</code></td>
-<td><strong>(F)</strong></td>
-<td>Sample values at (x, y) via STRtree</td>
+<td><code>subset(variable, *, time, bbox, crs, densify)</code></td>
+<td><strong>(D)</strong></td>
+<td>One variable over some steps and a box</td>
+</tr>
+<tr>
+<td><code>same_grid(other, *, compare_crs)</code></td>
+<td><strong>(D)</strong></td>
+<td>Whether two meshes can be combined face by face</td>
+</tr>
+<tr>
+<td><code>wrap_longitude()</code></td>
+<td><strong>(D)</strong></td>
+<td>Move a 0/360 mesh to -180/180, keeping every face</td>
 </tr>
 <tr>
 <td><code>sample_random(n, variable_name, seed)</code></td>
@@ -8876,9 +8926,9 @@ both paths.</p>
 <td>Draw N random spatial samples</td>
 </tr>
 <tr>
-<td><code>sample(variable_name, x, y, method, ...)</code></td>
+<td><code>sample(variable_name, x, y, *, points, method, ...)</code></td>
 <td><strong>(D)</strong></td>
-<td>Interpolated point sampling</td>
+<td>Values at points, given as x/y or a table</td>
 </tr>
 <tr>
 <td><code>sample_line(line, variable_name)</code></td>
@@ -8904,7 +8954,7 @@ both paths.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>cluster(lower, upper, variable_name)</code></td>
+<td><code>cluster(lower_bound, upper_bound, variable_name)</code></td>
 <td><strong>(F)</strong></td>
 <td>Label connected faces whose values fall in a range</td>
 </tr>
@@ -8954,14 +9004,14 @@ both paths.</p>
 <td>Shrink a boolean face mask</td>
 </tr>
 <tr>
-<td><code>proximity(target_faces)</code></td>
+<td><code>proximity(target_faces, *, variable_name, ...)</code></td>
 <td><strong>(F)</strong></td>
-<td>Graph distance from faces to targets</td>
+<td>Distance to the nearest target, in faces or on the ground</td>
 </tr>
 <tr>
-<td><code>sieve(threshold, variable_name)</code></td>
+<td><code>sieve(threshold, variable_name, *, method, mask)</code></td>
 <td><strong>(F)</strong></td>
-<td>Remove small regions below threshold</td>
+<td>Blank small regions, or merge small patches</td>
 </tr>
 </tbody>
 </table>
@@ -9025,9 +9075,19 @@ both paths.</p>
 <td>Dissolve faces of equal value → polygons</td>
 </tr>
 <tr>
-<td><code>contour(levels, variable_name)</code></td>
+<td><code>contour(fixed_levels, variable_name, *, interval, ...)</code></td>
 <td><strong>(F)</strong></td>
-<td>Iso-lines as GeoDataFrame of LineStrings</td>
+<td>Iso-lines, or filled bands between them</td>
+</tr>
+<tr>
+<td><code>trace_streamlines(u, v, *, seeds, duration, ...)</code></td>
+<td><strong>(F)</strong></td>
+<td>Paths through a steady flow</td>
+</tr>
+<tr>
+<td><code>trace_particles(u, v, times, *, seeds, duration, ...)</code></td>
+<td><strong>(F)</strong></td>
+<td>Paths through a flow that changes in time</td>
 </tr>
 </tbody>
 </table>
@@ -9086,7 +9146,7 @@ both paths.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>get_histogram(bins, value_range, variable_name)</code></td>
+<td><code>get_histogram(bins, *, variable_name=..., min_value=..., max_value=...)</code></td>
 <td><strong>(F)</strong></td>
 <td>Histogram counts and bin edges</td>
 </tr>
@@ -9216,12 +9276,17 @@ files that already carried CF units.</p>
 <tr>
 <td><code>reduce(how, skipna, q, groupby)</code></td>
 <td><strong>(D)</strong></td>
-<td>Reduce time dimension</td>
+<td>Reduce time dimension (the mean by default)</td>
 </tr>
 <tr>
 <td><code>resample(freq, how, skipna, q)</code></td>
 <td><strong>(D)</strong></td>
-<td>Bin time axis and reduce</td>
+<td>Bin time axis by calendar and reduce (<code>mesh.selection</code>)</td>
+</tr>
+<tr>
+<td><code>groupby_bins(bins, how, right, include_lowest, ...)</code></td>
+<td><strong>(D)</strong></td>
+<td>Bin time axis by stamp and reduce</td>
 </tr>
 <tr>
 <td><code>mean(skipna)</code></td>

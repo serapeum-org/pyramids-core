@@ -3971,10 +3971,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#count_domain_cells-number-of-active-faces" class="md-nav__link">
+  <a href="#count_domain_cells-number-of-faces" class="md-nav__link">
     <span class="md-ellipsis">
       
-        count_domain_cells — number of active faces
+        count_domain_cells — number of faces
       
     </span>
   </a>
@@ -4038,10 +4038,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#extract-sample-values-at-specific-coordinates" class="md-nav__link">
+  <a href="#sample-values-at-specific-coordinates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        extract — sample values at specific coordinates
+        sample — values at specific coordinates
       
     </span>
   </a>
@@ -8402,10 +8402,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#count_domain_cells-number-of-active-faces" class="md-nav__link">
+  <a href="#count_domain_cells-number-of-faces" class="md-nav__link">
     <span class="md-ellipsis">
       
-        count_domain_cells — number of active faces
+        count_domain_cells — number of faces
       
     </span>
   </a>
@@ -8469,10 +8469,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#extract-sample-values-at-specific-coordinates" class="md-nav__link">
+  <a href="#sample-values-at-specific-coordinates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        extract — sample values at specific coordinates
+        sample — values at specific coordinates
       
     </span>
   </a>
@@ -10120,7 +10120,7 @@ Expected (400×400): 160000
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="count_domain_cells-number-of-active-faces">count_domain_cells — number of active faces<a class="anchor-link" href="#count_domain_cells-number-of-active-faces">¶</a></h3>
+<h3 id="count_domain_cells-number-of-faces">count_domain_cells — number of faces<a class="anchor-link" href="#count_domain_cells-number-of-faces">¶</a></h3>
 </div>
 </div>
 </div>
@@ -10296,7 +10296,7 @@ Same values, different dtype: False
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="7-point-extraction">7. Point Extraction<a class="anchor-link" href="#7-point-extraction">¶</a></h2><h3 id="extract-sample-values-at-specific-coordinates">extract — sample values at specific coordinates<a class="anchor-link" href="#extract-sample-values-at-specific-coordinates">¶</a></h3>
+<h2 id="7-point-extraction">7. Point Extraction<a class="anchor-link" href="#7-point-extraction">¶</a></h2><h3 id="sample-values-at-specific-coordinates">sample — values at specific coordinates<a class="anchor-link" href="#sample-values-at-specific-coordinates">¶</a></h3>
 </div>
 </div>
 </div>
@@ -10321,14 +10321,14 @@ Same values, different dtype: False
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">query_x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">50.0</span><span class="p">,</span> <span class="mf">150.0</span><span class="p">,</span> <span class="mf">250.0</span><span class="p">,</span> <span class="mf">350.0</span><span class="p">])</span>
 <span class="n">query_y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">50.0</span><span class="p">,</span> <span class="mf">150.0</span><span class="p">,</span> <span class="mf">250.0</span><span class="p">,</span> <span class="mf">350.0</span><span class="p">])</span>
-<span class="n">values</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">extract</span><span class="p">(</span><span class="n">query_x</span><span class="p">,</span> <span class="n">query_y</span><span class="p">)</span>
+<span class="n">values</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="s2">"depth"</span><span class="p">,</span> <span class="n">query_x</span><span class="p">,</span> <span class="n">query_y</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Extracted values at diagonal points:"</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">xi</span><span class="p">,</span> <span class="n">yi</span><span class="p">,</span> <span class="n">vi</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">query_x</span><span class="p">,</span> <span class="n">query_y</span><span class="p">,</span> <span class="n">values</span><span class="p">):</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  (</span><span class="si">{</span><span class="n">xi</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">yi</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">) → </span><span class="si">{</span><span class="n">vi</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-15">query_x = np.array([50.0, 150.0, 250.0, 350.0])
 query_y = np.array([50.0, 150.0, 250.0, 350.0])
-values = ds.analysis.extract(query_x, query_y)
+values = ds.analysis.sample("depth", query_x, query_y)
 print("Extracted values at diagonal points:")
 for xi, yi, vi in zip(query_x, query_y, values):
     print(f"  ({xi:.0f}, {yi:.0f}) → {vi}")</div>
@@ -10581,13 +10581,13 @@ After sieve (threshold=3): [ 1. nan nan nan  2.  3.  4.  5.  6.  7.  8.  9. nan 
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">ds_clean</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mf">5.0</span><span class="p">)</span>
-<span class="n">gdf</span> <span class="o">=</span> <span class="n">ds_clean</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">contour</span><span class="p">(</span><span class="n">levels</span><span class="o">=</span><span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">])</span>
+<span class="n">gdf</span> <span class="o">=</span> <span class="n">ds_clean</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">contour</span><span class="p">([</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">])</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Contour GeoDataFrame:"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Geometry types: </span><span class="si">{</span><span class="n">gdf</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">geom_type</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-19">ds_clean = ds.analysis.fillna(5.0)
-gdf = ds_clean.vector.contour(levels=[2.0, 4.0, 6.0, 8.0])
+gdf = ds_clean.vector.contour([2.0, 4.0, 6.0, 8.0])
 print("Contour GeoDataFrame:")
 print(gdf)
 print(f"\nGeometry types: {gdf.geometry.geom_type.unique()}")</div>
@@ -10603,11 +10603,7 @@ print(f"\nGeometry types: {gdf.geometry.geom_type.unique()}")</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>Contour GeoDataFrame:
-   level                                           geometry
-0    2.0  LINESTRING (0 150, 25 125, 50 100, 66.667 66.6...
-1    4.0  LINESTRING (0 400, 50 350, 100 300, 125 225, 1...
-2    6.0  LINESTRING (225 400, 225 325, 225 300, 233.333...
-3    8.0  LINESTRING (333.333 400, 333.333 333.333, 350 ...
+FeatureCollection(4 features, columns=['level', 'geometry'], epsg=28992)
 
 Geometry types: &lt;ArrowStringArray&gt;
 ['LineString']
@@ -10787,8 +10783,8 @@ Round-trip CRS:    28992
 <td><code>equals</code>, <code>identical</code></td>
 </tr>
 <tr>
-<td>Point extraction</td>
-<td><code>extract</code>, <code>sample_random</code></td>
+<td>Point sampling</td>
+<td><code>sample</code>, <code>sample_random</code></td>
 </tr>
 <tr>
 <td>Graph ops</td>

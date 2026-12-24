@@ -11467,9 +11467,9 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>cluster</code> — label connected faces whose values fall in a range</li>
 <li><code>combine</code> — combine one variable of two meshes element by element</li>
 <li><code>contour</code> — trace iso-value contour lines to a vector</li>
-<li><code>count-domain-cells</code> — number of active mesh faces</li>
+<li><code>count-domain-cells</code> — number of faces, or of those a variable holds data on</li>
 <li><code>curvefit</code> — per-element fit of a named model along time (writes parameters)</li>
-<li><code>domain-area</code> — total area of the mesh domain</li>
+<li><code>domain-area</code> — area of the mesh, or of the faces a variable holds data on</li>
 <li><code>extract-series</code> — a variable's series at each feature, as CSV</li>
 <li><code>focal-mean</code> — k-ring neighbourhood mean</li>
 <li><code>focal-reduce</code> — k-ring neighbourhood aggregated with a named reducer</li>
@@ -11483,7 +11483,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>proximity</code> — topological hop distance to target faces</li>
 <li><code>sample</code> — element-resolved values at point locations</li>
 <li><code>sample-line</code> — one sample per face crossing along a line</li>
-<li><code>sample-point</code> — variable values at arbitrary x/y coordinates</li>
+<li><code>sample-point</code> — variable values at arbitrary x/y coordinates, at the first step</li>
 <li><code>sample-random</code> — draw spatially random samples from the domain</li>
 <li><code>sieve</code> — drop value-connected groups below a size</li>
 <li><code>slope</code> — per-face slope magnitude</li>
@@ -13779,12 +13779,12 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--right</code> / <code>--no-right</code></td>
 <td>optional</td>
-<td>include each bin's right edge (default: on)</td>
+<td>include each bin's right edge, for explicit edges (default: on)</td>
 </tr>
 <tr>
 <td><code>--include-lowest</code> / <code>--no-include-lowest</code></td>
 <td>optional</td>
-<td>include the first bin's left edge (default: on)</td>
+<td>include the first explicit edge in the first bin (default: on)</td>
 </tr>
 <tr>
 <td><code>--skipna</code> / <code>--no-skipna</code></td>
@@ -14351,7 +14351,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tbody>
 </table>
 <h4 id="pyramids-mesh-analysis-count-domain-cells"><a class="toclink" href="#pyramids-mesh-analysis-count-domain-cells"><code>pyramids mesh analysis count-domain-cells</code></a><a class="headerlink" href="#pyramids-mesh-analysis-count-domain-cells" title="Permanent link">#</a></h4>
-<p>number of active mesh faces</p>
+<p>number of faces, or of those a variable holds data on</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>pyramids mesh analysis count-domain-cells [-h] [--var VAR] [--json] file
 </code></pre></div>
 <table>
@@ -14448,8 +14448,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tbody>
 </table>
 <h4 id="pyramids-mesh-analysis-domain-area"><a class="toclink" href="#pyramids-mesh-analysis-domain-area"><code>pyramids mesh analysis domain-area</code></a><a class="headerlink" href="#pyramids-mesh-analysis-domain-area" title="Permanent link">#</a></h4>
-<p>total area of the mesh domain</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids mesh analysis domain-area [-h] [--json] file
+<p>area of the mesh, or of the faces a variable holds data on</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids mesh analysis domain-area [-h] [--var VAR] [--unit {m2,km2,ha}] [--json] file
 </code></pre></div>
 <table>
 <thead>
@@ -14476,6 +14476,16 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>--var</code></td>
+<td>optional</td>
+<td>mesh variable whose data to measure; the whole mesh when left out</td>
+</tr>
+<tr>
+<td><code>--unit</code></td>
+<td>optional</td>
+<td>measure on the ground in this unit (default: the mesh's coordinate units) (choices: <code>m2</code>, <code>km2</code>, <code>ha</code>)</td>
+</tr>
 <tr>
 <td><code>--json</code></td>
 <td>optional</td>
@@ -15202,7 +15212,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tbody>
 </table>
 <h4 id="pyramids-mesh-analysis-sample-point"><a class="toclink" href="#pyramids-mesh-analysis-sample-point"><code>pyramids mesh analysis sample-point</code></a><a class="headerlink" href="#pyramids-mesh-analysis-sample-point" title="Permanent link">#</a></h4>
-<p>variable values at arbitrary x/y coordinates</p>
+<p>variable values at arbitrary x/y coordinates, at the first step</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>pyramids mesh analysis sample-point [-h] --x X [X ...] --y Y [Y ...] [--var VAR] [--output OUTPUT] [--json] [--overwrite] file
 </code></pre></div>
 <table>
