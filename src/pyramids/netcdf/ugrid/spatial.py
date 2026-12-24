@@ -593,9 +593,13 @@ def wrap_mesh_longitude(
     if mesh.edge_node_connectivity is not None:
         edges, edge_source = _rebuilt_edges(mesh, new_corners, twin, node_source)
         if mesh.edge_x is not None and mesh.edge_y is not None:
-            middle = node_x[edges].mean(axis=1)
-            offset = (mesh.edge_x[edge_source] - middle + 180.0) % 360.0 - 180.0
-            edge_x, edge_y = middle + offset, mesh.edge_y[edge_source]
+            edge_x = _beside(node_x[edges].mean(axis=1), mesh.edge_x[edge_source])
+            edge_y = mesh.edge_y[edge_source]
+    face_x = mesh.face_x
+    if face_x is not None:
+        # Placed beside the moved corners rather than folded on its own: a stored centre (a
+        # circumcentre, say) can lie across the 180 line from the mean of its corners.
+        face_x = _beside(np.asarray(np.ma.mean(longitudes, axis=1)), face_x)
     moved = Mesh2d(
         node_x=node_x,
         node_y=mesh.node_y[node_source],
@@ -613,13 +617,18 @@ def wrap_mesh_longitude(
             cf_role="edge_node_connectivity",
             original_start_index=0,
         ),
-        face_x=None if mesh.face_x is None else (mesh.face_x + 180.0) % 360.0 - 180.0,
+        face_x=face_x,
         face_y=mesh.face_y,
         edge_x=edge_x,
         edge_y=edge_y,
         crs=mesh.crs,
     )
     return moved, node_source, edge_source
+
+
+def _beside(middle: np.ndarray, longitude: np.ndarray) -> np.typing.NDArray:
+    """Each longitude moved by the whole turns that bring it nearest to its element's middle."""
+    return np.asarray(middle + (longitude - middle + 180.0) % 360.0 - 180.0)
 
 
 def _seam_twins(mesh: Mesh2d) -> np.typing.NDArray:

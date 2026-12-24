@@ -101,6 +101,27 @@ class TestWrapLongitude:
         np.testing.assert_allclose(after.mesh.face_areas, before.mesh.face_areas)
         assert after.total_bounds[0] == -190.0
 
+    def test_a_stored_centre_stays_with_its_face(self):
+        """A stored centre need not be the mean of the corners, so the two could part."""
+        x = np.array([170.0, 175.0, 179.0, 179.0, 181.5, 190.0, 190.0])
+        mesh = MeshDataset.from_arrays(
+            node_x=x,
+            node_y=np.array([0.0, 5.0, 0.0, 5.0, 2.5, 0.0, 5.0]),
+            face_node_connectivity=np.array(
+                [[0, 2, 1], [1, 2, 3], [2, 4, 3], [2, 5, 4], [4, 5, 6], [3, 4, 6]]
+            ),
+            data={"t": np.arange(6.0)},
+        )
+        mesh.mesh._face_x = np.array([174.0, 178.0, 180.25, 183.0, 187.0, 184.0])
+        mesh.mesh._face_y = np.array([1.5, 3.5, 2.5, 1.0, 2.5, 4.5])
+        after = mesh.spatial.wrap_longitude()
+        corners = after.mesh.face_node_connectivity.data
+        middle = after.mesh.node_x[corners].mean(axis=1)
+        assert np.abs(after.mesh.face_x - middle).max() < 5.0
+        np.testing.assert_allclose(after.mesh.face_x % 360.0, mesh.mesh.face_x % 360.0)
+        near = after.analysis.sample("t", [180.2], [2.4], method="nearest")
+        assert near.tolist() == [2.0]
+
     def test_a_face_stored_across_zero(self):
         """Nodes at 350 and 10 are 20 degrees apart, not 340."""
         mesh = MeshDataset.from_arrays(
