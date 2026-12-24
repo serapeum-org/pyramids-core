@@ -176,7 +176,7 @@ class TestCalc:
         whole = make_square_row([1.0, 2.0]).analysis.calc("A * 2", dtype="int32")
         assert whole["depth"].data.dtype == np.int32
         assert whole["depth"].data.tolist() == [2, 4]
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"calc: .*no_data_value=.* on the result"):
             make_square_row(VALUES).analysis.calc("A * 2", dtype="int32")
 
     def test_what_it_refuses(self):

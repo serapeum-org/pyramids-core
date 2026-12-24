@@ -330,6 +330,12 @@ class _MeshAnalysis(_MeshEngine):
         result[domain] = values
         declared: Any = np.nan
         if dtype is not None:
+            if np.dtype(dtype).kind in "iu" and not domain.all():
+                raise ValueError(
+                    f"calc: the result has gaps, which {np.dtype(dtype).name} cannot mark. "
+                    "Leave `dtype` out and use `analysis.astype(dtype, no_data_value=...)` "
+                    "on the result."
+                )
             result, declared = _array_ops.astype_values(
                 result, dtype, domain=domain, sentinel=None, operation="calc"
             )
