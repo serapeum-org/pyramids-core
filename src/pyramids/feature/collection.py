@@ -3890,6 +3890,184 @@ class FeatureCollection(GeoDataFrame):
         norths = along * math.cos(radians) - across * math.sin(radians)
         return self._geodesic_buffer(easts, norths, "geodesic_rectangles")
 
+    def _contiguity_geometries(self, op: str) -> np.ndarray:
+        """The polygon geometries to test for contiguity, or refuse the collection.
+
+        Args:
+            op: Name of the calling method, used in the error messages.
+
+        Returns:
+            np.ndarray: The geometries as a 1-D object array in row order.
+
+        Raises:
+            InvalidGeometryError: A geometry is null or empty, or any geometry is
+                not a `Polygon` / `MultiPolygon` (contiguity is a polygon relation).
+        """
+        geometries = self.geometry
+        missing = geometries.isna() | geometries.is_empty
+        if bool(missing.any()):
+            rows = list(geometries.index[missing])[:5]
+            raise InvalidGeometryError(
+                f"{op}: rows {rows} hold a missing or empty geometry, which has no "
+                "boundary to test for contiguity; drop or fill them first."
+            )
+        kinds = set(geometries.geom_type.dropna().unique())
+        if not kinds <= {"Polygon", "MultiPolygon"}:
+            raise InvalidGeometryError(
+                f"{op}: only polygon geometries have contiguity; this collection "
+                f"holds {sorted(kinds)}. Polygonise or buffer the geometries first."
+            )
+        return geometries.to_numpy()
+
+    def adjacency(self, *, rule: str = "queen") -> dict[int, list[int]]:
+        """Neighbour indices per polygon, by Queen or Rook contiguity.
+
+        The topology the inherited planar operations do not expose: which polygons
+        touch which. Two polygons are **Queen** neighbours when they share any point
+        -- an edge or a single vertex -- and **Rook** neighbours only when they share
+        an edge (a one-dimensional boundary), so a pair meeting at just a corner is
+        Queen-adjacent but not Rook. Overlapping polygons (shared interior) are not
+        neighbours of either kind.
+
+        Built on the inherited `GeoDataFrame` spatial index and shapely predicates,
+        so it needs no extra dependency, and it is purely topological -- the result
+        is unchanged by the CRS, and a collection with no CRS is accepted.
+
+        Keys and values are **positional** (0-based) row indices into this
+        collection, not the DataFrame index, so they line up with
+        :meth:`greedy_colors`' array. Every row gets an entry, even an isolated
+        polygon (an empty list).
+
+        Args:
+            rule: `queen` (default -- edge or vertex) or `rook` (edge only). Matched
+                case-insensitively.
+
+        Returns:
+            dict[int, list[int]]: For each polygon's row position, the sorted row
+            positions of its neighbours.
+
+        Raises:
+            ValueError: `rule` is neither `queen` nor `rook`.
+            InvalidGeometryError: A geometry is null/empty or not a polygon.
+
+        Examples:
+            - The centre of a 3x3 grid has 4 Rook neighbours and 8 Queen neighbours:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(i, j, i + 1, j + 1) for j in range(3) for i in range(3)]
+                >>> fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> sorted(fc.adjacency(rule="rook")[4])
+                [1, 3, 5, 7]
+                >>> sorted(fc.adjacency(rule="queen")[4])
+                [0, 1, 2, 3, 5, 6, 7, 8]
+
+                ```
+
+        See Also:
+            greedy_colors: A colouring of the graph this returns.
+        """
+        normalised = rule.strip().lower() if isinstance(rule, str) else rule
+        if normalised not in {"queen", "rook"}:
+            raise ValueError(f"rule must be 'queen' or 'rook', got {rule!r}")
+        geometries = self._contiguity_geometries("adjacency")
+        index = self.geometry.sindex
+        neighbours: dict[int, list[int]] = {}
+        for position, geometry in enumerate(geometries):
+            found: list[int] = []
+            for candidate in sorted(int(c) for c in index.query(geometry)):
+                if candidate == position:
+                    continue
+                other = geometries[candidate]
+                # `touches` is Queen: boundaries meet, interiors stay disjoint, so an
+                # overlap (shared interior) is excluded for both rules.
+                if not geometry.touches(other):
+                    continue
+                # Rook needs a shared *edge*; a corner-only touch intersects in a
+                # point, whose length is 0, so it is dropped.
+                if normalised == "rook" and geometry.intersection(other).length <= 0.0:
+                    continue
+                found.append(candidate)
+            neighbours[position] = found
+        return neighbours
+
+    def greedy_colors(
+        self, *, rule: str = "queen", strategy: str = "balanced"
+    ) -> np.ndarray:
+        """A greedy topological colouring: no two adjacent polygons share a class.
+
+        Assigns each polygon a small integer class so that neighbours (by `rule`,
+        as :meth:`adjacency` defines it) never share one -- the per-feature class a
+        downstream categorical choropleth draws so adjacent regions stay visually
+        distinct. It is a first-fit greedy colouring (each polygon takes the smallest
+        class none of its already-coloured neighbours use), which `strategy` steers
+        by the order polygons are visited:
+
+        * `balanced` (default) -- row order, which keeps class sizes even on a
+          regular tessellation;
+        * `largest_first` -- highest-degree polygons first (Welsh-Powell), which
+          tends to use fewer classes on an irregular graph.
+
+        Both give a valid colouring; a bipartite layout such as a Rook grid gets two
+        classes either way. The colouring is not guaranteed minimal -- greedy
+        colouring is a heuristic, not an optimum.
+
+        Args:
+            rule: `queen` (default) or `rook`, passed through to :meth:`adjacency`.
+            strategy: `balanced` (default) or `largest_first`. Matched
+                case-insensitively.
+
+        Returns:
+            np.ndarray: One integer class per polygon, as a 1-D array in row order
+            (aligned with :meth:`adjacency`'s positional keys), smallest class `0`.
+
+        Raises:
+            ValueError: `strategy` is not `balanced`/`largest_first`, or `rule` is
+                not `queen`/`rook`.
+            InvalidGeometryError: A geometry is null/empty or not a polygon.
+
+        Examples:
+            - A 3x3 Rook grid is two-colourable, and no edge-sharing cells match:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(i, j, i + 1, j + 1) for j in range(3) for i in range(3)]
+                >>> fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> colors = fc.greedy_colors(rule="rook")
+                >>> len(set(colors.tolist()))
+                2
+                >>> bool(colors[4] != colors[1])
+                True
+
+                ```
+
+        See Also:
+            adjacency: The neighbour graph this colours.
+        """
+        chosen = strategy.strip().lower() if isinstance(strategy, str) else strategy
+        if chosen not in {"balanced", "largest_first"}:
+            raise ValueError(
+                f"strategy must be 'balanced' or 'largest_first', got {strategy!r}"
+            )
+        neighbours = self.adjacency(rule=rule)
+        count = len(neighbours)
+        colors = np.full(count, -1, dtype=int)
+        if chosen == "largest_first":
+            order = sorted(
+                range(count), key=lambda node: (-len(neighbours[node]), node)
+            )
+        else:
+            order = list(range(count))
+        for node in order:
+            used = {int(colors[nb]) for nb in neighbours[node] if colors[nb] >= 0}
+            colour = 0
+            while colour in used:
+                colour += 1
+            colors[node] = colour
+        return colors
+
     def _geodesic_targets(self, other: Any, resolved: Any, count: int) -> gpd.GeoSeries:
         """Resolve `other` into a point GeoSeries aligned with this collection.
 
