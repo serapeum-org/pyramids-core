@@ -749,6 +749,18 @@ class TestClipIsTheClampOnTheCliToo:
         assert _run(["mesh", "select", "clip", src, out, "--lower", "2"]) == 0
         assert float(np.nanmin(MeshDataset.read_file(out)["d"].data)) >= 2.0
 
+    def test_crossed_bounds_name_the_flags(self, tmp_path):
+        """A crossed `--lower`/`--upper` is refused naming the flags, not min/max (#1861)."""
+        src = _write_mesh(_temporal_mesh([0.0, 1.0, 2.0, 3.0]), tmp_path)
+        out = str(tmp_path / "x.nc")
+        with pytest.raises(ValueError) as excinfo:
+            _run(["mesh", "select", "clip", src, out, "--lower", "6", "--upper", "2"])
+        message = str(excinfo.value)
+        assert "--lower" in message, message
+        assert "--upper" in message, message
+        assert "min" not in message, message
+        assert "max" not in message, message
+
     def test_the_geometry_clip_is_gone(self, tmp_path):
         """A pre-0.90.0 `clip --mask` is refused by argparse, not run against the clamp."""
         src = _write_mesh(_temporal_mesh([0.0, 1.0]), tmp_path)

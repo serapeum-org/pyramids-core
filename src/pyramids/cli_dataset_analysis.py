@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from typing import cast
 
 import numpy as np
 
@@ -39,6 +40,7 @@ from pyramids.feature import FeatureCollection
 
 _HELP_SRC_RASTER = "source raster path"
 _HELP_DST_RASTER = "destination raster path"
+_HELP_DST_VECTOR = "destination vector path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_BAND = "zero-based band index (default: 0)"
 _HELP_JSON = "emit JSON"
@@ -356,6 +358,271 @@ def _cmd_contour(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_slope(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster slope` — surface slope of a DEM.
+
+    Args:
+        args: Parsed args with `input`, `output`, `band`, `units`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.slope(band=args.band, units=args.units)
+    Dataset.from_array(
+        np.asarray(array),
+        no_data_value=ds.no_data_value[args.band],
+        geo_ref=_georef_like(ds),
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_aspect(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster aspect` — down-slope compass direction of a DEM.
+
+    Args:
+        args: Parsed args with `input`, `output`, `band`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.aspect(band=args.band)
+    Dataset.from_array(
+        np.asarray(array),
+        no_data_value=ds.no_data_value[args.band],
+        geo_ref=_georef_like(ds),
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_hillshade(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster hillshade` — shaded relief of a DEM.
+
+    Args:
+        args: Parsed args with `input`, `output`, `azimuth`, `altitude`,
+            `band`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.hillshade(
+        azimuth=args.azimuth, altitude=args.altitude, band=args.band
+    )
+    Dataset.from_array(
+        np.asarray(array),
+        no_data_value=ds.no_data_value[args.band],
+        geo_ref=_georef_like(ds),
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_focal_mean(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster focal-mean` — moving-window neighbourhood mean.
+
+    Args:
+        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.analysis.focal_mean(args.radius, band=args.band)
+    Dataset.from_array(
+        np.asarray(array),
+        no_data_value=ds.no_data_value[args.band],
+        geo_ref=_georef_like(ds),
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_focal_std(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster focal-std` — moving-window neighbourhood std.
+
+    Args:
+        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.analysis.focal_std(args.radius, band=args.band)
+    Dataset.from_array(
+        np.asarray(array),
+        no_data_value=ds.no_data_value[args.band],
+        geo_ref=_georef_like(ds),
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_sieve(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster sieve` — drop pixel clumps below a size threshold.
+
+    Args:
+        args: Parsed args with `input`, `output`, `threshold`, `band`,
+            `connectedness`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    result = ds.analysis.sieve(
+        args.threshold, band=args.band, connectedness=args.connectedness
+    )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_normalize(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster normalize` — rescale every band into 0..1.
+
+    `Dataset.analysis.normalize` returns a bare array, so it is re-wrapped onto the source's
+    georeferencing, with NaN marking the gaps.
+
+    Args:
+        args: Parsed args with `input`, `output`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    with map_lookup_errors():
+        array = ds.analysis.normalize()
+    Dataset.from_array(
+        np.asarray(array), no_data_value=np.nan, geo_ref=_georef_like(ds)
+    ).io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_data_extent(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster data-extent` — the map-space bbox of the data cells.
+
+    Args:
+        args: Parsed args with `input`, `band`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    ds = Dataset.read_file(args.input)
+    extent = ds.analysis.data_extent(band=args.band)
+    payload = {"data_extent": None if extent is None else np.asarray(extent).tolist()}
+    if args.json:
+        print(json.dumps(json_sanitize(payload)))
+    else:
+        print(f"data_extent: {payload['data_extent']}")
+    return 0
+
+
+def _cmd_fill_domain(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster fill-domain` — fill every valid (domain) cell with a value.
+
+    Args:
+        args: Parsed args with `input`, `output`, `value`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    result = cast(Dataset, ds.analysis.fill_domain(args.value))
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_extract_series(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster extract-series` — a per-band series at features, as CSV.
+
+    Args:
+        args: Parsed args with `input`, `output`, `features`, `reducer`, `name`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    features = FeatureCollection.read_file(args.features)
+    with map_lookup_errors():
+        sampling = ds.analysis.extract_series(
+            features, reducer=args.reducer, name=args.name
+        )
+    sampling.to_dataframe().to_csv(args.output, index=False)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_streamlines(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster streamlines` — trace a u/v field into line features.
+
+    Args:
+        args: Parsed args with `input`, `output`, `u_band`, `v_band`, `seeds`, `duration`,
+            `step`, `rng`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    with map_lookup_errors():
+        streamlines = ds.vector.trace_streamlines(
+            u_band=args.u_band,
+            v_band=args.v_band,
+            seeds=args.seeds,
+            duration=args.duration,
+            step=args.step,
+            rng=args.rng,
+        )
+    streamlines.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_particles(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster particles` — trace a time-varying u/v field into lines.
+
+    The unsteady counterpart of `streamlines`: one u/v band pair per time step
+    (`--u-bands`/`--v-bands`), with `--times` giving the second each step holds; the field is
+    interpolated linearly between steps as well as between cells.
+
+    Args:
+        args: Parsed args with `input`, `output`, `u_bands`, `v_bands`, `times`, `seeds`,
+            `duration`, `step`, `rng`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    with map_lookup_errors():
+        tracks = ds.vector.trace_particles(
+            u_bands=args.u_bands,
+            v_bands=args.v_bands,
+            times=args.times,
+            seeds=args.seeds,
+            duration=args.duration,
+            step=args.step,
+            rng=args.rng,
+        )
+    tracks.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     """Register the raster-analysis commands on ``sub``.
 
@@ -408,6 +675,78 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     cluster.add_argument("--json", action="store_true", help=_HELP_JSON)
     cluster.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     cluster.set_defaults(func=_cmd_cluster)
+
+    slope = sub.add_parser("slope", help="surface slope of a DEM")
+    slope.add_argument("input", help=_HELP_SRC_RASTER)
+    slope.add_argument("output", help=_HELP_DST_RASTER)
+    slope.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    slope.add_argument(
+        "--units",
+        default="degrees",
+        choices=("degrees", "radians"),
+        help="slope units (default: degrees)",
+    )
+    slope.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    slope.set_defaults(func=_cmd_slope)
+
+    aspect = sub.add_parser("aspect", help="down-slope compass direction of a DEM")
+    aspect.add_argument("input", help=_HELP_SRC_RASTER)
+    aspect.add_argument("output", help=_HELP_DST_RASTER)
+    aspect.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    aspect.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    aspect.set_defaults(func=_cmd_aspect)
+
+    hillshade = sub.add_parser("hillshade", help="shaded relief of a DEM")
+    hillshade.add_argument("input", help=_HELP_SRC_RASTER)
+    hillshade.add_argument("output", help=_HELP_DST_RASTER)
+    hillshade.add_argument(
+        "--azimuth", type=float, default=315.0, help="light azimuth in degrees"
+    )
+    hillshade.add_argument(
+        "--altitude", type=float, default=45.0, help="light altitude in degrees"
+    )
+    hillshade.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    hillshade.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    hillshade.set_defaults(func=_cmd_hillshade)
+
+    focal_mean = sub.add_parser("focal-mean", help="moving-window neighbourhood mean")
+    focal_mean.add_argument("input", help=_HELP_SRC_RASTER)
+    focal_mean.add_argument("output", help=_HELP_DST_RASTER)
+    focal_mean.add_argument(
+        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
+    )
+    focal_mean.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    focal_mean.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    focal_mean.set_defaults(func=_cmd_focal_mean)
+
+    focal_std = sub.add_parser(
+        "focal-std", help="moving-window neighbourhood standard deviation"
+    )
+    focal_std.add_argument("input", help=_HELP_SRC_RASTER)
+    focal_std.add_argument("output", help=_HELP_DST_RASTER)
+    focal_std.add_argument(
+        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
+    )
+    focal_std.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    focal_std.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    focal_std.set_defaults(func=_cmd_focal_std)
+
+    sieve = sub.add_parser("sieve", help="drop pixel clumps below a size threshold")
+    sieve.add_argument("input", help=_HELP_SRC_RASTER)
+    sieve.add_argument("output", help=_HELP_DST_RASTER)
+    sieve.add_argument(
+        "--threshold", type=int, required=True, help="minimum clump size in pixels"
+    )
+    sieve.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    sieve.add_argument(
+        "--connectedness",
+        type=int,
+        default=4,
+        choices=(4, 8),
+        help="pixel connectivity: 4 (default) or 8",
+    )
+    sieve.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    sieve.set_defaults(func=_cmd_sieve)
 
     zonal = sub.add_parser(
         "zonal-stats", help="statistics per polygon zone or raster category"
@@ -560,7 +899,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         "contour", help="trace iso-value contours into a vector file"
     )
     contour.add_argument("input", help=_HELP_SRC_RASTER)
-    contour.add_argument("output", help="destination vector path")
+    contour.add_argument("output", help=_HELP_DST_VECTOR)
     levels = contour.add_mutually_exclusive_group(required=True)
     levels.add_argument(
         "--interval",
@@ -595,3 +934,142 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     )
     contour.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     contour.set_defaults(func=_cmd_contour)
+
+    normalize = sub.add_parser("normalize", help="rescale every band into 0..1")
+    normalize.add_argument("input", help=_HELP_SRC_RASTER)
+    normalize.add_argument("output", help=_HELP_DST_RASTER)
+    normalize.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    normalize.set_defaults(func=_cmd_normalize)
+
+    data_extent = sub.add_parser(
+        "data-extent", help="the map-space bbox of the data cells"
+    )
+    data_extent.add_argument("input", help=_HELP_SRC_RASTER)
+    data_extent.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    data_extent.add_argument("--json", action="store_true", help=_HELP_JSON)
+    data_extent.set_defaults(func=_cmd_data_extent)
+
+    fill_domain = sub.add_parser(
+        "fill-domain", help="fill every valid (domain) cell with a value"
+    )
+    fill_domain.add_argument("input", help=_HELP_SRC_RASTER)
+    fill_domain.add_argument("output", help=_HELP_DST_RASTER)
+    fill_domain.add_argument(
+        "--value", type=float, required=True, help="the value to fill domain cells with"
+    )
+    fill_domain.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    fill_domain.set_defaults(func=_cmd_fill_domain)
+
+    extract_series = sub.add_parser(
+        "extract-series", help="a per-band series at features, as CSV"
+    )
+    extract_series.add_argument("input", help=_HELP_SRC_RASTER)
+    extract_series.add_argument("output", help="destination CSV path")
+    extract_series.add_argument(
+        "--features", required=True, help="point/polygon vector file to read at"
+    )
+    extract_series.add_argument(
+        "--reducer", default="mean", help="per-polygon reducer (default: mean)"
+    )
+    extract_series.add_argument(
+        "--name", default="value", help="name for the sampled series (default: value)"
+    )
+    extract_series.add_argument(
+        "--overwrite", action="store_true", help=_HELP_OVERWRITE
+    )
+    extract_series.set_defaults(func=_cmd_extract_series)
+
+    streamlines = sub.add_parser(
+        "streamlines", help="trace a u/v vector field into line features"
+    )
+    streamlines.add_argument("input", help=_HELP_SRC_RASTER)
+    streamlines.add_argument("output", help=_HELP_DST_VECTOR)
+    streamlines.add_argument(
+        "--u-band",
+        dest="u_band",
+        type=int,
+        default=0,
+        help="u-component band (default: 0)",
+    )
+    streamlines.add_argument(
+        "--v-band",
+        dest="v_band",
+        type=int,
+        default=1,
+        help="v-component band (default: 1)",
+    )
+    streamlines.add_argument(
+        "--seeds",
+        type=int,
+        default=200,
+        help="number of random seed points (default: 200)",
+    )
+    streamlines.add_argument(
+        "--duration",
+        type=float,
+        required=True,
+        help="how long each parcel is traced through the field",
+    )
+    streamlines.add_argument(
+        "--step", type=float, default=None, help="integration step (default: derived)"
+    )
+    streamlines.add_argument(
+        "--rng",
+        type=int,
+        default=None,
+        help="random seed for reproducible seed placement",
+    )
+    streamlines.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    streamlines.set_defaults(func=_cmd_streamlines)
+
+    particles = sub.add_parser(
+        "particles", help="trace a time-varying u/v vector field into line features"
+    )
+    particles.add_argument("input", help=_HELP_SRC_RASTER)
+    particles.add_argument("output", help=_HELP_DST_VECTOR)
+    particles.add_argument(
+        "--u-bands",
+        dest="u_bands",
+        nargs="+",
+        type=int,
+        required=True,
+        help="u-component band index per time step",
+    )
+    particles.add_argument(
+        "--v-bands",
+        dest="v_bands",
+        nargs="+",
+        type=int,
+        required=True,
+        help="v-component band index per time step (same length as --u-bands)",
+    )
+    particles.add_argument(
+        "--times",
+        nargs="+",
+        type=float,
+        required=True,
+        help="the second each step holds, ascending (same length as --u-bands)",
+    )
+    particles.add_argument(
+        "--duration",
+        type=float,
+        required=True,
+        help="how long each particle is traced through the field",
+    )
+    particles.add_argument(
+        "--seeds",
+        type=int,
+        default=200,
+        help="number of random seed points (default: 200)",
+    )
+    particles.add_argument(
+        "--step", type=float, default=None, help="integration step (default: derived)"
+    )
+    particles.add_argument(
+        "--rng",
+        type=int,
+        default=None,
+        help="random seed for reproducible seed placement",
+    )
+    particles.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    particles.set_defaults(func=_cmd_particles)

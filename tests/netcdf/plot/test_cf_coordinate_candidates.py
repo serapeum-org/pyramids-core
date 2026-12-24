@@ -58,6 +58,8 @@ class _FakeParent:
         """Return the array for ``name`` (``None`` if unreadable)."""
         return self._arrays.get(name)
 
+    _read_coordinate_variable = _read_variable
+
 
 def _lon1d():
     """A 1-D x (cols-length) coordinate."""

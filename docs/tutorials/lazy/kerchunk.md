@@ -93,6 +93,24 @@ manifest = NetCDF.combine_kerchunk(
 Every variable whose dimensions include the concat dimension is stacked along it (its shape grows to the sum
 across files); variables without it (e.g. the `lat` / `lon` coordinates) are carried through unchanged.
 
+### An unstructured mesh — `mesh.io.to_kerchunk`
+
+A UGRID mesh file is indexed the same way, through the `io` accessor:
+
+```python
+from pyramids.netcdf.ugrid import MeshDataset
+
+mesh = MeshDataset.read_file("run_map.nc")
+manifest = mesh.io.to_kerchunk("run_map.kerchunk.json")
+
+# Many files on one topology: data is stacked along time, the mesh is kept once
+manifest = mesh.io.combine_kerchunk(["day_01.nc", "day_02.nc"], "run.kerchunk.json")
+```
+
+The file has to be NetCDF-4, because the manifest points at HDF5 chunks. Many UGRID files are in the older
+classic format, and those raise a `ValueError`. Rewrite one with `mesh.io.to_file("run_map_nc4.nc")`, which
+writes NetCDF-4, then read and index the new file.
+
 ### A collection — `DatasetCollection.to_kerchunk`
 
 If you already manage a folder of co-registered files as a `DatasetCollection`, it can emit the combined

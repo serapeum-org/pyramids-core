@@ -10,7 +10,9 @@ suggestion.
 - `clip` — spatially subset a vector
 - `convert` — re-save a vector in another format
 - `info` — print vector metadata
-- `warp` — reproject a vector
+- `plot` — render features to an image (headless)
+- `reproject` — reproject a vector to a target CRS
+- `warp` — deprecated alias of `reproject` (#1883)
 - `advanced` …
   - `affine-transform` — apply a 2-D affine matrix
   - `build-area` — build polygonal areas from linework
@@ -75,6 +77,7 @@ suggestion.
   - `is-valid-coverage` — whether polygons form a valid coverage
   - `is-valid-reason` — per-feature geometry-validity reason
   - `list-layers` — list the vector-layer names
+  - `schema` — OGR-style schema (geometry + field types)
 - `overlay` …
   - `apply` — spatial overlay of two layers (--how)
   - `clip-by-rect` — clip to an axis-aligned window
@@ -95,8 +98,10 @@ suggestion.
   - `distance` — planar distance to --other
   - `fishnet` — a grid of square cell polygons
   - `geodesic-area` — ellipsoidal area per feature
+  - `geodesic-azimuth` — forward bearing to --other
   - `geodesic-distance` — ground distance to --other
   - `geodesic-length` — ellipsoidal length per feature
+  - `geodesic-segmentize` — densify lines along the geodesic
   - `get-coordinates` — the vertex coordinate table
   - `h3-bin` — aggregate points into H3 hexagon cells
   - `interpolate-to-raster` — grid a point column onto a raster via IDW
@@ -186,12 +191,34 @@ pyramids vector info [-h] [--layer LAYER] [--json] src
 | `--layer` | optional | layer name/index for multi-layer sources |
 | `--json` | optional | emit JSON |
 
-#### `pyramids vector warp`
+#### `pyramids vector plot`
 
-reproject a vector
+render features to an image (headless)
 
 ```text
-pyramids vector warp [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
+pyramids vector plot [-h] [--column COLUMN] [--basemap [BASEMAP]] [--title TITLE] [--dpi DPI] [--layer LAYER] [--overwrite] src output
+```
+
+| argument | | description |
+|---|---|---|
+| `src` | required | source vector path |
+| `output` | required | destination image path (e.g. .png) |
+
+| option | | description |
+|---|---|---|
+| `--column` | optional | attribute column to colour by |
+| `--basemap` | optional | draw a basemap (bare flag, or a named provider) |
+| `--title` | optional | plot title |
+| `--dpi` | optional | output DPI (default: 150) |
+| `--layer` | optional | layer name/index |
+| `--overwrite` | optional | replace the output if it exists |
+
+#### `pyramids vector reproject`
+
+reproject a vector to a target CRS (the deprecated `warp` alias forwards here)
+
+```text
+pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
 ```
 
 | argument | | description |
@@ -1318,6 +1345,23 @@ pyramids vector inspect list-layers [-h] [--json] src
 |---|---|---|
 | `--json` | optional | emit JSON |
 
+#### `pyramids vector inspect schema`
+
+OGR-style schema (geometry + field types)
+
+```text
+pyramids vector inspect schema [-h] [--layer LAYER] [--json] src
+```
+
+| argument | | description |
+|---|---|---|
+| `src` | required | source vector path |
+
+| option | | description |
+|---|---|---|
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--json` | optional | emit JSON |
+
 ## Subsystem `vector overlay`
 
 #### `pyramids vector overlay apply`
@@ -1668,6 +1712,23 @@ pyramids vector tess geodesic-area [-h] [--layer LAYER] [--unit UNIT] [--json] s
 | `--unit` | optional | m2 (default), km2 or ha |
 | `--json` | optional | emit the raw per-feature values as JSON |
 
+#### `pyramids vector tess geodesic-azimuth`
+
+forward bearing to --other
+
+```text
+pyramids vector tess geodesic-azimuth [-h] --other OTHER [--json] src
+```
+
+| argument | | description |
+|---|---|---|
+| `src` | required | source vector path |
+
+| option | | description |
+|---|---|---|
+| `--other` | **required** | second vector file, compared element-wise against the source |
+| `--json` | optional | emit the raw per-feature values as JSON |
+
 #### `pyramids vector tess geodesic-distance`
 
 ground distance to --other
@@ -1702,6 +1763,25 @@ pyramids vector tess geodesic-length [-h] [--unit UNIT] [--json] src
 |---|---|---|
 | `--unit` | optional | m (default), km, mi or nmi |
 | `--json` | optional | emit the raw per-feature values as JSON |
+
+#### `pyramids vector tess geodesic-segmentize`
+
+densify lines along the geodesic
+
+```text
+pyramids vector tess geodesic-segmentize [-h] [--layer LAYER] [--overwrite] --max-step MAX_STEP src dst
+```
+
+| argument | | description |
+|---|---|---|
+| `src` | required | source vector path |
+| `dst` | required | destination vector path |
+
+| option | | description |
+|---|---|---|
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--overwrite` | optional | replace the output if it exists |
+| `--max-step` | **required** | maximum spacing in metres between inserted points |
 
 #### `pyramids vector tess get-coordinates`
 

@@ -14,7 +14,9 @@ import argparse
 import json
 from pathlib import Path
 
+import geopandas as gpd
 import pytest
+from shapely.geometry import LineString
 
 from pyramids.base._errors import _PyramidsError
 from pyramids.cli import main
@@ -545,3 +547,32 @@ def test_sample_points_non_pointpats_importerror_propagates(tmp_path, monkeypatc
     monkeypatch.setattr(FeatureCollection, "sample_points", boom)
     with pytest.raises(ImportError):
         run(["sample-points", _POLYGONS, str(tmp_path / "o.geojson"), "--size", "5"])
+
+
+class TestGeodesicParity:
+    """#1919 — vector geodesic-azimuth / geodesic-segmentize."""
+
+    def test_geodesic_azimuth(self, capsys):
+        """geodesic-azimuth emits a per-point bearing series to --other.
+
+        Each point's bearing to itself is NaN (coincident), which is the correct result; the
+        smoke check is that the verb forwards and emits one entry per feature.
+        """
+        assert run(["geodesic-azimuth", _POINTS, "--other", _POINTS, "--json"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert isinstance(payload, list)
+        assert len(payload) >= 1
+
+    def test_geodesic_segmentize(self, tmp_path):
+        """geodesic-segmentize densifies a line and writes it back."""
+        line = str(tmp_path / "line.geojson")
+        FeatureCollection(
+            gpd.GeoDataFrame(
+                {"id": [1]},
+                geometry=[LineString([(0.0, 0.0), (10.0, 10.0)])],
+                crs="EPSG:4326",
+            )
+        ).to_file(line)
+        out = str(tmp_path / "dense.geojson")
+        assert run(["geodesic-segmentize", line, out, "--max-step", "100000"]) == 0
+        assert len(FeatureCollection.read_file(out)) >= 1

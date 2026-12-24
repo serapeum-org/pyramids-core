@@ -21,6 +21,7 @@ from tests.netcdf.plot._plot_helpers import (
     _make_capture,
     _make_curvilinear_nc,
 )
+from tests.netcdf.structure.test_curvilinear_coords import _write_packed_store
 
 pytestmark = pytest.mark.plot
 
@@ -673,6 +674,53 @@ class TestCurvilinearCoordsEdges:
         axes = CoordinateSpec(coords=(x_nan, y_nan))
         with pytest.raises(ValueError, match=r"non-finite"):
             nc.plot(variable="CANWAT", axes=axes)
+
+    @pytest.mark.parametrize("fill", [True, False])
+    def test_a_packed_store_is_drawn_in_degrees(self, tmp_path, fill):
+        """Packed 2-D coordinates are drawn where they are, a cell without one left blank.
+
+        Args:
+            fill: Whether one `lat` cell holds the fill value.
+
+        Test scenario:
+            The store spans 10..13 E, 40..42 N. `pcolormesh` refuses a non-finite coordinate,
+            so the cell whose latitude is missing has to reach it as masked data instead.
+        """
+        _write_packed_store(tmp_path / "packed.nc", fill=fill)
+        nc = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        glyph = nc.get_variable("field").plot()
+        assert glyph.ax.get_xlim() == pytest.approx((9.5, 13.5))
+        assert glyph.ax.get_ylim() == pytest.approx((39.5, 42.5))
+        drawn = np.ma.masked_invalid(glyph.im.get_array()).reshape(3, 4)
+        assert drawn.mask.sum() == int(fill), f"blank cells: {drawn.mask}"
+        assert bool(drawn.mask[2, 0]) is fill, "the blank is not the unplaced cell"
+
+    @pytest.mark.parametrize("column", [1, 2, 3, 4])
+    def test_a_gap_beside_the_seam_does_not_shift_its_row(self, column):
+        """A missing longitude next to the 0/360 jump leaves its neighbours in place.
+
+        Args:
+            column: The unplaced column; the longitude wraps between columns 2 and 3.
+
+        Test scenario:
+            The jump is found by differencing neighbours, which a gap interrupts, so the row
+            was drawn 360 degrees away from the others. Every cell that has a position has to
+            reach the renderer at the longitude it has when nothing is missing.
+        """
+        lon = np.tile([330.0, 340.0, 350.0, 0.0, 10.0, 20.0], (4, 1))
+        lat = np.tile(np.linspace(20.0, -10.0, 4)[:, None], (1, 6))
+        nc = NetCDFBase.from_array(
+            np.arange(24.0).reshape(4, 6),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            variable_name="field",
+        )
+        whole = nc.plot(variable="field", axes=CoordinateSpec(coords=(lon, lat)))
+        gappy = lon.copy()
+        gappy[1, column] = np.nan
+        glyph = nc.plot(variable="field", axes=CoordinateSpec(coords=(gappy, lat)))
+        placed = np.isfinite(gappy)
+        assert_array_equal(glyph.coords[0][placed], whole.coords[0][placed])
+        assert np.abs(np.diff(glyph.coords[0], axis=-1)).max() < 180.0
 
     def test_kind_auto_no_curvilinear_uses_imshow_path(self):
         """`kind="auto"` on a regular grid leaves coords None (imshow path).

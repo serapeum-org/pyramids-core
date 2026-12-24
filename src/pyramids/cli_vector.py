@@ -14,10 +14,12 @@ import argparse
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
     emit,
+    force_agg_backend,
     info_print,
     json_safe,
     mark_format_support,
     refuse_existing,
+    warn_renamed_command,
 )
 from pyramids._cli_shared import (
     resolve_vector_driver as _resolve_vector_driver,
@@ -98,8 +100,8 @@ def _cmd_vector_convert(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_vector_warp(args: argparse.Namespace) -> int:
-    """Handle ``pyramids vector warp`` — reproject a vector to ``--crs``.
+def _cmd_vector_reproject(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector reproject`` — reproject a vector to ``--crs``.
 
     Args:
         args: Parsed args with ``src``, ``dst``, ``crs``, ``driver``, ``layer``,
@@ -121,6 +123,33 @@ def _cmd_vector_warp(args: argparse.Namespace) -> int:
     fc.to_crs(args.crs).to_file(args.dst, driver=driver)
     info_print(args, f"wrote {args.dst}")
     return 0
+
+
+def _cmd_vector_warp(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector warp`` — deprecated alias of ``reproject``.
+
+    Args:
+        args: The same args ``reproject`` takes.
+
+    Returns:
+        int: Whatever ``reproject`` returns.
+    """
+    warn_renamed_command("pyramids vector", "warp", "reproject", "#1883")
+    return _cmd_vector_reproject(args)
+
+
+def _add_vector_reproject_args(parser: argparse.ArgumentParser) -> None:
+    """Add the shared ``reproject`` / ``warp`` arguments to a vector parser.
+
+    Args:
+        parser: The ``reproject`` (canonical) or ``warp`` (deprecated alias) sub-parser.
+    """
+    parser.add_argument("src", help=_HELP_SRC_VECTOR)
+    parser.add_argument("dst", help=_HELP_DST_VECTOR)
+    parser.add_argument("--crs", required=True, help="target CRS (EPSG, WKT, PROJ4)")
+    parser.add_argument("--driver", help=_HELP_DRIVER)
+    parser.add_argument("--layer", help=_HELP_LAYER)
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
 
 
 def _cmd_vector_clip(args: argparse.Namespace) -> int:
@@ -157,6 +186,31 @@ def _cmd_vector_clip(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_vector_plot(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector plot`` — render features to an image (headless).
+
+    The Agg backend is forced before any plot import so a headless CLI/CI run never pops a
+    blocking GUI window.
+
+    Args:
+        args: Parsed args with ``src``, ``output``, ``column``, ``basemap``, ``title``,
+            ``dpi``, ``layer``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    result = fc.plot(column=args.column, basemap=args.basemap, title=args.title)
+    figure = getattr(result, "fig", None)
+    if figure is None:
+        figure = result.get_figure() if hasattr(result, "get_figure") else result.figure
+    figure.savefig(args.output, dpi=args.dpi, bbox_inches="tight")
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``vector`` command group on ``sub``.
 
@@ -167,6 +221,25 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     vsub = vector.add_subparsers(
         dest="command", required=True, parser_class=SuggestingArgumentParser
     )
+
+    v_plot = vsub.add_parser("plot", help="render features to an image (headless)")
+    v_plot.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_plot.add_argument("output", help="destination image path (e.g. .png)")
+    v_plot.add_argument("--column", default=None, help="attribute column to colour by")
+    v_plot.add_argument(
+        "--basemap",
+        nargs="?",
+        const=True,
+        default=None,
+        help="draw a basemap (bare flag, or a named provider)",
+    )
+    v_plot.add_argument("--title", default=None, help="plot title")
+    v_plot.add_argument(
+        "--dpi", type=int, default=150, help="output DPI (default: 150)"
+    )
+    v_plot.add_argument("--layer", help=_HELP_LAYER)
+    v_plot.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_plot.set_defaults(func=_cmd_vector_plot)
 
     v_info = vsub.add_parser("info", help="print vector metadata")
     v_info.add_argument("src", help=_HELP_SRC_VECTOR)
@@ -191,13 +264,14 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     v_conv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     v_conv.set_defaults(func=_cmd_vector_convert)
 
-    v_warp = vsub.add_parser("warp", help="reproject a vector")
-    v_warp.add_argument("src", help=_HELP_SRC_VECTOR)
-    v_warp.add_argument("dst", help=_HELP_DST_VECTOR)
-    v_warp.add_argument("--crs", required=True, help="target CRS (EPSG, WKT, PROJ4)")
-    v_warp.add_argument("--driver", help=_HELP_DRIVER)
-    v_warp.add_argument("--layer", help=_HELP_LAYER)
-    v_warp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_reproject = vsub.add_parser(
+        "reproject", help="reproject a vector to a target CRS"
+    )
+    _add_vector_reproject_args(v_reproject)
+    v_reproject.set_defaults(func=_cmd_vector_reproject)
+
+    v_warp = vsub.add_parser("warp", help="deprecated alias of `reproject`")
+    _add_vector_reproject_args(v_warp)
     v_warp.set_defaults(func=_cmd_vector_warp)
 
     v_clip = vsub.add_parser("clip", help="spatially subset a vector")

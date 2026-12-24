@@ -14,10 +14,12 @@ NetCDFBase to a new file. Reads go through the ``NetCDFBase`` class; no xarray i
 from __future__ import annotations
 
 import argparse
+from typing import cast
 
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
@@ -25,6 +27,8 @@ _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DIM = "the dimension to operate along"
 _HELP_HOW = "aggregation to apply (mean, sum, min, max, std, median, ...)"
 _HELP_METHOD = "interpolation method (default: linear)"
+_HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
+_HELP_LIMIT = "max consecutive gaps to fill"
 _WEIGHTS_AREA = "area"
 
 
@@ -266,11 +270,289 @@ def _cmd_nc_polyfit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_mann_kendall(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc mann-kendall` — the Mann-Kendall trend test per cell.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `alpha`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--dim` is a spatial axis, is not a band dimension, carries no
+            coordinate values, or is shorter than 4 steps.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).mann_kendall(args.dim, alpha=args.alpha)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_harmonic(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc harmonic` — the harmonic (seasonal) decomposition per cell.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `n_harmonics`,
+            `period`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--dim` is a spatial axis, is not a band dimension, carries no
+            coordinate values, or is shorter than `2 * n_harmonics + 2` steps.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).harmonic(
+        args.dim, n_harmonics=args.n_harmonics, period=args.period
+    )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_anomaly(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc anomaly` — the departure from a per-group climatology.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `climatology`, `z`,
+            `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--dim` is a spatial axis, is not a band dimension, or carries no
+            decodable CF calendar coordinates.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).anomaly(
+        args.dim, climatology=args.climatology, z=args.z
+    )
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_diff(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc diff` — the n-th discrete difference along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `n`, `label`,
+            `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).diff(args.dim, args.n, label=args.label)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_rank(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc rank` — rank values along a dimension (ties averaged).
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `pct`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).rank(args.dim, pct=args.pct)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_sortby(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc sortby` — sort one variable along a dimension by its coordinate.
+
+    `sortby` is a single-variable operation (reordering a container's variables together
+    is ambiguous), so a variable is selected: `--var` when given, else the sole variable
+    of a single-variable file.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `var`, `ascending`,
+            `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: The file has more than one variable and `--var` was not given.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    name = args.var
+    if name is None:
+        names = list(nc.variable_names)
+        if len(names) != 1:
+            raise ValueError(
+                f"sortby acts on one variable; pass --var to choose among {names}"
+            )
+        name = names[0]
+    variable = cast(NetCDFBase, nc.get_variable(name))
+    result = variable.sortby(args.dim, ascending=args.ascending)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_transpose(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc transpose` — reorder dimensions (reverse when none given).
+
+    Args:
+        args: Parsed args with `file`, `output`, `dims`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = NetCDFBase.read_file(args.file)
+    result = ds.transpose(*args.dims) if args.dims else ds.transpose()
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_cumsum(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc cumsum` — running sum along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).cumsum(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_cumprod(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc cumprod` — running product along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).cumprod(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_ffill(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc ffill` — forward-fill gaps along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `limit`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).ffill(args.dim, limit=args.limit)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_bfill(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc bfill` — back-fill gaps along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `limit`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).bfill(args.dim, limit=args.limit)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_argmin(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc argmin` — index of the minimum along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).argmin(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_argmax(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc argmax` — index of the maximum along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).argmax(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_idxmin(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc idxmin` — coordinate of the minimum along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).idxmin(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_idxmax(args: argparse.Namespace) -> int:
+    """Handle `pyramids nc idxmax` — coordinate of the maximum along a dimension.
+
+    Args:
+        args: Parsed args with `file`, `output`, `dim`, `skipna`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = NetCDFBase.read_file(args.file).idxmax(args.dim, skipna=args.skipna)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_nc_interp(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc interp`` — interpolate onto new coordinate values.
 
     Only non-spatial (band) dimensions can be interpolated; for a new spatial grid
-    use the raster warp/resample commands instead.
+    use the raster reproject/resample commands instead.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``coord``, ``method``,
@@ -453,6 +735,60 @@ def _cmd_nc_weighted(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_curvefit(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc calc curvefit`` — fit a named model per cell along a dimension.
+
+    ``curvefit`` takes a Python callable with no command-line form, so ``--model`` selects a
+    named entry from the shared :data:`CURVE_MODELS` registry.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``model``, ``p0``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    result = nc.curvefit(args.dim, CURVE_MODELS[args.model], args.p0)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_update(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc advanced update`` — write another cube's variables in, in place.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``other``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    nc.update(NetCDFBase.read_file(args.other))
+    nc.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_broadcast_like(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc advanced broadcast-like`` — adopt another cube's band layout.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``other``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    result = nc.broadcast_like(NetCDFBase.read_file(args.other))
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_nc_cftime_commands(
     ncsub: argparse._SubParsersAction,
     advanced: argparse._SubParsersAction | None = None,
@@ -465,6 +801,7 @@ def add_nc_cftime_commands(
             When given, rarely-one-shot primitive verbs register there instead of on the
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
+    adv = advanced or ncsub
     nc_cc = ncsub.add_parser(
         "convert-calendar", help="recast the time axis to a calendar"
     )
@@ -492,9 +829,7 @@ def add_nc_cftime_commands(
     nc_ic.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ic.set_defaults(func=_cmd_nc_interp_calendar)
 
-    nc_gb = (advanced or ncsub).add_parser(
-        "groupby-bins", help="bin a dimension and reduce each bin"
-    )
+    nc_gb = adv.add_parser("groupby-bins", help="bin a dimension and reduce each bin")
     nc_gb.add_argument("file", help=_HELP_NC_FILE)
     nc_gb.add_argument("output", help=_HELP_OUTPUT)
     nc_gb.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -505,9 +840,7 @@ def add_nc_cftime_commands(
     nc_gb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_gb.set_defaults(func=_cmd_nc_groupby_bins)
 
-    nc_rl = (advanced or ncsub).add_parser(
-        "rolling", help="moving-window reduction along a dimension"
-    )
+    nc_rl = adv.add_parser("rolling", help="moving-window reduction along a dimension")
     nc_rl.add_argument("file", help=_HELP_NC_FILE)
     nc_rl.add_argument("output", help=_HELP_OUTPUT)
     nc_rl.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -521,7 +854,7 @@ def add_nc_cftime_commands(
     nc_rl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_rl.set_defaults(func=_cmd_nc_rolling)
 
-    nc_re = (advanced or ncsub).add_parser(
+    nc_re = adv.add_parser(
         "rolling-exp", help="exponentially weighted moving reduction"
     )
     nc_re.add_argument("file", help=_HELP_NC_FILE)
@@ -534,9 +867,7 @@ def add_nc_cftime_commands(
     nc_re.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_re.set_defaults(func=_cmd_nc_rolling_exp)
 
-    nc_sh = (advanced or ncsub).add_parser(
-        "shift", help="shift values along a dimension"
-    )
+    nc_sh = adv.add_parser("shift", help="shift values along a dimension")
     nc_sh.add_argument("file", help=_HELP_NC_FILE)
     nc_sh.add_argument("output", help=_HELP_OUTPUT)
     nc_sh.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -546,16 +877,14 @@ def add_nc_cftime_commands(
     nc_sh.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_sh.set_defaults(func=_cmd_nc_shift)
 
-    nc_in = (advanced or ncsub).add_parser(
-        "integrate", help="integrate over a dimension"
-    )
+    nc_in = adv.add_parser("integrate", help="integrate over a dimension")
     nc_in.add_argument("file", help=_HELP_NC_FILE)
     nc_in.add_argument("output", help=_HELP_OUTPUT)
     nc_in.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_in.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_in.set_defaults(func=_cmd_nc_integrate)
 
-    nc_ci = (advanced or ncsub).add_parser(
+    nc_ci = adv.add_parser(
         "cumulative-integrate", help="running integral along a dimension"
     )
     nc_ci.add_argument("file", help=_HELP_NC_FILE)
@@ -564,7 +893,7 @@ def add_nc_cftime_commands(
     nc_ci.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ci.set_defaults(func=_cmd_nc_cumulative_integrate)
 
-    nc_df = (advanced or ncsub).add_parser(
+    nc_df = adv.add_parser(
         "differentiate", help="derivative of values along a dimension"
     )
     nc_df.add_argument("file", help=_HELP_NC_FILE)
@@ -572,6 +901,133 @@ def add_nc_cftime_commands(
     nc_df.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_df.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_df.set_defaults(func=_cmd_nc_differentiate)
+
+    nc_di = adv.add_parser("diff", help="n-th discrete difference along a dimension")
+    nc_di.add_argument("file", help=_HELP_NC_FILE)
+    nc_di.add_argument("output", help=_HELP_OUTPUT)
+    nc_di.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_di.add_argument("--n", type=int, default=1, help="difference order (>= 1)")
+    nc_di.add_argument(
+        "--label",
+        default="upper",
+        choices=("upper", "lower"),
+        help="which end labels the differenced axis",
+    )
+    nc_di.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_di.set_defaults(func=_cmd_nc_diff)
+
+    nc_rk = adv.add_parser("rank", help="rank values along a dimension (ties averaged)")
+    nc_rk.add_argument("file", help=_HELP_NC_FILE)
+    nc_rk.add_argument("output", help=_HELP_OUTPUT)
+    nc_rk.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_rk.add_argument(
+        "--pct", action="store_true", help="return ranks as percentiles in [0, 1]"
+    )
+    nc_rk.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rk.set_defaults(func=_cmd_nc_rank)
+
+    nc_sb = adv.add_parser("sortby", help="sort along a dimension by its coordinate")
+    nc_sb.add_argument("file", help=_HELP_NC_FILE)
+    nc_sb.add_argument("output", help=_HELP_OUTPUT)
+    nc_sb.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_sb.add_argument(
+        "--var",
+        default=None,
+        help="variable to sort; required only when the file has more than one",
+    )
+    nc_sb.add_argument(
+        "--descending",
+        dest="ascending",
+        action="store_false",
+        help="sort high to low instead of low to high",
+    )
+    nc_sb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sb.set_defaults(func=_cmd_nc_sortby, ascending=True)
+
+    nc_tp = adv.add_parser(
+        "transpose", help="reorder dimensions (reverse when none given)"
+    )
+    nc_tp.add_argument("file", help=_HELP_NC_FILE)
+    nc_tp.add_argument("output", help=_HELP_OUTPUT)
+    nc_tp.add_argument("--dims", nargs="*", default=None, help="target dimension order")
+    nc_tp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_tp.set_defaults(func=_cmd_nc_transpose)
+
+    nc_cs = adv.add_parser("cumsum", help="running sum along a dimension")
+    nc_cs.add_argument("file", help=_HELP_NC_FILE)
+    nc_cs.add_argument("output", help=_HELP_OUTPUT)
+    nc_cs.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cs.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_cs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cs.set_defaults(func=_cmd_nc_cumsum, skipna=True)
+
+    nc_cp = adv.add_parser("cumprod", help="running product along a dimension")
+    nc_cp.add_argument("file", help=_HELP_NC_FILE)
+    nc_cp.add_argument("output", help=_HELP_OUTPUT)
+    nc_cp.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cp.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_cp.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cp.set_defaults(func=_cmd_nc_cumprod, skipna=True)
+
+    nc_fl = adv.add_parser("ffill", help="forward-fill gaps along a dimension")
+    nc_fl.add_argument("file", help=_HELP_NC_FILE)
+    nc_fl.add_argument("output", help=_HELP_OUTPUT)
+    nc_fl.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_fl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
+    nc_fl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fl.set_defaults(func=_cmd_nc_ffill)
+
+    nc_bl = adv.add_parser("bfill", help="back-fill gaps along a dimension")
+    nc_bl.add_argument("file", help=_HELP_NC_FILE)
+    nc_bl.add_argument("output", help=_HELP_OUTPUT)
+    nc_bl.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_bl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
+    nc_bl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_bl.set_defaults(func=_cmd_nc_bfill)
+
+    nc_am = adv.add_parser("argmin", help="index of the minimum along a dimension")
+    nc_am.add_argument("file", help=_HELP_NC_FILE)
+    nc_am.add_argument("output", help=_HELP_OUTPUT)
+    nc_am.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_am.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_am.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_am.set_defaults(func=_cmd_nc_argmin, skipna=True)
+
+    nc_ax = adv.add_parser("argmax", help="index of the maximum along a dimension")
+    nc_ax.add_argument("file", help=_HELP_NC_FILE)
+    nc_ax.add_argument("output", help=_HELP_OUTPUT)
+    nc_ax.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_ax.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_ax.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ax.set_defaults(func=_cmd_nc_argmax, skipna=True)
+
+    nc_im = adv.add_parser("idxmin", help="coordinate of the minimum along a dimension")
+    nc_im.add_argument("file", help=_HELP_NC_FILE)
+    nc_im.add_argument("output", help=_HELP_OUTPUT)
+    nc_im.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_im.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_im.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_im.set_defaults(func=_cmd_nc_idxmin, skipna=True)
+
+    nc_ix = adv.add_parser("idxmax", help="coordinate of the maximum along a dimension")
+    nc_ix.add_argument("file", help=_HELP_NC_FILE)
+    nc_ix.add_argument("output", help=_HELP_OUTPUT)
+    nc_ix.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_ix.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    nc_ix.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ix.set_defaults(func=_cmd_nc_idxmax, skipna=True)
 
     nc_pf = ncsub.add_parser(
         "polyfit", help="least-squares polynomial fit along a dimension"
@@ -584,6 +1040,61 @@ def add_nc_cftime_commands(
     )
     nc_pf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_pf.set_defaults(func=_cmd_nc_polyfit)
+
+    nc_mk = ncsub.add_parser(
+        "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per cell"
+    )
+    nc_mk.add_argument("file", help=_HELP_NC_FILE)
+    nc_mk.add_argument("output", help=_HELP_OUTPUT)
+    nc_mk.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_mk.add_argument(
+        "--alpha", type=float, default=0.05, help="two-sided significance level"
+    )
+    nc_mk.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_mk.set_defaults(func=_cmd_nc_mann_kendall)
+
+    nc_hm = ncsub.add_parser(
+        "harmonic", help="harmonic (seasonal) decomposition per cell"
+    )
+    nc_hm.add_argument("file", help=_HELP_NC_FILE)
+    nc_hm.add_argument("output", help=_HELP_OUTPUT)
+    nc_hm.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_hm.add_argument(
+        "--n-harmonics",
+        dest="n_harmonics",
+        type=int,
+        default=2,
+        help="number of harmonics K (>= 1)",
+    )
+    nc_hm.add_argument(
+        "--period",
+        type=float,
+        default=365.25,
+        help="fundamental period in the dimension's own units",
+    )
+    nc_hm.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_hm.set_defaults(func=_cmd_nc_harmonic)
+
+    nc_an = ncsub.add_parser(
+        "anomaly", help="departure from a per-calendar-group climatology"
+    )
+    nc_an.add_argument("file", help=_HELP_NC_FILE)
+    nc_an.add_argument("output", help=_HELP_OUTPUT)
+    nc_an.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_an.add_argument(
+        "--climatology",
+        default="month",
+        choices=("month", "doy"),
+        help="group by calendar month or day-of-year",
+    )
+    nc_an.add_argument(
+        "--no-z",
+        dest="z",
+        action="store_false",
+        help="return the plain departure x - mu instead of a z-score",
+    )
+    nc_an.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_an.set_defaults(func=_cmd_nc_anomaly, z=True)
 
     nc_ip = ncsub.add_parser("interp", help="interpolate onto new coordinate values")
     nc_ip.add_argument("file", help=_HELP_NC_FILE)
@@ -604,9 +1115,7 @@ def add_nc_cftime_commands(
     nc_na.add_argument("output", help=_HELP_OUTPUT)
     nc_na.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_na.add_argument("--method", default="linear", help=_HELP_METHOD)
-    nc_na.add_argument(
-        "--limit", type=int, default=None, help="max consecutive gaps to fill"
-    )
+    nc_na.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
     nc_na.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_na.set_defaults(func=_cmd_nc_interpolate_na)
 
@@ -621,7 +1130,7 @@ def add_nc_cftime_commands(
     nc_rd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_rd.set_defaults(func=_cmd_nc_reduce)
 
-    nc_il = (advanced or ncsub).add_parser(
+    nc_il = adv.add_parser(
         "interp-like", help="interpolate onto a target cube's band axes"
     )
     nc_il.add_argument("file", help=_HELP_NC_FILE)
@@ -635,9 +1144,7 @@ def add_nc_cftime_commands(
     nc_il.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_il.set_defaults(func=_cmd_nc_interp_like)
 
-    nc_co = (advanced or ncsub).add_parser(
-        "coarsen", help="block-reduce a dimension by a window"
-    )
+    nc_co = adv.add_parser("coarsen", help="block-reduce a dimension by a window")
     nc_co.add_argument("file", help=_HELP_NC_FILE)
     nc_co.add_argument("output", help=_HELP_OUTPUT)
     nc_co.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -657,9 +1164,7 @@ def add_nc_cftime_commands(
     nc_co.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_co.set_defaults(func=_cmd_nc_coarsen)
 
-    nc_cu = (advanced or ncsub).add_parser(
-        "cumulative", help="running total/product along a dimension"
-    )
+    nc_cu = adv.add_parser("cumulative", help="running total/product along a dimension")
     nc_cu.add_argument("file", help=_HELP_NC_FILE)
     nc_cu.add_argument("output", help=_HELP_OUTPUT)
     nc_cu.add_argument("--dim", required=True, help=_HELP_DIM)
@@ -672,9 +1177,7 @@ def add_nc_cftime_commands(
     nc_cu.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_cu.set_defaults(func=_cmd_nc_cumulative)
 
-    nc_we = (advanced or ncsub).add_parser(
-        "weighted", help="weighted reduction over dimension(s)"
-    )
+    nc_we = adv.add_parser("weighted", help="weighted reduction over dimension(s)")
     nc_we.add_argument("file", help=_HELP_NC_FILE)
     nc_we.add_argument("output", help=_HELP_OUTPUT)
     nc_we.add_argument(
@@ -694,3 +1197,41 @@ def add_nc_cftime_commands(
     )
     nc_we.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_we.set_defaults(func=_cmd_nc_weighted)
+
+    nc_cf = ncsub.add_parser(
+        "curvefit", help="fit a named model per cell along a dimension"
+    )
+    nc_cf.add_argument("file", help=_HELP_NC_FILE)
+    nc_cf.add_argument("output", help=_HELP_OUTPUT)
+    nc_cf.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cf.add_argument(
+        "--model",
+        required=True,
+        choices=sorted(CURVE_MODELS),
+        help="named model to fit",
+    )
+    nc_cf.add_argument(
+        "--p0",
+        nargs="+",
+        type=float,
+        required=True,
+        help="initial parameter guesses (one per model parameter)",
+    )
+    nc_cf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cf.set_defaults(func=_cmd_nc_curvefit)
+
+    nc_up = adv.add_parser("update", help="write another cube's variables in, in place")
+    nc_up.add_argument("file", help=_HELP_NC_FILE)
+    nc_up.add_argument("output", help=_HELP_OUTPUT)
+    nc_up.add_argument(
+        "--other", required=True, help="cube whose variables are written into this one"
+    )
+    nc_up.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_up.set_defaults(func=_cmd_nc_update)
+
+    nc_bl = adv.add_parser("broadcast-like", help="adopt another cube's band layout")
+    nc_bl.add_argument("file", help=_HELP_NC_FILE)
+    nc_bl.add_argument("output", help=_HELP_OUTPUT)
+    nc_bl.add_argument("--other", required=True, help="cube whose band layout to adopt")
+    nc_bl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_bl.set_defaults(func=_cmd_nc_broadcast_like)

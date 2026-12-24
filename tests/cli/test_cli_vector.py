@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -53,21 +54,31 @@ class TestVectorBounds:
         assert bounds[2] > 400_000, "4 deg of longitude is ~445 km east in EPSG:3857"
 
 
-class TestVectorWarp:
-    """`pyramids vector warp`."""
+class TestVectorReproject:
+    """`pyramids vector reproject` (and its deprecated `warp` alias, #1883)."""
 
     def test_reproject(self, cli_points, tmp_path):
         """--crs reprojects and writes the output."""
         out = str(tmp_path / "w.geojson")
+        assert main(["vector", "reproject", cli_points, out, "--crs", "3857"]) == 0
+        assert FeatureCollection.read_file(out).epsg == 3857
+
+    def test_warp_alias_warns_and_forwards(self, cli_points, tmp_path, capsys):
+        """The deprecated `warp` alias still reprojects, but warns on stderr (#1883)."""
+        out = str(tmp_path / "w.geojson")
         assert main(["vector", "warp", cli_points, out, "--crs", "3857"]) == 0
         assert FeatureCollection.read_file(out).epsg == 3857
+        err = capsys.readouterr().err
+        assert "warp" in err, f"should name the deprecated verb: {err!r}"
+        assert "deprecated" in err, f"should say it is deprecated: {err!r}"
+        assert "reproject" in err, f"should point at the canonical verb: {err!r}"
 
     def test_crsless_source_errors(self, cli_crsless_vector, tmp_path, capsys):
         """A CRS-less source is refused with a clear message."""
         rc = main(
             [
                 "vector",
-                "warp",
+                "reproject",
                 cli_crsless_vector,
                 str(tmp_path / "o.geojson"),
                 "--crs",
@@ -80,8 +91,8 @@ class TestVectorWarp:
     def test_refuses_existing(self, cli_points, tmp_path):
         """A second write without --overwrite is refused."""
         out = str(tmp_path / "e.geojson")
-        assert main(["vector", "warp", cli_points, out, "--crs", "3857"]) == 0
-        assert main(["vector", "warp", cli_points, out, "--crs", "3857"]) == 1
+        assert main(["vector", "reproject", cli_points, out, "--crs", "3857"]) == 0
+        assert main(["vector", "reproject", cli_points, out, "--crs", "3857"]) == 1
 
 
 class TestVectorConvert:
@@ -140,3 +151,16 @@ class TestVectorClip:
                     "m.geojson",
                 ]
             )
+
+
+@pytest.mark.plot
+class TestVectorPlotParity:
+    """#1919 — vector plot (cleopatra, headless)."""
+
+    def test_plot_writes_png(self, tmp_path):
+        """plot renders features to a PNG under the headless Agg backend."""
+        src = str(Path(__file__).parents[1] / "data" / "coello_polygons.geojson")
+        out = str(tmp_path / "v.png")
+        assert main(["vector", "plot", src, out]) == 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0

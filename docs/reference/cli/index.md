@@ -22,7 +22,7 @@ Placed before the command, e.g. `pyramids --format json vector info roads.geojso
 | flag | description |
 |---|---|
 | `--version`, `-V` | show program's version number and exit |
-| `--quiet`, `-q` | suppress informational output, e.g. 'wrote ...' (errors still print); place it before the command, e.g. `pyramids --quiet raster warp ...` |
+| `--quiet`, `-q` | suppress informational output, e.g. 'wrote ...' (errors still print); place it before the command, e.g. `pyramids --quiet raster reproject ...` |
 | `--format` | output format for data-emitting verbs (info/bounds/stats/list/...): 'json' is honored by every verb that supports --json; 'csv'/'table' by the tabular verbs. Place it before the command, e.g. `pyramids --format json vector info ...` (choices: `text`, `json`, `csv`, `table`) |
 | `--config` | read per-command defaults from this pyramids.yaml (overrides discovery of a nearby pyramids.yaml / PYRAMIDS_CONFIG / ~/.config/pyramids/config.yaml) |
 | `--no-config` | ignore any pyramids.yaml config file and use built-in defaults only |

@@ -205,7 +205,7 @@ class TestGroupedCliStructure:
             (
                 "raster",
                 {"read-part", "read-tile", "preview", "point", "blocks", "checksum"},
-                {"info", "bounds", "crop", "warp", "merge", "calc"},
+                {"info", "bounds", "crop", "reproject", "merge", "calc"},
             ),
             (
                 "nc",
@@ -215,7 +215,7 @@ class TestGroupedCliStructure:
             (
                 "vector",
                 {"force-2d", "normalize", "shared-paths", "hilbert-distance"},
-                {"info", "bounds", "convert", "warp", "clip"},
+                {"info", "bounds", "convert", "reproject", "clip"},
             ),
             (
                 "mesh",
@@ -251,6 +251,176 @@ class TestGroupedCliStructure:
         assert core_verbs <= root_verbs, (
             f"{domain}: core verbs missing from the root: {core_verbs - root_verbs}"
         )
+
+    @pytest.mark.parametrize(
+        "domain, subgroup, verbs",
+        [
+            # #1902 — statistical trend ops, one consistent verb set across the
+            # three temporal domains.
+            ("nc", "calc", {"mann-kendall", "harmonic", "anomaly"}),
+            ("mesh", "analysis", {"mann-kendall", "harmonic", "anomaly"}),
+            # #1903 — the xarray-style analytics tail under each domain's advanced tier.
+            (
+                "nc",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "transpose",
+                    "cumsum",
+                    "cumprod",
+                    "ffill",
+                    "bfill",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
+            (
+                "mesh",
+                "advanced",
+                {
+                    "diff",
+                    "rank",
+                    "sortby",
+                    "cumsum",
+                    "cumprod",
+                    "argmin",
+                    "argmax",
+                    "idxmin",
+                    "idxmax",
+                },
+            ),
+            # #1907 — nc import from-array (the only CLI-shaped member of the issue).
+            ("nc", "import", {"from-array"}),
+            # #1914 — mesh selection analytics parity with the nc advanced tier.
+            (
+                "mesh",
+                "advanced",
+                {
+                    "reduce",
+                    "cumulative",
+                    "interp",
+                    "pad",
+                    "rolling-exp",
+                    "groupby-bins",
+                    "assign-coords",
+                    "rename-dims",
+                    "drop-dims",
+                    "set-coords",
+                    "reset-coords",
+                    "update",
+                },
+            ),
+            # #1915 — mesh analysis reducers / stats / extract-series / combine.
+            (
+                "mesh",
+                "analysis",
+                {"stats", "weighted", "combine", "extract-series"},
+            ),
+            # #1916 — mesh constructors + dimension-values inspection.
+            ("mesh", "read", {"mesh1d", "combine-partitions"}),
+            ("mesh", "inspect", {"dim-values"}),
+            # #1917 — nc container-level transforms + curvefit + from-bytes + broadcast ops.
+            ("nc", "", {"reproject", "resample"}),
+            ("nc", "import", {"bytes"}),
+            ("nc", "calc", {"curvefit"}),
+            ("nc", "advanced", {"update", "broadcast-like"}),
+            # follow-ups: trace_particles (#1912 sibling of streamlines) + nc curvilinear-coords.
+            ("raster", "", {"particles"}),
+            ("nc", "inspect", {"curvilinear-coords"}),
+            # #1919 — vector geodesic/schema/plot + collection plot/animate.
+            ("vector", "tess", {"geodesic-azimuth", "geodesic-segmentize"}),
+            ("vector", "inspect", {"schema"}),
+            ("vector", "", {"plot"}),
+            ("collection", "", {"plot", "animate"}),
+            # #1918 — raster analysis/spatial/bands/vector gaps.
+            (
+                "raster",
+                "",
+                {
+                    "normalize",
+                    "data-extent",
+                    "fill-domain",
+                    "extract-series",
+                    "streamlines",
+                    "change-no-data",
+                    "set-metadata",
+                },
+            ),
+            # #1900 — raster terrain verbs matching the mesh terrain surface.
+            ("raster", "", {"slope", "aspect", "hillshade"}),
+            # #1904 — raster focal statistics + sieve matching the mesh CLI.
+            ("raster", "", {"focal-mean", "focal-std", "sieve"}),
+            # #1905 — a dedicated raster resample verb.
+            ("raster", "", {"resample"}),
+            # #1906 — raster cell lookups + band metadata under the advanced tier.
+            (
+                "raster",
+                "advanced",
+                {
+                    "xy",
+                    "rowcol",
+                    "cell-coords",
+                    "band-color",
+                    "band-units",
+                    "color-table",
+                },
+            ),
+            # #1899 — DatasetCollection time-series analytics, verb spellings shared
+            # with the nc/mesh ops above.
+            (
+                "collection",
+                "analytics",
+                {
+                    "mann-kendall",
+                    "harmonic",
+                    "anomaly",
+                    "polyfit",
+                    "integrate",
+                    "weighted",
+                    "argmax",
+                    "argmin",
+                    "idxmax",
+                    "idxmin",
+                    "rank",
+                    "diff",
+                    "cumsum",
+                    "cumprod",
+                    "ffill",
+                    "bfill",
+                    "interpolate-na",
+                    "rolling",
+                    "rolling-exp",
+                    "differentiate",
+                    "cumulative-integrate",
+                    "interp",
+                    "shift",
+                    "pad",
+                    "dropna",
+                },
+            ),
+        ],
+    )
+    def test_coverage_gap_verbs_are_registered(self, root, domain, subgroup, verbs):
+        """The CLI-coverage-gap slate (#1899-#1907) wired each method to a verb.
+
+        Args:
+            root: The top-level subparsers action.
+            domain: The domain group the verbs live under.
+            subgroup: The subgroup (or ``""`` for the domain root) holding the verbs.
+            verbs: The verb names that must resolve under ``<domain> <subgroup>``.
+
+        Test scenario:
+            Each verb from the coverage-gap issues resolves under its group, so a
+            regression that drops one fails here rather than only in a help-surface test.
+        """
+        group = self._group(root, domain)
+        holder = group if not subgroup else _subparsers(group.choices[subgroup])
+        present = set(holder.choices)
+        assert verbs <= present, f"{domain} {subgroup}: missing verbs {verbs - present}"
 
     def test_process_tool_pair_is_a_subgroup(self, root):
         """`process tool` resolves the old `tools`/`tool` ambiguity into `list`/`show`."""

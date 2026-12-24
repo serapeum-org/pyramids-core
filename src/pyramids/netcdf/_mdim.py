@@ -26,7 +26,9 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from osgeo import gdal
+from osgeo import gdal, osr
+
+from pyramids.base._utils import _is_identity_packing, apply_unpack
 
 #: PROJECTION attribute of the CF geostationary (GOES / Himawari / MTG) fixed-grid CRS.
 GEOSTATIONARY_PROJECTION = "Geostationary_Satellite"
@@ -157,6 +159,45 @@ def no_data_value_of(md_arr: gdal.MDArray) -> float | int | None:
     return value
 
 
+def is_packed(md_arr: gdal.MDArray) -> bool:
+    """Whether the array stores counts that a `scale_factor` / `add_offset` turns into values.
+
+    GDAL's netCDF driver keeps the two attributes out of the array's attribute list, so they
+    are reachable only through `GetScale` / `GetOffset`.
+
+    Args:
+        md_arr: The array to ask.
+
+    Returns:
+        bool: `False` for an array that declares neither, or a pair that changes nothing.
+    """
+    return not _is_identity_packing(md_arr.GetScale(), md_arr.GetOffset())
+
+
+def read_unpacked(md_arr: gdal.MDArray, **window: Any) -> np.typing.NDArray | None:
+    """Read an array in physical units, a packed one's gaps as `NaN`.
+
+    The sentinel of a packed array is a stored count, so scaling it with the rest would turn a
+    gap into a value: `-999` with a scale of 0.1 and an offset of 10 reads as `-89.9`.
+
+    Args:
+        md_arr: The array to read.
+        **window: `array_start_idx` / `count`, passed to `ReadAsArray` for a partial read.
+
+    Returns:
+        np.ndarray | None: The values as `float64` when the array is packed, and exactly as
+            stored when it is not. `None` when the array has no readable values.
+    """
+    stored = md_arr.ReadAsArray(**window)
+    result: np.typing.NDArray | None = stored
+    if stored is not None and is_packed(md_arr):
+        result = apply_unpack(stored, md_arr.GetScale(), md_arr.GetOffset())
+        fill = no_data_value_of(md_arr)
+        if fill is not None:
+            result = np.where(stored == fill, np.nan, result)
+    return result
+
+
 def copy_band_values_map(
     values_map: dict[str, list[Any] | None],
 ) -> dict[str, list[Any] | None]:
@@ -272,6 +313,40 @@ def strip_netcdf_subdataset_prefix(path: str) -> str:
         closing = rest.rfind('"')
         return rest[1:closing] if closing > 0 else rest
     return rest.rsplit(":", 1)[0]
+
+
+def attach_srs(md_arr: gdal.MDArray, srs: osr.SpatialReference) -> None:
+    """Give an array its CRS, naming the dimensions its axes run along.
+
+    GDAL reads the mapping of an array's CRS as dimension numbers: which dimension the first CRS
+    axis runs along, then the second. A CRS attached as it comes is matched to dimensions 1 and
+    2 in an order that means something else, so the axes came out swapped for some ranks and
+    right for others, depending on whether the CRS puts northing or easting first (#1892).
+
+    The y and x dimensions are the ones typed so, wherever they stand. An array that does not
+    type both is taken to end in y, x, which is how every in-memory build lays one out.
+
+    Args:
+        md_arr: The array, edited in place.
+        srs: The CRS. It is copied, so the caller's own mapping is left alone.
+    """
+    attached = srs.Clone()
+    dims = md_arr.GetDimensions()
+    if len(dims) >= 2:
+        numbers = {dim.GetType(): number for number, dim in enumerate(dims, start=1)}
+        y = numbers.get(gdal.DIM_TYPE_HORIZONTAL_Y)
+        x = numbers.get(gdal.DIM_TYPE_HORIZONTAL_X)
+        if y is None or x is None:
+            y, x = len(dims) - 1, len(dims)
+        # In this order an entry says which CRS axis x runs along, then y; a vertical axis, if
+        # there is one, follows and has no dimension to name.
+        attached.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        order = attached.GetDataAxisToSRSAxisMapping()
+        along = [0] * len(order)
+        along[order[0] - 1] = x
+        along[order[1] - 1] = y
+        attached.SetDataAxisToSRSAxisMapping(along)
+    md_arr.SetSpatialRef(attached)
 
 
 def dataset_is_geostationary(dataset: gdal.Dataset) -> bool:

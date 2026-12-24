@@ -31,7 +31,7 @@ silently ignored):
 defaults:
   driver: gpkg
 vector:
-  warp:
+  reproject:
     crs: "EPSG:4326"
     driver: gpkg
 ```

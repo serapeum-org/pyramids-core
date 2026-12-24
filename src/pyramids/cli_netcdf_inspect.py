@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
-from typing import Any
+from typing import Any, cast
+
+import numpy as np
 
 from pyramids._cli_shared import (
     info_print,
@@ -172,6 +174,50 @@ def _cmd_nc_del_attr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_curvilinear_coords(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc curvilinear-coords`` — the 2-D (lon, lat) arrays of a variable.
+
+    Prints the array shapes (or ``--json``), or writes both arrays to an ``.npz`` with
+    ``--output``. A regular (1-D-axis) grid has no 2-D coordinates and reports none.
+
+    Args:
+        args: Parsed args with ``file``, ``var``, ``output``, ``overwrite``, ``json``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    nc = NetCDFBase.read_file(args.file)
+    target = cast(NetCDFBase, nc.get_variable(args.var)) if args.var else nc
+    coords = target.curvilinear_coords()
+    if coords is None:
+        if args.json:
+            print(json.dumps({"variable": args.var, "curvilinear": False}))
+        else:
+            print(f"{args.var or '<default>'}: not curvilinear (regular 1-D-axis grid)")
+    else:
+        lon, lat = coords
+        if args.output is not None:
+            refuse_existing(args.output, args.overwrite)
+            np.savez(args.output, lon=lon, lat=lat)
+            info_print(args, f"wrote {args.output}")
+        elif args.json:
+            print(
+                json.dumps(
+                    {
+                        "variable": args.var,
+                        "curvilinear": True,
+                        "lon_shape": list(lon.shape),
+                        "lat_shape": list(lat.shape),
+                    }
+                )
+            )
+        else:
+            print(
+                f"{args.var or '<default>'}: lon{tuple(lon.shape)} lat{tuple(lat.shape)}"
+            )
+    return 0
+
+
 def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
     """Register the ``nc`` inspection and global-attribute commands on ``ncsub``.
 
@@ -196,6 +242,22 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
     nc_dim.add_argument("--dim", required=True, help="dimension name")
     nc_dim.add_argument("--json", action="store_true", help=_HELP_JSON)
     nc_dim.set_defaults(func=_cmd_nc_dim_values)
+
+    nc_cc = ncsub.add_parser(
+        "curvilinear-coords", help="the 2-D (lon, lat) arrays of a curvilinear variable"
+    )
+    nc_cc.add_argument("file", help=_HELP_NC_FILE)
+    nc_cc.add_argument(
+        "--var", default=None, help="variable to read (required for a container)"
+    )
+    nc_cc.add_argument(
+        "--output",
+        default=None,
+        help="write lon/lat to this .npz path (default: print shapes)",
+    )
+    nc_cc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cc.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_cc.set_defaults(func=_cmd_nc_curvilinear_coords)
 
     nc_time = ncsub.add_parser("time-values", help="the formatted time-axis labels")
     nc_time.add_argument("file", help=_HELP_NC_FILE)

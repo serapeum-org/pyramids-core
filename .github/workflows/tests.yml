@@ -173,14 +173,15 @@ jobs:
             paths: "tests/netcdf/plot/test_plot_lazy.py"
             markexpr: "plot and lazy and not live"
             strict: ""
-          # mesh_lazy: the end-to-end test for MeshDataset.open_mfdataset(chunks=...) drives the
-          # real pyramids-lazy backend (issue #1458). Like lazy_plot it needs the plugin, so it runs
-          # in the `e2e` env -- the one core test env that installs it (via the `e2e` dependency-group,
-          # floored at the release carrying `open_mesh_mfdataset`). Elsewhere the `lazy` mark
-          # auto-skips it (conftest's requires_lazy), so this row is where it actually executes.
+          # mesh_lazy: the end-to-end tests for MeshDataset.open_mfdataset(chunks=...) and for the
+          # mesh kerchunk methods drive the real pyramids-lazy backend (#1458, #1856). Like lazy_plot
+          # they need the plugin, so they run in the `e2e` env -- the one core test env that installs it
+          # (via the `e2e` dependency-group, floored at the release carrying `open_mesh_mfdataset`).
+          # Elsewhere the `lazy` mark auto-skips them (conftest's requires_lazy), so this row is
+          # where they execute.
           - name: mesh_lazy
             env: e2e
-            paths: "tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py"
+            paths: "tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py tests/netcdf/ugrid/test_kerchunk_lazy_e2e.py"
             markexpr: "lazy and not live"
             strict: ""
           # benchmark_smoke: execute every benchmark body ONCE, with timing disabled. This is the

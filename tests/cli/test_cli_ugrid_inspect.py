@@ -19,7 +19,7 @@ import pytest
 from scipy.sparse import load_npz
 
 from pyramids._cli_groups import add_group
-from pyramids.cli_ugrid_inspect import add_ugrid_inspect_commands
+from pyramids.cli_ugrid_inspect import _cmd_get, add_ugrid_inspect_commands
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
@@ -455,3 +455,36 @@ class TestMaskedValues:
         """An unknown variable is a clean (mapped) error."""
         with pytest.raises(ValueError):
             _run(["mesh", "advanced", "masked-values", str(_MESH), "nope"])
+
+
+def test_cmd_get_docstring_names_canonical_lookup():
+    """`mesh get` docstring points at ``mesh[name]``, not the deprecated ``get_data`` (#1879)."""
+    doc = _cmd_get.__doc__ or ""
+    assert "get_data" not in doc, (
+        "docstring must not name the deprecated MeshDataset.get_data"
+    )
+    assert "mesh[name]" in doc, (
+        "docstring should describe the canonical mesh[name] lookup"
+    )
+
+
+class TestDimValuesParity:
+    """#1916 — mesh inspect dim-values."""
+
+    def test_dim_values_reports_time(self, tmp_path, capsys):
+        """dim-values returns a temporal axis's coordinate values as JSON."""
+        mesh = MeshDataset.from_arrays(
+            np.array([0.0, 1.0, 0.5, 1.5, 2.0]),
+            np.array([0.0, 0.0, 1.0, 1.0, 0.0]),
+            np.array([[0, 1, 2], [1, 4, 3]], dtype=np.intp),
+            data={"v": np.array([[1.0, 2.0], [3.0, 4.0]])},
+            data_locations={"v": "face"},
+        )
+        mesh["v"].dimensions = ("time", "mesh2d_nFaces")
+        mesh["v"].attributes = {**mesh["v"].attributes, "time_values": [0, 1]}
+        path = str(tmp_path / "t.nc")
+        mesh.io.to_file(path)
+        rc = _run(["mesh", "inspect", "dim-values", path, "--dim", "time", "--json"])
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["dimension"] == "time", f"got {payload}"

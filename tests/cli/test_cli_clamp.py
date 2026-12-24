@@ -96,6 +96,16 @@ class TestRasterClip:
         out = str(tmp_path / "c.tif")
         assert main(["raster", "crop", gappy, out, "--bbox", "0", "0", "1", "1"]) == 0
 
+    def test_crossed_bounds_name_the_flags(self, gappy, tmp_path, capsys):
+        """A crossed `--lower`/`--upper` is refused naming the flags the user typed (#1861)."""
+        out = str(tmp_path / "x.tif")
+        assert main(["raster", "clip", gappy, out, "--lower", "6", "--upper", "2"]) != 0
+        err = capsys.readouterr().err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err
+
 
 class TestCollectionClip:
     """`pyramids collection clip`, over a stack."""
@@ -138,6 +148,35 @@ class TestCollectionClip:
             inside = values[values != -9999.0]
             assert inside.min() >= 2.0, f"{path.name} below the floor"
             assert inside.max() <= 6.0, f"{path.name} above the ceiling"
+
+    def test_crossed_bounds_name_the_flags(self, tmp_path, capsys):
+        """A crossed `--lower`/`--upper` on the stack names the flags, not min/max (#1861)."""
+        folder = tmp_path / "stack"
+        folder.mkdir()
+        Dataset.from_array(
+            np.full((2, 2), 5.0, dtype=np.float32),
+            geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+        ).io.to_file(str(folder / "g0.tif"))
+        assert (
+            main(
+                [
+                    "collection",
+                    "clip",
+                    str(folder / "*.tif"),
+                    str(tmp_path / "o"),
+                    "--lower",
+                    "6",
+                    "--upper",
+                    "2",
+                ]
+            )
+            != 0
+        )
+        err = capsys.readouterr().err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err
 
 
 class TestNcClip:
@@ -304,3 +343,29 @@ class TestNcClip:
         out = str(tmp_path / "o.nc")
         with pytest.raises(SystemExit):
             main(["nc", "clip", self._NC, out, "--lower", "250", "--upper", "260"])
+
+    def test_crossed_bounds_name_the_flags(self, tmp_path, capsys):
+        """A crossed `--lower`/`--upper` names the flags, not min/max (#1861)."""
+        out = str(tmp_path / "x.nc")
+        assert (
+            main(
+                [
+                    "nc",
+                    "clip",
+                    self._NC,
+                    out,
+                    "--var",
+                    "temperature",
+                    "--lower",
+                    "260",
+                    "--upper",
+                    "250",
+                ]
+            )
+            != 0
+        )
+        err = capsys.readouterr().err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err

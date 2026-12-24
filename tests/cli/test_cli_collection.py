@@ -6,12 +6,14 @@ import glob as _glob
 import json
 import os
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
+from pyramids.cli_collection import _coerce_time_tokens
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
 
@@ -632,3 +634,163 @@ class TestCollectionImportPoint:
         assert rc == 1
         assert "already exists" in capsys.readouterr().err
         assert "out" not in captured, "from_point must not run when the output exists"
+
+
+def _plain_stack(tmp_path, n=6):
+    """Write ``n`` co-registered 3x3 rasters (value == index) and return their glob."""
+    for index in range(n):
+        Dataset.from_array(
+            np.full((3, 3), float(index), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+        ).io.to_file(str(tmp_path / f"a{index}.tif"))
+    return str(tmp_path / "a*.tif")
+
+
+_TIMES6 = ",".join(f"2020-0{m}-01" for m in range(1, 7))
+
+
+class TestCollectionAnalytics:
+    """`pyramids collection analytics …` (issue #1899).
+
+    Thin CLI exposure of the DatasetCollection time-series analytics; the maths is
+    covered by the collection unit tests. Verb/flag spellings mirror the nc/mesh ops.
+    """
+
+    @pytest.mark.parametrize(
+        "argv_tail, needs_times",
+        [
+            (["mann-kendall", "--alpha", "0.05"], True),
+            (["harmonic", "--n-harmonics", "1", "--period", "6"], True),
+            (["polyfit", "--deg", "1"], True),
+            (["integrate"], True),
+            (["weighted", "--weights", "1,1,1,1,1,1"], False),
+            (["argmax"], False),
+            (["argmin"], False),
+            (["idxmax"], True),
+            (["idxmin"], True),
+        ],
+    )
+    def test_raster_out_verbs(self, tmp_path, argv_tail, needs_times):
+        """Each single-raster analytics verb writes a readable raster."""
+        src = _plain_stack(tmp_path)
+        out = str(tmp_path / "out.tif")
+        extra = ["--times", _TIMES6] if needs_times else []
+        rc = main(
+            ["collection", "analytics", argv_tail[0], src, out, *argv_tail[1:], *extra]
+        )
+        assert rc == 0, f"collection analytics {argv_tail[0]} should exit 0"
+        assert os.path.exists(out), "a raster output must be written"
+        assert Dataset.read_file(out) is not None
+
+    @pytest.mark.parametrize(
+        "argv_tail, needs_times",
+        [
+            (["rank", "--pct"], False),
+            (["diff", "--n", "1"], False),
+            (["cumsum"], False),
+            (["cumprod"], False),
+            (["ffill"], False),
+            (["bfill"], False),
+            (["shift", "--periods", "1"], False),
+            (["pad", "--after", "1"], False),
+            (["dropna", "--how", "any"], False),
+            (["rolling", "--window", "2"], False),
+            (["rolling-exp", "--alpha", "0.5"], False),
+            (["anomaly", "--climatology", "month"], True),
+            (["interpolate-na", "--method", "linear"], True),
+            (["differentiate"], True),
+            (["cumulative-integrate"], True),
+        ],
+    )
+    def test_stack_out_verbs(self, tmp_path, argv_tail, needs_times):
+        """Each per-timestep analytics verb writes a non-empty output directory."""
+        src = _plain_stack(tmp_path)
+        out = str(tmp_path / "outdir")
+        extra = ["--times", _TIMES6] if needs_times else []
+        rc = main(
+            ["collection", "analytics", argv_tail[0], src, out, *argv_tail[1:], *extra]
+        )
+        assert rc == 0, f"collection analytics {argv_tail[0]} should exit 0"
+        assert os.path.isdir(out), "a stack output dir must exist"
+        assert os.listdir(out), "a stack output dir must be populated"
+
+    def test_interp_onto_new_times(self, tmp_path):
+        """interp maps the stack onto an explicit numeric --new-times set."""
+        src = _plain_stack(tmp_path)
+        out = str(tmp_path / "interp")
+        rc = main(
+            [
+                "collection",
+                "analytics",
+                "interp",
+                src,
+                out,
+                "--times",
+                "0,1,2,3,4,5",
+                "--new-times",
+                "0.5,1.5,2.5",
+            ]
+        )
+        assert rc == 0, "interp should exit 0"
+        assert os.path.isdir(out), "interp output dir must exist"
+        assert os.listdir(out), "interp output dir must be populated"
+
+    def test_mann_kendall_without_times_errors(self, tmp_path, capsys):
+        """A stack with no time axis and no --times is a clean error, not a crash."""
+        src = _plain_stack(tmp_path)
+        rc = main(
+            ["collection", "analytics", "mann-kendall", src, str(tmp_path / "o.tif")]
+        )
+        assert rc != 0, "missing times must fail cleanly"
+        assert "Traceback" not in capsys.readouterr().err
+
+
+class TestCoerceTimeTokens:
+    """`_coerce_time_tokens` picks the scale `DatasetCollection.interp` needs (#1899).
+
+    The `interp` round-trip above only drives the all-numeric path; this pins the date-string
+    fallback that turns non-numeric tokens into a `datetime64` axis.
+    """
+
+    def test_numeric_tokens_become_floats(self):
+        """All-numeric tokens are used as floats (the common interp path)."""
+        assert _coerce_time_tokens(["0", "1.5", "2"]) == [0.0, 1.5, 2.0], (
+            "numeric tokens must coerce to floats"
+        )
+
+    def test_date_tokens_become_datetime64(self):
+        """Non-numeric (date) tokens fall back to a datetime64 axis."""
+        coerced = _coerce_time_tokens(["2020-01-01", "2020-02-01"])
+        assert all(isinstance(value, np.datetime64) for value in coerced), (
+            f"date tokens must coerce to datetime64, got {coerced}"
+        )
+
+
+@pytest.mark.plot
+class TestCollectionPlotParity:
+    """#1919 — collection plot / animate (cleopatra animation, headless)."""
+
+    @staticmethod
+    def _stack(tmp_path) -> str:
+        """Write three co-registered 3x3 rasters and return a glob matching them."""
+        for index in range(3):
+            Dataset.from_array(
+                np.full((3, 3), float(index), dtype="float32"),
+                no_data_value=-9999.0,
+                geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+            ).io.to_file(str(tmp_path / f"s{index}.tif"))
+        return str(tmp_path / "s*.tif")
+
+    def test_plot_writes_animation(self, tmp_path):
+        """plot renders the stack as an animation file."""
+        out = str(tmp_path / "anim.gif")
+        assert main(["collection", "plot", self._stack(tmp_path), out]) == 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0
+
+    def test_animate_writes_animation(self, tmp_path):
+        """animate is the same rendering under the cross-class name."""
+        out = str(tmp_path / "anim2.gif")
+        assert main(["collection", "animate", self._stack(tmp_path), out]) == 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0

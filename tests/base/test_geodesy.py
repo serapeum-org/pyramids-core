@@ -15,9 +15,11 @@ from pyramids.base.geodesy import (
     _geod_of,
     _geodetic_frame,
     _length_scale,
+    geodesic_azimuth,
     geodesic_distance,
     geodesic_geometry_area,
     geodesic_geometry_length,
+    geodesic_points,
     ground_distance_in_crs,
 )
 
@@ -26,6 +28,23 @@ from pyramids.base.geodesy import (
 # half the ground distance, so no single metres-per-degree constant can exist.
 DEGREE_AT_EQUATOR_M = 111319.49079327357
 DEGREE_AT_60N_M = 55799.47039326038
+
+
+class _ZeroGeodesicNoiseGeod:
+    """Wrap a `Geod` so a zero-length leg reports ~1e-11 m, like macOS PROJ.
+
+    Reproduces the documented macOS zero-geodesic noise on any platform, so the
+    coincident-point `nan` sentinel can be exercised where PROJ returns exact 0.0.
+    """
+
+    def __init__(self, geod: Geod):
+        self._geod = geod
+
+    def inv(self, lon1, lat1, lon2, lat2):
+        """Delegate to the real `Geod`, nudging an exact 0 m distance to ~1e-11."""
+        forward, back, metres = self._geod.inv(lon1, lat1, lon2, lat2)
+        metres = np.where(np.asarray(metres, dtype=float) == 0.0, 1.26e-11, metres)
+        return forward, back, metres
 
 
 class TestLengthScale:
@@ -159,6 +178,166 @@ class TestGeodesicDistance:
         )
         with pytest.raises(CRSError, match="declares no ellipsoid"):
             geodesic_distance(0.0, 0.0, 1.0, 0.0, crs=4326)
+
+
+class TestGeodesicAzimuth:
+    """The forward bearing from the inverse geodesic problem, in [0, 360)."""
+
+    def test_square_track_bearings(self):
+        """East, north and west legs read 90, 0 and ~270 degrees (issue #1896)."""
+        lon = np.array([0.0, 1.0, 1.0, 0.0])
+        lat = np.array([0.0, 0.0, 1.0, 1.0])
+        result = geodesic_azimuth(lon[:-1], lat[:-1], lon[1:], lat[1:])
+        assert np.round(result, 4).tolist() == [90.0, 0.0, 270.0087]
+
+    def test_scalar_input_returns_float(self):
+        """Amsterdam to Los Angeles heads ~315.3 degrees, as a plain float."""
+        result = geodesic_azimuth(4.76, 52.31, -118.41, 33.94)
+        assert isinstance(result, float)
+        assert round(result, 1) == 315.3
+
+    def test_array_input_returns_array(self):
+        """Arrays in, array out, elementwise over the inputs."""
+        result = geodesic_azimuth([0.0, 0.0], [0.0, 0.0], [1.0, 0.0], [0.0, 1.0])
+        assert isinstance(result, np.ndarray)
+        assert result.shape == (2,)
+        assert result[0] == pytest.approx(90.0)
+        assert result[1] == pytest.approx(0.0)
+
+    def test_identical_points_are_nan(self):
+        """Two coincident points have no direction, so the bearing is NaN."""
+        assert np.isnan(geodesic_azimuth(12.5, 41.9, 12.5, 41.9))
+
+    def test_zero_length_leg_in_array_is_nan(self):
+        """A zero-length leg inside an array is NaN while the others stand."""
+        result = geodesic_azimuth([0.0, 5.0], [0.0, 5.0], [1.0, 5.0], [0.0, 5.0])
+        assert result[0] == pytest.approx(90.0)
+        assert np.isnan(result[1])
+
+    def test_range_is_zero_to_360(self):
+        """A due-west leg wraps to ~270, never a negative azimuth."""
+        result = geodesic_azimuth(1.0, 0.0, 0.0, 0.0)
+        assert 0.0 <= result < 360.0
+        assert result == pytest.approx(270.0, abs=0.01)
+
+    def test_mismatched_array_lengths_raise(self):
+        """PROJ pairs elementwise; unequal lengths are a ValueError, like distance."""
+        with pytest.raises(ValueError):
+            geodesic_azimuth([0.0, 0.0], [0.0], [1.0, 1.0], [0.0, 0.0])
+
+    def test_non_finite_coordinate_raises(self):
+        """A non-finite coordinate is refused, naming the argument."""
+        with pytest.raises(ValueError, match="lat1"):
+            geodesic_azimuth(0.0, float("nan"), 1.0, 0.0)
+
+    def test_projected_crs_contributes_its_datum_ellipsoid(self):
+        """A projected CRS measures on its own datum (UTM 36N is WGS 84)."""
+        assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0, crs=32636) == pytest.approx(90.0)
+
+    def test_identical_points_are_nan_despite_proj_noise(self, monkeypatch):
+        """Coincident points yield nan even when PROJ reports ~1e-11 m, not 0.0.
+
+        macOS PROJ returns a tiny non-zero distance for a zero-length geodesic, so
+        the nan sentinel must key on identical inputs, not an exact metres==0 test;
+        a genuinely distinct pair still gets its real bearing under the same noise.
+        """
+        real_resolve = geodesy_module._resolve_geod
+        monkeypatch.setattr(
+            geodesy_module,
+            "_resolve_geod",
+            lambda crs: (
+                real_resolve(crs)[0],
+                _ZeroGeodesicNoiseGeod(real_resolve(crs)[1]),
+            ),
+        )
+        assert np.isnan(geodesic_azimuth(12.5, 41.9, 12.5, 41.9))
+        assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0) == pytest.approx(90.0)
+
+
+class TestGeodesicPoints:
+    """Densify a vertex sequence along the geodesic (issue #1895)."""
+
+    def test_amsterdam_los_angeles_densification(self):
+        """AMS->LAX at 100 km steps: 91 vertices reaching 64.55 N, gaps <= 100 km."""
+        lons, lats = geodesic_points(
+            [4.76, -118.41], [52.31, 33.94], max_step_m=100_000
+        )
+        assert lons.shape == lats.shape == (91,)
+        assert round(float(lats.max()), 2) == 64.55
+        geod = Geod(ellps="WGS84")
+        _, _, gaps = geod.inv(lons[:-1], lats[:-1], lons[1:], lats[1:])
+        assert float(np.max(gaps)) <= 100_000.0
+        assert float(np.max(gaps)) == pytest.approx(99750.0, abs=1.0)
+
+    def test_endpoints_are_kept_exactly(self):
+        """The original vertices survive unchanged at the ends."""
+        lons, lats = geodesic_points(
+            [4.76, -118.41], [52.31, 33.94], max_step_m=100_000
+        )
+        assert (lons[0], lats[0]) == (4.76, 52.31)
+        assert (lons[-1], lats[-1]) == (-118.41, 33.94)
+
+    def test_short_segment_keeps_only_its_endpoints(self):
+        """A leg already under the step gets no intermediate points."""
+        lons, lats = geodesic_points([0.0, 0.1], [0.0, 0.0], max_step_m=100_000)
+        assert lons.tolist() == [0.0, 0.1]
+        assert lats.tolist() == [0.0, 0.0]
+
+    def test_interior_vertices_are_preserved(self):
+        """Every original vertex of a multi-segment line is kept, in order."""
+        lons, lats = geodesic_points(
+            [0.0, 10.0, 10.0], [0.0, 0.0, 5.0], max_step_m=100_000
+        )
+        pts = set(zip(lons.round(6).tolist(), lats.round(6).tolist()))
+        assert {(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)} <= pts
+
+    @pytest.mark.parametrize("step", [0.0, -1.0, -100_000.0])
+    def test_non_positive_step_raises(self, step: float):
+        """`max_step_m` must be a positive distance."""
+        with pytest.raises(ValueError, match="max_step_m"):
+            geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=step)
+
+    def test_antimeridian_is_densified_without_splitting(self):
+        """Tokyo->SF crosses the antimeridian; the points follow the geodesic, which
+        bows far north, and the longitudes span both sides of +-180 (a planar map
+        would draw the join straight across the world -- the docstring says so)."""
+        lons, lats = geodesic_points(
+            [139.78, -122.38], [35.55, 37.62], max_step_m=200_000
+        )
+        assert lons.shape[0] > 2
+        assert float(lats.max()) >= 48.0
+        assert float(lons.min()) < -170.0
+        assert float(lons.max()) > 170.0
+
+    def test_non_finite_coordinate_raises(self):
+        """A non-finite coordinate is refused, naming the argument."""
+        with pytest.raises(ValueError, match="lats"):
+            geodesic_points([0.0, 1.0], [0.0, float("inf")], max_step_m=100_000)
+
+    def test_mismatched_lengths_raise(self):
+        """`lons` and `lats` must describe the same vertices."""
+        with pytest.raises(ValueError, match="same length"):
+            geodesic_points([0.0, 1.0, 2.0], [0.0, 0.0], max_step_m=100_000)
+
+    def test_two_dimensional_input_raises(self):
+        """A vertex sequence is 1-D; a 2-D array is refused."""
+        with pytest.raises(ValueError, match="1-D"):
+            geodesic_points([[0.0, 1.0]], [[0.0, 0.0]], max_step_m=100_000)
+
+    def test_single_vertex_is_returned_unchanged(self):
+        """Fewer than two vertices leave nothing to densify."""
+        lons, lats = geodesic_points([5.0], [10.0], max_step_m=100_000)
+        assert lons.tolist() == [5.0]
+        assert lats.tolist() == [10.0]
+
+    def test_projected_crs_uses_its_datum(self):
+        """`crs` selects the ellipsoid; UTM 36N (WGS 84) matches the default."""
+        a_lon, a_lat = geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=50_000)
+        b_lon, b_lat = geodesic_points(
+            [0.0, 1.0], [0.0, 0.0], max_step_m=50_000, crs=32636
+        )
+        assert np.allclose(a_lon, b_lon)
+        assert np.allclose(a_lat, b_lat)
 
 
 class TestGroundDistanceInCRS:

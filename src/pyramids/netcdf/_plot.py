@@ -18,6 +18,7 @@ import numpy as np
 
 from pyramids.dataset._plot_helpers import ModeSpec, RenderRequest
 from pyramids.dataset._plot_helpers import render_array as _render_array
+from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.netcdf import _coord_match
 from pyramids.netcdf._label_select import probe_format
 from pyramids.netcdf.plot_options import CoordinateSpec, FacetSpec, Selectors
@@ -178,7 +179,7 @@ class CFCoordinateCandidates:
         readable = parent._readable_variable_names()
         for name in names:
             if name in readable:
-                arr = parent._read_variable(name)
+                arr = parent._read_coordinate_variable(name)
                 if arr is not None:
                     arrays[name] = _coord_match.squeeze_leading_axes(arr, data_shape)
         x_candidates = [
@@ -453,7 +454,7 @@ class CurvilinearCoordResolver:
                         "knowledge, not a generic GIS convention. Set the CF "
                         "`coordinates` attribute, or pass `coords=` explicitly.",
                         DeprecationWarning,
-                        stacklevel=5,
+                        stacklevel=_caller_stacklevel(),
                     )
                     result = pair
                     break
@@ -485,8 +486,8 @@ class CurvilinearCoordResolver:
         # are readable but never enumerated as data variables.
         present = x_name in readable and y_name in readable
         if present and self.data_shape is not None:
-            xv = self.parent._read_variable(x_name)
-            yv = self.parent._read_variable(y_name)
+            xv = self.parent._read_coordinate_variable(x_name)
+            yv = self.parent._read_coordinate_variable(y_name)
             if xv is not None and yv is not None:
                 x_arr = _coord_match.squeeze_leading_axes(xv, self.data_shape)
                 y_arr = _coord_match.squeeze_leading_axes(yv, self.data_shape)
@@ -515,7 +516,7 @@ class CurvilinearCoordResolver:
                 :meth:`NetCDFBase._readable_variable_names` -- the readable superset, not
                 the ``variable_names`` enumeration, because every array ``coords=`` is
                 given is a 2-D coordinate field that the enumeration leaves out by
-                design -- or if :meth:`NetCDFBase._read_variable` returns ``None``.
+                design -- or if :meth:`NetCDFBase._read_coordinate_variable` returns ``None``.
         """
         if isinstance(spec, str):
             readable = self.parent._readable_variable_names()
@@ -527,11 +528,11 @@ class CurvilinearCoordResolver:
                     f"coords {axis_label}={spec!r} is not a variable of "
                     f"the parent NetCDFBase. Available: {readable}."
                 )
-            arr = self.parent._read_variable(spec)
+            arr = self.parent._read_coordinate_variable(spec)
             if arr is None:
                 raise ValueError(
                     f"coords {axis_label}={spec!r} could not be read via "
-                    "`_read_variable`."
+                    "`_read_coordinate_variable`."
                 )
             result = arr
         else:
@@ -1773,7 +1774,7 @@ class NetCDFPlot:
            genuinely 2-D).
 
         For each candidate pair the helper reads the named variables
-        via the parent container's :meth:`NetCDFBase._read_variable` (or uses
+        via the parent container's :meth:`NetCDFBase._read_coordinate_variable` (or uses
         the caller-supplied arrays directly), then validates the shapes
         against the rendered slice. Shapes that do not match silently
         skip — the next candidate gets a chance. When nothing resolves
@@ -1785,7 +1786,7 @@ class NetCDFPlot:
         Args:
             nc: The variable subset being plotted.
             coords: Explicit ``(x, y)`` spec — either two strings
-                (looked up via :meth:`NetCDFBase._read_variable`) or two
+                (looked up via :meth:`NetCDFBase._read_coordinate_variable`) or two
                 numpy arrays (passed straight through after shape
                 validation).
 
@@ -1909,7 +1910,7 @@ class NetCDFPlot:
             nc: The variable subset being plotted — the CF attribute is
                 read off it.
             parent: NetCDFBase container — coord variables are read off the
-                parent (not the subset) via :meth:`NetCDFBase._read_variable`.
+                parent (not the subset) via :meth:`NetCDFBase._read_coordinate_variable`.
 
         Returns:
             tuple[np.ndarray, np.ndarray] or None: The validated x/y

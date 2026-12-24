@@ -145,7 +145,7 @@ def require_matching_crs(left: Any, right: Any) -> None:
     if left_crs is not None and right_crs is not None and left_crs != right_crs:
         raise ValueError(
             f"the two layers have different CRS ({left_crs} vs {right_crs}); reproject "
-            f"one to match first, e.g. `pyramids vector warp <src> <out> --crs <epsg>`"
+            f"one to match first, e.g. `pyramids vector reproject <src> <out> --crs <epsg>`"
         )
 
 
@@ -568,6 +568,27 @@ def info_print(args: argparse.Namespace, message: str) -> None:
     """
     if not getattr(args, "quiet", False):
         print(message)
+
+
+def warn_renamed_command(command_path: str, old: str, new: str, ref: str) -> None:
+    """Tell a CLI user on stderr that a subcommand was renamed, and to what.
+
+    A :class:`DeprecationWarning` is the wrong channel for an end user: Python hides it by
+    default, so a script calling the old spelling would keep working silently until the
+    alias is removed. stderr is the visible channel, and it does not pollute stdout that a
+    caller may be parsing.
+
+    Args:
+        command_path: The command group prefix the user types, e.g. ``"pyramids raster"``.
+        old: The deprecated subcommand the user typed, e.g. ``"warp"``.
+        new: What to use instead, as they would type it, e.g. ``"reproject"``.
+        ref: The issue/PR reference to cite, e.g. ``"#1883"``.
+    """
+    print(
+        f"warning: `{command_path} {old}` is deprecated and will be removed in a future "
+        f"release; use `{command_path} {new}` ({ref}).",
+        file=sys.stderr,
+    )
 
 
 # Output-extension -> OGR driver (alias or literal GDAL name, both accepted by

@@ -95,6 +95,8 @@ class _FakeNC:
         """Return the array for ``name`` (``None`` if unreadable)."""
         return self._arrays.get(name)
 
+    _read_coordinate_variable = _read_variable
+
 
 def _mimic_build_render_kwargs(engine, nc):
     """Stand in for ``NetCDFPlot._build_render_kwargs`` — the direct caller of the resolver."""
@@ -109,15 +111,15 @@ def _mimic_run(engine, nc):
 class TestConventionalNamesWarningFrame:
     """Characterization of the model-specific-names ``DeprecationWarning`` attribution frame."""
 
-    def test_warning_attributed_two_frames_above_resolver(self):
-        """The deprecation warning is attributed to the caller two real frames above the resolver.
+    def test_warning_attributed_to_the_first_frame_outside_pyramids(self):
+        """The deprecation warning is attributed to whoever called into pyramids.
 
         Test scenario:
             RASM-style ``xc``/``yc`` auto-detection fires the model-specific-names
-            ``DeprecationWarning``. Its ``stacklevel`` must attribute it to ``_mimic_run``
-            (mirroring the production ``run`` frame, two frames above
-            ``_resolve_curvilinear_coords``), so a refactor that moves ``warn()`` across
-            function boundaries without updating ``stacklevel`` is caught by this test.
+            ``DeprecationWarning``. ``plot``, ``crop`` and ``curvilinear_coords`` reach the
+            resolver at different depths, so the frame is found by walking out of the
+            package, not counted. Here that is ``_mimic_build_render_kwargs``, the first
+            frame in this module; a fixed ``stacklevel`` would blame ``_mimic_run`` instead.
         """
         fake = _FakeNC({"xc": np.full(_SHAPE, 200.0), "yc": np.full(_SHAPE, 45.0)})
         engine = NetCDFPlot(fake)
@@ -139,9 +141,9 @@ class TestConventionalNamesWarningFrame:
         src_line = (
             Path(rec.filename).read_text(encoding="utf-8").splitlines()[rec.lineno - 1]
         )
-        assert "_mimic_build_render_kwargs" in src_line, (
+        assert "engine._resolve_curvilinear_coords(" in src_line, (
             f"stacklevel drift: warning attributed to {rec.filename}:{rec.lineno} -> "
-            f"{src_line.strip()!r}; expected the `_mimic_run` frame two frames above the resolver"
+            f"{src_line.strip()!r}; expected the first frame outside pyramids"
         )
 
 

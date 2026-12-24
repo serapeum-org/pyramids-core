@@ -26,14 +26,20 @@ grouped by category.
 | `bounds` | **(D)** | Bounding box as a one-row `GeoDataFrame` polygon |
 | `total_bounds` | **(D)** | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
 | `top_left_corner` | **(D)** | North-west corner `[minx, maxy]` |
+| `file_name` | **(D)** | The file the mesh was read from, or `None` if built in memory or joined from several |
+| `nbytes` | **(D)** | Size of the data variables in bytes, without reading them |
+| `dimension_names` | **(D)** | Names of the dimensions the data variables span, or `None` |
+| `dimension_sizes` | **(D)** | Length of each of those dimensions |
+| `coords` | **(D)** | `{name: values}` for the dimensions that carry a coordinate |
 | `global_attributes` | **(D)** | File-level NetCDF attributes dict |
+| `cf_history` | **(D)** | The recorded processing steps, one per line, or `""` |
 | `n_node` | **(D)** | Number of mesh nodes |
 | `n_face` | **(D)** | Number of mesh faces |
 | `n_edge` | **(D)** | Number of mesh edges |
 | `variables` | **(D)** | Read-only `{name: MeshVariable}` mapping that also carries the editing verbs |
 | `data_vars` | **(D)** | *Deprecated* — copy of the `{name: MeshVariable}` mapping; use `variables` |
 | `metadata` | **(D)** | Full metadata summary (`MeshMetadata`) |
-| `time_stamp` | **(D)** | Parsed time coordinate values, or `None` |
+| `time_stamp` | **(D)** | Time stamps: dates, or plain numbers if the axis names none; `None` without one |
 | `time_values` | **(D)** | Deprecated alias for `time_stamp` |
 | `volume_topology` | **(D)** | Ragged vertical layering, or `None` |
 | `n_volume` | **(D)** | Total number of 3-D volumes, or `None` |
@@ -66,6 +72,10 @@ grouped by category.
 | `to_dataframe(...)` | **(D)** | Convert to pandas DataFrame |
 | `to_xarray()` | **(F)** | Export as xarray.Dataset (UGRID-CF) |
 | `to_zarr(store, **kwargs)` | **(F)** | Write to zarr store via xarray |
+| `io.to_kerchunk(output_path, ...)` | `mesh.io` | Index the source file in a kerchunk JSON manifest |
+| `io.combine_kerchunk(paths, output_path, ...)` | `mesh.io` | One manifest over many files on one topology |
+| `refresh_metadata(open_options)` | **(D)** | Read the metadata again from the source file |
+| `get_dimension_values(name)` | **(D)** | Coordinate values of a time or layer dimension, or `None` |
 | `attach_data(path, driver, lazy)` | **(D)** | Attach variables from a results file |
 | `copy()` | **(D)** | Deep copy the dataset |
 | `info(buf, drivers)` | **(D)** | Print human-readable summary |
@@ -133,6 +143,7 @@ both paths.
 | `isin(test_values, variable_name)` | **(F)** | Boolean mask for set membership |
 | `where(cond, other, variable_name)` | **(F)** | Keep the elements a condition selects, mask the rest |
 | `apply(func, variable_name)` | **(F)** | Apply a function elementwise, keeping the shape |
+| `combine(other, func, variable_name)` | **(F)** | Combine a variable of two meshes, keeping their gaps |
 | `convert_units(target, variable_name)` | **(D)** | Convert values to target units (shared affine table) |
 
 ---
@@ -257,8 +268,8 @@ both paths.
     ```
 
     Code that treated the values as integers (`ds.time_stamp[0] + 1`, or comparing against
-    `0`) needs updating. A file carrying **no** CF time units is unaffected and still reports
-    positional indices, so the fallback behaviour is unchanged.
+    `0`) needs updating. A file whose time carries **no** CF time units reports its stored
+    numbers, and one with no time coordinate at all still reports positional indices.
 
     This lands as a behaviour change within the `0.x` line rather than as a major release:
     returning positional indices for a file that states its stamps was the defect

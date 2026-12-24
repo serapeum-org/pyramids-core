@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 from pyramids.base import _timeseries
+from pyramids.base._cf_history import stamps_history
 from pyramids.base._reductions import (
     INTERP_METHODS,
     WEIGHTED_HOWS,
@@ -197,6 +198,7 @@ class _MeshSelection(_MeshEngine):
             indices = np.asarray(time, dtype=np.intp)
         return self._ds._select_steps(indices)
 
+    @stamps_history()
     def reduce(
         self,
         how: str,
@@ -280,6 +282,7 @@ class _MeshSelection(_MeshEngine):
             how, skipna=skipna, q=q, groupby=groupby, min_count=min_count
         )
 
+    @stamps_history()
     def coarsen(
         self,
         window: int,
@@ -338,6 +341,7 @@ class _MeshSelection(_MeshEngine):
             window, how, variable_name, boundary=boundary, skipna=skipna, q=q
         )
 
+    @stamps_history()
     def rolling(
         self,
         window: int,
@@ -385,6 +389,7 @@ class _MeshSelection(_MeshEngine):
             window, how, center=center, min_periods=min_periods, q=q, dim=dim
         )
 
+    @stamps_history()
     def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
         """Discrete difference along time (``out[i] = x[i] - x[i-1]``), ``n`` times.
 
@@ -515,6 +520,7 @@ class _MeshSelection(_MeshEngine):
             ),
         )
 
+    @stamps_history()
     def cumsum(self, *, skipna: bool = True) -> MeshDataset:
         """Cumulative sum along time for every temporal variable.
 
@@ -580,6 +586,7 @@ class _MeshSelection(_MeshEngine):
             blank_gaps=skipna,
         )
 
+    @stamps_history()
     def cumprod(self, *, skipna: bool = True) -> MeshDataset:
         """Cumulative product along time for every temporal variable.
 
@@ -696,6 +703,7 @@ class _MeshSelection(_MeshEngine):
             "idxmin", largest=False, as_coordinate=True, skipna=skipna
         )
 
+    @stamps_history()
     def dropna(
         self, how: str = "any", thresh: int | None = None, *, dim: str | None = None
     ) -> MeshDataset:
@@ -749,6 +757,7 @@ class _MeshSelection(_MeshEngine):
             )
         return self._ds._select_steps(np.flatnonzero(keep))
 
+    @stamps_history()
     def ffill(self, *, limit: int | None = None, dim: str | None = None) -> MeshDataset:
         """Forward-fill gaps along time from the last valid step.
 
@@ -776,6 +785,7 @@ class _MeshSelection(_MeshEngine):
             restore_sentinel=True,
         )
 
+    @stamps_history()
     def bfill(self, *, limit: int | None = None, dim: str | None = None) -> MeshDataset:
         """Back-fill gaps along time from the next valid step.
 
@@ -803,6 +813,7 @@ class _MeshSelection(_MeshEngine):
             restore_sentinel=True,
         )
 
+    @stamps_history()
     def interpolate_na(
         self,
         *,
@@ -863,6 +874,7 @@ class _MeshSelection(_MeshEngine):
 
         return self._ds._transform_time("interpolate_na", _fill)
 
+    @stamps_history()
     def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
         """Shift each temporal variable ``periods`` steps along time, filling the vacated steps.
 
@@ -1174,6 +1186,7 @@ class _MeshSelection(_MeshEngine):
             "parameter",
         )
 
+    @stamps_history()
     def rank(
         self, variable_name: str | None = None, *, pct: bool = False
     ) -> MeshDataset:
@@ -1306,6 +1319,7 @@ class _MeshSelection(_MeshEngine):
             "harmonic",
         )
 
+    @stamps_history()
     def anomaly(
         self,
         variable_name: str | None = None,
@@ -1836,6 +1850,7 @@ class _MeshSelection(_MeshEngine):
         self._ds._require_temporal("cumulative")
         return MeshCumulativeAccessor(self._ds)
 
+    @stamps_history()
     def interp(self, method: str = "linear", **coords: Any) -> MeshDataset:
         """Interpolate the time coordinate onto new values, in xarray's `interp` spelling.
 
@@ -1886,6 +1901,7 @@ class _MeshSelection(_MeshEngine):
             )
         return cast("MeshDataset", self.interp_time(coords["time"], method=method))
 
+    @stamps_history()
     def pad(
         self,
         *,
@@ -1963,6 +1979,7 @@ class _MeshSelection(_MeshEngine):
             "MeshDataset", self._ds._pad_time_impl(before, after, constant_values)
         )
 
+    @stamps_history()
     def rolling_exp(self, alpha: float, *, how: str = "mean") -> MeshDataset:
         """Smooth along time with exponentially decaying weights.
 
@@ -2041,6 +2058,9 @@ class _MeshSelection(_MeshEngine):
         Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) are not
         coordinates: their positions live in the mesh topology, not in a coordinate array, so
         there is nothing on them to assign.
+
+        Dates keep the axis dated. Plain numbers replace the dates, so the file's time units are
+        dropped with them: nothing says the numbers are in those units.
 
         Args:
             **coords: Exactly one pair, `time=<stamps>`, as long as the axis it replaces.

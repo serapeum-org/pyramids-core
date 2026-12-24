@@ -56,6 +56,15 @@ _HELP_JSON = "emit JSON"
 _HELP_DRIVER = "OGR vector driver (default: inferred from the output extension)"
 _HELP_RINGS = "neighbourhood radius in rings (default: 1)"
 
+_COMBINE_OPS = {
+    "add": np.add,
+    "subtract": np.subtract,
+    "multiply": np.multiply,
+    "divide": np.divide,
+    "minimum": np.minimum,
+    "maximum": np.maximum,
+}
+
 
 def _print_payload(args: argparse.Namespace, payload: dict) -> None:
     """Emit a scalar/summary payload as JSON or as ``key: value`` lines.
@@ -418,6 +427,84 @@ def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
     with map_lookup_errors():
         count = mesh.analysis.count_domain_cells(variable_name=args.var)
     _print_payload(args, {"count": int(count)})
+    return 0
+
+
+def _cmd_mesh_stats(args: argparse.Namespace) -> int:
+    """Handle ``mesh analysis stats`` — min/max/mean/std of each data variable.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``json``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    if getattr(args, "output", None) is not None:
+        refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    table = mesh.analysis.stats().rename_axis("variable").reset_index()
+    _emit_records(args, table)
+    return 0
+
+
+def _cmd_mesh_weighted(args: argparse.Namespace) -> int:
+    """Handle ``mesh analysis weighted`` — the area-weighted statistic of a face variable.
+
+    Args:
+        args: Parsed args with ``file``, ``var``, ``how``, ``time_index``, ``q``, ``json``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        value = mesh.selection.weighted(
+            args.var, how=args.how, time_index=args.time_index, q=args.q
+        )
+    _print_payload(args, {"weighted": float(value)})
+    return 0
+
+
+def _cmd_mesh_combine(args: argparse.Namespace) -> int:
+    """Handle ``mesh analysis combine`` — combine one variable of two meshes element by element.
+
+    Args:
+        args: Parsed args with ``file``, ``other``, ``op``, ``var``, ``output``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    other = MeshDataset.read_file(args.other)
+    with map_lookup_errors():
+        combined = mesh.analysis.combine(
+            other, _COMBINE_OPS[args.op], variable_name=args.var
+        )
+    combined.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_mesh_extract_series(args: argparse.Namespace) -> int:
+    """Handle ``mesh analysis extract-series`` — a variable's series at each feature, as CSV.
+
+    Args:
+        args: Parsed args with ``file``, ``features``, ``var``, ``layout``, ``output``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    features = FeatureCollection.read_file(args.features)
+    if features.crs is not None and mesh.crs is not None and features.epsg != mesh.epsg:
+        features = features.to_crs(mesh.epsg)
+    with map_lookup_errors():
+        sampling = mesh.analysis.extract_series(features, variable_name=args.var)
+    sampling.to_dataframe(layout=args.layout).to_csv(args.output, index=False)
+    info_print(args, f"wrote {args.output}")
     return 0
 
 
@@ -880,6 +967,70 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     _add_overwrite(footprint)
     footprint.set_defaults(func=_cmd_footprint)
 
+    stats = msub.add_parser("stats", help="min/max/mean/std of each data variable")
+    stats.add_argument("file", help=_HELP_MESH_FILE)
+    stats.add_argument("--output", help="write the table to this CSV path")
+    stats.add_argument("--json", action="store_true", help=_HELP_JSON)
+    _add_overwrite(stats)
+    stats.set_defaults(func=_cmd_mesh_stats)
+
+    weighted = msub.add_parser(
+        "weighted", help="area-weighted statistic of a face variable"
+    )
+    weighted.add_argument("file", help=_HELP_MESH_FILE)
+    _add_var(weighted, required=True)
+    weighted.add_argument(
+        "--how",
+        default="mean",
+        help="statistic: mean, sum, sum_of_weights, std, var, quantile (default: mean)",
+    )
+    weighted.add_argument(
+        "--time-index",
+        dest="time_index",
+        type=int,
+        default=0,
+        help="time step for a temporal variable (default: 0)",
+    )
+    weighted.add_argument(
+        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
+    )
+    weighted.add_argument("--json", action="store_true", help=_HELP_JSON)
+    weighted.set_defaults(func=_cmd_mesh_weighted)
+
+    combine = msub.add_parser(
+        "combine", help="combine one variable of two meshes element by element"
+    )
+    combine.add_argument("file", help=_HELP_MESH_FILE)
+    combine.add_argument("other", help="second mesh, on the same topology")
+    combine.add_argument("output", help=_HELP_MESH_OUT)
+    combine.add_argument(
+        "--op",
+        required=True,
+        choices=sorted(_COMBINE_OPS),
+        help="element-wise binary operation",
+    )
+    _add_var(combine)
+    _add_overwrite(combine)
+    combine.set_defaults(func=_cmd_mesh_combine)
+
+    series = msub.add_parser(
+        "extract-series", help="a variable's series at each feature, as CSV"
+    )
+    series.add_argument("file", help=_HELP_MESH_FILE)
+    series.add_argument("output", help="destination CSV path")
+    series.add_argument(
+        "--features", required=True, help="point vector file of the stations to read at"
+    )
+    _add_var(series, required=True)
+    series.add_argument(
+        "--layout",
+        default="long",
+        choices=("long", "wide"),
+        help="CSV layout (default: long)",
+    )
+    _add_overwrite(series)
+    series.set_defaults(func=_cmd_mesh_extract_series)
+
 
 def _register_sampling(msub: argparse._SubParsersAction) -> None:
     """Register the point / line / random sampling and contour verbs.
@@ -1043,6 +1194,133 @@ def _cmd_curvefit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mann_kendall(args: argparse.Namespace) -> int:
+    """Handle `pyramids mesh analysis mann-kendall` — per-element trend test.
+
+    Replaces the time axis with a 4-band `statistic` axis (`tau`, `p_value`,
+    `direction`, `sens_slope`), matching the `nc` / `collection` siblings.
+
+    Args:
+        args: Parsed args with `file`, `output`, `var`, `alpha`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.mann_kendall(variable_name=args.var, alpha=args.alpha)
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_harmonic(args: argparse.Namespace) -> int:
+    """Handle `pyramids mesh analysis harmonic` — per-element seasonal decomposition.
+
+    Replaces the time axis with a `harmonic` axis of length `2 * n_harmonics + 1`.
+
+    Args:
+        args: Parsed args with `file`, `output`, `var`, `n_harmonics`,
+            `period`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.harmonic(
+            variable_name=args.var, n_harmonics=args.n_harmonics, period=args.period
+        )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_anomaly(args: argparse.Namespace) -> int:
+    """Handle `pyramids mesh analysis anomaly` — per-element climatological departure.
+
+    Keeps the time axis; each step becomes its anomaly (or z-score) against the normal
+    for its calendar group.
+
+    Args:
+        args: Parsed args with `file`, `output`, `var`, `climatology`, `z`,
+            `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    mesh = MeshDataset.read_file(args.file)
+    with map_lookup_errors():
+        result = mesh.selection.anomaly(
+            variable_name=args.var, climatology=args.climatology, z=args.z
+        )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _register_trend(msub: argparse._SubParsersAction) -> None:
+    """Register the statistical trend verbs on the `mesh analysis` sub-command action.
+
+    Args:
+        msub: The `mesh analysis` group's `add_subparsers` action.
+    """
+    mk = msub.add_parser(
+        "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per element"
+    )
+    mk.add_argument("file", help=_HELP_MESH_FILE)
+    mk.add_argument("output", help=_HELP_MESH_OUT)
+    mk.add_argument(
+        "--alpha", type=float, default=0.05, help="two-sided significance level"
+    )
+    _add_var(mk)
+    _add_overwrite(mk)
+    mk.set_defaults(func=_cmd_mann_kendall)
+
+    hm = msub.add_parser(
+        "harmonic", help="harmonic (seasonal) decomposition per element"
+    )
+    hm.add_argument("file", help=_HELP_MESH_FILE)
+    hm.add_argument("output", help=_HELP_MESH_OUT)
+    hm.add_argument(
+        "--n-harmonics",
+        dest="n_harmonics",
+        type=int,
+        default=2,
+        help="number of harmonics K (>= 1)",
+    )
+    hm.add_argument(
+        "--period", type=float, default=365.25, help="fundamental period in days"
+    )
+    _add_var(hm)
+    _add_overwrite(hm)
+    hm.set_defaults(func=_cmd_harmonic)
+
+    an = msub.add_parser(
+        "anomaly", help="departure from a per-calendar-group climatology"
+    )
+    an.add_argument("file", help=_HELP_MESH_FILE)
+    an.add_argument("output", help=_HELP_MESH_OUT)
+    an.add_argument(
+        "--climatology",
+        default="month",
+        choices=("month", "doy"),
+        help="group by calendar month or day-of-year",
+    )
+    an.add_argument(
+        "--no-z",
+        dest="z",
+        action="store_false",
+        help="return the plain departure x - mu instead of a z-score",
+    )
+    _add_var(an)
+    _add_overwrite(an)
+    an.set_defaults(func=_cmd_anomaly, z=True)
+
+
 def _register_fitting(msub: argparse._SubParsersAction) -> None:
     """Register the along-time fitting verbs on the ``mesh`` sub-command action.
 
@@ -1096,3 +1374,4 @@ def add_ugrid_analysis_commands(msub: argparse._SubParsersAction) -> None:
     _register_summaries(msub)
     _register_sampling(msub)
     _register_fitting(msub)
+    _register_trend(msub)

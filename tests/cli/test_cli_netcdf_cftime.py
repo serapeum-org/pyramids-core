@@ -454,3 +454,177 @@ class TestWeighted:
         out = str(tmp_path / "o.nc")
         with pytest.raises(ValueError):
             run(["weighted", str(_NC_PLEV), out, "--weights", "area", "--how", "nope"])
+
+
+class TestTrendOps:
+    """`pyramids nc calc mann-kendall|harmonic|anomaly` (issue #1902).
+
+    Thin CLI exposure of the three statistical trend operations already on
+    `NetCDFBase`; the math itself is covered by the selection-engine unit tests.
+    """
+
+    def test_mann_kendall_writes_statistic_dim(self, tmp_path):
+        """mann-kendall replaces `time` with a 4-band `statistic` dimension."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(8)])
+        out = str(tmp_path / "mk.nc")
+        rc = run(["mann-kendall", src, out, _DIM, _TIME, "--alpha", "0.05"])
+        assert rc == 0, "mann-kendall should exit 0"
+        dims = _dims(out)
+        assert dims.get("statistic") == 4, f"expected statistic=4, got {dims}"
+
+    def test_harmonic_writes_harmonic_dim(self, tmp_path):
+        """harmonic with one harmonic replaces `time` with a 3-band `harmonic` dim."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(12)])
+        out = str(tmp_path / "h.nc")
+        rc = run(
+            ["harmonic", src, out, _DIM, _TIME, "--n-harmonics", "1", "--period", "12"]
+        )
+        assert rc == 0, "harmonic should exit 0"
+        assert _dims(out).get("harmonic") == 3, "expected a harmonic dim of length 3"
+
+    def test_anomaly_keeps_the_time_dim(self, tmp_path):
+        """anomaly de-seasonalises in place, so the time length is preserved."""
+        out = str(tmp_path / "anom.nc")
+        rc = run(
+            ["anomaly", str(_NC_TIME24), out, _DIM, _TIME, "--climatology", "month"]
+        )
+        assert rc == 0, "anomaly should exit 0"
+        assert _dims(out).get("time") == _dims(str(_NC_TIME24)).get("time"), (
+            "anomaly must preserve the time dimension length"
+        )
+
+    def test_anomaly_plain_departure_runs(self, tmp_path):
+        """--no-z selects the plain `x - mu` departure rather than a z-score."""
+        out = str(tmp_path / "anom2.nc")
+        rc = run(["anomaly", str(_NC_TIME24), out, _DIM, _TIME, "--no-z"])
+        assert rc == 0, "anomaly --no-z should exit 0"
+
+    def test_bad_dimension_raises(self, tmp_path):
+        """An unknown --dim surfaces as a caught ValueError."""
+        src = _time_cube(str(tmp_path / "src.nc"), [float(i) for i in range(8)])
+        with pytest.raises(ValueError):
+            run(["mann-kendall", src, str(tmp_path / "o.nc"), _DIM, _BAD_DIM])
+
+
+class TestAnalyticsTail:
+    """`pyramids nc` xarray-style analytics tail (issue #1903).
+
+    Thin CLI exposure of the batch selection-engine ops that sit beside the already
+    exposed rolling/integrate/differentiate verbs; the kernels are engine-tested.
+    """
+
+    @pytest.mark.parametrize(
+        "argv_tail",
+        [
+            ["diff", "--dim", _TIME],
+            ["diff", "--dim", _TIME, "--n", "2", "--label", "lower"],
+            ["rank", "--dim", _TIME],
+            ["rank", "--dim", _TIME, "--pct"],
+            ["sortby", "--dim", _TIME],
+            ["sortby", "--dim", _TIME, "--descending"],
+            ["transpose"],
+            ["cumsum", "--dim", _TIME],
+            ["cumsum", "--dim", _TIME, "--no-skipna"],
+            ["cumprod", "--dim", _TIME],
+            ["ffill", "--dim", _TIME],
+            ["ffill", "--dim", _TIME, "--limit", "1"],
+            ["bfill", "--dim", _TIME],
+            ["argmin", "--dim", _TIME],
+            ["argmax", "--dim", _TIME],
+            ["idxmin", "--dim", _TIME],
+            ["idxmax", "--dim", _TIME],
+        ],
+    )
+    def test_tail_verb_round_trips(self, tmp_path, argv_tail):
+        """Each tail verb exits 0 and writes a file that re-reads as a NetCDF."""
+        src = _time_cube(str(tmp_path / "src.nc"), [3.0, 1.0, 4.0, 1.0, 5.0, 9.0])
+        out = str(tmp_path / "out.nc")
+        rc = run([argv_tail[0], src, out, *argv_tail[1:]])
+        assert rc == 0, f"{argv_tail[0]} should exit 0"
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_diff_shortens_the_dimension(self, tmp_path):
+        """A first difference drops one step from the differenced dimension."""
+        src = _time_cube(str(tmp_path / "src.nc"), [1.0, 2.0, 4.0, 7.0])
+        out = str(tmp_path / "d.nc")
+        assert run(["diff", src, out, _DIM, _TIME]) == 0
+        assert _dims(out).get(_TIME) == 3, "diff of a 4-step axis is 3 steps"
+
+    def test_cumsum_preserves_length_and_accumulates(self, tmp_path):
+        """cumsum keeps the dimension length and writes the running sum."""
+        src = _time_cube(str(tmp_path / "src.nc"), [1.0, 2.0, 3.0])
+        out = str(tmp_path / "c.nc")
+        assert run(["cumsum", src, out, _DIM, _TIME]) == 0
+        values = (
+            NetCDFBase.read_file(out).get_variable("t").read_array().ravel().tolist()
+        )
+        assert values == [1.0, 3.0, 6.0], f"got {values}"
+
+    def test_bad_dimension_raises(self, tmp_path):
+        """An unknown --dim surfaces as a caught ValueError."""
+        src = _time_cube(str(tmp_path / "src.nc"), [1.0, 2.0, 3.0])
+        with pytest.raises(ValueError):
+            run(["cumsum", src, str(tmp_path / "o.nc"), _DIM, _BAD_DIM])
+
+
+class TestSortbyVariableResolution:
+    """`pyramids nc sortby` variable resolution (coverage gap #1899).
+
+    The other tail verbs infer the single variable on a one-variable file; these pin the
+    two branches ``sortby`` leaves otherwise uncovered: an explicit ``--var`` (skipping the
+    inference) and the multi-variable ambiguity error (when inference cannot choose).
+    """
+
+    def test_explicit_var_is_used(self, tmp_path):
+        """Passing --var skips the single-variable inference and sorts that variable."""
+        src = _time_cube(str(tmp_path / "src.nc"), [3.0, 1.0, 2.0])
+        out = str(tmp_path / "sb.nc")
+        assert run(["sortby", src, out, _DIM, _TIME, "--var", "t"]) == 0, (
+            "sortby --var should exit 0"
+        )
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_ambiguous_variable_without_var_raises(self, tmp_path):
+        """A multi-variable file with no --var surfaces a caught ValueError naming the fix."""
+        out = str(tmp_path / "sb.nc")
+        with pytest.raises(ValueError, match="pass --var"):
+            run(["sortby", str(_NC_PLEV), out, _DIM, "plev"])
+
+
+class TestNcSelectionParity:
+    """#1917 — nc curvefit / update / broadcast-like / broadcast-equals."""
+
+    def test_curvefit_fits_a_named_model(self, tmp_path):
+        """curvefit --model linear fits a per-cell line and writes the param cube."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0, 4.0])
+        out = str(tmp_path / "out.nc")
+        rc = run(
+            [
+                "curvefit",
+                src,
+                out,
+                "--dim",
+                "time",
+                "--model",
+                "linear",
+                "--p0",
+                "1",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_update_writes_variables_in(self, tmp_path):
+        """update writes another cube's variables into this one, in place."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0])
+        out = str(tmp_path / "out.nc")
+        assert run(["update", src, out, "--other", src]) == 0
+        assert NetCDFBase.read_file(out) is not None
+
+    def test_broadcast_like(self, tmp_path):
+        """broadcast-like adopts another cube's band layout."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0])
+        out = str(tmp_path / "out.nc")
+        assert run(["broadcast-like", src, out, "--other", src]) == 0
+        assert NetCDFBase.read_file(out) is not None

@@ -33,6 +33,7 @@ import json
 import os
 from typing import cast
 
+import numpy as np
 import pandas as pd
 from pandas import DataFrame
 
@@ -403,6 +404,193 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_band_color(tokens: list[str]) -> dict[int, str]:
+    """Parse `BAND=COLOR` tokens into a `{band: colour}` mapping.
+
+    Args:
+        tokens: `--set` tokens, each `BAND=COLOR` (e.g. `0=gray`).
+
+    Returns:
+        dict[int, str]: Zero-based band index mapped to its colour interpretation.
+
+    Raises:
+        ValueError: A token has no `=` or a non-integer band index.
+    """
+    mapping: dict[int, str] = {}
+    for token in tokens:
+        key, sep, value = token.partition("=")
+        if not sep:
+            raise ValueError(f"--set expects BAND=COLOR tokens; got {token!r}")
+        try:
+            mapping[int(key)] = value
+        except ValueError as exc:
+            raise ValueError(
+                f"--set band index must be an integer; got {key!r}"
+            ) from exc
+    return mapping
+
+
+def _cmd_xy(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced xy` — map (row, col) indices to (x, y) coords.
+
+    Args:
+        args: Parsed args with `file`, `row`, `col`, `corner`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    ds = Dataset.read_file(args.file)
+    with map_lookup_errors():
+        x, y = ds.cell.xy(args.row, args.col, center=not args.corner)
+    payload = {
+        "x": np.asarray(x).ravel().tolist(),
+        "y": np.asarray(y).ravel().tolist(),
+    }
+    print(json.dumps(json_sanitize(payload)))
+    return 0
+
+
+def _cmd_rowcol(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced rowcol` — map (x, y) coords to (row, col) indices.
+
+    Args:
+        args: Parsed args with `file`, `x`, `y`, `clip`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    ds = Dataset.read_file(args.file)
+    with map_lookup_errors():
+        row, col = ds.cell.rowcol(args.x, args.y, clip=args.clip)
+    payload = {
+        "row": np.asarray(row).ravel().tolist(),
+        "col": np.asarray(col).ravel().tolist(),
+    }
+    print(json.dumps(json_sanitize(payload)))
+    return 0
+
+
+def _cmd_cell_coords(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced cell-coords` — coordinates of each domain cell.
+
+    Args:
+        args: Parsed args with `file`, `location`, `domain_only`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    ds = Dataset.read_file(args.file)
+    with map_lookup_errors():
+        coords = ds.cell.get_cell_coords(
+            location=args.location, domain_only=args.domain_only
+        )
+    print(json.dumps(json_sanitize({"coords": np.asarray(coords).tolist()})))
+    return 0
+
+
+def _cmd_band_color(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced band-color` — read or set per-band colour.
+
+    With `--set BAND=COLOR` the raster is edited in place; otherwise the current
+    per-band colour interpretation is printed.
+
+    Args:
+        args: Parsed args with `file`, `set`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    if args.set is not None:
+        mapping = _parse_band_color(args.set)
+        ds = Dataset.read_file(args.file, read_only=False)
+        with map_lookup_errors():
+            ds.bands.band_color = mapping
+        ds.close()
+        info_print(args, f"set band colour(s) on {args.file}")
+    else:
+        ds = Dataset.read_file(args.file)
+        print(json.dumps(json_sanitize(ds.bands.band_color)))
+    return 0
+
+
+def _cmd_band_units(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced band-units` — read or relabel per-band units.
+
+    With `--set U0 U1 ...` the raster is edited in place (one unit per band);
+    otherwise the current per-band unit labels are printed.
+
+    Args:
+        args: Parsed args with `file`, `set`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    if args.set is not None:
+        ds = Dataset.read_file(args.file, read_only=False)
+        with map_lookup_errors():
+            ds.bands.band_units = args.set
+        ds.close()
+        info_print(args, f"set band unit(s) on {args.file}")
+    else:
+        ds = Dataset.read_file(args.file)
+        print(json.dumps(json_sanitize({"band_units": list(ds.bands.band_units)})))
+    return 0
+
+
+def _cmd_color_table(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster advanced color-table` — read or set the colour table.
+
+    With `--from-csv PATH` the table is read from CSV and written into the raster in
+    place; otherwise the current colour table is printed (or `null` when there is none).
+
+    Args:
+        args: Parsed args with `file`, `from_csv`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    if args.from_csv is not None:
+        table = _read_table(args.from_csv)
+        ds = Dataset.read_file(args.file, read_only=False)
+        with map_lookup_errors():
+            ds.bands.color_table = table
+        ds.close()
+        info_print(args, f"set colour table on {args.file}")
+    else:
+        ds = Dataset.read_file(args.file)
+        with map_lookup_errors():
+            table = ds.bands.color_table
+        records = None if table is None else table.to_dict(orient="records")
+        print(json.dumps(json_sanitize({"color_table": records})))
+    return 0
+
+
+def _cmd_set_metadata(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster set-metadata` — set a metadata domain's items in place.
+
+    Args:
+        args: Parsed args with `file`, `item` (KEY=VALUE tokens), `domain`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: An `--item` token is not of the form KEY=VALUE.
+    """
+    items: dict[str, str] = {}
+    for token in args.item:
+        key, sep, value = token.partition("=")
+        if not sep:
+            raise ValueError(f"--item expects KEY=VALUE, got {token!r}")
+        items[key] = value
+    ds = Dataset.read_file(args.file, read_only=False)
+    with map_lookup_errors():
+        ds.set_metadata(items, domain=args.domain)
+    ds.close()
+    info_print(args, f"set metadata on {args.file}")
+    return 0
+
+
 def add_dataset_inspect_commands(
     sub: argparse._SubParsersAction, advanced: argparse._SubParsersAction | None = None
 ) -> None:
@@ -461,6 +649,25 @@ def add_dataset_inspect_commands(
     )
     meta.add_argument("--json", action="store_true", help=_HELP_JSON)
     meta.set_defaults(func=_cmd_get_meta_data)
+
+    set_meta = sub.add_parser(
+        "set-metadata", help="set a GDAL metadata domain's items in place"
+    )
+    set_meta.add_argument("file", help=_HELP_INSPECT_RASTER)
+    set_meta.add_argument(
+        "--item",
+        action="append",
+        required=True,
+        metavar="KEY=VALUE",
+        help="a metadata item to set (repeatable)",
+    )
+    set_meta.add_argument(
+        "--domain",
+        required=True,
+        help="GDAL metadata domain to write (a named domain; the default domain is set by "
+        "`raster edit-info`)",
+    )
+    set_meta.set_defaults(func=_cmd_set_metadata)
 
     get_rat = (advanced or sub).add_parser(
         "get-attribute-table", help="a band's raster attribute table"
@@ -581,3 +788,96 @@ def add_dataset_inspect_commands(
     )
     checksum.add_argument("--json", action="store_true", help=_HELP_JSON)
     checksum.set_defaults(func=_cmd_checksum)
+
+    xy = (advanced or sub).add_parser(
+        "xy", help="map (row, col) indices to map coordinates (x, y)"
+    )
+    xy.add_argument("file", help=_HELP_INSPECT_RASTER)
+    xy.add_argument(
+        "--row", type=int, nargs="+", required=True, help="row index/indices"
+    )
+    xy.add_argument(
+        "--col", type=int, nargs="+", required=True, help="column index/indices"
+    )
+    xy.add_argument(
+        "--corner",
+        action="store_true",
+        help="return the cell's top-left corner instead of its center",
+    )
+    xy.add_argument("--json", action="store_true", help=_HELP_JSON)
+    xy.set_defaults(func=_cmd_xy)
+
+    rowcol = (advanced or sub).add_parser(
+        "rowcol", help="map map coordinates (x, y) to (row, col) indices"
+    )
+    rowcol.add_argument("file", help=_HELP_INSPECT_RASTER)
+    rowcol.add_argument(
+        "--x", type=float, nargs="+", required=True, help="x coordinate(s)"
+    )
+    rowcol.add_argument(
+        "--y", type=float, nargs="+", required=True, help="y coordinate(s)"
+    )
+    rowcol.add_argument(
+        "--clip", action="store_true", help="clip indices to the raster's extent"
+    )
+    rowcol.add_argument("--json", action="store_true", help=_HELP_JSON)
+    rowcol.set_defaults(func=_cmd_rowcol)
+
+    cell_coords = (advanced or sub).add_parser(
+        "cell-coords", help="coordinates of each in-domain cell"
+    )
+    cell_coords.add_argument("file", help=_HELP_INSPECT_RASTER)
+    cell_coords.add_argument(
+        "--location",
+        default="center",
+        help="cell anchor to report (default: center)",
+    )
+    cell_coords.add_argument(
+        "--domain-only",
+        dest="domain_only",
+        action="store_true",
+        help="only cells that are not no-data",
+    )
+    cell_coords.add_argument("--json", action="store_true", help=_HELP_JSON)
+    cell_coords.set_defaults(func=_cmd_cell_coords)
+
+    band_color = (advanced or sub).add_parser(
+        "band-color", help="read or set per-band colour interpretation"
+    )
+    band_color.add_argument("file", help=_HELP_INSPECT_RASTER)
+    band_color.add_argument(
+        "--set",
+        nargs="+",
+        default=None,
+        metavar="BAND=COLOR",
+        help="set colour(s) in place, e.g. --set 0=gray 1=red",
+    )
+    band_color.add_argument("--json", action="store_true", help=_HELP_JSON)
+    band_color.set_defaults(func=_cmd_band_color)
+
+    band_units = (advanced or sub).add_parser(
+        "band-units", help="read or relabel per-band unit labels"
+    )
+    band_units.add_argument("file", help=_HELP_INSPECT_RASTER)
+    band_units.add_argument(
+        "--set",
+        nargs="+",
+        default=None,
+        metavar="UNIT",
+        help="relabel units in place, one per band, e.g. --set m m/s",
+    )
+    band_units.add_argument("--json", action="store_true", help=_HELP_JSON)
+    band_units.set_defaults(func=_cmd_band_units)
+
+    color_table = (advanced or sub).add_parser(
+        "color-table", help="read or set the colour table"
+    )
+    color_table.add_argument("file", help=_HELP_INSPECT_RASTER)
+    color_table.add_argument(
+        "--from-csv",
+        dest="from_csv",
+        default=None,
+        help="read the colour table from this CSV and write it in place",
+    )
+    color_table.add_argument("--json", action="store_true", help=_HELP_JSON)
+    color_table.set_defaults(func=_cmd_color_table)

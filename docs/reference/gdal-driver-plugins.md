@@ -75,11 +75,21 @@ hard-link one specific libgdal cannot resolve `GDALAllRegister` and fails with
 differs between layouts — an auditwheel-repaired wheel carries a content-hashed `libgdal-<hash>.so.*`, conda-forge
 ships a plain `libgdal.so.<ver>`.
 
-`pyramids.base._bootstrap.promote_gdal_symbols()` publishes the resident libgdal to the process-global scope so
+`pyramids.base._bootstrap.promote_gdal_symbols()` publishes **core's own** libgdal to the process-global scope so
 those plugins can bind. It uses `dlopen(RTLD_NOLOAD | RTLD_GLOBAL)`, which promotes the library already mapped
-into the process — it does not load a second GDAL — and it finds that library by reading `/proc/self/maps`, so
-either soname spelling works. macOS needs no equivalent (it host-resolves through its two-level namespace) and
-Windows PE binds imports by DLL name; on both, the call declines and does nothing.
+into the process — it does not load a second GDAL. macOS needs no equivalent (it host-resolves through its
+two-level namespace) and Windows PE binds imports by DLL name; on both, the call declines and does nothing.
+
+Which copy it promotes matters as much as the promotion. A process running this stack **can** map more than one
+libgdal: on a PyPI layout core's sits beside the separate, older one `pyogrio` vendors into its own wheel. (A
+conda environment maps one, because everything links its shared build.) The library is therefore chosen
+narrowest-first: the one the imported `osgeo._gdal` actually resolves `GDALAllRegister` from (asked of the loader
+via `dladdr`), else a mapped libgdal under core's own `pyramids_core.libs/` or `.libs/`, else the first in
+`/proc/self/maps`. The last step keeps a conda layout working, where core vendors nothing and the single shared
+`libgdal.so.<ver>` is the right answer. Promoting a sibling package's copy instead would publish a GDAL that does
+not export the symbols a core-built plugin needs, which is what [#1870][issue-1870] fixed.
+
+[issue-1870]: https://github.com/serapeum-org/pyramids-core/issues/1870
 
 !!! warning "It is opt-in, and the timing is the caller's"
     **`import pyramids` does not call this.** Widening the scope makes everything loaded *afterwards* resolve

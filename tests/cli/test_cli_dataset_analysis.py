@@ -450,3 +450,236 @@ class TestContour:
         out = str(tmp_path / "contours.geojson")
         rc = main(["raster", "contour", ramp, out, "--interval", "-1"])
         _assert_one_line_error(rc, capsys.readouterr().err)
+
+
+class TestRasterTerrainAndFocal:
+    """`pyramids raster slope|aspect|hillshade|focal-mean|focal-std|sieve` (#1900, #1904).
+
+    Thin CLI exposure of the raster terrain + focal + sieve ops already on Dataset,
+    matching the mesh CLI; the maths is covered by the engine unit tests.
+    """
+
+    def test_terrain_preserves_source_nodata(self, tmp_path):
+        """A source nodata other than -9999 survives the array re-wrap (review M1)."""
+        src = str(tmp_path / "dem.tif")
+        Dataset.from_array(
+            np.arange(64, dtype="float32").reshape(8, 8),
+            no_data_value=-32768.0,
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        ).io.to_file(src)
+        for verb in ("slope", "aspect", "hillshade", "focal-mean", "focal-std"):
+            out = str(tmp_path / f"{verb}.tif")
+            assert main(["raster", verb, src, out]) == 0, verb
+            nd = Dataset.read_file(out).no_data_value[0]
+            assert nd == -32768.0, f"{verb} dropped the source nodata: declared {nd}"
+
+    def test_terrain_uses_selected_band_nodata(self, tmp_path):
+        """--band N declares band N's sentinel, not band 0's (review rr1 M1).
+
+        The engine fills gaps with the selected band's no-data value, so the
+        re-wrapped output must declare that same band's sentinel.
+        """
+        src = str(tmp_path / "mb.tif")
+        Dataset.from_array(
+            np.arange(32, dtype="float32").reshape(2, 4, 4),
+            no_data_value=[-9999.0, -32768.0],
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        ).io.to_file(src)
+        for verb in ("slope", "aspect", "hillshade", "focal-mean", "focal-std"):
+            out = str(tmp_path / f"{verb}.tif")
+            assert main(["raster", verb, src, out, "--band", "1"]) == 0, verb
+            nd = Dataset.read_file(out).no_data_value[0]
+            assert nd == -32768.0, f"{verb} --band 1 declared band 0's nodata: {nd}"
+
+    def test_slope_writes_a_raster(self, ramp, tmp_path):
+        """slope writes a single-band raster on the source grid."""
+        out = str(tmp_path / "slope.tif")
+        assert main(["raster", "slope", ramp, out]) == 0
+        back = Dataset.read_file(out)
+        assert (back.rows, back.columns) == (8, 8)
+
+    def test_slope_radians(self, ramp, tmp_path):
+        """--units radians is accepted and forwarded."""
+        out = str(tmp_path / "slope_rad.tif")
+        assert main(["raster", "slope", ramp, out, "--units", "radians"]) == 0
+
+    def test_aspect_writes_a_raster(self, ramp, tmp_path):
+        """aspect writes a raster sharing the source grid."""
+        out = str(tmp_path / "aspect.tif")
+        assert main(["raster", "aspect", ramp, out]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_hillshade_with_light_params(self, ramp, tmp_path):
+        """hillshade accepts --azimuth/--altitude and writes a raster."""
+        out = str(tmp_path / "hs.tif")
+        assert (
+            main(
+                [
+                    "raster",
+                    "hillshade",
+                    ramp,
+                    out,
+                    "--azimuth",
+                    "300",
+                    "--altitude",
+                    "40",
+                ]
+            )
+            == 0
+        )
+        assert Dataset.read_file(out) is not None
+
+    def test_focal_mean_writes_a_raster(self, ramp, tmp_path):
+        """focal-mean writes a smoothed raster on the source grid."""
+        out = str(tmp_path / "fm.tif")
+        assert main(["raster", "focal-mean", ramp, out, "--radius", "1"]) == 0
+        back = Dataset.read_file(out)
+        assert (back.rows, back.columns) == (8, 8)
+
+    def test_focal_std_writes_a_raster(self, ramp, tmp_path):
+        """focal-std writes a neighbourhood-std raster."""
+        out = str(tmp_path / "fs.tif")
+        assert main(["raster", "focal-std", ramp, out, "--radius", "1"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_sieve_writes_a_raster(self, ramp, tmp_path):
+        """sieve drops small clumps and writes a raster."""
+        out = str(tmp_path / "sieved.tif")
+        assert main(["raster", "sieve", ramp, out, "--threshold", "2"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_sieve_requires_threshold(self, ramp, tmp_path):
+        """--threshold is required; argparse rejects the call without it."""
+        with pytest.raises(SystemExit):
+            main(["raster", "sieve", ramp, str(tmp_path / "o.tif")])
+
+    def test_slope_refuses_existing_output(self, ramp, tmp_path, capsys):
+        """Without --overwrite, writing over an existing file is refused (non-zero exit)."""
+        out = str(tmp_path / "slope.tif")
+        assert main(["raster", "slope", ramp, out]) == 0
+        rc = main(["raster", "slope", ramp, out])
+        assert rc != 0, "a second write without --overwrite must fail"
+        assert "already exists" in capsys.readouterr().err
+
+
+class TestRasterGapParity:
+    """#1918 — raster normalize / data-extent / fill-domain / extract-series /
+    change-no-data / streamlines / set-metadata."""
+
+    def test_normalize_writes_a_raster(self, ramp, tmp_path):
+        """normalize rescales into 0..1 and writes a raster."""
+        out = str(tmp_path / "norm.tif")
+        assert main(["raster", "normalize", ramp, out]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_data_extent_prints_a_bbox(self, ramp, capsys):
+        """data-extent prints the map-space bbox of the data cells as JSON."""
+        assert main(["raster", "data-extent", ramp, "--json"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert "data_extent" in payload
+
+    def test_fill_domain_writes_a_raster(self, ramp, tmp_path):
+        """fill-domain fills every valid cell with a constant and writes a raster."""
+        out = str(tmp_path / "filled.tif")
+        assert main(["raster", "fill-domain", ramp, out, "--value", "5"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_change_no_data_writes_a_raster(self, ramp, tmp_path):
+        """change-no-data replaces the sentinel and writes a raster."""
+        out = str(tmp_path / "cnd.tif")
+        assert main(["raster", "change-no-data", ramp, out, "--new-value", "0"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_extract_series_writes_csv(self, ramp, zones, tmp_path):
+        """extract-series reads a per-band series at (polygon) features into a CSV."""
+        out = str(tmp_path / "series.csv")
+        assert main(["raster", "extract-series", ramp, out, "--features", zones]) == 0
+        import pandas as pd
+
+        assert len(pd.read_csv(out)) >= 1
+
+    def test_set_metadata_in_place(self, ramp):
+        """set-metadata writes a named-domain metadata item into the raster in place."""
+        assert (
+            main(
+                [
+                    "raster",
+                    "set-metadata",
+                    ramp,
+                    "--item",
+                    "FOO=bar",
+                    "--domain",
+                    "MYDOM",
+                ]
+            )
+            == 0
+        )
+        assert Dataset.read_file(ramp).get_metadata(domain="MYDOM").get("FOO") == "bar"
+
+    def test_streamlines_traces_a_uv_field(self, tmp_path):
+        """streamlines traces a constant u/v field into line features."""
+        uv = str(tmp_path / "uv.tif")
+        Dataset.from_array(
+            np.stack(
+                [np.ones((8, 8), dtype="float32"), np.zeros((8, 8), dtype="float32")]
+            ),
+            geo_ref=_GEO,
+        ).io.to_file(uv)
+        out = str(tmp_path / "streams.geojson")
+        rc = main(
+            [
+                "raster",
+                "streamlines",
+                uv,
+                out,
+                "--duration",
+                "5",
+                "--seeds",
+                "10",
+                "--rng",
+                "0",
+            ]
+        )
+        assert rc == 0
+        assert FeatureCollection.read_file(out) is not None
+
+    def test_particles_traces_a_timevarying_field(self, tmp_path):
+        """particles traces a 2-step u/v field (constant eastward flow) into line features."""
+        uv = str(tmp_path / "uv4.tif")
+        Dataset.from_array(
+            np.stack(
+                [
+                    np.ones((8, 8), dtype="float32"),
+                    np.zeros((8, 8), dtype="float32"),
+                    np.ones((8, 8), dtype="float32"),
+                    np.zeros((8, 8), dtype="float32"),
+                ]
+            ),
+            geo_ref=_GEO,
+        ).io.to_file(uv)
+        out = str(tmp_path / "tracks.geojson")
+        rc = main(
+            [
+                "raster",
+                "particles",
+                uv,
+                out,
+                "--u-bands",
+                "0",
+                "2",
+                "--v-bands",
+                "1",
+                "3",
+                "--times",
+                "0",
+                "3600",
+                "--duration",
+                "5",
+                "--seeds",
+                "10",
+                "--rng",
+                "0",
+            ]
+        )
+        assert rc == 0
+        assert FeatureCollection.read_file(out) is not None

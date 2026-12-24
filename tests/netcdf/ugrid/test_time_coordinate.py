@@ -9,13 +9,17 @@ survive for a file carrying no CF time units.
 
 import warnings
 
+import cftime
 import numpy as np
+import pandas as pd
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.dataset import (
     TIME_CALENDAR_ATTR,
     TIME_UNITS_ATTR,
+    _as_numbers,
     _time_coordinate_name,
 )
 
@@ -185,8 +189,8 @@ class TestFittedDimensionNames:
         )
 
     def test_names_are_synthesised_when_the_variable_carries_none(self):
-        """An array-built variable has no names, so they are invented - and none of them may
-        match the time-name patterns, or the fallback bug comes straight back."""
+        """A variable a driver built may have no names, so they are invented - and none of them
+        may match the time-name patterns, or the fallback bug comes straight back."""
         from pyramids.netcdf.ugrid.dataset import _fitted_dimensions
 
         ds = MeshDataset.from_arrays(
@@ -196,6 +200,7 @@ class TestFittedDimensionNames:
             data={"d": np.zeros((3, 2))},
             data_locations={"d": "face"},
         )
+        ds["d"].dimensions = ()
         names = _fitted_dimensions(ds["d"], 2, 0, "coefficient")
         assert names == ("coefficient", "face")
         assert not any(n.lower().startswith("time") for n in names)
@@ -521,11 +526,10 @@ class TestRoundTripWithoutHandSetDimensions:
         ], f"the stamps did not survive: {read.time_stamp!r}"
 
     def test_the_name_resolves_without_dimension_names(self):
-        """`_time_coordinate_name` needed `axis < len(dimensions)`, which an array-built
-        variable can never satisfy - though `has_time` and `time_index` both say there is an
-        axis."""
+        """`_time_coordinate_name` needed `axis < len(dimensions)`, which an unnamed variable
+        can never satisfy - though `has_time` and `time_index` both say there is an axis."""
         ds = self._from_arrays_with_stamps()
-        assert ds["depth"].dimensions == (), "from_arrays leaves this empty"
+        ds["depth"].dimensions = ()
         assert ds["depth"].has_time
         assert ds["depth"].time_axis_index == 0
         assert _time_coordinate_name(ds._data_variables) is not None
@@ -541,3 +545,254 @@ class TestRoundTripWithoutHandSetDimensions:
         # exactly the state that used to return silently.
         with pytest.warns(UserWarning, match="no 'time' dimension was registered"):
             ugrid_dataset._write_time_coordinate(group, {}, variables)
+
+
+def _stored_axis(tmp_path, units=None) -> str:
+    """A file whose time axis is 0, 6, 12 in ``units`` that name no dates, or in none at all."""
+    path = str(tmp_path / "numbers.nc")
+    stamps = [np.datetime64("2020-01-01T00"), np.datetime64("2020-01-01T06")]
+    stamps.append(np.datetime64("2020-01-01T12"))
+    _temporal_mesh(stamps, "hours since 2020-01-01").io.to_file(path)
+    source = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    time = source.GetRootGroup().OpenMDArray("time")
+    time.DeleteAttribute("units")
+    if units is not None:
+        text = gdal.ExtendedDataType.CreateString()
+        time.CreateAttribute("units", [], text).Write(units)
+    return path
+
+
+def _stored_time(path) -> tuple[list[float], str]:
+    """The numbers and the units of a file's time array, read without pyramids."""
+    source = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    time = source.GetRootGroup().OpenMDArray("time")
+    return time.ReadAsArray().tolist(), time.GetUnit()
+
+
+class TestATimeAxisThatNamesNoDates:
+    """Plain numbers are a time coordinate too, on read and on write (#1888)."""
+
+    @pytest.mark.parametrize("units", [None, "hours"])
+    def test_the_stored_numbers_are_the_stamps(self, tmp_path, units):
+        """They used to be dropped for the positions 0, 1, 2.
+
+        Args:
+            tmp_path: pytest temp directory.
+            units: What the file declares; neither names a start date.
+        """
+        mesh = MeshDataset.read_file(_stored_axis(tmp_path, units))
+
+        assert mesh.time_stamp == [0.0, 6.0, 12.0]
+        assert mesh.get_dimension_values("time").tolist() == [0.0, 6.0, 12.0]
+        assert TIME_UNITS_ATTR not in mesh["depth"].attributes, "the axis is not dated"
+
+    def test_a_step_is_selected_by_its_number(self, tmp_path):
+        """`sel(time=6)` names the second step; it used to be refused as not found."""
+        mesh = MeshDataset.read_file(_stored_axis(tmp_path))
+
+        assert mesh.selection.sel(time=6)["depth"].data.tolist() == [3.0, 4.0]
+
+    def test_a_save_keeps_the_numbers_and_claims_no_units(self, tmp_path):
+        """A read and a write used to leave the file with no time coordinate."""
+        rewritten = tmp_path / "rewritten.nc"
+        MeshDataset.read_file(_stored_axis(tmp_path)).io.to_file(str(rewritten))
+
+        assert _stored_time(rewritten) == ([0.0, 6.0, 12.0], "")
+
+    def test_assigned_numbers_are_saved_as_numbers(self, tmp_path):
+        """`assign_coords` with numbers drops the dates, and the file holds what was given."""
+        path = tmp_path / "assigned.nc"
+        dated = _temporal_mesh(
+            [np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)],
+            "days since 2020-01-01",
+        )
+        dated.selection.assign_coords(time=[0, 6, 12]).io.to_file(str(path))
+
+        assert _stored_time(path) == ([0.0, 6.0, 12.0], "")
+
+    def test_numbers_and_dates_are_not_joined_into_one_axis(self, tmp_path):
+        """A joined axis would read the undated file's numbers as dates near the start date."""
+        dated = _temporal_mesh(
+            [np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)],
+            "days since 2020-01-01",
+        )
+        numbers = MeshDataset.read_file(_stored_axis(tmp_path))
+
+        for joined in (dated.concat(numbers), numbers.concat(dated)):
+            assert joined.time_stamp == list(range(6)), "neither coordinate fits both"
+            with pytest.raises(ValueError, match="no calendar to convert between"):
+                joined.selection.convert_calendar("noleap")
+
+    def test_a_number_beside_date_units_is_not_saved_as_a_date(self, tmp_path):
+        """The units would turn `0.0` into 1970-01-01, whoever put the two together.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        path = str(tmp_path / "mixed.nc")
+        stamps = [np.datetime64("2020-01-01"), 0.0, 6.0]
+        mesh = _temporal_mesh(stamps, "days since 2020-01-01")
+
+        for driver in (None, "ugrid"):
+            with pytest.warns(UserWarning, match="numbers and others") as caught:
+                mesh.io.to_file(path, driver=driver)
+            assert caught[0].filename == __file__, "the notice names the caller's line"
+
+        with pytest.raises(ValueError, match="plain numbers, which carry no calendar"):
+            mesh.spatial.resample("1MS")
+        assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
+
+    def test_two_numeric_axes_are_joined(self, tmp_path):
+        """Parts of the same kind keep their numbers, in the order they were joined."""
+        first = MeshDataset.read_file(_stored_axis(tmp_path))
+        second = first.selection.assign_coords(time=[18, 24, 30])
+
+        assert first.concat(second).time_stamp == [0.0, 6.0, 12.0, 18.0, 24.0, 30.0]
+
+    @pytest.mark.parametrize(
+        "stamps, reason",
+        [
+            ([0.0, 6.0], "2 stamps for 3 steps"),
+            ([0.0, 6.0, np.nan], "not all finite"),
+            ([np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)], "no CF units"),
+        ],
+        ids=["count", "gap", "dates"],
+    )
+    def test_stamps_that_cannot_be_written_are_reported(self, tmp_path, stamps, reason):
+        """The write succeeds without the coordinate, and says why.
+
+        Args:
+            tmp_path: pytest temp directory.
+            stamps: Stamps kept without any CF units.
+            reason: What the warning has to name.
+        """
+        path = str(tmp_path / "lost.nc")
+        mesh = _temporal_mesh()
+        mesh["depth"].attributes = {"time_values": stamps}
+
+        with pytest.warns(UserWarning, match=reason):
+            mesh.io.to_file(path)
+
+        assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
+
+    @pytest.mark.parametrize("stamps", [["DJF", "MAM"], [np.datetime64("2020-01-01")]])
+    def test_a_stamp_that_is_not_a_number_is_refused(self, stamps):
+        """Labels and dates are not numbers, whatever `float` would make of them.
+
+        Args:
+            stamps: The stamps to convert.
+        """
+        with pytest.raises(TypeError, match="not all numbers"):
+            _as_numbers(stamps)
+
+    def test_a_stamp_that_is_not_finite_is_refused(self):
+        """`NaN` marks no position on an axis."""
+        with pytest.raises(ValueError, match="not all finite"):
+            _as_numbers([0.0, np.nan])
+
+
+DAYS = [np.datetime64(f"2020-01-0{day}", "ns") for day in (1, 2, 3)]
+
+
+def _dated_run():
+    """Three daily steps with their CF units, as a file gives them."""
+    return _temporal_mesh(DAYS, "days since 2020-01-01")
+
+
+class TestDatesStayDates:
+    """An operation on a dated axis leaves dates on it, not nanoseconds since 1970."""
+
+    #: Each operation, and the days of January 2020 its axis holds afterwards.
+    RESTAMPED = {
+        "assign_coords": (
+            lambda run: run.selection.assign_coords(
+                time=np.asarray(run.time_stamp) + np.timedelta64(3, "D")
+            ),
+            [4.0, 5.0, 6.0],
+        ),
+        "pad": (lambda run: run.selection.pad(time=(0, 2)), [1.0, 2.0, 3.0, 4.0, 5.0]),
+        "groupby_bins": (lambda run: run.selection.groupby_bins(2), [1.5, 2.5]),
+    }
+
+    @pytest.mark.parametrize("name", sorted(RESTAMPED))
+    def test_the_stamps_are_dates(self, name):
+        """They used to be floats such as 1.5778368e18, which no calendar call accepted.
+
+        Args:
+            name: The operation that writes new stamps.
+        """
+        operation, days = self.RESTAMPED[name]
+
+        stamps = operation(_dated_run()).time_stamp
+
+        january = np.datetime64("2019-12-31", "ns")
+        assert all(isinstance(stamp, np.datetime64) for stamp in stamps)
+        assert [(s - january) / np.timedelta64(1, "D") for s in stamps] == days
+
+    @pytest.mark.parametrize("first", ["run", "part"])
+    @pytest.mark.parametrize(
+        "name", [*sorted(RESTAMPED), "month labels", "empty selection"]
+    )
+    def test_a_join_keeps_the_dates_of_both_parts(self, tmp_path, name, first):
+        """Both parts are dated, whatever the second one holds for stamps.
+
+        Args:
+            tmp_path: pytest temp directory.
+            name: What was done to the second part.
+            first: Which part the other one is joined to.
+        """
+        operations = {
+            **{key: operation for key, (operation, _) in self.RESTAMPED.items()},
+            "month labels": lambda run: run.selection.reduce(
+                "mean", groupby=["2020-01", "2020-01", "2020-02"]
+            ),
+            "empty selection": lambda run: run.selection.isel(time=slice(0, 0)),
+        }
+        run, part = _dated_run(), operations[name](_dated_run())
+        path = str(tmp_path / "joined.nc")
+
+        joined = run.concat(part) if first == "run" else part.concat(run)
+        joined.io.to_file(path)
+
+        stamps = MeshDataset.read_file(path).time_stamp
+        assert len(stamps) == len(run.time_stamp) + len(part.time_stamp)
+        assert all(np.datetime64("2020") <= s < np.datetime64("2021") for s in stamps)
+
+    @pytest.mark.parametrize(
+        "days",
+        [
+            [np.datetime64("2020-01-01"), np.datetime64("2020-01-02")],
+            list(pd.date_range("2020-01-01", periods=2)),
+        ],
+        ids=["whole days", "pandas"],
+    )
+    def test_any_kind_of_date_can_be_assigned(self, days):
+        """Only nanosecond `datetime64` values were accepted, the rest raised `TypeError`.
+
+        Args:
+            days: Two dates, as a caller may hold them.
+        """
+        run = _dated_run().selection.isel(time=slice(0, 2))
+
+        assert run.selection.assign_coords(time=days).time_stamp == DAYS[:2]
+
+    def test_a_model_calendar_date_can_be_assigned(self):
+        """30 February exists on a 360-day calendar and nowhere in `datetime64`."""
+        days = [
+            cftime.datetime(2020, 2, day, calendar="360_day") for day in (28, 29, 30)
+        ]
+        run = _temporal_mesh(days, "days since 2020-01-01", "360_day")
+
+        assert run.selection.assign_coords(time=days).time_stamp == days
+
+    def test_dates_without_units_are_reported_on_save(self, tmp_path):
+        """The file would otherwise hold bare counts such as 1.5778368e18.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        mesh = _temporal_mesh().selection.assign_coords(time=DAYS)
+
+        assert mesh.time_stamp == DAYS
+        with pytest.warns(UserWarning, match="no CF units to store dates in"):
+            mesh.io.to_file(str(tmp_path / "undated.nc"))

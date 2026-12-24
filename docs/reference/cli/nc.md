@@ -12,35 +12,55 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
 - `groups` — list root-level sub-group names
 - `info` — summarize a NetCDF file
 - `list-vars` — list variables/subdatasets
+- `reproject` — reproject every variable to a new CRS
+- `resample` — resample every variable to a new cell size
 - `sel` — select along time into a new NetCDF
 - `advanced` …
+  - `argmax` — index of the maximum along a dimension
+  - `argmin` — index of the minimum along a dimension
   - `assign-coords` — restamp existing band dimensions
+  - `bfill` — back-fill gaps along a dimension
+  - `broadcast-like` — adopt another cube's band layout
   - `coarsen` — block-reduce a dimension by a window
+  - `cumprod` — running product along a dimension
+  - `cumsum` — running sum along a dimension
   - `cumulative` — running total/product along a dimension
   - `cumulative-integrate` — running integral along a dimension
   - `differentiate` — derivative of values along a dimension
+  - `diff` — n-th discrete difference along a dimension
   - `drop-dims` — drop band dimensions
   - `drop-duplicates` — drop repeated-stamp bands
   - `drop-isel` — drop bands by position
   - `drop-sel` — drop bands by coordinate label
   - `expand-dims` — lift a variable onto a new band dim
+  - `ffill` — forward-fill gaps along a dimension
   - `groupby-bins` — bin a dimension and reduce each bin
+  - `idxmax` — coordinate of the maximum along a dimension
+  - `idxmin` — coordinate of the minimum along a dimension
   - `integrate` — integrate over a dimension
   - `interp-like` — interpolate onto a target cube's band axes
   - `pad` — grow dimensions with a constant fill
+  - `rank` — rank values along a dimension (ties averaged)
   - `rename-dims` — rename band dimensions
   - `reset-coords` — demote aux coordinates to variables
   - `rolling` — moving-window reduction along a dimension
   - `rolling-exp` — exponentially weighted moving reduction
   - `set-coords` — promote variables to aux coordinates
   - `shift` — shift values along a dimension
+  - `sortby` — sort one variable along a dimension by its coordinate
   - `squeeze` — drop length-one band dimensions
+  - `transpose` — reorder dimensions (reverse when none given)
+  - `update` — write another cube's variables in, in place
   - `weighted` — weighted reduction over dimension(s)
 - `calc` …
+  - `anomaly` — departure from a per-calendar-group climatology
   - `convert-calendar` — recast the time axis to a calendar
+  - `curvefit` — fit a named model per cell along a dimension
+  - `harmonic` — harmonic (seasonal) decomposition per cell
   - `interp` — interpolate onto new coordinate values
   - `interp-calendar` — interpolate onto a target's time axis
   - `interpolate-na` — fill gaps along a dimension
+  - `mann-kendall` — Mann-Kendall trend test with Sen's slope, per cell
   - `polyfit` — least-squares polynomial fit along a dimension
   - `reduce` — collapse a dimension with an aggregation
 - `export` …
@@ -51,13 +71,16 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `kerchunk` — write a kerchunk reference manifest
   - `zarr` — write one variable to a Zarr store
 - `import` …
+  - `bytes` — open a NetCDF held as raw bytes in a file
   - `concat` — join cubes end to end along a dimension
   - `dataframe` — build a cube from a MultiIndex CSV
   - `dict` — build a cube from a JSON structure dump
+  - `from-array` — build a cube from a NumPy .npy array
   - `merge` — put the variables of several cubes together
   - `open-mf` — report a lazy variable stack over files
 - `inspect` …
   - `del-attr` — delete a global attribute
+  - `curvilinear-coords` — the 2-D (lon, lat) arrays of a curvilinear variable
   - `dim-values` — a dimension's coordinate values
   - `metadata` — the full metadata record
   - `set-attr` — set a global attribute
@@ -214,6 +237,51 @@ pyramids nc list-vars [-h] [--json] file
 | option | | description |
 |---|---|---|
 | `--json` | optional | emit JSON |
+
+#### `pyramids nc reproject`
+
+reproject every variable to a new CRS
+
+Acts on the **whole container** — every variable is reprojected — unlike the per-variable
+`nc vars reproject-var`.
+
+```text
+pyramids nc reproject [-h] --crs CRS [--method METHOD] [--cell-size CELL_SIZE] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--crs` | **required** | target CRS: an EPSG code or a CRS string |
+| `--method` | optional | resampling method (default: the library default) |
+| `--cell-size` | optional | output cell size (default: derived from the reprojection) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc resample`
+
+resample every variable to a new cell size
+
+Acts on the **whole container** — every variable is resampled — unlike the per-variable
+`nc vars resample-var`.
+
+```text
+pyramids nc resample [-h] --cell-size CELL_SIZE [--method METHOD] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--cell-size` | **required** | the new cell size |
+| `--method` | optional | resampling method (default: the library default) |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc sel`
 
@@ -660,6 +728,211 @@ pyramids nc advanced weighted [-h] --weights WEIGHTS [--dims DIMS [DIMS ...]] [-
 | `--q` | optional | quantile in [0, 1] when --how quantile |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids nc advanced argmax`
+
+index of the maximum along a dimension
+
+```text
+pyramids nc advanced argmax [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced argmin`
+
+index of the minimum along a dimension
+
+```text
+pyramids nc advanced argmin [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced bfill`
+
+back-fill gaps along a dimension
+
+```text
+pyramids nc advanced bfill [-h] --dim DIM [--limit LIMIT] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--limit` | optional | max consecutive gaps to fill |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced cumprod`
+
+running product along a dimension
+
+```text
+pyramids nc advanced cumprod [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced cumsum`
+
+running sum along a dimension
+
+```text
+pyramids nc advanced cumsum [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced diff`
+
+n-th discrete difference along a dimension
+
+```text
+pyramids nc advanced diff [-h] --dim DIM [--n N] [--label {upper,lower}] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--n` | optional | difference order (>= 1) |
+| `--label` | optional | which end labels the differenced axis |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced ffill`
+
+forward-fill gaps along a dimension
+
+```text
+pyramids nc advanced ffill [-h] --dim DIM [--limit LIMIT] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--limit` | optional | max consecutive gaps to fill |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced idxmax`
+
+coordinate of the maximum along a dimension
+
+```text
+pyramids nc advanced idxmax [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced idxmin`
+
+coordinate of the minimum along a dimension
+
+```text
+pyramids nc advanced idxmin [-h] --dim DIM [--no-skipna] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--no-skipna` | optional | include missing values in the reduction |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced rank`
+
+rank values along a dimension (ties averaged)
+
+```text
+pyramids nc advanced rank [-h] --dim DIM [--pct] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--pct` | optional | return ranks as percentiles in [0, 1] |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced sortby`
+
+sort one variable along a dimension by its coordinate
+
+```text
+pyramids nc advanced sortby [-h] --dim DIM [--var VAR] [--descending] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--var` | optional | variable to sort; required only when the file has more than one |
+| `--descending` | optional | sort high to low instead of low to high |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced transpose`
+
+reorder dimensions (reverse when none given)
+
+```text
+pyramids nc advanced transpose [-h] [--dims [DIMS ...]] [--overwrite] file output
+```
+
+| option | | description |
+|---|---|---|
+| `--dims` | optional | target dimension order |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced broadcast-like`
+
+adopt another cube's band layout
+
+```text
+pyramids nc advanced broadcast-like [-h] --other OTHER [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--other` | **required** | cube whose band layout to adopt |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced update`
+
+write another cube's variables in, in place
+
+```text
+pyramids nc advanced update [-h] --other OTHER [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--other` | **required** | cube whose variables are written into this one |
+| `--overwrite` | optional | replace the output if it already exists |
+
 ## Subsystem `nc calc`
 
 #### `pyramids nc calc convert-calendar`
@@ -740,6 +1013,65 @@ pyramids nc calc interpolate-na [-h] --dim DIM [--method METHOD] [--limit LIMIT]
 | `--limit` | optional | max consecutive gaps to fill |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids nc calc anomaly`
+
+departure from a per-calendar-group climatology
+
+```text
+pyramids nc calc anomaly [-h] --dim DIM [--climatology {month,doy}] [--no-z] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--climatology` | optional | group by calendar month or day-of-year |
+| `--no-z` | optional | return the plain departure x - mu instead of a z-score |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc harmonic`
+
+harmonic (seasonal) decomposition per cell
+
+```text
+pyramids nc calc harmonic [-h] --dim DIM [--n-harmonics N_HARMONICS] [--period PERIOD] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--n-harmonics` | optional | number of harmonics K (>= 1) |
+| `--period` | optional | fundamental period in the dimension's own units |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc mann-kendall`
+
+Mann-Kendall trend test with Sen's slope, per cell
+
+```text
+pyramids nc calc mann-kendall [-h] --dim DIM [--alpha ALPHA] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--alpha` | optional | two-sided significance level |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids nc calc polyfit`
 
 least-squares polynomial fit along a dimension
@@ -777,6 +1109,29 @@ pyramids nc calc reduce [-h] --dim DIM [--how HOW] [--groupby GROUPBY] [--overwr
 | `--dim` | **required** | the dimension to operate along |
 | `--how` | optional | aggregation to apply (mean, sum, min, max, std, median, ...) |
 | `--groupby` | optional | optional coordinate to group by first |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc calc curvefit`
+
+fit a named model per cell along a dimension
+
+Fits a **named** model from the curve-model registry per cell along `--dim`. `--model` picks the
+model and `--p0` supplies one initial guess per model parameter.
+
+```text
+pyramids nc calc curvefit [-h] --dim DIM --model MODEL --p0 P0 [P0 ...] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--model` | **required** | named model to fit (choices: `exponential`, `gaussian`, `linear`, `logistic`, `sine`) |
+| `--p0` | **required** | initial parameter guesses (one per model parameter) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `nc export`
@@ -897,6 +1252,26 @@ pyramids nc export zarr [-h] --var VAR [--overwrite] file output
 
 Read / construct the data from another source.
 
+#### `pyramids nc import bytes`
+
+open a NetCDF held as raw bytes in a file
+
+Reads a file whose contents are the raw bytes of a NetCDF and writes it back out as a NetCDF.
+
+```text
+pyramids nc import bytes [-h] [--suffix SUFFIX] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source file of raw NetCDF bytes |
+| `output` | required | destination NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--suffix` | optional | format hint for the in-memory open (default: .nc) |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids nc import concat`
 
 join cubes end to end along a dimension
@@ -955,6 +1330,30 @@ pyramids nc import dict [-h] [--overwrite] file output
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids nc import from-array`
+
+build a cube from a NumPy .npy array
+
+```text
+pyramids nc import from-array [-h] [--variable VARIABLE] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--dim-name DIM_NAME] [--dim-values DIM_VALUES] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source NumPy .npy array path |
+| `output` | required | destination NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--variable` | optional | name for the created variable |
+| `--geo` | optional | affine geotransform (x_min, pixel_width, row_rot, y_max, col_rot, pixel_height) |
+| `--top-left` | optional | top-left corner (used with --cell-size for a north-up grid) |
+| `--cell-size` | optional | square pixel size |
+| `--epsg` | optional | EPSG code of the CRS |
+| `--dim-name` | optional | name of the leading non-spatial dimension (3-D arrays) |
+| `--dim-values` | optional | comma-separated coordinate values for --dim-name (default: 0..n-1) |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids nc import merge`
 
 put the variables of several cubes together
@@ -988,6 +1387,25 @@ pyramids nc import open-mf [-h] --paths PATHS [PATHS ...] --var VAR [--json]
 | `--json` | optional | emit JSON |
 
 ## Subsystem `nc inspect`
+
+#### `pyramids nc inspect curvilinear-coords`
+
+the 2-D (lon, lat) arrays of a curvilinear variable
+
+```text
+pyramids nc inspect curvilinear-coords [-h] [--var VAR] [--output OUTPUT] [--overwrite] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--var` | optional | variable to read (required for a container) |
+| `--output` | optional | write lon/lat to this .npz path (default: print shapes) |
+| `--overwrite` | optional | replace the output if it already exists |
+| `--json` | optional | emit JSON |
 
 #### `pyramids nc inspect del-attr`
 

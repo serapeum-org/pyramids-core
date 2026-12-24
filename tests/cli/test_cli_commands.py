@@ -247,21 +247,31 @@ class TestClipCommand:
             )
 
 
-class TestWarpCommand:
-    """`pyramids raster warp`."""
+class TestReprojectCommand:
+    """`pyramids raster reproject` (and its deprecated `warp` alias, #1883)."""
 
-    def test_warp_writes_target_crs(self, src_raster, tmp_path, capsys):
+    def test_reproject_writes_target_crs(self, src_raster, tmp_path, capsys):
         """--crs reprojects and writes the output."""
+        out_path = str(tmp_path / "reproject.tif")
+        assert main(["raster", "reproject", src_raster, out_path, "--crs", "3857"]) == 0
+        assert Dataset.read_file(out_path).epsg == 3857, "output CRS wrong"
+
+    def test_warp_alias_warns_and_forwards(self, src_raster, tmp_path, capsys):
+        """The deprecated `warp` alias still reprojects, but warns on stderr (#1883)."""
         out_path = str(tmp_path / "warp.tif")
         assert main(["raster", "warp", src_raster, out_path, "--crs", "3857"]) == 0
-        assert Dataset.read_file(out_path).epsg == 3857, "output CRS wrong"
+        assert Dataset.read_file(out_path).epsg == 3857, "alias must still reproject"
+        err = capsys.readouterr().err
+        assert "warp" in err, f"should name the deprecated verb: {err!r}"
+        assert "deprecated" in err, f"should say it is deprecated: {err!r}"
+        assert "reproject" in err, f"should point at the canonical verb: {err!r}"
 
     def test_invalid_resampling_one_line_error(self, src_raster, tmp_path, capsys):
         """An unknown resampling exits 1 with a clean message."""
         rc = main(
             [
                 "raster",
-                "warp",
+                "reproject",
                 src_raster,
                 str(tmp_path / "w.tif"),
                 "--crs",
@@ -988,8 +998,8 @@ class TestCalc:
 
         Test scenario:
             The second input carries no CRS tag but the same geotransform and size.
-            Comparing CRSes would refuse it and point at `pyramids raster warp`, which cannot
-            warp a raster that has no source CRS — so the pixel grid alone decides.
+            Comparing CRSes would refuse it and point at `pyramids raster reproject`, which cannot
+            reproject a raster that has no source CRS — so the pixel grid alone decides.
         """
         a = self._band(tmp_path, "a.tif", 4.0)
         untagged = str(tmp_path / "b_nocrs.tif")

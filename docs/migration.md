@@ -1311,7 +1311,7 @@ The move is mechanical — prefix the domain group (and, in the big families, th
 | `pyramids tools` / `pyramids tool <name>` | `pyramids process tool list` / `pyramids process tool show <name>` |
 
 Core verbs stay at each domain's root and are **not** prefixed with a subsystem: `vector info\|bounds\|convert\|
-warp\|clip`, `nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop`, `mesh info\|extract\|convert`, and the
+reproject\|clip`, `nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop`, `mesh info\|extract\|convert`, and the
 `collection` reductions/transforms (`info`, `reduce`, `resample`, `merge`, `reproject`, `crop`, `align`).
 
 Several verbs were also renamed to match the Python API as they moved (naming audit CLI-1/2/3/4/6):
@@ -1359,7 +1359,7 @@ mechanics, geometry micro-ops, low-level accessors) now live under `pyramids <do
 
 **`pyramids raster calc` refuses inputs that do not share the first input's grid.** Hard change — it used to let the
 bound names broadcast against each other and wrote the answer on the first input's grid, a georeferenced result
-to a question the inputs never agreed on. Warp them onto a common grid first (`pyramids raster warp`). An input carrying
+to a question the inputs never agreed on. Reproject them onto a common grid first (`pyramids raster reproject`). An input carrying
 no CRS tag at all is compared on its pixel grid alone, so an untagged mask or QA layer sitting on the template's
 cells is still accepted.
 
@@ -1369,6 +1369,37 @@ input at `(100, 2, 0.5, 200, 0.25, -3)` was written out as `(100, 2, 0, 200, 0, 
 its y-resolution changed. The whole geotransform is now copied. The output's no-data value is unchanged — still
 `-9999` whatever the inputs declare, falling back per dtype exactly as before when `-9999` is out of range (`255`
 for `uint8`, `65535` for `uint16`).
+
+**The CRS-reprojection verb is now spelled `reproject` in every domain (#1883).** Soft change with a
+deprecation shim: `raster warp`, `vector warp`, and `mesh export crs` are renamed to `reproject`, matching
+`collection reproject` which already used it. The old spellings still work but print a one-line deprecation
+notice on stderr and forward to the new verb. `raster advanced warped-view` is unchanged — it is a distinct
+lazy/windowed variant, not the plain reproject.
+
+| old | new |
+|---|---|
+| `pyramids raster warp …` | `pyramids raster reproject …` |
+| `pyramids vector warp …` | `pyramids vector reproject …` |
+| `pyramids mesh export crs …` | `pyramids mesh export reproject …` |
+
+If you set per-command defaults in a `pyramids.yaml`, rename the config section too: defaults are keyed by the
+literal `<group>.<command>` path, so a section under the old verb (`vector: {warp: …}`, `mesh: {export: {crs:
+…}}`) keeps applying only to the deprecated alias. Move it under the new verb (`vector: {reproject: …}`) once you
+switch the command, or the default silently stops taking effect.
+
+**`pyramids raster create-empty` is deprecated in favour of `raster create` (#1882).** Soft change with a
+deprecation shim. `create-empty` only ever differed from `create` by allowing the placement to be omitted and
+defaulting `--bands`/`--dtype`; `Dataset.create` already allocates sparse/tiled/BigTIFF out-of-core for a `.tif`
+path, so there was never a separate "header-only" path. `create` now makes placement optional and defaults
+`--bands` to 1 and `--dtype` to `float32`, absorbing everything `create-empty` did; `create-empty` warns on
+stderr and forwards (its only spelling difference, `--cols`, maps to `--columns`).
+
+| old | new |
+|---|---|
+| `pyramids raster create-empty --rows R --cols C …` | `pyramids raster create --rows R --columns C …` |
+
+As with the reproject rename, a `pyramids.yaml` section keyed `raster: {create-empty: …}` only applies to the
+deprecated alias — move it under `raster: {create: …}` when you switch the command.
 
 ### 0.47.0
 
@@ -1415,8 +1446,65 @@ stamps = mesh.time_stamp
 The rename exists because `NetCDFBase.get_time_values` uses that word for the **raw, undecoded** offsets, so
 `time_values` meant parsed on one class and raw on the other. Note that the two classes' `time_stamp` do not
 return the same element type: `NetCDFBase.time_stamp` gives formatted date strings, while `MeshDataset.time_stamp`
-gives `numpy.datetime64` / `cftime` objects (or positional integers for a file with no CF time units). Code
-written generically over both should normalise before comparing.
+gives `numpy.datetime64` / `cftime` objects, or plain numbers for a time axis that names no dates. Code written
+generically over both should normalise before comparing.
+
+**A mesh built from arrays names its dimensions.** `MeshDataset.from_arrays`, `from_mesh1d` and
+`variables.with_variable` used to leave `MeshVariable.dimensions` empty. They now set the names the file writer
+uses ([#1856](https://github.com/serapeum-org/pyramids-core/issues/1856)):
+
+```python
+mesh = MeshDataset.from_arrays(..., data={"depth": np.zeros((3, n_face))})
+mesh["depth"].dimensions          # before: ()     after: ("time", "mesh2d_nFaces")
+```
+
+The first axis of the array you pass is still read as time. What changes is what depended on the names being
+empty:
+
+- **A 3-D array keeps its middle axis when time is collapsed.** After `selection.isel(time=0)`, or a `reduce`, the
+  remaining axis used to be taken for time. It now reads as layers: `has_time` is `False`, `n_layer` gives its
+  length, and a second `reduce` raises `ValueError` instead of averaging over the layers.
+- `polyfit`, `curvefit`, `harmonic` and `mann_kendall` name the element axis `mesh2d_nFaces` instead of `face`, as
+  they already did for a mesh read from a file.
+- `selection.rename_dims` and `selection.drop_dims` find the dimensions. `drop_dims("time")` used to raise.
+- `interop.to_xarray` calls the middle axis of a 3-D array `depth_dim1` instead of `depth_axis1`, matching the
+  written file.
+
+If a 2-D array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
+
+**A fit of a layered mesh keeps its layers.** After `polyfit`, `curvefit`, `harmonic` or `mann_kendall` on a
+`(time, layer, face)` variable, `n_layer` used to give the number of coefficients and `isel_layer(k)` used to pick a
+coefficient. Both now mean the layers. To reach one coefficient, pick the layer first and call `isel_layer` again;
+on a mesh without layers one call still does it.
+
+**Plain numbers on a dated time axis drop the dates.** `selection.assign_coords(time=[0, 6, 12])` and a `reduce`
+grouped by numbers or names used to keep the file's time units, so `to_file` stored the numbers as dates near 1970.
+The units now go, and the file stores the numbers as they are. Dates, including month labels such as `"2020-01"`, are
+stored as before.
+
+**A mesh keeps a time axis that names no dates.** A file whose `time` has no `units`, or has units such as `hours`
+that name no start date, used to answer the step positions `[0, 1, 2]`, and saving the mesh dropped the axis
+([#1888](https://github.com/serapeum-org/pyramids-core/issues/1888)). Its numbers are now the time stamps, on read and
+on save:
+
+- `time_stamp` gives `[0.0, 6.0, 12.0]`, and `selection.sel(time=6)` finds the second step. To pick a step by its
+  position, use `selection.isel(time=1)`.
+- `selection.differentiate`, `integrate` and the fits work per stored unit instead of per step.
+- A unit such as `hours` is not kept, so the saved file holds the numbers without it.
+
+**Dates stay dates on a mesh's time axis.** After `selection.assign_coords` with dates, `selection.pad` or
+`selection.groupby_bins`, `time_stamp` used to give nanoseconds since 1970, such as `1.5778368e+18`. It now gives
+`datetime64` values, as for a mesh read from a file. `assign_coords` also takes pandas and `cftime` dates.
+
+**A packed mesh file reads in physical units.** A variable stored with `scale_factor` / `add_offset` used to read as the
+stored counts ([#1887](https://github.com/serapeum-org/pyramids-core/issues/1887)). It now reads as `float64`, with
+`NaN` for the gaps. If you applied the scale and offset yourself, remove that step. `valid_min`, `valid_max` and
+`valid_range` describe the stored counts, so a packed variable no longer carries them.
+
+**`analysis.identical` on a mesh ignores the `history` attribute.** The operations `NetCDFBase` records, such as
+`reduce`, `rolling` and `to_crs`, now add a timestamped line to it on a mesh too, so the same steps run twice would
+otherwise compare as different. Not every operation is recorded: `analysis.combine`, `differentiate` and `integrate` are
+not.
 
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.

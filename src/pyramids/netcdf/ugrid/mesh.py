@@ -13,6 +13,7 @@ import numpy as np
 from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 
+from pyramids.netcdf._mdim import read_unpacked
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
@@ -1049,15 +1050,13 @@ class Mesh2d:
         Raises:
             ValueError: If required node coordinate arrays cannot be read.
         """
-        node_x_arr = rg.OpenMDArray(topo_info.node_x_var)
-        node_y_arr = rg.OpenMDArray(topo_info.node_y_var)
-        if node_x_arr is None or node_y_arr is None:
+        node_x = cls._read_coord_array(rg, topo_info.node_x_var)
+        node_y = cls._read_coord_array(rg, topo_info.node_y_var)
+        if node_x is None or node_y is None:
             raise ValueError(
                 f"Cannot read node coordinate arrays: "
                 f"{topo_info.node_x_var}, {topo_info.node_y_var}"
             )
-        node_x = node_x_arr.ReadAsArray().astype(np.float64)
-        node_y = node_y_arr.ReadAsArray().astype(np.float64)
 
         face_node_conn = cls._read_connectivity(
             rg, topo_info.face_node_var, "face_node_connectivity"
@@ -1126,14 +1125,11 @@ class Mesh2d:
 
     @staticmethod
     def _read_coord_array(rg: gdal.Group, var_name: str | None) -> np.ndarray | None:
-        """Read an optional coordinate array (as ``float64``) from a GDAL group.
+        """Read a coordinate array from a GDAL group, as ``float64`` in physical units.
 
         Returns ``None`` when the variable name is empty or the array cannot be
-        opened.
+        opened or read.
         """
-        values = None
-        if var_name:
-            arr = rg.OpenMDArray(var_name)
-            if arr is not None:
-                values = arr.ReadAsArray().astype(np.float64)
-        return values
+        arr = rg.OpenMDArray(var_name) if var_name else None
+        values = None if arr is None else read_unpacked(arr)
+        return None if values is None else values.astype(np.float64)

@@ -17,6 +17,7 @@ import pytest
 from shapely.geometry import box
 
 from pyramids.cli_netcdf_vars import (
+    _cmd_nc_add_var,
     _parse_coord_lists,
     _parse_pairs,
     add_nc_vars_commands,
@@ -521,3 +522,14 @@ class TestOverwriteGuard:
         assert first == 0
         with pytest.raises(ValueError):
             run(["remove-var", str(_NC_BANDS), out, "--var", "Band2"])
+
+
+def test_cmd_add_var_docstring_names_canonical_call():
+    """`nc add-var` docstring names ``variables.add``, not the deprecated ``add_variable`` (#1881)."""
+    doc = _cmd_nc_add_var.__doc__ or ""
+    assert "add_variable" not in doc, (
+        "docstring must not name the deprecated add_variable"
+    )
+    assert "variables.add" in doc, (
+        "docstring should name the canonical variables.add call"
+    )

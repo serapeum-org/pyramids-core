@@ -294,3 +294,130 @@ class TestNcToZarrNonRasterVariable:
         assert "AttributeError" not in err, (
             f"the guard must pre-empt the attribute access: {err!r}"
         )
+
+
+class TestNcImportFromArray:
+    """`pyramids nc import from-array` (issue #1907) — build a cube from a .npy array."""
+
+    def test_2d_array_builds_single_variable(self, tmp_path):
+        """A 2-D array placed by --top-left/--cell-size writes a one-variable NetCDF."""
+        arr = str(tmp_path / "arr.npy")
+        np.save(arr, np.arange(12.0).reshape(3, 4))
+        out = str(tmp_path / "o.nc")
+        rc = main(
+            [
+                "nc",
+                "import",
+                "from-array",
+                arr,
+                out,
+                "--epsg",
+                "4326",
+                "--top-left",
+                "0",
+                "3",
+                "--cell-size",
+                "1",
+                "--variable",
+                "t",
+            ]
+        )
+        assert rc == 0
+        assert "t" in NetCDFBase.read_file(out).variable_names
+
+    def test_3d_array_with_dim(self, tmp_path):
+        """A 3-D array gets a leading band dimension from --dim-name/--dim-values."""
+        arr = str(tmp_path / "cube.npy")
+        np.save(arr, np.arange(24.0).reshape(2, 3, 4))
+        out = str(tmp_path / "cube.nc")
+        rc = main(
+            [
+                "nc",
+                "import",
+                "from-array",
+                arr,
+                out,
+                "--epsg",
+                "4326",
+                "--top-left",
+                "0",
+                "3",
+                "--cell-size",
+                "1",
+                "--variable",
+                "v",
+                "--dim-name",
+                "time",
+                "--dim-values",
+                "0,1",
+            ]
+        )
+        assert rc == 0
+        assert dict(NetCDFBase.read_file(out).dimension_sizes).get("time") == 2
+
+    def test_missing_placement_errors_cleanly(self, tmp_path, capsys):
+        """No --geo and no --top-left/--cell-size is a clean error, not a crash."""
+        arr = str(tmp_path / "arr.npy")
+        np.save(arr, np.arange(12.0).reshape(3, 4))
+        rc = main(
+            [
+                "nc",
+                "import",
+                "from-array",
+                arr,
+                str(tmp_path / "o.nc"),
+                "--epsg",
+                "4326",
+            ]
+        )
+        assert rc != 0
+        assert "Traceback" not in capsys.readouterr().err
+
+    def test_refuses_existing_output(self, tmp_path, capsys):
+        """A second write without --overwrite is refused (non-zero exit)."""
+        arr = str(tmp_path / "arr.npy")
+        np.save(arr, np.arange(12.0).reshape(3, 4))
+        out = str(tmp_path / "o.nc")
+        base = [
+            "nc",
+            "import",
+            "from-array",
+            arr,
+            out,
+            "--epsg",
+            "4326",
+            "--top-left",
+            "0",
+            "3",
+            "--cell-size",
+            "1",
+        ]
+        assert main(base) == 0
+        assert main(base) != 0
+        assert "already exists" in capsys.readouterr().err
+
+    def test_geo_affine_placement_without_epsg(self, tmp_path):
+        """--geo sets the affine directly, and --epsg may be omitted entirely."""
+        arr = str(tmp_path / "arr.npy")
+        np.save(arr, np.arange(12.0).reshape(3, 4))
+        out = str(tmp_path / "geo.nc")
+        rc = main(
+            [
+                "nc",
+                "import",
+                "from-array",
+                arr,
+                out,
+                "--geo",
+                "0",
+                "1",
+                "0",
+                "3",
+                "0",
+                "-1",
+                "--variable",
+                "t",
+            ]
+        )
+        assert rc == 0
+        assert "t" in NetCDFBase.read_file(out).variable_names

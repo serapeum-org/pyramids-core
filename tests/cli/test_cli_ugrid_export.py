@@ -423,17 +423,30 @@ class TestToLocation:
         assert "mesh2d_node_z" in MeshDataset.read_file(out).variable_names
 
 
-class TestToCrs:
-    """`pyramids mesh export crs`."""
+class TestReproject:
+    """`pyramids mesh export reproject` (and its deprecated `crs` alias, #1883)."""
 
     def test_reprojects(self, tmp_path):
-        """export crs reprojects a CRS-bearing mesh to the target EPSG."""
+        """export reproject reprojects a CRS-bearing mesh to the target EPSG."""
+        out = str(tmp_path / "rep.nc")
+        rc = _dispatch(
+            ["mesh", "export", "reproject", _crs_mesh(tmp_path), out, "--epsg", "3857"]
+        )
+        assert rc == 0
+        assert MeshDataset.read_file(out).epsg == 3857
+
+    def test_crs_alias_warns_and_forwards(self, tmp_path, capsys):
+        """The deprecated `crs` alias still reprojects, but warns on stderr (#1883)."""
         out = str(tmp_path / "rep.nc")
         rc = _dispatch(
             ["mesh", "export", "crs", _crs_mesh(tmp_path), out, "--epsg", "3857"]
         )
         assert rc == 0
         assert MeshDataset.read_file(out).epsg == 3857
+        err = capsys.readouterr().err
+        assert "crs" in err, f"should name the deprecated verb: {err!r}"
+        assert "deprecated" in err, f"should say it is deprecated: {err!r}"
+        assert "reproject" in err, f"should point at the canonical verb: {err!r}"
 
     def test_without_source_crs_raises(self, tmp_path):
         """Reprojecting a mesh with no CRS is a clean error."""
@@ -442,7 +455,7 @@ class TestToCrs:
                 [
                     "mesh",
                     "export",
-                    "crs",
+                    "reproject",
                     str(_MESH),
                     str(tmp_path / "x.nc"),
                     "--epsg",

@@ -554,8 +554,8 @@ class TestCreate:
         ds = Dataset.read_file(out)
         assert (ds.rows, ds.columns, ds.epsg) == (3, 4, 4326)
 
-    def test_missing_placement_errors(self, tmp_path):
-        """No --geo / --top-left placement exits 1."""
+    def test_no_placement_uses_identity_transform(self, tmp_path):
+        """Placement is optional now (#1882): create without geo flags still allocates."""
         out = str(tmp_path / "o.tif")
         argv = [
             "raster",
@@ -570,10 +570,12 @@ class TestCreate:
             "--bands",
             "1",
         ]
-        assert main(argv) == 1
+        assert main(argv) == 0, "create no longer requires a placement"
+        ds = Dataset.read_file(out)
+        assert (ds.rows, ds.columns, ds.band_count) == (3, 4, 1)
 
-    def test_epsg_only_gives_tailored_placement_message(self, tmp_path, capsys):
-        """--epsg without --geo/--top-left gets the tailored 'needs a placement' error."""
+    def test_epsg_only_sets_crs_on_identity_grid(self, tmp_path):
+        """--epsg without geo flags now succeeds, stamping the CRS on an identity grid (#1882)."""
         out = str(tmp_path / "o.tif")
         argv = [
             "raster",
@@ -590,16 +592,32 @@ class TestCreate:
             "--epsg",
             "4326",
         ]
-        rc = main(argv)
-        err = capsys.readouterr().err
-        assert rc == 1, "an epsg-only create must still exit 1"
-        assert "create needs a placement" in err, (
-            f"epsg-only create should get the tailored placement message, got: {err!r}"
-        )
+        assert main(argv) == 0, "an epsg-only create is now allowed"
+        ds = Dataset.read_file(out)
+        assert (ds.rows, ds.columns, ds.epsg) == (4, 4, 4326)
+
+    def test_defaults_bands_and_dtype(self, tmp_path):
+        """--bands / --dtype are optional (default 1 / float32), folding in create-empty (#1882)."""
+        out = str(tmp_path / "o.tif")
+        assert main(["raster", "create", out, "--rows", "3", "--columns", "4"]) == 0
+        ds = Dataset.read_file(out)
+        assert (ds.rows, ds.columns, ds.band_count) == (3, 4, 1)
 
 
 class TestCreateEmpty:
-    """`pyramids create-empty`."""
+    """`pyramids create-empty` — a deprecated warn-and-forward alias of `create` (#1882)."""
+
+    def test_warns_and_forwards_to_create(self, tmp_path, capsys):
+        """create-empty warns on stderr and still allocates, forwarding to create (#1882)."""
+        out = str(tmp_path / "o.tif")
+        rc = main(["raster", "create-empty", out, "--rows", "4", "--cols", "5"])
+        err = capsys.readouterr().err
+        assert rc == 0
+        assert "create-empty" in err, f"should name the deprecated verb: {err!r}"
+        assert "deprecated" in err, f"should say it is deprecated: {err!r}"
+        assert "raster create" in err, f"should point at the canonical verb: {err!r}"
+        ds = Dataset.read_file(out)
+        assert (ds.rows, ds.columns) == (4, 5)
 
     def test_happy_path(self, tmp_path):
         """A header-only multi-band raster is created and openable."""

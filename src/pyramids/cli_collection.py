@@ -29,12 +29,16 @@ import glob as _glob
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
+
+import numpy as np
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
     ProgressReporter,
+    force_agg_backend,
     info_print,
     json_safe,
     map_lookup_errors,
@@ -70,6 +74,13 @@ _TIME_OPS = (
 # Overlap-resolution rules accepted by DatasetCollection.merge / merge_rasters.
 _MERGE_METHODS = ("first", "last", "min", "max", "sum", "count", "mean")
 _HELP_DST_DIR = "destination directory (one file per timestep)"
+_HELP_DST_RASTER = "destination raster path"
+_HELP_TIMES = (
+    "comma-separated timestamps, one per timestep (default: the stack's own time axis)"
+)
+_HELP_TIME_OP = "reduction to apply (mean, sum, min, max, std, median, ...)"
+_HELP_SKIPNA_C = "propagate NaN instead of ignoring it within the reduction"
+_HELP_LIMIT_C = "maximum number of consecutive gaps to fill (default: no limit)"
 
 _HELP_SOURCE_PATH = (
     "glob (quote it) or directory of co-registered rasters; with --source zarr it "
@@ -464,7 +475,10 @@ def _cmd_collection_clip(args: argparse.Namespace) -> int:
     """
     _guard_output_dir(args.output, args.overwrite)
     coll = _open_collection(args)
-    clamped = cast(DatasetCollection, coll.clip(min=args.lower, max=args.upper))
+    clamped = cast(
+        DatasetCollection,
+        coll.clip(min=args.lower, max=args.upper, bound_names=("--lower", "--upper")),
+    )
     clamped.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -602,6 +616,223 @@ def _cmd_collection_from_stac(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_raster(
+    args: argparse.Namespace, build: Callable[[DatasetCollection], Any]
+) -> int:
+    """Open the stack, build a single-raster result, and write it to `args.output`.
+
+    Args:
+        args: Parsed args carrying the open options, `output` and `overwrite`.
+        build: A callable mapping the opened stack to a `Dataset`.
+
+    Returns:
+        int: `0` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    result = build(_open_collection(args))
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _write_stack(
+    args: argparse.Namespace, build: Callable[[DatasetCollection], Any]
+) -> int:
+    """Open the stack, build a per-timestep collection result, and write it to a directory.
+
+    Args:
+        args: Parsed args carrying the open options, `output`, `driver` and
+            `overwrite`.
+        build: A callable mapping the opened stack to a `DatasetCollection`.
+
+    Returns:
+        int: `0` on success.
+    """
+    _guard_output_dir(args.output, args.overwrite)
+    result = build(_open_collection(args))
+    result.to_file(args.output, driver=args.driver)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_collection_mann_kendall(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics mann-kendall` — per-pixel trend test."""
+    return _write_raster(
+        args,
+        lambda c: c.mann_kendall(_resolve_times(args, c), alpha=args.alpha),
+    )
+
+
+def _cmd_collection_harmonic(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics harmonic` — seasonal decomposition."""
+    return _write_raster(
+        args,
+        lambda c: c.harmonic(
+            _resolve_times(args, c), n_harmonics=args.n_harmonics, period=args.period
+        ),
+    )
+
+
+def _cmd_collection_anomaly(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics anomaly` — climatological departure."""
+    return _write_stack(
+        args,
+        lambda c: c.anomaly(
+            _resolve_times(args, c), climatology=args.climatology, z=args.z
+        ),
+    )
+
+
+def _cmd_collection_polyfit(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics polyfit` — per-pixel polynomial trend."""
+    return _write_raster(args, lambda c: c.polyfit(_resolve_times(args, c), args.deg))
+
+
+def _cmd_collection_rank(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics rank` — rank each pixel over time."""
+    return _write_stack(args, lambda c: c.rank(pct=args.pct))
+
+
+def _cmd_collection_diff(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics diff` — n-th discrete difference."""
+    return _write_stack(args, lambda c: c.diff(args.n))
+
+
+def _cmd_collection_cumsum(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics cumsum` — running sum over time."""
+    return _write_stack(args, lambda c: c.cumsum(skipna=args.skipna))
+
+
+def _cmd_collection_cumprod(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics cumprod` — running product over time."""
+    return _write_stack(args, lambda c: c.cumprod(skipna=args.skipna))
+
+
+def _cmd_collection_ffill(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics ffill` — forward-fill gaps over time."""
+    return _write_stack(args, lambda c: c.ffill(limit=args.limit))
+
+
+def _cmd_collection_bfill(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics bfill` — back-fill gaps over time."""
+    return _write_stack(args, lambda c: c.bfill(limit=args.limit))
+
+
+def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics interpolate-na` — fill gaps over time."""
+    return _write_stack(
+        args,
+        lambda c: c.interpolate_na(
+            _resolve_times(args, c), method=args.method, limit=args.limit
+        ),
+    )
+
+
+def _cmd_collection_rolling(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics rolling` — moving-window reduction."""
+    return _write_stack(
+        args,
+        lambda c: c.rolling(
+            args.window, args.how, center=args.center, min_periods=args.min_periods
+        ),
+    )
+
+
+def _cmd_collection_rolling_exp(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics rolling-exp` — EW moving reduction."""
+    return _write_stack(args, lambda c: c.rolling_exp(args.alpha, args.how))
+
+
+def _cmd_collection_differentiate(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics differentiate` — derivative over time."""
+    return _write_stack(args, lambda c: c.differentiate(_resolve_times(args, c)))
+
+
+def _cmd_collection_integrate(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics integrate` — integral over time."""
+    return _write_raster(args, lambda c: c.integrate(_resolve_times(args, c)))
+
+
+def _cmd_collection_cumulative_integrate(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics cumulative-integrate` — running integral."""
+    return _write_stack(args, lambda c: c.cumulative_integrate(_resolve_times(args, c)))
+
+
+def _coerce_time_tokens(tokens: Any) -> Any:
+    """Coerce raw time tokens to the types `DatasetCollection.interp` interpolates on.
+
+    `interp` interpolates on a numeric scale, so a list of numbers is used as floats and
+    anything else (date strings, an existing datetime axis) as `datetime64`.
+
+    Args:
+        tokens: A sequence of time tokens (strings, numbers, or datetime values).
+
+    Returns:
+        Any: A list of floats, or a list of `numpy.datetime64` values.
+    """
+    try:
+        return [float(token) for token in tokens]
+    except (TypeError, ValueError):
+        return list(np.asarray(list(tokens), dtype="datetime64"))
+
+
+def _cmd_collection_interp(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics interp` — interpolate onto new times."""
+    new_times = _coerce_time_tokens(
+        [t.strip() for t in args.new_times.split(",") if t.strip()]
+    )
+    return _write_stack(
+        args,
+        lambda c: c.interp(_coerce_time_tokens(_resolve_times(args, c)), new_times),
+    )
+
+
+def _cmd_collection_shift(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics shift` — shift timesteps by `--periods`."""
+    return _write_stack(
+        args, lambda c: c.shift(args.periods, fill_value=args.fill_value)
+    )
+
+
+def _cmd_collection_weighted(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics weighted` — weighted reduction over time."""
+    weights = [float(w) for w in args.weights.split(",") if w.strip()]
+    return _write_raster(args, lambda c: c.weighted(weights, args.how))
+
+
+def _cmd_collection_pad(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics pad` — pad the time axis with a constant."""
+    return _write_stack(
+        args,
+        lambda c: c.pad(args.before, args.after, constant_values=args.constant_values),
+    )
+
+
+def _cmd_collection_dropna(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics dropna` — drop timesteps that hold gaps."""
+    return _write_stack(args, lambda c: c.dropna(how=args.how))
+
+
+def _cmd_collection_argmax(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics argmax` — index of the maximum over time."""
+    return _write_raster(args, lambda c: c.argmax())
+
+
+def _cmd_collection_argmin(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics argmin` — index of the minimum over time."""
+    return _write_raster(args, lambda c: c.argmin())
+
+
+def _cmd_collection_idxmax(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics idxmax` — time of the maximum per pixel."""
+    return _write_raster(args, lambda c: c.idxmax(_resolve_times(args, c)))
+
+
+def _cmd_collection_idxmin(args: argparse.Namespace) -> int:
+    """Handle `pyramids collection analytics idxmin` — time of the minimum per pixel."""
+    return _write_raster(args, lambda c: c.idxmin(_resolve_times(args, c)))
+
+
 def _add_open_args(parser: argparse.ArgumentParser) -> None:
     """Add the shared stack-open arguments (positional source + ``--source``).
 
@@ -643,7 +874,7 @@ def _add_stats(csub: argparse._SubParsersAction) -> None:
     """Register the ``stats`` command (the six associative reducers)."""
     c_stats = csub.add_parser("reduce", help="write a time reduction of a stack")
     _add_open_args(c_stats)
-    c_stats.add_argument("output", help="destination raster path")
+    c_stats.add_argument("output", help=_HELP_DST_RASTER)
     c_stats.add_argument(
         "--reduce", required=True, choices=_REDUCERS, help="time-reduction function"
     )
@@ -695,7 +926,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
     """Register the ``merge`` command (mosaic every timestep into one raster)."""
     c = csub.add_parser("merge", help="mosaic every timestep into one raster")
     _add_open_args(c)
-    c.add_argument("output", help="destination raster path")
+    c.add_argument("output", help=_HELP_DST_RASTER)
     c.add_argument(
         "--method",
         default="last",
@@ -974,6 +1205,306 @@ def _add_from_stac(csub: argparse._SubParsersAction) -> None:
     c.set_defaults(func=_cmd_collection_from_stac)
 
 
+def _analytics_raster_parser(
+    group: argparse._SubParsersAction, name: str, help_: str
+) -> argparse.ArgumentParser:
+    """Build an analytics parser that writes a single raster.
+
+    Args:
+        group: The `collection analytics` subparsers action.
+        name: The verb name.
+        help_: The verb's help string.
+
+    Returns:
+        argparse.ArgumentParser: The parser, with open/output/overwrite args added.
+    """
+    parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
+    _add_open_args(parser)
+    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    return parser
+
+
+def _analytics_stack_parser(
+    group: argparse._SubParsersAction, name: str, help_: str
+) -> argparse.ArgumentParser:
+    """Build an analytics parser that writes one raster per timestep to a directory.
+
+    Args:
+        group: The `collection analytics` subparsers action.
+        name: The verb name.
+        help_: The verb's help string.
+
+    Returns:
+        argparse.ArgumentParser: The parser, with open/output/driver/overwrite args added.
+    """
+    parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
+    _add_open_args(parser)
+    parser.add_argument("output", help=_HELP_DST_DIR)
+    parser.add_argument(
+        "--driver",
+        default="geotiff",
+        help="output driver / catalog key (default: geotiff)",
+    )
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    return parser
+
+
+def _add_analytics(csub: argparse._SubParsersAction) -> None:
+    """Register the `collection analytics` time-series verbs (#1899).
+
+    Args:
+        csub: The `collection` group's `add_subparsers` action.
+    """
+    group = add_group(csub, "analytics", "time-series analytics over the stack")
+
+    mk = _analytics_raster_parser(
+        group, "mann-kendall", "Mann-Kendall trend test with Sen's slope, per pixel"
+    )
+    mk.add_argument("--times", default=None, help=_HELP_TIMES)
+    mk.add_argument("--alpha", type=float, default=0.05, help="significance level")
+    mk.set_defaults(func=_cmd_collection_mann_kendall)
+
+    hm = _analytics_raster_parser(
+        group, "harmonic", "harmonic (seasonal) decomposition per pixel"
+    )
+    hm.add_argument("--times", default=None, help=_HELP_TIMES)
+    hm.add_argument(
+        "--n-harmonics",
+        dest="n_harmonics",
+        type=int,
+        default=2,
+        help="harmonics K (>=1)",
+    )
+    hm.add_argument("--period", type=float, default=365.25, help="period in day units")
+    hm.set_defaults(func=_cmd_collection_harmonic)
+
+    an = _analytics_stack_parser(
+        group, "anomaly", "departure from a per-calendar-group climatology"
+    )
+    an.add_argument("--times", default=None, help=_HELP_TIMES)
+    an.add_argument(
+        "--climatology", default="month", choices=("month", "doy"), help="grouping"
+    )
+    an.add_argument(
+        "--no-z", dest="z", action="store_false", help="plain departure, not a z-score"
+    )
+    an.set_defaults(func=_cmd_collection_anomaly, z=True)
+
+    pf = _analytics_raster_parser(
+        group, "polyfit", "per-pixel least-squares polynomial trend"
+    )
+    pf.add_argument("--times", default=None, help=_HELP_TIMES)
+    pf.add_argument("--deg", type=int, required=True, help="polynomial degree (>= 0)")
+    pf.set_defaults(func=_cmd_collection_polyfit)
+
+    ig = _analytics_raster_parser(group, "integrate", "integral over the time axis")
+    ig.add_argument("--times", default=None, help=_HELP_TIMES)
+    ig.set_defaults(func=_cmd_collection_integrate)
+
+    wt = _analytics_raster_parser(
+        group, "weighted", "weighted reduction over the time axis"
+    )
+    wt.add_argument(
+        "--weights", required=True, help="comma-separated weight per timestep"
+    )
+    wt.add_argument("--how", default="mean", help=_HELP_TIME_OP)
+    wt.set_defaults(func=_cmd_collection_weighted)
+
+    amx = _analytics_raster_parser(group, "argmax", "index of the maximum over time")
+    amx.set_defaults(func=_cmd_collection_argmax)
+
+    amn = _analytics_raster_parser(group, "argmin", "index of the minimum over time")
+    amn.set_defaults(func=_cmd_collection_argmin)
+
+    imx = _analytics_raster_parser(group, "idxmax", "time of the maximum per pixel")
+    imx.add_argument("--times", default=None, help=_HELP_TIMES)
+    imx.set_defaults(func=_cmd_collection_idxmax)
+
+    imn = _analytics_raster_parser(group, "idxmin", "time of the minimum per pixel")
+    imn.add_argument("--times", default=None, help=_HELP_TIMES)
+    imn.set_defaults(func=_cmd_collection_idxmin)
+
+    rk = _analytics_stack_parser(
+        group, "rank", "rank each pixel's values over time (ties averaged)"
+    )
+    rk.add_argument("--pct", action="store_true", help="ranks as percentiles in [0, 1]")
+    rk.set_defaults(func=_cmd_collection_rank)
+
+    di = _analytics_stack_parser(group, "diff", "n-th discrete difference over time")
+    di.add_argument("--n", type=int, default=1, help="difference order (>= 1)")
+    di.set_defaults(func=_cmd_collection_diff)
+
+    cs = _analytics_stack_parser(group, "cumsum", "running sum over time")
+    cs.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA_C
+    )
+    cs.set_defaults(func=_cmd_collection_cumsum, skipna=True)
+
+    cp = _analytics_stack_parser(group, "cumprod", "running product over time")
+    cp.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA_C
+    )
+    cp.set_defaults(func=_cmd_collection_cumprod, skipna=True)
+
+    fl = _analytics_stack_parser(group, "ffill", "forward-fill gaps over time")
+    fl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    fl.set_defaults(func=_cmd_collection_ffill)
+
+    bl = _analytics_stack_parser(group, "bfill", "back-fill gaps over time")
+    bl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    bl.set_defaults(func=_cmd_collection_bfill)
+
+    na = _analytics_stack_parser(
+        group, "interpolate-na", "interpolate gaps along the time axis"
+    )
+    na.add_argument("--times", default=None, help=_HELP_TIMES)
+    na.add_argument("--method", default="linear", help="interpolation method")
+    na.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    na.set_defaults(func=_cmd_collection_interpolate_na)
+
+    rl = _analytics_stack_parser(group, "rolling", "moving-window reduction over time")
+    rl.add_argument("--window", type=int, required=True, help="window length in steps")
+    rl.add_argument("--how", default="mean", help=_HELP_TIME_OP)
+    rl.add_argument("--center", action="store_true", help="center the window")
+    rl.add_argument(
+        "--min-periods",
+        dest="min_periods",
+        type=int,
+        default=None,
+        help="min valid steps",
+    )
+    rl.set_defaults(func=_cmd_collection_rolling)
+
+    re = _analytics_stack_parser(
+        group, "rolling-exp", "exponentially weighted moving reduction over time"
+    )
+    re.add_argument(
+        "--alpha", type=float, required=True, help="smoothing factor in (0, 1]"
+    )
+    re.add_argument("--how", default="mean", help=_HELP_TIME_OP)
+    re.set_defaults(func=_cmd_collection_rolling_exp)
+
+    df = _analytics_stack_parser(
+        group, "differentiate", "derivative of values along the time axis"
+    )
+    df.add_argument("--times", default=None, help=_HELP_TIMES)
+    df.set_defaults(func=_cmd_collection_differentiate)
+
+    ci = _analytics_stack_parser(
+        group, "cumulative-integrate", "running integral along the time axis"
+    )
+    ci.add_argument("--times", default=None, help=_HELP_TIMES)
+    ci.set_defaults(func=_cmd_collection_cumulative_integrate)
+
+    ip = _analytics_stack_parser(
+        group, "interp", "interpolate the stack onto new numeric timestamps"
+    )
+    ip.add_argument("--times", default=None, help=_HELP_TIMES)
+    ip.add_argument(
+        "--new-times",
+        dest="new_times",
+        required=True,
+        help="comma-separated numeric target times to interpolate onto",
+    )
+    ip.set_defaults(func=_cmd_collection_interp)
+
+    sh = _analytics_stack_parser(group, "shift", "shift timesteps by --periods")
+    sh.add_argument("--periods", type=int, default=1, help="steps to shift")
+    sh.add_argument(
+        "--fill-value",
+        dest="fill_value",
+        type=float,
+        default=float("nan"),
+        help="value for the vacated steps",
+    )
+    sh.set_defaults(func=_cmd_collection_shift)
+
+    pd = _analytics_stack_parser(group, "pad", "pad the time axis with a constant")
+    pd.add_argument("--before", type=int, default=0, help="steps to prepend")
+    pd.add_argument("--after", type=int, default=0, help="steps to append")
+    pd.add_argument(
+        "--constant-values",
+        dest="constant_values",
+        type=float,
+        default=float("nan"),
+        help="fill value for the padding",
+    )
+    pd.set_defaults(func=_cmd_collection_pad)
+
+    dn = _analytics_stack_parser(group, "dropna", "drop timesteps that carry gaps")
+    dn.add_argument(
+        "--how",
+        default="any",
+        choices=("any", "all"),
+        help="drop if any/all cells are gaps",
+    )
+    dn.set_defaults(func=_cmd_collection_dropna)
+
+
+def _cmd_collection_plot(args: argparse.Namespace) -> int:
+    """Handle ``pyramids collection plot`` — render the stack as an animation via cleopatra.
+
+    A collection's ``plot`` renders the stack of timestep slices as animation frames; the Agg
+    backend is forced first so a headless run never pops a GUI window.
+
+    Args:
+        args: Parsed args with the open-collection options plus ``output``, ``band``, ``fps``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    collection = _open_collection(args)
+    glyph = collection.plot(band=args.band)
+    glyph.save_animation(args.output, fps=args.fps)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_collection_animate(args: argparse.Namespace) -> int:
+    """Handle ``pyramids collection animate`` — animate the stack's rasters (alias of plot).
+
+    Args:
+        args: Parsed args with the open-collection options plus ``output``, ``band``, ``fps``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    collection = _open_collection(args)
+    glyph = collection.animate(band=args.band)
+    glyph.save_animation(args.output, fps=args.fps)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _add_plot(csub: argparse._SubParsersAction) -> None:
+    """Register the ``plot`` command."""
+    c = csub.add_parser("plot", help="render the stack as an animation via cleopatra")
+    _add_open_args(c)
+    c.add_argument("output", help="destination animation path (e.g. .gif)")
+    c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
+    c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
+    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.set_defaults(func=_cmd_collection_plot)
+
+
+def _add_animate(csub: argparse._SubParsersAction) -> None:
+    """Register the ``animate`` command."""
+    c = csub.add_parser("animate", help="animate the stack's rasters (alias of plot)")
+    _add_open_args(c)
+    c.add_argument("output", help="destination animation path (e.g. .gif)")
+    c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
+    c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
+    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.set_defaults(func=_cmd_collection_animate)
+
+
 def add_collection_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``collection`` command group on ``sub``.
 
@@ -999,6 +1530,9 @@ def add_collection_commands(sub: argparse._SubParsersAction) -> None:
     _add_crop(csub)
     _add_clip(csub)
     _add_align(csub)
+    _add_plot(csub)
+    _add_animate(csub)
+    _add_analytics(csub)
     import_sub = add_group(
         csub, "import", "build a collection from a remote source or saved STAC items"
     )

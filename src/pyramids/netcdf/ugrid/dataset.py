@@ -10,12 +10,15 @@ from __future__ import annotations
 import datetime
 import functools
 import inspect
+import math
+import re
 import sys
 import tempfile
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from glob import glob
+from numbers import Real
 from pathlib import Path
 from types import MethodType
 from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
@@ -38,6 +41,7 @@ from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
 from pyramids.base._array_ops import array_equals, array_identical
+from pyramids.base._cf_history import _utc_stamp, history_as_text
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
     AlignmentError,
@@ -68,9 +72,15 @@ from pyramids.base.crs import (
 )
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature.geometry import create_polygon
-from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
+from pyramids.netcdf._mdim import (
+    is_packed,
+    no_data_value_of,
+    open_mdarray,
+    read_unpacked,
+)
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
 # Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
@@ -135,6 +145,7 @@ from pyramids.netcdf.ugrid.models import (
     MeshVariable,
     VolumeTopology,
     _consistent_active,
+    _default_dimensions,
     read_mesh_variable,
 )
 from pyramids.netcdf.ugrid.partitions import (
@@ -244,6 +255,10 @@ class _joins_meshes:  # noqa: N801
 # would replace a clear refusal with an unrelated error naming neither `chunks` nor this method.
 _JUDGEABLE_CHUNKS = (bool, int, float, str, bytes, dict, list, tuple, set, frozenset)
 
+
+#: The axes :meth:`MeshDataset._fit_alongtime` puts in the place of time, by the member that asks
+#: for each: ``polyfit``, ``curvefit``, ``harmonic`` and ``mann_kendall``.
+_FIT_AXIS_NAMES = frozenset({"coefficient", "parameter", "harmonic", "statistic"})
 
 #: Sentinel for :meth:`MeshDataset._rebuild`'s ``layer_coordinate``: keep the receiver's own.
 #: A plain ``None`` default cannot express "keep", because ``None`` is itself a meaningful
@@ -594,7 +609,7 @@ class MeshDataset(_MeshFacades):
         )
         # Decode the CF time coordinate onto the temporal variables, so `time_stamp` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
-        # (issue #1381). Inert for a file with no CF time units.
+        # (issue #1381), and the stored numbers where they name no dates (#1888).
         _decode_time_coordinate(rg, data_variables)
 
         global_attrs = _read_attributes(rg)
@@ -903,7 +918,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if result:
             result = self._crs_identical(other)
         if result:
-            result = self._global_attributes == other._global_attributes
+            # Not `history`: its lines carry the time of day an operation ran, so the same steps
+            # taken twice would compare as different.
+            mine, theirs = (
+                {k: v for k, v in ds._global_attributes.items() if k != "history"}
+                for ds in (self, other)
+            )
+            result = mine == theirs
         if result:
             result = set(self._data_variables) == set(other._data_variables)
         if result:
@@ -1038,6 +1059,71 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def global_attributes(self) -> dict[str, Any]:
         """File-level NetCDF attributes."""
         return self._global_attributes
+
+    @property
+    def cf_history(self) -> str:
+        """The processing steps behind this mesh, one per line, `""` when none is recorded.
+
+        The text of the `history` global attribute. An operation that changes the values, such
+        as `selection.reduce` or `spatial.to_crs`, adds a timestamped line to its result, and
+        :meth:`~pyramids.netcdf.ugrid.engines.io._MeshIO.to_file` writes them. The operations
+        are the ones `NetCDFBase` records; a selection or a rename adds nothing.
+
+        Returns:
+            str: The file's own history followed by the steps taken since.
+
+        Examples:
+            - A mean over time, on a mesh that came with a history:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... ).set_global_attribute("history", "2020-01-01T00:00:00Z: model run")
+                >>> mean = mesh.selection.reduce("mean")
+                >>> [line.split(": ")[1] for line in mean.cf_history.splitlines()]
+                ['model run', 'reduce']
+                >>> mesh.cf_history
+                '2020-01-01T00:00:00Z: model run'
+
+                ```
+        """
+        return history_as_text(self._global_attributes.get("history")) or ""
+
+    def _stamp_history(self, action: str) -> None:
+        """Append one timestamped line for ``action`` to the ``history`` attribute.
+
+        On a copy of the attributes: a derivation shares the mapping of the mesh it came from,
+        which must not gain the line.
+
+        Args:
+            action: A short description of the operation.
+        """
+        earlier = self.cf_history
+        line = f"{_utc_stamp()}: {action}"
+        history = f"{earlier}\n{line}" if earlier else line
+        self._global_attributes = {**self._global_attributes, "history": history}
+
+    def _inherit_cf_history(self, parent: MeshDataset) -> None:
+        """Take ``parent``'s history in place of this mesh's own.
+
+        An operation built on another recorded one (`spatial.resample` on `selection.reduce`)
+        hands back a mesh that already holds the inner line. Starting again from the parent
+        leaves only the outer one.
+
+        Args:
+            parent: The mesh the operation was called on.
+        """
+        attributes = {
+            k: v for k, v in self._global_attributes.items() if k != "history"
+        }
+        if parent.cf_history:
+            attributes["history"] = parent.cf_history
+        self._global_attributes = attributes
 
     @property
     def n_node(self) -> int:
@@ -1185,6 +1271,304 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return result
 
+    def refresh_metadata(self, open_options: dict | None = None) -> MeshMetadata:
+        """Read the metadata again from the source file, and return it.
+
+        Use this when the file has changed under an open mesh. The global attributes and the
+        topology record are replaced by what the file says now, so an attribute set in memory is
+        lost. The mesh, the variables and the CRS are left as they are, which means the element
+        counts and the variable list in the result still describe this object; call
+        :meth:`read_file` to load changed geometry or data.
+
+        Args:
+            open_options: Options forwarded to :meth:`read_file`. A mesh read with an explicit
+                `driver=`, or with format options, needs them again here. Defaults to None.
+
+        Returns:
+            MeshMetadata: The refreshed metadata, which :attr:`metadata` now answers too.
+
+        Raises:
+            ValueError: The mesh was built in memory or joined from several files, so there is no
+                one file to read; or the file no longer declares this mesh's topology.
+            FileNotFoundError: The source file is gone.
+
+        Examples:
+            - Another process adds a title to the file:
+
+                ```python
+                >>> import tempfile
+                >>> from pathlib import Path
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> source = MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc")
+                >>> with tempfile.TemporaryDirectory() as folder:
+                ...     path = Path(folder) / "mesh.nc"
+                ...     source.io.to_file(path)
+                ...     mesh = MeshDataset.read_file(path)
+                ...     source.set_global_attribute("title", "run 2").io.to_file(path)
+                ...     mesh.refresh_metadata().global_attributes["title"]
+                'run 2'
+
+                ```
+        """
+        if self._file_name is None:
+            raise ValueError(
+                "refresh_metadata reads the source file again, and this mesh has no single one: "
+                "it was built in memory or joined from several files."
+            )
+        # A driver-read mesh may record no topology, and then its name here is only a default.
+        recorded = self._topology_info
+        fresh = type(self).read_file(
+            self._file_name,
+            mesh_name=recorded.mesh_name if recorded else None,
+            **(open_options or {}),
+        )
+        self._global_attributes = fresh._global_attributes
+        if fresh._topology_info is not None:
+            # `to_crs` and `set_crs` leave the file behind, so its CRS may not be this mesh's.
+            self._topology_info = replace(fresh._topology_info, crs_wkt=self._crs_wkt)
+        return self.metadata
+
+    @property
+    def file_name(self) -> str | None:
+        """The file this mesh was read from, or `None` when there is no single one.
+
+        That is the case for a mesh built in memory, and for one joined from several files by
+        :meth:`open_mfdataset`, :meth:`concat`, :meth:`merge` or :meth:`combine_partitions`. The
+        exception is a mesh computed from a lazy `open_mfdataset(chunks=...)`, which the
+        `pyramids-lazy` backend assembles and which still reports its first file.
+
+        The path is the one :meth:`read_file` was given. A mesh derived from a read one, such as a
+        selection or a reprojection, still reports it: it says where the data came from, not
+        that the file holds the same values.
+
+        Returns:
+            str | None: The source path, or `None`.
+
+        Examples:
+            - A mesh read from disk, and one built from arrays:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").file_name[-8:]
+                'ugrid.nc'
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ... )
+                >>> mesh.file_name is None
+                True
+
+                ```
+        """
+        return self._file_name
+
+    @property
+    def nbytes(self) -> int:
+        """The size of every data variable in bytes, computed rather than read.
+
+        From each variable's shape and dtype, so sizing a mesh larger than memory reads nothing.
+        The topology (coordinates and connectivity) is not counted.
+
+        Returns:
+            int: The total, `0` for a mesh with no data variables.
+
+        Examples:
+            - 8916 float64 node values and 17270 int32 edge values:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").nbytes
+                140408
+
+                ```
+        """
+        return sum(
+            math.prod(var.shape) * var.dtype.itemsize
+            for var in self._data_variables.values()
+        )
+
+    def _dimensions_of(self, var: MeshVariable) -> tuple[str, ...]:
+        """One dimension name per axis of `var`, whether or not it declares them.
+
+        Args:
+            var: The variable to name the axes of.
+
+        Returns:
+            tuple[str, ...]: The declared names, or the default ones when the variable declares
+                none, or a number that does not match its rank.
+        """
+        rank = len(var.shape)
+        names = var.dimensions
+        if len(names) != rank:
+            names = _default_dimensions(var.name, var.location, self.mesh_name, rank)
+        return names
+
+    @property
+    def dimension_names(self) -> list[str] | None:
+        """The names of the dimensions the data variables span, sorted.
+
+        A dimension only the topology uses, such as the one holding the nodes of each face, is
+        not listed.
+
+        Returns:
+            list[str] | None: The names, or `None` for a mesh with no data variables.
+
+        Examples:
+            - A file with one node and one edge variable:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").dimension_names
+                ['mesh2d_nEdges', 'mesh2d_nNodes']
+
+                ```
+        """
+        names = {
+            dim
+            for var in self._data_variables.values()
+            for dim in self._dimensions_of(var)
+        }
+        return sorted(names) or None
+
+    @property
+    def dimension_sizes(self) -> dict[str, int]:
+        """The length of every dimension in :attr:`dimension_names`, in the same order.
+
+        Returns:
+            dict[str, int]: The length by dimension name; empty for a mesh with no data
+                variables.
+
+        Raises:
+            ValueError: Two variables give one dimension different lengths, which a mesh
+                assembled in memory can do and a file cannot.
+
+        Examples:
+            - A file with one node and one edge variable:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").dimension_sizes
+                {'mesh2d_nEdges': 17270, 'mesh2d_nNodes': 8916}
+
+                ```
+        """
+        sizes: dict[str, int] = {}
+        for var in self._data_variables.values():
+            for dim, size in zip(self._dimensions_of(var), var.shape, strict=True):
+                if sizes.setdefault(dim, size) != size:
+                    raise ValueError(
+                        f"the variables disagree on the length of dimension {dim!r}: "
+                        f"{sizes[dim]}, but {size} for {var.name!r}."
+                    )
+        return dict(sorted(sizes.items()))
+
+    def get_dimension_values(self, name: str) -> np.typing.NDArray | None:
+        """The coordinate values of a dimension, or `None` if it has none.
+
+        A time axis answers its raw CF offsets, as the file stores them; :attr:`time_stamp`
+        gives the decoded dates. A layer axis answers the labels
+        :meth:`~pyramids.netcdf.ugrid.engines.selection._MeshSelection.sel_layer` matches
+        against. The values describe this mesh, so after a selection they are the ones it kept.
+
+        Args:
+            name: A dimension name, as listed by :attr:`dimension_names`.
+
+        Returns:
+            np.ndarray | None: The values in axis order. `None` for the element axis, for a time
+                or layer axis that carries no coordinate, and for a name the mesh does not have.
+
+        Examples:
+            - Six-hourly offsets, stored against a start date:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... )
+                >>> mesh["depth"].attributes = {
+                ...     "time_values": [np.datetime64("2020-01-01T00"), np.datetime64("2020-01-01T06")],
+                ...     "time_units": "hours since 2020-01-01",
+                ... }
+                >>> mesh.get_dimension_values("time").tolist()
+                [0.0, 6.0]
+                >>> mesh.get_dimension_values("mesh2d_nFaces") is None
+                True
+
+                ```
+        """
+        values = None
+        for var in self._data_variables.values():
+            dimensions = self._dimensions_of(var)
+            if values is None and name in dimensions:
+                axis = dimensions.index(name)
+                if axis == var.time_axis_index:
+                    values = _stored_time_values(var)
+                elif axis == self._layer_axis(var) and name not in _FIT_AXIS_NAMES:
+                    values = self._stored_layer_values(var, var.shape[axis])
+        return values
+
+    @property
+    def coords(self) -> dict[str, np.typing.NDArray]:
+        """Every dimension's stored coordinate, as `{name: values}`.
+
+        The values are those of :meth:`get_dimension_values`, so a CF time axis stays the raw
+        offsets the file stores. As on `NetCDFBase.coords`, these are bare arrays, not xarray's
+        labelled ones, and a dimension without a coordinate is left out: the element axis always
+        is, since nodes, edges and faces are placed by `mesh.mesh.node_x` and its siblings.
+
+        Returns:
+            dict[str, np.ndarray]: The dimensions that carry a coordinate; empty when none does.
+
+        Examples:
+            - A six-hourly time axis:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... )
+                >>> mesh.coords
+                {}
+                >>> hours = mesh.selection.assign_coords(time=[0.0, 6.0])
+                >>> {name: values.tolist() for name, values in hours.coords.items()}
+                {'time': [0.0, 6.0]}
+
+                ```
+        """
+        stored = {
+            name: self.get_dimension_values(name) for name in self.dimension_names or []
+        }
+        return {name: values for name, values in stored.items() if values is not None}
+
+    def _stored_layer_values(
+        self, var: MeshVariable, count: int
+    ) -> np.typing.NDArray | None:
+        """The labels of a variable's layer axis, from the variable or the file's coordinate.
+
+        Args:
+            var: The layered variable.
+            count: The length of its layer axis.
+
+        Returns:
+            np.ndarray | None: The labels, or `None` when neither source has `count` of them --
+                a coordinate on the layer centres does not label the interfaces around them.
+        """
+        labels = var.attributes.get("layer_values")
+        if labels is None and self._layer_coordinate is not None:
+            labels = self._layer_coordinate.values
+        result = None if labels is None else np.asarray(labels)
+        return result if result is not None and len(result) == count else None
+
     def _to_dataset_impl(
         self,
         variable_name: str,
@@ -1281,8 +1665,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         !!! warning "The element type differs from `NetCDFBase.time_stamp`"
             Same name and same question, different element type. `NetCDFBase.time_stamp` gives
             formatted date **strings** (measured: `['2000-05-16']`); this gives decoded
-            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, and
-            positional `int`s for one that does not. #1381 made the decoded objects deliberate on
+            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, the stored
+            numbers for one whose time names no dates (#1888), and positional `int`s for one with
+            no time coordinate at all. #1381 made the decoded objects deliberate on
             the mesh side, so they are not converted to match. Code written generically over both
             classes has to normalise before comparing. `TestTimeStampDivergesByElementType` in
             `tests/guards/test_mesh_netcdf_api_parity.py` pins both sides.
@@ -1840,6 +2225,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     location=loc,
                     mesh_name=mesh_name,
                     shape=arr.shape,
+                    dimensions=_default_dimensions(name, loc, mesh_name, arr.ndim),
                     _data=arr,
                 )
 
@@ -1956,6 +2342,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     location=loc,
                     mesh_name=mesh_name,
                     shape=arr.shape,
+                    dimensions=_default_dimensions(name, loc, mesh_name, arr.ndim),
                     _data=arr,
                 )
 
@@ -2491,7 +2878,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ``run_t10`` sorts before ``run_t2`` lexically, which a glob would otherwise
                 stack in that order.
                 Only a **dated** axis can be ordered this way. A file carrying no CF time
-                units reports positional indices, which say nothing about where it belongs, so
+                units reports plain numbers, which say nothing about where it belongs, so
                 it keeps its given position even with ``sort=True``: for a set of undated
                 files, pass an explicitly ordered sequence rather than a glob. In a mixed set
                 the dated files are ordered among themselves and placed back into the slots
@@ -2576,7 +2963,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if sort:
             # A run's filenames need not sort chronologically (`run_t10` sorts before
             # `run_t2`), so order by what the data says instead. Only a *dated* axis can be
-            # ordered: a file carrying no CF time units reports positional indices, which say
+            # ordered: a file carrying no CF time units reports plain numbers, which say
             # nothing about where it belongs.
             #
             # So the dated files are sorted *among themselves* and dropped back into the slots
@@ -2712,12 +3099,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         middle axis is the layer. A 2-D variable whose dimension names mark it non-temporal
         is therefore ``(layer, element)`` with layer axis 0.
 
-        Two cases answer ``None`` rather than guessing. A variable carrying no dimension
-        names at all (an array-built one) falls back to "the leading axis of a >1-D array is
-        time", so its 2-D form reads as ``(time, element)``; name the dimensions to have it
-        read as layers. And a variable whose time dimension is *last* contradicts the layout
+        Two cases answer ``None`` rather than guessing. A 2-D variable built from an array has
+        its leading axis named ``time``, and one carrying no names at all is read the same way,
+        so both are ``(time, element)``; name the dimensions to have it read as layers. And a
+        variable whose time dimension is *last* contradicts the layout
         above — the element axis is supposed to be last — so no axis can be claimed as the
         layer axis without mistaking the element axis for it.
+
+        The axis a fit puts where time was, such as ``coefficient``, is passed over for a real
+        layer axis. It is answered when there is no other, because :meth:`isel_layer` and
+        :meth:`to_dataframe` are how one coefficient of a fit is reached.
 
         Args:
             var: The variable to inspect.
@@ -2736,8 +3127,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if var.time_axis_index == rank - 1:
             # Time sits where the element axis belongs, so the layout is not one we can read.
             return None
+        names = self._dimensions_of(var)
         axes = [axis for axis in range(rank - 1) if axis != var.time_axis_index]
-        return axes[0] if axes else None
+        layers = [axis for axis in axes if names[axis] not in _FIT_AXIS_NAMES]
+        found = layers or axes
+        return found[0] if found else None
 
     @property
     def volume_topology(self) -> VolumeTopology | None:
@@ -3487,6 +3881,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             result = cls.read_file(name).copy()
         finally:
             gdal.Unlink(name)
+        # The buffer is gone, so its path names nothing a caller could open.
+        result._file_name = None
         return result
 
     def info(self, buf: Any = None, drivers: bool = False) -> None:
@@ -3867,7 +4263,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
             new_var.nodata = nodata
-            new_var.attributes = {**var.attributes, "time_values": list(labels)}
+            new_var.attributes = _with_stamps(
+                var.attributes, labels, dated=_are_dates(labels, var.attributes)
+            )
             new_vars[name] = new_var
         return self._rebuild(new_vars)
 
@@ -4176,7 +4574,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             ValueError: If the stamps do not match the length of the time axis.
         """
         self._require_temporal("assign_coords")
-        new = [float(v) for v in stamps]
+        given = list(stamps)
+        new = _as_stamps(given)
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._data_variables.items():
             if not var.has_time:
@@ -4192,7 +4591,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # Same reason as `_rename_dims_impl`: re-stamping is metadata, so it must not
             # force a lazy variable's read or drop its loader.
             new_vars[name] = replace(
-                var, attributes={**var.attributes, "time_values": list(new)}
+                var,
+                attributes=_with_stamps(
+                    var.attributes, new, dated=_are_dates(given, var.attributes)
+                ),
             )
         return self._rebuild(new_vars)
 
@@ -4407,7 +4809,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = var.data
             if data is None:
                 raise ValueError(f"Variable {name!r} has no loaded data to bin.")
-            coord = np.asarray(_variable_time_coord(var), dtype="float64")
+            stamps = _variable_time_coord(var)
+            coord = np.asarray(stamps, dtype="float64")
             if isinstance(bins, int):
                 edges = np.linspace(coord.min(), coord.max(), bins + 1)
                 # The last bin has to include the final stamp; `np.digitize` is half-open, so
@@ -4430,14 +4833,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 else np.asarray(data, dtype="float64")
             )
             reduced = reduce_groups(masked, axis, groups, how, skipna, None, q)
-            centres = [
-                float((edges[b] + edges[b + 1]) / 2.0) for b in range(len(edges) - 1)
-            ]
             moved = var.with_data(
                 np.asarray(reduced),
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
-            moved.attributes = {**var.attributes, "time_values": centres}
+            moved.attributes = {
+                **var.attributes,
+                "time_values": _bin_centres(edges, dated=_is_dated(stamps)),
+            }
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
@@ -4615,8 +5018,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             raise ValueError(
                 f"{operation}() needs a decoded CF time axis: this dataset's time coordinate "
                 f"carries no 'units' attribute of the form '<interval> since <origin>', so its "
-                f"steps are positions rather than dates and there is no calendar to convert "
-                f"between."
+                f"steps are not dates and there is no calendar to convert between."
             )
         instants = [_to_cftime(stamp, calendar) for stamp in stamps]
         return np.asarray(instants, dtype=object), units, calendar
@@ -5228,7 +5630,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 new_vars[name] = var  # a static variable is taken from self, as-is
             else:
                 new_vars[name] = _concat_temporal_variable(name, var, parts)
-        return self._rebuild(new_vars)
+        result = self._rebuild(new_vars)
+        result._file_name = _shared_file_name(parts)
+        return result
 
     @classmethod
     def combine_partitions(
@@ -5411,7 +5815,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     # is what already sits in new_vars, so the duplicate is simply skipped.
                     continue
                 new_vars[name] = var
-        return self._rebuild(new_vars)
+        result = self._rebuild(new_vars)
+        result._file_name = _shared_file_name([self, *parts])
+        return result
 
     def _glyph_with_crs(self, glyph: Any) -> Any:
         """Tag a returned cleopatra ``MeshGlyph`` with the dataset CRS.
@@ -5738,11 +6144,12 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
     Raises:
         ValueError: The coordinates are step positions, or pandas cannot read them as dates.
     """
-    # A mesh with no decoded time coordinate falls back to step positions. pandas reads plain
+    # A mesh whose time names no dates has plain numbers for stamps. pandas reads plain
     # numbers as nanoseconds since the epoch, so `[0, 1, 2]` parses happily and every step lands
     # in the same 1970 month -- the axis collapses to one bin instead of raising. Numbers carry
-    # no calendar, so refuse them here, as the docstring says.
-    numeric = bool(coords) and all(
+    # no calendar, so refuse them here, as the docstring says -- a single one too, which is what
+    # a lazy join of a dated and an undated file leaves beside the dates.
+    numeric = any(
         isinstance(value, (int, float, np.integer, np.floating))
         and not isinstance(value, bool)
         for value in coords
@@ -5750,7 +6157,7 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
     if numeric:
         raise ValueError(
             f"reduce(groupby={freq!r}) needs date-like time coordinates; this dataset's are "
-            "step positions, which carry no calendar. Pass a per-step label sequence instead."
+            "plain numbers, which carry no calendar. Pass a per-step label sequence instead."
         )
     try:
         with warnings.catch_warnings():
@@ -5964,7 +6371,40 @@ def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
             variable.dimensions = tuple(block["dimensions"])
 
 
-def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
+def _bin_centres(edges: np.typing.NDArray, dated: bool) -> list:
+    """The middle of each bin, as the kind of stamp the binned axis holds.
+
+    Args:
+        edges: The bin edges, one more than there are bins.
+        dated: Whether the axis holds dates, so the edges are nanoseconds since 1970.
+
+    Returns:
+        list: One `datetime64[ns]` or float per bin.
+    """
+    centres = [float(centre) for centre in (edges[:-1] + edges[1:]) / 2.0]
+    return [np.datetime64(round(c), "ns") for c in centres] if dated else centres
+
+
+def _as_stamps(given: list) -> list:
+    """Stamps a caller gave, in the form a file's own take.
+
+    Args:
+        given: Dates of any kind, or numbers.
+
+    Returns:
+        list: `datetime64[ns]` for dates, `cftime` objects as they are, since a model calendar
+            has days `datetime64` cannot hold, and floats for numbers.
+    """
+    if not _is_dated(given):
+        result = [float(stamp) for stamp in given]
+    elif hasattr(given[0], "calendar"):
+        result = given
+    else:
+        result = list(np.asarray(given, dtype="datetime64[ns]"))
+    return result
+
+
+def _padded_stamps(coord: Any, before: int, after: int) -> list:
     """Extend a time coordinate by `before`/`after` steps, continuing its own spacing.
 
     Args:
@@ -5973,14 +6413,16 @@ def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
         after: Steps to append.
 
     Returns:
-        list[float]: The extended stamps.
+        list: The extended stamps, dates beside dates and floats beside numbers.
     """
-    stamps = [float(v) for v in coord]
+    stamps = _as_stamps(list(coord))
     # One step defines the spacing to continue; an irregular axis uses its first and last gap,
     # which is what `np.diff` reports at either end. A single-step axis has no spacing to read,
-    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks.
-    lead = stamps[1] - stamps[0] if len(stamps) > 1 else 1.0
-    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else 1.0
+    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks -- or
+    # by the smallest step a date takes.
+    one: Any = np.timedelta64(1, "ns") if _is_dated(stamps) else 1.0
+    lead = stamps[1] - stamps[0] if len(stamps) > 1 else one
+    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else one
     head = [stamps[0] - lead * (before - i) for i in range(before)]
     foot = [stamps[-1] + tail * (i + 1) for i in range(after)]
     return head + stamps + foot
@@ -6128,6 +6570,66 @@ def _coarsened_variable(
     return moved
 
 
+def _shared_file_name(parts: Sequence[MeshDataset]) -> str | None:
+    """The source file the parts of a join have in common.
+
+    Args:
+        parts: The datasets being joined.
+
+    Returns:
+        str | None: The path, or ``None`` when they come from more than one place: naming the
+            first file would claim it holds everything in the result.
+    """
+    names = {part._file_name for part in parts}
+    return names.pop() if len(names) == 1 else None
+
+
+def _are_dates(stamps: Sequence[Any], attributes: dict) -> bool:
+    """Whether every stamp is an instant that a variable's CF units can store.
+
+    A number is not: a group label or a step count beside CF units reads as nanoseconds since
+    1970. Text is one only when it starts with a four-digit year, since a bare month name parses
+    as that month of the current year.
+
+    Args:
+        stamps: The stamps as the caller gave them.
+        attributes: The variable's attributes, holding the units.
+
+    Returns:
+        bool: True when the units still describe the stamps.
+    """
+    units = attributes.get(TIME_UNITS_ATTR)
+    dated = bool(units) and not any(
+        isinstance(stamp, (int, float, np.number))
+        or (isinstance(stamp, str) and not re.match(r"\d{4}", stamp))
+        for stamp in stamps
+    )
+    if dated:
+        calendar = str(attributes.get(TIME_CALENDAR_ATTR) or "standard")
+        try:
+            for stamp in stamps:
+                encode_cf_time(stamp, str(units), calendar)
+        except (ValueError, TypeError, OverflowError):
+            dated = False
+    return dated
+
+
+def _with_stamps(attributes: dict, stamps: Sequence[Any], dated: bool) -> dict:
+    """``attributes`` with new stamps on the time axis.
+
+    Args:
+        attributes: A variable's attributes.
+        stamps: One stamp per step.
+        dated: Whether the stamps are dates. The CF units and calendar say how a date is stored,
+            so they are dropped for anything else.
+
+    Returns:
+        dict: A copy carrying the stamps.
+    """
+    kept = attributes if dated else _without_time_metadata(attributes)
+    return {**kept, "time_values": list(stamps)}
+
+
 def _without_time_metadata(attributes: dict) -> dict:
     """``attributes`` with the time-coordinate keys removed.
 
@@ -6213,7 +6715,7 @@ def _interp_scale(source: Any, target: Any) -> tuple[np.ndarray, np.ndarray]:
     to ``Y+1.0``. Measuring the target from the source's first stamp instead cannot work across
     calendars at all, because ``cftime`` refuses to subtract two dates on different calendars.
 
-    Two undated axes are positional on both sides, which is coherent — a step index means the
+    Two undated axes are plain numbers on both sides, which is coherent — a number means the
     same thing in each — so they are used as plain numbers. A **mixed** pair is refused: one
     side counting seconds and the other counting steps has no common scale, and answering
     anyway was wrong by whatever the step interval happens to be.
@@ -6226,19 +6728,19 @@ def _interp_scale(source: Any, target: Any) -> tuple[np.ndarray, np.ndarray]:
         tuple: ``(source_scale, target_scale)`` as float arrays.
 
     Raises:
-        ValueError: One axis is dated and the other positional.
+        ValueError: One axis is dated and the other holds plain numbers.
     """
     source_dated, target_dated = _is_dated(source), _is_dated(target)
     if source_dated != target_dated:
         # One side counts seconds from its first stamp and the other counts steps, and there
         # is no defensible mapping between them: feeding both to the interpolator silently
         # answered an hourly source at "step 1" as though that were one second, out by 3600.
-        dated, positional = (
+        dated, numbered = (
             ("this dataset", "`other`") if source_dated else ("`other`", "this dataset")
         )
         raise ValueError(
-            f"interp_like: {dated} has a dated time axis while {positional} is positional "
-            f"(no CF time units), and a step index cannot be placed on a calendar. Give both "
+            f"interp_like: {dated} has a dated time axis while {numbered} has plain numbers "
+            f"(no CF time units), which cannot be placed on a calendar. Give both "
             f"sides real stamps, or use interp_time() to resample onto evenly spaced steps."
         )
     if source_dated:
@@ -6299,8 +6801,8 @@ def _fitted_dimensions(
 ) -> tuple[str, ...]:
     """Dimension names for a fit result, with the time axis replaced by ``axis_name``.
 
-    Names are synthesised when the source variable carries none, which an array-built variable
-    does not. That matters for correctness rather than tidiness: :attr:`MeshVariable.time_axis_index`
+    Names are synthesised when the source variable carries none, as one built by a driver may
+    not. That matters for correctness rather than tidiness: :attr:`MeshVariable.time_axis_index`
     falls back to "the leading axis of a >1-D array" when there are no names, so a
     ``(deg + 1, n_face)`` fit would otherwise report ``has_time == True`` and be reduced over
     its coefficient axis as though that were time.
@@ -6476,6 +6978,7 @@ def _concat_temporal_variable(
     axis = cast("int", var.time_axis_index)
     arrays: list[np.typing.NDArray] = []
     times: list[Any] = []
+    is_number: set[bool] = set()
     has_times = True
     for part in parts:
         pv = part._data_variables[name]
@@ -6495,17 +6998,19 @@ def _concat_temporal_variable(
             has_times = False
         else:
             times.extend(list(part_times))
+            is_number.update(isinstance(stamp, Real) for stamp in part_times)
+    if len(is_number) > 1:
+        # One file's plain numbers beside another's dates: the units kept for the dates would
+        # turn the numbers into dates too.
+        has_times = False
     new_var = var.with_data(np.concatenate(arrays, axis=axis))
     if has_times:
         new_var.attributes = {**var.attributes, "time_values": times}
     elif "time_values" in new_var.attributes:
-        # Some part had no time coordinate, so the joined axis has none; drop the stale,
-        # too-short `time_values` carried over by with_data.
-        new_var.attributes = {
-            key: value
-            for key, value in new_var.attributes.items()
-            if key != "time_values"
-        }
+        # Some part had no time coordinate, or one of another kind, so the joined axis has
+        # none; drop the stale, too-short `time_values` carried over by with_data, and the units
+        # with them: beside step positions they would read as dates in 1970.
+        new_var.attributes = _without_time_metadata(new_var.attributes)
     return new_var
 
 
@@ -6607,6 +7112,130 @@ def _require_one_time_length(variables: dict[str, MeshVariable]) -> None:
         )
 
 
+def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:
+    """A temporal variable's stamps as the numbers a file stores.
+
+    The reader keeps only the decoded stamps, so the offsets are encoded again from the units
+    kept beside them, as :func:`_write_time_coordinate` does.
+
+    Args:
+        var: A variable with a time axis.
+
+    Returns:
+        np.ndarray | None: The offsets; the stamps themselves when they cannot be encoded, having
+            no units or not being dates; `None` when the variable carries no stamps.
+    """
+    stamps = var.attributes.get("time_values")
+    units = var.attributes.get(TIME_UNITS_ATTR)
+    if stamps is not None and units:
+        calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
+        try:
+            stamps = [encode_cf_time(stamp, str(units), calendar) for stamp in stamps]
+        except (ValueError, TypeError, OverflowError):
+            # The same failures `_write_time_coordinate` survives. The stamps are the answer then.
+            pass
+    return None if stamps is None else np.asarray(stamps)
+
+
+def _dates_to_write(
+    var: MeshVariable,
+) -> tuple[np.typing.NDArray, dict[str, Any]]:
+    """A dated variable's stamps as offsets from its CF units.
+
+    Args:
+        var: A variable that keeps CF time units beside its stamps.
+
+    Returns:
+        tuple: The offsets, and the attributes that say how to read them.
+
+    Raises:
+        ValueError: Dates and numbers are mixed, or a stamp cannot be expressed in the units.
+    """
+    stamps = var.attributes["time_values"]
+    units = str(var.attributes[TIME_UNITS_ATTR])
+    calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
+    if len({isinstance(stamp, Real) for stamp in stamps}) > 1:
+        # Beside real dates, numbers come from a file that names none, and `6.0` would be saved
+        # as 1970-01-01. Numbers alone are read as nanoseconds since 1970, as pandas does.
+        raise ValueError("some of its stamps are numbers and others are dates")
+    try:
+        offsets = [encode_cf_time(stamp, units, calendar) for stamp in stamps]
+    except (ValueError, TypeError, OverflowError) as error:
+        raise ValueError(
+            f"re-encoding the stamps against {units!r} failed ({error})"
+        ) from error
+    return (
+        np.asarray(offsets, dtype="float64"),
+        {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
+    )
+
+
+def _numbers_to_write(
+    var: MeshVariable,
+) -> tuple[np.typing.NDArray, dict[str, Any]]:
+    """An undated variable's stamps, written as they stand (#1888).
+
+    Args:
+        var: A variable whose stamps have no CF units beside them.
+
+    Returns:
+        tuple: The numbers, and no attributes: a unit would claim they are dates.
+
+    Raises:
+        ValueError: The stamps are labels, dates, not finite, or not one per step.
+    """
+    stamps = var.attributes["time_values"]
+    if any(isinstance(stamp, str) for stamp in stamps):
+        raise ValueError("its stamps are labels, not dates")
+    try:
+        numbers = _as_numbers(stamps)
+    except TypeError as error:
+        raise ValueError(
+            f"{error}, and there are no CF units to store dates in"
+        ) from error
+    if len(numbers) != var.n_time_steps:
+        raise ValueError(
+            f"there are {len(numbers)} stamps for {var.n_time_steps} steps"
+        )
+    return np.asarray(numbers), {}
+
+
+def _time_coordinate_to_write(
+    variables: dict[str, MeshVariable],
+) -> tuple[np.typing.NDArray, dict[str, Any]] | None:
+    """The numbers and the attributes a file's time coordinate gets.
+
+    Stamps that cannot be stored are reported rather than raised: the write goes on, but the
+    axis then reads back as positional indices, and nobody would know why.
+
+    Args:
+        variables: The dataset's data variables.
+
+    Returns:
+        tuple | None: The values and their attributes, or ``None`` to leave the axis bare.
+    """
+    stamped = [
+        var
+        for var in variables.values()
+        if var.has_time and var.attributes.get("time_values") is not None
+    ]
+    dated = [var for var in stamped if var.attributes.get(TIME_UNITS_ATTR)]
+    result = None
+    try:
+        if dated:
+            result = _dates_to_write(dated[0])
+        elif stamped:
+            result = _numbers_to_write(stamped[0])
+    except ValueError as error:
+        warnings.warn(
+            f"to_file(): could not write the time coordinate - {error}. The mesh and its data "
+            f"are written, but the time axis will read back as positional indices.",
+            UserWarning,
+            stacklevel=_caller_stacklevel(),
+        )
+    return result
+
+
 def _write_time_coordinate(
     rg: gdal.Group, dims: dict[str, Any], variables: dict[str, MeshVariable]
 ) -> None:
@@ -6614,14 +7243,12 @@ def _write_time_coordinate(
 
     The writer created the ``time`` **dimension** but no ``time`` **array**, so a
     pyramids-written UGRID file carried no stamps at all and a read -> write -> read round trip
-    silently degraded real dates to positional indices. This writes the coordinate whenever a
-    temporal variable carries the units the reader decoded, re-encoding the stamps with
-    :func:`pyramids.netcdf.utils.encode_cf_time` so the numbers on disk match the declared
-    ``units``.
+    silently degraded real dates to positional indices. This writes the coordinate that
+    :func:`_time_coordinate_to_write` builds from the stamps.
 
-    Best-effort in the same way the reader is: a dataset whose time coordinate is positional
-    (no ``time_units``) writes no coordinate, exactly as before. Re-encoding failure is skipped
-    rather than raised, so writing a mesh never fails over its time metadata.
+    Best-effort in the same way the reader is: a dataset without stamps writes no coordinate,
+    and a failure is reported rather than raised, so writing a mesh never fails over its time
+    metadata.
 
     Args:
         rg: GDAL root group.
@@ -6652,45 +7279,13 @@ def _write_time_coordinate(
                 f"its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                # `_write_time_coordinate` <- `to_file` <- the caller.
-                stacklevel=3,
+                stacklevel=_caller_stacklevel(),
             )
         return
-    source = next(
-        (
-            var
-            for var in variables.values()
-            if var.has_time
-            and var.attributes.get("time_values") is not None
-            and var.attributes.get(TIME_UNITS_ATTR)
-        ),
-        None,
-    )
-    if source is None:
+    coordinate = _time_coordinate_to_write(variables)
+    if coordinate is None:
         return
-    units = str(source.attributes[TIME_UNITS_ATTR])
-    calendar = str(source.attributes.get(TIME_CALENDAR_ATTR) or "standard")
-    try:
-        encoded = np.asarray(
-            [
-                encode_cf_time(stamp, units, calendar)
-                for stamp in source.attributes["time_values"]
-            ],
-            dtype="float64",
-        )
-    except (ValueError, TypeError, OverflowError) as error:
-        # A stamp that will not re-encode leaves the axis bare rather than failing the write -
-        # but it says so, because the degradation this function exists to prevent is exactly
-        # "the dates came back as positional indices and nobody knows why".
-        warnings.warn(
-            f"to_file(): could not write the time coordinate - re-encoding the stamps "
-            f"against {units!r} failed ({error}). The mesh and its data are written, but the "
-            f"time axis will read back as positional indices.",
-            UserWarning,
-            # `_write_time_coordinate` <- `to_file` <- the caller.
-            stacklevel=3,
-        )
-        return
+    encoded, attributes = coordinate
     # netCDF reserves the dimension's own name for its coordinate variable, so creating the
     # coordinate array can collide with one GDAL already materialised for the dimension
     # ("String match to name in use"). Reuse it when it is there, create it when it is not.
@@ -6708,13 +7303,10 @@ def _write_time_coordinate(
                 f"and its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=_caller_stacklevel(),
             )
             return
-    write_attributes_to_md_array(
-        array,
-        {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
-    )
+    write_attributes_to_md_array(array, attributes)
     try:
         array.Write(encoded)
     except RuntimeError as error:
@@ -6722,8 +7314,7 @@ def _write_time_coordinate(
             f"to_file(): the driver refused the time coordinate write ({error}). The mesh and "
             f"its data are written, but the time axis will read back as positional indices.",
             UserWarning,
-            # `_write_time_coordinate` <- `to_file` <- the caller.
-            stacklevel=3,
+            stacklevel=_caller_stacklevel(),
         )
         return
 
@@ -6736,11 +7327,11 @@ def _time_coordinate_name(variables: dict[str, MeshVariable]) -> str | None:
     assuming ``"time"``. A CF coordinate variable is conventionally named after its dimension,
     which is what makes this usable as the array name to open.
 
-    A variable that carries **no** dimension names — which is every variable built through
-    :meth:`MeshDataset.from_arrays` — still reports ``has_time`` and a ``time_index``, so the
-    axis exists and only its name is unknown. Those fall back to ``"time"``, the name the
-    writer registers the dimension under. Returning ``None`` for them meant the whole CF
-    coordinate write was skipped for any dataset a caller built in memory, silently.
+    A variable that carries **no** dimension names — a driver may build one — still reports
+    ``has_time`` and a ``time_index``, so the axis exists and only its name is unknown. Those fall
+    back to ``"time"``, the name the writer registers the dimension under. Returning ``None`` for
+    them meant the whole CF coordinate write was skipped for any dataset a caller built in memory,
+    silently.
 
     Args:
         variables: The data variables already built.
@@ -6759,6 +7350,27 @@ def _time_coordinate_name(variables: dict[str, MeshVariable]) -> str | None:
     return result
 
 
+def _as_numbers(stamps: Any) -> list[float]:
+    """Time stamps that are plain numbers, as floats.
+
+    Args:
+        stamps: The stamps to convert.
+
+    Returns:
+        list[float]: One finite float per stamp.
+
+    Raises:
+        TypeError: A stamp is not a number, such as a date or a label.
+        ValueError: A stamp is not finite, so it marks no position on the axis.
+    """
+    if not all(isinstance(stamp, Real) for stamp in stamps):
+        raise TypeError("the time stamps are not all numbers")
+    numbers = [float(stamp) for stamp in stamps]
+    if not np.isfinite(numbers).all():
+        raise ValueError("the time stamps are not all finite")
+    return numbers
+
+
 def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) -> None:
     """Decode the file's CF time coordinate onto every temporal variable (issue #1381).
 
@@ -6770,8 +7382,11 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     exist, so this reads the coordinate and stores the decoded stamps, units and calendar on
     each temporal variable's attributes.
 
-    Deliberately best-effort: a file with no such coordinate, or one whose ``units`` is not a CF
-    time unit, is left exactly as it read before. Decoding must not become a new way for
+    A coordinate whose ``units`` is not a CF time unit (none at all, or a bare ``hours``) names
+    no dates, so its numbers are the stamps as they stand (#1888).
+
+    Deliberately best-effort: a file with no such coordinate keeps positional indices, and so
+    does one that cannot be read or decoded. Decoding must not become a new way for
     :meth:`MeshDataset.read_file` to fail, so a malformed coordinate is skipped rather than
     raised on. Mutates ``variables`` in place.
 
@@ -6792,12 +7407,13 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     # `read_cf_attributes` types every attribute as the broad GDAL value union; a CF time unit
     # is a string, so narrow it before handing it to the decoder.
     units = str(raw_units) if raw_units is not None else None
-    if not is_cf_time_units(units):
-        return
+    dated = is_cf_time_units(units)
     calendar = str(attrs.get(TIME_CALENDAR_ATTR) or "standard")
     try:
-        values = array.ReadAsArray()
-        stamps = decode_cf_time(np.asarray(values), units, calendar)
+        values = np.asarray(read_unpacked(array))
+        stamps = (
+            decode_cf_time(values, units, calendar) if dated else _as_numbers(values)
+        )
     except (RuntimeError, ValueError, TypeError, OverflowError):
         # A coordinate GDAL cannot read, or a units/calendar pair cftime rejects, leaves the
         # positional fallback in place rather than failing the whole read.
@@ -6805,12 +7421,16 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     for var in variables.values():
         if not var.has_time or var.n_time_steps != len(stamps):
             continue
-        var.attributes = {
-            **var.attributes,
-            "time_values": list(stamps),
-            TIME_UNITS_ATTR: str(units),
-            TIME_CALENDAR_ATTR: calendar,
-        }
+        var.attributes = {**var.attributes, "time_values": list(stamps)}
+        if dated:
+            # Only a CF time unit is kept: beside anything else it would mark the numbers as
+            # dates for every member that asks whether the axis is dated.
+            var.attributes[TIME_UNITS_ATTR] = str(units)
+            var.attributes[TIME_CALENDAR_ATTR] = calendar
+
+
+#: CF attributes that bound a packed variable in its **stored** counts, not in physical units.
+_STORED_BOUNDS = ("valid_min", "valid_max", "valid_range")
 
 
 def _read_data_variables(
@@ -6854,6 +7474,12 @@ def _read_data_variables(
             dtype = np.dtype(_dtype_to_str(md_arr.GetDataType()))
         except (RuntimeError, TypeError):
             dtype = None
+        if is_packed(md_arr):
+            # The loader hands back physical values (`read_unpacked`), so what describes the
+            # stored counts goes: their dtype, their sentinel and the bounds CF gives in counts.
+            dtype = np.dtype("float64")
+            nodata = None if nodata is None else np.nan
+            attrs = {k: v for k, v in attrs.items() if k not in _STORED_BOUNDS}
 
         variables[var_name] = MeshVariable(
             name=var_name,

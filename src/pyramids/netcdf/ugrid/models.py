@@ -26,7 +26,7 @@ from pyramids.base.vertical import (  # noqa: F401
     LAYER_COORDINATE_STANDARD_NAMES,
     LayerCoordinate,
 )
-from pyramids.netcdf._mdim import open_mdarray
+from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 
 #: Default UGRID mesh-topology variable name used when a file/in-memory mesh has no
 #: explicit name (the de-facto convention written by Deltares D-Flow FM and others).
@@ -362,8 +362,9 @@ def read_mesh_variable(
         context: Short phrase naming the caller, used in the re-open error message.
 
     Returns:
-        The array as read (leading axis **not** squeezed), or ``None`` when the MDArray has
-        no readable values.
+        The array in physical units (leading axis **not** squeezed), or ``None`` when the MDArray
+        has no readable values. A CF-packed variable is unpacked to ``float64`` with its gaps as
+        ``NaN``; any other is returned as stored.
 
     Raises:
         ValueError: If the file cannot be re-opened, or the variable is no longer present.
@@ -377,7 +378,7 @@ def read_mesh_variable(
         if md is None:
             raise ValueError(f"Variable {var_name!r} is no longer present in {path!r}.")
         if window is None:
-            data: np.typing.NDArray | None = md.ReadAsArray()
+            data = read_unpacked(md)
         else:
             start, count = window
             sizes = [d.GetSize() for d in md.GetDimensions()]
@@ -385,7 +386,7 @@ def read_mesh_variable(
             start_idx[0] = start
             counts = list(sizes)
             counts[0] = 1 if count is None else count
-            data = md.ReadAsArray(array_start_idx=start_idx, count=counts)
+            data = read_unpacked(md, array_start_idx=start_idx, count=counts)
     finally:
         ds = None
     return data
@@ -497,6 +498,70 @@ class MeshGroup:
         return int(np.asarray(self.members).shape[0])
 
 
+def _location_dim(mesh_name: str, location: str) -> str:
+    """The on-disk element-dimension name for a mesh location.
+
+    Mirrors the ``f"{mesh_name}_n{Location}s"`` dimension names
+    :func:`pyramids.netcdf.ugrid.io.write_ugrid_data_variable` writes.
+
+    Args:
+        mesh_name: Name of the mesh topology variable.
+        location: Mesh location -- ``"node"``, ``"face"`` or ``"edge"``.
+
+    Returns:
+        The element dimension name, e.g. ``"mesh2d_nFaces"``.
+    """
+    return f"{mesh_name}_n{location.capitalize()}s"
+
+
+def _names_time(dimension: str) -> bool:
+    """Whether a dimension name marks a time axis, by the CF/UGRID naming convention.
+
+    Args:
+        dimension: The dimension name.
+
+    Returns:
+        bool: True for `t`, `time`, `time...`, `..._time` and `..._time_...`.
+    """
+    lowered = dimension.lower()
+    return (
+        lowered in ("t", "time")
+        or lowered.startswith("time")
+        or lowered.endswith("_time")
+        or "_time_" in lowered
+    )
+
+
+def _default_dimensions(
+    name: str, location: str, mesh_name: str, ndim: int
+) -> tuple[str, ...]:
+    """Dimension names for a variable built from an array, which declares none.
+
+    They are the names the UGRID writer gives the same axes on disk, so a constructed mesh and
+    the file it writes agree. The element axis is last. The first of several axes is time, which
+    is how :attr:`MeshVariable.time_axis_index` reads an unnamed variable, so naming the axes
+    does not change which one is time.
+
+    Args:
+        name: The variable name, used to label an axis that is neither time nor elements.
+        location: Mesh location -- `"node"`, `"face"` or `"edge"`.
+        mesh_name: Name of the mesh topology variable.
+        ndim: The number of axes to name.
+
+    Returns:
+        tuple[str, ...]: One name per axis; empty for a 0-d variable.
+    """
+    middle = tuple(f"{name}_dim{axis}" for axis in range(1, ndim - 1))
+    if any(_names_time(dim) for dim in middle):
+        # `residence_time_dim1` would read as time, so the name goes last and loses its
+        # underscores. It stays in, so two such variables do not share an axis.
+        middle = tuple(
+            f"dim{axis}_{name.replace('_', '')}" for axis in range(1, ndim - 1)
+        )
+    leading = ("time", *middle) if ndim > 1 else ()
+    return (*leading, _location_dim(mesh_name, location)) if ndim else ()
+
+
 @dataclass
 class MeshVariable:
     """Data variable defined on a mesh location.
@@ -543,7 +608,12 @@ class MeshVariable:
 
     @property
     def data(self) -> np.typing.NDArray | None:
-        """Return the data array, triggering lazy load if needed."""
+        """The values, read from the file on first access.
+
+        A variable the file packs with `scale_factor` / `add_offset` is in physical units, with
+        `NaN` for its gaps. Any other keeps the stored dtype and marks its gaps with
+        :attr:`nodata`.
+        """
         if self._data is None and self._loader is not None:
             self._data = self._loader()
         return self._data
@@ -571,8 +641,8 @@ class MeshVariable:
         `time…`/`…_time`/`…_time_…` per the CF/UGRID convention) rather than assuming any extra axis
         is time. The word-boundary match avoids substring false-positives like `runtime` / `lifetime`
         / `daytime`, and a non-temporal multi-dimensional variable such as `(n_layer, n_face)`
-        reports `None` (ARC-19). When `dimensions` is unknown — e.g. an array-built variable that
-        carries no dimension names — it falls back to the historical heuristic (leading axis of a
+        reports `None` (ARC-19). When `dimensions` is unknown — e.g. a driver built the variable
+        without naming its axes — it falls back to the historical heuristic (leading axis of a
         >1-D array).
 
         Returns:
@@ -580,13 +650,7 @@ class MeshVariable:
         """
         if self.dimensions:
             for axis, dim in enumerate(self.dimensions):
-                lowered = dim.lower()
-                if (
-                    lowered in ("t", "time")
-                    or lowered.startswith("time")
-                    or lowered.endswith("_time")
-                    or "_time_" in lowered
-                ):
+                if _names_time(dim):
                     return axis
             return None
         return 0 if len(self.shape) > 1 else None

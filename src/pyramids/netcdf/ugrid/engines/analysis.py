@@ -1,7 +1,8 @@
 """Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
 
-Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``astype`` /
-``round`` / ``clip`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` / ``notnull``), the
+Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``combine`` /
+``astype`` / ``round`` / ``clip`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` /
+``notnull``), the
 value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
 (``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
@@ -28,7 +29,8 @@ do not re-emit the selection family's deprecation warning.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -42,7 +44,7 @@ from pyramids.netcdf.ugrid import fill as _fill
 from pyramids.netcdf.ugrid import focal as _focal
 from pyramids.netcdf.ugrid import graph as _graph
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
-from pyramids.netcdf.ugrid._facades import _KEEP, _representable
+from pyramids.netcdf.ugrid._facades import _KEEP, _MeshFacades, _representable
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
 
@@ -84,6 +86,99 @@ class _MeshAnalysis(_MeshEngine):
         )
         return self._ds._rewrap(var, result, nodata=declared)
 
+    def combine(
+        self,
+        other: MeshDataset,
+        func: Callable[[np.ndarray, np.ndarray], np.ndarray],
+        *,
+        variable_name: str | None = None,
+    ) -> MeshDataset:
+        """Combine one variable of two meshes element by element, a gap in either staying a gap.
+
+        The binary counterpart of :meth:`apply`, and the mesh form of the raster `combine`: the
+        difference of two runs, a ratio, a per-element maximum. Subtracting the arrays directly
+        reads the no-data sentinel as a value, so a face that is dry in one run comes out as a
+        depth of `-1002.0`.
+
+        Both meshes must already share a topology; nothing is regridded. The time steps are
+        matched by position, and the result keeps this mesh's stamps, attributes and wet/dry
+        mask.
+
+        Args:
+            other: The second operand, on the same mesh topology.
+            func: A callable taking the two operands' values as flat arrays and returning one
+                array of the same length. It sees only the elements that hold data in both.
+            variable_name: The variable to combine, named alike in both meshes (default: the
+                only one).
+
+        Returns:
+            MeshDataset: This mesh with the variable replaced by the combined values, as
+                floating point with `NaN` for the gaps.
+
+        Raises:
+            TypeError: `other` is not a mesh, or `func` is not callable.
+            AlignmentError: The meshes do not share a topology.
+            KeyError: Either mesh has no variable of that name.
+            ValueError: The variable has another shape or mesh location in `other`, or `func`
+                returned a different number of values than it was given.
+
+        Examples:
+            - The change between two runs, where the second face is dry in the first:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def run(depth):
+                ...     mesh = MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"depth": np.array(depth)},
+                ...     )
+                ...     mesh["depth"].nodata = -999.0
+                ...     return mesh
+                >>> change = run([5.0, -999.0]).analysis.combine(run([2.0, 3.0]), np.subtract)
+                >>> change["depth"].data.tolist()
+                [3.0, nan]
+
+                ```
+
+        See Also:
+            apply: A function of one variable.
+            broadcast_equals: Whether two meshes hold the same values.
+        """
+        if not isinstance(other, _MeshFacades):
+            raise TypeError(
+                f"combine: expected another MeshDataset, got {type(other).__name__}."
+            )
+        if not callable(func):
+            raise TypeError(
+                f"combine: func must be callable, got {type(func).__name__}."
+            )
+        mine = self._ds._facade_variable("combine", variable_name)
+        self._ds._assert_same_topology(other, "combine")
+        theirs = other._facade_variable("combine", mine.name)
+        left, right = np.asarray(mine.data), np.asarray(theirs.data)
+        if left.shape != right.shape or mine.location != theirs.location:
+            raise ValueError(
+                f"combine: variable {mine.name!r} is {left.shape} on the {mine.location}s "
+                f"here and {right.shape} on the {theirs.location}s in the other mesh."
+            )
+        domain = _array_ops.notnull(left, mine.nodata) & _array_ops.notnull(
+            right, theirs.nodata
+        )
+        values = np.asarray(func(left[domain], right[domain]))
+        if values.shape != (int(domain.sum()),):
+            raise ValueError(
+                f"combine: func returned an array of shape {values.shape} for "
+                f"{int(domain.sum())} elements; it must return one value per element."
+            )
+        result = np.full(
+            left.shape, np.nan, dtype=np.result_type(values.dtype, np.float32)
+        )
+        result[domain] = values
+        return cast("MeshDataset", self._ds._rewrap(mine, result, nodata=np.nan))
+
     def astype(self, dtype: Any, variable_name: str | None = None) -> Any:
         """Cast variable values to a different dtype.
 
@@ -107,7 +202,11 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds._rewrap(var, result, nodata=declared)
 
     def clip(
-        self, min: Any = None, max: Any = None, variable_name: str | None = None
+        self,
+        min: Any = None,
+        max: Any = None,
+        variable_name: str | None = None,
+        bound_names: tuple[str, str] = ("min", "max"),
     ) -> Any:
         """Bound variable values to `[min, max]`; a gap stays a gap.
 
@@ -124,6 +223,8 @@ class _MeshAnalysis(_MeshEngine):
                 `pyramids.dataset.engines.analysis._Analysis.clip`.
             max: The upper bound, or `None` for none.
             variable_name: Variable to act on (default: the only one).
+            bound_names: The `(lower, upper)` names the bounds are given in the error messages,
+                defaulting to `("min", "max")`; a CLI caller passes `("--lower", "--upper")`.
 
         Returns:
             MeshDataset: A new dataset with clamped values.
@@ -186,6 +287,7 @@ class _MeshAnalysis(_MeshEngine):
             domain=domain,
             sentinel=var.nodata,
             operation="clip",
+            bound_names=bound_names,
         )
         return self._ds._rewrap(var, result, nodata=declared)
 
@@ -617,7 +719,8 @@ class _MeshAnalysis(_MeshEngine):
         """Strict equality — same dtype, same values, same nodata, same attributes.
 
         Everything must match exactly, including NaN positions, dtypes,
-        nodata sentinels, CRS WKT, and global attributes.
+        nodata sentinels, CRS WKT, and global attributes. The `history` attribute is left out:
+        it says when each step ran, not what the mesh holds.
 
         Args:
             other: The object to compare against.  Returns ``False``
