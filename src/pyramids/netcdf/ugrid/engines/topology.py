@@ -7,7 +7,8 @@ circumcentres), `aspect_ratios` (per-face triangle quality), ``exterior_edges`` 
 ``connected_components`` (topology-only face labelling), the morphology pair
 ``binary_dilation`` / ``binary_erosion`` (grow/shrink a boolean face mask over the adjacency),
 ``sparse_adjacency`` (the adjacency as a sparse matrix) and ``active_mask`` (a variable's per-element
-wet/dry mask). The per-method maths live in :mod:`pyramids.netcdf.ugrid.graph`; this engine marshals
+wet/dry mask). The per-method maths live in :mod:`pyramids.netcdf.ugrid.graph`, or on the mesh
+itself for `aspect_ratios`; this engine marshals
 the mesh and its values and hands them over, exactly as the other mesh engines do.
 """
 
@@ -48,7 +49,8 @@ class _MeshTopology(_MeshEngine):
             numpy.ndarray: One score per face.
 
         Raises:
-            ValueError: A face does not have exactly three corners, or the mesh is a 1D network.
+            ValueError: A face does not have exactly three corners.
+            TypeError: The mesh is a 1D network, which has no faces.
 
         Examples:
             - A right triangle, and the faces worse than a chosen score:
