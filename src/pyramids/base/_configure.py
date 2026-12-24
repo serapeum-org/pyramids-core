@@ -28,6 +28,7 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.base.remote import CloudConfig
 
 logger = logging.getLogger(__name__)
 
@@ -47,20 +48,67 @@ and `VSI_CACHE` for HTTP range-request performance. Applied by
 """
 
 
-def _expand_credentials(prefix: str, creds: dict[str, Any] | None) -> dict[str, str]:
-    """Expand a credentials dict into `PREFIX_KEY=value` entries.
+# The credential vocabulary `configure` accepts, mapped onto `CloudConfig` fields so the one
+# renderer (`CloudConfig.as_gdal_config`) owns the mapping -- with it the `AWS_REGION` /
+# `AWS_DEFAULT_REGION` mirror (#535/#560) and the anonymous + Requester-Pays mutual-exclusion check.
+# A key not listed here is passed through verbatim as `PREFIX_KEY` via `CloudConfig.extra`, so an
+# option CloudConfig does not model still reaches GDAL exactly as before (#1965).
+_AWS_FIELDS: dict[str, str] = {
+    "region": "aws_region",
+    "aws_unsigned": "aws_no_sign_request",
+    "no_sign_request": "aws_no_sign_request",
+    "request_payer": "aws_request_payer",
+    "virtual_hosting": "aws_virtual_hosting",
+    "access_key_id": "aws_access_key_id",
+    "secret_access_key": "aws_secret_access_key",
+    "session_token": "aws_session_token",
+}
+_GS_FIELDS: dict[str, str] = {
+    "oauth2_refresh_token": "gs_oauth2_refresh_token",
+    "access_key_id": "gs_access_key_id",
+    "secret_access_key": "gs_secret_access_key",
+}
+_AZURE_FIELDS: dict[str, str] = {
+    "storage_account": "azure_storage_account",
+    "storage_access_key": "azure_storage_access_key",
+    "storage_sas_token": "azure_storage_sas_token",
+    "no_sign_request": "azure_no_sign_request",
+}
+_BOOL_FIELDS = frozenset(
+    {"aws_no_sign_request", "aws_request_payer", "aws_virtual_hosting", "azure_no_sign_request"}
+)
 
-    For example `_expand_credentials("AWS", {"aws_unsigned": True})`
-    returns `{"AWS_NO_SIGN_REQUEST": "YES"}`.
+
+def _cloud_config_from_dicts(
+    aws: dict[str, Any] | None,
+    gs: dict[str, Any] | None,
+    azure: dict[str, Any] | None,
+) -> CloudConfig:
+    """Build a `CloudConfig` from `configure`'s per-provider credential dicts.
+
+    Recognised short keys map onto `CloudConfig` fields (so the region mirror and the
+    mutual-exclusion validation apply); any other key is carried verbatim as `PREFIX_KEY` through
+    `CloudConfig.extra`, preserving the pre-#1965 "upcase and prefix" behaviour for options
+    `CloudConfig` does not model.
     """
-    out: dict[str, str] = {}
-    if creds:
+    kwargs: dict[str, Any] = {}
+    extra: dict[str, str] = {}
+    for prefix, creds, field_map in (
+        ("AWS", aws, _AWS_FIELDS),
+        ("GS", gs, _GS_FIELDS),
+        ("AZURE", azure, _AZURE_FIELDS),
+    ):
+        if not creds:
+            continue
         for key, value in creds.items():
-            if key == "aws_unsigned" and value:
-                out["AWS_NO_SIGN_REQUEST"] = "YES"
-                continue
-            out[f"{prefix}_{key.upper()}"] = str(value)
-    return out
+            field = field_map.get(key)
+            if field is None:
+                extra[f"{prefix}_{key.upper()}"] = str(value)
+            elif field in _BOOL_FIELDS:
+                kwargs[field] = bool(value)
+            else:
+                kwargs[field] = value
+    return CloudConfig(**kwargs, extra=extra)
 
 
 def configure(
@@ -78,9 +126,15 @@ def configure(
         cloud_defaults: If True, apply :data:`GDAL_CLOUD_DEFAULTS`
             first. Individual keys can still be overridden via
             `**gdal_options`.
-        aws: AWS-namespaced credentials dict; keys are upcased and
-            prefixed with `AWS_`. The special key `aws_unsigned`
-            (truthy) expands to `AWS_NO_SIGN_REQUEST=YES`.
+        aws: AWS-namespaced credentials dict, rendered through
+            :class:`~pyramids.base.remote.CloudConfig`. Recognised keys
+            (`region`, `aws_unsigned`, `request_payer`, `access_key_id`,
+            `secret_access_key`, `session_token`, `virtual_hosting`) map onto
+            its fields — so `region` drives *both* `AWS_REGION` and
+            `AWS_DEFAULT_REGION` (a one-sided value otherwise leaks a stale
+            region and 301-redirects, #1965), and the anonymous +
+            Requester-Pays pair is rejected. Any other key is upcased and
+            prefixed with `AWS_` as before.
         gs: Google Cloud Storage credentials dict, prefixed `GS_`.
         azure: Azure credentials dict, prefixed `AZURE_`.
         client: Optional :class:`dask.distributed.Client`. When given,
@@ -122,9 +176,11 @@ def configure(
     env: dict[str, str] = {}
     if cloud_defaults:
         env.update(GDAL_CLOUD_DEFAULTS)
-    env.update(_expand_credentials("AWS", aws))
-    env.update(_expand_credentials("GS", gs))
-    env.update(_expand_credentials("AZURE", azure))
+    if aws or gs or azure:
+        # Route the credential dicts through the one renderer (CloudConfig.as_gdal_config) rather
+        # than a second mapping, so `configure` inherits the AWS_REGION/AWS_DEFAULT_REGION mirror
+        # and the anonymous + Requester-Pays validation (#1965).
+        env.update(_cloud_config_from_dicts(aws, gs, azure).as_gdal_config())
     for key, value in gdal_options.items():
         env[key] = str(value)
 

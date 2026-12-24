@@ -12,9 +12,29 @@ import pytest
 from osgeo import gdal
 
 from pyramids import configure
-from pyramids.base._configure import GDAL_CLOUD_DEFAULTS, _expand_credentials
+from pyramids.base._configure import GDAL_CLOUD_DEFAULTS
 
 pytestmark = pytest.mark.core
+
+_CREDENTIAL_KEYS = (
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "AWS_NO_SIGN_REQUEST",
+    "AWS_REQUEST_PAYER",
+    "AWS_ACCESS_KEY_ID",
+    "GS_PROJECT_ID",
+    "GS_ACCESS_KEY_ID",
+    "AZURE_STORAGE_ACCOUNT",
+)
+
+
+@pytest.fixture
+def _restore_credential_config():
+    """Snapshot and restore the GDAL credential config keys these tests set, so none leaks."""
+    saved = {key: gdal.GetConfigOption(key) for key in _CREDENTIAL_KEYS}
+    yield
+    for key, value in saved.items():
+        gdal.SetConfigOption(key, value)
 
 
 class TestConfigureReturnValue:
@@ -51,38 +71,71 @@ class TestConfigureAppliesToGdal:
         assert gdal.GetConfigOption("GDAL_HTTP_MULTIRANGE") == "YES"
 
 
-class TestCredentialExpansion:
-    """``aws=``, ``gs=``, ``azure=`` expand via ``_expand_credentials``."""
+class TestCredentialMapping:
+    """``aws=``, ``gs=``, ``azure=`` render through ``CloudConfig.as_gdal_config``."""
 
-    def test_aws_unsigned_shortcut(self):
-        out = _expand_credentials("AWS", {"aws_unsigned": True})
-        assert out == {"AWS_NO_SIGN_REQUEST": "YES"}
+    def test_aws_unsigned_shortcut(self, _restore_credential_config):
+        assert configure(aws={"aws_unsigned": True})["AWS_NO_SIGN_REQUEST"] == "YES"
 
-    def test_aws_keys_upcased(self):
-        out = _expand_credentials("AWS", {"access_key_id": "AKIA123"})
-        assert out == {"AWS_ACCESS_KEY_ID": "AKIA123"}
+    def test_aws_keys_upcased(self, _restore_credential_config):
+        assert configure(aws={"access_key_id": "AKIA123"})["AWS_ACCESS_KEY_ID"] == "AKIA123"
 
-    def test_none_input_empty(self):
-        assert _expand_credentials("AWS", None) == {}
+    def test_no_credentials_returns_empty(self):
+        assert configure() == {}
 
-    def test_empty_dict_empty(self):
-        assert _expand_credentials("GS", {}) == {}
+    def test_gs_unmodelled_key_prefixed(self, _restore_credential_config):
+        assert configure(gs={"project_id": "my-proj"})["GS_PROJECT_ID"] == "my-proj"
 
-    def test_gs_prefix(self):
-        out = _expand_credentials("GS", {"project_id": "my-proj"})
-        assert out == {"GS_PROJECT_ID": "my-proj"}
-
-    def test_azure_prefix(self):
-        out = _expand_credentials("AZURE", {"storage_account": "acct"})
-        assert out == {"AZURE_STORAGE_ACCOUNT": "acct"}
+    def test_azure_storage_account_mapped(self, _restore_credential_config):
+        assert configure(azure={"storage_account": "acct"})["AZURE_STORAGE_ACCOUNT"] == "acct"
 
 
 class TestConfigureAwsEndToEnd:
-    """`configure(aws=...)` applies expanded keys to GDAL."""
+    """`configure(aws=...)` applies the rendered keys to GDAL."""
 
-    def test_aws_unsigned_visible_in_gdal(self):
+    def test_aws_unsigned_visible_in_gdal(self, _restore_credential_config):
         configure(aws={"aws_unsigned": True})
         assert gdal.GetConfigOption("AWS_NO_SIGN_REQUEST") == "YES"
+
+
+class TestConfigureCloudConfigParity:
+    """`configure(aws=...)` routes through CloudConfig: region mirror + mutual exclusion (#1965)."""
+
+    def test_region_mirrors_to_aws_default_region(self, monkeypatch):
+        """A stale AWS_DEFAULT_REGION in the environment must not survive ``configure(region=...)``.
+
+        Test scenario:
+            With ``AWS_DEFAULT_REGION=us-east-1`` already in the process environment,
+            ``configure(aws={'region': 'eu-west-1'})`` must drive *both* ``AWS_REGION`` and
+            ``AWS_DEFAULT_REGION`` to ``eu-west-1`` so GDAL cannot read the stale value and route a
+            request to the wrong endpoint (a 301 PermanentRedirect).
+        """
+        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+        prev_region = gdal.GetConfigOption("AWS_REGION")
+        prev_default = gdal.GetConfigOption("AWS_DEFAULT_REGION")
+        gdal.SetConfigOption("AWS_DEFAULT_REGION", None)
+        try:
+            applied = configure(aws={"region": "eu-west-1"})
+            assert applied["AWS_DEFAULT_REGION"] == "eu-west-1", (
+                f"region must mirror into AWS_DEFAULT_REGION, got {applied.get('AWS_DEFAULT_REGION')!r}"
+            )
+            assert gdal.GetConfigOption("AWS_DEFAULT_REGION") == "eu-west-1", (
+                "GDAL still reads the stale AWS_DEFAULT_REGION from the environment"
+            )
+        finally:
+            gdal.SetConfigOption("AWS_REGION", prev_region)
+            gdal.SetConfigOption("AWS_DEFAULT_REGION", prev_default)
+
+    def test_anonymous_and_request_payer_rejected(self):
+        """configure rejects the anon + Requester-Pays pair, as CloudConfig does.
+
+        Test scenario:
+            ``aws_no_sign_request`` and ``request_payer`` can never both succeed (AWS rejects
+            anonymous access to Requester-Pays buckets), so ``configure`` must raise rather than
+            silently emit a config that cannot work.
+        """
+        with pytest.raises(ValueError, match="mutually exclusive"):
+            configure(aws={"aws_unsigned": True, "request_payer": "requester"})
 
 
 class TestImportSurface:
