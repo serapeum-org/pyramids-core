@@ -1981,7 +1981,9 @@ class _MeshAnalysis(_MeshEngine):
                 with them.
 
         !!! warning "Changed in 0.91.0"
-            `extract(x, y)` is deprecated and will be removed in 0.100.0 (#1923).
+            `extract(x, y)` is deprecated and will be removed in 0.100.0 (#1923). In its place,
+            :meth:`sample` reads one step, needs `method="nearest"` for a node variable and
+            answers `NaN` in a gap; :meth:`extract_series` reads every step.
 
         Examples:
             - The values without the gap, and without the zeros:
@@ -2022,8 +2024,9 @@ class _MeshAnalysis(_MeshEngine):
         mesh = self._ds._require_mesh2d("extract")
         warnings.warn(
             "`extract(x, y)` is deprecated and will be removed in 0.100.0; use "
-            "`sample(variable_name, x, y)`. `extract()` answers every value the variable "
-            "holds, as on `Dataset`.",
+            '`sample(variable_name, x, y)`, with `method="nearest"` for a node variable. It '
+            "reads one step, `time_index`, and answers NaN in a gap; `extract_series` reads "
+            "every step. `extract()` answers every value the variable holds, as on `Dataset`.",
             DeprecationWarning,
             stacklevel=2,
         )

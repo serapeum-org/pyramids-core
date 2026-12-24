@@ -40,6 +40,34 @@ class TestExtract:
         assert result.shape == (1,)
 
 
+class TestTheReplacementForExtract:
+    """What the deprecation says to use instead really answers the same (#1923)."""
+
+    POINTS = ([50.0, 0.4], [50.0, 0.3])
+
+    def _old(self, ds):
+        with pytest.warns(DeprecationWarning) as caught:
+            values = ds.analysis.extract(*self.POINTS)
+        return values, str(caught[0].message)
+
+    def test_a_node_variable(self):
+        ds = _make_ds().variables.with_variable("z", np.arange(4.0), location="node")
+        ds = ds.variables.drop_variables("depth")
+        old, message = self._old(ds)
+        assert 'method="nearest"' in message
+        new = ds.analysis.sample("z", *self.POINTS, method="nearest")
+        np.testing.assert_array_equal(new, old)
+
+    def test_a_temporal_variable(self):
+        ds = _make_ds(np.array([[10.0, 20.0], [30.0, 40.0]]))
+        old, message = self._old(ds)
+        assert "time_index" in message
+        steps = [
+            ds.analysis.sample("depth", *self.POINTS, time_index=i) for i in (0, 1)
+        ]
+        np.testing.assert_array_equal(np.stack(steps), old)
+
+
 class TestExtractNodeLocation:
     """Extract with location='node' — nearest-node lookup."""
 

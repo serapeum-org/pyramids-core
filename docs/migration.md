@@ -1452,7 +1452,10 @@ These still work with a `DeprecationWarning`, and are removed in 0.100.0:
 | `vector.contour(levels=...)` | `vector.contour(fixed_levels=...)` |
 | `spatial.resample("1MS")` | `selection.resample("1MS")` |
 
-`extract()` without points now answers every value the variable holds, as it does on `Dataset`.
+`sample` is not `extract(x, y)` under another name. It reads one step of a temporal variable, the first unless you pass
+`time_index=` (`extract_series` reads them all for a table of points), needs `method="nearest"` for a variable on the
+nodes, and answers `NaN` in a gap, where `extract` handed back the stored no-data value. `extract()` without points now
+answers every value the variable holds, as it does on `Dataset`.
 
 **`MeshDataset.bounds` returns a `GeoDataFrame`, and `time_values` is renamed `time_stamp`.** Both align the mesh
 with the raster classes it is deliberately kept parallel to
