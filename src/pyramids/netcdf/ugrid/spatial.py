@@ -29,6 +29,7 @@ from shapely.ops import unary_union
 from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset.engines.spatial import _extent_reaches_seam, _split_lon_bbox
 from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.graph import _face_polygons
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import _KEEP_ACTIVE, MeshVariable
 
@@ -83,8 +84,7 @@ class MeshSpatialIndex:
     def face_rtree(self) -> Any:
         """Shapely STRtree on face polygons. Lazy-built on first access."""
         if self._face_rtree is None:
-            self._face_polygons = self._build_face_polygons()
-            self._face_rtree = STRtree(self._face_polygons)
+            self._face_rtree = STRtree(self.face_polygons)
         return self._face_rtree
 
     @property
@@ -127,27 +127,8 @@ class MeshSpatialIndex:
         return self.face_rtree
 
     def _build_face_polygons(self) -> list[Any]:
-        """Build Shapely Polygon objects for all mesh faces.
-
-        Vectorised: every face's vertices are gathered into one flat coordinate array
-        and handed to ``shapely.linearrings`` / ``shapely.polygons`` with a per-vertex
-        ring index, instead of constructing one ``Polygon`` per face in a Python loop.
-        ``shapely.linearrings`` closes each ring automatically, so no explicit
-        first-point append is needed.
-
-        Returns:
-            List of Shapely Polygon objects, one per face (in face-index order).
-        """
-        fnc = self._mesh.face_node_connectivity
-        masked = fnc.as_masked()
-        valid = ~np.ma.getmaskarray(masked)
-        flat_nodes = np.asarray(masked.data[valid], dtype=np.intp)
-        coords = np.column_stack(
-            [self._mesh.node_x[flat_nodes], self._mesh.node_y[flat_nodes]]
-        )
-        ring_index = np.repeat(np.arange(fnc.n_elements), fnc.nodes_per_element())
-        rings = shapely.linearrings(coords, indices=ring_index)
-        return list(shapely.polygons(rings))
+        """One shapely polygon per face, in face order."""
+        return list(_face_polygons(self._mesh))
 
     def locate_nearest_node(
         self,

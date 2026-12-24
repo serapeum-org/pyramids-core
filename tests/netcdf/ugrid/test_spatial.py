@@ -525,3 +525,23 @@ class TestCrop:
         """
         with pytest.raises(TypeError, match="requires"):
             unit_square_dataset.spatial.crop()
+
+
+class TestFacePolygonsAreBuiltOnce:
+    """The face tree and the face polygons share one list, whichever is asked for first (#1975)."""
+
+    @pytest.mark.parametrize("first", ["face_polygons", "face_rtree"])
+    def test_one_build_serves_both(self, unit_square_mesh, monkeypatch, first):
+        built = []
+        build = MeshSpatialIndex._build_face_polygons
+        monkeypatch.setattr(
+            MeshSpatialIndex,
+            "_build_face_polygons",
+            lambda self: built.append(1) or build(self),
+        )
+        index = MeshSpatialIndex(unit_square_mesh)
+        getattr(index, first)
+        polygons = index.face_polygons
+        assert index.face_rtree.geometries.tolist() == polygons
+        assert index.face_polygons is polygons
+        assert len(built) == 1
