@@ -1429,7 +1429,8 @@ These change what an existing call answers, **without a warning**:
   ([#1935](https://github.com/serapeum-org/pyramids-core/issues/1935)). The default, `skipna=True`, is unchanged,
   and `mesh advanced coarsen --no-skipna` follows.
 - **`NetCDFBase.curvefit(bounds=...)`** takes a side with one entry, such as `([0.0], [10.0])`, for every parameter, and
-  raises for a lower bound equal to its upper one. Both used to pass the check and then answer `NaN` in every cell
+  raises for a lower bound equal to its upper one or a `None` inside the pair (use `np.inf`). They used to pass the
+  check and then answer `NaN` in every cell
   ([#1934](https://github.com/serapeum-org/pyramids-core/issues/1934)).
 - **`analysis.footprint`** returns a `GeoDataFrame` with the mesh CRS, one row per separate outline, or `None` when
   nothing is covered.

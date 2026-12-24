@@ -4999,7 +4999,7 @@ class _Selection(_Engine["NetCDFBase"]):
                 converges on nonsense.
             bounds: `(lower, upper)` limits for the parameters, each a scalar or one entry per
                 parameter, or `None` for unbounded. A side with a single entry stands for every
-                parameter.
+                parameter, and `np.inf` for no limit on one of them.
             full: Whether to prepend the residual-sum-of-squares slot, stamped `-1`. It goes
                 first so the `param` axis stays ascending, which keeps the coordinate-aware
                 members usable on the result.

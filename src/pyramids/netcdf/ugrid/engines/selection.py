@@ -1361,7 +1361,7 @@ class _MeshSelection(_MeshEngine):
                 signature.
             variable_name: Variable to fit (default: every temporal variable).
             bounds: `(lower, upper)` limits for the parameters, each a number or one entry per
-                parameter. `None` (the default) leaves them free.
+                parameter, with `np.inf` for no limit. `None` (the default) leaves them free.
             full: Put the sum of the squared residuals first on the `parameter` axis, before the
                 parameters.
 
