@@ -321,3 +321,27 @@ class TestNcDelAttr:
             main(["nc", "inspect", "del-attr", str(_NC), out, "--name", "not_present"])
             == 0
         )
+
+
+class TestCurvilinearParity:
+    """follow-up: nc inspect curvilinear-coords."""
+
+    _CURV = _DATA / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc"
+
+    def test_curvilinear_coords_json(self, capsys):
+        """curvilinear-coords reports the 2-D lon/lat shapes for a curvilinear variable."""
+        rc = main(
+            [
+                "nc",
+                "inspect",
+                "curvilinear-coords",
+                str(self._CURV),
+                "--var",
+                "salt",
+                "--json",
+            ]
+        )
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["curvilinear"] is True
+        assert len(payload["lon_shape"]) == 2

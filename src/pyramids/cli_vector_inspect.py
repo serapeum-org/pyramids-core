@@ -215,6 +215,26 @@ def _add_src_layer_json(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help=_HELP_JSON)
 
 
+def _cmd_vector_schema(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector inspect schema`` — the OGR-style schema.
+
+    Args:
+        args: Parsed args with ``src``, ``layer``, ``json``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    schema = dict(fc.schema)
+    schema["crs"] = None if schema.get("crs") is None else str(schema["crs"])
+    if args.json:
+        print(json.dumps(json_sanitize(schema)))
+    else:
+        for key, value in schema.items():
+            print(f"{key}: {value}")
+    return 0
+
+
 def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     """Register the read-only ``vector`` inspection commands on ``vsub``.
 
@@ -228,6 +248,12 @@ def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     v_finfo = vsub.add_parser("feature-info", help="metadata read without geometry")
     _add_src_layer_json(v_finfo)
     v_finfo.set_defaults(func=_cmd_vector_feature_info)
+
+    v_schema = vsub.add_parser(
+        "schema", help="OGR-style schema (geometry + field types)"
+    )
+    _add_src_layer_json(v_schema)
+    v_schema.set_defaults(func=_cmd_vector_schema)
 
     v_layers = vsub.add_parser("list-layers", help="list the vector-layer names")
     v_layers.add_argument("src", help=_HELP_SRC)

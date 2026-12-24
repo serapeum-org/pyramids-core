@@ -420,6 +420,39 @@ def _cmd_vector_geodesic_distance(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_vector_geodesic_azimuth(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector geodesic-azimuth`` — forward bearing to ``--other``.
+
+    Args:
+        args: Parsed args with ``src``, ``other``, ``json``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    fc = FeatureCollection.read_file(args.src)
+    other = FeatureCollection.read_file(args.other)
+    _emit_series(args, fc.geodesic_azimuth(other), "geodesic_azimuth")
+    return 0
+
+
+def _cmd_vector_geodesic_segmentize(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector geodesic-segmentize`` — densify lines along the geodesic.
+
+    Args:
+        args: Parsed args with ``src``, ``dst``, ``layer``, ``max_step``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.dst, args.overwrite)
+    fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    result = fc.geodesic_segmentize(args.max_step)
+    driver = resolve_vector_driver(args.dst, None)
+    _as_collection(result).to_file(args.dst, driver=driver)
+    info_print(args, f"wrote {args.dst}")
+    return 0
+
+
 def _cmd_vector_distance(args: argparse.Namespace) -> int:
     """Handle ``pyramids vector distance`` — planar distance to ``--other``.
 
@@ -584,6 +617,19 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
     )
     v_poly.set_defaults(func=_cmd_vector_polygonize)
 
+    v_gseg = vsub.add_parser(
+        "geodesic-segmentize", help="densify lines along the geodesic"
+    )
+    _add_write_args(v_gseg)
+    v_gseg.add_argument(
+        "--max-step",
+        dest="max_step",
+        type=float,
+        required=True,
+        help="maximum spacing in metres between inserted points",
+    )
+    v_gseg.set_defaults(func=_cmd_vector_geodesic_segmentize)
+
     v_fish = vsub.add_parser("fishnet", help="a grid of square cell polygons")
     v_fish.add_argument("dst", help=_HELP_DST_VECTOR)
     v_fish.add_argument(
@@ -690,6 +736,12 @@ def _add_measurement_commands(
     v_gdist.add_argument("--unit", default="m", help="m (default), km, mi or nmi")
     v_gdist.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_gdist.set_defaults(func=_cmd_vector_geodesic_distance)
+
+    v_gaz = vsub.add_parser("geodesic-azimuth", help="forward bearing to --other")
+    v_gaz.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_gaz.add_argument("--other", required=True, help=_HELP_OTHER)
+    v_gaz.add_argument("--json", action="store_true", help=_HELP_JSON)
+    v_gaz.set_defaults(func=_cmd_vector_geodesic_azimuth)
 
     v_dist = vsub.add_parser("distance", help="planar distance to --other")
     v_dist.add_argument("src", help=_HELP_SRC_VECTOR)

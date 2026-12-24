@@ -7,10 +7,12 @@ suggestion.
 ## Command tree
 
 - `align` — align every timestep to a reference raster grid
+- `animate` — animate the stack's rasters (alias of plot)
 - `clip` — clamp every timestep's values to [lower, upper]
 - `crop` — crop every timestep to a mask or bbox
 - `info` — summarize a raster stack
 - `merge` — mosaic every timestep into one raster
+- `plot` — render the stack as an animation via cleopatra
 - `reduce` — write a time reduction of a stack
 - `reproject` — reproject every timestep to a target CRS
 - `resample` — calendar-frequency time reduction (one raster per window)
@@ -74,6 +76,31 @@ pyramids collection align [-h] [--source {files,zarr,archive}] [--member-glob ME
 | `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
 | `--reference` | **required** | reference raster whose grid to adopt |
 | `--resampling` | optional | resampling method |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids collection animate`
+
+animate the stack's rasters (alias of plot)
+
+Renders the stack of timestep slices as an animation through cleopatra; the Agg backend is forced first so a
+headless run never pops a GUI window. Identical to `plot` under the cross-class name.
+
+```text
+pyramids collection animate [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--band BAND] [--fps FPS] [--overwrite] glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination animation path (e.g. .gif) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--band` | optional | band to render (default: 0) |
+| `--fps` | optional | frames per second (default: 2) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids collection clip`
@@ -166,6 +193,31 @@ pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob ME
 | `--nodata` | optional | no-data value for the mosaic (default: inherit from the timesteps) |
 | `--bbox` | optional | restrict the mosaic to this window |
 | `--bbox-crs` | optional | CRS of --bbox (default: the mosaic's own CRS) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids collection plot`
+
+render the stack as an animation via cleopatra
+
+Renders the stack of timestep slices as animation frames through cleopatra; the Agg backend is forced first so a
+headless run never pops a GUI window.
+
+```text
+pyramids collection plot [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--band BAND] [--fps FPS] [--overwrite] glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination animation path (e.g. .gif) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--band` | optional | band to render (default: 0) |
+| `--fps` | optional | frames per second (default: 2) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids collection reduce`

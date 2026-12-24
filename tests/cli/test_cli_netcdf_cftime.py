@@ -589,3 +589,42 @@ class TestSortbyVariableResolution:
         out = str(tmp_path / "sb.nc")
         with pytest.raises(ValueError, match="pass --var"):
             run(["sortby", str(_NC_PLEV), out, _DIM, "plev"])
+
+
+class TestNcSelectionParity:
+    """#1917 — nc curvefit / update / broadcast-like / broadcast-equals."""
+
+    def test_curvefit_fits_a_named_model(self, tmp_path):
+        """curvefit --model linear fits a per-cell line and writes the param cube."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0, 4.0])
+        out = str(tmp_path / "out.nc")
+        rc = run(
+            [
+                "curvefit",
+                src,
+                out,
+                "--dim",
+                "time",
+                "--model",
+                "linear",
+                "--p0",
+                "1",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert NetCDFBase.read_file(out) is not None, "output must re-read"
+
+    def test_update_writes_variables_in(self, tmp_path):
+        """update writes another cube's variables into this one, in place."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0])
+        out = str(tmp_path / "out.nc")
+        assert run(["update", src, out, "--other", src]) == 0
+        assert NetCDFBase.read_file(out) is not None
+
+    def test_broadcast_like(self, tmp_path):
+        """broadcast-like adopts another cube's band layout."""
+        src = _time_cube(str(tmp_path / "t.nc"), [1.0, 2.0, 3.0])
+        out = str(tmp_path / "out.nc")
+        assert run(["broadcast-like", src, out, "--other", src]) == 0
+        assert NetCDFBase.read_file(out) is not None

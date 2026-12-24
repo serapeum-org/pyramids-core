@@ -295,6 +295,61 @@ class TestGroupedCliStructure:
             ),
             # #1907 — nc import from-array (the only CLI-shaped member of the issue).
             ("nc", "import", {"from-array"}),
+            # #1914 — mesh selection analytics parity with the nc advanced tier.
+            (
+                "mesh",
+                "advanced",
+                {
+                    "reduce",
+                    "cumulative",
+                    "interp",
+                    "pad",
+                    "rolling-exp",
+                    "groupby-bins",
+                    "assign-coords",
+                    "rename-dims",
+                    "drop-dims",
+                    "set-coords",
+                    "reset-coords",
+                    "update",
+                },
+            ),
+            # #1915 — mesh analysis reducers / stats / extract-series / combine.
+            (
+                "mesh",
+                "analysis",
+                {"stats", "weighted", "combine", "extract-series"},
+            ),
+            # #1916 — mesh constructors + dimension-values inspection.
+            ("mesh", "read", {"mesh1d", "combine-partitions"}),
+            ("mesh", "inspect", {"dim-values"}),
+            # #1917 — nc container-level transforms + curvefit + from-bytes + broadcast ops.
+            ("nc", "", {"reproject", "resample"}),
+            ("nc", "import", {"bytes"}),
+            ("nc", "calc", {"curvefit"}),
+            ("nc", "advanced", {"update", "broadcast-like"}),
+            # follow-ups: trace_particles (#1912 sibling of streamlines) + nc curvilinear-coords.
+            ("raster", "", {"particles"}),
+            ("nc", "inspect", {"curvilinear-coords"}),
+            # #1919 — vector geodesic/schema/plot + collection plot/animate.
+            ("vector", "tess", {"geodesic-azimuth", "geodesic-segmentize"}),
+            ("vector", "inspect", {"schema"}),
+            ("vector", "", {"plot"}),
+            ("collection", "", {"plot", "animate"}),
+            # #1918 — raster analysis/spatial/bands/vector gaps.
+            (
+                "raster",
+                "",
+                {
+                    "normalize",
+                    "data-extent",
+                    "fill-domain",
+                    "extract-series",
+                    "streamlines",
+                    "change-no-data",
+                    "set-metadata",
+                },
+            ),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.

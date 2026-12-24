@@ -212,6 +212,25 @@ def _cmd_values(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mesh_dim_values(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh inspect dim-values`` — the coordinate values of a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``dim``, ``json``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    mesh = MeshDataset.read_file(args.file)
+    values = mesh.get_dimension_values(args.dim)
+    listed = None if values is None else np.asarray(values).tolist()
+    if args.json:
+        print(json.dumps(json_sanitize({"dimension": args.dim, "values": listed})))
+    else:
+        print(f"{args.dim}: {listed}")
+    return 0
+
+
 def _cmd_exterior_edges(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh exterior-edges`` — write boundary edges as lines.
 
@@ -483,6 +502,17 @@ def _add_values(msub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=_cmd_values)
 
 
+def _add_dim_values(msub: argparse._SubParsersAction) -> None:
+    """Register ``dim-values``."""
+    parser = msub.add_parser("dim-values", help="the coordinate values of a dimension")
+    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument(
+        "--dim", required=True, help="dimension name, as listed by dimension_names"
+    )
+    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.set_defaults(func=_cmd_mesh_dim_values)
+
+
 def _add_geometry_verb(
     msub: argparse._SubParsersAction, name: str, help_text: str, func: object
 ) -> None:
@@ -550,6 +580,7 @@ def add_ugrid_inspect_commands(
     """
     _add_summary(msub)
     _add_mesh_names(msub)
+    _add_dim_values(msub)
     _add_get(advanced or msub)
     _add_keys(advanced or msub)
     _add_items(advanced or msub)

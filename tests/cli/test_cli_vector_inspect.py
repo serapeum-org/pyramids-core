@@ -278,3 +278,13 @@ def test_info_payload_object_with_dict() -> None:
 def test_info_payload_plain_value() -> None:
     """_info_payload falls back to str() for a value with no __dict__."""
     assert _info_payload(42) == "42"
+
+
+class TestSchemaParity:
+    """#1919 — vector inspect schema."""
+
+    def test_schema_json(self, capsys):
+        """schema --json reports geometry, properties and crs."""
+        assert _run(["schema", _POLYGONS, "--json"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert {"geometry", "properties", "crs"} <= set(payload)
