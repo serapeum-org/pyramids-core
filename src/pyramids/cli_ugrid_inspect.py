@@ -9,8 +9,8 @@ Thin 1:1 wrappers over the read-only inspection surface of
 - **geometry verbs** (``exterior-edges``, ``exterior-faces``, ``circumcenters``,
   ``bounding-polygon``) derive vector geometry and write it to a vector file whose
   driver is resolved from the extension (or ``--driver``).
-- **array verbs** (``sparse-adjacency``, ``connected-components``, ``active-mask``,
-  ``masked-values``) print a numeric summary and, with ``--output``, persist the
+- **array verbs** (``sparse-adjacency``, ``connected-components``, `aspect-ratios`,
+  ``active-mask``, ``masked-values``) print a numeric summary and, with ``--output``, persist the
   array (``.npy``, or ``.npz`` for the sparse matrix).
 
 No mesh logic lives here — every handler maps 1:1 onto an existing ``MeshDataset``
@@ -360,6 +360,41 @@ def _cmd_connected_components(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_aspect_ratios(args: argparse.Namespace) -> int:
+    """Handle `pyramids mesh inspect aspect-ratios` — the quality score of every triangle.
+
+    Prints the number of faces, how many are degenerate (their corners lie on one line, which
+    scores `inf`), and the smallest, largest and mean score of the others. With `--output` every
+    score is written to a `.npy` file instead.
+
+    Args:
+        args: Parsed args with `file`, `output`, `overwrite`, `json`.
+
+    Returns:
+        int: `0` on success.
+    """
+    mesh = MeshDataset.read_file(args.file)
+    scores = mesh.topology.aspect_ratios()
+    shaped = scores[np.isfinite(scores)]
+    payload = {
+        "n_elements": int(scores.size),
+        "n_degenerate": int(scores.size - shaped.size),
+        "min": float(shaped.min()) if shaped.size else None,
+        "max": float(shaped.max()) if shaped.size else None,
+        "mean": float(shaped.mean()) if shaped.size else None,
+    }
+    if args.output:
+        refuse_existing(args.output, args.overwrite)
+        np.save(args.output, scores)
+        info_print(args, f"wrote {args.output}")
+    elif args.json:
+        print(json.dumps(payload))
+    else:
+        for key, value in payload.items():
+            print(f"{key}: {value}")
+    return 0
+
+
 def _cmd_active_mask(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh active-mask`` — a variable's active-cell mask.
 
@@ -608,6 +643,14 @@ def add_ugrid_inspect_commands(
         "bounding-polygon",
         "write the mesh outline polygon",
         _cmd_bounding_polygon,
+    )
+    _add_array_verb(
+        msub,
+        "aspect-ratios",
+        "score the shape of every triangle (1.0 is best)",
+        _cmd_aspect_ratios,
+        with_variable=False,
+        output_ext=".npy",
     )
     sparse = (advanced or msub).add_parser(
         "sparse-adjacency", help="the mesh adjacency matrix (summary / .npz)"

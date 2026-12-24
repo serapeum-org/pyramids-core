@@ -387,6 +387,7 @@ _HELP_ARGVS = [
     ["mesh", "advanced", "active-mask", "--help"],
     ["mesh", "plot", "animate", "--help"],
     ["mesh", "analysis", "aspect", "--help"],
+    ["mesh", "inspect", "aspect-ratios", "--help"],
     ["mesh", "export", "attach-data", "--help"],
     ["mesh", "advanced", "bfill", "--help"],
     ["mesh", "analysis", "binary-dilation", "--help"],
