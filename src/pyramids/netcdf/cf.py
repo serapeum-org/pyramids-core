@@ -13,6 +13,7 @@ import math
 import re
 from typing import Any
 
+import numpy as np
 from osgeo import gdal, osr
 
 from pyramids.base.crs import sr_from_wkt
@@ -35,9 +36,10 @@ def write_single_attr(
     serves the MDArray writers, `write_global_attributes`, and
     `NetCDFBase.set_global_attribute` alike.
 
-    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int, float, a
-    non-empty numeric `list`/`tuple` (written as a real CF vector attribute rather than its
-    Python repr), and fallback-to-string for everything else.
+    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int (int32, or
+    int64 when it does not fit, or text beyond that), float, a non-empty numeric `list`/`tuple` (written as a real CF
+    vector attribute rather than its Python repr), and fallback-to-string for everything else.
+    A numeric NumPy scalar or array is written as the Python value it holds.
 
     Exceptions propagate. Callers that want the per-attribute "skip and log" behaviour wrap
     the call themselves — `_write_attrs` does, `set_global_attribute` deliberately does not.
@@ -55,6 +57,8 @@ def write_single_attr(
             target.DeleteAttribute(name)
         except RuntimeError:
             pass  # nosec B110 - no attribute of that name to replace
+    if isinstance(value, (np.generic, np.ndarray)) and value.dtype.kind in "biuf":
+        value = value.tolist()
     if isinstance(value, bool):
         attr = target.CreateAttribute(
             name,
@@ -70,11 +74,13 @@ def write_single_attr(
             [],
             gdal.ExtendedDataType.Create(gdal.GDT_Float64),
         )
-    elif isinstance(value, int):
+    elif isinstance(value, int) and -(2**63) <= value < 2**63:
+        # GDAL clamps a value that does not fit the type instead of refusing it.
+        fits = -(2**31) <= value < 2**31
         attr = target.CreateAttribute(
             name,
             [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+            gdal.ExtendedDataType.Create(gdal.GDT_Int32 if fits else gdal.GDT_Int64),
         )
     elif isinstance(value, (list, tuple)) and len(value) > 0:
         if isinstance(value[0], (int, float)):

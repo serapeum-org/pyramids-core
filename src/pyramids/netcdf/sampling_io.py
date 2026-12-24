@@ -48,7 +48,12 @@ from pyramids.feature.series import (
     SeriesAxis,
 )
 from pyramids.netcdf._mdim import open_mdarray
-from pyramids.netcdf.cf import build_coordinate_attrs, write_attributes_to_md_array
+from pyramids.netcdf.cf import (
+    build_coordinate_attrs,
+    write_attributes_to_md_array,
+    write_global_attributes,
+)
+from pyramids.netcdf.utils import _read_attributes
 
 #: The global attribute CF keys a discrete-sampling file on. A reader checks this first, because
 #: without it the file is not a DSG at all and any structure read out of it would be invented.
@@ -125,6 +130,10 @@ def write_cf_timeseries(
     The on-disk layout follows the dataset's own axis: a shared axis writes CF's orthogonal
     multidimensional layout, a per-station axis writes the incomplete one, and a ragged axis writes
     one of the two ragged forms, selected by ``ragged_form``.
+
+    The dataset's ``global_attributes`` are written with their types: text, numbers and lists of
+    numbers. A ``bool`` is written as 1 or 0, because netCDF has no such type. ``featureType`` is
+    the writer's own and is always ``timeSeries``.
 
     Args:
         dataset: The dataset to write. Must carry point stations -- see *Raises*.
@@ -222,14 +231,10 @@ def write_cf_timeseries(
     _warn_dropped_sections(dataset)
     handle = gdal.GetDriverByName("netCDF").CreateMultiDimensional(path)
     group = handle.GetRootGroup()
-    group.CreateAttribute(
-        "featureType", [], gdal.ExtendedDataType.CreateString()
-    ).WriteString(FEATURE_TYPE)
-    for key, value in dataset.global_attributes.items():
-        if isinstance(value, str):
-            group.CreateAttribute(
-                key, [], gdal.ExtendedDataType.CreateString()
-            ).WriteString(value)
+    # `featureType` last, so the dataset's own attributes cannot replace it: a reader keys on it.
+    write_global_attributes(
+        group, {**dataset.global_attributes, "featureType": FEATURE_TYPE}
+    )
     station_dim = _write_instances(group, dataset)
     axis = dataset.series_axis
     if axis.layout == "ragged":
@@ -759,7 +764,8 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
         path: The file to read.
 
     Returns:
-        SamplingDataset: The dataset, with station names, coordinates, CRS, units and the axis.
+        SamplingDataset: The dataset, with station names, coordinates, CRS, units, the axis and
+        the file's global attributes. Those include ``Conventions`` and ``featureType``.
 
     Raises:
         ValueError: The file is not a CF ``timeSeries`` file, or its axis variable is missing.
@@ -854,6 +860,7 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
         axis=axis,
         crs_wkt=crs_wkt,
         file_name=path,
+        global_attributes=_read_attributes(group),
     )
 
 
