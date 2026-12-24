@@ -8,6 +8,8 @@ pins the ground answer, and several contrast it with the inherited one.
 
 from __future__ import annotations
 
+import math
+
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -768,3 +770,186 @@ class TestIndexAlignment:
         result = fc.geodesic_distance([Point(1, 0), Point(1, 60)], unit="km")
         assert result.loc["a"] == pytest.approx(DEGREE_AT_EQUATOR_KM)
         assert result.loc["b"] == pytest.approx(DEGREE_AT_60N_KM)
+
+
+class TestGeodesicCircles:
+    """Geodesic circle polygons of a ground radius around each point (issue #1910)."""
+
+    @staticmethod
+    def _points() -> FeatureCollection:
+        """Two points at the equator and at 60 N, in WGS 84."""
+        return FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(0, 0), Point(10, 60)], crs="EPSG:4326")
+        )
+
+    def test_one_closed_polygon_per_point(self):
+        """Every input point becomes one valid, closed polygon."""
+        circles = self._points().geodesic_circles(500)
+        assert len(circles) == 2
+        assert set(circles.geometry.geom_type) == {"Polygon"}
+        assert all(poly.is_valid and poly.exterior.is_ring for poly in circles.geometry)
+
+    def test_area_matches_pi_r_squared_at_equator_and_60n(self):
+        """Each ring's geodesic area is pi*r^2, the CRS-independent catch for a planar buffer."""
+        circles = self._points().geodesic_circles(500)
+        for area in circles.geodesic_area():
+            assert float(area) == pytest.approx(math.pi * 500**2, rel=0.02)
+
+    def test_vertex_count_follows_n(self):
+        """`n` sets the segment count; the closed ring has n+1 coordinates."""
+        circles = self._points().geodesic_circles(500, n=36)
+        assert len(circles.geometry.iloc[0].exterior.coords) == 37
+
+    def test_radius_is_ground_metres_not_degrees(self):
+        """A 500 m geodesic circle spans ~0.009 degrees, not the ~9000 a planar buffer would."""
+        circle = self._points().geodesic_circles(500).geometry.iloc[0]
+        minx, _miny, maxx, _maxy = circle.bounds
+        assert (maxx - minx) < 0.02
+
+    def test_projected_collection_returns_in_its_own_crs(self):
+        """A UTM collection gets UTM polygons back, measured on the ellipsoid in between."""
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(500000, 5000000)], crs="EPSG:32631")
+        )
+        circles = fc.geodesic_circles(500)
+        assert circles.crs.to_epsg() == 32631
+        assert float(circles.geodesic_area().iloc[0]) == pytest.approx(
+            math.pi * 500**2, rel=0.02
+        )
+
+    def test_index_and_columns_are_preserved(self):
+        """The new collection keeps the index and attribute columns."""
+        gdf = gpd.GeoDataFrame(
+            {"name": ["a", "b"]},
+            geometry=[Point(0, 0), Point(10, 60)],
+            crs="EPSG:4326",
+            index=[5, 9],
+        )
+        circles = FeatureCollection(gdf).geodesic_circles(500)
+        assert list(circles.index) == [5, 9]
+        assert list(circles["name"]) == ["a", "b"]
+
+    @pytest.mark.parametrize("bad", [0.0, -1.0])
+    def test_non_positive_radius_raises(self, bad: float):
+        """A zero or negative radius is refused."""
+        with pytest.raises(ValueError, match="radius_m"):
+            self._points().geodesic_circles(bad)
+
+    def test_too_few_vertices_raises(self):
+        """A polygon needs at least three vertices, so `n` under 3 is refused."""
+        with pytest.raises(ValueError, match="n must be"):
+            self._points().geodesic_circles(500, n=2)
+
+    def test_non_point_raises(self):
+        """A line has no single centre, so it is refused."""
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326")
+        )
+        with pytest.raises(InvalidGeometryError):
+            fc.geodesic_circles(500)
+
+    def test_no_crs_raises(self):
+        """Without a CRS nothing says what the coordinates measure."""
+        fc = FeatureCollection(gpd.GeoDataFrame(geometry=[Point(0, 0)]))
+        with pytest.raises(CRSError):
+            fc.geodesic_circles(500)
+
+    @pytest.mark.parametrize("bad", [np.nan, np.inf])
+    def test_non_finite_radius_raises(self, bad: float):
+        """A nan or infinite radius is refused by the finite check."""
+        with pytest.raises(ValueError, match="radius_m"):
+            self._points().geodesic_circles(bad)
+
+    def test_grad_axis_crs_is_refused(self):
+        """A grad-axis geographic CRS (NTF Paris) is refused, not silently inflated."""
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4807")
+        )
+        with pytest.raises(CRSError, match="grad"):
+            fc.geodesic_circles(500)
+
+    def test_empty_collection_returns_empty(self):
+        """A collection with no rows yields an empty collection, not an error."""
+        fc = FeatureCollection(gpd.GeoDataFrame(geometry=[], crs="EPSG:4326"))
+        circles = fc.geodesic_circles(500)
+        assert len(circles) == 0
+
+
+class TestGeodesicEllipses:
+    """Geodesic ellipse polygons of a ground size, oriented by bearing (issue #1910)."""
+
+    @staticmethod
+    def _origin() -> FeatureCollection:
+        """A single point at the origin, in WGS 84."""
+        return FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+        )
+
+    def test_area_matches_pi_a_b(self):
+        """The geodesic area is pi*a*b for semi-axes a_m and b_m."""
+        ellipse = self._origin().geodesic_ellipses(1000, 500)
+        assert float(ellipse.geodesic_area().iloc[0]) == pytest.approx(
+            math.pi * 1000 * 500, rel=0.03
+        )
+
+    def test_bearing_orients_the_major_axis(self):
+        """Bearing 90 lays the semi-major axis east-west; bearing 0 lays it north-south."""
+        east_west = self._origin().geodesic_ellipses(1000, 300, bearing=90)
+        north_south = self._origin().geodesic_ellipses(1000, 300, bearing=0)
+        ew = east_west.geometry.iloc[0].bounds
+        ns = north_south.geometry.iloc[0].bounds
+        assert (ew[2] - ew[0]) > (ew[3] - ew[1])
+        assert (ns[3] - ns[1]) > (ns[2] - ns[0])
+
+    def test_equal_axes_match_a_circle(self):
+        """Equal semi-axes reproduce the circle of that radius."""
+        ellipse = self._origin().geodesic_ellipses(500, 500).geometry.iloc[0]
+        circle = self._origin().geodesic_circles(500).geometry.iloc[0]
+        assert ellipse.area == pytest.approx(circle.area, rel=1e-6)
+
+    @pytest.mark.parametrize("a_m, b_m", [(0.0, 500.0), (1000.0, -1.0)])
+    def test_non_positive_axis_raises(self, a_m: float, b_m: float):
+        """A zero or negative semi-axis is refused."""
+        with pytest.raises(ValueError):
+            self._origin().geodesic_ellipses(a_m, b_m)
+
+    def test_non_finite_bearing_raises(self):
+        """A non-finite bearing is refused, naming the argument."""
+        with pytest.raises(ValueError, match="bearing"):
+            self._origin().geodesic_ellipses(1000, 500, bearing=np.nan)
+
+
+class TestGeodesicRectangles:
+    """Geodesic rectangle polygons of a ground size, oriented by bearing (issue #1910)."""
+
+    @staticmethod
+    def _origin() -> FeatureCollection:
+        """A single point at the origin, in WGS 84."""
+        return FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+        )
+
+    def test_area_matches_width_times_height(self):
+        """The geodesic area is width_m * height_m."""
+        rect = self._origin().geodesic_rectangles(1000, 600)
+        assert float(rect.geodesic_area().iloc[0]) == pytest.approx(
+            1000 * 600, rel=0.02
+        )
+
+    def test_four_corners_closed(self):
+        """A rectangle is one polygon with four corners and a closing coordinate."""
+        rect = self._origin().geodesic_rectangles(1000, 600).geometry.iloc[0]
+        assert rect.geom_type == "Polygon"
+        assert len(rect.exterior.coords) == 5
+
+    def test_height_runs_along_bearing(self):
+        """At bearing 0 the height side runs north-south, so the y-span is the longer one."""
+        rect = self._origin().geodesic_rectangles(200, 1000, bearing=0).geometry.iloc[0]
+        minx, miny, maxx, maxy = rect.bounds
+        assert (maxy - miny) > (maxx - minx)
+
+    @pytest.mark.parametrize("width_m, height_m", [(0.0, 600.0), (1000.0, -1.0)])
+    def test_non_positive_side_raises(self, width_m: float, height_m: float):
+        """A zero or negative side is refused."""
+        with pytest.raises(ValueError):
+            self._origin().geodesic_rectangles(width_m, height_m)
