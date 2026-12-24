@@ -155,3 +155,60 @@ class TestRaggedWrappingFace:
         assert abs(abs(float(cx[1])) - PI) < 0.05, (
             f"padded seam triangle centroid {cx[1]} should be ~+/-pi"
         )
+
+
+class TestCropChecksItsBox:
+    """A box that cannot be one is refused, and one across the 180 line is not (#1959)."""
+
+    @staticmethod
+    def _band(start: float, stop: float, epsg: int | None = 4326) -> MeshDataset:
+        """Ten-degree squares from `start` to `stop`, each holding its western longitude."""
+        lon = np.arange(start, stop + 1.0, 10.0)
+        n = lon.size - 1
+        return MeshDataset.from_arrays(
+            node_x=np.tile(lon, 2),
+            node_y=np.repeat([0.0, 10.0], n + 1),
+            face_node_connectivity=np.array(
+                [[i, i + 1, i + n + 2, i + n + 1] for i in range(n)]
+            ),
+            data={"west": lon[:-1]},
+            epsg=epsg,
+        )
+
+    @pytest.mark.parametrize(
+        ("bbox", "message"),
+        [
+            ((0.0, 10.0, 10.0, 0.0), "south < north"),
+            ((5.0, 0.0, 5.0, 10.0), "west < east"),
+            ((np.nan, 0.0, 10.0, 10.0), "must not be NaN"),
+            ((20.0, 0.0, 0.0, 10.0), "may be transposed"),
+        ],
+    )
+    def test_a_malformed_box(self, bbox, message):
+        mesh = self._band(0.0, 40.0)
+        with pytest.raises(ValueError, match=message):
+            mesh.spatial.crop(bbox=bbox)
+
+    def test_west_past_east_means_nothing_in_a_projected_crs(self):
+        mesh = self._band(0.0, 40.0, epsg=32631)
+        with pytest.raises(ValueError, match="west < east"):
+            mesh.spatial.crop(bbox=(20.0, 0.0, 0.0, 10.0))
+
+    @pytest.mark.parametrize(
+        ("frame", "expected"),
+        [((-180.0, 180.0), [-180.0, 170.0]), ((0.0, 360.0), [170.0, 180.0])],
+        ids=["-180 to 180", "0 to 360"],
+    )
+    def test_a_box_across_the_180_line(self, frame, expected):
+        kept = self._band(*frame).spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0))
+        assert sorted(kept["west"].data.tolist()) == expected
+
+    def test_a_box_across_the_180_line_onto_a_projected_mesh(self):
+        """EPSG:3832 is centred on the Pacific, so the line is not an edge there."""
+        mesh = self._band(150.0, 210.0).spatial.to_crs(3832)
+        kept = mesh.spatial.crop(bbox=(170.0, -1.0, -170.0, 11.0), epsg=4326)
+        assert sorted(kept["west"].data.tolist()) == [170.0, 180.0]
+
+    def test_an_open_side(self):
+        kept = self._band(0.0, 40.0).spatial.crop(bbox=(20.0, 0.0, np.inf, 10.0))
+        assert kept["west"].data.tolist() == [20.0, 30.0]

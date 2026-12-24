@@ -27,12 +27,17 @@ from shapely import STRtree
 from shapely.ops import unary_union
 
 from pyramids.base.crs import sr_from_epsg
+from pyramids.dataset.engines.spatial import _extent_reaches_seam, _split_lon_bbox
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import _KEEP_ACTIVE, MeshVariable
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+
+#: `(west, south, east, north)`.
+Box = tuple[float, float, float, float]
 
 
 class MeshSpatialIndex:
@@ -344,13 +349,85 @@ def subset_by_bounds(
         wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
         (the ``subset_by_bounds`` accessor was removed in that break).
     """
-    mesh = dataset.mesh
-    cx, cy = mesh.face_centroids
-    mask = (cx >= xmin) & (cx <= xmax) & (cy >= ymin) & (cy <= ymax)
-    selected_faces = np.nonzero(mask)[0].tolist()
+    boxes = [(xmin, ymin, xmax, ymax)]
+    return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))
 
-    result = _subset_mesh_by_face_indices(dataset, selected_faces)
-    return result
+
+def crop_to_box(
+    dataset: Any, bbox: Box, *, wraps: bool
+) -> tuple[Mesh2d, dict[str, MeshVariable]]:
+    """Subset a mesh to the faces whose centres are in a box in its own CRS.
+
+    Args:
+        dataset: Source MeshDataset.
+        bbox: `(west, south, east, north)`, already checked by :func:`checked_box`.
+        wraps: Whether the CRS is geographic, where `west > east` crosses the 180 line.
+
+    Returns:
+        tuple: `(mesh, data_variables)` for the faces in the box.
+
+    Raises:
+        ValueError: The box crosses the 180 line and the mesh does not reach it.
+    """
+    boxes = [bbox]
+    if wraps and bbox[0] > bbox[2]:
+        mesh = dataset.mesh
+        corners = mesh.face_node_connectivity.as_masked()
+        longitude = np.ma.masked_array(
+            mesh.node_x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
+        )
+        # The width of a typical face, as a raster uses the width of a cell. The median, since a
+        # face across the 180 line can look as wide as the globe.
+        spans = np.ma.max(longitude, axis=1) - np.ma.min(longitude, axis=1)
+        width = float(np.median(np.asarray(spans)))
+        lon_min, lon_max = float(mesh.node_x.min()), float(mesh.node_x.max())
+        boxes = _split_lon_bbox(bbox, lon_max, width)
+        if len(boxes) > 1 and not _extent_reaches_seam(lon_min, lon_max, width):
+            raise ValueError(
+                f"bbox has west={bbox[0]} > east={bbox[2]}, which crosses the 180 line, but "
+                f"the mesh runs from {lon_min:g} to {lon_max:g} and does not reach it. The bbox "
+                "may be transposed."
+            )
+    return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))
+
+
+def checked_box(bbox: Any, *, wraps: bool) -> Box:
+    """A `(west, south, east, north)` box as four floats, refused when it cannot be one.
+
+    Args:
+        bbox: The box as the caller gave it. A side may be infinite, to leave it open.
+        wraps: Whether its CRS is geographic, where `west > east` crosses the 180 line.
+
+    Returns:
+        tuple: The four edges.
+
+    Raises:
+        ValueError: `bbox` does not hold four numbers, holds a `NaN`, or has no width or height.
+    """
+    if len(bbox) != 4:
+        raise ValueError(
+            "bbox must be a 4-tuple of (west, south, east, north), "
+            f"got {len(bbox)} value(s)"
+        )
+    west, south, east, north = (float(edge) for edge in bbox)
+    if np.isnan([west, south, east, north]).any():
+        raise ValueError(f"bbox coordinates must not be NaN; got {tuple(bbox)!r}")
+    if west == east or (west > east and not wraps):
+        raise ValueError(f"bbox must satisfy west < east; got west={west}, east={east}")
+    if south >= north:
+        raise ValueError(
+            f"bbox must satisfy south < north; got south={south}, north={north}"
+        )
+    return west, south, east, north
+
+
+def _faces_in_boxes(mesh: Mesh2d, boxes: list[Box]) -> list[int]:
+    """The faces whose centres are in any of the boxes."""
+    x, y = mesh.face_centroids
+    inside = np.zeros(mesh.n_face, dtype=bool)
+    for west, south, east, north in boxes:
+        inside |= (x >= west) & (x <= east) & (y >= south) & (y <= north)
+    return np.flatnonzero(inside).tolist()
 
 
 def subset_mesh_by_faces(

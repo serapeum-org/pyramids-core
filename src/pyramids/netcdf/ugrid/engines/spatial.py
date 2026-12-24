@@ -33,9 +33,10 @@ from pyramids.netcdf.ugrid._facades import _MeshFacades
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import (
+    checked_box,
     clip_mesh,
+    crop_to_box,
     resolve_crs,
-    subset_by_bounds,
     wrap_mesh_longitude,
 )
 
@@ -106,8 +107,9 @@ class _MeshSpatial(_MeshEngine):
                 Defaults to True.
             bbox (tuple or list of 4 floats, keyword-only):
                 ``(west, south, east, north)`` in the mesh CRS, or in ``epsg`` when supplied. Accepts
-                a tuple or a list. Selects faces by the axis-aligned envelope; not affected by
-                ``touch``. Mutually exclusive with ``mask``.
+                a tuple or a list. Selects the faces whose centre is in the box; not affected by
+                ``touch``. In degrees, `west > east` is a box across the 180 line. A side may be
+                infinite. Mutually exclusive with ``mask``.
             epsg (int, keyword-only):
                 CRS of ``bbox``. When it differs from the mesh CRS the box is reprojected to the mesh
                 CRS and subset by its envelope; when it equals the mesh CRS it is a no-op. Defaults to
@@ -118,8 +120,10 @@ class _MeshSpatial(_MeshEngine):
                 variables subset to the surviving elements.
 
         Raises:
-            ValueError: If both ``mask`` and ``bbox`` are supplied, if ``bbox`` is not a 4-tuple, or
-                if ``epsg`` is given for a ``bbox`` but the mesh has no CRS to reproject into.
+            ValueError: If both ``mask`` and ``bbox`` are supplied; if ``bbox`` is not a 4-tuple,
+                holds a `NaN` or has no width or height; if it crosses the 180 line, which the
+                mesh does not reach; or if ``epsg`` is given for a ``bbox`` but the mesh has no CRS
+                to reproject into.
             TypeError: If neither ``mask`` nor ``bbox`` is supplied.
 
         Examples:
@@ -151,30 +155,25 @@ class _MeshSpatial(_MeshEngine):
         if bbox is not None:
             if mask is not None:
                 raise ValueError("crop accepts either `mask` or `bbox`, not both")
-            if len(bbox) != 4:
-                raise ValueError(
-                    "bbox must be a 4-tuple of (west, south, east, north), "
-                    f"got {len(bbox)} value(s)"
-                )
-            west, south, east, north = bbox
-            if epsg is not None and (
-                self._ds.epsg is None
-                or crs_from_user_input(epsg).to_epsg() != self._ds.epsg
+            native = self._ds.crs
+            foreign = None if epsg is None else crs_from_user_input(epsg)
+            given = native if foreign is None else foreign
+            edges = checked_box(bbox, wraps=given is not None and given.is_geographic)
+            if foreign is not None and (
+                self._ds.epsg is None or foreign.to_epsg() != self._ds.epsg
             ):
-                if self._ds.crs is None:
+                if native is None:
                     raise ValueError(
                         f"cannot reproject a bbox given in {epsg!r} into a mesh that has no "
                         "CRS; drop epsg to treat the bbox as native coordinates"
                     )
                 # Reproject the bbox to the mesh CRS and subset by its envelope, so the bbox path
-                # selects faces with the same rule (subset_by_bounds) regardless of the source
-                # CRS. The edges are followed, not the corners alone: a projected edge bulges.
-                west, south, east, north = transform_bbox(
-                    (west, south, east, north), epsg, self._ds.crs
-                )
-            # Call the private subsetter directly, not the now-deprecated `subset_by_bounds`
-            # alias, so a bbox crop does not emit a deprecation warning from inside `crop`.
-            mesh, data_variables = subset_by_bounds(self._ds, west, south, east, north)
+                # selects faces with the same rule regardless of the source CRS. The edges are
+                # followed, not the corners alone: a projected edge bulges.
+                edges = transform_bbox(edges, foreign, native)
+            mesh, data_variables = crop_to_box(
+                self._ds, edges, wraps=native is not None and native.is_geographic
+            )
             result = self._ds._wrap_subset(mesh, data_variables)
         elif mask is not None:
             # Call the private clipper directly. This used to avoid a deprecation warning
