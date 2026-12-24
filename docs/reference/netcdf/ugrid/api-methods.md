@@ -258,7 +258,7 @@ both paths.
 | `focal_std(rings, variable_name)` | **(F)** | Standard deviation over the same neighbourhood |
 | `focal_apply(func, rings, variable_name)` | **(F)** | Arbitrary aggregation over the same neighbourhood |
 | `summary(variables, metrics, skipna, ddof)` | **(D)** | Per-variable summary table |
-| `weighted(variable_name, how, time_index, q)` | **(D)** | Area-weighted statistic |
+| `weighted(variable_name, *, how, time_index, skipna, q)` | **(D)** | Area-weighted statistic |
 | `zonal_stats(zones, variable_name, stats, ...)` | **(D)** | Aggregate within polygon zones |
 
 ---

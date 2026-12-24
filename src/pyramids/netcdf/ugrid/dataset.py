@@ -4000,7 +4000,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return cast("np.typing.NDArray", values)
 
     def _element_values(
-        self, variable_name: str, time_index: int = 0, *, apply_active: bool = False
+        self,
+        variable_name: str,
+        time_index: int = 0,
+        *,
+        apply_active: bool = False,
+        skipna: bool = True,
     ) -> tuple[MeshVariable, np.typing.NDArray]:
         """The per-element values of a variable, no-data blanked to NaN.
 
@@ -4019,6 +4024,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 NaN, the mask reduced to the same step. Defaults to ``False`` — the mask is
                 never applied unless a caller asks, so "dry" stays distinct from "missing"
                 (issue #1331).
+            skipna: Blank the declared no-data value (the default). `False` hands it over as the
+                number it is.
 
         Returns:
             tuple: The :class:`MeshVariable` and its ``(n_elements,)`` float64 values.
@@ -4038,7 +4045,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = np.take(
                 np.asarray(data), time_index, axis=cast("int", var.time_axis_index)
             )
-        result = gaps_as_nan(np.asarray(data), var.nodata)
+        result = gaps_as_nan(np.asarray(data), var.nodata if skipna else None)
         if apply_active and var.active is not None and result.ndim == 1:
             # Reduce a per-step mask to the same step, then blank dry elements. A static mask
             # is used as-is. Only meaningful once `result` is the 1-D per-element vector.

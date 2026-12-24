@@ -232,8 +232,8 @@ DIVERGENT: dict[str, str] = {
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": (
-        "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form. It "
-        "also lacks `skipna`, which is axis-agnostic -- see #1816"
+        "a mesh weights every face by its area at one `time_index`; `weights=`/`dims=` are "
+        "the rectangular form"
     ),
     # constructors and readers. Recovered by the `__func__` unwrap above; the first version
     # of this sweep never compared them, because `inspect.signature` refuses a raw classmethod.
@@ -592,7 +592,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "selection.thin": (('indexers', 'indexers_kwargs'), ('step',)),
     "selection.weighted": (
         ('weights', 'dims', 'how', 'skipna', 'q'),
-        ('variable_name', 'how', 'time_index', 'q'),
+        ('variable_name', 'how', 'time_index', 'skipna', 'q'),
     ),
     "spatial.resample": (('cell_size', 'method'), ('freq', 'how', 'skipna', 'q')),
     "spatial.to_crs": (

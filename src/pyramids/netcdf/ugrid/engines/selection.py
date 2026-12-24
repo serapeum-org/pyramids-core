@@ -1184,6 +1184,7 @@ class _MeshSelection(_MeshEngine):
         *,
         how: str = "mean",
         time_index: int = 0,
+        skipna: bool = True,
         q: float | None = None,
     ) -> float:
         """Area-weighted statistic of a face variable over the mesh.
@@ -1198,6 +1199,9 @@ class _MeshSelection(_MeshEngine):
             how: One of ``"mean"``, ``"sum"``, ``"sum_of_weights"``, ``"std"``, ``"var"``,
                 ``"quantile"`` (which needs ``q``). Defaults to ``"mean"``.
             time_index: Step for a temporal variable. Defaults to 0.
+            skipna: Whether the declared no-data value counts as a gap (the default). With
+                `False` it is weighted as the number it is. A `NaN` is left out either way, as
+                on `NetCDFBase.weighted`.
             q: The quantile in ``[0, 1]`` when ``how="quantile"`` (the area-weighted quantile
                 uses the Hazen convention and does not match ``reduce(how="quantile")``); must be
                 ``None`` otherwise.
@@ -1260,7 +1264,9 @@ class _MeshSelection(_MeshEngine):
             raise ValueError(
                 f"weighted(q=...) is only valid with how='quantile', not {how!r}."
             )
-        var, arr = self._ds._element_values(variable_name, time_index=time_index)
+        var, arr = self._ds._element_values(
+            variable_name, time_index=time_index, skipna=skipna
+        )
         if var.location != "face":
             raise ValueError(
                 "area-weighted statistics need a face-located variable; "
@@ -1272,8 +1278,8 @@ class _MeshSelection(_MeshEngine):
                 f"variable {variable_name!r} has {arr.shape[-1]} face value(s) but the "
                 f"mesh has {areas.shape[0]} face(s)."
             )
-        # `arr` already carries NaN for gaps, so `ndv=None` and `skipna=True` reduce over
-        # the single face axis; the kernel keeps the axis as length 1, squeezed off here.
+        # `skipna` was settled when the values were read, so `ndv=None` leaves the kernel only
+        # the NaN to skip. It keeps the single face axis as length 1, squeezed off here.
         result = weighted_statistic(arr, areas, (0,), how, None, True, q)
         return float(np.asarray(result).ravel()[0])
 
