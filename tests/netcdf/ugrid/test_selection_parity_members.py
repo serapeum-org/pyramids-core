@@ -471,6 +471,17 @@ class TestGroupbyBins:
 
         assert _col0(mesh.selection.groupby_bins(2, how="max")) == [3.0, 7.0]
 
+    def test_right_applies_to_edges_and_not_to_a_count(self):
+        """`right=False` moves a step on an edge; bins made from a count always close right."""
+        mesh = _mesh([[1.0, 1.0], [3.0, 3.0], [8.0, 8.0]], stamps=[0.0, 1.0, 2.0])
+        groupby_bins = mesh.selection.groupby_bins
+
+        assert _col0(groupby_bins([-1, 1, 3])) == [2.0, 8.0]
+        assert _col0(groupby_bins([-1, 1, 3], right=False)) == [1.0, 5.5]
+        assert (
+            _col0(groupby_bins(2, right=False)) == _col0(groupby_bins(2)) == [2.0, 8.0]
+        )
+
     def test_the_first_edge_is_left_out_as_on_netcdf(self):
         """The same call on both classes refuses, or bins, the same steps (#1923).
 
