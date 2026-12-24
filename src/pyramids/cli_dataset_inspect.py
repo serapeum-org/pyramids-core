@@ -408,7 +408,7 @@ def _parse_band_color(tokens: list[str]) -> dict[int, str]:
     """Parse `BAND=COLOR` tokens into a `{band: colour}` mapping.
 
     Args:
-        tokens: `--set` tokens, each `BAND=COLOR` (e.g. `0=gray`).
+        tokens: `--set` tokens, each `BAND=COLOR` (e.g. `0=gray_index`).
 
     Returns:
         dict[int, str]: Zero-based band index mapped to its colour interpretation.
@@ -850,7 +850,7 @@ def add_dataset_inspect_commands(
         nargs="+",
         default=None,
         metavar="BAND=COLOR",
-        help="set colour(s) in place, e.g. --set 0=gray 1=red",
+        help="set colour(s) in place, e.g. --set 0=gray_index 1=red",
     )
     band_color.add_argument("--json", action="store_true", help=_HELP_JSON)
     band_color.set_defaults(func=_cmd_band_color)
