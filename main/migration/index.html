@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10139,6 +10139,14 @@ replace the georeference wholesale.</p>
   grid's own no-data value in a raster.</li>
 <li><strong><code>analysis.count_domain_cells("depth")</code></strong> no longer counts the faces where <code>depth</code> has no data, and refuses a
   variable that is not on the faces. Without a variable it still counts every face.</li>
+<li><strong><code>selection.coarsen(..., skipna=False)</code></strong> reads the declared no-data value as the number it is, as <code>NetCDFBase</code> and
+  the mesh <code>reduce</code> do. It used to turn it into <code>NaN</code>
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1935">#1935</a>). The default, <code>skipna=True</code>, is unchanged,
+  and <code>mesh advanced coarsen --no-skipna</code> follows.</li>
+<li><strong><code>NetCDFBase.curvefit(bounds=...)</code></strong> takes a side with one entry, such as <code>([0.0], [10.0])</code>, for every parameter, and
+  raises for a lower bound equal to its upper one or a <code>None</code> inside the pair (use <code>np.inf</code>). They used to pass the
+  check and then answer <code>NaN</code> in every cell
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1934">#1934</a>).</li>
 <li><strong><code>analysis.footprint</code></strong> returns a <code>GeoDataFrame</code> with the mesh CRS, one row per separate outline, or <code>None</code> when
   nothing is covered.</li>
 <li><strong><code>selection.groupby_bins</code></strong> with explicit edges leaves out a step on the first edge, and raises for a step outside

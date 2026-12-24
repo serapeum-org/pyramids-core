@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9171,7 +9171,7 @@ both paths.</p>
 <td>Per-variable summary table</td>
 </tr>
 <tr>
-<td><code>weighted(variable_name, how, time_index, q)</code></td>
+<td><code>weighted(variable_name, *, how, time_index, skipna, q)</code></td>
 <td><strong>(D)</strong></td>
 <td>Area-weighted statistic</td>
 </tr>
@@ -9219,7 +9219,7 @@ files that already carried CF units.</p>
 <td>Per-element polynomial fit along time (trend map)</td>
 </tr>
 <tr>
-<td><code>curvefit(func, p0, variable_name)</code></td>
+<td><code>curvefit(func, p0, variable_name, *, bounds, full)</code></td>
 <td><strong>(D)</strong></td>
 <td>Per-element fit of an arbitrary model along time</td>
 </tr>
