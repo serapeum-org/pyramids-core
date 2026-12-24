@@ -133,11 +133,14 @@ class TestWrapLongitude:
             original_start_index=0,
         )
         middle = before.mesh.node_x[np.array(pairs)].mean(axis=1)
+        before.mesh._edge_x = middle
+        before.mesh._edge_y = before.mesh.node_y[np.array(pairs)].mean(axis=1)
         with_edges = before.variables.with_variable("m", middle, location="edge")
         after = with_edges.spatial.wrap_longitude()
         nodes = np.asarray(after.mesh.edge_node_connectivity.data)
         moved = after.mesh.node_x[nodes].mean(axis=1)
         np.testing.assert_allclose(after["m"].data % 360.0, moved % 360.0)
+        np.testing.assert_allclose(after.mesh.edge_x, moved)
         # 13 edges: the pair at 0 and 360 is one edge now, and the one at 180 is two.
         assert len(nodes) == len(pairs) == 13
 

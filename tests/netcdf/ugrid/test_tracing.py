@@ -123,6 +123,16 @@ class TestSteadyFlow:
             atol=1e-9,
         )
 
+    def test_the_chosen_step_on_a_mesh_in_degrees(self):
+        """At 60 north a 0.1 degree face is about 7.9 km across, half of it 13 min at 5 m/s."""
+        flow = np.full((5, 5), 5.0)
+        mesh = _grid(flow, np.zeros((5, 5)), epsg=4326, cell=0.1, origin=(5.0, 60.0))
+        paths = mesh.vector.trace_streamlines(
+            "u", "v", seeds=_start((5.05, 60.25)), duration=3600.0
+        )
+        step = paths["timestamps"].iloc[0][1]
+        assert 600.0 < step < 800.0
+
     def test_a_path_stops_at_a_gap(self):
         u = np.full((3, 5), 10.0)
         u[:, 3] = GAP

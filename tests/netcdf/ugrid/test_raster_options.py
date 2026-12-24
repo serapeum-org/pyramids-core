@@ -10,6 +10,7 @@ from shapely.geometry import LineString, Point, box
 
 from pyramids.errors import NoDataCollisionWarning
 from pyramids.feature import FeatureCollection
+from pyramids.netcdf.ugrid.connectivity import Connectivity
 from tests.netcdf.ugrid.conftest import (
     make_raster_grid,
     make_raster_row,
@@ -271,6 +272,10 @@ class TestSamplePoints:
             3.0,
         ]
 
+    def test_points_that_declare_no_crs_are_in_the_mesh_own(self):
+        points = GeoDataFrame(geometry=[Point(1.5, 0.5)])
+        assert make_square_row(VALUES).analysis.sample(points=points).tolist() == [2.0]
+
     def test_a_table_of_coordinates(self):
         table = pd.DataFrame({"x": [0.5, 3.5, 99.0], "y": [0.5, 0.5, 0.5]})
         np.testing.assert_array_equal(
@@ -306,6 +311,17 @@ class TestToGeodataframe:
         assert isinstance(mesh, FeatureCollection)
         assert mesh.geometry.to_wkt().tolist() == raster.geometry.to_wkt().tolist()
         assert mesh["depth"].tolist() == raster["Band_1"].tolist()
+
+    def test_edges_as_points(self):
+        mesh = make_square_row([1.0])
+        mesh.mesh._edge_node_connectivity = Connectivity(
+            data=np.array([[0, 1], [2, 3]]),
+            fill_value=-1,
+            cf_role="edge_node_connectivity",
+            original_start_index=0,
+        )
+        table = mesh.vector.to_geodataframe(location="edge", geometry="point")
+        assert table.geometry.to_wkt().tolist() == ["POINT (0.5 0)", "POINT (0.5 1)"]
 
     @pytest.mark.parametrize(("touch", "faces"), [(True, [0, 1, 2]), (False, [1])])
     def test_mask(self, touch, faces):

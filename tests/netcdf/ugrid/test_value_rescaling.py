@@ -76,6 +76,12 @@ class TestTheMeshAgreesWithTheRaster:
             extent.tolist() == make_raster_row(VALUES).analysis.data_extent().tolist()
         )
 
+    def test_data_extent_needs_one_value_per_face(self):
+        with pytest.raises(ValueError, match="one value per face"):
+            make_square_row([[1.0], [2.0]]).analysis.data_extent()
+        with pytest.raises(ValueError, match="on the nodes"):
+            make_square_row([1.0] * 6, location="node", n=2).analysis.data_extent()
+
     def test_data_extent_of_nothing(self):
         assert make_square_row([GAP, GAP]).analysis.data_extent() is None
         assert make_raster_row([GAP, GAP]).analysis.data_extent() is None
