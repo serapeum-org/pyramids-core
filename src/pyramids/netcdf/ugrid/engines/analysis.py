@@ -56,6 +56,7 @@ from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex, subset_mesh_by_faces
 
 if TYPE_CHECKING:
     from pyramids.feature import FeatureCollection
+    from pyramids.feature.series import SamplingDataset
     from pyramids.netcdf.ugrid.dataset import MeshDataset
 
 
@@ -64,7 +65,7 @@ class _MeshAnalysis(_MeshEngine):
 
     __slots__ = ()
 
-    def apply(self, func: Any, variable_name: str | None = None) -> Any:
+    def apply(self, func: Any, variable_name: str | None = None) -> MeshDataset:
         """Apply ``func`` to every element of a variable (issue #1375).
 
         The mesh counterpart of the raster ``apply``. ``func`` receives the whole array, so a
@@ -334,7 +335,9 @@ class _MeshAnalysis(_MeshEngine):
             )
         return cast("MeshDataset", self._ds._rewrap(mine, result, nodata=declared))
 
-    def fill_domain(self, value: float, variable_name: str | None = None) -> Any:
+    def fill_domain(
+        self, value: float, variable_name: str | None = None
+    ) -> MeshDataset:
         """Set every element that holds data to one value; a gap stays a gap.
 
         The opposite of :meth:`fillna`, which writes to the gaps.
@@ -418,7 +421,7 @@ class _MeshAnalysis(_MeshEngine):
         upper: float = 98.0,
         *,
         variable_name: str | None = None,
-    ) -> Any:
+    ) -> MeshDataset:
         """Rescale so two percentiles become `0` and `1`, clipping everything outside them.
 
         Args:
@@ -466,7 +469,7 @@ class _MeshAnalysis(_MeshEngine):
         variable_name: str | None = None,
         reference_variable: str | None = None,
         bins: int = 256,
-    ) -> Any:
+    ) -> MeshDataset:
         """Remap a variable so its distribution matches a reference's.
 
         Only the values are compared, so the two meshes need not share a topology.
@@ -584,7 +587,7 @@ class _MeshAnalysis(_MeshEngine):
         variable_name: str | None = None,
         *,
         no_data_value: Any = _array_ops.KEEP_NO_DATA,
-    ) -> Any:
+    ) -> MeshDataset:
         """Cast variable values to a different dtype.
 
         Args:
@@ -620,7 +623,7 @@ class _MeshAnalysis(_MeshEngine):
         max: Any = None,
         variable_name: str | None = None,
         bound_names: tuple[str, str] = ("min", "max"),
-    ) -> Any:
+    ) -> MeshDataset:
         """Bound variable values to `[min, max]`; a gap stays a gap.
 
         The gaps are left out of the clamping and re-marked afterwards, so a `-9999.0`
@@ -706,7 +709,7 @@ class _MeshAnalysis(_MeshEngine):
 
     def clip_values(
         self, lower: Any = None, upper: Any = None, variable_name: str | None = None
-    ) -> Any:
+    ) -> MeshDataset:
         """Deprecated alias of `clip`, removed in 0.100.0.
 
         Args:
@@ -727,7 +730,7 @@ class _MeshAnalysis(_MeshEngine):
         )
         return self.clip(min=lower, max=upper, variable_name=variable_name)
 
-    def round(self, decimals: int = 0, variable_name: str | None = None) -> Any:
+    def round(self, decimals: int = 0, variable_name: str | None = None) -> MeshDataset:
         """Round variable values to *decimals* decimal places.
 
         Args:
@@ -749,7 +752,7 @@ class _MeshAnalysis(_MeshEngine):
         )
         return self._ds._rewrap(var, result, nodata=declared)
 
-    def fillna(self, value: Any, variable_name: str | None = None) -> Any:
+    def fillna(self, value: Any, variable_name: str | None = None) -> MeshDataset:
         """Replace missing values with *value*.
 
         Args:
@@ -775,7 +778,7 @@ class _MeshAnalysis(_MeshEngine):
 
     def fill_na_spatial(
         self, variable_name: str | None = None, *, max_distance: float | None = None
-    ) -> Any:
+    ) -> MeshDataset:
         """Fill each gap from the nearest valid element in space.
 
         Where :meth:`interpolate_na` fills along time, this fills across the mesh: a gap takes
@@ -809,7 +812,7 @@ class _MeshAnalysis(_MeshEngine):
         variable_name: str | None = None,
         *,
         drop: bool = False,
-    ) -> Any:
+    ) -> MeshDataset:
         """Keep the elements ``cond`` selects and mask the rest (issue #1375).
 
         The mesh counterpart of the raster ``where``. A ``nodata`` / NaN element is never
@@ -892,7 +895,7 @@ class _MeshAnalysis(_MeshEngine):
         return trimmed
 
     @renamed_arguments("0.100.0", test_values="test_elements")
-    def isin(self, test_elements: Any, variable_name: str | None = None) -> Any:
+    def isin(self, test_elements: Any, variable_name: str | None = None) -> MeshDataset:
         """Boolean mask where variable values are in `test_elements`.
 
         Args:
@@ -910,7 +913,7 @@ class _MeshAnalysis(_MeshEngine):
         # A boolean membership mask is a different quantity from the data; it declares no gap.
         return self._ds._rewrap(var, result, nodata=None)
 
-    def isnull(self, variable_name: str | None = None) -> Any:
+    def isnull(self, variable_name: str | None = None) -> MeshDataset:
         """Boolean mask of missing positions.
 
         Args:
@@ -928,7 +931,7 @@ class _MeshAnalysis(_MeshEngine):
         result = _array_ops.isnull(np.asarray(var.data), var.nodata)
         return self._ds._rewrap(var, result)
 
-    def notnull(self, variable_name: str | None = None) -> Any:
+    def notnull(self, variable_name: str | None = None) -> MeshDataset:
         """Boolean mask of non-missing positions.
 
         Args:
@@ -950,7 +953,7 @@ class _MeshAnalysis(_MeshEngine):
 
         Spans every element and every step of a variable, with its declared no-data value
         skipped. `NetCDFBase.stats` answers the same four statistics for a raster's bands; this
-        is the mesh's counterpart, which #1840 records as a gap.
+        is the mesh's counterpart.
 
         Returns:
             DataFrame: One row per data variable, indexed by its name, with `min`, `max`,
@@ -1057,7 +1060,7 @@ class _MeshAnalysis(_MeshEngine):
                 break
         return agree
 
-    def extract_series(self, features: Any, variable_name: str) -> Any:
+    def extract_series(self, features: Any, variable_name: str) -> SamplingDataset:
         """Read a variable's series at each feature, as a :class:`SamplingDataset`.
 
         The mesh counterpart of `DatasetCollection.extract_series`: one value per feature per
@@ -1341,7 +1344,7 @@ class _MeshAnalysis(_MeshEngine):
         *,
         method: str = "blank",
         mask: Any = None,
-    ) -> Any:
+    ) -> MeshDataset:
         """Remove the small patches of a mesh, below *threshold* faces.
 
         Args:
@@ -1929,7 +1932,7 @@ class _MeshAnalysis(_MeshEngine):
             wanted = _array_ops.notnull(values, var.nodata)
             if exclude_value is not None:
                 wanted &= ~_array_ops.isin_values(values, exclude_value, domain=wanted)
-            return values[wanted]
+            return cast("np.typing.NDArray", values[wanted])
         if x is None or y is None or exclude_value is not None:
             raise ValueError(
                 "extract: reading at points takes both `x` and `y` and nothing else; use "
@@ -2286,7 +2289,7 @@ class _MeshAnalysis(_MeshEngine):
         *,
         use_weights: bool = True,
         direct_solve: bool = False,
-    ) -> Any:
+    ) -> MeshDataset:
         """Fill the interior gaps by solving Laplace's equation over the mesh.
 
         The valid values are the boundary condition and each gap becomes the smooth solution
@@ -2397,7 +2400,9 @@ class _MeshAnalysis(_MeshEngine):
         """
         return self._ds.selection.reduce("var", skipna=skipna)
 
-    def to_location(self, location: str, variable_name: str | None = None) -> Any:
+    def to_location(
+        self, location: str, variable_name: str | None = None
+    ) -> MeshDataset:
         """Remap a variable onto another facet of the mesh.
 
         Averages the values of the contributing elements, so a face field asked for on the

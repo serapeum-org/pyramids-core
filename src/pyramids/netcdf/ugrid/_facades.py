@@ -29,6 +29,7 @@ from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid.messages import unknown_variable_message
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pyramids.netcdf.ugrid.dataset import MeshDataset
     from pyramids.netcdf.ugrid.engines.analysis import _MeshAnalysis
     from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
     from pyramids.netcdf.ugrid.engines.interop import _MeshInterop
@@ -283,8 +284,9 @@ class _MeshFacades:
                 raise ValueError(
                     f"{operation}: `{argument}` holds geometries that are not points."
                 )
-            if geometry.crs is not None and self.crs is not None:
-                geometry = geometry.to_crs(self.crs)
+            crs = self.crs  # type: ignore[attr-defined]
+            if geometry.crs is not None and crs is not None:
+                geometry = geometry.to_crs(crs)
             x, y = geometry.x, geometry.y
         elif isinstance(points, DataFrame):
             if not {"x", "y"} <= set(points.columns):
@@ -323,7 +325,7 @@ class _MeshFacades:
 
     def _rewrap(
         self, var: MeshVariable, values: np.ndarray, *, nodata: Any = _KEEP
-    ) -> Any:
+    ) -> MeshDataset:
         """A new dataset on the same mesh, with ``var`` replaced by ``values``.
 
         Args:
@@ -354,7 +356,7 @@ class _MeshFacades:
             # the result's dtype, so it is set directly rather than re-guessed.
             replacement.nodata = nodata
         new_vars[var.name] = replacement
-        return self._rebuild(new_vars)  # type: ignore[attr-defined]
+        return cast("MeshDataset", self._rebuild(new_vars))  # type: ignore[attr-defined]
 
     def _focal_inputs(
         self, operation: str, variable_name: str | None

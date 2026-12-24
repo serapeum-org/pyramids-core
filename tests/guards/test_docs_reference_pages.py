@@ -79,7 +79,7 @@ class TestUgridDatasetReferencePage:
             Stated as the measurement rather than deleted, so the day something public is added
             to the mixin again this fails and the page's option means something once more. The
             page itself still sets `inherited_members: true` and is now documenting the accessors
-            instead -- see #1840, which owns the Mesh/NetCDF surface question.
+            instead; the mesh does not grow its flat methods back (#1840).
         """
         inherited = _inherited_public_methods(MeshDataset)
 

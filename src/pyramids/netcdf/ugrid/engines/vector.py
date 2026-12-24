@@ -27,6 +27,7 @@ from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.tracing import MeshFlow
 
 if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.dataset import MeshDataset
     from pyramids.netcdf.ugrid.models import MeshVariable
 
 
@@ -277,7 +278,7 @@ class _MeshVector(_MeshEngine):
         lower_bound: float,
         upper_bound: float,
         variable_name: str | None = None,
-    ) -> Any:
+    ) -> MeshDataset:
         """Label connected groups of faces whose values fall in a range (#1379).
 
         The value-aware sibling of :meth:`connected_components`, and the mesh counterpart of

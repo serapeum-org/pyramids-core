@@ -132,14 +132,14 @@ class MeshFlow:
             low, high, along = (
                 (0, 0, 0.0) if steady else _time_bracket(self.times, moment)
             )
-            read = [
+            read_u, read_v = (
                 (
                     ((1.0 - along) * part[low][nodes] + along * part[high][nodes])
                     * weights
                 ).sum(axis=1)
                 for part in (self._u, self._v)
-            ]
-            east[point], north[point] = self._to_crs_units(*read, y[point])
+            )
+            east[point], north[point] = self._to_crs_units(read_u, read_v, y[point])
             inside[point] = True
         return east, north, inside
 

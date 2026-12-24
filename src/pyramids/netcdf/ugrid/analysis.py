@@ -7,6 +7,7 @@ Same contract as ``fill.py``, ``graph.py``, ``vector_ops.py``.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import geopandas as gpd
@@ -330,7 +331,7 @@ def contour_lines(
     return result
 
 
-def _filled_polygons(rings: list[np.ndarray]) -> list[Any]:
+def _filled_polygons(rings: Iterable[Any]) -> list[Any]:
     """Assemble one contour band's rings into polygons with their holes.
 
     The contouring code winds an outline one way and a hole the other, so the direction of a

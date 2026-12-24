@@ -1956,7 +1956,7 @@ class _MeshSelection(_MeshEngine):
         xarray spells the running total `cumulative(dim).sum()`. The mesh already answers both
         operations directly, as :meth:`cumsum` and :meth:`cumprod`, so this is the accessor
         spelling over them -- it forwards, and the two spellings cannot drift. `NetCDFBase`
-        carries the same pairing, which is the divergence #1840 records.
+        carries the same pairing.
 
         No `dim` argument: time is the mesh's only non-spatial axis, the convention its other
         along-time members follow.
@@ -1997,8 +1997,7 @@ class _MeshSelection(_MeshEngine):
 
         xarray spells this `interp(dim=targets)`; the mesh already answers it as
         :meth:`interp_time`, so this forwards there rather than interpolating a second way.
-        `NetCDFBase.selection.interp` carries the same member, which is the divergence #1840
-        records.
+        `NetCDFBase.selection.interp` carries the same member.
 
         Only `time=` is accepted. A mesh's other axes are its elements (`node`, `face`, `edge`)
         and its layers, none of which is a coordinate to resample onto new values, so a second
@@ -2054,7 +2053,7 @@ class _MeshSelection(_MeshEngine):
 
         Adds `(before, after)` steps to the time axis of every temporal variable, continuing
         the axis's own spacing for the new stamps. `NetCDFBase.selection.pad` carries the same
-        member, which is the divergence #1840 records.
+        member.
 
         Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) cannot be
         padded -- new steps along them would be elements with no position and no connectivity,
@@ -2193,8 +2192,7 @@ class _MeshSelection(_MeshEngine):
 
         Re-stamps the axis without moving data -- the use for it is correcting or relabelling
         an axis, not resampling onto new stamps (that is :meth:`interp`).
-        `NetCDFBase.selection.assign_coords` carries the same member, which is the divergence
-        #1840 records.
+        `NetCDFBase.selection.assign_coords` carries the same member.
 
         Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) are not
         coordinates: their positions live in the mesh topology, not in a coordinate array, so
