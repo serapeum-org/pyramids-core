@@ -1011,10 +1011,7 @@ def add_ugrid_interp_commands(
         "--skipna",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help=(
-            "skip gaps inside a block (default: on); without it a NaN makes the block NaN, "
-            "and a declared no-data value counts as a number"
-        ),
+        help="skip gaps (default: on); off, NaN spreads and no-data reads as a number",
     )
     m_co.add_argument(
         "--q",
