@@ -257,6 +257,15 @@ class TestToStacItem:
         assert item["geometry"]["type"] == "MultiPolygon"
         assert shape(item["geometry"]).area == pytest.approx(2.0)
 
+    def test_the_outline_and_the_dates_of_a_run(self):
+        """The outline is of the faces that hold data at any step."""
+        mesh = make_square_row([[1.0, GAP, GAP], [1.0, 2.0, GAP]], epsg=4326)
+        stamps = list(np.array(["2020-01-01", "2020-01-02"], dtype="datetime64[ns]"))
+        mesh["depth"].attributes = {"time_values": stamps}
+        item = mesh.io.to_stac_item("a", **self.HREF, footprint=Footprint(mode="data"))
+        assert shape(item["geometry"]).bounds == (0.0, 0.0, 2.0, 1.0)
+        assert item["properties"]["end_datetime"] == "2020-01-02T00:00:00Z"
+
     def test_no_data_to_outline(self):
         with pytest.warns(RuntimeWarning, match="falling back to the bbox"):
             item = make_square_row([GAP], epsg=4326).io.to_stac_item(

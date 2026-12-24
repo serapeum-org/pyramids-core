@@ -4133,7 +4133,9 @@ def mesh_to_stac_item(
     native_bbox = [float(edge) for edge in mesh.total_bounds]
     outline = None
     if spec.mode == "data" and epsg:
-        table = mesh.analysis.footprint(variable_name)
+        table = _covered_at_any_step(mesh, variable_name).analysis.footprint(
+            variable_name
+        )
         outline = None if table is None else table.union_all()
     if outline is None:
         if spec.mode == "data":
@@ -4171,6 +4173,19 @@ def mesh_to_stac_item(
     return _item(
         item_id, geometry, bbox, properties, {asset_key: asset}, stac_extensions
     )
+
+
+def _covered_at_any_step(mesh: Any, variable_name: str | None) -> Any:
+    """The mesh to outline: itself, or a temporal variable reduced to its largest value.
+
+    That value is a gap only where every step is one, so the outline is of the faces that hold
+    data at any moment of the range the Item covers.
+    """
+    var = mesh._facade_variable("to_stac_item", variable_name)
+    covered = mesh
+    if var.has_time:
+        covered = mesh.selection.subset(var.name).selection.reduce("max")
+    return covered
 
 
 def _mesh_moments(mesh: Any) -> tuple[str | None, str | None, str | None]:

@@ -321,7 +321,7 @@ class _MeshIO(_MeshEngine):
             asset_roles: Roles of the asset. Defaults to `("data",)`.
             footprint: How the geometry is derived and rounded. `None` (the default) is the
                 bounding rectangle; `Footprint(mode="data")` is the outline of the faces
-                `variable_name` holds data on. Its `band` and `max_samples` do not apply.
+                `variable_name` holds data on, at any of its steps. Its `band` and `max_samples` do not apply.
             variable_name: The variable `Footprint(mode="data")` outlines (default: the only
                 one).
 
