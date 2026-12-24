@@ -88,8 +88,9 @@ class TestAdjacency:
 
     def test_unknown_rule_raises(self):
         """A rule other than queen/rook is refused."""
+        grid = _grid()
         with pytest.raises(ValueError, match="rule"):
-            _grid().adjacency(rule="bishop")
+            grid.adjacency(rule="bishop")
 
     def test_non_string_rule_raises_value_error(self):
         """A non-string rule is refused as a ValueError, not an AttributeError.
@@ -97,8 +98,9 @@ class TestAdjacency:
         The `isinstance(rule, str)` guard skips `.strip()` for a non-string so it
         reaches the membership check and raises the documented ValueError.
         """
+        grid = _grid()
         with pytest.raises(ValueError, match="rule"):
-            _grid().adjacency(rule=5)
+            grid.adjacency(rule=5)
 
     def test_non_polygon_raises(self):
         """Points have no contiguity, so a point collection is refused."""
@@ -157,8 +159,9 @@ class TestGreedyColors:
 
     def test_unknown_strategy_raises(self):
         """A strategy other than balanced/largest_first is refused."""
+        grid = _grid()
         with pytest.raises(ValueError, match="strategy"):
-            _grid().greedy_colors(strategy="rainbow")
+            grid.greedy_colors(strategy="rainbow")
 
     def test_non_string_strategy_raises_value_error(self):
         """A non-string strategy is refused as a ValueError, not an AttributeError.
@@ -166,10 +169,12 @@ class TestGreedyColors:
         The `isinstance(strategy, str)` guard skips `.strip()` for a non-string so
         it reaches the membership check and raises the documented ValueError.
         """
+        grid = _grid()
         with pytest.raises(ValueError, match="strategy"):
-            _grid().greedy_colors(strategy=5)
+            grid.greedy_colors(strategy=5)
 
     def test_unknown_rule_propagates(self):
         """An unknown rule is refused by the adjacency it delegates to."""
+        grid = _grid()
         with pytest.raises(ValueError, match="rule"):
-            _grid().greedy_colors(rule="bishop")
+            grid.greedy_colors(rule="bishop")

@@ -832,13 +832,15 @@ class TestGeodesicCircles:
     @pytest.mark.parametrize("bad", [0.0, -1.0])
     def test_non_positive_radius_raises(self, bad: float):
         """A zero or negative radius is refused."""
+        points = self._points()
         with pytest.raises(ValueError, match="radius_m"):
-            self._points().geodesic_circles(bad)
+            points.geodesic_circles(bad)
 
     def test_too_few_vertices_raises(self):
         """A polygon needs at least three vertices, so `n` under 3 is refused."""
+        points = self._points()
         with pytest.raises(ValueError, match="n must be"):
-            self._points().geodesic_circles(500, n=2)
+            points.geodesic_circles(500, n=2)
 
     def test_non_point_raises(self):
         """A line has no single centre, so it is refused."""
@@ -857,8 +859,9 @@ class TestGeodesicCircles:
     @pytest.mark.parametrize("bad", [np.nan, np.inf])
     def test_non_finite_radius_raises(self, bad: float):
         """A nan or infinite radius is refused by the finite check."""
+        points = self._points()
         with pytest.raises(ValueError, match="radius_m"):
-            self._points().geodesic_circles(bad)
+            points.geodesic_circles(bad)
 
     def test_circle_crossing_the_antimeridian_is_valid(self):
         """A buffer straddling +-180 stays a valid, local polygon, not a globe-spanning one."""
@@ -923,13 +926,15 @@ class TestGeodesicEllipses:
     @pytest.mark.parametrize("a_m, b_m", [(0.0, 500.0), (1000.0, -1.0)])
     def test_non_positive_axis_raises(self, a_m: float, b_m: float):
         """A zero or negative semi-axis is refused."""
+        origin = self._origin()
         with pytest.raises(ValueError):
-            self._origin().geodesic_ellipses(a_m, b_m)
+            origin.geodesic_ellipses(a_m, b_m)
 
     def test_non_finite_bearing_raises(self):
         """A non-finite bearing is refused, naming the argument."""
+        origin = self._origin()
         with pytest.raises(ValueError, match="bearing"):
-            self._origin().geodesic_ellipses(1000, 500, bearing=np.nan)
+            origin.geodesic_ellipses(1000, 500, bearing=np.nan)
 
 
 class TestGeodesicRectangles:
@@ -964,5 +969,6 @@ class TestGeodesicRectangles:
     @pytest.mark.parametrize("width_m, height_m", [(0.0, 600.0), (1000.0, -1.0)])
     def test_non_positive_side_raises(self, width_m: float, height_m: float):
         """A zero or negative side is refused."""
+        origin = self._origin()
         with pytest.raises(ValueError):
-            self._origin().geodesic_rectangles(width_m, height_m)
+            origin.geodesic_rectangles(width_m, height_m)
