@@ -578,11 +578,8 @@ def wrap_mesh_longitude(
     twin = _seam_twins(mesh)
     # A node at 360 is the node at 0, one turn further round.
     turn = np.where(twin[node] != node, turn + 1, turn)
-    keys, first, new_id = np.unique(
-        np.column_stack([twin[node], turn]),
-        axis=0,
-        return_index=True,
-        return_inverse=True,
+    keys, new_id = np.unique(
+        np.column_stack([twin[node], turn]), axis=0, return_inverse=True
     )
     node_source = keys[:, 0].astype(np.intp)
     new_corners = np.full(corners.shape, -1, dtype=np.intp)

@@ -124,23 +124,7 @@ class _MeshVector(_MeshEngine):
         if variable_name is not None:
             var = self._ds[variable_name]
             if var.location == location:
-                # For a temporal variable only the first step is tabulated; the windowed read
-                # pulls just that slab instead of loading every step to slice `[0]` (#982).
-                # `has_data_source` keeps a variable with no readable data to the `None` branch
-                # below (checked without forcing a load — review L3).
-                if var.has_time:
-                    var_data = (
-                        var._read_time_window(0, None) if var.has_data_source else None
-                    )
-                else:
-                    var_data = var.data
-                # A variable with no readable data becomes a length-correct null column rather than
-                # raising — pandas rejects a scalar `None` column ("must pass an index") (review L3).
-                if var_data is None:
-                    var_data = np.full(len(geometries), np.nan)
-                else:
-                    var_data = self._ds._gap_free(var, var_data)
-                data_dict[variable_name] = var_data
+                data_dict[variable_name] = self._column(var, len(geometries))
 
         if dropna and variable_name not in data_dict:
             raise ValueError(
@@ -150,14 +134,44 @@ class _MeshVector(_MeshEngine):
         if dropna:
             gdf = gdf[gdf[variable_name].notna()]
         if mask is not None:
-            region = mask
-            if region.crs is not None and gdf.crs is not None:
-                region = region.to_crs(gdf.crs)
-            outline = region.union_all()
-            gdf = gdf[gdf.intersects(outline) if touch else gdf.within(outline)]
+            gdf = self._rows_inside(gdf, mask, touch)
         if crs is not None:
             gdf = gdf.set_crs(crs, allow_override=True)
         return FeatureCollection(gdf)
+
+    def _column(self, var: MeshVariable, length: int) -> np.ndarray:
+        """The values of a variable as a table column, with `NaN` for the gaps.
+
+        Args:
+            var: The variable to tabulate.
+            length: How many rows the table has.
+
+        Returns:
+            np.ndarray: One value per row: the first step of a temporal variable, and `NaN`
+            throughout for a variable with no readable data, since pandas takes no scalar
+            `None` as a column.
+        """
+        if var.has_time:
+            # The windowed read pulls one step instead of loading them all (#982).
+            values = var._read_time_window(0, None) if var.has_data_source else None
+        else:
+            values = var.data
+        if values is None:
+            column = np.full(length, np.nan)
+        else:
+            column = np.asarray(self._ds._gap_free(var, values))
+        return column
+
+    @staticmethod
+    def _rows_inside(
+        table: gpd.GeoDataFrame, mask: gpd.GeoDataFrame, touch: bool
+    ) -> gpd.GeoDataFrame:
+        """The rows of a table inside some features, or touching them with `touch`."""
+        region = mask
+        if region.crs is not None and table.crs is not None:
+            region = region.to_crs(table.crs)
+        outline = region.union_all()
+        return table[table.intersects(outline) if touch else table.within(outline)]
 
     def _element_geometries(self, location: str, geometry: str | None) -> list:
         """The geometry of every element at a location, as itself or as its centre.
