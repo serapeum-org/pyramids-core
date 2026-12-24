@@ -276,8 +276,8 @@ def _cmd_mesh_rolling(args: argparse.Namespace) -> int:
 def _cmd_mesh_coarsen(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh coarsen`` — block-reduce the time axis by a window.
 
-    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether a gap
-    inside a block poisons it, and ``--q`` supplies the quantile for ``--how quantile`` --
+    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether the
+    gaps inside a block are skipped, and ``--q`` supplies the quantile for ``--how quantile`` --
     the three options #1816 added to `MeshDataset.coarsen`, mirroring
     ``pyramids nc coarsen``, which has carried them all along.
 
@@ -1011,7 +1011,10 @@ def add_ugrid_interp_commands(
         "--skipna",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="skip gaps inside a block instead of letting them poison it",
+        help=(
+            "skip gaps inside a block (default: on); without it a NaN makes the block NaN, "
+            "and a declared no-data value counts as a number"
+        ),
     )
     m_co.add_argument(
         "--q",

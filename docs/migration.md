@@ -1426,7 +1426,8 @@ These change what an existing call answers, **without a warning**:
   variable that is not on the faces. Without a variable it still counts every face.
 - **`selection.coarsen(..., skipna=False)`** reads the declared no-data value as the number it is, as `NetCDFBase` and
   the mesh `reduce` do. It used to turn it into `NaN`
-  ([#1935](https://github.com/serapeum-org/pyramids-core/issues/1935)). The default, `skipna=True`, is unchanged.
+  ([#1935](https://github.com/serapeum-org/pyramids-core/issues/1935)). The default, `skipna=True`, is unchanged,
+  and `mesh advanced coarsen --no-skipna` follows.
 - **`NetCDFBase.curvefit(bounds=...)`** takes a side with one entry, such as `([0.0], [10.0])`, for every parameter, and
   raises for a lower bound equal to its upper one. Both used to pass the check and then answer `NaN` in every cell
   ([#1934](https://github.com/serapeum-org/pyramids-core/issues/1934)).
