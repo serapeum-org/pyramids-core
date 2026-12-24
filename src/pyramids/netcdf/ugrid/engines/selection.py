@@ -1245,6 +1245,23 @@ class _MeshSelection(_MeshEngine):
                 20.0
 
                 ```
+            - A no-data value is left out, or weighted as a number on request:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"rain": np.array([10.0, -1.0])},
+                ... )
+                >>> mesh["rain"].nodata = -1.0
+                >>> mesh.selection.weighted("rain")
+                10.0
+                >>> mesh.selection.weighted("rain", skipna=False)
+                4.5
+
+                ```
         """
         # Area weights come from face areas; a 1D mesh has no faces (#1652).
         self._ds._require_mesh2d("area-weighted statistics (weighted)")

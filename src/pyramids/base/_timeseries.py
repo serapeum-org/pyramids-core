@@ -706,6 +706,11 @@ def fit_bounds(
         TypeError: `bounds` is not a pair.
         ValueError: Either side has a length that is neither 1 nor `count`; a lower bound is not
             below its upper one; or an entry of `p0` lies outside its bounds.
+
+    Examples:
+        >>> lower, upper = fit_bounds([1.0, 1.0], (0.0, [5.0, 9.0]), 2)
+        >>> lower.tolist(), upper.tolist()
+        ([0.0, 0.0], [5.0, 9.0])
     """
     if bounds is None:
         return None

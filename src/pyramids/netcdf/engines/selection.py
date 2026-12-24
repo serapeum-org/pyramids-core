@@ -4997,8 +4997,9 @@ class _Selection(_Engine["NetCDFBase"]):
                 fitted, so it is required rather than defaulted — `curve_fit` would otherwise
                 guess all-ones from the signature, and a wrong guess is how a fit silently
                 converges on nonsense.
-            bounds: `(lower, upper)` passed to `curve_fit`, each a scalar or one entry per
-                parameter, or `None` for unbounded.
+            bounds: `(lower, upper)` limits for the parameters, each a scalar or one entry per
+                parameter, or `None` for unbounded. A side with a single entry stands for every
+                parameter.
             full: Whether to prepend the residual-sum-of-squares slot, stamped `-1`. It goes
                 first so the `param` axis stays ascending, which keeps the coordinate-aware
                 members usable on the result.
@@ -5015,7 +5016,8 @@ class _Selection(_Engine["NetCDFBase"]):
             ValueError: The container has no data variables; `dim` is a spatial axis, is not a
                 band dimension, resolves to no usable coordinates, or is shorter than `len(p0)`
                 steps, which is the fewest the fit is determined by; an entry of `p0` lies
-                outside its bounds; `p0` is empty; or the cube already carries a dimension named
+                outside its bounds; a lower bound is not below its upper one, or a side of
+                `bounds` holds another number of entries than there are parameters; `p0` is empty; or the cube already carries a dimension named
                 `param`, which the fitted values would collide with. Unlike the other
                 coordinate-aware members this does **not** require a monotonic axis: a
                 least-squares fit treats the coordinates as scattered samples and is indifferent
