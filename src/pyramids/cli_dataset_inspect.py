@@ -38,6 +38,7 @@ import pandas as pd
 from pandas import DataFrame
 
 from pyramids._cli_shared import (
+    emit,
     info_print,
     json_sanitize,
     map_lookup_errors,
@@ -327,11 +328,10 @@ def _cmd_domain_area(args: argparse.Namespace) -> int:
     """
     ds = Dataset.read_file(args.file)
     area = ds.analysis.domain_area(band=args.band, unit=args.unit)
+    # Shared sink with the mesh side so the two emit a comparable JSON shape (#1973); `band`
+    # is a raster-only key (a mesh has no bands).
     payload = {"band": args.band, "unit": args.unit, "area": float(area)}
-    if args.json:
-        print(json.dumps(json_sanitize(payload)))
-    else:
-        print(f"{area} {args.unit}")
+    emit(args, payload, text=f"{area} {args.unit}")
     return 0
 
 
@@ -346,10 +346,8 @@ def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
     """
     ds = Dataset.read_file(args.file)
     count = ds.analysis.count_domain_cells(band=args.band)
-    if args.json:
-        print(json.dumps({"band": args.band, "count": int(count)}))
-    else:
-        print(int(count))
+    # Shared sink with the mesh side (#1973); `band` is the raster-only key the mesh omits.
+    emit(args, {"band": args.band, "count": int(count)}, text=str(int(count)))
     return 0
 
 
