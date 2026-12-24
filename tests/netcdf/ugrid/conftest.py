@@ -416,3 +416,35 @@ def make_raster_row(
         no_data_value=nodata,
         geo_ref=GeoReference(top_left_corner=(x0, size), cell_size=size, epsg=epsg),
     )
+
+
+def make_square_grid(values, *, epsg: int = 32631, nodata=-9999.0) -> MeshDataset:
+    """A block of unit square faces, one per cell of a 2-D array, row 0 on top as in a raster."""
+    array = np.asarray(values)
+    rows, cols = array.shape
+    x, y = np.meshgrid(np.arange(cols + 1.0), np.arange(rows, -1.0, -1.0))
+    corner = (np.arange(rows)[:, None] * (cols + 1) + np.arange(cols)).ravel()
+    mesh = MeshDataset.from_arrays(
+        node_x=x.ravel(),
+        node_y=y.ravel(),
+        face_node_connectivity=np.column_stack(
+            [corner, corner + cols + 1, corner + cols + 2, corner + 1]
+        ),
+        data={"depth": array.ravel()},
+        data_locations={"depth": "face"},
+        epsg=epsg,
+    )
+    mesh["depth"].nodata = nodata
+    return mesh
+
+
+def make_raster_grid(values, *, epsg: int = 32631, nodata=-9999.0) -> Dataset:
+    """The raster holding the same 2-D array as `make_square_grid`."""
+    array = np.asarray(values)
+    return Dataset.from_array(
+        array,
+        no_data_value=nodata,
+        geo_ref=GeoReference(
+            top_left_corner=(0.0, float(array.shape[0])), cell_size=1.0, epsg=epsg
+        ),
+    )

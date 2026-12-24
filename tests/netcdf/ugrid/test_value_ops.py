@@ -120,9 +120,10 @@ class TestGetHistogram:
         assert len(edges) == 5
 
     def test_value_range_restricts_the_bins(self):
-        counts, edges = _mesh([1.0, 5.0, 9.0]).analysis.get_histogram(
-            bins=2, value_range=(0.0, 10.0)
-        )
+        with pytest.warns(DeprecationWarning, match="min_value"):
+            counts, edges = _mesh([1.0, 5.0, 9.0]).analysis.get_histogram(
+                bins=2, value_range=(0.0, 10.0)
+            )
         assert edges.tolist() == [0.0, 5.0, 10.0]
         assert counts.sum() == 3
 

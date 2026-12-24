@@ -17,6 +17,7 @@ import geopandas as gpd
 import numpy as np
 import shapely
 
+from pyramids.base._deprecation import renamed_arguments
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import graph as _graph
@@ -33,21 +34,57 @@ class _MeshVector(_MeshEngine):
         self,
         variable_name: str | None = None,
         location: str = "face",
-    ) -> gpd.GeoDataFrame:
-        """Convert mesh to a GeoDataFrame.
+        *,
+        geometry: str | None = None,
+        dropna: bool = False,
+        mask: gpd.GeoDataFrame | None = None,
+        touch: bool = True,
+        crs: Any = None,
+    ) -> FeatureCollection:
+        """Convert the mesh to a table with one row per face, node or edge.
 
-        For faces: each row is a Polygon with data columns.
-        For nodes: each row is a Point.
-        For edges: each row is a LineString.
+        A face is a polygon, a node a point and an edge a line, unless ``geometry`` asks for
+        points.
 
         Args:
-            variable_name: Optional data variable to include as a column.
+            variable_name: Data variable to include as a column. A gap reads as ``NaN``, and a
+                temporal variable gives its first step.
             location: Mesh location ("face", "node", or "edge").
+            geometry: ``"point"`` for the centre of each element, ``"polygon"`` for the faces
+                themselves, or ``None`` (the default) for the element's own shape.
+            dropna: Leave out the rows where the variable has a gap.
+            mask: Keep only the elements inside these features, which are reprojected when
+                they declare another CRS.
+            touch: With ``mask``, keep the elements that merely touch it as well.
+            crs: Declare this CRS on the result instead of the mesh's. It relabels and does not
+                reproject; use ``to_crs`` for that.
 
         Returns:
-            geopandas GeoDataFrame.
+            FeatureCollection: One row per element, indexed by its number in the mesh. It is a
+            ``geopandas.GeoDataFrame`` with the pyramids methods added.
+
+        Raises:
+            ValueError: ``location`` or ``geometry`` is unknown, polygons are asked of nodes or
+                edges, or ``dropna`` is set without a variable on ``location``.
+
+        Examples:
+            - The centres of the faces that hold data:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([np.nan, 7.0])},
+                ... )
+                >>> table = mesh.vector.to_geodataframe("depth", geometry="point", dropna=True)
+                >>> table["depth"].to_dict(), table.geometry.iloc[0].wkt
+                ({1: 7.0}, 'POINT (1.5 0.5)')
+
+                ```
         """
-        geometries = self._ds._build_geometries(location)
+        geometries = self._element_geometries(location, geometry)
 
         data_dict: dict[str, Any] = {}
         if variable_name is not None:
@@ -71,12 +108,51 @@ class _MeshVector(_MeshEngine):
                     var_data = self._ds._gap_free(var, var_data)
                 data_dict[variable_name] = var_data
 
-        gdf = gpd.GeoDataFrame(data_dict, geometry=geometries)
-        if self._ds.crs is not None:
-            gdf = gdf.set_crs(self._ds.crs)
+        if dropna and variable_name not in data_dict:
+            raise ValueError(
+                f"to_geodataframe: dropna=True needs a variable located on the {location}s."
+            )
+        gdf = gpd.GeoDataFrame(data_dict, geometry=geometries, crs=self._ds.crs)
+        if dropna:
+            gdf = gdf[gdf[variable_name].notna()]
+        if mask is not None:
+            region = mask
+            if region.crs is not None and gdf.crs is not None:
+                region = region.to_crs(gdf.crs)
+            outline = region.union_all()
+            gdf = gdf[gdf.intersects(outline) if touch else gdf.within(outline)]
+        if crs is not None:
+            gdf = gdf.set_crs(crs, allow_override=True)
+        return FeatureCollection(gdf)
 
-        result = gdf
-        return result
+    def _element_geometries(self, location: str, geometry: str | None) -> list:
+        """The geometry of every element at a location, as itself or as its centre.
+
+        Args:
+            location: Mesh location ("face", "node", or "edge").
+            geometry: ``"point"``, ``"polygon"`` or ``None``.
+
+        Returns:
+            list: One shapely geometry per element.
+
+        Raises:
+            ValueError: ``geometry`` is unknown, or asks for polygons away from the faces.
+        """
+        if geometry not in (None, "point", "polygon"):
+            raise ValueError(
+                f"to_geodataframe: geometry must be 'point' or 'polygon', got {geometry!r}."
+            )
+        if geometry == "polygon" and location != "face":
+            raise ValueError(
+                f"to_geodataframe: only the faces are polygons, not the {location}s."
+            )
+        if geometry == "point" and location == "face":
+            shapes = list(shapely.points(*self._ds.mesh.face_centroids))
+        else:
+            shapes = self._ds._build_geometries(location)
+            if geometry == "point" and location == "edge":
+                shapes = list(shapely.centroid(shapes))
+        return shapes
 
     def to_feature_collection(
         self,
@@ -92,28 +168,42 @@ class _MeshVector(_MeshEngine):
         Returns:
             pyramids FeatureCollection.
         """
-        gdf = self.to_geodataframe(variable_name, location)
-        result = FeatureCollection(gdf)
-        return result
+        return self.to_geodataframe(variable_name, location)
 
+    @renamed_arguments("0.100.0", levels="fixed_levels")
     def contour(
         self,
-        levels: Any = None,
+        fixed_levels: Any = None,
         variable_name: str | None = None,
-    ) -> Any:
-        """Generate contour lines from face/node values.
+        *,
+        interval: float | None = None,
+        base: float = 0.0,
+        attribute: str = "level",
+        polygonize: bool = False,
+    ) -> FeatureCollection:
+        """Trace the contours of a face or node variable, as lines or as filled bands.
+
+        A face without data is left out, so no contour runs through a gap.
 
         Args:
-            levels: Contour levels (int for count, array for explicit).
+            fixed_levels: The levels to trace, or how many to spread over the values. Named
+                ``levels`` until 0.91.0; the old name still works as a keyword, with a warning.
             variable_name: Variable to contour (default: the only one).
+            interval: The spacing between levels, instead of ``fixed_levels``. Ten levels are
+                spread over the values when neither is given.
+            base: The level ``interval`` is anchored to.
+            attribute: The column holding the level. With ``polygonize`` the band is written to
+                ``<attribute>_min`` and ``<attribute>_max``.
+            polygonize: Fill the bands between successive levels instead of tracing lines.
 
         Returns:
-            GeoDataFrame with contour ``LineString`` geometries and a
-            ``level`` column.
+            FeatureCollection: One feature per contour or patch, in the mesh CRS. It is a
+            ``geopandas.GeoDataFrame`` with the pyramids methods added.
 
         Raises:
-            ValueError: If the variable has more than one time step;
-                select a single step first.
+            ValueError: Both ``fixed_levels`` and ``interval`` are given, ``interval`` is not
+                positive, the variable holds no data, or it has more than one time step (select
+                a single step first).
 
         See Also:
             plot_histogram: Distribution of the same variable as a
@@ -129,22 +219,33 @@ class _MeshVector(_MeshEngine):
                 "contour requires a single time step; select a time "
                 "step first to reduce temporal data to 1-D."
             )
-        result = _analysis.contour_lines(
-            mesh,
-            data,
-            levels,
-            var.location,
-            crs=self._ds.crs,
+        if interval is not None and fixed_levels is not None:
+            raise ValueError("contour: give `fixed_levels` or `interval`, not both.")
+        values = self._ds._gap_free(var)
+        if interval is not None:
+            fixed_levels = _analysis.contour_levels(
+                values, interval, base, around=polygonize
+            )
+        trace = _analysis.contour_bands if polygonize else _analysis.contour_lines
+        return FeatureCollection(
+            trace(
+                mesh,
+                values,
+                fixed_levels,
+                var.location,
+                crs=self._ds.crs,
+                attribute=attribute,
+            )
         )
-        return result
 
+    @renamed_arguments("0.100.0", lower="lower_bound", upper="upper_bound")
     def cluster(
         self,
-        lower: float,
-        upper: float,
+        lower_bound: float,
+        upper_bound: float,
         variable_name: str | None = None,
     ) -> Any:
-        """Label connected groups of faces whose values fall in ``[lower, upper]`` (#1379).
+        """Label connected groups of faces whose values fall in a range (#1379).
 
         The value-aware sibling of :meth:`connected_components`, and the mesh counterpart of
         the raster ``cluster``. :meth:`connected_components` labels by **topology alone**, so
@@ -156,8 +257,9 @@ class _MeshVector(_MeshEngine):
         numbered ``1..k``.
 
         Args:
-            lower: Inclusive lower bound.
-            upper: Inclusive upper bound.
+            lower_bound: Inclusive lower bound. Named ``lower`` until 0.91.0; the old name
+                still works as a keyword, with a warning.
+            upper_bound: Inclusive upper bound. Named ``upper`` until 0.91.0, on the same terms.
             variable_name: Variable to act on (default: the only one).
 
         Returns:
@@ -176,8 +278,8 @@ class _MeshVector(_MeshEngine):
         labels = _graph.value_clusters(
             mesh,
             np.asarray(var.data),
-            lower,
-            upper,
+            lower_bound,
+            upper_bound,
             var.nodata,
         )
         return self._ds._rewrap(var, labels, nodata=None)

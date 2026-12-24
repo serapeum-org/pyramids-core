@@ -21,19 +21,22 @@ class TestExtract:
     def test_at_face_centroids(self):
         ds = _make_ds(np.array([10.0, 20.0]))
         cx, cy = ds.mesh.face_centroids
-        result = ds.analysis.extract(cx, cy)
+        with pytest.warns(DeprecationWarning, match="use `sample"):
+            result = ds.analysis.extract(cx, cy)
         assert result.shape == (2,)
         assert 10.0 in result or 20.0 in result
 
     def test_outside_mesh_returns_nan(self):
         ds = _make_ds(np.array([10.0, 20.0]))
-        result = ds.analysis.extract(np.array([-100.0]), np.array([-100.0]))
+        with pytest.warns(DeprecationWarning, match="use `sample"):
+            result = ds.analysis.extract(np.array([-100.0]), np.array([-100.0]))
         assert np.isnan(result[0])
 
     def test_single_point(self):
         ds = _make_ds(np.array([10.0, 20.0]))
         cx, cy = ds.mesh.face_centroids
-        result = ds.analysis.extract(cx[0:1], cy[0:1])
+        with pytest.warns(DeprecationWarning, match="use `sample"):
+            result = ds.analysis.extract(cx[0:1], cy[0:1])
         assert result.shape == (1,)
 
 
