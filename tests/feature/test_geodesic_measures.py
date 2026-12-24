@@ -860,6 +860,19 @@ class TestGeodesicCircles:
         with pytest.raises(ValueError, match="radius_m"):
             self._points().geodesic_circles(bad)
 
+    def test_circle_crossing_the_antimeridian_is_valid(self):
+        """A buffer straddling +-180 stays a valid, local polygon, not a globe-spanning one."""
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[Point(179.999, 0)], crs="EPSG:4326")
+        )
+        circle = fc.geodesic_circles(500).geometry.iloc[0]
+        minx, _miny, maxx, _maxy = circle.bounds
+        assert circle.is_valid
+        assert (maxx - minx) < 0.02
+        assert float(fc.geodesic_circles(500).geodesic_area().iloc[0]) == pytest.approx(
+            math.pi * 500**2, rel=0.02
+        )
+
     def test_grad_axis_crs_is_refused(self):
         """A grad-axis geographic CRS (NTF Paris) is refused, not silently inflated."""
         fc = FeatureCollection(

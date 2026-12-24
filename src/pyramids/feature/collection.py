@@ -3693,6 +3693,16 @@ class FeatureCollection(GeoDataFrame):
             distances[None, :],
             crs=resolved,
         )
+        # `geodesic_destination` wraps longitudes to [-180, 180], so a ring around a
+        # point near +-180 jumps from +180 to -180 and shapely would join the two
+        # ends the long way round -- a globe-spanning, invalid polygon. Shift each
+        # ring's longitudes to stay within 180 degrees of its own centre so the ring
+        # is contiguous and the polygon is valid; a dateline-crossing buffer then
+        # carries longitudes slightly outside [-180, 180], the standard continuous
+        # representation. (Splitting it into a MultiPolygon at the antimeridian is
+        # map-drawing work left to the caller, as elsewhere in this module.)
+        centre_lons = lons[:, None]
+        ring_lons = centre_lons + (((ring_lons - centre_lons + 180.0) % 360.0) - 180.0)
         polygons = [
             Polygon(np.column_stack([ring_lons[row], ring_lats[row]]))
             for row in range(len(lons))
@@ -3717,7 +3727,11 @@ class FeatureCollection(GeoDataFrame):
 
         Only point geometries are accepted: a circle is defined around a centre. A
         projected collection is measured on its datum's ellipsoid and the polygons
-        come home in the collection's own CRS.
+        come home in the collection's own CRS. A circle crossing the antimeridian
+        keeps continuous longitudes (which may fall just outside +-180) so the
+        polygon stays valid instead of wrapping the globe; one enclosing a pole is
+        valid but spans the full longitude range. Splitting at the antimeridian is
+        map-drawing work left to the caller.
 
         Args:
             radius_m: The circle radius in metres. Must be positive.
@@ -3776,7 +3790,10 @@ class FeatureCollection(GeoDataFrame):
         reproduce the circle. The footprint encloses `~pi * a_m * b_m` square metres.
 
         Only point geometries are accepted. A projected collection is measured on its
-        datum's ellipsoid and the polygons come home in the collection's own CRS.
+        datum's ellipsoid and the polygons come home in the collection's own CRS. A
+        footprint crossing the antimeridian keeps continuous longitudes (which may
+        fall just outside +-180) so the polygon stays valid instead of wrapping the
+        globe; one enclosing a pole is valid but spans the full longitude range.
 
         Args:
             a_m: Semi-major axis length in metres. Must be positive.
@@ -3839,7 +3856,10 @@ class FeatureCollection(GeoDataFrame):
         footprint encloses `~width_m * height_m` square metres.
 
         Only point geometries are accepted. A projected collection is measured on its
-        datum's ellipsoid and the polygons come home in the collection's own CRS.
+        datum's ellipsoid and the polygons come home in the collection's own CRS. A
+        footprint crossing the antimeridian keeps continuous longitudes (which may
+        fall just outside +-180) so the polygon stays valid instead of wrapping the
+        globe; one enclosing a pole is valid but spans the full longitude range.
 
         Args:
             width_m: The side perpendicular to `bearing`, in metres. Must be positive.
