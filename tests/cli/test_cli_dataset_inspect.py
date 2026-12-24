@@ -669,6 +669,23 @@ class TestCellAndBandMetadata:
         rc = main(["raster", "advanced", "band-color", multiband, "--set", "0=red"])
         assert rc == 0
 
+    def test_band_color_set_help_example_is_a_valid_colour(self, capsys):
+        """The --set help BAND=COLOR example names a real colour interpretation.
+
+        Guards against the `0=gray` regression: `gray` is not a valid name
+        (`gray_index` is), so a user copying the help example must not hit an error.
+        """
+        import re
+
+        from pyramids.base._utils import color_name_to_gdal_constant
+
+        with pytest.raises(SystemExit):
+            main(["raster", "advanced", "band-color", "--help"])
+        examples = re.findall(r"\b\d+=([a-z_]+)", capsys.readouterr().out)
+        assert examples, "the band-color --set help should carry a BAND=COLOR example"
+        for colour in examples:
+            color_name_to_gdal_constant(colour)  # raises ValueError if not a real name
+
     def test_color_table_read_empty(self, raster, capsys):
         """color-table emits an empty table for a raster that carries no colour table."""
         rc = main(["raster", "advanced", "color-table", raster, "--json"])
