@@ -218,8 +218,8 @@ also required by `pyramids.base.protocols.SpatialObject`.
 
 On `NetCDFBase` the xarray aliases are gone: `attrs` → `global_attributes`, `data_vars` → `variables`,
 `dims` and `sizes` → `dimension_sizes`. `NetCDFBase` itself still declares its own 188-member surface — it
-was never a facade layer — so only the aliases above change there. The resulting asymmetry between
-`NetCDFBase` and `MeshDataset` is tracked in #1840.
+was never a facade layer — so only the aliases above change there. `NetCDFBase` keeps those members as shortcuts
+to its engines (`nc.sel` for `nc.selection.sel`); on `MeshDataset` the engine accessor is the only spelling.
 
 **An ODIM_H5 granule's `no_data_value` is now the sentinel it declares, not `None` (issue #1801).**
 GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted `/datasetN/dataM/what`'s
@@ -1410,6 +1410,47 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**The mesh methods follow the raster ones: gaps, time bins, names and return types.** `MeshDataset` and
+`NetCDFBase` now mean the same thing by a method they share, or a guard test records why not
+([#1923](https://github.com/serapeum-org/pyramids-core/issues/1923),
+[#1921](https://github.com/serapeum-org/pyramids-core/issues/1921)).
+
+These change what an existing call answers, **without a warning**:
+
+- **A gap is never data.** `sample_line`, `sample_random`, `fill_na_spatial`, `laplace_interpolate`,
+  `to_location`, `regrid`, `polygonize`, `contour`, `to_geodataframe`, `to_dataset` and `rasterize_like` took a
+  declared no-data value such as `-9999` for a measurement. They now leave it out: `NaN` in an array or a table, the
+  grid's own no-data value in a raster.
+- **`analysis.count_domain_cells("depth")`** no longer counts the faces where `depth` has no data, and refuses a
+  variable that is not on the faces. Without a variable it still counts every face.
+- **`analysis.footprint`** returns a `GeoDataFrame` with the mesh CRS, one row per separate outline, or `None` when
+  nothing is covered.
+- **`selection.groupby_bins`** with explicit edges leaves out a step on the first edge, and raises for a step outside
+  every bin, where it used to include the one and silently drop the other.
+
+```python
+# before
+area = mesh.analysis.footprint("depth").area
+binned = mesh.selection.groupby_bins([0, 6, 12])
+
+# after
+area = mesh.analysis.footprint("depth").union_all().area
+binned = mesh.selection.groupby_bins([0, 6, 12], include_lowest=True)
+```
+
+These still work with a `DeprecationWarning`, and are removed in 0.100.0:
+
+| old | new |
+|---|---|
+| `analysis.extract(x, y, "depth")` | `analysis.sample("depth", x, y)` |
+| `analysis.isin(test_values=...)` | `analysis.isin(test_elements=...)` |
+| `analysis.get_histogram(value_range=(a, b))` | `analysis.get_histogram(min_value=a, max_value=b)` |
+| `vector.cluster(lower=a, upper=b)` | `vector.cluster(lower_bound=a, upper_bound=b)` |
+| `vector.contour(levels=...)` | `vector.contour(fixed_levels=...)` |
+| `spatial.resample("1MS")` | `selection.resample("1MS")` |
+
+`extract()` without points now answers every value the variable holds, as it does on `Dataset`.
 
 **`MeshDataset.bounds` returns a `GeoDataFrame`, and `time_values` is renamed `time_stamp`.** Both align the mesh
 with the raster classes it is deliberately kept parallel to

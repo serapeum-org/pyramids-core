@@ -139,11 +139,17 @@ both paths.
 | `clip(min, max, variable_name)` | **(F)** | Clamp values to `[min, max]` |
 | `clip_values(lower, upper, variable_name)` | **(F)** | *Deprecated* — clamp values; use `clip` |
 | `round(decimals, variable_name)` | **(F)** | Round to N decimal places |
-| `astype(dtype, variable_name)` | **(F)** | Cast variable to a different dtype |
-| `isin(test_values, variable_name)` | **(F)** | Boolean mask for set membership |
-| `where(cond, other, variable_name)` | **(F)** | Keep the elements a condition selects, mask the rest |
+| `astype(dtype, variable_name, *, no_data_value)` | **(F)** | Cast variable to a different dtype |
+| `isin(test_elements, variable_name)` | **(F)** | Boolean mask for set membership |
+| `where(cond, other, variable_name, *, drop)` | **(F)** | Keep the selected elements, mask or drop the rest |
 | `apply(func, variable_name)` | **(F)** | Apply a function elementwise, keeping the shape |
-| `combine(other, func, variable_name)` | **(F)** | Combine a variable of two meshes, keeping their gaps |
+| `combine(other, func, *, variable_name, no_data_value)` | **(F)** | Combine a variable of two meshes |
+| `calc(expr, *others, variable_name, dtype)` | **(F)** | Evaluate a string expression over several meshes |
+| `fill_domain(value, variable_name)` | **(F)** | Set every element that holds data to one value |
+| `normalize(variable_name)` | **(F)** | Values rescaled to 0–1, as an array |
+| `percentile_stretch(lower, upper, *, variable_name)` | **(F)** | Rescale so two percentiles become 0 and 1 |
+| `match_histogram(reference, *, variable_name, ...)` | **(F)** | Match another variable's distribution |
+| `extract(variable_name=..., exclude_value=...)` | **(F)** | Every value a variable holds, without its gaps |
 | `convert_units(target, variable_name)` | **(D)** | Convert values to target units (shared affine table) |
 
 ---
@@ -161,9 +167,10 @@ both paths.
 
 | Method | Source | Description |
 |--------|--------|-------------|
-| `footprint(variable_name)` | **(F)** | Area actually covered by valid data (not the mesh outline) |
-| `domain_area()` | **(F)** | Total area of the mesh domain |
-| `count_domain_cells(variable_name)` | **(F)** | Number of active (non-masked) faces |
+| `footprint(variable_name, exclude_values)` | **(F)** | Outlines of the faces that hold data, as a table |
+| `data_extent(variable_name)` | **(F)** | Bounding box of the faces that hold data |
+| `domain_area(variable_name, *, unit, time_index)` | **(F)** | Area of the mesh, or of a variable's data |
+| `count_domain_cells(variable_name, *, time_index)` | **(F)** | Number of faces, or of those that hold data |
 
 ---
 
@@ -175,9 +182,11 @@ both paths.
 | `aspect(variable_name)` | **(F)** | Per-face aspect, degrees clockwise from north |
 | `hillshade(azimuth, altitude, variable_name)` | **(F)** | Shaded relief in 0–255 |
 | `crop(mask, touch, bbox, variable_name)` | **(D)** | Crop to polygon or bbox |
-| `extract(x, y, variable_name)` | **(F)** | Sample values at (x, y) via STRtree |
+| `subset(variable, *, time, bbox, crs, densify)` | **(D)** | One variable over some steps and a box |
+| `same_grid(other, *, compare_crs)` | **(D)** | Whether two meshes can be combined face by face |
+| `wrap_longitude()` | **(D)** | Move a 0/360 mesh to -180/180, keeping every face |
 | `sample_random(n, variable_name, seed)` | **(F)** | Draw N random spatial samples |
-| `sample(variable_name, x, y, method, ...)` | **(D)** | Interpolated point sampling |
+| `sample(variable_name, x, y, *, points, method, ...)` | **(D)** | Values at points, given as x/y or a table |
 | `sample_line(line, variable_name)` | **(F)** | Sample along a line geometry |
 | `burn(geometry, value, name, fill, ...)` | **(F)** | Burn vector geometry onto faces |
 
@@ -187,7 +196,7 @@ both paths.
 
 | Method | Source | Description |
 |--------|--------|-------------|
-| `cluster(lower, upper, variable_name)` | **(F)** | Label connected faces whose values fall in a range |
+| `cluster(lower_bound, upper_bound, variable_name)` | **(F)** | Label connected faces whose values fall in a range |
 | `connected_components()` | **(F)** | Label connected face components |
 | `exterior_edges()` | **(F)** | Boundary edge indices |
 | `exterior_faces()` | **(F)** | Face indices touching the boundary |
@@ -197,8 +206,8 @@ both paths.
 | `sparse_adjacency(kind)` | **(F)** | Adjacency as a scipy sparse matrix |
 | `binary_dilation(variable_name, ...)` | **(F)** | Grow a boolean face mask |
 | `binary_erosion(variable_name, ...)` | **(F)** | Shrink a boolean face mask |
-| `proximity(target_faces)` | **(F)** | Graph distance from faces to targets |
-| `sieve(threshold, variable_name)` | **(F)** | Remove small regions below threshold |
+| `proximity(target_faces, *, variable_name, ...)` | **(F)** | Distance to the nearest target, in faces or on the ground |
+| `sieve(threshold, variable_name, *, method, mask)` | **(F)** | Blank small regions, or merge small patches |
 
 ---
 
@@ -220,7 +229,9 @@ both paths.
 | Method | Source | Description |
 |--------|--------|-------------|
 | `polygonize(variable_name, decimals)` | **(F)** | Dissolve faces of equal value → polygons |
-| `contour(levels, variable_name)` | **(F)** | Iso-lines as GeoDataFrame of LineStrings |
+| `contour(fixed_levels, variable_name, *, interval, ...)` | **(F)** | Iso-lines, or filled bands between them |
+| `trace_streamlines(u, v, *, seeds, duration, ...)` | **(F)** | Paths through a steady flow |
+| `trace_particles(u, v, times, *, seeds, duration, ...)` | **(F)** | Paths through a flow that changes in time |
 
 ---
 
@@ -241,7 +252,7 @@ both paths.
 
 | Method | Source | Description |
 |--------|--------|-------------|
-| `get_histogram(bins, value_range, variable_name)` | **(F)** | Histogram counts and bin edges |
+| `get_histogram(bins, variable_name, *, min_value, max_value, ...)` | **(F)** | Histogram counts and bin edges |
 | `focal_mean(rings, variable_name)` | **(F)** | Mean over each face's k-ring neighbourhood |
 | `focal_std(rings, variable_name)` | **(F)** | Standard deviation over the same neighbourhood |
 | `focal_apply(func, rings, variable_name)` | **(F)** | Arbitrary aggregation over the same neighbourhood |
@@ -292,8 +303,9 @@ both paths.
 | `interp_calendar(target)` | **(D)** | Interpolate onto another dataset's stamps across calendars |
 | `sel_time(index)` | **(D)** | Select a single time step |
 | `sel_time_range(start, stop)` | **(D)** | Select a time range |
-| `reduce(how, skipna, q, groupby)` | **(D)** | Reduce time dimension |
-| `resample(freq, how, skipna, q)` | **(D)** | Bin time axis and reduce |
+| `reduce(how, skipna, q, groupby)` | **(D)** | Reduce time dimension (the mean by default) |
+| `resample(freq, how, skipna, q)` | **(D)** | Bin time axis by calendar and reduce (`mesh.selection`) |
+| `groupby_bins(bins, how, right, include_lowest, ...)` | **(D)** | Bin time axis by stamp and reduce |
 | `mean(skipna)` | **(D)** | Mean over time |
 | `sum(skipna)` | **(D)** | Sum over time |
 | `min(skipna)` | **(D)** | Minimum over time |
