@@ -1998,7 +1998,8 @@ class _MeshAnalysis(_MeshEngine):
         !!! warning "Changed in 0.91.0"
             `extract(x, y)` is deprecated and will be removed in 0.100.0 (#1923). In its place,
             :meth:`sample` reads one step, needs `method="nearest"` for a node variable and
-            answers `NaN` in a gap; :meth:`extract_series` reads every step.
+            answers `NaN` in a gap; :meth:`extract_series` reads every step of a variable on
+            the faces.
 
         Examples:
             - The values without the gap, and without the zeros:
@@ -2041,7 +2042,8 @@ class _MeshAnalysis(_MeshEngine):
             "`extract(x, y)` is deprecated and will be removed in 0.100.0; use "
             '`sample(variable_name, x, y)`, with `method="nearest"` for a node variable. It '
             "reads one step, `time_index`, and answers NaN in a gap; `extract_series` reads "
-            "every step. `extract()` answers every value the variable holds, as on `Dataset`.",
+            "every step of a variable on the faces. `extract()` answers every value the "
+            "variable holds, as on `Dataset`.",
             DeprecationWarning,
             stacklevel=2,
         )

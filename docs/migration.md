@@ -1453,9 +1453,10 @@ These still work with a `DeprecationWarning`, and are removed in 0.100.0:
 | `spatial.resample("1MS")` | `selection.resample("1MS")` |
 
 `sample` is not `extract(x, y)` under another name. It reads one step of a temporal variable, the first unless you pass
-`time_index=` (`extract_series` reads them all for a table of points), needs `method="nearest"` for a variable on the
-nodes, and answers `NaN` in a gap, where `extract` handed back the stored no-data value. `extract()` without points now
-answers every value the variable holds, as it does on `Dataset`.
+`time_index=`, needs `method="nearest"` for a variable on the nodes, and answers `NaN` in a gap, where `extract` handed
+back the stored no-data value. `extract_series` reads every step at a table of points, for a variable on the faces; on
+the nodes, call `sample` once per step. `extract()` without points now answers every value the variable holds, as it
+does on `Dataset`.
 
 **`MeshDataset.bounds` returns a `GeoDataFrame`, and `time_values` is renamed `time_stamp`.** Both align the mesh
 with the raster classes it is deliberately kept parallel to

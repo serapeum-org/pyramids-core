@@ -67,6 +67,18 @@ class TestTheReplacementForExtract:
         ]
         np.testing.assert_array_equal(np.stack(steps), old)
 
+    def test_a_temporal_node_variable(self):
+        """`extract_series` takes only faces, so the message must not send a node there."""
+        ds = _make_ds(np.arange(8.0).reshape(2, 4))
+        ds["depth"].location = "node"
+        old, message = self._old(ds)
+        assert "on the faces" in message
+        steps = [
+            ds.analysis.sample("depth", *self.POINTS, method="nearest", time_index=i)
+            for i in (0, 1)
+        ]
+        np.testing.assert_array_equal(np.stack(steps), old)
+
 
 class TestExtractNodeLocation:
     """Extract with location='node' — nearest-node lookup."""
