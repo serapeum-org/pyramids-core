@@ -800,6 +800,15 @@ class TestTraceParticlesGridMismatch:
 class TestTraceParticlesEpochTimes:
     """Tests that an absolute time origin does not change the result."""
 
+    # 18,000 integration steps run twice (relative origin and epoch origin) take ~40s, against
+    # the `--timeout=60 --timeout-method=thread` the seven wheel-test invocations in
+    # bundle-pypi-wheels.yml impose. That method kills the worker rather than failing the test,
+    # so an overrun surfaces as `worker 'gwN' crashed` -- it took out musl x86_64 3.13 on two of
+    # four consecutive main runs while the other nine legs passed. Each of those seven
+    # invocations pairs its timeout with `-m "... not slow ..."`, so this marker deselects the
+    # test exactly where the budget is 1.5x its runtime; everywhere else the project default of
+    # 300s applies (pyproject.toml), which is 7.5x, and the test still runs on every PR.
+    @pytest.mark.slow
     def test_an_epoch_origin_traces_the_same_path_as_a_relative_one(self):
         """`times` on a 2026 epoch gives the same path as the same span at zero.
 
