@@ -16,6 +16,7 @@ from tests.netcdf.ugrid.conftest import (
     make_raster_row,
     make_square_grid,
     make_square_row,
+    make_two_triangle_ds,
 )
 
 pytestmark = pytest.mark.core
@@ -260,6 +261,12 @@ class TestWhereDrop:
         }[cut]()
         assert kept.n_face == 2
         assert kept["depth"].data.tolist() == [[4.0, 5.0], [6.0, 7.0]]
+
+    def test_a_variable_without_data_is_carried_along(self):
+        """There is nothing to cut in it, so it does not stop the mesh from being cut."""
+        kept = make_two_triangle_ds(load_data=False).selection.isel(element=[1])
+        assert kept.n_face == 1
+        assert kept["depth"].data is None
 
     def test_a_condition_per_face_keeps_every_step(self):
         mesh = make_square_row([[1.0, 2.0], [3.0, 4.0]])
