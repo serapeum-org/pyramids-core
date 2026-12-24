@@ -59,7 +59,8 @@ def test_the_sentinel_never_reaches_the_answer(case):
     answered = np.asarray(_CASES[case](make_square_row(VALUES)), dtype="float64")
     held = answered[np.isfinite(answered)]
     assert held.size, "the case must answer something for this to mean anything"
-    assert held.min() >= 1.0 and held.max() <= 5.0, held
+    assert held.min() >= 1.0, held
+    assert held.max() <= 5.0, held
 
 
 class TestTheGapIsWhereItWas:

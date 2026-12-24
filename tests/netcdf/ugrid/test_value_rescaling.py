@@ -77,10 +77,12 @@ class TestTheMeshAgreesWithTheRaster:
         )
 
     def test_data_extent_needs_one_value_per_face(self):
+        steps = make_square_row([[1.0], [2.0]])
         with pytest.raises(ValueError, match="one value per face"):
-            make_square_row([[1.0], [2.0]]).analysis.data_extent()
+            steps.analysis.data_extent()
+        nodes = make_square_row([1.0] * 6, location="node", n=2)
         with pytest.raises(ValueError, match="on the nodes"):
-            make_square_row([1.0] * 6, location="node", n=2).analysis.data_extent()
+            nodes.analysis.data_extent()
 
     def test_data_extent_of_nothing(self):
         assert make_square_row([GAP, GAP]).analysis.data_extent() is None
@@ -139,8 +141,9 @@ class TestRescalingRefusals:
 
     @pytest.mark.parametrize("bounds", [(50, 50), (-1, 50), (50, 101)])
     def test_percentiles_out_of_order(self, bounds):
+        mesh = make_square_row(VALUES)
         with pytest.raises(ValueError, match="lower < upper"):
-            make_square_row(VALUES).analysis.percentile_stretch(*bounds)
+            mesh.analysis.percentile_stretch(*bounds)
 
     def test_match_histogram_arguments(self):
         mesh = make_square_row(VALUES)
@@ -176,8 +179,9 @@ class TestCalc:
         whole = make_square_row([1.0, 2.0]).analysis.calc("A * 2", dtype="int32")
         assert whole["depth"].data.dtype == np.int32
         assert whole["depth"].data.tolist() == [2, 4]
+        gappy = make_square_row(VALUES)
         with pytest.raises(ValueError, match=r"calc: .*no_data_value=.* on the result"):
-            make_square_row(VALUES).analysis.calc("A * 2", dtype="int32")
+            gappy.analysis.calc("A * 2", dtype="int32")
 
     @pytest.mark.parametrize("expr", ["A / A", "1 / A", "np.log10(A - 1)"])
     def test_a_gap_the_expression_makes(self, expr):

@@ -20,17 +20,22 @@ class _Scale:
 
 class TestRenamedArguments:
     def test_the_old_name_works_and_warns(self):
+        scale = _Scale()
         with pytest.warns(DeprecationWarning, match=r"apply\(by=.*1\.0\.0.*`factor=`"):
-            assert _Scale().apply(by=3) == 6
+            scaled = scale.apply(by=3)
+        assert scaled == 6
 
     def test_several_old_names_at_once(self):
+        scale = _Scale()
         with pytest.warns(DeprecationWarning) as caught:
-            assert _Scale().apply(by=3, plus=1) == 7
+            scaled = scale.apply(by=3, plus=1)
+        assert scaled == 7
         assert len(caught) == 2
 
     def test_the_warning_points_at_the_caller(self):
+        scale = _Scale()
         with pytest.warns(DeprecationWarning) as caught:
-            _Scale().apply(by=3)
+            scale.apply(by=3)
         assert caught[0].filename == __file__
 
     def test_the_new_name_and_a_positional_call_do_not_warn(self, recwarn):
@@ -38,8 +43,9 @@ class TestRenamedArguments:
         assert not recwarn.list
 
     def test_both_names_are_refused(self):
+        scale = _Scale()
         with pytest.raises(TypeError, match="both `factor` and its old name `by`"):
-            _Scale().apply(by=1, factor=2)
+            scale.apply(by=1, factor=2)
 
     def test_the_signature_shows_only_the_new_names(self):
         assert list(inspect.signature(_Scale.apply).parameters) == [

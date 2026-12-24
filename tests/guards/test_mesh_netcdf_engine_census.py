@@ -504,9 +504,12 @@ class TestTheCensusCatchesDrift:
             sides["analysis"][side], "brand_new", lambda self: None, raising=False
         )
         census = TestNoEngineMemberIsOneSidedUnnoticed()
+        check, given = (
+            (census.test_every_member_the_mesh_lacks_is_recorded, (sides, mesh)),
+            (census.test_every_member_only_a_mesh_has_is_recorded, (sides,)),
+        )[side]
         with pytest.raises(AssertionError, match="brand_new"):
-            census.test_every_member_the_mesh_lacks_is_recorded(sides, mesh)
-            census.test_every_member_only_a_mesh_has_is_recorded(sides)
+            check(*given)
 
     @pytest.mark.parametrize(
         "replacement",

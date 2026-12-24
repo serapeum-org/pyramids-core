@@ -99,8 +99,9 @@ class TestDomainAreaUnits:
         )
 
     def test_an_unknown_unit_is_refused(self):
+        mesh = make_square_row([5.0])
         with pytest.raises(ValueError, match="unknown area unit"):
-            make_square_row([5.0]).analysis.domain_area(unit="acre")
+            mesh.analysis.domain_area(unit="acre")
 
     def test_ground_area_needs_a_crs(self):
         mesh = make_square_row([5.0])

@@ -35,8 +35,9 @@ class TestSameGrid:
         assert here.spatial.same_grid(there)
 
     def test_another_type(self):
+        mesh, raster = make_square_row([1.0]), make_raster_row([1.0])
         with pytest.raises(TypeError, match="expected another MeshDataset"):
-            make_square_row([1.0]).spatial.same_grid(make_raster_row([1.0]))
+            mesh.spatial.same_grid(raster)
 
 
 def _globe(lon):
@@ -77,7 +78,8 @@ class TestWrapLongitude:
         assert after["t"].data.tolist() == before["t"].data.tolist()
         np.testing.assert_allclose(after.mesh.face_areas, before.mesh.face_areas)
         centre = after.mesh.face_centroids[0]
-        assert centre.min() >= -180.0 and centre.max() < 180.0
+        assert centre.min() >= -180.0
+        assert centre.max() < 180.0
 
     def test_the_cut_moves_from_zero_to_180(self):
         before = _globe(np.arange(0.0, 361.0, 30.0))
@@ -85,7 +87,7 @@ class TestWrapLongitude:
         hops = after.analysis.proximity([0])
         assert before.analysis.proximity([0])[-1] == 11
         assert hops[-1] == 1, "the faces either side of 0 are neighbours now"
-        assert hops[5] == 5 and hops[6] == 6, "and the ones either side of 180 are not"
+        assert hops[5:7].tolist() == [5, 6], "and those either side of 180 are not"
         assert after.n_node == before.n_node
 
     def test_node_values_follow_their_nodes(self):
@@ -210,7 +212,8 @@ class TestSubset:
     def test_the_whole_variable_is_a_copy(self):
         mesh = make_square_row([1.0, 2.0])
         part = mesh.selection.subset("depth")
-        assert part is not mesh and part["depth"].data.tolist() == [1.0, 2.0]
+        assert part is not mesh
+        assert part["depth"].data.tolist() == [1.0, 2.0]
 
     def test_what_it_refuses(self):
         run = self._run().selection
@@ -267,10 +270,9 @@ class TestToStacItem:
         assert item["properties"]["end_datetime"] == "2020-01-02T00:00:00Z"
 
     def test_no_data_to_outline(self):
+        mesh, outline = make_square_row([GAP], epsg=4326), Footprint(mode="data")
         with pytest.warns(RuntimeWarning, match="falling back to the bbox"):
-            item = make_square_row([GAP], epsg=4326).io.to_stac_item(
-                "a", **self.HREF, footprint=Footprint(mode="data")
-            )
+            item = mesh.io.to_stac_item("a", **self.HREF, footprint=outline)
         assert item["bbox"] == [0.0, 0.0, 1.0, 1.0]
 
     @pytest.mark.parametrize(

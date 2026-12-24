@@ -192,7 +192,8 @@ class TestResampleMovedToSelection:
         stamps = ["2020-01-01", "2020-01-15", "2020-02-01", "2020-02-15"]
         mesh = _temporal(np.arange(8.0).reshape(4, 2), stamps=stamps)
         history = mesh.selection.resample("1MS").cf_history
-        assert history.count("resample") == 1 and "reduce" not in history
+        assert history.count("resample") == 1
+        assert "reduce" not in history
 
 
 def test_reduce_averages_by_default():

@@ -92,12 +92,14 @@ class TestProximity:
         ],
     )
     def test_what_it_refuses(self, kwargs, message):
+        mesh = make_square_row(VALUES)
         with pytest.raises(ValueError, match=message):
-            make_square_row(VALUES).analysis.proximity(**kwargs)
+            mesh.analysis.proximity(**kwargs)
 
     def test_a_node_variable_is_refused(self):
+        mesh = make_square_row([1.0] * 6, location="node", n=2)
         with pytest.raises(ValueError, match="one value per face"):
-            make_square_row([1.0] * 6, location="node", n=2).analysis.proximity()
+            mesh.analysis.proximity()
 
 
 class TestSieveMerge:
@@ -148,12 +150,14 @@ class TestSieveMerge:
         [({"method": "drop"}, "method must be"), ({"mask": [True]}, "one value per")],
     )
     def test_what_it_refuses(self, kwargs, message):
+        mesh = make_square_row(VALUES)
         with pytest.raises(ValueError, match=message):
-            make_square_row(VALUES).analysis.sieve(2, **kwargs)
+            mesh.analysis.sieve(2, **kwargs)
 
     def test_a_node_variable_is_refused(self):
+        mesh = make_square_row([1.0] * 6, location="node", n=2)
         with pytest.raises(ValueError, match="located on the nodes"):
-            make_square_row([1.0] * 6, location="node", n=2).analysis.sieve(2)
+            mesh.analysis.sieve(2)
 
 
 class TestFootprint:
@@ -274,8 +278,9 @@ class TestWhereDrop:
         assert kept["depth"].data.tolist() == [[2.0], [4.0]]
 
     def test_what_it_refuses(self):
+        faces = make_square_row(VALUES)
         with pytest.raises(ValueError, match="selects none"):
-            make_square_row(VALUES).analysis.where([False] * 4, drop=True)
+            faces.analysis.where([False] * 4, drop=True)
         nodes = make_square_row([1.0] * 6, location="node", n=2)
         with pytest.raises(ValueError, match="located on the nodes"):
             nodes.analysis.where([True] * 6, drop=True)
@@ -316,8 +321,8 @@ class TestSamplePoints:
             analysis.sample("depth", 0.5, 0.5, points=pd.DataFrame())
         with pytest.raises(ValueError, match="'x' and a 'y'"):
             analysis.sample(points=pd.DataFrame({"x": [1.0]}))
+        line = GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])])
         with pytest.raises(ValueError, match="not points"):
-            line = GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])])
             analysis.sample(points=line)
         with pytest.raises(TypeError, match="must be a FeatureCollection"):
             analysis.sample(points=[(0.5, 0.5)])
@@ -433,7 +438,8 @@ class TestContour:
             [-1.0, 5.0, 11.0], polygonize=True
         )
         ring = bands[bands["level_min"] == -1.0]
-        assert len(ring) == 1 and len(ring.geometry.iloc[0].interiors) == 1
+        assert len(ring) == 1
+        assert len(ring.geometry.iloc[0].interiors) == 1
 
     def test_polygonize_with_gaps_that_touch_at_a_corner(self):
         """Holes that share a corner once cost the whole band around them."""
@@ -474,10 +480,12 @@ class TestContour:
             vector.contour([1.0], interval=1.0)
         with pytest.raises(ValueError, match="must be positive"):
             vector.contour(interval=0.0)
+        empty = make_square_row([GAP, GAP]).vector
         with pytest.raises(ValueError, match="no data to contour"):
-            make_square_row([GAP, GAP]).vector.contour([1.0])
+            empty.contour([1.0])
 
     def test_the_old_name(self):
+        vector = make_square_grid(self.RAMP).vector
         with pytest.warns(DeprecationWarning, match="fixed_levels"):
-            lines = make_square_grid(self.RAMP).vector.contour(levels=[2.0])
+            lines = vector.contour(levels=[2.0])
         assert set(lines["level"]) == {2.0}
