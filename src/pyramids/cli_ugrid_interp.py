@@ -244,7 +244,7 @@ def _cmd_mesh_resample(args: argparse.Namespace) -> int:
     """
     return _apply(
         args,
-        lambda mesh: mesh.spatial.resample(
+        lambda mesh: mesh.selection.resample(
             args.freq, args.how, skipna=args.skipna, q=args.q
         ),
     )
@@ -1176,14 +1176,14 @@ def add_ugrid_interp_commands(
         "--right",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="include each bin's right edge (default: on)",
+        help="include each bin's right edge, for explicit edges (default: on)",
     )
     m_gb.add_argument(
         "--include-lowest",
         dest="include_lowest",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="include the first bin's left edge (default: on)",
+        help="include the first explicit edge in the first bin (default: on)",
     )
     m_gb.add_argument(
         "--skipna",

@@ -594,6 +594,15 @@ class TestSelectionParity:
         assert rc == 0
         assert _reopen_has_depth(out)
 
+    def test_groupby_bins_keeps_a_step_on_the_first_edge(self, plain, tmp_path):
+        """The command includes the first edge, though the method now leaves it out (#1923)."""
+        out = str(tmp_path / "g.nc")
+        edges = ["0", "1", "50"]
+        command = ["mesh", "advanced", "groupby-bins", plain, out, "--bins", *edges]
+        assert _dispatch(command) == 0
+        with pytest.raises(ValueError, match="outside every bin"):
+            _dispatch([*command, "--overwrite", "--no-include-lowest"])
+
     def test_groupby_bins_reduces_each_bin(self, plain, tmp_path):
         """groupby-bins bins the time axis and reduces each bin to one step."""
         out = str(tmp_path / "out.nc")

@@ -29,6 +29,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
+from pyproj import Transformer
 
 from pyramids.base import _timeseries
 from pyramids.base._cf_history import stamps_history
@@ -45,9 +46,11 @@ from pyramids.base._reductions import (
 
 # Imported, not copied: `shift`'s fill-value rule is the NetCDF side's, so a bool is refused
 # identically on both classes (#1816).
+from pyramids.base.crs import crs_from_user_input
 from pyramids.netcdf.engines.selection import _check_fill_value
 from pyramids.netcdf.ugrid._facades import _axis_distances
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
+from pyramids.netcdf.ugrid.messages import unknown_variable_message
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -201,7 +204,7 @@ class _MeshSelection(_MeshEngine):
     @stamps_history()
     def reduce(
         self,
-        how: str,
+        how: str = "mean",
         *,
         skipna: bool = True,
         q: float | None = None,
@@ -224,7 +227,7 @@ class _MeshSelection(_MeshEngine):
         with ``has_time`` still True.
 
         Args:
-            how: One of ``"mean"``, ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``,
+            how: `"mean"` (the default), `"sum"`, `"min"`, `"max"`, `"std"`, `"var"`,
                 ``"median"``, ``"prod"``, ``"quantile"``, ``"count"``, ``"all"`` or ``"any"``.
             skipna: Skip the declared no-data value and NaN. Defaults to True.
             q: The quantile for ``how="quantile"``; must stay ``None`` otherwise.
@@ -281,6 +284,164 @@ class _MeshSelection(_MeshEngine):
         return self._ds._reduce_impl(
             how, skipna=skipna, q=q, groupby=groupby, min_count=min_count
         )
+
+    @stamps_history()
+    def subset(
+        self,
+        variable: str,
+        *,
+        time: int | slice | tuple[int, int] | None = None,
+        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        crs: int | str | None = 4326,
+        densify: int = 25,
+    ) -> MeshDataset:
+        """One variable, over the steps and the box asked for.
+
+        The mesh form of :meth:`pyramids.netcdf.NetCDFBase.subset`. The steps are taken before
+        the box, so a long series read from a file is not loaded whole.
+
+        Args:
+            variable: The data variable to keep.
+            time: A step by position, which drops the time axis; a `(start, stop)` pair or a
+                `slice` for a half-open range of steps; or `None` for every step.
+            bbox: `(min_x, min_y, max_x, max_y)` in `crs`. A face is kept when its centre is
+                in the box, as a cell is on `NetCDFBase`. `None` keeps the whole mesh.
+            crs: The CRS of `bbox`. Defaults to longitude and latitude (4326). `None` means the
+                mesh's own.
+            densify: Points per box edge used when reprojecting the box, so its envelope covers
+                the curved outline.
+
+        Returns:
+            MeshDataset: The mesh cut to the box, holding `variable` alone.
+
+        Raises:
+            KeyError: `variable` is not a variable of this mesh.
+            ValueError: `time` is asked of a variable without a time axis, the box holds no
+                face, `bbox` is not four numbers, or `crs` is given for a mesh that has none.
+
+        Examples:
+            - The second step over the left half of the mesh:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"h": np.array([[1.0, 2.0], [3.0, 4.0]]), "bed": np.zeros(2)},
+                ...     data_locations={"h": "face", "bed": "face"},
+                ... )
+                >>> part = mesh.selection.subset("h", time=1, bbox=(0.0, 0.0, 0.9, 1.0), crs=None)
+                >>> part.variable_names, part["h"].data.tolist()
+                (['h'], [3.0])
+
+                ```
+
+        See Also:
+            isel: Select steps or elements of every variable.
+        """
+        names = list(self._ds._data_variables)
+        if variable not in names:
+            raise KeyError(unknown_variable_message("subset", variable, names))
+        others = [name for name in names if name != variable]
+        result = self._ds.variables.drop_variables(others) if others else self._ds
+        if time is not None:
+            result = result.selection.isel(
+                slice(*time) if isinstance(time, tuple) else time
+            )
+        if bbox is not None:
+            result = result.spatial.crop(bbox=self._native_box(bbox, crs, densify))
+            if result.n_face == 0:
+                raise ValueError(
+                    f"subset: no face has its centre in the box {tuple(bbox)}."
+                )
+        return result.copy() if result is self._ds else result
+
+    def _native_box(
+        self, bbox: Sequence[float], crs: Any, densify: int
+    ) -> tuple[float, float, float, float]:
+        """A box in the mesh CRS that covers one given in another.
+
+        Args:
+            bbox: `(min_x, min_y, max_x, max_y)` in `crs`.
+            crs: The CRS of `bbox`, or `None` for the mesh's own.
+            densify: Points per edge used when reprojecting.
+
+        Returns:
+            tuple: The box in the mesh CRS.
+
+        Raises:
+            ValueError: `bbox` is not four numbers, or the mesh has no CRS to reproject into.
+        """
+        if len(bbox) != 4:
+            raise ValueError(
+                f"subset: bbox needs (min_x, min_y, max_x, max_y), got {len(bbox)} value(s)."
+            )
+        west, south, east, north = (float(edge) for edge in bbox)
+        if crs is not None:
+            if self._ds.crs is None:
+                raise ValueError(
+                    "subset: the mesh has no CRS, so a bbox in another cannot be placed on "
+                    "it. Pass crs=None to give the box in the mesh's own coordinates."
+                )
+            west, south, east, north = Transformer.from_crs(
+                crs_from_user_input(crs), self._ds.crs, always_xy=True
+            ).transform_bounds(west, south, east, north, densify_pts=densify)
+        return west, south, east, north
+
+    @stamps_history()
+    def resample(
+        self,
+        freq: str,
+        how: str = "mean",
+        *,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin the time axis by a calendar frequency and reduce each bin.
+
+        Sugar over `reduce(how, groupby=freq)`: the calendar-aware counterpart of
+        :meth:`coarsen`. The time coordinates must be date-like, since the bins come from a pandas
+        offset alias (`"1MS"`, `"YS"`, `"7D"`, …). The time dimension is kept, one step
+        per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
+        start for a start-anchored alias and its end for an end-anchored one. Over steps in
+        January, February and March 2020, `"MS"` labels the bins 01-01 / 02-01 / 03-01 while
+        `"ME"` labels them 01-31 / 02-29 / 03-31, and `"W"` labels each week by its Sunday.
+
+        Args:
+            freq: A pandas offset alias naming the bin width.
+            how: The statistic each bin is reduced with. Defaults to `"mean"`.
+            skipna: Skip the declared no-data value and NaN. Defaults to True.
+            q: The quantile, required when `how="quantile"`.
+
+        Returns:
+            MeshDataset: A new dataset with one time step per bin.
+
+        Raises:
+            ValueError: No variable has a time dimension, the coordinates are not date-like,
+                or `how`/`q` is invalid.
+
+        Examples:
+            - Three dated steps in two months:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"rain": np.array([[1.0], [3.0], [10.0]])},
+                ...     data_locations={"rain": "face"},
+                ... )
+                >>> mesh["rain"].attributes = {
+                ...     "time_values": ["2020-01-01", "2020-01-15", "2020-02-01"]
+                ... }
+                >>> mesh.selection.resample("1MS")["rain"].data.tolist()
+                [[2.0], [10.0]]
+
+                ```
+        """
+        return self.reduce(how, skipna=skipna, q=q, groupby=freq)
 
     @stamps_history()
     def coarsen(
@@ -1815,7 +1976,7 @@ class _MeshSelection(_MeshEngine):
         xarray spells the running total `cumulative(dim).sum()`. The mesh already answers both
         operations directly, as :meth:`cumsum` and :meth:`cumprod`, so this is the accessor
         spelling over them -- it forwards, and the two spellings cannot drift. `NetCDFBase`
-        carries the same pairing, which is the divergence #1840 records.
+        carries the same pairing.
 
         No `dim` argument: time is the mesh's only non-spatial axis, the convention its other
         along-time members follow.
@@ -1856,8 +2017,7 @@ class _MeshSelection(_MeshEngine):
 
         xarray spells this `interp(dim=targets)`; the mesh already answers it as
         :meth:`interp_time`, so this forwards there rather than interpolating a second way.
-        `NetCDFBase.selection.interp` carries the same member, which is the divergence #1840
-        records.
+        `NetCDFBase.selection.interp` carries the same member.
 
         Only `time=` is accepted. A mesh's other axes are its elements (`node`, `face`, `edge`)
         and its layers, none of which is a coordinate to resample onto new values, so a second
@@ -1913,7 +2073,7 @@ class _MeshSelection(_MeshEngine):
 
         Adds `(before, after)` steps to the time axis of every temporal variable, continuing
         the axis's own spacing for the new stamps. `NetCDFBase.selection.pad` carries the same
-        member, which is the divergence #1840 records.
+        member.
 
         Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) cannot be
         padded -- new steps along them would be elements with no position and no connectivity,
@@ -2052,8 +2212,7 @@ class _MeshSelection(_MeshEngine):
 
         Re-stamps the axis without moving data -- the use for it is correcting or relabelling
         an axis, not resampling onto new stamps (that is :meth:`interp`).
-        `NetCDFBase.selection.assign_coords` carries the same member, which is the divergence
-        #1840 records.
+        `NetCDFBase.selection.assign_coords` carries the same member.
 
         Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) are not
         coordinates: their positions live in the mesh topology, not in a coordinate array, so
@@ -2107,7 +2266,7 @@ class _MeshSelection(_MeshEngine):
         bins: int | Sequence[float],
         how: str = "mean",
         right: bool = True,
-        include_lowest: bool = True,
+        include_lowest: bool = False,
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
@@ -2122,9 +2281,10 @@ class _MeshSelection(_MeshEngine):
             bins: A bin count (the stamp range is split into that many equal-width bins) or an
                 explicit sequence of edges.
             how: The per-bin reducer, as :meth:`reduce` takes it.
-            right: Whether each bin includes its right edge, as pandas' `cut` spells it.
-            include_lowest: Whether the first bin includes its left edge, so the earliest
-                stamp is not dropped.
+            right: Whether each bin between explicit edges includes its right edge, as pandas'
+                `cut` spells it. Bins made from a count always do.
+            include_lowest: Whether the first of the explicit edges belongs to the first bin.
+                Bins made from a count always include it.
             skipna: Whether a gap is left out of its bin's reduction.
             q: The quantile, when `how="quantile"`.
 
@@ -2132,8 +2292,14 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with one step per bin, stamped at each bin's centre.
 
         Raises:
-            ValueError: If `bins` is fewer than one bin or fewer than two edges, or `how` is
-                not a reducer the shared gate admits.
+            ValueError: If `bins` is not a count of at least one or two or more increasing
+                edges, a count is given for steps that all share one stamp, a step falls outside
+                every bin, or `how` is not a reducer the shared gate admits.
+
+        !!! warning "Changed in 0.91.0"
+            `include_lowest` defaults to `False`, and a step outside every bin is refused, both
+            as on `NetCDFBase`. The mesh used to include the first edge and drop such a step
+            without a word (#1923).
 
         Examples:
             - Four steps in two bins average to their bin means:
@@ -2153,14 +2319,6 @@ class _MeshSelection(_MeshEngine):
 
                 ```
         """
-        if isinstance(bins, int):
-            if bins < 1:
-                raise ValueError(f"groupby_bins: bins must be at least 1, got {bins}.")
-        elif len(list(bins)) < 2:
-            raise ValueError(
-                f"groupby_bins: an explicit edge sequence needs at least two edges to make "
-                f"one bin, got {list(bins)}."
-            )
         return cast(
             "MeshDataset",
             self._ds._groupby_bins_impl(bins, how, right, include_lowest, skipna, q),

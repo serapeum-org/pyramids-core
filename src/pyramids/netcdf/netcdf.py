@@ -2609,7 +2609,7 @@ class _NetCDFAnalysis(_Analysis):
         min: Any = None,
         max: Any = None,
         bound_names: tuple[str, str] = ("min", "max"),
-    ) -> Any:
+    ) -> Dataset:
         """Clamp every variable of a container, or the single raster otherwise.
 
         A container (`_is_md_array` and not a `_is_subset` variable) fans ``clip``
@@ -2623,11 +2623,12 @@ class _NetCDFAnalysis(_Analysis):
         if getattr(owner, "_is_md_array", False) and not getattr(
             owner, "_is_subset", False
         ):
-            return cast("NetCDFBase", owner)._apply_to_all_variables(
+            clipped = cast("NetCDFBase", owner)._apply_to_all_variables(
                 "analysis.clip",
                 {"min": min, "max": max, "bound_names": bound_names},
                 value_preserving=False,
             )
+            return cast("Dataset", clipped)
         return super().clip(min, max, bound_names=bound_names)
 
 

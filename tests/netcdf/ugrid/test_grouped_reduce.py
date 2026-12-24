@@ -64,28 +64,28 @@ class TestResample:
     def test_monthly_bins(self):
         stamps = ["2020-01-01", "2020-01-15", "2020-02-01"]
         values = np.array([[1.0, 1.0], [3.0, 3.0], [10.0, 10.0]])
-        out = _temporal(values, stamps=stamps).spatial.resample("1MS", "mean")
+        out = _temporal(values, stamps=stamps).selection.resample("1MS", "mean")
         assert out["d"].data.tolist() == [[2.0, 2.0], [10.0, 10.0]]
         assert len(out["d"].attributes["time_values"]) == 2
 
     def test_resample_defaults_to_mean(self):
         stamps = ["2020-01-01", "2020-01-02"]
         values = np.array([[2.0, 2.0], [4.0, 4.0]])
-        out = _temporal(values, stamps=stamps).spatial.resample("1MS")
+        out = _temporal(values, stamps=stamps).selection.resample("1MS")
         assert out["d"].data.tolist() == [[3.0, 3.0]]
 
     def test_empty_bins_are_dropped(self):
         # Jan and Mar only: the Feb bin is empty and must not become an all-gap step.
         stamps = ["2020-01-01", "2020-03-01"]
         values = np.array([[1.0, 1.0], [5.0, 5.0]])
-        out = _temporal(values, stamps=stamps).spatial.resample("1MS", "sum")
+        out = _temporal(values, stamps=stamps).selection.resample("1MS", "sum")
         assert out["d"].data.tolist() == [[1.0, 1.0], [5.0, 5.0]]
 
     def test_non_date_coordinates_raise(self):
         values = np.array([[1.0, 1.0], [2.0, 2.0]])
         mesh = _temporal(values, stamps=["not-a-date", "also-not"])
         with pytest.raises(ValueError, match="date-like time coordinates"):
-            mesh.spatial.resample("1MS")
+            mesh.selection.resample("1MS")
 
 
 class TestReduceMinCount:
@@ -175,3 +175,28 @@ class TestReduceMinCount:
         mesh = _temporal(np.array([[1.0, 1.0], [2.0, 2.0]]))
         with pytest.raises(exc, match="min_count"):
             mesh.selection.reduce("mean", min_count=bad)
+
+
+class TestResampleMovedToSelection:
+    """Binning time is a selection; `spatial.resample` on NetCDF changes the cell size (#1923)."""
+
+    def test_the_old_place_still_works_and_warns(self):
+        stamps = ["2020-01-01", "2020-01-15", "2020-02-01", "2020-02-15"]
+        mesh = _temporal(np.arange(8.0).reshape(4, 2), stamps=stamps)
+        with pytest.warns(DeprecationWarning, match="selection.resample"):
+            old = mesh.spatial.resample("1MS", "sum")
+        new = mesh.selection.resample("1MS", "sum")
+        np.testing.assert_array_equal(old["d"].data, new["d"].data)
+
+    def test_one_line_of_history(self):
+        stamps = ["2020-01-01", "2020-01-15", "2020-02-01", "2020-02-15"]
+        mesh = _temporal(np.arange(8.0).reshape(4, 2), stamps=stamps)
+        history = mesh.selection.resample("1MS").cf_history
+        assert history.count("resample") == 1
+        assert "reduce" not in history
+
+
+def test_reduce_averages_by_default():
+    """`reduce()` means the mean, as on `NetCDFBase` (#1923)."""
+    mesh = _temporal(np.array([[1.0, 2.0], [3.0, 6.0]]), stamps=[0.0, 1.0])
+    assert mesh.selection.reduce()["d"].data.tolist() == [2.0, 4.0]

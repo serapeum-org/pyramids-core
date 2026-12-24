@@ -33,6 +33,7 @@ import json
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 
 from pyramids._cli_shared import (
     info_print,
@@ -384,10 +385,10 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
     if args.output is not None:
         refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
-    value_range = None if args.range is None else (args.range[0], args.range[1])
+    low, high = (None, None) if args.range is None else args.range
     with map_lookup_errors():
         counts, edges = mesh.analysis.get_histogram(
-            bins=args.bins, value_range=value_range, variable_name=args.var
+            bins=args.bins, variable_name=args.var, min_value=low, max_value=high
         )
     frame = pd.DataFrame(
         {
@@ -401,21 +402,23 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
 
 
 def _cmd_domain_area(args: argparse.Namespace) -> int:
-    """Handle ``mesh domain-area`` — total area of the mesh domain.
+    """Handle `mesh domain-area` — area of the mesh, or of the faces a variable holds data on.
 
     Args:
-        args: Parsed args with ``file`` and ``json``.
+        args: Parsed args with `file`, `var`, `unit` and `json`.
 
     Returns:
         int: ``0`` on success.
     """
     mesh = MeshDataset.read_file(args.file)
-    _print_payload(args, {"area": float(mesh.analysis.domain_area())})
+    with map_lookup_errors():
+        area = mesh.analysis.domain_area(variable_name=args.var, unit=args.unit)
+    _print_payload(args, {"area": float(area)})
     return 0
 
 
 def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
-    """Handle ``mesh count-domain-cells`` — number of active mesh faces.
+    """Handle `mesh count-domain-cells` — number of faces, or of those holding data.
 
     Args:
         args: Parsed args with ``file``, ``var``, ``json``.
@@ -523,7 +526,8 @@ def _cmd_footprint(args: argparse.Namespace) -> int:
     """
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
-        polygon = mesh.analysis.footprint(variable_name=args.var)
+        outline = mesh.analysis.footprint(variable_name=args.var)
+    polygon = shapely.Polygon() if outline is None else outline.union_all()
     if args.output is not None:
         refuse_existing(args.output, args.overwrite)
         driver = resolve_vector_driver(args.output, args.driver)
@@ -561,8 +565,8 @@ def _points_frame(x: list[float], y: list[float], values: np.ndarray) -> pd.Data
 def _cmd_sample_point(args: argparse.Namespace) -> int:
     """Handle ``mesh sample-point`` — values at arbitrary ``(x, y)`` coordinates.
 
-    Wraps :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.extract`; named ``sample-point`` because the ``mesh``
-    group's ``extract`` verb already rasterizes a variable onto a grid.
+    Wraps :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.sample`, picking the
+    lookup the variable's location allows: the face containing the point, or the nearest node.
 
     Args:
         args: Parsed args with ``file``, ``x``, ``y``, ``var``, ``output``,
@@ -575,8 +579,12 @@ def _cmd_sample_point(args: argparse.Namespace) -> int:
         refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
-        values = mesh.analysis.extract(
-            np.asarray(args.x), np.asarray(args.y), variable_name=args.var
+        var = mesh._facade_variable("sample-point", args.var)
+        values = mesh.analysis.sample(
+            var.name,
+            np.asarray(args.x),
+            np.asarray(args.y),
+            method="contains" if var.location == "face" else "nearest",
         )
     _emit_records(args, _points_frame(args.x, args.y, values))
     return 0
@@ -686,7 +694,7 @@ def _cmd_contour(args: argparse.Namespace) -> int:
         levels = int(args.levels[0]) if len(args.levels) == 1 else list(args.levels)
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
-        gdf = mesh.vector.contour(levels=levels, variable_name=args.var)
+        gdf = mesh.vector.contour(levels, variable_name=args.var)
     FeatureCollection(gdf).to_file(args.output, driver=driver)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -943,12 +951,23 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     _add_overwrite(hist)
     hist.set_defaults(func=_cmd_histogram)
 
-    area = msub.add_parser("domain-area", help="total area of the mesh domain")
+    area = msub.add_parser(
+        "domain-area", help="area of the mesh, or of the faces a variable holds data on"
+    )
     area.add_argument("file", help=_HELP_MESH_FILE)
+    _add_var(area)
+    area.add_argument(
+        "--unit",
+        choices=("m2", "km2", "ha"),
+        help="measure on the ground in this unit (default: the mesh's coordinate units)",
+    )
     area.add_argument("--json", action="store_true", help=_HELP_JSON)
     area.set_defaults(func=_cmd_domain_area)
 
-    count = msub.add_parser("count-domain-cells", help="number of active mesh faces")
+    count = msub.add_parser(
+        "count-domain-cells",
+        help="number of faces, or of those a variable holds data on",
+    )
     count.add_argument("file", help=_HELP_MESH_FILE)
     _add_var(count)
     count.add_argument("--json", action="store_true", help=_HELP_JSON)
@@ -1039,7 +1058,8 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-command action to register on.
     """
     sample_point = msub.add_parser(
-        "sample-point", help="variable values at arbitrary x/y coordinates"
+        "sample-point",
+        help="variable values at arbitrary x/y coordinates, at the first step",
     )
     sample_point.add_argument("file", help=_HELP_MESH_FILE)
     sample_point.add_argument(

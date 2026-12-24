@@ -360,15 +360,19 @@ class TestToImage:
         # lazy / interop wheel envs, which have no Pillow.
         Image = pytest.importorskip("PIL.Image")
         out = str(tmp_path / "m.png")
+        # The file's own variables hold no value anywhere, so there is nothing in them to draw.
+        mesh = MeshDataset.read_file(_MESH)
+        source = str(tmp_path / "filled.nc")
+        mesh.variables.with_variable("area", mesh.mesh.face_areas).io.to_file(source)
         rc = _dispatch(
             [
                 "mesh",
                 "export",
                 "image",
-                str(_MESH),
+                source,
                 out,
                 "--var",
-                "mesh2d_node_z",
+                "area",
                 "--cell-size",
                 "3000",
             ]

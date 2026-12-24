@@ -99,7 +99,7 @@ class TestFootprint:
 
     def test_all_valid_matches_the_domain(self):
         ds = _strip([1.0, 2.0, 3.0, 4.0])
-        assert ds.analysis.footprint().area == pytest.approx(
+        assert ds.analysis.footprint().union_all().area == pytest.approx(
             ds.topology.bounding_polygon().area
         )
 
@@ -107,17 +107,21 @@ class TestFootprint:
         """Regression (#1379): `bounding_polygon` describes the mesh, so it could never
         answer where the data actually is."""
         ds = _strip([1.0, -999.0, -999.0, 4.0], nodata=-999.0)
-        footprint = ds.analysis.footprint()
+        footprint = ds.analysis.footprint().union_all()
         assert footprint.area < ds.topology.bounding_polygon().area
         assert footprint.area == pytest.approx(2.0)
 
     def test_nan_counts_as_absent(self):
         ds = _strip([1.0, np.nan, np.nan, 4.0])
-        assert ds.analysis.footprint().area < ds.topology.bounding_polygon().area
+        assert (
+            ds.analysis.footprint().union_all().area
+            < ds.topology.bounding_polygon().area
+        )
 
-    def test_no_valid_face_gives_an_empty_geometry(self):
+    def test_no_valid_face_answers_none(self):
+        """As the raster `footprint` answers a band with no data (#1923)."""
         ds = _strip([-999.0, -999.0, -999.0, -999.0], nodata=-999.0)
-        assert ds.analysis.footprint().is_empty
+        assert ds.analysis.footprint() is None
 
     def test_the_active_mask_does_not_shrink_it(self):
         """Settled in #1379: footprint excludes `nodata` only.
@@ -129,7 +133,7 @@ class TestFootprint:
         """
         ds = _strip([1.0, 2.0, 3.0, 4.0])
         ds["v"].active = np.array([True, False, False, True])
-        assert ds.analysis.footprint().area == pytest.approx(
+        assert ds.analysis.footprint().union_all().area == pytest.approx(
             ds.topology.bounding_polygon().area
         )
 

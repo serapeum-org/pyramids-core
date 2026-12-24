@@ -17,15 +17,19 @@ from __future__ import annotations
 import warnings
 from typing import TYPE_CHECKING, Any, cast
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
+from pandas import DataFrame
 
 from pyramids.base._array_ops import nodata_mask
+from pyramids.base._reductions import gaps_as_nan
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid.messages import unknown_variable_message
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pyramids.netcdf.ugrid.dataset import MeshDataset
     from pyramids.netcdf.ugrid.engines.analysis import _MeshAnalysis
     from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
     from pyramids.netcdf.ugrid.engines.interop import _MeshInterop
@@ -257,9 +261,71 @@ class _MeshFacades:
             )
         return var
 
+    def _point_coordinates(
+        self, operation: str, argument: str, points: Any
+    ) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+        """The x and y of a table of points, in the mesh CRS.
+
+        Args:
+            operation: The calling method's name, for the messages.
+            argument: What the caller's method calls `points`, for the messages.
+            points: Point features, or a `DataFrame` with `x` and `y` columns.
+
+        Returns:
+            tuple: The x and y coordinates.
+
+        Raises:
+            TypeError: `points` is not a table.
+            ValueError: The table has no `x` / `y` columns, or a geometry that is not a point.
+        """
+        if isinstance(points, gpd.GeoDataFrame):
+            geometry = points.geometry
+            if not (geometry.geom_type == "Point").all():
+                raise ValueError(
+                    f"{operation}: `{argument}` holds geometries that are not points."
+                )
+            crs = self.crs  # type: ignore[attr-defined]
+            if geometry.crs is not None and crs is not None:
+                geometry = geometry.to_crs(crs)
+            x, y = geometry.x, geometry.y
+        elif isinstance(points, DataFrame):
+            if not {"x", "y"} <= set(points.columns):
+                raise ValueError(
+                    f"{operation}: `{argument}` needs an 'x' and a 'y' column."
+                )
+            x, y = points["x"], points["y"]
+        else:
+            raise TypeError(
+                f"{operation}: `{argument}` must be a FeatureCollection, a GeoDataFrame or a "
+                f"DataFrame, got {type(points).__name__}."
+            )
+        return x.to_numpy(dtype="float64"), y.to_numpy(dtype="float64")
+
+    @staticmethod
+    def _gap_free(var: MeshVariable, values: Any = None) -> np.ndarray:
+        """A variable's values with every gap as `NaN`, for a kernel that knows no other marker.
+
+        A kernel that averages, interpolates or hands values back has to be given its gaps as
+        `NaN`: read raw, a declared `-9999.0` is one more number, so it comes back as a
+        measurement or is blended into its neighbours (#1923).
+
+        Args:
+            var: The variable, for its declared no-data value.
+            values: The values to clean, when they are not the whole of `var.data`.
+
+        Returns:
+            np.ndarray: `float64` values with `NaN` gaps, or the array as stored when nothing in
+            it is a gap, so whole numbers and labels keep their type.
+        """
+        array = np.asarray(var.data if values is None else values)
+        gaps = nodata_mask(array, var.nodata)
+        return cast(
+            "np.ndarray", gaps_as_nan(array, var.nodata) if gaps.any() else array
+        )
+
     def _rewrap(
         self, var: MeshVariable, values: np.ndarray, *, nodata: Any = _KEEP
-    ) -> Any:
+    ) -> MeshDataset:
         """A new dataset on the same mesh, with ``var`` replaced by ``values``.
 
         Args:
@@ -290,7 +356,7 @@ class _MeshFacades:
             # the result's dtype, so it is set directly rather than re-guessed.
             replacement.nodata = nodata
         new_vars[var.name] = replacement
-        return self._rebuild(new_vars)  # type: ignore[attr-defined]
+        return cast("MeshDataset", self._rebuild(new_vars))  # type: ignore[attr-defined]
 
     def _focal_inputs(
         self, operation: str, variable_name: str | None

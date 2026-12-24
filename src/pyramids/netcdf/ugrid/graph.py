@@ -31,7 +31,7 @@ import numpy as np
 import shapely
 from scipy import sparse
 from scipy.sparse import csgraph
-from scipy.spatial import Voronoi
+from scipy.spatial import Voronoi, cKDTree
 from shapely.ops import unary_union
 
 from pyramids.base._array_ops import nodata_mask
@@ -1055,10 +1055,137 @@ def proximity(mesh: Mesh2d, target_faces: np.ndarray) -> np.ndarray:
     return dist
 
 
+def centre_distance(mesh: Mesh2d, target_faces: np.ndarray) -> np.ndarray:
+    """Straight distance from every face centre to the nearest target face's centre.
+
+    Args:
+        mesh: The mesh topology.
+        target_faces: The indices of the target faces.
+
+    Returns:
+        np.ndarray: One distance per face in the units of the mesh coordinates, `NaN` throughout
+        when there is no target.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pyramids.netcdf.ugrid import MeshDataset
+        >>> from pyramids.netcdf.ugrid.graph import centre_distance
+        >>> squares = MeshDataset.from_arrays(
+        ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+        ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+        ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+        ... )
+        >>> centre_distance(squares.mesh, np.array([0])).tolist()
+        [0.0, 1.0]
+    """
+    centres = np.column_stack(mesh.face_centroids)
+    distance = np.full(mesh.n_face, np.nan)
+    if target_faces.size:
+        distance, _ = cKDTree(centres[target_faces]).query(centres)
+    return np.asarray(distance, dtype="float64")
+
+
+def _linked_faces(
+    mesh: Mesh2d, taking_part: np.ndarray, groups: np.ndarray | None = None
+) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+    """The pairs of adjacent faces that both take part, and optionally share a group.
+
+    Args:
+        mesh: The mesh to read.
+        taking_part: One boolean per face.
+        groups: One value per face; only pairs holding the same value are linked.
+
+    Returns:
+        tuple: The two face indices of every linked pair, each pair in both directions.
+    """
+    pairs = sparse.coo_matrix(sparse_adjacency(mesh, kind="face"))
+    first, second = pairs.row, pairs.col
+    linked = taking_part[first] & taking_part[second]
+    if groups is not None:
+        linked &= groups[first] == groups[second]
+    return first[linked], second[linked]
+
+
+def _patch_labels(
+    mesh: Mesh2d, taking_part: np.ndarray, groups: np.ndarray | None = None
+) -> np.typing.NDArray:
+    """Label every connected patch of the faces that take part; every other face stands alone.
+
+    Args:
+        mesh: The mesh to read.
+        taking_part: One boolean per face.
+        groups: One value per face; a patch then holds a single value.
+
+    Returns:
+        np.ndarray: One label per face.
+    """
+    first, second = _linked_faces(mesh, taking_part, groups)
+    links = sparse.coo_matrix(
+        (np.ones(first.size, dtype=np.int8), (first, second)),
+        shape=(mesh.n_face, mesh.n_face),
+    )
+    _, labels = csgraph.connected_components(links, directed=False)
+    return np.asarray(labels, dtype=np.intp)
+
+
+def merge_small_patches(
+    mesh: Mesh2d, values: np.ndarray, threshold: int, taking_part: np.ndarray
+) -> np.ndarray:
+    """Give every small patch of equal values the value of its largest neighbour.
+
+    The mesh form of `gdal.SieveFilter`. When the largest neighbour is itself too small, its own
+    largest neighbour is tried, and so on; a patch that reaches none large enough is left alone.
+
+    Args:
+        mesh: The mesh topology.
+        values: One value per face.
+        threshold: The smallest patch, in faces, that is kept.
+        taking_part: One boolean per face. The others neither change nor lend their value.
+
+    Returns:
+        np.ndarray: A copy of `values` in its own type, with the small patches merged.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pyramids.netcdf.ugrid import MeshDataset
+        >>> from pyramids.netcdf.ugrid.graph import merge_small_patches
+        >>> strip = MeshDataset.from_arrays(
+        ...     node_x=np.array([0.0, 1.0, 2.0, 3.0, 4.0]),
+        ...     node_y=np.array([0.0, 1.0, 0.0, 1.0, 0.0]),
+        ...     face_node_connectivity=np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]]),
+        ... )
+        >>> everywhere = np.ones(3, dtype=bool)
+        >>> merge_small_patches(strip.mesh, np.array([1, 1, 5]), 2, everywhere).tolist()
+        [1, 1, 1]
+    """
+    labels = _patch_labels(mesh, taking_part, values)
+    sizes = np.bincount(labels)
+    result = np.array(values, copy=True)
+    first, second = _linked_faces(mesh, taking_part)
+    here, there = labels[first], labels[second]
+    apart = here != there
+    here, there = here[apart], there[apart]
+    # Sorted so the first row of each patch names its largest neighbour, the lower label on a tie.
+    order = np.lexsort((there, -sizes[there], here))
+    patches, firsts = np.unique(here[order], return_index=True)
+    largest = dict(zip(patches.tolist(), there[order][firsts].tolist()))
+    _, sample = np.unique(labels, return_index=True)
+    for patch in patches[sizes[patches] < threshold].tolist():
+        visited = {patch}
+        target = largest[patch]
+        while sizes[target] < threshold and target not in visited:
+            visited.add(target)
+            target = largest[target]
+        if sizes[target] >= threshold:
+            result[labels == patch] = values[sample[target]]
+    return result
+
+
 def sieve(
     mesh: Mesh2d,
     values: np.ndarray,
     threshold: int,
+    taking_part: np.ndarray | None = None,
 ) -> np.ndarray:
     """Remove small connected regions below a size threshold.
 
@@ -1069,6 +1196,8 @@ def sieve(
         mesh: The mesh topology.
         values: 1-D variable data (one value per face).
         threshold: Minimum component size to keep.
+        taking_part: One boolean per face; the others are left as they are and do not join
+            two regions. `None` (the default) lets every face take part.
 
     Returns:
         np.ndarray: A copy of *values* with small-region faces blanked.
@@ -1120,10 +1249,12 @@ def sieve(
             identify regions.
 
     """
-    labels = connected_components(mesh)
+    if taking_part is None:
+        taking_part = np.ones(mesh.n_face, dtype=bool)
+    labels = _patch_labels(mesh, taking_part)
     result = values.copy().astype(float)
     unique_labels, counts = np.unique(labels, return_counts=True)
     for label, count in zip(unique_labels, counts):
         if count < threshold:
-            result[labels == label] = np.nan
+            result[(labels == label) & taking_part] = np.nan
     return result

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import operator
 import warnings
+from collections.abc import Sequence
 from numbers import Real
 from typing import Any
 
@@ -1287,6 +1288,117 @@ def rolling_exp_axis(
     # Re-mask the steps that were gaps: ewm carries the previous value through one, and leaving
     # that finite would blank the gap marker the result still declares.
     return np.where(np.isnan(data), np.nan, smoothed)
+
+
+def bin_membership(
+    coords: np.ndarray,
+    bins: int | Sequence[float],
+    *,
+    right: bool,
+    include_lowest: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    """The bin edges and each coordinate's bin index, via `pandas.cut`.
+
+    Args:
+        coords: The numeric coordinates to bin.
+        bins: An `int` count of equal-width bins, or a sequence of strictly increasing edges.
+        right: Whether the intervals are right-closed `(a, b]`.
+        include_lowest: Whether the first edge joins the first bin (explicit edges only; an
+            `int` `bins` always includes it, as `pandas.cut` does).
+
+    Returns:
+        tuple: `(edges, codes)` — the `float64` edges (`n` of them, `n - 1` bins) and one
+        bin index per coordinate, `NaN` for a coordinate outside every bin.
+
+    Raises:
+        ValueError: `bins` is not an `int` count or a sequence of edges (a `bool` or a `float`
+            is refused); an `int` count below one; an `int` count for a constant axis (every
+            coordinate shares one value, so there is no range to divide — pass explicit edges);
+            or an explicit sequence with fewer than two edges or edges that are not strictly
+            increasing.
+    """
+    if isinstance(bins, bool):
+        raise ValueError(
+            "groupby_bins() bins must be an int count or a sequence of edges, not a bool."
+        )
+    if isinstance(bins, (int, np.integer)):
+        if int(bins) < 1:
+            raise ValueError(
+                f"groupby_bins() needs at least one bin; got bins={bins!r}."
+            )
+        if float(coords.min()) == float(coords.max()):
+            # A constant axis has no range to divide, and `np.histogram_bin_edges` would expand
+            # it by +-0.5 so the first label falls below the value. Refuse it (pass explicit
+            # edges for a constant axis) rather than mislabel the bin.
+            raise ValueError(
+                f"groupby_bins() cannot form {int(bins)} equal-width bins from a constant axis "
+                f"(every coordinate is {float(coords.min())}); pass explicit edges instead."
+            )
+        # Edges span exactly [min, max], so the first label is the data minimum rather than
+        # pandas' range-expanded edge (`cut(x, int)` widens the ends ~0.1%, which for a level
+        # axis starting at 0 gives a negative first label). The int form is right-closed with
+        # the lowest edge included; `right` / `include_lowest` apply to explicit edges only.
+        edges = np.histogram_bin_edges(coords, bins=int(bins))
+        codes = pd.cut(coords, edges, right=True, include_lowest=True, labels=False)
+    elif isinstance(bins, (list, tuple, np.ndarray)):
+        edges = np.asarray(list(bins), dtype="float64")
+        if edges.size < 2:
+            raise ValueError(
+                f"groupby_bins() needs at least two bin edges to form a bin; got {list(edges)}."
+            )
+        if not np.all(np.diff(edges) > 0):
+            raise ValueError(
+                f"groupby_bins() needs strictly increasing bin edges; got {list(edges)}."
+            )
+        codes = pd.cut(
+            coords, edges, right=right, include_lowest=include_lowest, labels=False
+        )
+    else:
+        raise ValueError(
+            "groupby_bins() bins must be an int count of equal-width bins or a sequence of "
+            f"edges; got {type(bins).__name__}."
+        )
+    return np.asarray(edges, dtype="float64"), np.asarray(codes, dtype="float64")
+
+
+def refuse_unbinned(
+    coords: np.ndarray,
+    edges: np.ndarray,
+    codes: np.ndarray,
+    dim: str,
+    include_lowest: bool,
+    shown: Any = None,
+) -> None:
+    """Refuse a binning that leaves a coordinate out, rather than drop its data silently.
+
+    Args:
+        coords: The numeric coordinates that were binned.
+        edges: The bin edges, from :func:`bin_membership`.
+        codes: The bin index per coordinate, from :func:`bin_membership`.
+        dim: The dimension's name, for the message.
+        include_lowest: What the caller asked for; suggested when it would have helped.
+        shown: How to print a list of coordinates or edges, for an axis whose numbers mean
+            something else (dates). `None` prints the numbers.
+
+    Raises:
+        ValueError: A coordinate falls outside every bin.
+    """
+    outside = np.isnan(codes)
+    if not outside.any():
+        return
+    left_out = sorted(float(v) for v in coords[outside])
+    # `include_lowest` only rescues a coordinate equal to the lowest edge.
+    hint = (
+        " (or pass include_lowest=True to include the lowest edge)"
+        if not include_lowest and float(edges[0]) in left_out
+        else ""
+    )
+    show = shown if shown is not None else list
+    raise ValueError(
+        f"groupby_bins() found {len(left_out)} {dim!r} coordinate(s) outside every bin "
+        f"{show([float(e) for e in edges])}: {show(left_out)}. Widen the bins{hint} so every "
+        "coordinate falls in one."
+    )
 
 
 def reduce_groups(

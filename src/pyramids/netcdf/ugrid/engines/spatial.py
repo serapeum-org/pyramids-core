@@ -2,8 +2,8 @@
 
 Owns the spatial-subset / reprojection / resampling family -- ``crop`` (polygon or bbox),
 ``subset_by_bounds`` (axis-aligned envelope), ``to_crs`` (reproject node coordinates),
-``set_crs`` (declare a CRS without warping) and ``resample`` (bin the time axis by a calendar
-frequency). Mirrors the raster ``Dataset.spatial`` engine; the per-operation maths live in
+`set_crs` (declare a CRS without warping) and `regrid` (move a variable onto another
+mesh). Mirrors the raster `Dataset.spatial` engine; the per-operation maths live in
 :mod:`pyramids.netcdf.ugrid.spatial` (the subsetters) and :mod:`pyramids.netcdf.ugrid.mesh`,
 with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports ``ugrid.dataset`` and
 the import graph stays acyclic.
@@ -30,16 +30,22 @@ from pyramids.base.crs import (
     sr_from_wkt,
 )
 from pyramids.netcdf.ugrid import regrid as _regrid
+from pyramids.netcdf.ugrid._facades import _MeshFacades
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.mesh import Mesh2d
-from pyramids.netcdf.ugrid.spatial import clip_mesh, resolve_crs, subset_by_bounds
+from pyramids.netcdf.ugrid.spatial import (
+    clip_mesh,
+    resolve_crs,
+    subset_by_bounds,
+    wrap_mesh_longitude,
+)
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
 
 
 class _MeshSpatial(_MeshEngine):
-    """Spatial ops for a mesh: crop, subset_by_bounds, to_crs, set_crs, resample (``mesh.spatial``)."""
+    """Spatial ops for a mesh: crop, to_crs, set_crs, regrid (`mesh.spatial`)."""
 
     __slots__ = ()
 
@@ -479,7 +485,6 @@ class _MeshSpatial(_MeshEngine):
             )
         return result
 
-    @stamps_history()
     def resample(
         self,
         freq: str,
@@ -488,15 +493,10 @@ class _MeshSpatial(_MeshEngine):
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
-        """Bin the time axis by a calendar frequency and reduce each bin.
+        """Deprecated alias of `mesh.selection.resample`, removed in 0.100.0.
 
-        Sugar over ``reduce(how, groupby=freq)``: the mesh counterpart of the raster
-        ``resample``. The time coordinates must be date-like, since the bins come from a pandas
-        offset alias (``"1MS"``, ``"YS"``, ``"7D"``, …). The time dimension is kept, one step
-        per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
-        start for a start-anchored alias and its end for an end-anchored one. Over steps in
-        January, February and March 2020, ``"MS"`` labels the bins 01-01 / 02-01 / 03-01 while
-        ``"ME"`` labels them 01-31 / 02-29 / 03-31, and ``"W"`` labels each week by its Sunday.
+        Binning the time axis is not a spatial operation, and on `NetCDFBase` the member of this
+        name changes the cell size. The mesh counterpart of that is :meth:`regrid`.
 
         Args:
             freq: A pandas offset alias naming the bin width.
@@ -505,15 +505,136 @@ class _MeshSpatial(_MeshEngine):
             q: The quantile, required when ``how="quantile"``.
 
         Returns:
-            MeshDataset: A new dataset with one time step per bin.
+            MeshDataset: Whatever `mesh.selection.resample` returns.
+        """
+        warnings.warn(
+            "`mesh.spatial.resample` is deprecated and will be removed in 0.100.0; use "
+            "`mesh.selection.resample`, which bins the time axis the same way (#1923).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._ds.selection.resample(freq, how, skipna=skipna, q=q)
+
+    def same_grid(self, other: MeshDataset, *, compare_crs: bool = True) -> bool:
+        """Whether another mesh has exactly this one's elements, so the two combine directly.
+
+        The mesh form of the raster `same_grid`: the same nodes at the same coordinates, joined
+        the same way, in the same CRS. It is what :meth:`combine` and `merge` ask for before
+        they run; :meth:`regrid` brings a variable onto another mesh.
+
+        Args:
+            other: The mesh to compare with.
+            compare_crs: Also require the same CRS. Two meshes that declare none agree.
+
+        Returns:
+            bool: `True` when the meshes match.
 
         Raises:
-            ValueError: No variable has a time dimension, the coordinates are not date-like,
-                or ``how``/``q`` is invalid.
+            TypeError: `other` is not a mesh.
+
+        Examples:
+            - A shifted copy is another mesh:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def mesh(shift):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0]) + shift,
+                ...         node_y=np.array([0.0, 0.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     )
+                >>> mesh(0).spatial.same_grid(mesh(0)), mesh(0).spatial.same_grid(mesh(5))
+                (True, False)
+
+                ```
         """
-        # Call the selection engine, not the deprecated flat `reduce` facade, so a resample
-        # does not emit the `reduce` deprecation warning from inside `spatial.resample`.
-        return self._ds.selection.reduce(how, skipna=skipna, q=q, groupby=freq)
+        if not isinstance(other, _MeshFacades):
+            raise TypeError(
+                f"same_grid: expected another MeshDataset, got {type(other).__name__}."
+            )
+        same = self._ds._shares_mesh(other)  # type: ignore[arg-type]
+        if same and compare_crs:
+            same = bool(self._ds.crs == other.crs)  # type: ignore[attr-defined]
+        return same
+
+    @stamps_history()
+    def wrap_longitude(self) -> MeshDataset:
+        """Move a mesh from the 0/360 longitude frame to -180/180.
+
+        No face is lost, split or resampled: each moves whole to the side the middle of its
+        corners is on, so one that straddles the 180 line sticks out past it a little. A stored
+        centre moves with its face. A node that both sides use
+        is repeated, with its values, and the nodes at 0 and 360 become one, so the mesh is
+        joined where it used to be cut. The faces keep their numbers.
+
+        Returns:
+            MeshDataset: The same data on the moved mesh.
+
+        Raises:
+            ValueError: The mesh is not in degrees, or no part of it lies past 180.
+
+        Examples:
+            - Four 90-degree squares round the globe:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.tile([0.0, 90.0, 180.0, 270.0, 360.0], 2),
+                ...     node_y=np.repeat([0.0, 45.0], 5),
+                ...     face_node_connectivity=np.array(
+                ...         [[i, i + 1, i + 6, i + 5] for i in range(4)]
+                ...     ),
+                ...     data={"t": np.array([1.0, 2.0, 3.0, 4.0])},
+                ... )
+                >>> wrapped = mesh.spatial.wrap_longitude()
+                >>> wrapped.total_bounds.tolist()
+                [-180.0, 0.0, 180.0, 45.0]
+                >>> wrapped.analysis.sample("t", [45.0, -135.0], [10.0, 10.0]).tolist()
+                [1.0, 3.0]
+
+                ```
+
+        See Also:
+            to_crs: Reproject the coordinates.
+        """
+        # A 1D network's edges are its elements, with no face to say which side they are on.
+        mesh = self._ds._require_mesh2d("wrap_longitude")
+        crs = self._ds.crs
+        if crs is not None and not crs.is_geographic:
+            raise ValueError(
+                "wrap_longitude: the mesh is in a projected CRS, so its x is not a longitude. "
+                "Reproject it first with `to_crs(4326)`."
+            )
+        west, east = float(mesh.node_x.min()), float(mesh.node_x.max())
+        if not (east > 180.0 and west >= -180.0 and east - west <= 360.0 + 1e-6):
+            raise ValueError(
+                "wrap_longitude: expected longitudes in the 0/360 frame, some of them past "
+                f"180; this mesh runs from {west:g} to {east:g}."
+            )
+        moved, node_source, edge_source = wrap_mesh_longitude(mesh)
+        sources = {"node": node_source, "edge": edge_source}
+        variables = {}
+        for name, var in self._ds._data_variables.items():
+            source = sources.get(var.location)
+            variables[name] = (
+                var
+                if source is None
+                else var.with_data(
+                    var._take_elements(source),
+                    active=var._element_sliced_active(source),
+                )
+            )
+        return type(self._ds)(
+            mesh=moved,
+            data_variables=variables,
+            global_attributes=self._ds._global_attributes,
+            topology_info=self._ds._topology_info,
+            crs_wkt=self._ds._crs_wkt,
+            file_name=self._ds._file_name,
+            # The faces keep their numbers, so what hangs off them still fits.
+            volume_topology=self._ds._volume_topology,
+            layer_coordinate=self._ds._layer_coordinate,
+        )
 
     def regrid(
         self, target: Any, *, method: str = "overlap", variable_name: str | None = None
@@ -543,7 +664,7 @@ class _MeshSpatial(_MeshEngine):
             method=method,
             source_location=var.location,
         )
-        values = regridder.regrid(np.asarray(var.data))
+        values = regridder.regrid(self._ds._gap_free(var))
         # A target element the source does not cover comes back NaN, so the regridded variable
         # has to declare NaN as its no-data value -- otherwise `to_file` writes those NaNs with
         # no `_FillValue` and a reader cannot tell them from data.
