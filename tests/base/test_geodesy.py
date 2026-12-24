@@ -16,6 +16,7 @@ from pyramids.base.geodesy import (
     _geodetic_frame,
     _length_scale,
     geodesic_azimuth,
+    geodesic_destination,
     geodesic_distance,
     geodesic_geometry_area,
     geodesic_geometry_length,
@@ -1081,3 +1082,86 @@ class TestGeocentricCRS:
         geodetic, to_degrees = _geodetic_frame(CRS.from_user_input(code))
         assert geodetic.is_geographic
         assert to_degrees > 0.0
+
+
+class TestGeodesicDestination:
+    """The direct geodesic problem: endpoint from start + bearing + distance (issue #1910)."""
+
+    def test_one_km_due_east_of_the_origin(self):
+        """A metre walk due east moves longitude, not latitude."""
+        lon, lat = geodesic_destination(0.0, 0.0, 90.0, 1000.0)
+        assert round(lon, 4) == 0.009
+        assert round(lat, 4) == 0.0
+
+    def test_scalar_inputs_give_a_float_pair(self):
+        """Every argument scalar returns Python floats, not 0-d arrays."""
+        lon, lat = geodesic_destination(0.0, 0.0, 0.0, 1000.0)
+        assert isinstance(lon, float)
+        assert isinstance(lat, float)
+
+    def test_fan_of_bearings_from_one_start(self):
+        """A scalar start broadcasts against an array of bearings."""
+        lons, lats = geodesic_destination(0.0, 0.0, [0.0, 90.0, 180.0, 270.0], 1000.0)
+        assert lons.shape == lats.shape == (4,)
+        assert [round(float(v), 4) for v in lons] == [0.0, 0.009, 0.0, -0.009]
+        assert [round(float(v), 4) for v in lats] == [0.009, 0.0, -0.009, 0.0]
+
+    def test_round_trips_with_the_inverse_problem(self):
+        """Walking out and measuring back recovers the distance and bearing."""
+        lon, lat = geodesic_destination(4.76, 52.31, 42.0, 250_000.0)
+        back_distance = geodesic_distance(4.76, 52.31, lon, lat)
+        back_azimuth = geodesic_azimuth(4.76, 52.31, lon, lat)
+        assert float(back_distance) == pytest.approx(250_000.0, abs=1e-3)
+        assert float(back_azimuth) == pytest.approx(42.0, abs=1e-6)
+
+    def test_many_starts_each_with_its_own_bearing(self):
+        """Equal-length start, bearing and distance arrays pair elementwise."""
+        lons, lats = geodesic_destination(
+            [0.0, 0.0], [0.0, 60.0], [90.0, 90.0], [111_195.0, 111_195.0]
+        )
+        assert lons.shape == (2,)
+        # One degree east is ~111.195 km at the equator but spans more longitude
+        # at 60 N, so the second endpoint reaches a larger longitude.
+        assert float(lons[1]) > float(lons[0])
+
+    def test_negative_distance_walks_backwards(self):
+        """A negative distance reverses the bearing."""
+        lon_fwd, _ = geodesic_destination(0.0, 0.0, 90.0, 1000.0)
+        lon_back, _ = geodesic_destination(0.0, 0.0, 90.0, -1000.0)
+        assert lon_fwd > 0.0 > lon_back
+
+    def test_crs_selects_the_ellipsoid(self):
+        """A projected CRS contributes its own datum's ellipsoid, read in degrees."""
+        lon, lat = geodesic_destination(0.0, 0.0, 90.0, 1000.0, crs=32631)
+        assert round(lon, 4) == 0.009
+
+    @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+    def test_non_finite_distance_raises(self, bad: float):
+        """A nan or infinite distance is refused, naming the argument."""
+        with pytest.raises(ValueError, match="distances_m"):
+            geodesic_destination(0.0, 0.0, 90.0, bad)
+
+    def test_non_finite_azimuth_raises(self):
+        """A non-finite bearing is refused."""
+        with pytest.raises(ValueError, match="azimuths"):
+            geodesic_destination(0.0, 0.0, np.nan, 1000.0)
+
+    def test_boolean_distance_raises(self):
+        """A bool distance is refused though it passes every numeric test."""
+        with pytest.raises(ValueError, match="distances_m must be numeric"):
+            geodesic_destination(0.0, 0.0, 90.0, True)
+
+    def test_non_numeric_distance_raises(self):
+        """A non-numeric distance (a string) is refused, naming the argument."""
+        with pytest.raises(ValueError, match="distances_m must be numeric"):
+            geodesic_destination(0.0, 0.0, 90.0, "far")
+
+    def test_latitude_out_of_range_raises(self):
+        """A start latitude beyond +-90 is refused."""
+        with pytest.raises(ValueError, match="lats"):
+            geodesic_destination(0.0, 91.0, 90.0, 1000.0)
+
+    def test_non_broadcastable_shapes_raise(self):
+        """Arrays whose shapes do not broadcast are refused, not silently truncated."""
+        with pytest.raises(ValueError, match="broadcast"):
+            geodesic_destination([0.0, 1.0, 2.0], 0.0, [0.0, 90.0], 1000.0)
