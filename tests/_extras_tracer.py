@@ -54,8 +54,14 @@ class ExtrasGateTracer:
 
     def record(self, item: Any, marker: str) -> None:
         """Note that `item` reached the gate guarding `marker`."""
+        # Markers, not `item.keywords`: `NodeKeywords` chains every ancestor node's name, so a
+        # directory called `plot` or `interop` would put that string in the set and clear the
+        # report for everything inside it -- `tests/dataset/plot`, `tests/netcdf/plot` and
+        # `tests/netcdf/interop` all exist. `iter_markers()` yields only declared markers, which
+        # also keeps the `EXEMPT_MARKERS` check honest against a directory named `benchmark`.
+        markers = {mark.name for mark in item.iter_markers()}
         record = self._touched.setdefault(
-            item.nodeid, {"markers": set(item.keywords), "gates": set()}
+            item.nodeid, {"markers": markers, "gates": set()}
         )
         record["gates"].add(marker)
 

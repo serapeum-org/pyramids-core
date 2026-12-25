@@ -13,12 +13,36 @@ from tests._extras_tracer import GATED, ExtrasGateTracer
 pytestmark = pytest.mark.core
 
 
-class _Recorded:
-    """Minimal stand-in for a collected item, carrying only `nodeid` and `keywords`."""
+class _Mark:
+    """Stand-in for a pytest `Mark`, carrying only its `name`."""
 
-    def __init__(self, nodeid: str, markers: tuple[str, ...] = ()):
+    def __init__(self, name: str):
+        self.name = name
+
+
+class _Recorded:
+    """Stand-in for a collected item.
+
+    `keywords` and `markers` are set independently so a test can reproduce pytest's real
+    divergence: `NodeKeywords` chains every ancestor node's name, so a directory called `plot`
+    puts that string in `keywords` while no such marker was ever declared.
+    """
+
+    def __init__(
+        self,
+        nodeid: str,
+        markers: tuple[str, ...] = (),
+        keywords: tuple[str, ...] = None,
+    ):
         self.nodeid = nodeid
-        self.keywords = {name: True for name in markers}
+        self._markers = markers
+        self.keywords = {
+            name: True for name in (markers if keywords is None else keywords)
+        }
+
+    def iter_markers(self):
+        """Yield one `_Mark` per declared marker, as `pytest.Item.iter_markers` does."""
+        return (_Mark(name) for name in self._markers)
 
 
 class TestOffenders:
@@ -45,6 +69,23 @@ class TestOffenders:
             _Recorded("tests/t.py::test_raises", ("core", "core_only")), "interop"
         )
         assert tracer.offenders() == [], tracer.offenders()
+
+    def test_a_directory_named_after_a_marker_does_not_clear_it(self):
+        """A test under a `plot/` directory is still reported: dir names are not declared markers.
+
+        `NodeKeywords` chains ancestor node names, so `item.keywords` contains "plot" for anything
+        under `tests/dataset/plot/` even when nothing declared it. Reading markers instead keeps
+        the report honest. Three such directories exist (`tests/dataset/plot`, `tests/netcdf/plot`,
+        `tests/netcdf/interop`).
+        """
+        tracer = ExtrasGateTracer()
+        item = _Recorded(
+            "tests/dataset/plot/test_x.py::test_a", ("core",), keywords=("core", "plot")
+        )
+        tracer.record(item, "plot")
+        assert tracer.offenders() == [
+            ("tests/dataset/plot/test_x.py::test_a", "plot")
+        ], tracer.offenders()
 
     def test_a_benchmark_test_is_exempt(self):
         """A `benchmark` test is not reported: no core leg selects it, so it cannot skip silently.
