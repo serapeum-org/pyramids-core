@@ -155,12 +155,18 @@ def plot_backends() -> dict[str, Callable[..., Any]]:
         back to importing digitalearth.
 
     Examples:
-        - A bare install registers no backend:
+        - A bare install registers no backend, so the registry is empty; once a plugin is present
+          it maps each backend name to a render callable. Pin the shape rather than the contents,
+          which depend on what is installed (an example asserting `{}` fails the moment a plugin
+          registers):
             ```python
             >>> from pyramids.base import _plot_backends
             >>> _plot_backends.clear_plot_backend_cache()
-            >>> _plot_backends.plot_backends()
-            {}
+            >>> backends = _plot_backends.plot_backends()
+            >>> isinstance(backends, dict)
+            True
+            >>> all(callable(fn) for fn in backends.values())
+            True
 
             ```
     """

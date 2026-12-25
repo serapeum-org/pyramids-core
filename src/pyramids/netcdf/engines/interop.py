@@ -11,7 +11,6 @@ types are unchanged by the extraction.
 
 from __future__ import annotations
 
-import inspect
 import os
 import tempfile
 import traceback
@@ -28,6 +27,7 @@ import pandas as pd
 from osgeo import gdal, osr
 
 from pyramids.base._errors import TimeDecodingWarning
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     import_xarray,
     numpy_to_gdal_dtype,
@@ -93,12 +93,6 @@ _XARRAY_HINT = (
     "  - conda-forge: conda install -c conda-forge xarray"
 )
 
-# Everything under this directory is pyramids' own code, so a warning raised
-# from a frame inside it is never the frame the user wrote.
-_PACKAGE_DIR = os.path.normcase(
-    os.path.join(str(Path(__file__).resolve().parents[2]), "")
-)
-
 # netCDF reserves `/` as the group path separator and rejects it in a variable
 # name; zarr reads it as a hierarchy separator too. The flat `xr.Dataset`
 # namespace therefore cannot key a sub-group array by its store path, so the
@@ -107,38 +101,6 @@ _PACKAGE_DIR = os.path.normcase(
 # the very thing the qualification exists to tell apart.
 _GROUP_PATH_SEPARATOR = "/"
 _FLAT_NAME_SEPARATOR = "_"
-
-
-def _caller_stacklevel() -> int:
-    """Return the ``warnings.warn`` stacklevel that lands on the caller outside pyramids.
-
-    A counted ``stacklevel=`` pins the warning to a frame by arithmetic over
-    the call chain that reaches it, so it silently starts pointing at the wrong
-    line the moment a façade, an engine hop, or a helper is added or removed --
-    and a warning that names a pyramids source line instead of the user's is
-    both useless to read and unfilterable by ``module=``. This walks the chain
-    instead: the first frame whose file is not under :data:`_PACKAGE_DIR` is
-    the caller, whichever spelling they used (``NetCDFBase.to_xarray`` and
-    ``NetCDFBase.interop.to_xarray`` sit at different depths).
-
-    Returns:
-        int: The ``stacklevel`` to pass to :func:`warnings.warn` from the frame
-        that calls this. ``1`` when the immediate caller is already outside the
-        package; the depth of the outermost pyramids frame when the whole stack
-        is pyramids' own.
-    """
-    level = 1
-    current = inspect.currentframe()
-    frame = None if current is None else current.f_back
-    while frame is not None and os.path.normcase(
-        os.path.abspath(frame.f_code.co_filename)
-    ).startswith(_PACKAGE_DIR):
-        parent = frame.f_back
-        if parent is None:
-            break
-        frame = parent
-        level += 1
-    return level
 
 
 #: Stamped on an exported variable whose key is not the store's name for it, so

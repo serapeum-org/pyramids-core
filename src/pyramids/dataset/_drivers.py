@@ -250,12 +250,17 @@ def raster_drivers() -> dict[str, type[RasterDriver]]:
         order. Mutating it does not affect the registry.
 
     Examples:
-        - A bare install has no raster drivers:
+        - A bare install has no raster drivers; once a plugin is present the registry maps each
+          driver name to its class. Pin the shape rather than the contents, which depend on what is
+          installed (an example asserting `{}` fails the moment a plugin registers):
             ```python
             >>> from pyramids.dataset import _drivers
             >>> _drivers.clear_driver_cache()
-            >>> _drivers.raster_drivers()
-            {}
+            >>> drivers = _drivers.raster_drivers()
+            >>> isinstance(drivers, dict)
+            True
+            >>> all(isinstance(name, str) for name in drivers)
+            True
 
             ```
         - Discovery reads class claims without constructing the driver:

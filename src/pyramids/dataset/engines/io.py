@@ -11,14 +11,12 @@ import logging
 import math
 import pickle  # nosec B403 - PicklingError only, no load
 import shutil
-import sys
 import tempfile
 import threading
 import warnings
 from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import FrameType
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -43,6 +41,7 @@ from pyramids.base._file_manager import (
     gdal_raster_open,
 )
 from pyramids.base._locks import DummyLock, default_lock
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     _is_identity_packing,
     apply_unpack,
@@ -102,31 +101,6 @@ def _snap_index(value: float, tol: float = _GRID_SNAP_TOL) -> float:
     """Snap a fractional pixel index to the nearest integer when within `tol`, else return it as-is."""
     nearest = round(value)
     return float(nearest) if abs(value - nearest) <= tol else value
-
-
-_PACKAGE_ROOT = str(Path(__file__).resolve().parents[2])
-
-
-def _caller_stacklevel() -> int:
-    """Return the `warnings.warn` stacklevel that blames the first frame outside pyramids.
-
-    An engine method is reachable both directly (`ds.io.method()`) and through the
-    `Dataset` facade (`ds.method()`), which differ by one frame, so a hard-coded
-    `stacklevel` is right for one and wrong for the other — pointing at `dataset.py`,
-    or overshooting into the caller's caller and, at module level, falling back to
-    `<sys>:0` with no file or line. Walking out of the package instead is correct for
-    every entry point, and unlike `warnings.warn(skip_file_prefixes=...)` it does not
-    require Python 3.12.
-
-    Returns:
-        int: The stacklevel to pass to `warnings.warn` from the calling function.
-    """
-    level = 1
-    frame: FrameType | None = sys._getframe(1)
-    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE_ROOT):
-        level += 1
-        frame = frame.f_back
-    return level
 
 
 _THREAD_MANAGER_CREATION_LOCK = threading.Lock()

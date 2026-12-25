@@ -1820,9 +1820,11 @@ class TestCallerStacklevel:
         No stack reachable from a test can be entirely inside pyramids -- the outermost frames
         are always pytest's own, which live in ``site-packages`` -- so the branch is expressed
         by pointing the prefix at ``""``, which every ``co_filename`` starts with. That is the
-        condition the loop tests, read literally, rather than a different code path.
+        condition the loop tests, read literally, rather than a different code path. The prefix
+        now lives on the consolidated helper's module (``base._stacklevel``, #1961), so it is
+        patched there rather than on this module.
         """
-        monkeypatch.setattr(partitions_module, "_PYRAMIDS_SRC", "")
+        monkeypatch.setattr("pyramids.base._stacklevel._PYRAMIDS_ROOT", "")
         assert _caller_stacklevel() == 2, "the documented default is 2"
         assert _caller_stacklevel(default=7) == 7, (
             "the default must be the one passed in"

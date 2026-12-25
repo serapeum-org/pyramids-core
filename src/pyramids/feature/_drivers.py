@@ -233,12 +233,17 @@ def vector_drivers() -> dict[str, type[VectorDriver]]:
         order. Mutating it does not affect the registry.
 
     Examples:
-        - A bare install has no vector drivers:
+        - A bare install has no vector drivers; once a plugin is present the registry maps each
+          driver name to its class. Pin the shape rather than the contents, which depend on what is
+          installed (an example asserting `{}` fails the moment a plugin registers):
             ```python
             >>> from pyramids.feature import _drivers
             >>> _drivers.clear_driver_cache()
-            >>> _drivers.vector_drivers()
-            {}
+            >>> drivers = _drivers.vector_drivers()
+            >>> isinstance(drivers, dict)
+            True
+            >>> all(isinstance(name, str) for name in drivers)
+            True
 
             ```
         - Discovery reads class claims without constructing the driver:

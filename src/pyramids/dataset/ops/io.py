@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import pathlib
-import sys
 import threading
 import warnings
 from functools import cache
@@ -21,6 +19,7 @@ from pyramids.base._errors import (
     FailedToSaveError,
 )
 from pyramids.base._file_manager import CachingFileManager
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.remote import cloud_config_from_env
 from pyramids.dataset._driver import copy_yields_writable, resolve_output_driver
 from pyramids.dataset.abstract_dataset import (
@@ -31,40 +30,6 @@ from pyramids.dataset.cog.options import merge_options, to_gdal_options
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
-
-
-# The pyramids source tree, used to find the first frame outside it.
-_PYRAMIDS_SRC = str(pathlib.Path(__file__).resolve().parents[2])
-
-
-def _caller_stacklevel(default: int = 2) -> int:
-    """Frames to skip so a warning is attributed to the caller, not to pyramids.
-
-    A fixed `stacklevel` cannot work here: `to_file` is reachable at four
-    different depths -- `Dataset.to_file`, `IO.to_file` directly, the
-    `dask.delayed` write, and `DatasetCollection.to_file`, which adds a frame
-    of its own. A constant measured for one of them blamed `collection.py` for
-    the third, which is precisely the failure a `stacklevel` exists to avoid,
-    and it also breaks warning de-duplication: `__warningregistry__` keys on
-    the attributed module, so every timestep of a collection write dedups
-    against the library rather than the user's line.
-
-    Args:
-        default: Returned when every frame is inside pyramids -- a doctest or
-            an internal caller, where there is no user frame to blame.
-
-    Returns:
-        int: The `stacklevel` that attributes the warning to the first frame
-        outside the pyramids package.
-    """
-    depth = 1
-    frame = sys._getframe(1)
-    while frame is not None:
-        if not frame.f_code.co_filename.startswith(_PYRAMIDS_SRC):
-            return depth
-        frame = frame.f_back
-        depth += 1
-    return default
 
 
 # Serialises the dtype probe. `functools.cache` memoises the *result* but
@@ -96,7 +61,7 @@ def _read_chunk(
             space. Dask injects this when the function is passed as a
             `map_blocks` callback.
         manager: File-handle manager wrapping
-            :func:`pyramids.base._openers.gdal_raster_open`. A single
+            :func:`pyramids.base._file_manager.gdal_raster_open`. A single
             manager is shared by every chunk in the array so GDAL
             opens the file at most once per worker.
         lock: Any context-manager / `acquire`-`release` lock

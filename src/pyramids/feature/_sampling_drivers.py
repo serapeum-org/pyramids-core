@@ -184,11 +184,21 @@ def sampling_drivers() -> dict[str, type[SamplingDriver]]:
         dict[str, type[SamplingDriver]]: A **copy** of the registry, keyed by driver name in
         discovery order. Mutating it does not affect the cache.
 
-    Example:
-        >>> from pyramids.feature import _sampling_drivers
-        >>> _sampling_drivers.clear_driver_cache()
-        >>> _sampling_drivers.sampling_drivers()
-        {}
+    Examples:
+        - A bare install registers no sampling reader, so the registry is empty; once a plugin is
+          present it maps each driver name to its class. Pin the shape rather than the contents,
+          which depend on what is installed (an example asserting `{}` fails the moment a plugin
+          registers):
+            ```python
+            >>> from pyramids.feature import _sampling_drivers
+            >>> _sampling_drivers.clear_driver_cache()
+            >>> drivers = _sampling_drivers.sampling_drivers()
+            >>> isinstance(drivers, dict)
+            True
+            >>> all(isinstance(name, str) for name in drivers)
+            True
+
+            ```
     """
     global _REGISTRY
     in_progress = getattr(_IN_PROGRESS, "resolved", None)
@@ -243,13 +253,17 @@ def clear_driver_cache() -> None:
     For tests and for a session that installs a plugin after the first discovery.
 
     Examples:
-        - Clearing is idempotent, and the next lookup rediscovers from scratch:
+        - Clearing is idempotent, and the next lookup rediscovers from scratch -- empty on a bare
+          install, a name->class map once a plugin is present, so pin the shape, not the contents:
             ```python
             >>> from pyramids.feature import _sampling_drivers
             >>> _sampling_drivers.clear_driver_cache()
             >>> _sampling_drivers.clear_driver_cache()
-            >>> _sampling_drivers.sampling_drivers()
-            {}
+            >>> drivers = _sampling_drivers.sampling_drivers()
+            >>> isinstance(drivers, dict)
+            True
+            >>> all(isinstance(name, str) for name in drivers)
+            True
 
             ```
     """
