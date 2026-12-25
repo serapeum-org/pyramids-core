@@ -160,6 +160,7 @@ from pyramids.netcdf.ugrid.spatial import (
     subset_mesh_by_faces,
 )
 from pyramids.netcdf.utils import (
+    _cftime_units,
     _decimal_years,
     _dtype_to_str,
     _plan_calendar_conversion,
@@ -5033,7 +5034,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"steps are not dates and there is no calendar to convert between."
             )
         instants = [_to_cftime(stamp, calendar) for stamp in stamps]
-        return np.asarray(instants, dtype=object), units, calendar
+        # In microseconds when the file counts in nanoseconds, which `cftime` cannot.
+        return np.asarray(instants, dtype=object), _cftime_units(units)[0], calendar
 
     def _convert_calendar_impl(
         self, calendar: str, *, align_on: str = "date"

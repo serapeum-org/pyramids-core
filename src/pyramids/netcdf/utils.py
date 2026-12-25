@@ -579,6 +579,42 @@ def _ns_per_cf_unit(unit: str) -> int | None:
     )
 
 
+def _cftime_units(units: str) -> tuple[str, int]:
+    """Units `cftime` can count in, and how many of the declared ones make one of them.
+
+    `cftime` counts in microseconds at best and refuses `"nanoseconds since ..."`, both ways. Its
+    datetimes hold no more than a microsecond, so counting in those instead costs nothing (#1943).
+
+    Args:
+        units: A CF `"<period> since <origin>"` string.
+
+    Returns:
+        tuple[str, int]: Microseconds from the same origin and `1000` for a nanosecond axis,
+            otherwise `units` unchanged and `1`.
+
+    Examples:
+        - A nanosecond axis is counted in microseconds:
+            ```python
+            >>> from pyramids.netcdf.utils import _cftime_units
+            >>> _cftime_units("nanoseconds since 1970-01-01")
+            ('microseconds since 1970-01-01', 1000)
+
+            ```
+        - Any other axis is left alone:
+            ```python
+            >>> from pyramids.netcdf.utils import _cftime_units
+            >>> _cftime_units("days since 1970-01-01")
+            ('days since 1970-01-01', 1)
+
+            ```
+    """
+    period = re.match(r"\s*nanoseconds?\b", units, flags=re.IGNORECASE)
+    countable = (units, 1)
+    if period is not None:
+        countable = (f"microseconds{units[period.end() :]}", 1000)
+    return countable
+
+
 #: The first day of the Gregorian calendar. CF's `standard` / `gregorian` calendar is Julian
 #: before it, while Python's `datetime` is proleptic Gregorian throughout, so below this instant
 #: the two put the same offset on different dates — ten days apart at the cutover, and further
@@ -1042,6 +1078,9 @@ def _num2date(
     other case is an offset landing outside `datetime`'s year 1 to 9999, which `cftime`
     reports as an overflow rather than returning a datetime for.
 
+    A nanosecond axis arrives here when the exact path cannot take it: on a model calendar, or too
+    far from its origin. It is counted in microseconds, which is all `cftime` holds.
+
     Args:
         values: The numeric offsets to decode.
         units: The CF `"<period> since <origin>"` string.
@@ -1063,9 +1102,12 @@ def _num2date(
             failure type to catch. Re-raised rather than allowed through, so the message
             names the axis, units and calendar, with the original chained.
     """
+    countable, scale = _cftime_units(units)
+    if scale != 1:
+        values = np.rint(np.asarray(values) / scale)
     try:
         decoded = cftime.num2date(
-            values, units, calendar, only_use_cftime_datetimes=not standard
+            values, countable, calendar, only_use_cftime_datetimes=not standard
         )
     except (ValueError, OverflowError) as error:
         axis = f"{context!r} " if context else ""
@@ -1444,7 +1486,8 @@ def encode_cf_time(value: Any, unit: str, calendar: str = "standard") -> float:
         microsecond,
         calendar=calendar,
     )
-    return float(cftime.date2num(dt, unit, calendar))
+    countable, scale = _cftime_units(unit)
+    return float(cftime.date2num(dt, countable, calendar)) * scale
 
 
 def _datetime_components(value: Any) -> tuple[int, int, int, int, int, int, int]:

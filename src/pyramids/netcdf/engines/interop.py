@@ -19,7 +19,6 @@ import warnings
 import weakref
 from collections.abc import Mapping
 from contextlib import contextmanager, suppress
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -51,7 +50,11 @@ from pyramids.netcdf.engines._along_dim import _read_no_data
 from pyramids.netcdf.engines._weighted import _spatial_names
 from pyramids.netcdf.utils import (
     CF_EPOCH_CALENDAR,
+    _gregorian_scale_and_origin,
+    _is_standard_calendar,
+    _origin_precedes_reform,
     cf_epoch_units,
+    decode_cf_time,
     is_cf_time_units,
     read_cf_attributes,
 )
@@ -1224,7 +1227,8 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
     """Convert CF offsets to ``datetime64[ns]``, or ``None`` with a reason warned.
 
     Split out of :func:`_decode_time_coordinate` so that function stays one guard and
-    one call; this is where the three degrade paths live.
+    one call; this is where the degrade paths live. The decoding itself is
+    :func:`pyramids.netcdf.utils.decode_cf_time`; a float axis is rounded to the microsecond.
 
     Args:
         values: The axis' stored offsets.
@@ -1233,7 +1237,8 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
         name: The axis' name, for the warning.
 
     Returns:
-        The decoded array, or `None` when it could not be decoded. An **empty** axis is
+        The decoded array, or `None` when it could not be decoded. A `NaN` or infinite offset
+        is a missing instant and decodes to `NaT`. An **empty** axis is
         decoded, not declined: it becomes an empty `datetime64[ns]` array, because a
         length of zero raises no calendar question to answer.
 
@@ -1309,52 +1314,69 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
     """
     decoded: Any = None
     try:
-        converted = cftime.num2date(
-            np.asarray(values), units, calendar, only_use_cftime_datetimes=False
-        )
+        with warnings.catch_warnings():
+            # `decode_cf_time` warns that it hands back objects. The warning below says so too,
+            # and what became of the axis.
+            warnings.filterwarnings("ignore", "time axis", UserWarning)
+            instants = decode_cf_time(np.asarray(values), units, calendar)
     except (ValueError, TypeError, OverflowError) as error:
-        # A malformed origin, an out-of-range offset or a fill value in the axis. The
-        # export must not fail because a coordinate could not be decoded, so fall back
-        # to the raw offsets -- the same degrade-rather-than-abort contract `sel` uses.
-        # Narrow on purpose: anything else raised in there is a defect of ours, and
-        # swallowing it would turn it into a quietly numeric axis with no trace of why.
+        # A malformed origin or an out-of-range offset. The export must not fail because a
+        # coordinate could not be decoded, so fall back to the raw offsets -- the same
+        # degrade-rather-than-abort contract `sel` uses. Narrow on purpose: anything else raised
+        # in there is a defect of ours, and swallowing it would turn it into a quietly numeric
+        # axis with no trace of why.
         _warn_not_decoded(name, units, f"{type(error).__name__}: {error}")
     else:
-        array = np.asarray(converted)
-        if not array.size:
-            # An empty axis decodes to an empty axis. There is no calendar question to
-            # answer and nothing to warn about -- the branch below would have blamed
-            # the calendar for a length of zero.
-            decoded = array.astype(_NS_DTYPE)
-        elif not isinstance(array.flat[0], datetime):
-            # A non-standard calendar (`360_day`, `noleap`) decodes to `cftime` objects,
-            # an object-dtype array GDAL has no band type for: exporting it would give
-            # xarray a usable index but break the write-back round trip, which is a
-            # worse trade than leaving the offsets alone. Those axes keep their numbers.
-            _warn_not_decoded(
-                name,
-                units,
-                f"it decodes to {type(array.flat[0]).__name__} objects, which GDAL has "
-                f"no band type for (the {calendar!r} calendar, or an origin before the "
-                "1582 reform)",
-            )
+        # An empty axis decodes to an empty axis: a length of zero raises no calendar question.
+        reason = _why_not_exported(instants, units, calendar) if instants.size else ""
+        if reason:
+            _warn_not_decoded(name, units, reason)
         else:
-            # `datetime64[ns]` spans 1677-09-21 to 2262-04-11 and numpy *wraps* an
-            # instant outside it rather than raising, so an unchecked cast turns `hours
-            # since 1600-01-01` into dates in 2184 with no error anywhere. Decode at
-            # microsecond resolution first, which reaches well beyond any CF axis, and
-            # hand the axis back undecoded when it will not fit. Paleo reconstructions
-            # and post-2262 climate projections are the real cases.
-            micro = array.astype("datetime64[us]")
-            if micro.min() < _NS_MIN or micro.max() > _NS_MAX:
-                _warn_not_decoded(
-                    name,
-                    units,
-                    f"{micro.min()} to {micro.max()} falls outside datetime64[ns]",
-                )
-            else:
-                decoded = micro.astype(_NS_DTYPE)
+            decoded = instants.astype(_NS_DTYPE)
+            if np.asarray(values).dtype.kind == "f":
+                # A float offset holds about a microsecond this far from its origin. Kept to the
+                # nanosecond, 1468800000.125 seconds since 1970 reads 00:00:00.124999936 and a
+                # lookup of 00:00:00.125 misses it.
+                half = np.timedelta64(500, "ns")
+                decoded = (decoded + half).astype("datetime64[us]").astype(_NS_DTYPE)
     return decoded
+
+
+def _why_not_exported(instants: np.ndarray, units: str, calendar: str) -> str:
+    """Why a decoded axis is still exported as offsets, or `""` when it is not.
+
+    `decode_cf_time` answers with objects where `datetime64[ns]` cannot hold the axis. The bridge
+    has no use for those: GDAL has no band type for them, so exporting them would give xarray a
+    usable index and break the way back.
+
+    Args:
+        instants: What `decode_cf_time` returned, not empty.
+        units: The CF time units.
+        calendar: The CF calendar.
+
+    Returns:
+        str: The reason, phrased to follow "because".
+    """
+    objects = instants.ravel() if instants.dtype == object else ()
+    present = [instant for instant in objects if instant is not None]
+    reason = ""
+    if not _is_standard_calendar(calendar):
+        kind = type(present[0]).__name__ if present else "cftime"
+        reason = (
+            f"it decodes to {kind} objects, which GDAL has no band type for (the "
+            f"{calendar!r} calendar)"
+        )
+    elif calendar.lower() != "proleptic_gregorian" and _origin_precedes_reform(units):
+        reason = (
+            f"it counts from an origin before the 1582 reform, where the {calendar!r} calendar and "
+            "datetime64 disagree about the date"
+        )
+    elif instants.dtype != _NS_DTYPE:
+        reason = (
+            f"{min(present).isoformat()} to {max(present).isoformat()} falls outside "
+            "datetime64[ns]"
+        )
+    return reason
 
 
 def _coords_from_dimensions(
@@ -1742,7 +1764,8 @@ def _encode_in_declared_units(
         name: The array's name, used only to name it in the warning.
 
     Returns:
-        The float64 offsets in `units` (`NaN` where the input was `NaT`), or `None`
+        The float64 offsets in `units` (`NaN` where the input was `NaT`), or `int64` ones for
+        nanosecond units without a `NaT`, which float64 cannot count exactly. `None`
         when the array carries no valid instant to anchor on or `cftime` refuses the
         units — in which case the caller falls back to the epoch encoding.
 
@@ -1799,14 +1822,14 @@ def _encode_in_declared_units(
     as_us = values.astype("datetime64[us]")
     flat = as_us.ravel()
     missing = np.isnat(flat)
-    result: np.ndarray | None = None
-    if missing.all():
+    result = _encode_nanoseconds(values, units, calendar)
+    if result is None and missing.all():
         _warn_not_encoded(
             name,
             units,
             "every instant is NaT, leaving nothing to anchor the offsets on",
         )
-    else:
+    elif result is None:
         instants = flat.astype(object)
         # `date2num` has no notion of a missing instant, so the `NaT` slots are handed a
         # real one to encode and overwritten with `NaN` afterwards.
@@ -1825,6 +1848,45 @@ def _encode_in_declared_units(
             numbers[missing] = np.nan
             result = numbers.reshape(values.shape)
     return result
+
+
+def _encode_nanoseconds(
+    values: np.ndarray, units: str, calendar: str
+) -> np.ndarray | None:
+    """Encode datetime64 values as nanoseconds from the origin, which `cftime` cannot.
+
+    Args:
+        values: A `datetime64` array.
+        units: The CF time units to encode into.
+        calendar: The CF calendar those units are counted in.
+
+    Returns:
+        np.ndarray | None: `int64` offsets, or float64 with `NaN` where the input was `NaT`.
+            `None` when the units do not count nanoseconds, the calendar is not a Gregorian one,
+            no instant is present, or one does not fit the type.
+    """
+    scale = (
+        _gregorian_scale_and_origin(units, calendar)
+        if _is_standard_calendar(calendar)
+        else None
+    )
+    missing = np.isnat(values)
+    present = values[~missing].astype("datetime64[us]")
+    encoded: np.ndarray | None = None
+    if (
+        scale is not None
+        and scale[0] == 1
+        and present.size
+        and _NS_MIN <= present.min()
+        and present.max() <= _NS_MAX
+    ):
+        origin = scale[1]
+        ticks = np.where(missing, origin, values.astype(_NS_DTYPE).astype("int64"))
+        # In Python integers, which cannot wrap: a far origin can push the count past `int64`.
+        if max(abs(int(ticks.min()) - origin), abs(int(ticks.max()) - origin)) < 2**63:
+            offsets = ticks - origin
+            encoded = np.where(missing, np.nan, offsets) if missing.any() else offsets
+    return encoded
 
 
 def _encode_temporal_array(

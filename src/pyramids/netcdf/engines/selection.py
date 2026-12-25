@@ -108,6 +108,7 @@ from pyramids.netcdf.engines._weighted import _WEIGHTED_HOWS, _weighted_result
 # which own the validation preamble and wrap the `_carried_to_calendar` / `_decimal_years`
 # kernels, so neither kernel is referenced here directly any more.
 from pyramids.netcdf.utils import (
+    _cftime_units,
     _plan_calendar_conversion,
     _plan_calendar_interpolation,
 )
@@ -4464,7 +4465,9 @@ class _Selection(_Engine["NetCDFBase"]):
         Returns:
             NetCDFBase: A container for a container, a variable for a variable, with `dim` restamped
             and carrying the target `calendar` (its `units` string is kept, so the offsets are
-            re-counted in the same unit and epoch). `to_file` writes both attributes.
+            re-counted in the same unit and epoch). `to_file` writes both attributes. An axis in
+            nanoseconds, such as `DatasetCollection.to_netcdf` writes, comes back in microseconds:
+            other software reads no nanoseconds on a model calendar.
 
         Raises:
             ValueError: `dim` is not a dimension, carries no coordinate values, or declares no CF
@@ -7192,15 +7195,20 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
         caller: The member the user called, named in refusals.
 
     Returns:
-        tuple: `(instants, units, calendar)`.
+        tuple: `(instants, units, calendar)`. The units are the declared ones, except that a
+        nanosecond axis answers in microseconds, the finest `cftime` counts in.
 
     Raises:
-        ValueError: `dim` carries no coordinates or no CF units, or `cftime` refuses the pair.
+        ValueError: `dim` carries no coordinates or no CF units, holds an infinite offset, or
+            `cftime` refuses the pair.
     """
     offsets = _numeric_band_coordinates(
         nc, dim, caller=caller, purpose="decode as dates"
     )
-    units, calendar = _cf_time_units(nc, dim, caller=caller)
+    declared, calendar = _cf_time_units(nc, dim, caller=caller)
+    units, scale = _cftime_units(declared)
+    if scale != 1:
+        offsets = np.rint(offsets / scale)
     try:
         instants = cftime.num2date(
             offsets, units, calendar, only_use_cftime_datetimes=True
@@ -7210,6 +7218,11 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
             f"{caller}() could not decode {dim!r} as {units!r} on the {calendar!r} calendar: "
             f"{exc}"
         ) from exc
+    if np.ma.getmaskarray(np.ma.asarray(instants)).any():
+        # `cftime` masks an infinite offset, and without the mask it reads as the origin.
+        raise ValueError(
+            f"{caller}() cannot work along {dim!r}: its coordinates contain an infinite offset."
+        )
     return np.asarray(instants, dtype=object), units, calendar
 
 
