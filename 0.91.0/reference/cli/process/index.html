@@ -8105,7 +8105,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-process-run"><a class="toclink" href="#pyramids-process-run"><code>pyramids process run</code></a><a class="headerlink" href="#pyramids-process-run" title="Permanent link">#</a></h4>
 <p>run a pipeline YAML over inputs</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids process run [-h] --inputs INPUTS [INPUTS ...] --out OUT [--on-error {skip,raise}] [--parallel] [--max-workers MAX_WORKERS] [--manifest MANIFEST] pipeline
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids process run [-h] --inputs INPUTS [INPUTS ...] --out OUT [--on-error {skip,raise}] [--parallel] [--max-workers MAX_WORKERS] [--manifest MANIFEST] [--overwrite] pipeline
 </code></pre></div>
 <table>
 <thead>
@@ -8161,6 +8161,11 @@ suggestion.</p>
 <td><code>--manifest</code></td>
 <td>optional</td>
 <td>write a provenance manifest (reloadable pipeline + per-input timings) here</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>write into a non-empty --out and replace an existing --manifest</td>
 </tr>
 </tbody>
 </table>

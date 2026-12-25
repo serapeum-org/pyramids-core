@@ -8649,6 +8649,10 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>vector.to_geodataframe(mask=...)</code> takes every cell the mask overlaps, without a warning.</strong> <code>touch=True</code>, the
+default, used to do nothing: the cells were those whose centre the mask holds, as with <code>touch=False</code>. A small mask
+that holds no centre raised, and now gives the cells it is in. Pass <code>touch=False</code> for the old rows. <code>spatial.crop</code> is
+unchanged and goes by the cell centres (<a href="https://github.com/serapeum-org/pyramids-core/issues/1974">#1974</a>).</p>
 <p><strong>The flat method surface is gone; the engine accessors are the API.</strong> Every member that forwarded to an
 engine has been removed, along with the xarray-named aliases. <code>Dataset</code> went from 200 public members to 70
 and <code>MeshDataset</code> from 182 to 65. The replacement is always the same shape — insert the engine:</p>
@@ -8718,8 +8722,8 @@ so the removal left them in place as supported entry points that delegate to <co
 also required by <code>pyramids.base.protocols.SpatialObject</code>.</p>
 <p>On <code>NetCDFBase</code> the xarray aliases are gone: <code>attrs</code> → <code>global_attributes</code>, <code>data_vars</code> → <code>variables</code>,
 <code>dims</code> and <code>sizes</code> → <code>dimension_sizes</code>. <code>NetCDFBase</code> itself still declares its own 188-member surface — it
-was never a facade layer — so only the aliases above change there. The resulting asymmetry between
-<code>NetCDFBase</code> and <code>MeshDataset</code> is tracked in #1840.</p>
+was never a facade layer — so only the aliases above change there. <code>NetCDFBase</code> keeps those members as shortcuts
+to its engines (<code>nc.sel</code> for <code>nc.selection.sel</code>); on <code>MeshDataset</code> the engine accessor is the only spelling.</p>
 <p><strong>An ODIM_H5 granule's <code>no_data_value</code> is now the sentinel it declares, not <code>None</code> (issue #1801).</strong>
 GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted <code>/datasetN/dataM/what</code>'s
 <code>nodata</code> attribute to the band. <code>Dataset.read_file</code> now reads it out of the flattened
@@ -10121,12 +10125,106 @@ stderr and forwards (its only spelling difference, <code>--cols</code>, maps to 
 </table>
 <p>As with the reproject rename, a <code>pyramids.yaml</code> section keyed <code>raster: {create-empty: …}</code> only applies to the
 deprecated alias — move it under <code>raster: {create: …}</code> when you switch the command.</p>
+<p><strong><code>process run</code> and <code>stac download</code> no longer replace earlier output unasked.</strong> Hard change, no warning: a script
+that re-runs either command into the same <code>--out</code> now exits 1. Pass the new <code>--overwrite</code> flag to keep the previous
+behaviour.</p>
+<ul>
+<li><code>pyramids process run</code> refuses a non-empty <code>--out</code> directory and an existing <code>--manifest</code>, before the batch starts.</li>
+<li><code>pyramids stac download</code> refuses an <code>--out</code> that holds an <code>item-collection.json</code>, the file written once every asset is
+  down. A download that failed part-way has no such file, so it still resumes without the flag.</li>
+</ul>
 <h3 id="0470_2"><a class="toclink" href="#0470_2">0.47.0</a><a class="headerlink" href="#0470_2" title="Permanent link">#</a></h3>
 <p><strong><code>pyramids calc</code> refuses a first input with no CRS.</strong> The result cannot be georeferenced and pyramids will not
 stamp a default; set a CRS on the input first. <code>pyramids raster georeference</code> is unaffected — its GCPs and <code>--gcp-crs</code>
 replace the georeference wholesale.</p>
 <h2 id="netcdf"><a class="toclink" href="#netcdf">netcdf</a><a class="headerlink" href="#netcdf" title="Permanent link">#</a></h2>
 <h3 id="unreleased_4"><a class="toclink" href="#unreleased_4">unreleased</a><a class="headerlink" href="#unreleased_4" title="Permanent link">#</a></h3>
+<p><strong>The mesh methods follow the raster ones: gaps, time bins, names and return types.</strong> <code>MeshDataset</code> and
+<code>NetCDFBase</code> now mean the same thing by a method they share, or a guard test records why not
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/1923">#1923</a>,
+<a href="https://github.com/serapeum-org/pyramids-core/issues/1921">#1921</a>).</p>
+<p>These change what an existing call answers, <strong>without a warning</strong>:</p>
+<ul>
+<li><strong>A gap is never data.</strong> <code>sample_line</code>, <code>sample_random</code>, <code>fill_na_spatial</code>, <code>laplace_interpolate</code>,
+  <code>to_location</code>, <code>regrid</code>, <code>polygonize</code>, <code>contour</code>, <code>to_geodataframe</code>, <code>to_dataset</code> and <code>rasterize_like</code> took a
+  declared no-data value such as <code>-9999</code> for a measurement. They now leave it out: <code>NaN</code> in an array or a table, the
+  grid's own no-data value in a raster.</li>
+<li><strong><code>analysis.count_domain_cells("depth")</code></strong> no longer counts the faces where <code>depth</code> has no data, and refuses a
+  variable that is not on the faces. Without a variable it still counts every face.</li>
+<li><strong><code>selection.coarsen(..., skipna=False)</code></strong> reads the declared no-data value as the number it is, as <code>NetCDFBase</code> and
+  the mesh <code>reduce</code> do. It used to turn it into <code>NaN</code>
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1935">#1935</a>). The default, <code>skipna=True</code>, is unchanged,
+  and <code>mesh advanced coarsen --no-skipna</code> follows.</li>
+<li><strong><code>NetCDFBase.curvefit(bounds=...)</code></strong> takes a side with one entry, such as <code>([0.0], [10.0])</code>, for every parameter, and
+  raises for a lower bound equal to its upper one or a <code>None</code> inside the pair (use <code>np.inf</code>). They used to pass the
+  check and then answer <code>NaN</code> in every cell
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1934">#1934</a>).</li>
+<li><strong><code>spatial.crop(mask)</code> and <code>io.burn(geometry)</code></strong> on a mesh reproject features that declare another CRS. They used to
+  compare the raw coordinates, so a mask in metres kept a whole mesh in degrees
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1948">#1948</a>).</li>
+<li><strong><code>spatial.crop(bbox=...)</code></strong> on a mesh keeps the faces along a box edge that curves in the mesh CRS, takes
+  <code>west &gt; east</code> in degrees for a box across the 180 line, and raises for four numbers that are not a box. It used to
+  answer an empty mesh for the last two. An infinite side raises for a box in another CRS, except the south or north of
+  one in degrees. <code>selection.subset(bbox=...)</code> follows the same rules
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1944">#1944</a>,
+  <a href="https://github.com/serapeum-org/pyramids-core/issues/1959">#1959</a>).</li>
+<li><strong><code>analysis.focal_std</code></strong> on a mesh is right for values far larger than their spread, where it answered 0 or many times
+  too much (<a href="https://github.com/serapeum-org/pyramids-core/issues/1945">#1945</a>).</li>
+<li><strong><code>analysis.footprint</code></strong> returns a <code>GeoDataFrame</code> with the mesh CRS, one row per separate outline, or <code>None</code> when
+  nothing is covered.</li>
+<li><strong><code>selection.groupby_bins</code></strong> with explicit edges leaves out a step on the first edge, and raises for a step outside
+  every bin, where it used to include the one and silently drop the other. With a number of bins, <code>right=False</code> has no
+  effect any more: those bins always include their right edge, as on <code>NetCDFBase</code>. The <code>mesh advanced groupby-bins</code>
+  command still includes the first edge by default, and follows the other two changes.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># before</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">area</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">footprint</span><span class="p">(</span><span class="s2">"depth"</span><span class="p">)</span><span class="o">.</span><span class="n">area</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="n">binned</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">groupby_bins</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">12</span><span class="p">])</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="c1"># after</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="n">area</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">footprint</span><span class="p">(</span><span class="s2">"depth"</span><span class="p">)</span><span class="o">.</span><span class="n">union_all</span><span class="p">()</span><span class="o">.</span><span class="n">area</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="n">binned</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">groupby_bins</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">12</span><span class="p">],</span> <span class="n">include_lowest</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>These still work with a <code>DeprecationWarning</code>, and are removed in 0.100.0:</p>
+<table>
+<thead>
+<tr>
+<th>old</th>
+<th>new</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>analysis.extract(x, y, "depth")</code></td>
+<td><code>analysis.sample("depth", x, y)</code></td>
+</tr>
+<tr>
+<td><code>analysis.isin(test_values=...)</code></td>
+<td><code>analysis.isin(test_elements=...)</code></td>
+</tr>
+<tr>
+<td><code>analysis.get_histogram(value_range=(a, b))</code></td>
+<td><code>analysis.get_histogram(min_value=a, max_value=b)</code></td>
+</tr>
+<tr>
+<td><code>vector.cluster(lower=a, upper=b)</code></td>
+<td><code>vector.cluster(lower_bound=a, upper_bound=b)</code></td>
+</tr>
+<tr>
+<td><code>vector.contour(levels=...)</code></td>
+<td><code>vector.contour(fixed_levels=...)</code></td>
+</tr>
+<tr>
+<td><code>spatial.resample("1MS")</code></td>
+<td><code>selection.resample("1MS")</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>sample</code> is not <code>extract(x, y)</code> under another name. It reads one step of a temporal variable, the first unless you pass
+<code>time_index=</code>, needs <code>method="nearest"</code> for a variable on the nodes, and answers <code>NaN</code> in a gap, where <code>extract</code> handed
+back the stored no-data value. <code>extract_series</code> reads every step at a table of points, for a variable on the faces; on
+the nodes, call <code>sample</code> once per step. <code>extract()</code> without points now answers every value the variable holds, as it
+does on <code>Dataset</code>.</p>
 <p><strong><code>MeshDataset.bounds</code> returns a <code>GeoDataFrame</code>, and <code>time_values</code> is renamed <code>time_stamp</code>.</strong> Both align the mesh
 with the raster classes it is deliberately kept parallel to
 (<a href="https://github.com/serapeum-org/pyramids-core/issues/1855">#1855</a>).</p>
@@ -10134,22 +10232,22 @@ with the raster classes it is deliberately kept parallel to
 geometry is the bounding polygon, exactly as <code>Dataset.bounds</code> does, and the four numbers move to the new
 <code>total_bounds</code> — the name geopandas gives that array, and the member
 <code>pyramids.base.protocols.SpatialObject</code> requires:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># before</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">bounds</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="c1"># after</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">total_bounds</span>     <span class="c1"># NumPy array, the same four numbers</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="n">mesh</span><span class="o">.</span><span class="n">bounds</span>                                    <span class="c1"># GeoDataFrame, one polygon, CRS set</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># before</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">bounds</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># after</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">total_bounds</span>     <span class="c1"># NumPy array, the same four numbers</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="n">mesh</span><span class="o">.</span><span class="n">bounds</span>                                    <span class="c1"># GeoDataFrame, one polygon, CRS set</span>
 </code></pre></div>
 <p><code>Mesh2d.bounds</code> — the topology object reached as <code>mesh.mesh</code> — is <strong>unchanged</strong> and still returns the tuple. Only
 the dataset-level property moved.</p>
 <p><code>MeshDataset.time_values</code> is deprecated in favour of <code>time_stamp</code>, which is what <code>NetCDFBase</code> already calls the
 parsed coordinate. The old name still works and returns the same value, with a <code>DeprecationWarning</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># before</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">stamps</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time_values</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># after</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">stamps</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time_stamp</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># before</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">stamps</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time_values</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="c1"># after</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="n">stamps</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">time_stamp</span>
 </code></pre></div>
 <p>The rename exists because <code>NetCDFBase.get_time_values</code> uses that word for the <strong>raw, undecoded</strong> offsets, so
 <code>time_values</code> meant parsed on one class and raw on the other. Note that the two classes' <code>time_stamp</code> do not
@@ -10159,8 +10257,8 @@ generically over both should normalise before comparing.</p>
 <p><strong>A mesh built from arrays names its dimensions.</strong> <code>MeshDataset.from_arrays</code>, <code>from_mesh1d</code> and
 <code>variables.with_variable</code> used to leave <code>MeshVariable.dimensions</code> empty. They now set the names the file writer
 uses (<a href="https://github.com/serapeum-org/pyramids-core/issues/1856">#1856</a>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">from_arrays</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="p">{</span><span class="s2">"depth"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="n">n_face</span><span class="p">))})</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">mesh</span><span class="p">[</span><span class="s2">"depth"</span><span class="p">]</span><span class="o">.</span><span class="n">dimensions</span>          <span class="c1"># before: ()     after: ("time", "mesh2d_nFaces")</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">from_arrays</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="p">{</span><span class="s2">"depth"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="n">n_face</span><span class="p">))})</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">mesh</span><span class="p">[</span><span class="s2">"depth"</span><span class="p">]</span><span class="o">.</span><span class="n">dimensions</span>          <span class="c1"># before: ()     after: ("time", "mesh2d_nFaces")</span>
 </code></pre></div>
 <p>The first axis of the array you pass is still read as time. What changes is what depended on the names being
 empty:</p>
@@ -10244,15 +10342,15 @@ now names the container only:</p>
 <li>Code that already wrote <code>NetCDF.read_file(...)</code> and expected a container is unaffected — the result now <em>is</em> a
   <code>NetCDF</code>.</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="c1"># before</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">Container</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>           <span class="c1"># a Container</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="n">is_nc</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">),</span> <span class="n">NetCDF</span><span class="p">)</span>   <span class="c1"># True</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>
-<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="c1"># after</span>
-<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span><span class="p">,</span> <span class="n">NetCDFBase</span>
-<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>           <span class="c1"># a NetCDF</span>
-<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="n">is_nc</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">),</span> <span class="n">NetCDFBase</span><span class="p">)</span>   <span class="c1"># True (isinstance(..., NetCDF) is now False)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="c1"># before</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">Container</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>           <span class="c1"># a Container</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="n">is_nc</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">),</span> <span class="n">NetCDF</span><span class="p">)</span>   <span class="c1"># True</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="c1"># after</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>           <span class="c1"># a NetCDF</span>
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="n">is_nc</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">),</span> <span class="n">NetCDFBase</span><span class="p">)</span>   <span class="c1"># True (isinstance(..., NetCDF) is now False)</span>
 </code></pre></div>
 <p><strong><code>NetCDF.get_all_metadata</code> is now <code>NetCDF.refresh_metadata</code>.</strong> "all" implied it returned <em>more</em> metadata than
 the cached <code>metadata</code> property; the only difference is that it is an uncached re-read. The new name says so, and
@@ -10260,10 +10358,10 @@ it now also <strong>stores the fresh result as the cached value</strong> (so a l
 the <code>refresh_from_db</code> / <code>Session.refresh</code> idiom. <code>get_all_metadata</code> keeps working as a <code>DeprecationWarning</code>-emitting
 alias — note it is <strong>not</strong> byte-for-byte behaviour-preserving: it inherits the new cache write, so after calling it
 <code>nc.metadata</code> returns the freshly re-read value rather than any previously cached one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="n">md</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_all_metadata</span><span class="p">()</span>
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="c1"># After</span>
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="n">md</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">refresh_metadata</span><span class="p">()</span>   <span class="c1"># same metadata, and nc.metadata now returns it too</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">md</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_all_metadata</span><span class="p">()</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="c1"># After</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">md</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">refresh_metadata</span><span class="p">()</span>   <span class="c1"># same metadata, and nc.metadata now returns it too</span>
 </code></pre></div>
 <p><strong>Mesh naming cleanup (<code>netcdf/ugrid/</code>).</strong> Several <code>MeshDataset</code> / <code>MeshVariable</code> / <code>MeshSpatialIndex</code> members,
 and one <code>mesh.analysis</code> method, were renamed for consistency with the <code>n_*</code> family, the <code>sel</code>/<code>isel</code> rule, and
@@ -10394,27 +10492,27 @@ above; they matter only if you compared, hashed or truth-tested the accessor:</p
 <p>If you need the old truthiness, test <code>mesh.variables is not None</code>. Note <code>MeshDataset</code> itself has been a read
 mapping over the same objects all along (<code>mesh[name]</code>, <code>mesh.get</code>, <code>len(mesh)</code>, <code>name in mesh</code>), so that remains
 the shortest spelling for a single lookup.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">var</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">get_data</span><span class="p">(</span><span class="s2">"salinity"</span><span class="p">)</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">axis</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">time_index</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">n</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_layers</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="n">names</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">data_variable_names</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="c1"># After</span>
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="n">var</span> <span class="o">=</span> <span class="n">mesh</span><span class="p">[</span><span class="s2">"salinity"</span><span class="p">]</span>          <span class="c1"># or mesh.get("salinity") for a default</span>
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="n">axis</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">time_axis_index</span>
-<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="n">n</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_layer</span>
-<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="n">names</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">variable_names</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">var</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">get_data</span><span class="p">(</span><span class="s2">"salinity"</span><span class="p">)</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">axis</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">time_index</span>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">n</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_layers</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">names</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">data_variable_names</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="c1"># After</span>
+<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="n">var</span> <span class="o">=</span> <span class="n">mesh</span><span class="p">[</span><span class="s2">"salinity"</span><span class="p">]</span>          <span class="c1"># or mesh.get("salinity") for a default</span>
+<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="n">axis</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">time_axis_index</span>
+<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="n">n</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_layer</span>
+<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="n">names</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">variable_names</span>
 </code></pre></div>
 <p><strong><code>mesh.coarsen</code> refuses a ragged axis (<code>netcdf/ugrid/</code>, BREAKING).</strong> <code>MeshDataset.coarsen</code>'s new <code>boundary</code>
 parameter defaults to <code>"exact"</code>, matching <code>NetCDFBase.coarsen</code>. The mesh previously dropped a trailing partial
 window silently and documented that it did, so a call whose window does not divide the axis evenly now raises
 instead of returning a shorter series:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># before — 3 steps, window 2</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>            <span class="c1"># -&gt; 1 block, the 3rd step dropped</span>
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="c1"># after</span>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>            <span class="c1"># -&gt; ValueError: ... 1 step(s) would be left over</span>
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="s2">"trim"</span><span class="p">)</span>   <span class="c1"># the old behaviour, explicitly</span>
-<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="s2">"pad"</span><span class="p">)</span>    <span class="c1"># keep the tail as a shorter block</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="c1"># before — 3 steps, window 2</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>            <span class="c1"># -&gt; 1 block, the 3rd step dropped</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="c1"># after</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>            <span class="c1"># -&gt; ValueError: ... 1 step(s) would be left over</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="s2">"trim"</span><span class="p">)</span>   <span class="c1"># the old behaviour, explicitly</span>
+<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a><span class="n">mesh</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">coarsen</span><span class="p">(</span><span class="n">window</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">boundary</span><span class="o">=</span><span class="s2">"pad"</span><span class="p">)</span>    <span class="c1"># keep the tail as a shorter block</span>
 </code></pre></div>
 <p>The same applies to the CLI: <code>pyramids mesh coarsen --window N</code> now exits with an error on a ragged axis; pass
 <code>--boundary trim</code> for the previous behaviour. <code>coarsen</code> also gained <code>skipna</code> and <code>q</code>, and still refuses the
@@ -10543,10 +10641,10 @@ neither dunder before, so every <code>isinstance(x, Iterable)</code> test answer
 Hard change, silent for the read side — nothing raises and nothing warns when the axis decodes. The bridge
 exists to hand you to xarray, and <code>resample</code>, <code>.dt</code> and <code>groupby("time.&lt;component&gt;")</code> all raised on the numeric
 index it used to produce.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">xds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>   <span class="c1"># was [0., 6.]  -&gt;  now ['2024-01-01T00:00', '2024-01-01T06:00']</span>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span>      <span class="c1"># was 'hours since 2024-01-01'  -&gt;  now KeyError</span>
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">encoding</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span>   <span class="c1"># 'hours since 2024-01-01'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">xds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>   <span class="c1"># was [0., 6.]  -&gt;  now ['2024-01-01T00:00', '2024-01-01T06:00']</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span>      <span class="c1"># was 'hours since 2024-01-01'  -&gt;  now KeyError</span>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="n">xds</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span><span class="o">.</span><span class="n">encoding</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span>   <span class="c1"># 'hours since 2024-01-01'</span>
 </code></pre></div>
 <ul>
 <li><strong><code>units</code> and <code>calendar</code> move from <code>attrs</code> to <code>encoding</code>.</strong> The values are no longer expressed in them, so
@@ -10572,10 +10670,10 @@ encoding still takes the epoch, unchanged.</p>
 <p><strong><code>get_variable</code> returns a <code>LabeledArray</code>, not a raw <code>gdal.MDArray</code>, for a variable with no raster plane.</strong>
 Two shapes are affected: a 1-D array (a profile axis, a bounds array, a hybrid-sigma coefficient), and a string or
 compound array. GDAL cannot expose either as a raster, and <code>get_variable</code> used to hand the <code>MDArray</code> straight back.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">bounds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"time_bounds"</span><span class="p">)</span>   <span class="c1"># was gdal.MDArray, now LabeledArray</span>
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">bounds</span><span class="o">.</span><span class="n">values</span>                             <span class="c1"># np.ndarray  (was: bounds.ReadAsArray())</span>
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">bounds</span><span class="o">.</span><span class="n">dims</span>                               <span class="c1"># ('number_of_time_bounds',)</span>
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="n">bounds</span><span class="o">.</span><span class="n">shape</span>                              <span class="c1"># (2,)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">bounds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"time_bounds"</span><span class="p">)</span>   <span class="c1"># was gdal.MDArray, now LabeledArray</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="n">bounds</span><span class="o">.</span><span class="n">values</span>                             <span class="c1"># np.ndarray  (was: bounds.ReadAsArray())</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="n">bounds</span><span class="o">.</span><span class="n">dims</span>                               <span class="c1"># ('number_of_time_bounds',)</span>
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="n">bounds</span><span class="o">.</span><span class="n">shape</span>                              <span class="c1"># (2,)</span>
 </code></pre></div>
 <ul>
 <li><strong>Replace the GDAL calls with attributes.</strong> <code>ReadAsArray()</code> → <code>.values</code>, <code>GetDimensions()</code> → <code>.dims</code> / <code>.shape</code>,
@@ -10612,12 +10710,12 @@ compound array. GDAL cannot expose either as a raster, and <code>get_variable</c
 Soft change, warned — a <code>UserWarning</code> names the axis and its units. Only arrays that were previously <strong>wrong</strong> change:
 <code>decode_cf_time</code> cast to <code>datetime64[ns]</code> under a guard that cannot fire, because a date beyond the type's
 1677-09-21 to 2262-04-11 range does not raise on the cast, it wraps.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">decode_cf_time</span>
-<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>
-<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="n">decode_cf_time</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">400_000</span><span class="p">]),</span> <span class="s2">"days since 1970-01-01"</span><span class="p">,</span> <span class="s2">"standard"</span><span class="p">)</span>
-<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="c1"># before -&gt; np.datetime64('1896-01-21T00:50:52.580896768')   # the date is year 3065</span>
-<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a><span class="c1"># after  -&gt; cftime.real_datetime(3065, 3, 1)                 # + UserWarning</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">decode_cf_time</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="n">decode_cf_time</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">400_000</span><span class="p">]),</span> <span class="s2">"days since 1970-01-01"</span><span class="p">,</span> <span class="s2">"standard"</span><span class="p">)</span>
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="c1"># before -&gt; np.datetime64('1896-01-21T00:50:52.580896768')   # the date is year 3065</span>
+<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="c1"># after  -&gt; cftime.real_datetime(3065, 3, 1)                 # + UserWarning</span>
 </code></pre></div>
 <p><strong>A missing timestep is now <code>NaT</code> rather than the epoch.</strong> <code>cftime</code> marks the offsets it cannot decode — a
 <code>NaN</code> or an <code>inf</code> — and that mark used to be dropped, leaving the fill value, which is the origin, so a missing
@@ -10654,29 +10752,29 @@ raster fields it has no raster for: for a 12x5x5 cube at 0.25 degrees it reporte
 <code>Variables</code>, <code>Metadata</code>, <code>File</code> — every line indented by 12 spaces.</p>
 <p>After, a container describes the store — this is the real output for
 <code>tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>&lt;Container cf__5v__1d4-3d1__geog__y-desc.nc&gt;
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>  dimensions : valid_time=12, latitude=5, longitude=5
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>  variables  :
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>    expver      (12)  unknown
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>    latitude    (5)  float64  degrees_north
-<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a>    longitude   (5)  float64  degrees_east
-<a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a>    t2m         (12, 5, 5)  float32  K
-<a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a>    valid_time  (12)  int64  seconds since 1970-01-01
-<a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a>  groups     : none
-<a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a>  CRS        : EPSG:4326
-<a id="__codelineno-28-11" name="__codelineno-28-11" href="#__codelineno-28-11"></a>  attributes : 6 global
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>&lt;Container cf__5v__1d4-3d1__geog__y-desc.nc&gt;
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>  dimensions : valid_time=12, latitude=5, longitude=5
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>  variables  :
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>    expver      (12)  unknown
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>    latitude    (5)  float64  degrees_north
+<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>    longitude   (5)  float64  degrees_east
+<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a>    t2m         (12, 5, 5)  float32  K
+<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a>    valid_time  (12)  int64  seconds since 1970-01-01
+<a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a>  groups     : none
+<a id="__codelineno-29-10" name="__codelineno-29-10" href="#__codelineno-29-10"></a>  CRS        : EPSG:4326
+<a id="__codelineno-29-11" name="__codelineno-29-11" href="#__codelineno-29-11"></a>  attributes : 6 global
 </code></pre></div>
 <p>The listing is every array in the store, so the coordinate and auxiliary variables appear alongside the data
 variables — a wider set than <code>variable_names</code> returns. On a grouped store each row is labelled by its full
 <code>group/name</code> path, the way <code>variable_names</code> spells its names. At most ten rows are shown, followed by a
 <code>... N more</code> line; the <code>dimensions</code> and <code>groups</code> lines truncate the same way once they get long.</p>
 <p>and a variable describes the raster it is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>&lt;Variable t2m - cf__5v__1d4-3d1__geog__y-desc.nc&gt;
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>  grid    : 5 x 5 @ 0.25, EPSG:4326
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>  bands   : 12 along valid_time
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>  units   : K
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>  dtype   : float32
-<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>  no-data : nan
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>&lt;Variable t2m - cf__5v__1d4-3d1__geog__y-desc.nc&gt;
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>  grid    : 5 x 5 @ 0.25, EPSG:4326
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>  bands   : 12 along valid_time
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>  units   : K
+<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a>  dtype   : float32
+<a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>  no-data : nan
 </code></pre></div>
 <p>Three fields are gone from the text on purpose:</p>
 <ul>
@@ -10701,13 +10799,13 @@ and it drops the arrays CF says are not data. <code>nc.variables</code> has the 
   their path with <code>/</code> as the separator. On the repository's own <code>none__35v__1d35__groups-nc4.nc</code> fixture the
   list goes from <strong>1 name to 29</strong>, 28 of which carry a <code>/</code>:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>     <span class="c1"># ['UTC_time']</span>
-<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>
-<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="c1"># After</span>
-<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>     <span class="c1"># ['UTC_time',</span>
-<a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>                      <span class="c1">#  'mozaic_flight_2012030403540535_ascent/air_press',</span>
-<a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a>                      <span class="c1">#  'mozaic_flight_2012030403540535_ascent/CO', ...]   &lt;- 29 in all</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>     <span class="c1"># ['UTC_time']</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="c1"># After</span>
+<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>     <span class="c1"># ['UTC_time',</span>
+<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a>                      <span class="c1">#  'mozaic_flight_2012030403540535_ascent/air_press',</span>
+<a id="__codelineno-31-7" name="__codelineno-31-7" href="#__codelineno-31-7"></a>                      <span class="c1">#  'mozaic_flight_2012030403540535_ascent/CO', ...]   &lt;- 29 in all</span>
 </code></pre></div>
 <ul>
 <li><strong>CF's non-data arrays leave.</strong> A bounds array, a 2-D curvilinear coordinate field, an ancillary variable is
@@ -10719,15 +10817,15 @@ and it drops the arrays CF says are not data. <code>nc.variables</code> has the 
 </ul>
 <p>Nothing became unreachable. Every name that left is still accepted by <code>get_variable</code>, and asking <code>variables</code>
 for one says so rather than raising a bare <code>KeyError</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>                 <span class="c1"># ['tos']            &lt;- was ['lon_bnds', 'lat_bnds', 'time_bnds', 'tos']</span>
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"lat_bnds"</span><span class="p">)</span>       <span class="c1"># still works, shape (170, 2)</span>
-<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="n">nc</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="s2">"lat_bnds"</span><span class="p">]</span>          <span class="c1"># KeyError: "'lat_bnds' is not a data variable, so it is not a key of</span>
-<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>                                  <span class="c1">#  `variables`; read it with `get_variable('lat_bnds')`."</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>                 <span class="c1"># ['tos']            &lt;- was ['lon_bnds', 'lat_bnds', 'time_bnds', 'tos']</span>
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"lat_bnds"</span><span class="p">)</span>       <span class="c1"># still works, shape (170, 2)</span>
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="n">nc</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="s2">"lat_bnds"</span><span class="p">]</span>          <span class="c1"># KeyError: "'lat_bnds' is not a data variable, so it is not a key of</span>
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>                                  <span class="c1">#  `variables`; read it with `get_variable('lat_bnds')`."</span>
 </code></pre></div>
 <p>A group-qualified name works the same way, and a group can also be opened on its own:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"mozaic_flight_2012030403540535_ascent/CO"</span><span class="p">)</span>        <span class="c1"># shape (74,)</span>
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_group</span><span class="p">(</span><span class="s2">"mozaic_flight_2012030403540535_ascent"</span><span class="p">)</span><span class="o">.</span><span class="n">variable_names</span>
-<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="c1"># ['air_press', 'CO', 'O3', 'altitude']</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"mozaic_flight_2012030403540535_ascent/CO"</span><span class="p">)</span>        <span class="c1"># shape (74,)</span>
+<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">get_group</span><span class="p">(</span><span class="s2">"mozaic_flight_2012030403540535_ascent"</span><span class="p">)</span><span class="o">.</span><span class="n">variable_names</span>
+<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="c1"># ['air_press', 'CO', 'O3', 'altitude']</span>
 </code></pre></div>
 <p>The order within the list is the store's declaration order rather than the classification's. That matters
 beyond iteration: <code>_fan_out_eager</code> templates a container-wide result from the <strong>first</strong> spatial variable —
@@ -10742,13 +10840,13 @@ explicitly and read them with <code>get_variable</code>. If you depended on the 
 <p><strong><code>NetCDF.to_xarray()</code> on a grouped store exports every group's arrays, under flattened names.</strong> Hard change,
 silent. It followed <code>variable_names</code>, so where that returned one name the export had one data variable. On the
 same grouped fixture:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="nb">list</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span><span class="o">.</span><span class="n">data_vars</span><span class="p">)</span>    <span class="c1"># ['UTC_time']</span>
-<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a>
-<a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="c1"># After</span>
-<a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="nb">list</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span><span class="o">.</span><span class="n">data_vars</span><span class="p">)</span>    <span class="c1"># ['UTC_time',</span>
-<a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a>                                  <span class="c1">#  'mozaic_flight_2012030403540535_ascent_air_press',</span>
-<a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a>                                  <span class="c1">#  'mozaic_flight_2012030403540535_ascent_CO', ...]   &lt;- 9 in all</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="nb">list</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span><span class="o">.</span><span class="n">data_vars</span><span class="p">)</span>    <span class="c1"># ['UTC_time']</span>
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>
+<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="c1"># After</span>
+<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a><span class="nb">list</span><span class="p">(</span><span class="n">nc</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span><span class="o">.</span><span class="n">data_vars</span><span class="p">)</span>    <span class="c1"># ['UTC_time',</span>
+<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a>                                  <span class="c1">#  'mozaic_flight_2012030403540535_ascent_air_press',</span>
+<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a>                                  <span class="c1">#  'mozaic_flight_2012030403540535_ascent_CO', ...]   &lt;- 9 in all</span>
 </code></pre></div>
 <p>Three rules decide those keys, and they are worth knowing before you index the result:</p>
 <ul>
@@ -10776,23 +10874,23 @@ Two things about those axes were wrong, in two different arms, and both are fixe
 <p><strong>The in-memory result's axes are <code>float64</code>.</strong> They took the <em>data</em> variable's dtype, so reprojecting an
 <code>int16</code> raster into EPSG:3857 wrote metre coordinates into an <code>int16</code> axis, where every one of them saturated.
 <code>coards__4v__1d3-3d1__y-desc.nc</code> → <code>to_crs(3857)</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a># Before                                          # After
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>x  dtype int16,  [-32768, -32768, -32768, …]      x  dtype float64, [-17788309.8, -17464393.7, …]
-<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>y  dtype int16,  [ 32767,  32767,  32767, …]      y  dtype float64, [ 13331117.2,  13007201.1, …]
-<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a>geotransform (-32768.0, 0.0, 0, 32767.0, 0, -0.0) geotransform (-17950267.9, 323916.1, 0,
-<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>             &lt;- a zero pixel size                              13493075.2, 0, -323916.1)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a># Before                                          # After
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>x  dtype int16,  [-32768, -32768, -32768, …]      x  dtype float64, [-17788309.8, -17464393.7, …]
+<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>y  dtype int16,  [ 32767,  32767,  32767, …]      y  dtype float64, [ 13331117.2,  13007201.1, …]
+<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a>geotransform (-32768.0, 0.0, 0, 32767.0, 0, -0.0) geotransform (-17950267.9, 323916.1, 0,
+<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a>             &lt;- a zero pixel size                              13493075.2, 0, -323916.1)
 </code></pre></div>
 <p><strong>The written file no longer carries the source's <code>lat</code> / <code>lon</code>.</strong> <code>to_crs</code>, <code>resample</code> and <code>crop</code> with a
 <code>path=</code> argument stream the result to disk, and that writer copied the source's spatial coordinate arrays into
 the output beside the result's own <code>x</code> / <code>y</code>. Reopening such a file read the lon/lat pair in preference to the
 stored transform and reported the <em>source's</em> degrees under the result's CRS. Reprojecting
 <code>cf__7v__1d3-2d3-3d1__y-asc.nc</code> to EPSG:3857 and reading the file back:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a># Before                                          # After
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>epsg          3857                                epsg          3857
-<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>geotransform  (0.0, 2.0, 0, 90.0, 0, -1.0)        geotransform  (-20037477.8, 1054539.6, 0,
-<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a>              &lt;- degrees, under a metre CRS                      242528680.9, 0, -1054817.1)
-<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a>arrays        […, 'lat', 'lat_bnds', 'lon',       arrays        […, 'lat_bnds', 'lon_bnds',
-<a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a>               'lon_bnds', 'x', 'y']                             'x', 'y']
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a># Before                                          # After
+<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>epsg          3857                                epsg          3857
+<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>geotransform  (0.0, 2.0, 0, 90.0, 0, -1.0)        geotransform  (-20037477.8, 1054539.6, 0,
+<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a>              &lt;- degrees, under a metre CRS                      242528680.9, 0, -1054817.1)
+<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>arrays        […, 'lat', 'lat_bnds', 'lon',       arrays        […, 'lat_bnds', 'lon_bnds',
+<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a>               'lon_bnds', 'x', 'y']                             'x', 'y']
 </code></pre></div>
 <p>A spatial axis describes the grid it was written for, and every operation that reaches here has changed that
 grid, so the result derives its own <code>x</code> / <code>y</code> and no source axis is carried. Bounds arrays <strong>are</strong> still
@@ -10875,89 +10973,89 @@ data dtype could not hold the new coordinates, the old number was not merely imp
 <p><strong>1. Opening a store returns <code>Container</code>; extracting a variable returns <code>Variable</code>.</strong>
 <code>NetCDF</code> is now a base class with two concrete subclasses. Both still pass <code>isinstance(x, NetCDF)</code>, so only
 <em>exact-type</em> checks break.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="c1"># Before — everything was a NetCDF</span>
-<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># NetCDF</span>
-<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># NetCDF</span>
-<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="nb">type</span><span class="p">(</span><span class="n">nc</span><span class="p">)</span> <span class="ow">is</span> <span class="n">NetCDF</span>                    <span class="c1"># True</span>
-<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>
-<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="c1"># After</span>
-<a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># Container</span>
-<a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># Variable</span>
-<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="p">,</span> <span class="n">NetCDF</span><span class="p">)</span>                <span class="c1"># True   &lt;- use this</span>
-<a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a><span class="nb">type</span><span class="p">(</span><span class="n">nc</span><span class="p">)</span> <span class="ow">is</span> <span class="n">NetCDF</span>                    <span class="c1"># False  &lt;- this no longer holds</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="c1"># Before — everything was a NetCDF</span>
+<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># NetCDF</span>
+<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># NetCDF</span>
+<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="nb">type</span><span class="p">(</span><span class="n">nc</span><span class="p">)</span> <span class="ow">is</span> <span class="n">NetCDF</span>                    <span class="c1"># True</span>
+<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a>
+<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="c1"># After</span>
+<a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># Container</span>
+<a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># Variable</span>
+<a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a><span class="nb">isinstance</span><span class="p">(</span><span class="n">nc</span><span class="p">,</span> <span class="n">NetCDF</span><span class="p">)</span>                <span class="c1"># True   &lt;- use this</span>
+<a id="__codelineno-37-10" name="__codelineno-37-10" href="#__codelineno-37-10"></a><span class="nb">type</span><span class="p">(</span><span class="n">nc</span><span class="p">)</span> <span class="ow">is</span> <span class="n">NetCDF</span>                    <span class="c1"># False  &lt;- this no longer holds</span>
 </code></pre></div>
 <p><strong>2. <code>subset()</code> returns a <code>NetCDF</code> (a <code>Variable</code>), not a plain <code>Dataset</code>.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">subset</span><span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="n">time</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>           <span class="c1"># Dataset</span>
-<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a>
-<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="c1"># After</span>
-<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">subset</span><span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="n">time</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>          <span class="c1"># Variable (a NetCDF); read_array()/crop()/sel() all still work</span>
-</code></pre></div>
-<p><strong>3. <code>CFInfo</code> is immutable (frozen).</strong> In-place assignment now raises <code>dataclasses.FrozenInstanceError</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">cf</span><span class="o">.&lt;</span><span class="n">field</span><span class="o">&gt;</span> <span class="o">=</span> <span class="n">new_value</span>                <span class="c1"># mutated in place</span>
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">subset</span><span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="n">time</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>           <span class="c1"># Dataset</span>
 <a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>
 <a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="c1"># After</span>
-<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
-<a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="n">cf</span> <span class="o">=</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">cf</span><span class="p">,</span> <span class="o">&lt;</span><span class="n">field</span><span class="o">&gt;=</span><span class="n">new_value</span><span class="p">)</span>
+<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">subset</span><span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="n">time</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>          <span class="c1"># Variable (a NetCDF); read_array()/crop()/sel() all still work</span>
+</code></pre></div>
+<p><strong>3. <code>CFInfo</code> is immutable (frozen).</strong> In-place assignment now raises <code>dataclasses.FrozenInstanceError</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="n">cf</span><span class="o">.&lt;</span><span class="n">field</span><span class="o">&gt;</span> <span class="o">=</span> <span class="n">new_value</span>                <span class="c1"># mutated in place</span>
+<a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
+<a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="c1"># After</span>
+<a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
+<a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a><span class="n">cf</span> <span class="o">=</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">cf</span><span class="p">,</span> <span class="o">&lt;</span><span class="n">field</span><span class="o">&gt;=</span><span class="n">new_value</span><span class="p">)</span>
 </code></pre></div>
 <p><strong>4. <code>LabeledDataset.read_file(engine=...)</code> validates the engine.</strong> An unrecognised value now raises
 <code>ValueError</code> instead of being silently ignored.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">LabeledDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"zar"</span><span class="p">)</span>    <span class="c1"># typo silently ignored</span>
-<a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
-<a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="c1"># After — valid: "zarr", "netcdf", "netcdf4", "hdf5", "h5netcdf", or None</span>
-<a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">LabeledDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"zarr"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">LabeledDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"zar"</span><span class="p">)</span>    <span class="c1"># typo silently ignored</span>
+<a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a>
+<a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="c1"># After — valid: "zarr", "netcdf", "netcdf4", "hdf5", "h5netcdf", or None</span>
+<a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">LabeledDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"zarr"</span><span class="p">)</span>
 </code></pre></div>
 <h4 id="deprecations-old-still-works-warns-update-when-convenient"><a class="toclink" href="#deprecations-old-still-works-warns-update-when-convenient">Deprecations (old still works, warns — update when convenient)</a><a class="headerlink" href="#deprecations-old-still-works-warns-update-when-convenient" title="Permanent link">#</a></h4>
 <p><strong>5. Constructing the base <code>NetCDF(...)</code> directly is deprecated.</strong> Use the typed entry points.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="p">(</span><span class="n">gdal_dataset</span><span class="p">)</span>
-<a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a>
-<a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="c1"># After</span>
-<a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># -&gt; Container</span>
-<a id="__codelineno-40-6" name="__codelineno-40-6" href="#__codelineno-40-6"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># -&gt; Variable</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="p">(</span><span class="n">gdal_dataset</span><span class="p">)</span>
+<a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a>
+<a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="c1"># After</span>
+<a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a><span class="n">nc</span>  <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"cube.nc"</span><span class="p">)</span>     <span class="c1"># -&gt; Container</span>
+<a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a><span class="n">var</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span>            <span class="c1"># -&gt; Variable</span>
 </code></pre></div>
 <p><strong>6. <code>get_variable_names()</code> -&gt; the <code>variable_names</code> property.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="n">names</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable_names</span><span class="p">()</span>
-<a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="c1"># After</span>
-<a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="n">names</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="n">names</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">get_variable_names</span><span class="p">()</span>
+<a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a><span class="c1"># After</span>
+<a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="n">names</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">variable_names</span>
 </code></pre></div>
 <p><strong>7. <code>NetCDF.plot</code> mirrors <code>Dataset.plot</code> — <code>colour=</code> is gone; colour is loose kwargs and coordinates group
 into <code>axes=CoordinateSpec(...)</code>.</strong> The <code>colour=</code> parameter and both the <code>ColorOpts</code> dataclass and its British
 alias <code>ColourOpts</code> have been removed from <code>pyramids.netcdf</code>. Pass the colour knobs (<code>cmap</code>, <code>vmin</code>, <code>vmax</code>,
 <code>robust</code>, <code>center</code>, <code>extend</code>, <code>levels</code>, <code>norm</code>) as loose keyword arguments, and group the curvilinear-coordinate
 parameters (<code>coords</code>, <code>x_dim</code>, <code>y_dim</code>) into the new frozen <code>CoordinateSpec</code> dataclass passed as <code>axes=</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ColourOpts</span>
-<a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a><span class="n">nc</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"t2m"</span><span class="p">,</span> <span class="n">colour</span><span class="o">=</span><span class="n">ColourOpts</span><span class="p">(</span><span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">,</span> <span class="n">robust</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="n">x_dim</span><span class="o">=</span><span class="s2">"rlon"</span><span class="p">,</span> <span class="n">y_dim</span><span class="o">=</span><span class="s2">"rlat"</span><span class="p">)</span>
-<a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="c1"># After</span>
-<a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateSpec</span>
-<a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a><span class="n">nc</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"t2m"</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">,</span> <span class="n">robust</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="n">CoordinateSpec</span><span class="p">(</span><span class="n">x_dim</span><span class="o">=</span><span class="s2">"rlon"</span><span class="p">,</span> <span class="n">y_dim</span><span class="o">=</span><span class="s2">"rlat"</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ColourOpts</span>
+<a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a><span class="n">nc</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"t2m"</span><span class="p">,</span> <span class="n">colour</span><span class="o">=</span><span class="n">ColourOpts</span><span class="p">(</span><span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">,</span> <span class="n">robust</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="n">x_dim</span><span class="o">=</span><span class="s2">"rlon"</span><span class="p">,</span> <span class="n">y_dim</span><span class="o">=</span><span class="s2">"rlat"</span><span class="p">)</span>
+<a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a><span class="c1"># After</span>
+<a id="__codelineno-43-5" name="__codelineno-43-5" href="#__codelineno-43-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateSpec</span>
+<a id="__codelineno-43-6" name="__codelineno-43-6" href="#__codelineno-43-6"></a><span class="n">nc</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"t2m"</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">,</span> <span class="n">robust</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="n">CoordinateSpec</span><span class="p">(</span><span class="n">x_dim</span><span class="o">=</span><span class="s2">"rlon"</span><span class="p">,</span> <span class="n">y_dim</span><span class="o">=</span><span class="s2">"rlat"</span><span class="p">))</span>
 </code></pre></div>
 <p>For colour-bar styling and data-style presets, pass the cleopatra bags exactly as <code>Dataset.plot</code> does —
 <code>colorbar=ColorBar(...)</code> (or <code>colorbar=False</code> to hide it) and <code>data_style=DataStyle(...)</code>.</p>
 <p><strong>8. Classic dimension models renamed.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.dimensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">MetaData</span><span class="p">,</span> <span class="n">DimMetaData</span>
-<a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a><span class="c1"># After</span>
-<a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.dimensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassicDimMetadata</span><span class="p">,</span> <span class="n">ClassicDimensionInfo</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.dimensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">MetaData</span><span class="p">,</span> <span class="n">DimMetaData</span>
+<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="c1"># After</span>
+<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.dimensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassicDimMetadata</span><span class="p">,</span> <span class="n">ClassicDimensionInfo</span>
 </code></pre></div>
 <p><strong>9. kerchunk <code>backend="kerchunk"</code> -&gt; <code>backend="legacy"</code>.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"refs.json"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"kerchunk"</span><span class="p">)</span>
-<a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="c1"># After</span>
-<a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a><span class="n">nc</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"refs.json"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"legacy"</span><span class="p">)</span>   <span class="c1"># or omit backend= for the native default</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="n">nc</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"refs.json"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"kerchunk"</span><span class="p">)</span>
+<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="c1"># After</span>
+<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="n">nc</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"refs.json"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"legacy"</span><span class="p">)</span>   <span class="c1"># or omit backend= for the native default</span>
 </code></pre></div>
 <h4 id="renames-where-the-old-name-still-works-no-rush"><a class="toclink" href="#renames-where-the-old-name-still-works-no-rush">Renames where the old name still works (no rush)</a><a class="headerlink" href="#renames-where-the-old-name-still-works-no-rush" title="Permanent link">#</a></h4>
 <p><strong>10. Promoted internals (underscore aliases kept).</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="c1"># Before</span>
-<a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.labeled</span><span class="w"> </span><span class="kn">import</span> <span class="n">_LabeledArray</span>
-<a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf._lazy</span><span class="w"> </span><span class="kn">import</span> <span class="n">_apply_unpack</span>
-<a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="c1"># After</span>
-<a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabeledArray</span>
-<a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_unpack</span>  <span class="c1"># canonical home</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="c1"># Before</span>
+<a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.labeled</span><span class="w"> </span><span class="kn">import</span> <span class="n">_LabeledArray</span>
+<a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf._lazy</span><span class="w"> </span><span class="kn">import</span> <span class="n">_apply_unpack</span>
+<a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="c1"># After</span>
+<a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabeledArray</span>
+<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_unpack</span>  <span class="c1"># canonical home</span>
 </code></pre></div>
 <p>The <code>pyramids.netcdf._lazy.apply_unpack</code> / <code>_apply_unpack</code> re-export still resolves but is <strong>deprecated</strong> — import
 <code>apply_unpack</code> from <code>pyramids.base._utils</code>. The <code>_lazy</code> alias ships with the lazy layer and will leave core when that
@@ -10976,7 +11074,7 @@ were renamed. They are internal — use <code>NetCDF.to_kerchunk</code> / <code>
 (<code>pyramids.netcdf.Container</code>). If you <code>from pyramids.netcdf import Variable</code> in a module that also uses a
 labeled-array library, the name collides conceptually with that library's own <code>Variable</code> type — prefer the
 namespace-qualified form, or alias on import:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span> <span class="k">as</span> <span class="n">NcVariable</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span> <span class="k">as</span> <span class="n">NcVariable</span>
 </code></pre></div>
 <h4 id="migration-checklist"><a class="toclink" href="#migration-checklist">Migration checklist</a><a class="headerlink" href="#migration-checklist" title="Permanent link">#</a></h4>
 <ol>

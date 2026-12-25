@@ -9238,7 +9238,20 @@ such mask.</p>
 <span class="normal"><a href="#__codelineno-0-983">983</a></span>
 <span class="normal"><a href="#__codelineno-0-984">984</a></span>
 <span class="normal"><a href="#__codelineno-0-985">985</a></span>
-<span class="normal"><a href="#__codelineno-0-986">986</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-565" name="__codelineno-0-565"></a><span class="nd">@dataclass</span>
+<span class="normal"><a href="#__codelineno-0-986">986</a></span>
+<span class="normal"><a href="#__codelineno-0-987">987</a></span>
+<span class="normal"><a href="#__codelineno-0-988">988</a></span>
+<span class="normal"><a href="#__codelineno-0-989">989</a></span>
+<span class="normal"><a href="#__codelineno-0-990">990</a></span>
+<span class="normal"><a href="#__codelineno-0-991">991</a></span>
+<span class="normal"><a href="#__codelineno-0-992">992</a></span>
+<span class="normal"><a href="#__codelineno-0-993">993</a></span>
+<span class="normal"><a href="#__codelineno-0-994">994</a></span>
+<span class="normal"><a href="#__codelineno-0-995">995</a></span>
+<span class="normal"><a href="#__codelineno-0-996">996</a></span>
+<span class="normal"><a href="#__codelineno-0-997">997</a></span>
+<span class="normal"><a href="#__codelineno-0-998">998</a></span>
+<span class="normal"><a href="#__codelineno-0-999">999</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-565" name="__codelineno-0-565"></a><span class="nd">@dataclass</span>
 <a id="__codelineno-0-566" name="__codelineno-0-566"></a><span class="k">class</span><span class="w"> </span><span class="nc">MeshVariable</span><span class="p">:</span>
 <a id="__codelineno-0-567" name="__codelineno-0-567"></a><span class="w">    </span><span class="sd">"""Data variable defined on a mesh location.</span>
 <a id="__codelineno-0-568" name="__codelineno-0-568"></a>
@@ -9604,62 +9617,75 @@ such mask.</p>
 <a id="__codelineno-0-928" name="__codelineno-0-928"></a>        <span class="n">axis</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">time_axis_index</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">time_axis_index</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
 <a id="__codelineno-0-929" name="__codelineno-0-929"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">mask</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">indices</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">intp</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="n">axis</span><span class="p">)</span>
 <a id="__codelineno-0-930" name="__codelineno-0-930"></a>
-<a id="__codelineno-0-931" name="__codelineno-0-931"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_element_sliced_active</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">elements</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-932" name="__codelineno-0-932"></a><span class="w">        </span><span class="sd">"""The active mask restricted to ``elements`` along its (last) element axis.</span>
+<a id="__codelineno-0-931" name="__codelineno-0-931"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_take_elements</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">elements</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-932" name="__codelineno-0-932"></a><span class="w">        </span><span class="sd">"""The data of some elements, taken along the element axis, or ``None`` without data.</span>
 <a id="__codelineno-0-933" name="__codelineno-0-933"></a>
-<a id="__codelineno-0-934" name="__codelineno-0-934"></a><span class="sd">        Used when a derivation keeps a subset of mesh elements (e.g. a face selection): the mask</span>
-<a id="__codelineno-0-935" name="__codelineno-0-935"></a><span class="sd">        is element-indexed, so it is taken on its last axis in the given order, which matches the</span>
-<a id="__codelineno-0-936" name="__codelineno-0-936"></a><span class="sd">        renumbered element order. ``None`` stays ``None``.</span>
-<a id="__codelineno-0-937" name="__codelineno-0-937"></a><span class="sd">        """</span>
-<a id="__codelineno-0-938" name="__codelineno-0-938"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-939" name="__codelineno-0-939"></a>            <span class="k">return</span> <span class="kc">None</span>
-<a id="__codelineno-0-940" name="__codelineno-0-940"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">)[</span><span class="o">...</span><span class="p">,</span> <span class="n">elements</span><span class="p">]</span>
-<a id="__codelineno-0-941" name="__codelineno-0-941"></a>
-<a id="__codelineno-0-942" name="__codelineno-0-942"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">with_data</span><span class="p">(</span>
-<a id="__codelineno-0-943" name="__codelineno-0-943"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">active</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_KEEP_ACTIVE</span>
-<a id="__codelineno-0-944" name="__codelineno-0-944"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshVariable</span><span class="p">:</span>
-<a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="w">        </span><span class="sd">"""Return a copy of this variable carrying ``data``, keeping all other metadata.</span>
+<a id="__codelineno-0-934" name="__codelineno-0-934"></a><span class="sd">        The elements are on the last axis unless the file stores time there.</span>
+<a id="__codelineno-0-935" name="__codelineno-0-935"></a><span class="sd">        """</span>
+<a id="__codelineno-0-936" name="__codelineno-0-936"></a>        <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span>
+<a id="__codelineno-0-937" name="__codelineno-0-937"></a>        <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-938" name="__codelineno-0-938"></a>            <span class="k">return</span> <span class="kc">None</span>
+<a id="__codelineno-0-939" name="__codelineno-0-939"></a>        <span class="n">array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-940" name="__codelineno-0-940"></a>        <span class="n">last</span> <span class="o">=</span> <span class="n">array</span><span class="o">.</span><span class="n">ndim</span> <span class="o">-</span> <span class="mi">1</span>
+<a id="__codelineno-0-941" name="__codelineno-0-941"></a>        <span class="n">time_is_last</span> <span class="o">=</span> <span class="n">last</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">time_axis_index</span> <span class="o">==</span> <span class="n">last</span>
+<a id="__codelineno-0-942" name="__codelineno-0-942"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">array</span><span class="p">,</span> <span class="n">elements</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="n">last</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">time_is_last</span> <span class="k">else</span> <span class="n">last</span><span class="p">)</span>
+<a id="__codelineno-0-943" name="__codelineno-0-943"></a>
+<a id="__codelineno-0-944" name="__codelineno-0-944"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_element_sliced_active</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">elements</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="w">        </span><span class="sd">"""The active mask restricted to ``elements`` along its (last) element axis.</span>
 <a id="__codelineno-0-946" name="__codelineno-0-946"></a>
-<a id="__codelineno-0-947" name="__codelineno-0-947"></a><span class="sd">        The new variable is eager (``_data`` set, no loader); its ``shape`` is taken from</span>
-<a id="__codelineno-0-948" name="__codelineno-0-948"></a><span class="sd">        ``data`` when provided, else the original ``shape`` is retained. Used wherever a</span>
-<a id="__codelineno-0-949" name="__codelineno-0-949"></a><span class="sd">        derived dataset (time selection, spatial clip, …) replaces a variable's array while</span>
-<a id="__codelineno-0-950" name="__codelineno-0-950"></a><span class="sd">        preserving its name / location / mesh / attributes. A derivation that *reduces* rank</span>
-<a id="__codelineno-0-951" name="__codelineno-0-951"></a><span class="sd">        (collapsing an axis) must set ``dimensions`` itself — ``with_data`` keeps the source</span>
-<a id="__codelineno-0-952" name="__codelineno-0-952"></a><span class="sd">        tuple, so a time collapse goes through :func:`_static_from` instead.</span>
-<a id="__codelineno-0-953" name="__codelineno-0-953"></a>
-<a id="__codelineno-0-954" name="__codelineno-0-954"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-955" name="__codelineno-0-955"></a><span class="sd">            data: The replacement data array, or ``None`` to keep the original shape with</span>
-<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">                no eager data.</span>
-<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">            active: The active (wet/dry) mask the copy carries. Left unset, the source's mask</span>
-<a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">                is carried through unchanged (right for a shape-preserving derivation such as a</span>
-<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">                layer selection); pass a sliced mask when the element or time axis changed, or</span>
-<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                ``None`` to drop it.</span>
-<a id="__codelineno-0-961" name="__codelineno-0-961"></a>
-<a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-963" name="__codelineno-0-963"></a><span class="sd">            MeshVariable: The copy carrying ``data``.</span>
-<a id="__codelineno-0-964" name="__codelineno-0-964"></a><span class="sd">        """</span>
-<a id="__codelineno-0-965" name="__codelineno-0-965"></a>        <span class="k">return</span> <span class="n">MeshVariable</span><span class="p">(</span>
-<a id="__codelineno-0-966" name="__codelineno-0-966"></a>            <span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-<a id="__codelineno-0-967" name="__codelineno-0-967"></a>            <span class="n">location</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">location</span><span class="p">,</span>
-<a id="__codelineno-0-968" name="__codelineno-0-968"></a>            <span class="n">mesh_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mesh_name</span><span class="p">,</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a>            <span class="n">shape</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span> <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
-<a id="__codelineno-0-970" name="__codelineno-0-970"></a>            <span class="c1"># Copy, not alias: a derived variable owns its own attributes dict, so a later</span>
-<a id="__codelineno-0-971" name="__codelineno-0-971"></a>            <span class="c1"># edit to the derivation can never leak back into the source (these derivations</span>
-<a id="__codelineno-0-972" name="__codelineno-0-972"></a>            <span class="c1"># are meant to be immutable).</span>
-<a id="__codelineno-0-973" name="__codelineno-0-973"></a>            <span class="n">attributes</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">attributes</span><span class="p">),</span>
-<a id="__codelineno-0-974" name="__codelineno-0-974"></a>            <span class="n">nodata</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nodata</span><span class="p">,</span>
-<a id="__codelineno-0-975" name="__codelineno-0-975"></a>            <span class="n">units</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">units</span><span class="p">,</span>
-<a id="__codelineno-0-976" name="__codelineno-0-976"></a>            <span class="n">standard_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">standard_name</span><span class="p">,</span>
-<a id="__codelineno-0-977" name="__codelineno-0-977"></a>            <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span>
-<a id="__codelineno-0-978" name="__codelineno-0-978"></a>            <span class="c1"># Implicit carry is validated against the new shape (dropped if it no longer</span>
-<a id="__codelineno-0-979" name="__codelineno-0-979"></a>            <span class="c1"># lines up); an explicitly supplied mask is trusted as given.</span>
-<a id="__codelineno-0-980" name="__codelineno-0-980"></a>            <span class="n">active</span><span class="o">=</span><span class="p">(</span>
-<a id="__codelineno-0-981" name="__codelineno-0-981"></a>                <span class="n">_consistent_active</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
-<a id="__codelineno-0-982" name="__codelineno-0-982"></a>                <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="n">_KEEP_ACTIVE</span>
-<a id="__codelineno-0-983" name="__codelineno-0-983"></a>                <span class="k">else</span> <span class="n">active</span>
-<a id="__codelineno-0-984" name="__codelineno-0-984"></a>            <span class="p">),</span>
-<a id="__codelineno-0-985" name="__codelineno-0-985"></a>            <span class="n">_data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
-<a id="__codelineno-0-986" name="__codelineno-0-986"></a>        <span class="p">)</span>
+<a id="__codelineno-0-947" name="__codelineno-0-947"></a><span class="sd">        Used when a derivation keeps a subset of mesh elements (e.g. a face selection): the mask</span>
+<a id="__codelineno-0-948" name="__codelineno-0-948"></a><span class="sd">        is element-indexed, so it is taken on its last axis in the given order, which matches the</span>
+<a id="__codelineno-0-949" name="__codelineno-0-949"></a><span class="sd">        renumbered element order. ``None`` stays ``None``.</span>
+<a id="__codelineno-0-950" name="__codelineno-0-950"></a><span class="sd">        """</span>
+<a id="__codelineno-0-951" name="__codelineno-0-951"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-952" name="__codelineno-0-952"></a>            <span class="k">return</span> <span class="kc">None</span>
+<a id="__codelineno-0-953" name="__codelineno-0-953"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">)[</span><span class="o">...</span><span class="p">,</span> <span class="n">elements</span><span class="p">]</span>
+<a id="__codelineno-0-954" name="__codelineno-0-954"></a>
+<a id="__codelineno-0-955" name="__codelineno-0-955"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">with_data</span><span class="p">(</span>
+<a id="__codelineno-0-956" name="__codelineno-0-956"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">active</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_KEEP_ACTIVE</span>
+<a id="__codelineno-0-957" name="__codelineno-0-957"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshVariable</span><span class="p">:</span>
+<a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="w">        </span><span class="sd">"""Return a copy of this variable carrying ``data``, keeping all other metadata.</span>
+<a id="__codelineno-0-959" name="__codelineno-0-959"></a>
+<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">        The new variable is eager (``_data`` set, no loader); its ``shape`` is taken from</span>
+<a id="__codelineno-0-961" name="__codelineno-0-961"></a><span class="sd">        ``data`` when provided, else the original ``shape`` is retained. Used wherever a</span>
+<a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">        derived dataset (time selection, spatial clip, …) replaces a variable's array while</span>
+<a id="__codelineno-0-963" name="__codelineno-0-963"></a><span class="sd">        preserving its name / location / mesh / attributes. A derivation that *reduces* rank</span>
+<a id="__codelineno-0-964" name="__codelineno-0-964"></a><span class="sd">        (collapsing an axis) must set ``dimensions`` itself — ``with_data`` keeps the source</span>
+<a id="__codelineno-0-965" name="__codelineno-0-965"></a><span class="sd">        tuple, so a time collapse goes through :func:`_static_from` instead.</span>
+<a id="__codelineno-0-966" name="__codelineno-0-966"></a>
+<a id="__codelineno-0-967" name="__codelineno-0-967"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-968" name="__codelineno-0-968"></a><span class="sd">            data: The replacement data array, or ``None`` to keep the original shape with</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">                no eager data.</span>
+<a id="__codelineno-0-970" name="__codelineno-0-970"></a><span class="sd">            active: The active (wet/dry) mask the copy carries. Left unset, the source's mask</span>
+<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">                is carried through unchanged (right for a shape-preserving derivation such as a</span>
+<a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">                layer selection); pass a sliced mask when the element or time axis changed, or</span>
+<a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">                ``None`` to drop it.</span>
+<a id="__codelineno-0-974" name="__codelineno-0-974"></a>
+<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="sd">            MeshVariable: The copy carrying ``data``.</span>
+<a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="sd">        """</span>
+<a id="__codelineno-0-978" name="__codelineno-0-978"></a>        <span class="k">return</span> <span class="n">MeshVariable</span><span class="p">(</span>
+<a id="__codelineno-0-979" name="__codelineno-0-979"></a>            <span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-0-980" name="__codelineno-0-980"></a>            <span class="n">location</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">location</span><span class="p">,</span>
+<a id="__codelineno-0-981" name="__codelineno-0-981"></a>            <span class="n">mesh_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mesh_name</span><span class="p">,</span>
+<a id="__codelineno-0-982" name="__codelineno-0-982"></a>            <span class="n">shape</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span> <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
+<a id="__codelineno-0-983" name="__codelineno-0-983"></a>            <span class="c1"># Copy, not alias: a derived variable owns its own attributes dict, so a later</span>
+<a id="__codelineno-0-984" name="__codelineno-0-984"></a>            <span class="c1"># edit to the derivation can never leak back into the source (these derivations</span>
+<a id="__codelineno-0-985" name="__codelineno-0-985"></a>            <span class="c1"># are meant to be immutable).</span>
+<a id="__codelineno-0-986" name="__codelineno-0-986"></a>            <span class="n">attributes</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">attributes</span><span class="p">),</span>
+<a id="__codelineno-0-987" name="__codelineno-0-987"></a>            <span class="n">nodata</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nodata</span><span class="p">,</span>
+<a id="__codelineno-0-988" name="__codelineno-0-988"></a>            <span class="n">units</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">units</span><span class="p">,</span>
+<a id="__codelineno-0-989" name="__codelineno-0-989"></a>            <span class="n">standard_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">standard_name</span><span class="p">,</span>
+<a id="__codelineno-0-990" name="__codelineno-0-990"></a>            <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span>
+<a id="__codelineno-0-991" name="__codelineno-0-991"></a>            <span class="c1"># Implicit carry is validated against the new shape (dropped if it no longer</span>
+<a id="__codelineno-0-992" name="__codelineno-0-992"></a>            <span class="c1"># lines up); an explicitly supplied mask is trusted as given.</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a>            <span class="n">active</span><span class="o">=</span><span class="p">(</span>
+<a id="__codelineno-0-994" name="__codelineno-0-994"></a>                <span class="n">_consistent_active</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-995" name="__codelineno-0-995"></a>                <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="n">_KEEP_ACTIVE</span>
+<a id="__codelineno-0-996" name="__codelineno-0-996"></a>                <span class="k">else</span> <span class="n">active</span>
+<a id="__codelineno-0-997" name="__codelineno-0-997"></a>            <span class="p">),</span>
+<a id="__codelineno-0-998" name="__codelineno-0-998"></a>            <span class="n">_data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
+<a id="__codelineno-0-999" name="__codelineno-0-999"></a>        <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -10733,20 +10759,7 @@ layer selection); pass a sliced mask when the element or time axis changed, or
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/models.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-942">942</a></span>
-<span class="normal"><a href="#__codelineno-0-943">943</a></span>
-<span class="normal"><a href="#__codelineno-0-944">944</a></span>
-<span class="normal"><a href="#__codelineno-0-945">945</a></span>
-<span class="normal"><a href="#__codelineno-0-946">946</a></span>
-<span class="normal"><a href="#__codelineno-0-947">947</a></span>
-<span class="normal"><a href="#__codelineno-0-948">948</a></span>
-<span class="normal"><a href="#__codelineno-0-949">949</a></span>
-<span class="normal"><a href="#__codelineno-0-950">950</a></span>
-<span class="normal"><a href="#__codelineno-0-951">951</a></span>
-<span class="normal"><a href="#__codelineno-0-952">952</a></span>
-<span class="normal"><a href="#__codelineno-0-953">953</a></span>
-<span class="normal"><a href="#__codelineno-0-954">954</a></span>
-<span class="normal"><a href="#__codelineno-0-955">955</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-955">955</a></span>
 <span class="normal"><a href="#__codelineno-0-956">956</a></span>
 <span class="normal"><a href="#__codelineno-0-957">957</a></span>
 <span class="normal"><a href="#__codelineno-0-958">958</a></span>
@@ -10777,51 +10790,64 @@ layer selection); pass a sliced mask when the element or time axis changed, or
 <span class="normal"><a href="#__codelineno-0-983">983</a></span>
 <span class="normal"><a href="#__codelineno-0-984">984</a></span>
 <span class="normal"><a href="#__codelineno-0-985">985</a></span>
-<span class="normal"><a href="#__codelineno-0-986">986</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-942" name="__codelineno-0-942"></a><span class="k">def</span><span class="w"> </span><span class="nf">with_data</span><span class="p">(</span>
-<a id="__codelineno-0-943" name="__codelineno-0-943"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">active</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_KEEP_ACTIVE</span>
-<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshVariable</span><span class="p">:</span>
-<a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="w">    </span><span class="sd">"""Return a copy of this variable carrying ``data``, keeping all other metadata.</span>
-<a id="__codelineno-0-946" name="__codelineno-0-946"></a>
-<a id="__codelineno-0-947" name="__codelineno-0-947"></a><span class="sd">    The new variable is eager (``_data`` set, no loader); its ``shape`` is taken from</span>
-<a id="__codelineno-0-948" name="__codelineno-0-948"></a><span class="sd">    ``data`` when provided, else the original ``shape`` is retained. Used wherever a</span>
-<a id="__codelineno-0-949" name="__codelineno-0-949"></a><span class="sd">    derived dataset (time selection, spatial clip, …) replaces a variable's array while</span>
-<a id="__codelineno-0-950" name="__codelineno-0-950"></a><span class="sd">    preserving its name / location / mesh / attributes. A derivation that *reduces* rank</span>
-<a id="__codelineno-0-951" name="__codelineno-0-951"></a><span class="sd">    (collapsing an axis) must set ``dimensions`` itself — ``with_data`` keeps the source</span>
-<a id="__codelineno-0-952" name="__codelineno-0-952"></a><span class="sd">    tuple, so a time collapse goes through :func:`_static_from` instead.</span>
-<a id="__codelineno-0-953" name="__codelineno-0-953"></a>
-<a id="__codelineno-0-954" name="__codelineno-0-954"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-955" name="__codelineno-0-955"></a><span class="sd">        data: The replacement data array, or ``None`` to keep the original shape with</span>
-<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">            no eager data.</span>
-<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">        active: The active (wet/dry) mask the copy carries. Left unset, the source's mask</span>
-<a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">            is carried through unchanged (right for a shape-preserving derivation such as a</span>
-<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">            layer selection); pass a sliced mask when the element or time axis changed, or</span>
-<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">            ``None`` to drop it.</span>
-<a id="__codelineno-0-961" name="__codelineno-0-961"></a>
-<a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-963" name="__codelineno-0-963"></a><span class="sd">        MeshVariable: The copy carrying ``data``.</span>
-<a id="__codelineno-0-964" name="__codelineno-0-964"></a><span class="sd">    """</span>
-<a id="__codelineno-0-965" name="__codelineno-0-965"></a>    <span class="k">return</span> <span class="n">MeshVariable</span><span class="p">(</span>
-<a id="__codelineno-0-966" name="__codelineno-0-966"></a>        <span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-<a id="__codelineno-0-967" name="__codelineno-0-967"></a>        <span class="n">location</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">location</span><span class="p">,</span>
-<a id="__codelineno-0-968" name="__codelineno-0-968"></a>        <span class="n">mesh_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mesh_name</span><span class="p">,</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a>        <span class="n">shape</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span> <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
-<a id="__codelineno-0-970" name="__codelineno-0-970"></a>        <span class="c1"># Copy, not alias: a derived variable owns its own attributes dict, so a later</span>
-<a id="__codelineno-0-971" name="__codelineno-0-971"></a>        <span class="c1"># edit to the derivation can never leak back into the source (these derivations</span>
-<a id="__codelineno-0-972" name="__codelineno-0-972"></a>        <span class="c1"># are meant to be immutable).</span>
-<a id="__codelineno-0-973" name="__codelineno-0-973"></a>        <span class="n">attributes</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">attributes</span><span class="p">),</span>
-<a id="__codelineno-0-974" name="__codelineno-0-974"></a>        <span class="n">nodata</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nodata</span><span class="p">,</span>
-<a id="__codelineno-0-975" name="__codelineno-0-975"></a>        <span class="n">units</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">units</span><span class="p">,</span>
-<a id="__codelineno-0-976" name="__codelineno-0-976"></a>        <span class="n">standard_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">standard_name</span><span class="p">,</span>
-<a id="__codelineno-0-977" name="__codelineno-0-977"></a>        <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span>
-<a id="__codelineno-0-978" name="__codelineno-0-978"></a>        <span class="c1"># Implicit carry is validated against the new shape (dropped if it no longer</span>
-<a id="__codelineno-0-979" name="__codelineno-0-979"></a>        <span class="c1"># lines up); an explicitly supplied mask is trusted as given.</span>
-<a id="__codelineno-0-980" name="__codelineno-0-980"></a>        <span class="n">active</span><span class="o">=</span><span class="p">(</span>
-<a id="__codelineno-0-981" name="__codelineno-0-981"></a>            <span class="n">_consistent_active</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
-<a id="__codelineno-0-982" name="__codelineno-0-982"></a>            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="n">_KEEP_ACTIVE</span>
-<a id="__codelineno-0-983" name="__codelineno-0-983"></a>            <span class="k">else</span> <span class="n">active</span>
-<a id="__codelineno-0-984" name="__codelineno-0-984"></a>        <span class="p">),</span>
-<a id="__codelineno-0-985" name="__codelineno-0-985"></a>        <span class="n">_data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
-<a id="__codelineno-0-986" name="__codelineno-0-986"></a>    <span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-986">986</a></span>
+<span class="normal"><a href="#__codelineno-0-987">987</a></span>
+<span class="normal"><a href="#__codelineno-0-988">988</a></span>
+<span class="normal"><a href="#__codelineno-0-989">989</a></span>
+<span class="normal"><a href="#__codelineno-0-990">990</a></span>
+<span class="normal"><a href="#__codelineno-0-991">991</a></span>
+<span class="normal"><a href="#__codelineno-0-992">992</a></span>
+<span class="normal"><a href="#__codelineno-0-993">993</a></span>
+<span class="normal"><a href="#__codelineno-0-994">994</a></span>
+<span class="normal"><a href="#__codelineno-0-995">995</a></span>
+<span class="normal"><a href="#__codelineno-0-996">996</a></span>
+<span class="normal"><a href="#__codelineno-0-997">997</a></span>
+<span class="normal"><a href="#__codelineno-0-998">998</a></span>
+<span class="normal"><a href="#__codelineno-0-999">999</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-955" name="__codelineno-0-955"></a><span class="k">def</span><span class="w"> </span><span class="nf">with_data</span><span class="p">(</span>
+<a id="__codelineno-0-956" name="__codelineno-0-956"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">active</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_KEEP_ACTIVE</span>
+<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshVariable</span><span class="p">:</span>
+<a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="w">    </span><span class="sd">"""Return a copy of this variable carrying ``data``, keeping all other metadata.</span>
+<a id="__codelineno-0-959" name="__codelineno-0-959"></a>
+<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">    The new variable is eager (``_data`` set, no loader); its ``shape`` is taken from</span>
+<a id="__codelineno-0-961" name="__codelineno-0-961"></a><span class="sd">    ``data`` when provided, else the original ``shape`` is retained. Used wherever a</span>
+<a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">    derived dataset (time selection, spatial clip, …) replaces a variable's array while</span>
+<a id="__codelineno-0-963" name="__codelineno-0-963"></a><span class="sd">    preserving its name / location / mesh / attributes. A derivation that *reduces* rank</span>
+<a id="__codelineno-0-964" name="__codelineno-0-964"></a><span class="sd">    (collapsing an axis) must set ``dimensions`` itself — ``with_data`` keeps the source</span>
+<a id="__codelineno-0-965" name="__codelineno-0-965"></a><span class="sd">    tuple, so a time collapse goes through :func:`_static_from` instead.</span>
+<a id="__codelineno-0-966" name="__codelineno-0-966"></a>
+<a id="__codelineno-0-967" name="__codelineno-0-967"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-968" name="__codelineno-0-968"></a><span class="sd">        data: The replacement data array, or ``None`` to keep the original shape with</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">            no eager data.</span>
+<a id="__codelineno-0-970" name="__codelineno-0-970"></a><span class="sd">        active: The active (wet/dry) mask the copy carries. Left unset, the source's mask</span>
+<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">            is carried through unchanged (right for a shape-preserving derivation such as a</span>
+<a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">            layer selection); pass a sliced mask when the element or time axis changed, or</span>
+<a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">            ``None`` to drop it.</span>
+<a id="__codelineno-0-974" name="__codelineno-0-974"></a>
+<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="sd">        MeshVariable: The copy carrying ``data``.</span>
+<a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="sd">    """</span>
+<a id="__codelineno-0-978" name="__codelineno-0-978"></a>    <span class="k">return</span> <span class="n">MeshVariable</span><span class="p">(</span>
+<a id="__codelineno-0-979" name="__codelineno-0-979"></a>        <span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-0-980" name="__codelineno-0-980"></a>        <span class="n">location</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">location</span><span class="p">,</span>
+<a id="__codelineno-0-981" name="__codelineno-0-981"></a>        <span class="n">mesh_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mesh_name</span><span class="p">,</span>
+<a id="__codelineno-0-982" name="__codelineno-0-982"></a>        <span class="n">shape</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span> <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
+<a id="__codelineno-0-983" name="__codelineno-0-983"></a>        <span class="c1"># Copy, not alias: a derived variable owns its own attributes dict, so a later</span>
+<a id="__codelineno-0-984" name="__codelineno-0-984"></a>        <span class="c1"># edit to the derivation can never leak back into the source (these derivations</span>
+<a id="__codelineno-0-985" name="__codelineno-0-985"></a>        <span class="c1"># are meant to be immutable).</span>
+<a id="__codelineno-0-986" name="__codelineno-0-986"></a>        <span class="n">attributes</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">attributes</span><span class="p">),</span>
+<a id="__codelineno-0-987" name="__codelineno-0-987"></a>        <span class="n">nodata</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">nodata</span><span class="p">,</span>
+<a id="__codelineno-0-988" name="__codelineno-0-988"></a>        <span class="n">units</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">units</span><span class="p">,</span>
+<a id="__codelineno-0-989" name="__codelineno-0-989"></a>        <span class="n">standard_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">standard_name</span><span class="p">,</span>
+<a id="__codelineno-0-990" name="__codelineno-0-990"></a>        <span class="n">dimensions</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="p">,</span>
+<a id="__codelineno-0-991" name="__codelineno-0-991"></a>        <span class="c1"># Implicit carry is validated against the new shape (dropped if it no longer</span>
+<a id="__codelineno-0-992" name="__codelineno-0-992"></a>        <span class="c1"># lines up); an explicitly supplied mask is trusted as given.</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a>        <span class="n">active</span><span class="o">=</span><span class="p">(</span>
+<a id="__codelineno-0-994" name="__codelineno-0-994"></a>            <span class="n">_consistent_active</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">active</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-995" name="__codelineno-0-995"></a>            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="n">_KEEP_ACTIVE</span>
+<a id="__codelineno-0-996" name="__codelineno-0-996"></a>            <span class="k">else</span> <span class="n">active</span>
+<a id="__codelineno-0-997" name="__codelineno-0-997"></a>        <span class="p">),</span>
+<a id="__codelineno-0-998" name="__codelineno-0-998"></a>        <span class="n">_data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
+<a id="__codelineno-0-999" name="__codelineno-0-999"></a>    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -10965,20 +10991,7 @@ and inspection purposes.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/pyramids/netcdf/ugrid/models.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-989"> 989</a></span>
-<span class="normal"><a href="#__codelineno-0-990"> 990</a></span>
-<span class="normal"><a href="#__codelineno-0-991"> 991</a></span>
-<span class="normal"><a href="#__codelineno-0-992"> 992</a></span>
-<span class="normal"><a href="#__codelineno-0-993"> 993</a></span>
-<span class="normal"><a href="#__codelineno-0-994"> 994</a></span>
-<span class="normal"><a href="#__codelineno-0-995"> 995</a></span>
-<span class="normal"><a href="#__codelineno-0-996"> 996</a></span>
-<span class="normal"><a href="#__codelineno-0-997"> 997</a></span>
-<span class="normal"><a href="#__codelineno-0-998"> 998</a></span>
-<span class="normal"><a href="#__codelineno-0-999"> 999</a></span>
-<span class="normal"><a href="#__codelineno-0-1000">1000</a></span>
-<span class="normal"><a href="#__codelineno-0-1001">1001</a></span>
-<span class="normal"><a href="#__codelineno-0-1002">1002</a></span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1002">1002</a></span>
 <span class="normal"><a href="#__codelineno-0-1003">1003</a></span>
 <span class="normal"><a href="#__codelineno-0-1004">1004</a></span>
 <span class="normal"><a href="#__codelineno-0-1005">1005</a></span>
@@ -10989,31 +11002,44 @@ and inspection purposes.</p>
 <span class="normal"><a href="#__codelineno-0-1010">1010</a></span>
 <span class="normal"><a href="#__codelineno-0-1011">1011</a></span>
 <span class="normal"><a href="#__codelineno-0-1012">1012</a></span>
-<span class="normal"><a href="#__codelineno-0-1013">1013</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-989" name="__codelineno-0-989"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-0-990" name="__codelineno-0-990"></a><span class="k">class</span><span class="w"> </span><span class="nc">MeshMetadata</span><span class="p">:</span>
-<a id="__codelineno-0-991" name="__codelineno-0-991"></a><span class="w">    </span><span class="sd">"""Full metadata summary for a UGRID dataset.</span>
-<a id="__codelineno-0-992" name="__codelineno-0-992"></a>
-<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">    Aggregates topology information, data variable inventory,</span>
-<a id="__codelineno-0-994" name="__codelineno-0-994"></a><span class="sd">    global attributes, and mesh element counts for display</span>
-<a id="__codelineno-0-995" name="__codelineno-0-995"></a><span class="sd">    and inspection purposes.</span>
-<a id="__codelineno-0-996" name="__codelineno-0-996"></a>
-<a id="__codelineno-0-997" name="__codelineno-0-997"></a><span class="sd">    Attributes:</span>
-<a id="__codelineno-0-998" name="__codelineno-0-998"></a><span class="sd">        mesh_topologies: List of parsed mesh topologies in the file.</span>
-<a id="__codelineno-0-999" name="__codelineno-0-999"></a><span class="sd">        data_variables: Mapping of variable name to location.</span>
-<a id="__codelineno-0-1000" name="__codelineno-0-1000"></a><span class="sd">        global_attributes: File-level NetCDF attributes.</span>
-<a id="__codelineno-0-1001" name="__codelineno-0-1001"></a><span class="sd">        conventions: Conventions string (e.g., "CF-1.8 UGRID-1.0").</span>
-<a id="__codelineno-0-1002" name="__codelineno-0-1002"></a><span class="sd">        n_nodes: Total number of mesh nodes.</span>
-<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a><span class="sd">        n_faces: Total number of mesh faces.</span>
-<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a><span class="sd">        n_edges: Total number of mesh edges.</span>
-<a id="__codelineno-0-1005" name="__codelineno-0-1005"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1006" name="__codelineno-0-1006"></a>
-<a id="__codelineno-0-1007" name="__codelineno-0-1007"></a>    <span class="n">mesh_topologies</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
-<a id="__codelineno-0-1008" name="__codelineno-0-1008"></a>    <span class="n">data_variables</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
-<a id="__codelineno-0-1009" name="__codelineno-0-1009"></a>    <span class="n">global_attributes</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
-<a id="__codelineno-0-1010" name="__codelineno-0-1010"></a>    <span class="n">conventions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-<a id="__codelineno-0-1011" name="__codelineno-0-1011"></a>    <span class="n">n_nodes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
-<a id="__codelineno-0-1012" name="__codelineno-0-1012"></a>    <span class="n">n_faces</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
-<a id="__codelineno-0-1013" name="__codelineno-0-1013"></a>    <span class="n">n_edges</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="normal"><a href="#__codelineno-0-1013">1013</a></span>
+<span class="normal"><a href="#__codelineno-0-1014">1014</a></span>
+<span class="normal"><a href="#__codelineno-0-1015">1015</a></span>
+<span class="normal"><a href="#__codelineno-0-1016">1016</a></span>
+<span class="normal"><a href="#__codelineno-0-1017">1017</a></span>
+<span class="normal"><a href="#__codelineno-0-1018">1018</a></span>
+<span class="normal"><a href="#__codelineno-0-1019">1019</a></span>
+<span class="normal"><a href="#__codelineno-0-1020">1020</a></span>
+<span class="normal"><a href="#__codelineno-0-1021">1021</a></span>
+<span class="normal"><a href="#__codelineno-0-1022">1022</a></span>
+<span class="normal"><a href="#__codelineno-0-1023">1023</a></span>
+<span class="normal"><a href="#__codelineno-0-1024">1024</a></span>
+<span class="normal"><a href="#__codelineno-0-1025">1025</a></span>
+<span class="normal"><a href="#__codelineno-0-1026">1026</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1002" name="__codelineno-0-1002"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a><span class="k">class</span><span class="w"> </span><span class="nc">MeshMetadata</span><span class="p">:</span>
+<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a><span class="w">    </span><span class="sd">"""Full metadata summary for a UGRID dataset.</span>
+<a id="__codelineno-0-1005" name="__codelineno-0-1005"></a>
+<a id="__codelineno-0-1006" name="__codelineno-0-1006"></a><span class="sd">    Aggregates topology information, data variable inventory,</span>
+<a id="__codelineno-0-1007" name="__codelineno-0-1007"></a><span class="sd">    global attributes, and mesh element counts for display</span>
+<a id="__codelineno-0-1008" name="__codelineno-0-1008"></a><span class="sd">    and inspection purposes.</span>
+<a id="__codelineno-0-1009" name="__codelineno-0-1009"></a>
+<a id="__codelineno-0-1010" name="__codelineno-0-1010"></a><span class="sd">    Attributes:</span>
+<a id="__codelineno-0-1011" name="__codelineno-0-1011"></a><span class="sd">        mesh_topologies: List of parsed mesh topologies in the file.</span>
+<a id="__codelineno-0-1012" name="__codelineno-0-1012"></a><span class="sd">        data_variables: Mapping of variable name to location.</span>
+<a id="__codelineno-0-1013" name="__codelineno-0-1013"></a><span class="sd">        global_attributes: File-level NetCDF attributes.</span>
+<a id="__codelineno-0-1014" name="__codelineno-0-1014"></a><span class="sd">        conventions: Conventions string (e.g., "CF-1.8 UGRID-1.0").</span>
+<a id="__codelineno-0-1015" name="__codelineno-0-1015"></a><span class="sd">        n_nodes: Total number of mesh nodes.</span>
+<a id="__codelineno-0-1016" name="__codelineno-0-1016"></a><span class="sd">        n_faces: Total number of mesh faces.</span>
+<a id="__codelineno-0-1017" name="__codelineno-0-1017"></a><span class="sd">        n_edges: Total number of mesh edges.</span>
+<a id="__codelineno-0-1018" name="__codelineno-0-1018"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1019" name="__codelineno-0-1019"></a>
+<a id="__codelineno-0-1020" name="__codelineno-0-1020"></a>    <span class="n">mesh_topologies</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+<a id="__codelineno-0-1021" name="__codelineno-0-1021"></a>    <span class="n">data_variables</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+<a id="__codelineno-0-1022" name="__codelineno-0-1022"></a>    <span class="n">global_attributes</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+<a id="__codelineno-0-1023" name="__codelineno-0-1023"></a>    <span class="n">conventions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>    <span class="n">n_nodes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+<a id="__codelineno-0-1025" name="__codelineno-0-1025"></a>    <span class="n">n_faces</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+<a id="__codelineno-0-1026" name="__codelineno-0-1026"></a>    <span class="n">n_edges</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 </code></pre></div></td></tr></table></div>
               </details>
 

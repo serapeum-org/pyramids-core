@@ -7332,15 +7332,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#0910-2026-12-24" class="md-nav__link">
+  <a href="#0910-2026-12-25" class="md-nav__link">
     <span class="md-ellipsis">
       
-        0.91.0 (2026-12-24)
+        0.91.0 (2026-12-25)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="0.91.0 (2026-12-24)">
+    <nav class="md-nav" aria-label="0.91.0 (2026-12-25)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -12053,15 +12053,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#0910-2026-12-24" class="md-nav__link">
+  <a href="#0910-2026-12-25" class="md-nav__link">
     <span class="md-ellipsis">
       
-        0.91.0 (2026-12-24)
+        0.91.0 (2026-12-25)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="0.91.0 (2026-12-24)">
+    <nav class="md-nav" aria-label="0.91.0 (2026-12-25)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -16315,9 +16315,25 @@
 
 
 <h1 id="change-log"><a class="toclink" href="#change-log">Change log</a><a class="headerlink" href="#change-log" title="Permanent link">#</a></h1>
-<h2 id="0910-2026-12-24"><a class="toclink" href="#0910-2026-12-24">0.91.0 (2026-12-24)</a><a class="headerlink" href="#0910-2026-12-24" title="Permanent link">#</a></h2>
+<h2 id="0910-2026-12-25"><a class="toclink" href="#0910-2026-12-25">0.91.0 (2026-12-25)</a><a class="headerlink" href="#0910-2026-12-25" title="Permanent link">#</a></h2>
 <h3 id="breaking-change"><a class="toclink" href="#breaking-change">BREAKING CHANGE</a><a class="headerlink" href="#breaking-change" title="Permanent link">#</a></h3>
 <ul>
+<li><code>process run</code> exits 1 when <code>--out</code> is a non-empty
+ directory or <code>--manifest</code> exists, and <code>stac download</code> exits 1 when
+ <code>--out</code> holds an <code>item-collection.json</code>. Pass <code>--overwrite</code> to keep the
+ previous behaviour.</li>
+<li>to_geodataframe(mask=) on a raster or a cube returns
+ every cell the mask overlaps; pass touch=False for the old rows. On a
+ mesh, crop, subset, burn and focal_std can return different, corrected
+ results, and crop, subset and to_dataset raise for boxes, bounds or
+ cell sizes that are not valid.</li>
+<li>mesh methods answer NaN, or the grid's no-data value,
+where a variable has a gap. count_domain_cells(name) counts only faces
+that hold data and refuses a variable that is not on the faces.
+footprint returns a GeoDataFrame, or None when nothing is covered.
+groupby_bins with explicit edges leaves out a step on the first edge
+unless include_lowest=True and raises for a step outside every bin;
+right=False has no effect with a number of bins. See docs/migration.md.</li>
 <li>MeshDataset.bounds now returns a geopandas.GeoDataFrame with
 a single polygon instead of an (xmin, ymin, xmax, ymax) tuple, matching
 Dataset.bounds and the geopandas convention. Callers wanting the four numbers
@@ -16337,6 +16353,10 @@ new and <code>clip_values</code> keeps working with a warning.</li>
 </ul>
 <h3 id="feat"><a class="toclink" href="#feat">Feat</a><a class="headerlink" href="#feat" title="Permanent link">#</a></h3>
 <ul>
+<li><strong>feature</strong>: add geodesic buffer constructors and polygon adjacency to FeatureCollection (#1940)</li>
+<li><strong>ugrid</strong>: expose the triangle quality of a mesh (#1939)</li>
+<li><strong>ugrid</strong>: add bounds and full to the mesh curvefit (#1936)</li>
+<li><strong>ugrid</strong>: align the MeshDataset API with NetCDFBase (#1925)</li>
 <li><strong>cli</strong>: expose the uncovered class operations across the CLI groups (#1920)</li>
 <li><strong>vectorize</strong>: trace particles through a flow that changes in time (#1912)</li>
 <li><strong>cli</strong>: expose uncovered class operations across the CLI groups (#1908)</li>
@@ -16348,6 +16368,11 @@ new and <code>clip_values</code> keeps working with a warning.</li>
 </ul>
 <h3 id="fix"><a class="toclink" href="#fix">Fix</a><a class="headerlink" href="#fix" title="Permanent link">#</a></h3>
 <ul>
+<li><strong>processing</strong>: guard CLI output and correct FileGDB and sieve inputs (#1985)</li>
+<li><strong>dataset</strong>: route eight duplicated sites through their shared homes (#1982)</li>
+<li><strong>ugrid</strong>: stop eight mesh operations from failing quietly (#1980)</li>
+<li><strong>netcdf</strong>: correct time decoding, grid checks, attributes and CRS (#1979)</li>
+<li><strong>cli</strong>: correct plugins-list status, bad --band errors, and raster/mesh payload parity (#1981)</li>
 <li><strong>ci</strong>: gate a viz-only test and pin the wheel checkout to its commit (#1927)</li>
 <li><strong>cli</strong>: use a valid colour name in the band-color --set help example (#1926)</li>
 <li><strong>netcdf</strong>: correct classic longitudes, computed axes and lost history (#1897)</li>
