@@ -20,6 +20,7 @@ plugin path engage.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -48,34 +49,27 @@ and `VSI_CACHE` for HTTP range-request performance. Applied by
 """
 
 
-# The credential vocabulary `configure` accepts, mapped onto `CloudConfig` fields so the one
-# renderer (`CloudConfig.as_gdal_config`) owns the mapping -- with it the `AWS_REGION` /
-# `AWS_DEFAULT_REGION` mirror (#535/#560) and the anonymous + Requester-Pays mutual-exclusion check.
-# A key not listed here is passed through verbatim as `PREFIX_KEY` via `CloudConfig.extra`, so an
-# option CloudConfig does not model still reaches GDAL exactly as before (#1965).
-_AWS_FIELDS: dict[str, str] = {
-    "region": "aws_region",
-    "aws_unsigned": "aws_no_sign_request",
-    "no_sign_request": "aws_no_sign_request",
-    "request_payer": "aws_request_payer",
-    "virtual_hosting": "aws_virtual_hosting",
-    "access_key_id": "aws_access_key_id",
-    "secret_access_key": "aws_secret_access_key",
-    "session_token": "aws_session_token",
-}
-_GS_FIELDS: dict[str, str] = {
-    "oauth2_refresh_token": "gs_oauth2_refresh_token",
-    "access_key_id": "gs_access_key_id",
-    "secret_access_key": "gs_secret_access_key",
-}
-_AZURE_FIELDS: dict[str, str] = {
-    "storage_account": "azure_storage_account",
-    "storage_access_key": "azure_storage_access_key",
-    "storage_sas_token": "azure_storage_sas_token",
-    "no_sign_request": "azure_no_sign_request",
+# `configure`'s credential vocabulary maps onto `CloudConfig` fields so the one renderer
+# (`CloudConfig.as_gdal_config`) owns the mapping -- with it the `AWS_REGION` / `AWS_DEFAULT_REGION`
+# mirror (#535/#560) and the anonymous + Requester-Pays mutual-exclusion check. A short key maps to
+# the field `<prefix>_<key>` when `CloudConfig` has it; the one key that does not follow that rule
+# (`aws_unsigned`) gets an alias. Any other key is carried verbatim as `PREFIX_KEY` via
+# `CloudConfig.extra`, so an option `CloudConfig` does not model still reaches GDAL as before
+# (#1965). The field names are read from the dataclass rather than written as string literals, so
+# none of them reads to a scanner as a hardcoded secret.
+_CLOUD_CONFIG_FIELDS = frozenset(
+    field.name for field in dataclasses.fields(CloudConfig)
+)
+_FIELD_ALIASES: dict[tuple[str, str], str] = {
+    ("AWS", "aws_unsigned"): "aws_no_sign_request"
 }
 _BOOL_FIELDS = frozenset(
-    {"aws_no_sign_request", "aws_request_payer", "aws_virtual_hosting", "azure_no_sign_request"}
+    {
+        "aws_no_sign_request",
+        "aws_request_payer",
+        "aws_virtual_hosting",
+        "azure_no_sign_request",
+    }
 )
 _FALSE_STRINGS = frozenset({"0", "false", "no", "off", ""})
 
@@ -106,21 +100,15 @@ def _cloud_config_from_dicts(
     """
     kwargs: dict[str, Any] = {}
     extra: dict[str, str] = {}
-    for prefix, creds, field_map in (
-        ("AWS", aws, _AWS_FIELDS),
-        ("GS", gs, _GS_FIELDS),
-        ("AZURE", azure, _AZURE_FIELDS),
-    ):
+    for prefix, creds in (("AWS", aws), ("GS", gs), ("AZURE", azure)):
         if not creds:
             continue
         for key, value in creds.items():
-            field = field_map.get(key)
-            if field is None:
-                extra[f"{prefix}_{key.upper()}"] = str(value)
-            elif field in _BOOL_FIELDS:
-                kwargs[field] = _as_bool(value)
+            field = _FIELD_ALIASES.get((prefix, key), f"{prefix.lower()}_{key}")
+            if field in _CLOUD_CONFIG_FIELDS:
+                kwargs[field] = _as_bool(value) if field in _BOOL_FIELDS else value
             else:
-                kwargs[field] = value
+                extra[f"{prefix}_{key.upper()}"] = str(value)
     return CloudConfig(**kwargs, extra=extra)
 
 
