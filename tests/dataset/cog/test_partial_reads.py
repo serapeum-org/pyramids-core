@@ -1063,3 +1063,68 @@ class TestReadPartGsd:
         assert arr.shape == (4, 8), (
             f"expected (rows=4, cols=8) from the 3857 span, got {arr.shape}"
         )
+
+
+class TestReadPartOnAShearedRaster:
+    """Tests that a rotated raster's read window covers the box that was asked for."""
+
+    @staticmethod
+    def _sheared() -> Dataset:
+        """A 10x10 raster with equal shear on both axes, in EPSG:3857."""
+        src = gdal.GetDriverByName("MEM").Create("", 10, 10, 1, gdal.GDT_Float32)
+        src.SetGeoTransform((0.0, 1.0, 0.3, 10.0, 0.3, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        src.SetProjection(srs.ExportToWkt())
+        src.GetRasterBand(1).WriteArray(np.arange(100, dtype="float32").reshape(10, 10))
+        return Dataset(src)
+
+    @pytest.mark.parametrize(
+        "bbox, expected",
+        [
+            ((2.0, 2.0, 5.0, 5.0), (4, 5)),
+            ((0.0, 0.0, 10.0, 10.0), (12, 13)),
+            ((1.0, 1.0, 9.0, 9.0), (10, 10)),
+        ],
+        ids=["interior", "whole-raster", "inset"],
+    )
+    def test_the_window_matches_the_shared_home(self, bbox, expected):
+        """`read_part` returns what `Window.from_bounds` describes, cropped.
+
+        Args:
+            bbox: The requested box in the dataset's CRS.
+            expected: The `(rows, cols)` the cropped window covers.
+
+        Test scenario:
+            Issue #1946. `read_part` sized its window from only the top-left and
+            bottom-right corners, which on a rotated grid are not the extremes -- the
+            other two corners reach further. It mis-sized both axes in both directions:
+            the interior box came back (4, 3) against a covering (4, 4), and the
+            whole-raster box came back (12, 7) against (10, 10). `Window.from_bounds`
+            solves all four corners through the shared 2x2 inverse, so it is exact on
+            shear.
+        """
+        from pyramids.dataset.window import Window
+
+        source = self._sheared()
+        window = Window.from_bounds(bbox, source.geotransform)
+        out = source.cog.read_part(bbox)
+        assert (window.rows, window.cols) == expected, (
+            f"the home describes {expected} for {bbox}, got "
+            f"({window.rows}, {window.cols})"
+        )
+        assert out.shape == expected, (
+            f"bbox {bbox} must cover {expected}, got {out.shape}"
+        )
+
+    def test_a_non_intersecting_bbox_still_raises(self):
+        """A box outside the raster keeps raising rather than clamping to a pixel.
+
+        Test scenario:
+            Issue #1946's protocol constraint. `Window.from_bounds` clamps a degenerate
+            window to 1 px while `read_part` raises `OutOfBoundsError`, so adopting the
+            home naively would have changed the emptiness contract that
+            `test_partial_reads.py` already pins.
+        """
+        with pytest.raises(OutOfBoundsError, match="does not intersect|zero pixel"):
+            self._sheared().cog.read_part((500.0, 500.0, 600.0, 600.0))

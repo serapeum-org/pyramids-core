@@ -43,7 +43,7 @@ from pyramids.dataset.cog import (
 from pyramids.dataset.cog.options import _reconcile_predictor_with_nbits
 from pyramids.dataset.cog.validate import _resolve_read_config, config_context
 from pyramids.dataset.engines._base import _Engine
-from pyramids.dataset.engines._validate import world_to_pixel
+from pyramids.dataset.window import Window
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import (  # noqa: F401  (forward ref in _Engine["Dataset"])
@@ -1004,29 +1004,33 @@ class _COG(_Engine["Dataset"]):
         ds = self._ds._raster
         min_x, min_y, max_x, max_y = self._reproject_bbox(bbox, bbox_crs)
         geotransform = ds.GetGeoTransform()
-        px_tl, py_tl = world_to_pixel(geotransform, min_x, max_y)
-        px_br, py_br = world_to_pixel(geotransform, max_x, min_y)
-
-        # The full requested window, in source pixel coordinates (may extend
-        # beyond the raster on any side).
-        req_xoff = int(math.floor(min(px_tl, px_br)))
-        req_yoff = int(math.floor(min(py_tl, py_br)))
-        req_xsize = int(math.ceil(max(px_tl, px_br))) - req_xoff
-        req_ysize = int(math.ceil(max(py_tl, py_br))) - req_yoff
-        if req_xsize <= 0 or req_ysize <= 0:
+        # The shared window home, which solves all FOUR corners through the 2x2 inverse.
+        # Reading only the top-left and bottom-right corners is exact on a north-up grid
+        # and wrong on a rotated one, where the other two corners reach further: it
+        # mis-sized both axes in both directions, returning (4, 3) for a box covering
+        # (4, 4) and (12, 7) for one covering (10, 10).
+        requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
+        if requested.cols <= 0 or requested.rows <= 0:
             raise OutOfBoundsError(
                 f"bbox {bbox} (crs {bbox_crs}) has zero pixel extent"
             )
 
-        # Intersection of the requested window with the raster.
-        ix0 = max(0, req_xoff)
-        iy0 = max(0, req_yoff)
-        ix1 = min(ds.RasterXSize, req_xoff + req_xsize)
-        iy1 = min(ds.RasterYSize, req_yoff + req_ysize)
-        if ix1 - ix0 <= 0 or iy1 - iy0 <= 0:
+        req_xoff, req_yoff = requested.col_off, requested.row_off
+        req_xsize, req_ysize = requested.cols, requested.rows
+
+        # Intersection of the requested window with the raster. The requested window is
+        # kept whole for sizing and for the returned geotransform, so a bbox that
+        # overhangs an edge still comes back at the size it asked for with the overhang
+        # no-data filled -- the padding contract `test_partial_overlap_pads_with_nodata`
+        # pins. `crop` answers `None` where this method raises, so the emptiness protocol
+        # stays here rather than being inherited from the home.
+        inside = requested.crop(rows=ds.RasterYSize, cols=ds.RasterXSize)
+        if inside is None:
             raise OutOfBoundsError(
                 f"bbox {bbox} (crs {bbox_crs}) does not intersect the raster"
             )
+        ix0, iy0 = inside.col_off, inside.row_off
+        ix1, iy1 = ix0 + inside.cols, iy0 + inside.rows
 
         out_w = dst_width if dst_width is not None else req_xsize
         out_h = dst_height if dst_height is not None else req_ysize
