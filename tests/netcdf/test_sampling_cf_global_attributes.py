@@ -83,6 +83,12 @@ def test_an_integer_no_type_holds_keeps_its_digits(value, tmp_path: Path):
     assert back["key"] == str(value)
 
 
+def test_a_numpy_value_that_is_no_number_is_text(tmp_path: Path):
+    """A date has no netCDF type, so it is written as it reads."""
+    back = _round_trip({"key": np.datetime64("2024-01-01")}, tmp_path / "gauges.nc")
+    assert back["key"] == "2024-01-01"
+
+
 def test_every_attribute_survives_a_second_write(tmp_path: Path):
     """What is read can be written again without a change."""
     first = _round_trip({"title": "demo", "version": 3}, tmp_path / "first.nc")
