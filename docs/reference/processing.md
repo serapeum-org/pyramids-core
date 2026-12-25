@@ -64,10 +64,10 @@ pyramids run elevation_slope.yaml \
 ```
 
 `run` writes each output into `--out` as `<source-stem>_<index>` (the batch index keeps same-basename inputs from
-colliding); existing files in `--out` are overwritten, so re-running a batch into the same directory replaces the
-prior outputs. `--on-error skip` (default) collects failures and continues, `--on-error raise` fails fast, and
-`--parallel` (with `--max-workers`) fans the batch across a process pool (file-path inputs only — GDAL handles
-cannot cross process boundaries).
+colliding). A non-empty `--out` or an existing `--manifest` is refused; pass `--overwrite` to re-run a batch into the
+same directory and replace the prior outputs. `--on-error skip` (default) collects failures and continues,
+`--on-error raise` fails fast, and `--parallel` (with `--max-workers`) fans the batch across a process pool
+(file-path inputs only — GDAL handles cannot cross process boundaries).
 
 ## API
 
