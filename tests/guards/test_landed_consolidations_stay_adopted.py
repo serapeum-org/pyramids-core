@@ -1,9 +1,7 @@
 """Guard meta-test: helpers extracted by an earlier consolidation stay adopted at their call sites.
 
 A consolidation is uniquely easy to lose. Re-inlining a shared helper is **behaviour-preserving**,
-so every behavioural test stays green while the duplication quietly comes back -- which is why
-`planning/architecture-deep-dive.md` still carried 37 of 45 rows open five months on, with three
-measurably worse. Nothing pinned the fixes.
+so every behavioural test stays green while the duplication quietly comes back.
 
 These assertions are therefore structural, not behavioural: they check that the call sites still
 reach the helper, and (where the inline form has a distinctive shape) that the inline form has not
