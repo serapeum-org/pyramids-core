@@ -27,12 +27,15 @@ this module can honour, and which archive members count as the one to load.
 
 from __future__ import annotations
 
+import tarfile
+import warnings
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from pyramids import _io
 from pyramids._resource import (
     normalise_format,
     read_tabular,
@@ -57,7 +60,7 @@ _KNOWN_FORMATS = (
     | _TABULAR_FORMATS
     | frozenset({"parquet", "nc", "tif", "grib", "zip", "unknown"})
 )
-# Data extensions a ZIP may wrap and that `_load_zip` re-dispatches to a reader,
+# Data extensions a ZIP may wrap and that `_load_archive` re-dispatches to a reader,
 # in two tiers. Both are listed rather than derived from `_EXT_TO_FORMAT`,
 # because this is a dispatch policy rather than a detection vocabulary.
 #
@@ -119,43 +122,102 @@ def _load_parquet(path: Path) -> FeatureCollection | pd.DataFrame:
     return pd.read_parquet(path)
 
 
-def _load_zip(path: Path, extract_to: Path | None) -> Any:
-    """Extract a ZIP and load its single primary data member, or return the dir.
+def _choose_archive_member(members: list[str]) -> tuple[str | None, list[str]]:
+    """Pick the member to read, and report the ones left unread.
+
+    Geospatial members are considered first and the tabular tier only when the
+    archive holds none, so a `grid.tif` + `meta.tsv` pair resolves to the
+    raster while an archive of one `.tsv` still resolves to a frame. A
+    shapefile set wins outright because its sidecars are not separate members
+    in any meaningful sense.
 
     Args:
-        path: Path to a `.zip` file.
-        extract_to: Directory to extract into; when `None` a directory under the
-            process-scoped artefact root is used (reclaimed at interpreter exit).
+        members: Member names held by the archive.
 
     Returns:
-        The loaded resource (re-dispatched through :func:`load_resource`) when a
-        single primary data file is found, otherwise the :class:`~pathlib.Path`
-        of the extraction directory.
+        tuple[str | None, list[str]]: The member to read (`None` when the
+            archive holds nothing readable), and the readable members being
+            skipped.
+    """
+    primaries = [m for m in members if Path(m).suffix.lower() in _PRIMARY_EXTS]
+    if not primaries:
+        primaries = [m for m in members if Path(m).suffix.lower() in _SECONDARY_EXTS]
+    shapefiles = [m for m in primaries if m.lower().endswith(".shp")]
+    candidates = sorted(shapefiles) if shapefiles else sorted(primaries)
+    target = candidates[0] if candidates else None
+    return target, candidates[1:]
+
+
+def _extract_archive(path: Path, dest: Path, kind: str) -> list[str]:
+    """Extract `path` into `dest` and return the member names it held.
+
+    Args:
+        path: The archive to extract.
+        dest: Directory to extract into.
+        kind: Archive kind from `pyramids._io._infer_archive_kind` --
+            `"zip"`, `"tar"` or `"gzip"`.
+
+    Returns:
+        list[str]: Member names, relative to `dest`.
+    """
+    if kind == "zip":
+        with zipfile.ZipFile(path) as archive:
+            members = [n for n in archive.namelist() if not n.endswith("/")]
+            archive.extractall(dest)
+    elif kind == "tar":
+        with tarfile.open(path) as archive:
+            members = [m.name for m in archive.getmembers() if m.isfile()]
+            # `filter="data"` refuses absolute paths, `..` traversal and special
+            # files -- a tar is attacker-controlled input here.
+            archive.extractall(dest, filter="data")
+    else:
+        # A gzip stream holds exactly one file, named by stripping the `.gz`.
+        inner = dest / Path(path.name[: -len(".gz")]).name
+        _io.extract_from_gz(path, inner)
+        members = [inner.name]
+    return members
+
+
+def _load_archive(path: Path, extract_to: Path | None, kind: str) -> Any:
+    """Extract an archive and load the member that represents it.
+
+    Shares the archive vocabulary with `pyramids._io`, so every container
+    `read_resource` handles resolves here too -- the tar family used to fall
+    through to the unrecognised-format branch and come back as raw bytes while
+    `read_resource` returned an object for the same file (#1952).
+
+    Args:
+        path: Path to the archive.
+        extract_to: Directory to extract into; when `None` a directory under
+            the process-scoped artefact root is used (reclaimed at interpreter
+            exit).
+        kind: Archive kind from `pyramids._io._infer_archive_kind`.
+
+    Returns:
+        The loaded resource, re-dispatched through `load_resource`. When the
+        archive holds no readable member there is nothing to read, so the
+        extraction directory `Path` is returned instead.
+
+    Warns:
+        UserWarning: The archive holds several readable members; the first is
+            read and the rest are named, so data is never dropped in silence.
     """
     # `artifact_dir()` rather than a bare `tempfile.mkdtemp()`: the extracted
     # files must outlive this call (GDAL/geopandas read them lazily, so a
     # `TemporaryDirectory` would delete them mid-read), but an untracked mkdtemp
-    # is never reclaimed — every load_resource(<zip>) leaked one. The shared
+    # is never reclaimed — every load_resource(<archive>) leaked one. The shared
     # artefact root is swept by an atexit hook.
     dest = Path(extract_to) if extract_to is not None else Path(artifact_dir())
-    with zipfile.ZipFile(path) as archive:
-        members = [n for n in archive.namelist() if not n.endswith("/")]
-        archive.extractall(dest)
-
-    primaries = [m for m in members if Path(m).suffix.lower() in _PRIMARY_EXTS]
-    if not primaries:
-        # No geospatial/CSV member: fall back to the tabular tier so an archive
-        # that holds only a spreadsheet still resolves to a frame rather than to
-        # the extraction directory.
-        primaries = [m for m in members if Path(m).suffix.lower() in _SECONDARY_EXTS]
-    shapefiles = [m for m in primaries if m.lower().endswith(".shp")]
-
-    target: str | None = None
-    if shapefiles:
-        target = shapefiles[0]
-    elif len(primaries) == 1:
-        target = primaries[0]
-
+    members = _extract_archive(path, dest, kind)
+    target, skipped = _choose_archive_member(members)
+    if skipped:
+        warnings.warn(
+            f"{path.name} holds {len(skipped) + 1} readable members; reading "
+            f"{target!r}. Not read: {', '.join(repr(m) for m in skipped)}. "
+            "Extract the archive and read a member directly to choose another.",
+            UserWarning,
+            stacklevel=3,
+        )
     return load_resource(dest / target) if target is not None else dest
 
 
@@ -232,6 +294,15 @@ def load_resource(
             f"{sorted(_KNOWN_FORMATS)} (case-insensitive), or omit it to sniff."
         )
     fmt = declared or sniff_format(p)
+    # Archives are classified by the shared `_io` vocabulary rather than by
+    # `sniff_format`, which only ever knew `.zip` -- the tar family sniffed as
+    # `"unknown"` and fell through to raw bytes (#1952). An explicit
+    # `expected_format` naming a real format still wins.
+    archive_kind = (
+        _io._infer_archive_kind(p.name)
+        if declared in (None, "zip", "unknown") and p.is_file()
+        else None
+    )
 
     if fmt in _VECTOR_FORMATS:
         result: Any = FeatureCollection.read_file(str(p))
@@ -247,8 +318,10 @@ def load_resource(
         result = NetCDF.read_file(str(p))
     elif fmt in ("tif", "grib"):
         result = Dataset.read_file(str(p))
-    elif fmt == "zip":
-        result = _load_zip(p, Path(extract_to) if extract_to is not None else None)
+    elif archive_kind is not None:
+        result = _load_archive(
+            p, Path(extract_to) if extract_to is not None else None, archive_kind
+        )
     else:
         result = p.read_bytes()
     return result

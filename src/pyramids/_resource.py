@@ -48,6 +48,9 @@ _GZIP_SUFFIXES = {".gz"}
 # target the right member. ``.tar.gz`` is matched separately (its ``Path.suffix``
 # is ``.gz``) via :func:`_is_archive`.
 _ARCHIVE_SUFFIXES = {".zip", ".tar", ".tgz"}
+# The kinds `_io._infer_archive_kind` reports for a container whose members
+# can be listed. `gzip` is excluded: a single stream has no member list.
+_MULTI_MEMBER_KINDS = frozenset({"zip", "tar"})
 # ``.tar.gz`` needs its own compound suffix — ``Path.suffix`` only sees ``.gz`` —
 # so name it once and reuse it across the archive checks (S1192).
 _TAR_GZ_SUFFIX = ".tar.gz"
@@ -334,13 +337,16 @@ _FMT_TO_KIND: dict[str, ResourceKind] = {
 
 
 def _is_archive(path: Path) -> bool:
-    """True when ``path`` is a multi-member container (``.zip``/``.tar``/…).
+    """True when `path` is a multi-member container (`.zip` / `.tar` / ...).
 
-    ``.tar.gz`` is included even though its :attr:`~pathlib.Path.suffix` is
-    ``.gz`` — GDAL's ``/vsitar/`` handler decompresses it inline.
+    Asks the one archive classifier in `pyramids._io`, so this cannot drift
+    from the handler map the way a second local suffix table did -- that drift
+    is what made a `.tgz` an archive here and an unknown kind there, which in
+    turn made the member listing degrade to `[]` (#1950, #1952). A bare `.gz`
+    is deliberately excluded: it is a single stream, peeled by
+    `_strip_compression` rather than listed.
     """
-    name = path.name.lower()
-    return name.endswith(_TAR_GZ_SUFFIX) or Path(name).suffix in _ARCHIVE_SUFFIXES
+    return _io._infer_archive_kind(path.name) in _MULTI_MEMBER_KINDS
 
 
 def _strip_compression(name: str) -> str:
@@ -435,8 +441,15 @@ def _archive_members_for_kind(path: Path, kind: ResourceKind) -> list[str]:
     Returns ``[]`` (rather than raising) when the archive cannot be listed, so
     callers can fall back to the whole-archive path.
     """
+    # Resolving the kind is deliberately OUTSIDE the guard: callers reach here
+    # only behind `_is_archive`, which now reads the same vocabulary, so a
+    # refusal here means the two have drifted -- the bug that silently degraded
+    # a `.tgz` read to the whole container. It must surface (#1952). Failing to
+    # *list* an archive that does have a known kind stays best-effort: a missing
+    # or corrupt file is a legitimate empty answer.
+    dir_vsi = _io.archive_dir_vsi(path, "auto")
     try:
-        members = _io.archive_members(_io.archive_dir_vsi(path, "auto"))
+        members = _io.archive_members(dir_vsi)
     except (FileFormatNotSupportedError, FileNotFoundError, RuntimeError):
         members = []
     suffixes = _KIND_SUFFIXES[kind]
@@ -452,8 +465,11 @@ def _sniff_from_archive(path: Path) -> ResourceKind | None:
     """
     kind: ResourceKind | None = None
     if _is_archive(path):
+        # Same split as `_archive_members_for_kind`: the kind refusal surfaces
+        # (it signals vocabulary drift), the listing failure stays best-effort.
+        dir_vsi = _io.archive_dir_vsi(path, "auto")
         try:
-            members = _io.archive_members(_io.archive_dir_vsi(path, "auto"))
+            members = _io.archive_members(dir_vsi)
         except (FileFormatNotSupportedError, FileNotFoundError, RuntimeError):
             members = []
         for member in members:
