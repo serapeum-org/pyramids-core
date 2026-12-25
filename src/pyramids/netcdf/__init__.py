@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 
+from pyramids.base._module_dir import lazy_dir
 from pyramids.netcdf.array_options import (
     CFAttributes,
     Encoding,
@@ -112,4 +113,4 @@ def __dir__() -> list[str]:
     `__getattr__`-provided names are invisible to the default `dir()`, so autocomplete and
     `dir(pyramids.netcdf)` would omit `LazyNetCDF` (and the deprecated `UgridDataset` alias).
     """
-    return sorted(set(globals()) | {"LazyNetCDF", "UgridDataset", "Container"})
+    return lazy_dir(globals(), {"LazyNetCDF", "UgridDataset", "Container"})

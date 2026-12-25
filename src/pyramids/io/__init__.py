@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pyramids.base._module_dir import lazy_dir
+
 # `load_resource` / `sniff_format` live in `pyramids.io.sniff`, which imports the
 # Dataset, FeatureCollection and NetCDFBase readers (and, transitively, geopandas).
 # Expose them lazily via PEP 562 module `__getattr__` so a bare `import
@@ -33,7 +35,7 @@ def __getattr__(name: str):
 
 def __dir__() -> list[str]:
     """Include the lazily-exported names in ``dir(pyramids.io)``."""
-    return sorted(set(globals()) | _LAZY_NAMES)
+    return lazy_dir(globals(), _LAZY_NAMES)
 
 
 __all__ = ["load_resource", "sniff_format", "sniff_magic"]

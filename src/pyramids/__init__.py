@@ -23,6 +23,7 @@ from pyramids.base._configure import (  # noqa: E402
     configure_lazy_vector,
     gdal_config,
 )
+from pyramids.base._module_dir import lazy_dir  # noqa: E402
 from pyramids.base.config import Config  # noqa: E402
 
 try:
@@ -109,12 +110,12 @@ def __getattr__(name: str):
 
 def __dir__() -> list[str]:
     """Include the lazily-exported names in ``dir(pyramids)``."""
-    return sorted(
-        set(globals())
-        | _LAZY_RESOURCE_EXPORTS
+    return lazy_dir(
+        globals(),
+        _LAZY_RESOURCE_EXPORTS
         | _LAZY_DATASET_EXPORTS
         | _LAZY_UTIL_EXPORTS
-        | _LAZY_IO_EXPORTS
+        | _LAZY_IO_EXPORTS,
     )
 
 

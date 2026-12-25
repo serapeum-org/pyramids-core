@@ -45,6 +45,7 @@ Available specs:
 from typing import TYPE_CHECKING, Any
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.base._module_dir import lazy_dir
 from pyramids.base._utils import extra_hint, require_optional
 
 if TYPE_CHECKING:  # names for static type checkers / IDEs; resolved lazily at runtime
@@ -114,11 +115,5 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    """List the module's names, the PEP-562 lazily-forwarded cleopatra specs included.
-
-    `__getattr__`-provided spec names are invisible to the default `dir()`, so without this
-    `dir(pyramids.plot)` would omit them; and returning `__all__` alone (the lazy specs only)
-    dropped every real module member. Union the real globals with the lazy spec names, matching
-    the sibling forwarding modules `pyramids.io` and `pyramids.netcdf`.
-    """
-    return sorted(set(globals()) | set(_CLEO_EXPORTS))
+    """List the module's members and the cleopatra specs it forwards."""
+    return lazy_dir(globals(), _CLEO_EXPORTS)

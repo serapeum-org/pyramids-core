@@ -15,6 +15,7 @@ CRS / EPSG / reprojection helpers live in :mod:`pyramids.base.crs`.
 """
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.base._module_dir import lazy_dir
 from pyramids.base._utils import import_dask_geopandas, lazy_vector_extra_hint
 from pyramids.feature._read import VectorInfo
 from pyramids.feature.collection import FeatureCollection
@@ -95,7 +96,7 @@ def __dir__() -> list[str]:
     `__getattr__`-provided names are invisible to the default `dir()`, so autocomplete and
     `dir(pyramids.feature)` would otherwise omit `LazyFeatureCollection`.
     """
-    return sorted(set(globals()) | {"LazyFeatureCollection"})
+    return lazy_dir(globals(), {"LazyFeatureCollection"})
 
 
 def has_lazy_backend() -> bool:
