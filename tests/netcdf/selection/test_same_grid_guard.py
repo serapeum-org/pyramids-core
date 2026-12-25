@@ -70,23 +70,24 @@ class TestAnotherGridIsRefused:
 
     def test_interp_like(self, mine: tuple, theirs: tuple):
         """`interp_like` refuses the donor."""
+        cube = _cube(*mine).get_variable("t")
+        donor = _cube(*theirs, steps=3).get_variable("t")
         with pytest.raises(ValueError, match="spatial grids"):
-            _cube(*mine).get_variable("t").interp_like(
-                _cube(*theirs, steps=3).get_variable("t")
-            )
+            cube.interp_like(donor)
 
     def test_broadcast_like(self, mine: tuple, theirs: tuple):
         """`broadcast_like` refuses the donor."""
+        cube = _cube(*mine).get_variable("t")
+        donor = _cube(*theirs).get_variable("t")
         with pytest.raises(AlignmentError, match="spatial grids"):
-            _cube(*mine).get_variable("t").broadcast_like(
-                _cube(*theirs).get_variable("t")
-            )
+            cube.broadcast_like(donor)
 
     def test_update(self, mine: tuple, theirs: tuple):
         """`update` refuses the donor and leaves the receiver as it was."""
         cube = _cube(*mine)
+        donor = _cube(*theirs).get_variable("t")
         with pytest.raises(AlignmentError, match="different grid"):
-            cube.update({"u": _cube(*theirs).get_variable("t")})
+            cube.update({"u": donor})
         assert cube.variable_names == ["t"]
 
 

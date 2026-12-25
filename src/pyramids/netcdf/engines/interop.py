@@ -68,6 +68,7 @@ from pyramids.netcdf.utils import (
 # The dtype the decoder targets. Named once: three code paths cast to it, and a typo
 # in any of them would produce a differently-resolved axis rather than an error.
 _NS_DTYPE = "datetime64[ns]"
+_US_DTYPE = "datetime64[us]"
 _NS_TICKS = np.iinfo("int64")
 _NS_MIN = np.datetime64((_NS_TICKS.min + 1 + 999) // 1000, "us")
 _NS_MAX = np.datetime64(_NS_TICKS.max // 1000, "us")
@@ -1338,7 +1339,7 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
                 # nanosecond, 1468800000.125 seconds since 1970 reads 00:00:00.124999936 and a
                 # lookup of 00:00:00.125 misses it.
                 half = np.timedelta64(500, "ns")
-                decoded = (decoded + half).astype("datetime64[us]").astype(_NS_DTYPE)
+                decoded = (decoded + half).astype(_US_DTYPE).astype(_NS_DTYPE)
     return decoded
 
 
@@ -1819,7 +1820,7 @@ def _encode_in_declared_units(
     See Also:
         _encode_temporal_array: The caller, which falls back to the epoch units.
     """
-    as_us = values.astype("datetime64[us]")
+    as_us = values.astype(_US_DTYPE)
     flat = as_us.ravel()
     missing = np.isnat(flat)
     result = _encode_nanoseconds(values, units, calendar)
@@ -1871,7 +1872,7 @@ def _encode_nanoseconds(
         else None
     )
     missing = np.isnat(values)
-    present = values[~missing].astype("datetime64[us]")
+    present = values[~missing].astype(_US_DTYPE)
     encoded: np.ndarray | None = None
     if (
         scale is not None
