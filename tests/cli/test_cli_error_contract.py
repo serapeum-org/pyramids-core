@@ -172,6 +172,10 @@ def test_the_verb_table_covers_the_cli_surface():
         every one of the seven release-gating wheel jobs, concentrated in one test item under
         their `--timeout=60` per-test cap and not relieved by `--dist loadfile`, which puts the
         whole module on a single worker.
+
+        Size alone is not enough, so the verbs that reach their handler are floored too: a verb
+        that gains a required option stays in the table and its case still passes as `rejected`,
+        while no longer exercising the contract. That count is decided statically.
     """
     assert len(_VERB_TABLE) >= _MINIMUM_TABLE_SIZE, (
         f"the verb table holds only {len(_VERB_TABLE)} entries, below the floor of "

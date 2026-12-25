@@ -1,25 +1,25 @@
 """A protocol-faithful in-process OGC WCS server for driving GDAL's WCS driver.
 
-Used by ``tests/dataset/remote/test_wcs.py`` and
-``tests/dataset/remote/test_coverage_antimeridian.py`` to exercise the full
-``GetCapabilities → DescribeCoverage → GetCoverage`` cycle of
+Used by `tests/dataset/remote/test_wcs.py` and
+`tests/dataset/remote/test_coverage_antimeridian.py` to exercise the full
+`GetCapabilities → DescribeCoverage → GetCoverage` cycle of
 :meth:`pyramids.dataset.Dataset.from_wcs` offline — no live network. The mock
 speaks both WCS dialects this matters for:
 
-* **1.0.0** — ``GetCoverage`` uses ``BBOX`` + ``WIDTH``/``HEIGHT``,
-* **2.0.1** — ``GetCoverage`` uses ``COVERAGEID`` + named-axis ``SUBSET``.
+* **1.0.0** — `GetCoverage` uses `BBOX` + `WIDTH`/`HEIGHT`,
+* **2.0.1** — `GetCoverage` uses `COVERAGEID` + named-axis `SUBSET`.
 
-The synthetic coverage ``test_cov`` is a grid at 0.1° over a caller-chosen lon/lat
+The synthetic coverage `test_cov` is a grid at 0.1° over a caller-chosen lon/lat
 extent (declared in CRS84 so GDAL builds a north-up geotransform), defaulting to
-``DEFAULT_BOUNDS`` — 100×100 over ``[0, 10]``. ``GLOBAL_BOUNDS`` gives instead a
+`DEFAULT_BOUNDS` — 100×100 over `[0, 10]`. `GLOBAL_BOUNDS` gives instead a
 3600×1800 coverage over the whole globe, which is what an antimeridian request
-needs: a seam-crossing ``bbox`` splits into a ``170..180`` and a ``-180..-175``
+needs: a seam-crossing `bbox` splits into a `170..180` and a `-180..-175`
 half, and only a coverage reaching the seam has data on both sides. Each
-``GetCoverage`` is answered with a freshly generated GeoTIFF for the requested
+`GetCoverage` is answered with a freshly generated GeoTIFF for the requested
 window, so the returned raster is real and openable.
 
 Every request path is recorded on the handler class, so a test can assert which
-dialect's ``GetCoverage`` shape GDAL emitted.
+dialect's `GetCoverage` shape GDAL emitted.
 """
 
 from __future__ import annotations

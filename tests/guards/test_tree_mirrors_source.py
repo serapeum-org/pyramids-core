@@ -132,18 +132,18 @@ def test_ugrid_tests_mirror_the_nested_source_package():
 
 
 def test_no_tests_directory_mirrors_nothing():
-    """Every ``tests/<dir>/`` must mirror a source package or be a listed tests-only directory.
+    """Every `tests/<dir>/` must mirror a source package or be a listed tests-only directory.
 
     The forward assertion above (src -> tests) cannot see an orphan in the other direction, so a
-    directory left behind by a cleanup stays invisible -- to this guard *and* to ``git status``,
-    because an empty directory is untracked by definition and ``.gitignore``'s blanket ``*.xml``
+    directory left behind by a cleanup stays invisible -- to this guard *and* to `git status`,
+    because an empty directory is untracked by definition and `.gitignore`'s blanket `*.xml`
     hides stale GDAL sidecars. #1456 ticked "tests/bug/ gone" in its Definition of Done while
-    ``tests/bug/`` survived with five ignored ``.aux.xml`` orphans in it; PR #1443 had removed only
+    `tests/bug/` survived with five ignored `.aux.xml` orphans in it; PR #1443 had removed only
     its *tracked* content.
 
     This fires in a long-lived working copy rather than in CI, which is the point: CI clones fresh,
     so CI is exactly where the cruft is invisible. Nothing here is tracked, so the fix is a plain
-    ``rm -r``, not a ``git rm``.
+    `rm -r`, not a `git rm`.
     """
     mirrored = set(_source_packages())
     orphans = sorted(
