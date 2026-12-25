@@ -142,6 +142,29 @@ def pan_pair(tmp_path) -> tuple[str, str]:
     return ms_path, pan_path
 
 
+class TestBadBandIsACleanError:
+    """A `--band` outside the raster's range is a clean user error, not an internal bug.
+
+    The five focal/terrain verbs route through `dataset/ops/_focal.py`, which indexed
+    `no_data_value[band]` with no range check — a bad `--band` raised `IndexError` and fell
+    through to the `unexpected failure:` branch reserved for genuine internal bugs (#1972).
+    A table-driven test over the five verbs is the right fitness function: a static source
+    scan cannot tell this live defect apart from the sibling modules that are merely
+    inconsistent.
+    """
+
+    @pytest.mark.parametrize(
+        "verb", ["slope", "aspect", "hillshade", "focal-mean", "focal-std"]
+    )
+    def test_out_of_range_band_is_clean_error(self, verb, ramp, tmp_path, capsys):
+        """`--band 9` on a 1-band raster exits 1 with `error:`, never `unexpected failure:`."""
+        out = str(tmp_path / f"{verb}.tif")
+        rc = main(["raster", verb, ramp, out, "--band", "9"])
+        err = capsys.readouterr().err
+        _assert_one_line_error(rc, err)
+        assert "out of range" in err, f"the error should describe the bad band: {err!r}"
+
+
 class TestProximity:
     """`pyramids proximity`."""
 
