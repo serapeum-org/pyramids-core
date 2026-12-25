@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
-from pyramids.feature import STATION, FeatureCollection
+from pyramids.feature import STATION
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
 from tests.feature.conftest import point_gauges
 

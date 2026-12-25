@@ -11,7 +11,6 @@ group costs a protocol and a group string, not a reimplementation.
 import numpy as np
 import pytest
 
-from pyramids.feature import FeatureCollection
 from pyramids.feature._sampling_drivers import (
     ENTRY_POINT_GROUP,
     SAMPLING_DRIVER_API_VERSION,
