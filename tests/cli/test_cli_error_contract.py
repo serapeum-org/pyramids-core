@@ -8,10 +8,14 @@ regress from a verb, and a traceback cannot leak at all unless `PYRAMIDS_DEBUG` 
 
 What a verb can regress is which branch it lands in. Raising a type outside the tuple at `:221-227`
 degrades a perfectly ordinary user error into `error: unexpected failure: ...`, which reads to the
-user as an internal bug. That was asserted somewhere in 17 of 46 CLI test modules -- 3 of them
-through a module-level helper duplicated verbatim, which is what `assert_one_line_error` now holds
--- while the other 29 modules and the 1183 tests in them said nothing about it, including nine of
-the ten `test_cli_ugrid*` (mesh) modules.
+user as an internal bug.
+
+Counted on `origin/main`, against 46 `tests/cli/test_*.py` modules, and stating the predicate
+because the figure swings with it: 10 modules assert the `error: ` prefix itself (3 of them through
+a module-level helper duplicated verbatim, which is what `assert_one_line_error` now holds), leaving
+36 silent and carrying 1450 collected tests; widening the predicate to any part of the contract --
+the prefix, `"Traceback" not in`, or `"unexpected failure" not in` -- brings it to 19 and 27. Nine of
+the ten `test_cli_ugrid*` (mesh) modules are in the silent set either way.
 
 This drives every leaf verb that takes a single positional with a path that does not exist -- the
 one user error every such verb shares -- and requires each to land in the handled branch. The two
@@ -35,8 +39,10 @@ _MISSING = "no_such_input_file_xyz.tif"
 
 # Measured when this landed: 98 leaf verbs take a single positional, 64 of which reach their
 # handler on a bare path (the rest need a mandatory option, so argparse rejects the argv first).
-# The floor guards against a parser-walk change silently emptying the table; it is deliberately
-# below 98 so a verb legitimately gaining a mandatory option does not trip it.
+# The floor guards against a parser-walk change silently emptying the table. The 8 of margin is
+# NOT for a verb gaining a mandatory option -- the filter counts actions with no `option_strings`,
+# so a required option leaves `len(positionals) == 1` and the verb stays in the table. It is for a
+# verb gaining a second positional, or being removed outright.
 _MINIMUM_TABLE_SIZE = 90
 
 
