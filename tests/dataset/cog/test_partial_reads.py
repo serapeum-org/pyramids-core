@@ -1117,6 +1117,42 @@ class TestReadPartOnAShearedRaster:
             f"bbox {bbox} must cover {expected}, got {out.shape}"
         )
 
+    @pytest.mark.parametrize(
+        "bbox, expected",
+        [
+            ((2.0, 2.0, 2.0, 6.0), (4, 1)),
+            ((1.0, 3.0, 5.0, 3.0), (1, 4)),
+            ((2.5, 5.5, 2.5, 5.5), (1, 1)),
+        ],
+        ids=["zero-width", "zero-height", "point"],
+    )
+    def test_a_degenerate_axis_keeps_the_other_axis_extent(self, bbox, expected):
+        """Only the collapsed axis widens; the other keeps the extent asked for.
+
+        Args:
+            bbox: The requested box, degenerate on one or both axes.
+            expected: The `(rows, cols)` it must return.
+
+        Test scenario:
+            Review round 1, M1. The point-bbox branch fired on `min_x == max_x OR
+            min_y == max_y` but its body always built a 1x1 window, so a zero-width,
+            4-unit-tall box silently returned one cell and discarded the whole vertical
+            extent -- where the arithmetic it replaced raised `OutOfBoundsError`. The 1x1
+            shortcut now applies only when BOTH axes are degenerate.
+        """
+        north_up = gdal.GetDriverByName("MEM").Create("", 8, 8, 1, gdal.GDT_Float32)
+        north_up.SetGeoTransform((0.0, 1.0, 0.0, 8.0, 0.0, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        north_up.SetProjection(srs.ExportToWkt())
+        north_up.GetRasterBand(1).WriteArray(
+            np.arange(64, dtype="float32").reshape(8, 8)
+        )
+        out = Dataset(north_up).cog.read_part(bbox)
+        assert out.shape == expected, (
+            f"bbox {bbox} must return {expected}, got {out.shape}"
+        )
+
     def test_a_non_intersecting_bbox_still_raises(self):
         """A box outside the raster keeps raising rather than clamping to a pixel.
 

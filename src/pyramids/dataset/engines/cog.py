@@ -1010,7 +1010,7 @@ class _COG(_Engine["Dataset"]):
         # and wrong on a rotated one, where the other two corners reach further: it
         # mis-sized both axes in both directions, returning (4, 3) for a box covering
         # (4, 4) and (12, 7) for one covering (10, 10).
-        if min_x == max_x or min_y == max_y:
+        if min_x == max_x and min_y == max_y:
             # A point bbox, or one degenerate on a single axis. `Window.from_bounds`
             # requires min < max on both axes, while the arithmetic this replaced floored
             # and ceiled the SAME corner and so returned the one cell containing the
@@ -1022,6 +1022,13 @@ class _COG(_Engine["Dataset"]):
                 int(math.floor(point_col)), int(math.floor(point_row)), 1, 1
             )
         else:
+            # A single degenerate axis keeps the other axis's extent: widen only the
+            # collapsed one by a cell, so a zero-width, N-tall box reads N rows rather
+            # than collapsing to the one cell the point branch would give it.
+            if min_x == max_x:
+                max_x = max_x + abs(geotransform[1] or 1.0)
+            if min_y == max_y:
+                max_y = max_y + abs(geotransform[5] or 1.0)
             requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
         if requested.cols <= 0 or requested.rows <= 0:
             raise OutOfBoundsError(
