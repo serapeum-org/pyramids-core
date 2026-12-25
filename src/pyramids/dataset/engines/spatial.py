@@ -58,7 +58,7 @@ from pyramids.dataset.engines._warp import carry_raster_metadata, warp_to_datase
 from pyramids.dataset.engines._warp import dst_srs_arg as _dst_srs_arg
 from pyramids.dataset.engines.vectorize import _Vector
 from pyramids.dataset.transform import GeoTransform
-from pyramids.dataset.window import Window
+from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 
 
 @overload
@@ -2710,7 +2710,7 @@ class _Spatial(_Engine["Dataset"]):
             # it is applied in the snap direction (floor edges up, ceil edges down) so
             # it drops nothing but noise-scale (< ~1e-9 px) overlaps, which are
             # sub-nanometre at any realistic cell size.
-            eps = 1e-9
+            eps = _GRID_SNAP_TOLERANCE
             xoff = min(max(math.floor((west - x0) / dx + eps), 0), columns)
             x_far = min(max(math.ceil((east - x0) / dx - eps), 0), columns)
             yoff = min(max(math.floor((y0 - north) / -dy + eps), 0), rows)

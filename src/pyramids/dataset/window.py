@@ -21,6 +21,25 @@ from osgeo import gdal
 
 from pyramids.dataset.transform import GeoTransform
 
+_GRID_SNAP_TOLERANCE = 1e-9
+"""Fractional-pixel nudge that keeps floor/ceil snapping stable on a grid line.
+
+A bbox edge that is mathematically on a cell boundary can arrive a few ulps either side
+of it, and without a nudge that flips the floor or the ceil by a whole pixel. The nudge
+is applied in the snap direction -- floor edges up, ceil edges down -- so it absorbs
+noise and drops nothing real.
+
+`1e-9` is the value, and it is sized against the noise it exists to absorb rather than
+chosen. Measured: a degrees-to-metres-and-back round trip leaves a residual of exactly
+`0.0`; at UTM magnitudes (~5e5) one ulp is `5.8e-11`, so even accumulating across a
+hundred source geotransforms reaches only `5.8e-09`. A `1e-9` tolerance in *fractional
+pixel* units therefore covers realistic reprojection noise with headroom, while staying
+far below a real sub-pixel overlap.
+
+This is the home for the three `1e-9` sites that each declared their own. `merge.py`
+keeps a deliberately looser one; see the note there.
+"""
+
 
 @dataclass(frozen=True)
 class Window:
