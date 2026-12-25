@@ -695,7 +695,8 @@ def create_time_conversion_func(
 
     Parses CF-compliant time unit strings (e.g.,
     `"days since 1979-01-01"`) and returns a callable that
-    converts numeric offsets to formatted date strings.
+    converts numeric offsets to formatted date strings. An origin written with a
+    zone (`...T00:00:00Z`, `... +02:00`) is converted to UTC, and so are the dates.
 
     The fast `datetime` + `timedelta` path is taken only for the Gregorian
     family (`standard`, `gregorian`, `proleptic_gregorian`) on an origin at or
@@ -1372,7 +1373,8 @@ def decode_cf_time(
 
     Anything the integer path cannot take exactly -- an unparseable origin, a period such as
     ``"months"``, an instant the integer nanosecond scale cannot reach, or a pre-1582 origin
-    on a mixed Julian/Gregorian calendar -- still goes to ``cftime``. That reach is not a
+    on a mixed Julian/Gregorian calendar -- still goes to ``cftime``, which holds a
+    nanosecond axis to the microsecond. That reach is not a
     fixed span of years: the gate sums the offset's magnitude and the origin's distance from
     1970, so a far-from-1970 epoch shortens it (off ``days since 1900-01-01`` it gives out in
     March 2115). That is a wider range than the integer path's, not a narrower one: a date

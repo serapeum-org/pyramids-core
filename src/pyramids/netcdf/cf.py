@@ -36,10 +36,11 @@ def write_single_attr(
     serves the MDArray writers, `write_global_attributes`, and
     `NetCDFBase.set_global_attribute` alike.
 
-    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int (int32, or
-    int64 when it does not fit, or text beyond that), float, a non-empty numeric `list`/`tuple` (written as a real CF
-    vector attribute rather than its Python repr), and fallback-to-string for everything else.
-    A numeric NumPy scalar or array is written as the Python value it holds.
+    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int (int32, int64
+    when it does not fit, text beyond that), float, a non-empty numeric `list`/`tuple` (written
+    as a real CF vector attribute rather than its Python repr), and fallback-to-string for
+    everything else. NumPy numbers, alone or in an array or a sequence, are written as the Python
+    numbers they hold.
 
     Exceptions propagate. Callers that want the per-attribute "skip and log" behaviour wrap
     the call themselves — `_write_attrs` does, `set_global_attribute` deliberately does not.
