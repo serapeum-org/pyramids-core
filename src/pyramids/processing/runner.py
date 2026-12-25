@@ -12,10 +12,12 @@ import os
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from pathlib import PurePath
 from typing import Any
 
 import numpy as np
 
+from pyramids._resource import _VECTOR_SUFFIXES
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
@@ -27,9 +29,6 @@ from pyramids.processing.registry import (
     resolve,
 )
 from pyramids.processing.schema import ToolMetadata
-
-# Extensions opened as vector; .json is included for GeoJSON.
-_VECTOR_EXTS = frozenset({".geojson", ".json", ".shp", ".gpkg", ".fgb", ".gml", ".kml"})
 
 
 @dataclass
@@ -101,8 +100,8 @@ def _open(item: Any) -> Any:
     if isinstance(item, (Dataset, FeatureCollection)):
         obj = item
     else:
-        ext = os.path.splitext(str(item))[1].lower()
-        if ext in _VECTOR_EXTS:
+        # PurePath ignores a trailing slash, which a FileGDB directory often carries.
+        if PurePath(str(item)).suffix.lower() in _VECTOR_SUFFIXES:
             obj = FeatureCollection.read_file(str(item))
         else:
             obj = Dataset.read_file(str(item))
