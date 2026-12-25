@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -19656,15 +19656,15 @@ to construct one.")``.
 <a id="__codelineno-0-4571" name="__codelineno-0-4571"></a><span class="sd">        not timesteps) use :meth:`pyramids.dataset.Dataset.from_archive`.</span>
 <a id="__codelineno-0-4572" name="__codelineno-0-4572"></a>
 <a id="__codelineno-0-4573" name="__codelineno-0-4573"></a><span class="sd">        The archive's file name must carry a recognised extension (``.zip`` /</span>
-<a id="__codelineno-0-4574" name="__codelineno-0-4574"></a><span class="sd">        ``.tar`` / ``.tar.gz`` / ``.gz``) — GDAL's archive handlers key off the</span>
+<a id="__codelineno-0-4574" name="__codelineno-0-4574"></a><span class="sd">        `.tar` / `.tar.gz` / `.tgz` / `.gz`) -- GDAL's archive handlers key off the</span>
 <a id="__codelineno-0-4575" name="__codelineno-0-4575"></a><span class="sd">        extension. An extension-less download URL (e.g. an Earth Engine</span>
 <a id="__codelineno-0-4576" name="__codelineno-0-4576"></a><span class="sd">        ``getDownloadURL`` ending in ``:getPixels``) must first be fetched and</span>
 <a id="__codelineno-0-4577" name="__codelineno-0-4577"></a><span class="sd">        saved with a ``.zip`` name (or written to ``/vsimem/&lt;name&gt;.zip`` via</span>
 <a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">        :func:`osgeo.gdal.FileFromMemBuffer`) before calling this.</span>
 <a id="__codelineno-0-4579" name="__codelineno-0-4579"></a>
 <a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">            url_or_path: Path or URL of the archive (``.zip`` / ``.tar`` /</span>
-<a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">                ``.tar.gz`` / ``.gz``).</span>
+<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">            url_or_path: Path or URL of the archive (`.zip` / `.tar` /</span>
+<a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">                `.tar.gz` / `.tgz` / `.gz`).</span>
 <a id="__codelineno-0-4583" name="__codelineno-0-4583"></a><span class="sd">            kind: Archive kind — ``"zip"``, ``"tar"`` (also ``"tar.gz"`` /</span>
 <a id="__codelineno-0-4584" name="__codelineno-0-4584"></a><span class="sd">                ``"tgz"``), ``"gzip"`` (also ``"gz"``), or ``"auto"`` (default,</span>
 <a id="__codelineno-0-4585" name="__codelineno-0-4585"></a><span class="sd">                infer from the extension).</span>
@@ -34214,7 +34214,7 @@ the first member is opened eagerly; the rest are opened on demand.</p>
 <p>For "merge all members into one multi-band :class:<code>Dataset</code>" (bands,
 not timesteps) use :meth:<code>pyramids.dataset.Dataset.from_archive</code>.</p>
 <p>The archive's file name must carry a recognised extension (<code>.zip</code> /
-<code>.tar</code> / <code>.tar.gz</code> / <code>.gz</code>) — GDAL's archive handlers key off the
+<code>.tar</code> / <code>.tar.gz</code> / <code>.tgz</code> / <code>.gz</code>) -- GDAL's archive handlers key off the
 extension. An extension-less download URL (e.g. an Earth Engine
 <code>getDownloadURL</code> ending in <code>:getPixels</code>) must first be fetched and
 saved with a <code>.zip</code> name (or written to <code>/vsimem/&lt;name&gt;.zip</code> via
@@ -34242,7 +34242,7 @@ saved with a <code>.zip</code> name (or written to <code>/vsimem/&lt;name&gt;.zi
             <td>
               <div class="doc-md-description">
                 <p>Path or URL of the archive (<code>.zip</code> / <code>.tar</code> /
-<code>.tar.gz</code> / <code>.gz</code>).</p>
+<code>.tar.gz</code> / <code>.tgz</code> / <code>.gz</code>).</p>
               </div>
             </td>
             <td>
@@ -34477,15 +34477,15 @@ not recognised, or the archive could not be listed.</p>
 <a id="__codelineno-0-4571" name="__codelineno-0-4571"></a><span class="sd">    not timesteps) use :meth:`pyramids.dataset.Dataset.from_archive`.</span>
 <a id="__codelineno-0-4572" name="__codelineno-0-4572"></a>
 <a id="__codelineno-0-4573" name="__codelineno-0-4573"></a><span class="sd">    The archive's file name must carry a recognised extension (``.zip`` /</span>
-<a id="__codelineno-0-4574" name="__codelineno-0-4574"></a><span class="sd">    ``.tar`` / ``.tar.gz`` / ``.gz``) — GDAL's archive handlers key off the</span>
+<a id="__codelineno-0-4574" name="__codelineno-0-4574"></a><span class="sd">    `.tar` / `.tar.gz` / `.tgz` / `.gz`) -- GDAL's archive handlers key off the</span>
 <a id="__codelineno-0-4575" name="__codelineno-0-4575"></a><span class="sd">    extension. An extension-less download URL (e.g. an Earth Engine</span>
 <a id="__codelineno-0-4576" name="__codelineno-0-4576"></a><span class="sd">    ``getDownloadURL`` ending in ``:getPixels``) must first be fetched and</span>
 <a id="__codelineno-0-4577" name="__codelineno-0-4577"></a><span class="sd">    saved with a ``.zip`` name (or written to ``/vsimem/&lt;name&gt;.zip`` via</span>
 <a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">    :func:`osgeo.gdal.FileFromMemBuffer`) before calling this.</span>
 <a id="__codelineno-0-4579" name="__codelineno-0-4579"></a>
 <a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">        url_or_path: Path or URL of the archive (``.zip`` / ``.tar`` /</span>
-<a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">            ``.tar.gz`` / ``.gz``).</span>
+<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">        url_or_path: Path or URL of the archive (`.zip` / `.tar` /</span>
+<a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">            `.tar.gz` / `.tgz` / `.gz`).</span>
 <a id="__codelineno-0-4583" name="__codelineno-0-4583"></a><span class="sd">        kind: Archive kind — ``"zip"``, ``"tar"`` (also ``"tar.gz"`` /</span>
 <a id="__codelineno-0-4584" name="__codelineno-0-4584"></a><span class="sd">            ``"tgz"``), ``"gzip"`` (also ``"gz"``), or ``"auto"`` (default,</span>
 <a id="__codelineno-0-4585" name="__codelineno-0-4585"></a><span class="sd">            infer from the extension).</span>
