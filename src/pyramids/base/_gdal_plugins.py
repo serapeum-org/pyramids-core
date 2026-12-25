@@ -45,8 +45,9 @@ __all__ = [
 ]
 
 #: The entry-point group a distribution registers its GDAL plugin directory under. Part of the
-#: published plugin contract; mirrors the ``pyramids.compute_backend`` / ``pyramids.plot_backends``
-#: groups. The value is a module name, optionally followed by ``:<relative-subdir>``:
+#: published plugin contract. Unlike the other seams it registers a directory: nothing is imported,
+#: there is no version, and a registration that does not resolve is skipped. The value is
+#: a module name, optionally followed by ``:<relative-subdir>``:
 #:
 #: .. code-block:: toml
 #:

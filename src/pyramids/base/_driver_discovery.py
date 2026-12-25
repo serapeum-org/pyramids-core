@@ -73,6 +73,8 @@ class PluginContract:
         version_policy: `exact` (a plugin declares exactly it), `at_least`, or `none`.
         absence_policy: What core does when no plugin is installed: `builtin` (the built-in reader
             carries on), `raise`, `return_none` (silently, for the CPU path) or `ignore`.
+        capability_policy: How optional abilities are found: `declared` (a validated `capabilities`
+            set), `method_presence` (looked up by name when needed) or `none`.
         failure_policy: What core does with a plugin that is installed but unusable: `warn_skip`,
             `record` (reported by `pyramids plugins list`) or `skip` (without a warning).
         unknown_name_error: The exception raised for a name nothing is registered under, or `None`
@@ -97,10 +99,11 @@ class PluginContract:
     object_kind: str
     api_version: int | None
     version_policy: str
+    capability_policy: str
     absence_policy: str
     failure_policy: str
     unknown_name_error: str | None
-    conformance_kit: str | None
+    conformance_kit: str
     registry_discovery: bool = True
     capabilities: frozenset[str] = frozenset()
     reserved_names: frozenset[str] = frozenset()
@@ -132,6 +135,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="class",
         api_version=1,
         version_policy="exact",
+        capability_policy="declared",
         absence_policy="builtin",
         failure_policy="warn_skip",
         unknown_name_error="DriverNotExistError",
@@ -151,6 +155,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="class",
         api_version=1,
         version_policy="exact",
+        capability_policy="declared",
         absence_policy="builtin",
         failure_policy="warn_skip",
         unknown_name_error="DriverNotExistError",
@@ -168,6 +173,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="class",
         api_version=1,
         version_policy="exact",
+        capability_policy="declared",
         absence_policy="raise",
         failure_policy="warn_skip",
         unknown_name_error="DriverNotExistError",
@@ -186,6 +192,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="instance",
         api_version=1,
         version_policy="exact",
+        capability_policy="declared",
         absence_policy="builtin",
         failure_policy="warn_skip",
         unknown_name_error="UnsupportedMeshFormatError",
@@ -221,10 +228,11 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="instance",
         api_version=2,
         version_policy="at_least",
+        capability_policy="method_presence",
         absence_policy="raise",
         failure_policy="warn_skip",
         unknown_name_error=None,
-        conformance_kit=None,
+        conformance_kit="pyramids.base.backend_conformance.assert_compute_backend_conforms",
     ),
     "plot_backends": PluginContract(
         group="pyramids.plot_backends",
@@ -233,6 +241,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="callable",
         api_version=None,
         version_policy="none",
+        capability_policy="none",
         absence_policy="raise",
         failure_policy="warn_skip",
         unknown_name_error="OptionalPackageDoesNotExist",
@@ -245,10 +254,11 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="instance",
         api_version=1,
         version_policy="at_least",
+        capability_policy="method_presence",
         absence_policy="return_none",
         failure_policy="warn_skip",
         unknown_name_error=None,
-        conformance_kit=None,
+        conformance_kit="pyramids.base.backend_conformance.assert_gpu_backend_conforms",
     ),
     "gdal_plugin_path": PluginContract(
         group="pyramids.gdal_plugin_path",
@@ -257,10 +267,11 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="module_path",
         api_version=None,
         version_policy="none",
+        capability_policy="none",
         absence_policy="ignore",
         failure_policy="skip",
         unknown_name_error=None,
-        conformance_kit=None,
+        conformance_kit="pyramids.base.gdal_plugin_conformance.assert_gdal_plugin_path_conforms",
         registry_discovery=False,
     ),
     "cli_commands": PluginContract(
@@ -270,10 +281,11 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         object_kind="callable",
         api_version=None,
         version_policy="none",
+        capability_policy="none",
         absence_policy="ignore",
         failure_policy="record",
         unknown_name_error=None,
-        conformance_kit=None,
+        conformance_kit="pyramids.cli_plugin_conformance.assert_cli_plugin_conforms",
     ),
 }
 """Every pyramids plugin seam, keyed by a short name."""
@@ -974,23 +986,19 @@ def assert_driver_conforms(
     *,
     validate: Callable[[Any], str | None],
     kind: str,
-    construct: bool = True,
 ) -> None:
     """Raise `AssertionError` when a driver violates its hook's contract.
 
     Args:
-        driver: The driver to check (a class for the class-caching hooks; the instance or its
-            class for the mesh hook).
+        driver: The driver class to check.
         validate: The hook's static validator.
-        kind: The hook family, e.g. `raster` / `vector` / `sampling` / `mesh`; names the group in
+        kind: The hook family, e.g. `raster` / `vector` / `sampling`; names the group in
             the message.
-        construct: `True` (default) for a class-caching hook; `False` for the instance-caching
-            mesh hook, whose plugin is already constructed and has no no-arg `read` to probe.
 
     Raises:
         AssertionError: The driver departs from the contract; the message lists every problem.
     """
-    problems = check_driver(driver, validate=validate, construct=construct)
+    problems = check_driver(driver, validate=validate)
     if problems:
         raise AssertionError(
             f"{kind} driver does not conform to pyramids.{kind}_drivers:\n- "

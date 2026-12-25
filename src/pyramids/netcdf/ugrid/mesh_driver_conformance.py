@@ -6,12 +6,10 @@ the same contract `pyramids.netcdf.ugrid._drivers` enforces at discovery (so a d
 here is never silently skipped at runtime), plus the behavioural promise static validation cannot
 see: `can_open` is callable, returns a `bool`, and never raises on a hostile input.
 
-The mesh hook is the one seam that **caches instances** -- it constructs each registered driver at
-discovery (`construct=True`) and keeps the instance. So this kit validates the driver the same way,
-with `construct=False`: it does not probe the no-arg `read()` the class-caching raster/vector kits
-require, because a mesh driver exposes `read_mesh` / `read_data` (per its declared capabilities),
-not a single `read`. Pass either the driver class or an already-built instance -- the shared
-validator reads the contract attributes and methods the same way on either.
+The mesh hook is the one driver hook that keeps **instances** rather than classes, so this kit checks
+a constructed driver. Pass the class, which is constructed as discovery would, or an instance. Unlike
+the raster and vector kits it does not require a `read` method: a driver that only supplies data for
+an existing mesh declares `needs_mesh` and has `read_data` instead.
 
 Usage in a plugin's tests::
 
@@ -26,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyramids.base._driver_discovery import assert_driver_conforms, check_driver
+from pyramids.base._driver_discovery import check_driver
 from pyramids.netcdf.ugrid._drivers import _validate
 
 __all__ = ["check_mesh_driver", "assert_mesh_driver_conforms"]
@@ -43,7 +41,16 @@ def check_mesh_driver(driver: Any) -> list[str]:
         A list of human-readable problems; empty when the driver conforms. The first entry, if any,
         is the static-claims problem discovery itself would reject on.
     """
-    return check_driver(driver, validate=_validate, construct=False)
+    problems: list[str] = []
+    built = driver
+    if isinstance(driver, type):
+        try:
+            built = driver()
+        except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
+            problems.append(f"cannot be constructed with no arguments: {error!r}")
+    if not problems:
+        problems = check_driver(built, validate=_validate, construct=False)
+    return problems
 
 
 def assert_mesh_driver_conforms(driver: Any) -> None:
@@ -55,4 +62,9 @@ def assert_mesh_driver_conforms(driver: Any) -> None:
     Raises:
         AssertionError: The driver departs from the contract; the message lists every problem.
     """
-    assert_driver_conforms(driver, validate=_validate, kind="mesh", construct=False)
+    problems = check_mesh_driver(driver)
+    if problems:
+        raise AssertionError(
+            "mesh driver does not conform to pyramids.mesh_drivers:\n- "
+            + "\n- ".join(problems)
+        )

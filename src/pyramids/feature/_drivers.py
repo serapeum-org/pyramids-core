@@ -9,7 +9,7 @@ hands the drivers to :meth:`FeatureCollection.read_file`.
 
 The dependency runs one way. A plugin imports pyramids' vector types and builds them; pyramids
 never imports a plugin and knows only the group name, so a bare pyramids install behaves exactly as
-it did before this module existed. It mirrors the raster-driver hook
+it did before this module existed. It shares its discovery code with the raster-driver hook
 (:mod:`pyramids.dataset._drivers`) — claims are read off the driver *class* without constructing it,
 and a driver whose backend is absent is never offered — with **one deliberate difference**:
 

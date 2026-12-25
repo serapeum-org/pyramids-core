@@ -8,7 +8,7 @@ finds, and hands the drivers to :meth:`Dataset.read_file`.
 
 The dependency runs one way. A plugin imports pyramids' raster types and builds them; pyramids
 never imports a plugin and knows only the group name, so a bare pyramids install behaves exactly as
-it did before this module existed. It mirrors the mesh-driver hook
+it did before this module existed. It shares its discovery code with the mesh-driver hook
 (:mod:`pyramids.netcdf.ugrid._drivers`) with two deliberate differences for the raster/EO case,
 both so discovery never *constructs* a driver and so a driver whose backend is absent is never even
 offered — the heavy backend (``earthengine-api``, say) then stays unimported, provided the plugin's

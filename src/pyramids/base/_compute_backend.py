@@ -11,9 +11,12 @@ through once that happens: a single :class:`ComputeBackend` is resolved by, in o
 3. otherwise a branded :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` telling the user
    to install the lazy stack.
 
-It mirrors the raster/vector driver seam (:mod:`pyramids.dataset._drivers`) and the plot-backend
-seam — same caching, publish lock, re-entrancy guard and first-wins collision rule — so there is
-one provider in practice (``pyramids-lazy``) but a third party *could* register its own.
+It shares the entry-point mechanism with the other plugin seams (caching, publish lock, re-entrancy
+guard, first registration wins) but not their contract. A driver declares exactly the version core
+speaks and lists its capabilities; a backend declares that version **or newer**, its optional
+operations are looked up by name, and a missing backend raises. The rules of every seam are recorded
+in `pyramids.base._driver_discovery.PLUGIN_CONTRACTS`. There is one provider in practice
+(``pyramids-lazy``), but a third party *could* register its own.
 
 **Status:** the Phase 2 cutover has landed. Core's cube (``NetCDFBase``), vector
 (``FeatureCollection``) and Zarr/kerchunk lazy bodies now dispatch through
@@ -55,8 +58,8 @@ __all__ = [
     "require_compute_backend",
 ]
 
-#: The entry-point group a lazy backend registers under. Part of the published contract; mirrors the
-#: ``pyramids.raster_drivers`` / ``pyramids.plot_backends`` groups.
+#: The entry-point group a lazy backend registers under. Part of the published contract, whose
+#: rules are recorded in `PLUGIN_CONTRACTS["compute_backend"]`.
 ENTRY_POINT_GROUP = "pyramids.compute_backend"
 
 #: The contract version core speaks. A backend must declare an ``api_version`` core still supports

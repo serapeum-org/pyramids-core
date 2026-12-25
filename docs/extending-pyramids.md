@@ -13,8 +13,8 @@ Already-published plugins are listed in the [Plugins & extensions catalog](plugi
 
 ## The plugin seams
 
-Each seam is an entry-point group with a small, versioned contract and (for the driver seams) a **conformance
-kit** you can assert against in your own test suite. Pick the one that matches what you are adding:
+Each seam is an entry-point group with a small contract and a **conformance kit** you can assert against in your own
+test suite. Pick the one that matches what you are adding:
 
 | You want to add… | Entry-point group | Contract type | Conformance kit | Guide |
 |------------------|-------------------|---------------|-----------------|-------|
@@ -52,6 +52,25 @@ verbs, so an installed plugin's commands appear under `pyramids` automatically. 
 plugin that fails to import or raises while registering is recorded and skipped rather than crashing the CLI — and
 `pyramids plugins list` reports what is installed and whether each plugin loaded. See the module docstring of
 `pyramids.cli_plugins` for the contract and a worked example.
+
+### The rules of each seam
+
+The seams share the entry-point mechanism but **not** one contract, so check the row for the one you are
+writing. In particular, a driver must declare exactly the version pyramids speaks, while a backend may declare a newer
+one. A compute backend whose version is too old raises; a GPU backend whose version is too old is ignored with a
+warning.
+
+| Entry-point group | `api_version` | Optional abilities | With none installed | With a broken plugin | Conformance kit |
+|---|---|---|---|---|---|
+| `pyramids.raster_drivers` | exactly 1 | declared in `capabilities` | the built-in reader is used | skipped with a warning | `pyramids.dataset.driver_conformance.assert_raster_driver_conforms` |
+| `pyramids.vector_drivers` | exactly 1 | declared in `capabilities` | the built-in reader is used | skipped with a warning | `pyramids.feature.driver_conformance.assert_vector_driver_conforms` |
+| `pyramids.sampling_drivers` | exactly 1 | declared in `capabilities` | raises | skipped with a warning | `pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms` |
+| `pyramids.mesh_drivers` | exactly 1 | declared in `capabilities` | the built-in reader is used | skipped with a warning | `pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms` |
+| `pyramids.compute_backend` | 2 or newer | looked up by method name | raises | skipped with a warning | `pyramids.base.backend_conformance.assert_compute_backend_conforms` |
+| `pyramids.plot_backends` | none | none | raises | skipped with a warning | `pyramids.base.plot_backend_conformance.assert_plot_backend_conforms` |
+| `pyramids.gpu_backend` | 1 or newer | looked up by method name | runs on the CPU | skipped with a warning | `pyramids.base.backend_conformance.assert_gpu_backend_conforms` |
+| `pyramids.gdal_plugin_path` | none | none | nothing changes | skipped silently | `pyramids.base.gdal_plugin_conformance.assert_gdal_plugin_path_conforms` |
+| `pyramids.cli_commands` | none | none | nothing changes | skipped, reported by `pyramids plugins list` | `pyramids.cli_plugin_conformance.assert_cli_plugin_conforms` |
 
 ## How registration works
 

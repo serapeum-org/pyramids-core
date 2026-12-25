@@ -10,9 +10,11 @@ callable by, in order:
 3. otherwise a branded :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` naming the
    backend and the extra to install.
 
-This mirrors the raster/vector driver seam in :mod:`pyramids.dataset._drivers` — same caching,
-re-entrancy guard and first-wins collision rule — so any third party registers a backend the same
-way. The default ``"matplotlib"`` backend is never resolved here: the facades short-circuit it to
+It shares the entry-point mechanism with the driver seams (caching, re-entrancy guard, first
+registration wins) but not their contract: a plot backend is a callable with no ``api_version``, no
+declared capabilities and no ``extra`` probe. The rules of every seam are recorded in
+`pyramids.base._driver_discovery.PLUGIN_CONTRACTS`. The default ``"matplotlib"``
+backend is never resolved here: the facades short-circuit it to
 their existing cleopatra path before calling in.
 """
 
@@ -43,8 +45,8 @@ __all__ = [
     "resolve_plot_backend",
 ]
 
-#: The entry-point group a third party registers a plot backend under. Mirrors the
-#: ``pyramids.raster_drivers`` / ``pyramids.vector_drivers`` driver groups.
+#: The entry-point group a third party registers a plot backend under. Part of the
+#: published contract, whose rules are recorded in `PLUGIN_CONTRACTS["plot_backends"]`.
 ENTRY_POINT_GROUP = "pyramids.plot_backends"
 
 #: The default backend — cleopatra/matplotlib. Never resolved here; the facades short-circuit it.
