@@ -74,9 +74,11 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
 
     Args:
         values: The `(NT, NY, NX)` stack; `_values()` when omitted.
+        ndv: The declared no-data sentinel. `None` declares none -- the knob #1994 added
+            so this module can express a sentinel-variation case without a second builder.
 
     Returns:
-        NetCDF: The container, `NDV` declared.
+        NetCDFBase: The container, with `ndv` declared on its variable `v`.
     """
     return make_time_cube(_values() if values is None else values, ndv=ndv)
 
