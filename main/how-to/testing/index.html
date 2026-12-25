@@ -8401,7 +8401,7 @@ so incremental solves stay cheap (~8–15 s when adding one extra on top of <cod
 </tr>
 <tr>
 <td><code>docs</code></td>
-<td>Everything needed to build the MkDocs site.</td>
+<td>Everything needed to build the MkDocs site and execute its notebooks, incl. pyramids-lazy.</td>
 </tr>
 <tr>
 <td><code>notebook</code></td>
@@ -8564,11 +8564,15 @@ Tracked in #457.</p>
 <p>These mirror the <code>extras-package</code> matrix entries. <code>--strict-extra-skips</code> is how the <code>parquet</code> and
 <code>stac</code> jobs fail on a missing-dependency skip (see "No silent skips"); run them with the flag to
 reproduce CI exactly. If these pass locally and <code>dev</code> passes too, CI should be green.</p>
+<p>The example notebooks that need the pyramids-lazy backend are skipped by the <code>notebooks</code> task and run
+by the <code>lazy_notebooks</code> matrix entry instead. To run one of them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>pytest<span class="w"> </span>--nbval<span class="w"> </span>--nbval-lax<span class="w"> </span>docs/examples/dask/overview.ipynb
+</code></pre></div>
 <h3 id="first-time-install"><a class="toclink" href="#first-time-install">First-time install</a><a class="headerlink" href="#first-time-install" title="Permanent link">#</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>dev
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="c1"># Opt in to the extras you need to hack on:</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>lazy
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>parquet
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>dev
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="c1"># Opt in to the extras you need to hack on:</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>lazy
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>pixi<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>parquet
 </code></pre></div>
 <p>Each extras env reuses the <code>default</code> solve group, so adding one on top of an
 existing <code>dev</code> install is 8–15 s per env (not a full re-solve).</p>
@@ -8610,9 +8614,9 @@ identifiers):</p>
 test tagged with one of these markers, auto-applies the matching
 <code>pytest.mark.skipif</code> when the extra's headline dep isn't importable. This means
 a test author writes:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">netcdf_lazy</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_kerchunk_roundtrip</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">):</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">netcdf_lazy</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_kerchunk_roundtrip</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">):</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="o">...</span>
 </code></pre></div>
 <p>and it runs wherever <code>[lazy]</code> is installed (the <code>lazy</code> env, and <code>dev</code> —
 <code>lazy</code> now ships kerchunk + h5py), auto-skipping only where those are
@@ -8622,9 +8626,9 @@ still available for inline use on individual test methods when a full class-leve
 overkill. (The <code>parquet_lazy</code> marker was retired from core when the lazy vector tests moved to
 <code>pyramids-lazy</code>; it lives there now.)</p>
 <h3 id="filtering"><a class="toclink" href="#filtering">Filtering</a><a class="headerlink" href="#filtering" title="Permanent link">#</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pytest<span class="w"> </span>-m<span class="w"> </span>netcdf_lazy<span class="w">                           </span><span class="c1"># only netcdf-lazy-tagged tests</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not (viz or lazy or interop or ...)"</span><span class="w">  </span><span class="c1"># drop every extras-gated test</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"netcdf_lazy and not slow"</span><span class="w">            </span><span class="c1"># compose with other markers</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pytest<span class="w"> </span>-m<span class="w"> </span>netcdf_lazy<span class="w">                           </span><span class="c1"># only netcdf-lazy-tagged tests</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not (viz or lazy or interop or ...)"</span><span class="w">  </span><span class="c1"># drop every extras-gated test</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"netcdf_lazy and not slow"</span><span class="w">            </span><span class="c1"># compose with other markers</span>
 </code></pre></div>
 <h2 id="coverage"><a class="toclink" href="#coverage">Coverage</a><a class="headerlink" href="#coverage" title="Permanent link">#</a></h2>
 <p>The <code>main-package</code> job enforces a <strong>88 % line + branch gate</strong> (<code>--cov-fail-under=88</code>
@@ -8641,10 +8645,10 @@ job's <code>.coverage</code> artifact, runs <code>coverage combine</code>, and e
 <h2 id="benchmarks"><a class="toclink" href="#benchmarks">Benchmarks</a><a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
 <p>The micro-benchmark suite lives in <code>tests/benchmarks/</code> (eight <code>test_bench_*.py</code> modules) and runs via
 the <code>benchmark</code> pixi task:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
 </code></pre></div>
 <p>Use <code>e2e</code>, not <code>dev</code>: three of these benchmarks measure the lazy/dask path, and <code>e2e</code> is the only core
-environment that installs the pyramids-lazy backend (#1834).</p>
+test environment that installs the pyramids-lazy backend (#1834).</p>
 <p>The suite sits <strong>inside</strong> <code>testpaths = ["tests"]</code> so a sweep of the test tree reaches it — it used to
 live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted
 because no pull request ever collected it (#1865). What keeps it out of ordinary runs is the
