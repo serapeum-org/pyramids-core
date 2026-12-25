@@ -244,6 +244,52 @@ def test_an_auxiliary_stays_with_the_axis_it_describes():
         assert _stored_dates(moved, name) == _dates([58.0, 59.0], pair)
 
 
+def _with_a_grouped_flag(path: Path, stamps: list[float]) -> str:
+    """`x/a` on days, and in `y` only a flag, on a `time` of its own in hours."""
+    _grouped(path, [0.0, 1.0, 2.0, 3.0], HOURS)
+    store = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    group = store.GetRootGroup().CreateGroup("z")
+    axis = group.CreateDimension("time", None, None, len(stamps))
+    kind = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    time = group.CreateMDArray("time", [axis], kind)
+    time.SetUnit(HOURS[0])
+    time.Write(np.asarray(stamps))
+    group.CreateMDArray("flag", [axis], kind).Write(np.arange(float(len(stamps))))
+    return str(path)
+
+
+@pytest.mark.filterwarnings("ignore:the axis holds")
+@pytest.mark.parametrize("operation", ["cumsum", "pad", "weighted", "to_crs"])
+def test_an_auxiliary_on_an_axis_of_its_own_keeps_its_dates(operation, tmp_path):
+    """No gridded variable uses its `time`, so nothing relabelled it: it became `a`'s days."""
+    stamps = [240.0, 241.0, 242.0, 243.0]
+    source = NetCDF.read_file(_with_a_grouped_flag(tmp_path / "flag.nc", stamps))
+    result = WHOLE_FILE[operation](source)
+    assert _stored_dates(result, "flag") == _dates(stamps, HOURS)
+
+
+def test_a_flag_on_its_own_axis_is_not_streamed(tmp_path):
+    """The streamed file would write it on the gridded variable's `time`."""
+    source = NetCDF.read_file(
+        _with_a_grouped_flag(tmp_path / "flag.nc", [240.0, 241.0, 242.0, 243.0])
+    )
+    variables = {"x/a": source.get_variable("x/a")}
+    group = source._working_group()
+    assert not NetCDF._stream_feasible(group, variables, ["x/a"], ["z/flag"])
+    assert NetCDF._stream_feasible(group, variables, ["x/a"], [])
+
+
+def test_adding_a_longer_axis_brings_its_dates():
+    """It took a `time_3` of the right length: another donor's dates, or none at all."""
+    receiver = _cube("a", [0.0, 24.0], DAYS)
+    with pytest.warns(UserWarning, match="'time_3'"):
+        receiver.variables.add(_cube("b", [0.0, 1.0, 2.0], HOURS))
+    with pytest.warns(UserWarning, match="'time_3_2'"):
+        receiver.variables.add(_cube("c", [100.0, 101.0, 102.0], DAYS))
+    assert _read_dates(receiver, "b") == _dates([0.0, 1.0, 2.0], HOURS)
+    assert _read_dates(receiver, "c") == _dates([100.0, 101.0, 102.0], DAYS)
+
+
 def test_new_labels_do_not_take_the_old_units():
     """Coordinates the caller passes are the caller's, so the donor's units do not describe them."""
     receiver = _cube("a", [0.0, 24.0], DAYS)

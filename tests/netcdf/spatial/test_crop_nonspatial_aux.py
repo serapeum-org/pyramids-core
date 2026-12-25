@@ -453,6 +453,15 @@ class TestSpatialVariableNames:
 class TestCarryAuxVariablesWarn:
     """`_carry_aux_variables` warns (not raises) when a copy fails."""
 
+    @staticmethod
+    def _refusing() -> Mock:
+        """An empty result container whose every copy fails."""
+        result = Mock()
+        result._working_group.return_value.GetDimensions.return_value = []
+        result._working_group.return_value.GetMDArrayNames.return_value = []
+        result._varops._copy_variables.side_effect = RuntimeError("boom")
+        return result
+
     def test_warns_when_add_variable_fails(self):
         """A failed copy warns and does not abort the operation.
 
@@ -461,8 +470,7 @@ class TestCarryAuxVariablesWarn:
             naming the variable, no exception propagated.
         """
         cube = _era5_like_cube()
-        result = Mock()
-        result._varops._copy_variables.side_effect = RuntimeError("boom")
+        result = self._refusing()
         with pytest.warns(UserWarning, match="could not carry"):
             cube._carry_aux_variables(result, ["number"], "crop")
 
@@ -475,8 +483,7 @@ class TestCarryAuxVariablesWarn:
             data loss is visible at a glance.
         """
         cube = _era5_like_cube()
-        result = Mock()
-        result._varops._copy_variables.side_effect = RuntimeError("boom")
+        result = self._refusing()
         with pytest.warns(UserWarning, match="could not carry 2 non-spatial") as record:
             cube._carry_aux_variables(result, ["number", "expver"], "crop")
         assert len(record) == 1, f"must emit exactly one warning, got {len(record)}"

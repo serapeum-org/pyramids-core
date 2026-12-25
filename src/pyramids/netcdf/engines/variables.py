@@ -21,7 +21,7 @@ own GDAL plumbing (``_writable_root_group`` / ``_replace_raster`` /
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -144,11 +144,6 @@ class _Variables(_Engine["NetCDFBase"]):
                 adds after the first keeps its band axis' calendar through `to_file`
                 (#1179). Defaults to None, which takes the time units `dataset` itself
                 carries.
-
-        Warns:
-            UserWarning: The container's dimension of that name holds other coordinate values,
-                or reads the same ones as other dates, so the variable was written on a new
-                dimension the message names.
             copy: When True (the default) an in-memory container is copied
                 before mutation so that any handle sharing the same backing
                 `gdal.Dataset` (a `get_group()` view, or a caller holding
@@ -159,6 +154,11 @@ class _Variables(_Engine["NetCDFBase"]):
                 containers, which must copy to escape netCDF data mode, and for a
                 `get_group()` view, whose raster is shared with its parent.
                 Defaults to True.
+
+        Warns:
+            UserWarning: The container's dimension of that name holds other coordinate values,
+                or reads the same ones as other dates, so the variable was written on a new
+                dimension the message names.
 
         Raises:
             ValueError: If called on a dataset without a root group
@@ -347,7 +347,7 @@ class _Variables(_Engine["NetCDFBase"]):
         variable_name: str | None,
         *,
         copy: bool,
-        follow_labels: bool = False,
+        follow: Mapping[str, str] | None = None,
     ):
         """What :meth:`add_variable` does, and what carrying an auxiliary through an operation does.
 
@@ -355,9 +355,8 @@ class _Variables(_Engine["NetCDFBase"]):
             dataset: As :meth:`add_variable` takes it.
             variable_name: As :meth:`add_variable` takes it.
             copy: As :meth:`add_variable` takes it.
-            follow_labels: Put a variable on this container's time dimension even when that holds
-                other dates. For an auxiliary carried through an operation that relabelled the
-                axis (`convert_calendar`, `assign_coords`): its steps are the relabelled ones.
+            follow: As `_resolve_dst_dimensions` takes it, for an auxiliary carried through an
+                operation that relabelled its axis (`convert_calendar`, `assign_coords`).
         """
         nc = self._ds
         working_group = nc._working_group()
@@ -396,7 +395,7 @@ class _Variables(_Engine["NetCDFBase"]):
             # use a suffixed name to avoid overwriting the original.
             existing = dst_rg.GetMDArrayNames() or []
             target_name = _free_target_name(var, existing)
-            nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow_labels)
+            nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow)
 
         if not in_place:
             nc._replace_raster(dst)
