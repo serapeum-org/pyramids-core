@@ -815,7 +815,7 @@ def detect_axis(
     Args:
         name: Variable or dimension short name.
         attrs: Variable attribute dictionary. Attribute *names* are matched
-            case-insensitively (``Axis``/``AXIS`` are treated as ``axis``), since
+            case-insensitively (`Axis`/`AXIS` are treated as `axis`), since
             GDAL preserves the on-disk key casing and some writers capitalize them.
         units: Unit string (separate from attrs for flexibility).
 
@@ -823,20 +823,20 @@ def detect_axis(
         One of `"X"`, `"Y"`, `"Z"`, `"T"`, or None.
 
     Examples:
-        - An explicit ``axis`` attribute wins over everything else:
+        - An explicit `axis` attribute wins over everything else:
             ```python
             >>> from pyramids.netcdf.cf import detect_axis
             >>> detect_axis("foo", {"axis": "X"})
             'X'
 
             ```
-        - A ``standard_name`` is matched against the CF table:
+        - A `standard_name` is matched against the CF table:
             ```python
             >>> detect_axis("foo", {"standard_name": "latitude"})
             'Y'
 
             ```
-        - A ``units`` string of the form ``<period> since <epoch>`` marks a time axis:
+        - A `units` string of the form `<period> since <epoch>` marks a time axis:
             ```python
             >>> detect_axis("foo", {"units": "days since 1970-01-01"})
             'T'
@@ -849,13 +849,13 @@ def detect_axis(
 
             ```
         - Attribute *names* are matched case-insensitively, so capitalized keys
-            (e.g. ``Axis``) still classify the coordinate:
+            (e.g. `Axis`) still classify the coordinate:
             ```python
             >>> detect_axis("foo", {"Axis": "Y"})
             'Y'
 
             ```
-        - An unrecognized name with no usable attributes returns ``None``:
+        - An unrecognized name with no usable attributes returns `None`:
             ```python
             >>> detect_axis("ensemble", {}) is None
             True

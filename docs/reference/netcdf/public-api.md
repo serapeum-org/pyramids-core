@@ -62,8 +62,8 @@ Two concrete shapes share this base, and several members behave differently acro
 
 ## Engine accessors
 
-The four engines `NetCDFBase` defines itself. `spatial`, `vector`, `cell`, `bands`, `cog` and `glyph` are inherited
-from `Dataset`.
+The four engines `NetCDFBase` defines itself. `spatial`, `vector`, `cell`, `bands`, `cog`, `glyph`, `georef` and
+`terrain` are inherited from `Dataset`.
 
 | Member      | What it does                                                                                 |
 |-------------|----------------------------------------------------------------------------------------------|
