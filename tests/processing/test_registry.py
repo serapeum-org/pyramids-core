@@ -216,7 +216,8 @@ class TestRegistryMatchesCli:
     """The registry and the CLI declare one schema per op (issue #1968)."""
 
     @pytest.fixture(scope="class")
-    def parsers(self):
+    @classmethod
+    def parsers(cls):
         """Every CLI verb's parser, keyed by its command path."""
         return dict(_iter_subparsers(_build_parser()))
 
