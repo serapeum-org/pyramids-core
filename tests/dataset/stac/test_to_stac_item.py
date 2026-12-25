@@ -18,6 +18,7 @@ from pyramids.dataset._stac import (
     _encode_nodata,
     _LonSpan,
     _split_antimeridian,
+    _to_iso,
     to_stac_item,
 )
 from pyramids.dataset.engines.io import _IO
@@ -1571,6 +1572,25 @@ class TestStacItemDatetimeCarriesAnOffset:
         item = wgs84_dataset.io.to_stac_item("x", asset_href="s.tif", datetime=given)
         assert item["properties"]["datetime"] == expected, (
             f"{given!r} must emit {expected}, got {item['properties']['datetime']}"
+        )
+
+    @pytest.mark.parametrize(
+        "given", ["", "   ", None, 42], ids=["empty", "blank", "none", "non-timestamp"]
+    )
+    def test_a_value_that_is_not_an_instant_passes_through(self, given):
+        """A value carrying no instant is returned untouched.
+
+        Args:
+            given: The value handed to `_to_iso`.
+
+        Test scenario:
+            Issue #1954's passthrough arm. An empty or blank string parses to `None`, and
+            a non-datetime, non-string value is not a timestamp at all -- neither must be
+            rewritten, and neither must raise, because `to_stac_item` relies on `None`
+            reaching the STAC-valid `datetime: null` + range form.
+        """
+        assert _to_iso(given) == given, (
+            f"{given!r} must pass through, got {_to_iso(given)!r}"
         )
 
     def test_a_datetime_range_carries_offsets_too(self, wgs84_dataset):
