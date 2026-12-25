@@ -3556,8 +3556,32 @@ def _outline_footprint_4326(
 
 
 def _to_iso(value: Any) -> Any:
-    """Serialise a datetime-like value via ``isoformat()``; pass strings/None through."""
-    return value.isoformat() if hasattr(value, "isoformat") else value
+    """Render a datetime-like value as the RFC 3339 spelling STAC requires.
+
+    A naive value is read as UTC, matching every other datetime entry point in the
+    package, and an aware value in another zone is normalised to UTC -- so one instant
+    has one spelling whichever form it arrived in. `None` and anything that is not a
+    datetime or a string pass through untouched.
+
+    Args:
+        value: A `datetime`, an RFC 3339 string, or `None`.
+
+    Returns:
+        Any: `YYYY-MM-DDTHH:MM:SSZ` for a datetime or timestamp string, else `value`.
+
+    Raises:
+        ValueError: When `value` is a string that is not RFC 3339.
+    """
+    # Function-scoped to break the pyramids.stac -> _loader -> pyramids.dataset cycle,
+    # the same reason the other `pyramids.stac` imports in this module are scoped.
+    from pyramids.stac._geoparquet import _format_rfc3339, _parse_rfc3339
+
+    rendered = value
+    if isinstance(value, (_datetime_cls, str)):
+        moment = _parse_rfc3339(value)
+        if moment is not None:
+            rendered = _format_rfc3339(moment)
+    return rendered
 
 
 def _proj_fields(

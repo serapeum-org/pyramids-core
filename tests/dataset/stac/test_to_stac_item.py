@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import inspect
 import warnings
 
@@ -174,18 +175,19 @@ class TestToStacItem:
         )
         assert asset["roles"] == ["data"], f"roles: {asset['roles']}"
 
-    def test_datetime_isoformat(self, wgs84_dataset):
-        """A datetime object is serialised via isoformat().
+    def test_datetime_is_rendered_as_rfc3339(self, wgs84_dataset):
+        """A datetime object is serialised as an RFC 3339 instant.
 
         Test scenario:
-            A datetime.datetime becomes its ISO string in properties.
+            Updated for issue #1954. This asserted `when.isoformat()`, which for a naive
+            datetime is offset-less and therefore invalid RFC 3339 -- the exact output the
+            STAC spec forbids, pinned as if it were the contract. A naive value is now
+            read as UTC and carries the `Z`.
         """
-        import datetime as dt
-
         when = dt.datetime(2023, 6, 1, 12, 0, 0)
         item = wgs84_dataset.io.to_stac_item("x", asset_href="s.tif", datetime=when)
-        assert item["properties"]["datetime"] == when.isoformat(), (
-            f"a datetime must be serialised as {when.isoformat()!r}, got "
+        assert item["properties"]["datetime"] == "2023-06-01T12:00:00Z", (
+            "a datetime must be serialised as '2023-06-01T12:00:00Z', got "
             f"{item['properties']['datetime']!r}"
         )
 
@@ -291,14 +293,14 @@ class TestToStacItemDatetime:
         assert props["start_datetime"] == "2023-06-01T00:00:00Z", props
         assert props["end_datetime"] == "2023-06-30T00:00:00Z", props
 
-    def test_range_datetimes_isoformat(self, wgs84_dataset):
-        """datetime objects in the range are serialised via isoformat().
+    def test_range_datetimes_are_rendered_as_rfc3339(self, wgs84_dataset):
+        """Range datetimes are serialised as RFC 3339 instants.
 
         Test scenario:
-            A datetime.datetime start/end becomes its ISO string.
+            Updated for issue #1954, same reason as `test_datetime_is_rendered_as_rfc3339`:
+            the range properties went through the same `_to_iso` and this pinned the
+            offset-less spelling.
         """
-        import datetime as dt
-
         item = wgs84_dataset.io.to_stac_item(
             "x",
             asset_href="s.tif",
@@ -306,8 +308,8 @@ class TestToStacItemDatetime:
             start_datetime=dt.datetime(2023, 1, 1),
             end_datetime=dt.datetime(2023, 12, 31),
         )
-        assert item["properties"]["start_datetime"] == "2023-01-01T00:00:00", (
-            "start_datetime must be the ISO form '2023-01-01T00:00:00', got "
+        assert item["properties"]["start_datetime"] == "2023-01-01T00:00:00Z", (
+            "start_datetime must be the RFC 3339 form '2023-01-01T00:00:00Z', got "
             f"{item['properties'].get('start_datetime')!r}"
         )
 
@@ -1529,3 +1531,61 @@ class TestTheMethodForwardsEveryKeyword:
         assert item["assets"]["data"]["roles"] == ["overview"], (
             f"a tuple of roles should be honoured, got {item['assets']['data']}"
         )
+
+
+class TestStacItemDatetimeCarriesAnOffset:
+    """Tests that every emitted STAC datetime is valid RFC 3339."""
+
+    @pytest.mark.parametrize(
+        "given, expected",
+        [
+            (dt.datetime(2020, 1, 1, 12), "2020-01-01T12:00:00Z"),
+            (
+                dt.datetime(2020, 1, 1, 12, tzinfo=dt.timezone.utc),
+                "2020-01-01T12:00:00Z",
+            ),
+            (
+                dt.datetime(2020, 1, 1, 12, tzinfo=dt.timezone(dt.timedelta(hours=2))),
+                "2020-01-01T10:00:00Z",
+            ),
+            ("2020-01-01T12:00:00", "2020-01-01T12:00:00Z"),
+            ("2020-01-01T12:00:00Z", "2020-01-01T12:00:00Z"),
+        ],
+        ids=["naive-object", "utc-object", "offset-object", "naive-string", "z-string"],
+    )
+    def test_one_instant_has_one_spelling(self, wgs84_dataset, given, expected):
+        """Every accepted input form emits the same RFC 3339 instant.
+
+        Args:
+            given: The datetime or string handed to `to_stac_item`.
+            expected: The single spelling it must produce.
+
+        Test scenario:
+            Issue #1954. `_to_iso` called `isoformat()`, which emits no offset for a naive
+            datetime -- output RFC 3339 and the STAC spec forbid -- passed a naive string
+            through untouched, and left a non-UTC offset unnormalised. One instant had
+            four spellings depending on which form it arrived in. The maintainer chose to
+            assume UTC for a naive input, matching the six sites in this package that
+            already do so.
+        """
+        item = wgs84_dataset.io.to_stac_item("x", asset_href="s.tif", datetime=given)
+        assert item["properties"]["datetime"] == expected, (
+            f"{given!r} must emit {expected}, got {item['properties']['datetime']}"
+        )
+
+    def test_a_datetime_range_carries_offsets_too(self, wgs84_dataset):
+        """`start_datetime` and `end_datetime` are RFC 3339 as well.
+
+        Test scenario:
+            Issue #1954 understates the symptom: the range properties went through the
+            same `_to_iso` and carried the same offset-less spelling.
+        """
+        item = wgs84_dataset.io.to_stac_item(
+            "x",
+            asset_href="s.tif",
+            start_datetime=dt.datetime(2020, 1, 1),
+            end_datetime=dt.datetime(2020, 1, 2),
+        )
+        props = item["properties"]
+        assert props["start_datetime"] == "2020-01-01T00:00:00Z", props
+        assert props["end_datetime"] == "2020-01-02T00:00:00Z", props
