@@ -228,6 +228,7 @@ class TestIndirection:
         pytestmark: str,
         importee: str = "require_cleopatra",
         call: str = "require_cleopatra()",
+        extra_args: tuple[str, ...] = (),
     ) -> subprocess.CompletedProcess:
         """Run a one-test pytest session whose test trips a gate only through a helper."""
         repo_root = Path(__file__).resolve().parents[2]
@@ -276,6 +277,7 @@ class TestIndirection:
                 "-q",
                 "-p",
                 "no:cacheprovider",
+                *extra_args,
             ],
             capture_output=True,
             text=True,
@@ -316,6 +318,26 @@ class TestIndirection:
         tail = proc.stdout[-3000:]
         assert "test_through_a_helper  ->  add @pytest.mark.zarr" in proc.stdout, tail
         assert proc.returncode == 1, f"expected exit 1, got {proc.returncode}\n{tail}"
+
+    def test_an_offender_in_an_xdist_worker_still_fails_the_run(self, tmp_path: Path):
+        """The report survives pytest-xdist, which is how CI runs the whole `tests/netcdf` subtree.
+
+        A worker's `session.exitstatus` never reaches the controller, and xdist unregisters the
+        terminal reporter inside workers, so a plugin that only mutates those loses both halves of
+        its report. `tests.yml:84` runs `tests/netcdf` with `-n auto --dist loadfile`, and
+        `:97` excludes that subtree from the serial leg, so a silent tracer there covers nothing --
+        including #1987, which was fixed inside it.
+        """
+        project = tmp_path / "xdist"
+        project.mkdir()
+        proc = self._run_inner(
+            project, "pytest.mark.core", extra_args=("-n", "2", "--dist", "loadfile")
+        )
+        tail = proc.stdout[-3000:]
+        assert "test_through_a_helper  ->  add @pytest.mark.plot" in proc.stdout, tail
+        assert proc.returncode == 1, (
+            f"expected exit 1 under xdist, got {proc.returncode}\n{tail}"
+        )
 
     def test_the_marker_clears_the_same_test(self, tmp_path: Path):
         """The identical test passes once it declares `plot` — the tracer only reports a real gap."""

@@ -65,6 +65,9 @@ PACKAGE_MARKERS: dict[str, str] = {
 #              arranged. `tests/guards/test_marker_hygiene.py` makes the same carve-out.
 EXEMPT_MARKERS = frozenset({"core_only", "benchmark"})
 
+# Key under which a pytest-xdist worker forwards its offenders to the controller.
+_WORKER_KEY = "extras_gate_offenders"
+
 
 class ExtrasGateTracer:
     """Records extras-gate calls per test and reports the ones missing their marker."""
@@ -74,6 +77,8 @@ class ExtrasGateTracer:
         self._current: Any = None
         self._touched: dict[str, dict[str, set[str]]] = {}
         self._restore: list[tuple[Any, str, Any]] = []
+        # Offenders reported by pytest-xdist workers, collected on the controller.
+        self._remote: set[tuple[str, str]] = set()
 
     def record(self, item: Any, marker: str) -> None:
         """Note that `item` reached the gate guarding `marker`."""
@@ -89,13 +94,17 @@ class ExtrasGateTracer:
         record["gates"].add(marker)
 
     def offenders(self) -> list[tuple[str, str]]:
-        """Return `(nodeid, marker)` for every traced test missing a gate's marker."""
-        rows: list[tuple[str, str]] = []
-        for nodeid, record in sorted(self._touched.items()):
+        """Return `(nodeid, marker)` for every traced test missing a gate's marker.
+
+        Includes rows forwarded by pytest-xdist workers, so a controller that ran no tests itself
+        still reports everything the workers saw.
+        """
+        rows: set[tuple[str, str]] = set(self._remote)
+        for nodeid, record in self._touched.items():
             if not (record["markers"] & EXEMPT_MARKERS):
-                for marker in sorted(record["gates"] - record["markers"]):
-                    rows.append((nodeid, marker))
-        return rows
+                for marker in record["gates"] - record["markers"]:
+                    rows.add((nodeid, marker))
+        return sorted(rows)
 
     def install(self) -> None:
         """Wrap `require_optional` in its defining module and in every alias of it."""
@@ -156,9 +165,23 @@ class ExtrasGateTracer:
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
-        """Fail the run when a traced test is missing its marker."""
-        if self.offenders():
+        """Fail the run when a traced test is missing its marker, or forward from an xdist worker.
+
+        In a worker, `config.workeroutput` is the only channel back to the controller: a worker's
+        `session.exitstatus` is discarded (the controller's code comes from the test reports it
+        received) and xdist unregisters the terminal reporter there, so a worker that merely set
+        its own exit code and printed a section would report nothing at all.
+        """
+        workeroutput = getattr(session.config, "workeroutput", None)
+        if workeroutput is not None:
+            workeroutput[_WORKER_KEY] = self.offenders()
+        elif self.offenders():
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+    def pytest_testnodedown(self, node: Any, error: Any) -> None:
+        """Collect an xdist worker's offenders as it shuts down (controller side)."""
+        forwarded = getattr(node, "workeroutput", {}).get(_WORKER_KEY) or []
+        self._remote.update((nodeid, marker) for nodeid, marker in forwarded)
 
     def pytest_terminal_summary(self, terminalreporter: Any) -> None:
         """List each test that reached a gate without declaring the matching marker."""
