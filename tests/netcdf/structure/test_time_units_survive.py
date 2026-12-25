@@ -427,6 +427,17 @@ def test_adding_the_time_coordinate_itself():
     assert "time-new" not in receiver._raster.GetRootGroup().GetMDArrayNames()
 
 
+def test_adding_a_time_coordinate_of_another_length():
+    """The receiver's `time` cannot hold it, so it gets a dimension beside that one."""
+    receiver = _cube("a", [0.0, 24.0], DAYS)
+    donor = _cube("b", [5.0, 6.0, 7.0], HOURS)
+    with pytest.warns(UserWarning, match="'time_3'"):
+        receiver.variables.add(donor, "time")
+    assert receiver.dimension_sizes["time_3"] == 3
+    assert _stored_dates(receiver, "time-new") == _dates([5.0, 6.0, 7.0], HOURS)
+    assert _read_dates(receiver, "a") == _dates([0.0, 24.0], DAYS)
+
+
 def test_new_labels_do_not_take_the_old_units():
     """Coordinates the caller passes are the caller's, so the donor's units do not describe them."""
     receiver = _cube("a", [0.0, 24.0], DAYS)
