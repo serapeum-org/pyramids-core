@@ -4,16 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from pyramids.base._errors import StacAssetError
-from pyramids.dataset import Dataset
+from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.stac._item import (
     asset_alternate_href,
     preferred_asset_href,
     preferred_asset_source,
 )
 from pyramids.stac._loader import load_asset, resolved_href, which_engine
+from pyramids.stac._vrt import build_vrt_from_stac
+from tests._helpers import write_raster
 
 pytestmark = pytest.mark.core
 
@@ -306,3 +309,99 @@ class TestAlternateMediaType:
         assert type(dataset) is Dataset, (
             f"the alternate's type should select the GDAL reader, got {type(dataset)}"
         )
+
+
+@pytest.fixture
+def mirrored_item(tmp_path):
+    """An item whose two assets each have an `s3` mirror holding other pixels.
+
+    Returns:
+        dict: `red` is 1 at the canonical href and 10 at the mirror; `nir` is 2
+            and 20. The pixel read back therefore says which copy was opened.
+    """
+    assets = {}
+    for key, value in (("red", 1.0), ("nir", 2.0)):
+        paths = [
+            write_raster(
+                tmp_path / f"{key}_{name}.tif",
+                np.full((4, 4), number, dtype="float32"),
+                (0.0, 4.0),
+            )
+            for name, number in (("https", value), ("s3", value * 10))
+        ]
+        assets[key] = {"href": paths[0], "alternate": {"s3": {"href": paths[1]}}}
+    return {
+        "id": "i1",
+        "bbox": [0.0, 0.0, 4.0, 4.0],
+        "properties": {"datetime": "2024-01-01T00:00:00Z"},
+        "assets": assets,
+    }
+
+
+def _read_single(item, **kwargs):
+    """Read `red` through the one-timestep-per-item mode."""
+    return DatasetCollection.from_stac([item], "red", **kwargs).values[0, 0, 0]
+
+
+def _read_grouped(item, **kwargs):
+    """Read `red` through the mosaicking mode."""
+    cube = DatasetCollection.from_stac([item], "red", groupby="id", **kwargs)
+    return cube.values[0, 0, 0]
+
+
+def _read_multi(item, **kwargs):
+    """Read `red` out of the band-stacking mode."""
+    cube = DatasetCollection.from_stac([item], ["red", "nir"], **kwargs)
+    return cube.iloc(0).io.read_array()[0, 0, 0]
+
+
+def _read_vrt(item, **kwargs):
+    """Read `red` through the VRT mosaic."""
+    return build_vrt_from_stac([item], "red", **kwargs).io.read_array()[0, 0]
+
+
+def _read_asset(item, **kwargs):
+    """Read `red` through `load_asset`, the reader the others must match."""
+    return load_asset(item, "red", **kwargs).io.read_array()[0, 0]
+
+
+class TestCollectionBuildersHonourAlternate:
+    """Every multi-item entry point can reach a mirror `load_asset` can (#1978)."""
+
+    @pytest.mark.parametrize(
+        "read", [_read_asset, _read_single, _read_grouped, _read_multi, _read_vrt]
+    )
+    @pytest.mark.parametrize(
+        "alternate, expected",
+        [(None, 1.0), ("s3", 10.0), (["gs", "s3"], 10.0), ("gs", 1.0)],
+    )
+    def test_opens_the_copy_that_was_asked_for(
+        self, mirrored_item, read, alternate, expected
+    ):
+        """The pixels come from the mirror when it matches, else the canonical href.
+
+        Args:
+            read: The entry point under test.
+            alternate: The mirror preference.
+            expected: The pixel only the right copy holds.
+        """
+        assert read(mirrored_item, alternate=alternate) == expected
+
+    @pytest.mark.parametrize("groupby", [None, "id"])
+    def test_the_mirror_is_what_gets_rewritten(self, mirrored_item, groupby):
+        """`patch_url` receives the chosen mirror, not the canonical href.
+
+        Args:
+            groupby: The build mode; the grouped one patches hrefs on its own path.
+        """
+        seen = []
+
+        def patch(href):
+            seen.append(href)
+            return href
+
+        DatasetCollection.from_stac(
+            [mirrored_item], "red", alternate="s3", patch_url=patch, groupby=groupby
+        )
+        mirror = mirrored_item["assets"]["red"]["alternate"]["s3"]["href"]
+        assert seen == [mirror]

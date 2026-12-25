@@ -39,7 +39,7 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 from datetime import datetime as _datetime_cls
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 import numpy as np
 import shapely
@@ -91,7 +91,9 @@ def _iter_items(items: Any) -> list[Any]:
     )
 
 
-def _resolve_asset_href(item: Any, asset_key: str) -> str:
+def _resolve_asset_href(
+    item: Any, asset_key: str, alternate: str | Sequence[str] | None = None
+) -> str:
     """Return the href of a named asset on a STAC Item.
 
     Supports both :class:`pystac.Asset` (`.href` attribute) and
@@ -105,9 +107,12 @@ def _resolve_asset_href(item: Any, asset_key: str) -> str:
         item: Any object with an `assets` dict mapping asset keys
             to objects / dicts bearing an `href`.
         asset_key: Asset name (`"B04"`, `"visual"`,...).
+        alternate: `alternate-assets` key (or keys in preference order) to
+            prefer over the canonical href. `None` (the default) uses the
+            canonical href; an unmatched preference falls back to it.
 
     Returns:
-        str: The asset's href.
+        str: The href of the copy to read.
 
     Raises:
         StacAssetError: When `asset_key` is not present on the item, or when
@@ -119,10 +124,10 @@ def _resolve_asset_href(item: Any, asset_key: str) -> str:
     # imports pyramids.dataset.Dataset. Top-level importing pyramids.stac here
     # would therefore fail mid-init. (Same carve-out as the DatasetCollection
     # import in from_stac below.)
-    from pyramids.stac._item import asset_href, get_asset
+    from pyramids.stac._item import get_asset, preferred_asset_href
 
     asset = get_asset(item, asset_key)
-    return asset_href(asset, item=item, asset_key=asset_key)
+    return preferred_asset_href(asset, alternate, item=item, asset_key=asset_key)
 
 
 def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None]:
@@ -278,7 +283,7 @@ def _materialise_asset(
 def _single_asset_hrefs(
     item_list: list[Any],
     asset: str,
-    sign: Callable[[str], str],
+    locate: Callable[[Any, str], str],
     *,
     cfg: Any,
     rescale: bool,
@@ -291,7 +296,8 @@ def _single_asset_hrefs(
     Args:
         item_list: The (already filtered) STAC items.
         asset: The asset key, or alias, to read from each item.
-        sign: The combined `patch_url` + `signer.sign_href` href rewriter.
+        locate: Maps an item and asset key to the href to open
+            (:meth:`_HrefRewriter.locate`).
         cfg: The `stac_cfg`-style mapping, or `None`.
         rescale: Apply each asset's `raster:bands` `scale` / `offset`.
         gdal_env: Signer GDAL config installed around the materialising reads.
@@ -322,7 +328,7 @@ def _single_asset_hrefs(
     for index, item in enumerate(item_list):
         key, collection_id = _asset_key_for(item, asset, cfg)
         try:
-            href = sign(_resolve_asset_href(item, key))
+            href = locate(item, key)
         except StacAssetError:
             if not skip_missing:
                 raise
@@ -347,38 +353,12 @@ def _single_asset_hrefs(
     return hrefs, kept_items, unreadable
 
 
-def _horizontal_bounds(b: Sequence[float]) -> tuple[float, float, float, float]:
-    """Extract `(west, south, east, north)` from a 2D or 3D bbox.
-
-    A GeoJSON / STAC bbox (RFC 7946 §5) is `[west, south, east, north]`
-    in 2D and `[west, south, min_elev, east, north, max_elev]` in 3D.
-    The horizontal members are the first two values and the two values
-    starting at the midpoint, so this works for both lengths.
-
-    Args:
-        b: A bbox sequence of length 4 (2D) or 6 (3D).
-
-    Returns:
-        The `(west, south, east, north)` horizontal extent as floats.
-
-    Raises:
-        ValueError: When `b` has neither 4 nor 6 elements.
-    """
-    n = len(b)
-    if n not in (4, 6):
-        raise ValueError(
-            f"bbox must have 4 (2D) or 6 (3D) elements, got {n}: {list(b)!r}"
-        )
-    half = n // 2
-    return float(b[0]), float(b[1]), float(b[half]), float(b[half + 1])
-
-
 def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
     """Validate that `bbox` is a lon/lat (WGS84) box (L1).
 
     STAC item bboxes are WGS84 by spec, and :meth:`from_stac` compares the
     query box against them directly, so the query box must also be lon/lat.
-    A projected box (e.g. UTM metres like ``600000``) silently matches nothing;
+    A projected box (e.g. UTM metres like `600000`) silently matches nothing;
     rejecting it up front turns that into a clear error.
 
     Args:
@@ -386,9 +366,13 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
 
     Raises:
         ValueError: When any horizontal coordinate falls outside
-            ``[-180, 180]`` (longitude) / ``[-90, 90]`` (latitude).
+            `[-180, 180]` (longitude) / `[-90, 90]` (latitude).
     """
-    west, south, east, north = _horizontal_bounds(bbox)
+    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
+    # pyramids.dataset import cycle (see _resolve_asset_href above).
+    from pyramids.stac._item import horizontal_bounds
+
+    west, south, east, north = horizontal_bounds(bbox)
     lon_ok = -180.0 <= west <= 180.0 and -180.0 <= east <= 180.0
     lat_ok = -90.0 <= south <= 90.0 and -90.0 <= north <= 90.0
     if not (lon_ok and lat_ok):
@@ -426,24 +410,24 @@ def _item_intersects_bbox(
     """Return True if `item.bbox` overlaps `bbox` (lon/lat box).
 
     Reads `item.bbox` through the shared duck-typed accessor
-    (:func:`pyramids.stac._item.item_bbox`), so pystac Items and raw JSON dicts
-    are handled identically here and in the STAC readers. Both the query `bbox`
-    and the item bbox may be 2D (4-element) or 3D (6-element) — only the
-    horizontal extent is compared (see :func:`_horizontal_bounds`). Longitude
-    overlap is antimeridian-aware (a box with ``west > east`` is treated as
-    wrapping the dateline). Items without a bbox are treated as intersecting
-    (permissive default — the caller opted in to the bbox filter, not the item).
+    (:func:`pyramids.stac._item.item_horizontal_bounds`), so pystac Items and raw
+    JSON dicts are handled identically here and in the STAC readers. Both the
+    query `bbox` and the item bbox may be 2D (4-element) or 3D (6-element) — only
+    the horizontal extent is compared. Longitude overlap is antimeridian-aware (a
+    box with `west > east` is treated as wrapping the dateline). Items without a
+    bbox, or with an empty one, are treated as intersecting (permissive default —
+    the caller opted in to the bbox filter, not the item).
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_bbox
+    from pyramids.stac._item import horizontal_bounds, item_horizontal_bounds
 
-    box = item_bbox(item)
-    if box is None:
+    item_bounds = item_horizontal_bounds(item)
+    if item_bounds is None:
         result = True
     else:
-        q_west, q_south, q_east, q_north = _horizontal_bounds(bbox)
-        i_west, i_south, i_east, i_north = _horizontal_bounds(box)
+        q_west, q_south, q_east, q_north = horizontal_bounds(bbox)
+        i_west, i_south, i_east, i_north = item_bounds
         lat_overlap = not (i_north < q_south or i_south > q_north)
         result = lat_overlap and _lon_overlaps(q_west, q_east, i_west, i_east)
     return result
@@ -452,13 +436,14 @@ def _item_intersects_bbox(
 class _HrefRewriter:
     """How a build turns a catalogue href into something GDAL can open.
 
-    `patch_url`, `signer` and the signer's `gdal_env()` are one concept rather
-    than three arguments: they are born together as :func:`from_stac`
-    parameters, every href passes through `patch_url` then `signer.sign_href` in
-    that fixed order, and the GDAL configuration the signer carries is read once
-    and installed around every read of the hrefs it produced. Keeping them here
-    means the mode builders receive one collaborator instead of threading the
-    pair plus its derived environment through their own signatures.
+    `alternate`, `patch_url`, `signer` and the signer's `gdal_env()` are one
+    concept rather than four arguments: they are born together as
+    :func:`from_stac` parameters, `alternate` picks which copy of the asset to
+    read, its href passes through `patch_url` then `signer.sign_href` in that
+    fixed order, and the GDAL configuration the signer carries is read once and
+    installed around every read of the hrefs it produced. Keeping them here means
+    the mode builders receive one collaborator instead of threading them all
+    through their own signatures.
 
     Attributes:
         patch_url: The caller's href rewriter, applied first, or `None`.
@@ -466,22 +451,57 @@ class _HrefRewriter:
         gdal_env: The signer's GDAL configuration, read once at construction —
             exactly as often as the pre-refactor code read it — or `None` when
             there is no signer.
+        alternate: The caller's `alternate-assets` preference, or `None`.
     """
 
     def __init__(
         self,
         patch_url: Callable[[str], str] | None,
         signer: Any,
+        alternate: str | Sequence[str] | None = None,
     ) -> None:
         """Capture the rewriting pair and read the signer's GDAL environment.
 
         Args:
             patch_url: Optional callable applied to each href before the signer.
             signer: Optional signer exposing `sign_href` and `gdal_env`.
+            alternate: Optional `alternate-assets` key, or keys in preference
+                order.
         """
         self.patch_url = patch_url
         self.signer = signer
         self.gdal_env = signer.gdal_env() if signer is not None else None
+        self.alternate = alternate
+
+    def resolve(self, item: Any, asset_key: str) -> str:
+        """Return the declared href of the copy to read, not yet rewritten.
+
+        Args:
+            item: The STAC Item.
+            asset_key: The asset key on that item.
+
+        Returns:
+            The preferred alternate's href, else the canonical one.
+
+        Raises:
+            StacAssetError: The item lacks the asset, or the asset has no href.
+        """
+        return _resolve_asset_href(item, asset_key, self.alternate)
+
+    def locate(self, item: Any, asset_key: str) -> str:
+        """Return the href of the copy to read, rewritten and ready to open.
+
+        Args:
+            item: The STAC Item.
+            asset_key: The asset key on that item.
+
+        Returns:
+            The :meth:`resolve` href after :meth:`sign`.
+
+        Raises:
+            StacAssetError: The item lacks the asset, or the asset has no href.
+        """
+        return self.sign(self.resolve(item, asset_key))
 
     def sign(self, href: str) -> str:
         """Apply `patch_url` then the signer to one href.
@@ -595,7 +615,7 @@ def _from_stac_single_asset(
     hrefs, timestep_items, unreadable = _single_asset_hrefs(
         item_list,
         asset,
-        rewriter.sign,
+        rewriter.locate,
         cfg=cfg,
         rescale=rescale,
         gdal_env=rewriter.gdal_env,
@@ -623,6 +643,7 @@ def from_stac(
     bbox: tuple[float, float, float, float] | None = None,
     max_items: int | None = None,
     signer: Any = None,
+    alternate: str | Sequence[str] | None = None,
     groupby: str | Callable[[Any], Hashable] | None = None,
     alignment: Alignment | None = None,
     tolerance: ReadTolerance | None = None,
@@ -635,9 +656,9 @@ def from_stac(
     .. note::
         This is the private implementation. The **public API** is the
         :meth:`DatasetCollection.from_stac` classmethod — call
-        ``DatasetCollection.from_stac(items, asset, ...)`` rather than importing
+        `DatasetCollection.from_stac(items, asset, ...)` rather than importing
         this function. It lives in a separate module only to break the
-        ``dataset`` ↔ ``stac`` ↔ ``collection`` import cycle, and is not
+        `dataset` ↔ `stac` ↔ `collection` import cycle, and is not
         re-exported from :mod:`pyramids.dataset`.
 
     Two modes, selected by the type of `asset`:
@@ -680,7 +701,8 @@ def from_stac(
             `signer`) — a low-level hook for ad-hoc URL rewriting.
         bbox: Optional `(minx, miny, maxx, maxy)` lon/lat filter;
             items whose `bbox` doesn't intersect are dropped
-            before hrefs are resolved. This is a **client-side
+            before hrefs are resolved, and items without a bbox (or with an
+            empty one) are kept. This is a **client-side
             post-filter** over the already-materialised `items`; to bound
             the query at the STAC API itself use
             :func:`pyramids.stac.search` (M3).
@@ -699,6 +721,11 @@ def from_stac(
             This makes both URL-signing signers and env-credentialed signers
             (Requester-Pays, bearer) work through `from_stac`. `None`
             (default) leaves hrefs untouched and captures no config.
+        alternate: `alternate-assets` key (`"s3"`), or keys in preference order
+            (`["s3", "gs"]`), naming the mirror to read instead of the canonical
+            href. Resolved per item and asset, before `patch_url` and `signer`;
+            an asset without a matching mirror falls back to its canonical href.
+            `None` (default) always uses the canonical href.
         groupby: How items map to timesteps. `None` (default) keeps one
             timestep per item. Anything else collapses the items into groups
             and mosaics each group into a single timestep (single-asset only),
@@ -784,11 +811,12 @@ def from_stac(
         AlignmentError: Multi-asset with `Alignment(align=False)` and an item's
             assets do not share a grid/CRS.
         ValueError: When no items remain after filtering / skipping; when
-            `groupby` is neither `None`, a string nor a callable, or resolves to
-            an absent property / an unusable key; when a `fusion` field is
-            combined with a mode it cannot apply to; or when
-            `ReadTolerance(errors_as_nodata=True)` has no reference grid to
-            fill a plane on.
+            an item's own bbox is malformed and is needed, for the `bbox`
+            filter or for `groupby="solar_day"`; when `groupby` is neither
+            `None`, a string nor a callable, or resolves to an absent property /
+            an unusable key; when a `fusion` field is combined with a mode it
+            cannot apply to; or when `ReadTolerance(errors_as_nodata=True)` has
+            no reference grid to fill a plane on.
 
     Examples:
         - Build a DatasetCollection from raw STAC JSON dicts (no
@@ -818,7 +846,7 @@ def from_stac(
     if max_items is not None:
         item_list = item_list[:max_items]
 
-    rewriter = _HrefRewriter(patch_url, signer)
+    rewriter = _HrefRewriter(patch_url, signer, alternate)
 
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
@@ -1157,27 +1185,27 @@ def _item_centroid_lon(item: Any) -> float:
     """Return the longitude of an item's bbox centroid (0.0 when no bbox).
 
     The bbox is read through the shared
-    :func:`pyramids.stac._item.item_bbox` accessor, so pystac Items and raw
-    JSON dicts behave identically. A box crossing the antimeridian
-    (``west > east``) is averaged across the dateline rather than through the
+    :func:`pyramids.stac._item.item_horizontal_bounds` accessor, so pystac Items
+    and raw JSON dicts behave identically. A box crossing the antimeridian
+    (`west > east`) is averaged across the dateline rather than through the
     prime meridian.
 
     Args:
         item: A STAC Item (pystac object or raw dict).
 
     Returns:
-        The centroid longitude in degrees, normalised to ``[-180, 180]``, or
+        The centroid longitude in degrees, normalised to `[-180, 180]`, or
         `0.0` when the item carries no bbox (no solar-day shift is applied).
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_bbox
+    from pyramids.stac._item import item_horizontal_bounds
 
-    box = item_bbox(item)
-    if not box:
+    bounds = item_horizontal_bounds(item)
+    if bounds is None:
         centroid = 0.0
     else:
-        west, _s, east, _n = _horizontal_bounds(box)
+        west, _s, east, _n = bounds
         if west <= east:
             centroid = (west + east) / 2.0
         else:
@@ -1941,7 +1969,7 @@ def _bucket_group_hrefs(
     for index, item in enumerate(item_list):
         key, collection_id = _asset_key_for(item, asset, staging.cfg)
         try:
-            href = _resolve_asset_href(item, key)
+            href = rewriter.resolve(item, key)
         except StacAssetError:
             if skip_missing:
                 continue
@@ -2178,7 +2206,7 @@ def _from_stac_grouped(
 def _item_band_hrefs(
     item: Any,
     asset_keys: list[str],
-    sign: Callable[[str], str],
+    locate: Callable[[Any, str], str],
     out_dir: str,
     index: int,
     *,
@@ -2192,7 +2220,8 @@ def _item_band_hrefs(
     Args:
         item: The STAC Item.
         asset_keys: The asset keys (or aliases) to stack, in band order.
-        sign: The combined `patch_url` + `signer.sign_href` href rewriter.
+        locate: Maps an item and asset key to the href to open
+            (:meth:`_HrefRewriter.locate`).
         out_dir: Directory the materialised copies are written to.
         index: The item's position, used to name those copies.
         rescale: Apply each asset's `raster:bands` `scale` / `offset`.
@@ -2217,7 +2246,7 @@ def _item_band_hrefs(
     failure: tuple[str, Exception] | None = None
     for position, asset_key in enumerate(asset_keys):
         key, collection_id = _asset_key_for(item, asset_key, cfg)
-        href = sign(_resolve_asset_href(item, key))
+        href = locate(item, key)
         if rescale or cfg is not None:
             staged = _materialise_asset(
                 item,
@@ -2676,7 +2705,7 @@ def _from_stac_multi_asset(
             hrefs, materialised, staging_failure = _item_band_hrefs(
                 item,
                 asset_keys,
-                rewriter.sign,
+                rewriter.locate,
                 out_dir,
                 idx,
                 rescale=rescale,
@@ -2801,6 +2830,20 @@ def _point_aoi_bbox(
     return epsg, utm_bbox, (min(lons), min(lats), max(lons), max(lats))
 
 
+class PointCubeOptions(TypedDict, total=False):
+    """The keywords :func:`from_point` only passes on to the cube build.
+
+    Attributes:
+        align: Multi-asset resolution policy, `True` by default. See
+            :attr:`~pyramids.dataset.stac_options.Alignment.align`.
+        alternate: `alternate-assets` preference, `None` by default. See
+            :func:`from_stac`.
+    """
+
+    align: bool
+    alternate: str | Sequence[str] | None
+
+
 def from_point(
     lat: float,
     lon: float,
@@ -2815,7 +2858,7 @@ def from_point(
     stac: str = DEFAULT_STAC_URL,
     query: Any = None,
     signer: Any = None,
-    align: bool = True,
+    **options: Unpack[PointCubeOptions],
 ) -> DatasetCollection:
     """Build a point-centred STAC cube (cubo-style convenience constructor).
 
@@ -2845,17 +2888,22 @@ def from_point(
         resolution: Pixel size in metres.
         units: `"px"` (default) or `"m"`.
         stac: STAC API root URL. Defaults to the Microsoft Planetary Computer
-            (which needs an ``earthlens.stac.PlanetaryComputerSigner``).
+            (which needs an `earthlens.stac.PlanetaryComputerSigner`).
         query: Optional STAC `query` extension dict (e.g.
             `{"eo:cloud_cover": {"lt": 10}}`).
         signer: Optional signer, forwarded to both the search and the reads.
-        align: Multi-asset resolution policy, forwarded to :func:`from_stac`.
+        **options: How the cube is built from the items: `align` (`True` by
+            default), the multi-asset resolution policy, and `alternate`
+            (`None` by default), the `alternate-assets` preference. Both are
+            forwarded to :func:`from_stac`.
 
     Returns:
         DatasetCollection: A time-stacked cube over the point AOI, resampled
         onto the exact `edge_size`×`edge_size` local-UTM grid.
 
     Raises:
+        TypeError: When `options` holds a name other than `align` or
+            `alternate`.
         ValueError: When `units` is invalid, or the search yields no items.
         OptionalPackageDoesNotExist: When `pystac-client` (the `[stac]` extra)
             is not installed.
@@ -2877,6 +2925,11 @@ def from_point(
 
             ```
     """
+    unknown = sorted(options.keys() - PointCubeOptions.__annotations__.keys())
+    if unknown:
+        raise TypeError(
+            f"from_point() got an unexpected keyword argument {unknown[0]!r}"
+        )
     utm_epsg, utm_bbox, bbox_4326 = _point_aoi_bbox(
         lat, lon, edge_size, resolution, units
     )
@@ -2898,7 +2951,8 @@ def from_point(
         items,
         bands,
         signer=signer,
-        alignment=Alignment(align=align, grid=grid),
+        alternate=options.get("alternate"),
+        alignment=Alignment(align=options.get("align", True), grid=grid),
     )
 
 

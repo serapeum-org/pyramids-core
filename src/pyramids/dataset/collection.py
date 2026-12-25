@@ -92,6 +92,7 @@ from pyramids.dataset._reduce_ops import (
     _TREND_OPS,
     validate_time_op,
 )
+from pyramids.dataset._stac import PointCubeOptions
 from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
 from pyramids.dataset.abstract_dataset import CATALOG
@@ -3786,6 +3787,7 @@ class DatasetCollection(CFHistoryMixin):
         bbox: tuple | None = None,
         max_items: int | None = None,
         signer: Any = None,
+        alternate: str | Sequence[str] | None = None,
         groupby: str | Callable[[Any], Hashable] | None = None,
         alignment: Alignment | None = None,
         tolerance: ReadTolerance | None = None,
@@ -3818,7 +3820,8 @@ class DatasetCollection(CFHistoryMixin):
             bbox: **input filter**, `(minx, miny, maxx, maxy)` in
                 **lon/lat** (EPSG:4326). Selects *which STAC items* are read:
                 items whose footprint doesn't intersect it are dropped before
-                their hrefs are resolved. It does **not** clip the output — that
+                their hrefs are resolved, and items without a bbox (or with an
+                empty one) are kept. It does **not** clip the output — that
                 is :attr:`~pyramids.dataset.stac_options.Alignment.grid`'s
                 bounds (see :class:`~pyramids.dataset.Grid`). (Note the
                 difference from odc-stac, where `bbox` sets the output extent.)
@@ -3831,6 +3834,12 @@ class DatasetCollection(CFHistoryMixin):
                 every read of the backing files authenticates — making
                 Requester-Pays / bearer / SAS catalogs work through
                 `from_stac`. See :func:`pyramids.dataset._stac.from_stac`.
+            alternate: `alternate-assets` key (`"s3"`), or keys in preference
+                order (`["s3", "gs"]`), naming the mirror to read instead of the
+                canonical href — the same choice
+                :func:`pyramids.stac.load_asset` offers. An asset without a
+                matching mirror falls back to its canonical href. `None`
+                (default) always uses the canonical href.
             groupby: How to collapse items into timesteps. `None` (default)
                 keeps **one timestep per item** — the generic behaviour. Any
                 other value buckets the items and mosaics each bucket into one
@@ -4008,6 +4017,28 @@ class DatasetCollection(CFHistoryMixin):
                 [10.0, 20.0]
 
                 ```
+            - Read the `s3` mirror an asset advertises instead of its canonical href:
+                ```python
+                >>> import os, tempfile
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+                >>> folder = tempfile.mkdtemp()
+                >>> paths = {}
+                >>> for name, value in (("https", 1.0), ("s3", 2.0)):
+                ...     paths[name] = os.path.join(folder, f"{name}.tif")
+                ...     Dataset.from_array(
+                ...         np.full((2, 2), value, dtype="float32"),
+                ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+                ...     ).io.to_file(paths[name])
+                >>> asset = {"href": paths["https"], "alternate": {"s3": {"href": paths["s3"]}}}
+                >>> items = [{"id": "m0", "assets": {"data": asset}}]
+                >>> DatasetCollection.from_stac(items, "data").values[:, 0, 0].tolist()
+                [1.0]
+                >>> cube = DatasetCollection.from_stac(items, "data", alternate="s3")
+                >>> cube.values[:, 0, 0].tolist()
+                [2.0]
+
+                ```
             - A fusion rule with no `groupby` is refused rather than silently ignored:
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
@@ -4036,6 +4067,7 @@ class DatasetCollection(CFHistoryMixin):
             bbox=bbox,
             max_items=max_items,
             signer=signer,
+            alternate=alternate,
             groupby=groupby,
             alignment=alignment,
             tolerance=tolerance,
@@ -4060,7 +4092,7 @@ class DatasetCollection(CFHistoryMixin):
         stac: str | None = None,
         query: Any = None,
         signer: Any = None,
-        align: bool = True,
+        **options: Unpack[PointCubeOptions],
     ) -> DatasetCollection:
         """Build a point-centred STAC cube (cubo-style convenience constructor).
 
@@ -4084,11 +4116,19 @@ class DatasetCollection(CFHistoryMixin):
             stac: STAC API root URL; `None` uses the Planetary Computer default.
             query: Optional STAC `query` extension dict.
             signer: Optional signer, forwarded to the search and the reads.
-            align: Multi-asset resolution policy (see :meth:`from_stac`).
+            **options: How the cube is built from the items: `align` (`True` by
+                default) resamples a multi-asset item onto its first asset's
+                grid, and `alternate` (`None` by default) names the
+                `alternate-assets` mirror to read (see :meth:`from_stac`).
 
         Returns:
             DatasetCollection: A time-stacked cube over the point AOI, on the
             exact `edge_size`×`edge_size` local-UTM grid.
+
+        Raises:
+            TypeError: When `options` holds a name other than `align` or
+                `alternate`.
+            ValueError: When `units` is invalid, or the search yields no items.
         """
         kwargs: dict[str, Any] = {
             "collection": collection,
@@ -4100,7 +4140,7 @@ class DatasetCollection(CFHistoryMixin):
             "units": units,
             "query": query,
             "signer": signer,
-            "align": align,
+            **options,
         }
         if stac is not None:
             kwargs["stac"] = stac

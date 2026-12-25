@@ -236,3 +236,51 @@ class TestFromPoint:
         assert seen["kwargs"]["collection"] == "c", (
             f"collection not forwarded: {seen['kwargs']}"
         )
+
+    _POINT = {
+        "collection": "c",
+        "bands": "B04",
+        "start_date": "2021-01-01",
+        "end_date": "2021-01-31",
+        "edge_size": 32,
+        "resolution": 10.0,
+    }
+
+    @pytest.mark.parametrize(
+        "options, align, alternate",
+        [({}, True, None), ({"align": False, "alternate": ["s3"]}, False, ["s3"])],
+    )
+    def test_cube_options_reach_from_stac(self, monkeypatch, options, align, alternate):
+        """`align=` and `alternate=` travel from the classmethod to the cube build.
+
+        Args:
+            options: The cube options given to the classmethod.
+            align: The policy `from_stac` must receive.
+            alternate: The mirror preference `from_stac` must receive (#1978).
+
+        Test scenario:
+            Only the search and the final build are stubbed, so both `from_point`
+            layers have to forward the options, and supply the defaults.
+        """
+        seen: dict = {}
+        monkeypatch.setattr(_SEARCH_MOD, "search", lambda *args, **kwargs: ["ITEM"])
+        monkeypatch.setattr(
+            _STAC_MOD, "from_stac", lambda items, asset, **kwargs: seen.update(kwargs)
+        )
+        DatasetCollection.from_point(46.0, 11.0, **self._POINT, **options)
+        assert (seen["alignment"].align, seen["alternate"]) == (align, alternate)
+
+    @pytest.mark.parametrize("build", [DatasetCollection.from_point, from_point])
+    def test_unknown_option_is_refused_before_searching(self, monkeypatch, build):
+        """A misspelled option raises like any other wrong keyword, with no request made.
+
+        Args:
+            build: The public classmethod, or the function behind it.
+        """
+        searched = []
+        monkeypatch.setattr(
+            _SEARCH_MOD, "search", lambda *args, **kwargs: searched.append(args)
+        )
+        with pytest.raises(TypeError, match="unexpected keyword argument 'aling'"):
+            build(46.0, 11.0, **self._POINT, aling=False)
+        assert searched == []

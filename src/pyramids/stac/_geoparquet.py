@@ -44,6 +44,7 @@ import shapely.geometry
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._utils import extra_hint, require_optional
+from pyramids.stac._item import checked_item_bbox, item_horizontal_bounds
 
 __all__ = [
     "from_geoparquet",
@@ -125,33 +126,6 @@ def _item_to_dict(item: Any) -> dict[str, Any]:
     )
 
 
-def _checked_bbox(item: dict[str, Any]) -> list[Any] | None:
-    """Return an item's `bbox` as a list, refusing a malformed one by name.
-
-    Args:
-        item: The normalised item dict.
-
-    Returns:
-        list | None: The bbox values, or `None` when the item carries no bbox
-            (or an empty one).
-
-    Raises:
-        ValueError: When the bbox holds a number of values STAC does not
-            define — anything other than 4 (2D) or 6 (3D).
-    """
-    raw = item.get(_BBOX_COLUMN)
-    checked: list[Any] | None = None
-    if raw:
-        values = list(raw)
-        if len(values) not in (4, 6):
-            raise ValueError(
-                f"STAC item {item.get('id')!r} carries a {len(values)}-element "
-                f"bbox {values}; a STAC bbox holds 4 values (2D) or 6 (3D)."
-            )
-        checked = values
-    return checked
-
-
 def _item_geometry(item: dict[str, Any]) -> Any:
     """Build a shapely geometry from an item's `geometry` or `bbox`.
 
@@ -164,22 +138,19 @@ def _item_geometry(item: dict[str, Any]) -> Any:
 
     Raises:
         ValueError: When the item carries no `geometry` and its `bbox` — the
-            fallback this then has to read — is neither 4- nor 6-valued (raised
-            by :func:`_checked_bbox`). An item that carries a geometry is not
-            held to that, so the JSON-blob layout stays as tolerant of a
-            malformed bbox as it was.
+            fallback this then has to read — is malformed (raised by
+            :func:`pyramids.stac._item.item_horizontal_bounds`). An item that
+            carries a geometry is not held to that, so the JSON-blob layout stays
+            as tolerant of a malformed bbox as it was.
     """
     geometry = None
     geom = item.get("geometry")
     if geom:
         geometry = shapely.geometry.shape(geom)
     else:
-        bbox = _checked_bbox(item)
-        if bbox:
-            half = len(bbox) // 2
-            geometry = shapely.geometry.box(
-                bbox[0], bbox[1], bbox[half], bbox[half + 1]
-            )
+        bounds = item_horizontal_bounds(item)
+        if bounds is not None:
+            geometry = shapely.geometry.box(*bounds)
     return geometry
 
 
@@ -538,10 +509,10 @@ def _bbox_column(arrow: Any, item_dicts: list[dict[str, Any]]) -> Any:
         null `zmin` / `zmax`). Items without a `bbox` get a null struct.
 
     Raises:
-        ValueError: When an item's bbox is neither 4- nor 6-valued (raised by
-            :func:`_checked_bbox`).
+        ValueError: When an item's bbox is neither 4- nor 6-valued, or has a
+            horizontal member that is not a number.
     """
-    boxes = [_checked_bbox(item) for item in item_dicts]
+    boxes = [checked_item_bbox(item) for item in item_dicts]
     three_d = any(len(box) == 6 for box in boxes if box)
     names = (
         ("xmin", "ymin", "zmin", "xmax", "ymax", "zmax")
@@ -549,16 +520,17 @@ def _bbox_column(arrow: Any, item_dicts: list[dict[str, Any]]) -> Any:
         else ("xmin", "ymin", "xmax", "ymax")
     )
     rows: list[dict[str, float | None] | None] = []
-    for box in boxes:
-        if box is None:
+    for item, box in zip(item_dicts, boxes):
+        bounds = item_horizontal_bounds(item)
+        if box is None or bounds is None:
             rows.append(None)
             continue
-        half = len(box) // 2
-        flat: list[Any] = [box[0], box[1], box[half], box[half + 1]]
+        west, south, east, north = bounds
+        flat: list[Any] = [west, south, east, north]
         if three_d:
             zmin = box[2] if len(box) == 6 else None
             zmax = box[5] if len(box) == 6 else None
-            flat = [box[0], box[1], zmin, box[half], box[half + 1], zmax]
+            flat = [west, south, zmin, east, north, zmax]
         rows.append(
             dict(
                 zip(names, (None if value is None else float(value) for value in flat))
@@ -856,7 +828,9 @@ def to_geoparquet(items: Any, path: str | Path, *, spec: bool = False) -> None:
     Raises:
         ValueError: When `items` is empty. With `spec=True`, also when a
             `properties` key collides with a reserved spec column name, or
-            when an item's `bbox` is neither 4- nor 6-valued.
+            when an item's `bbox` is neither 4- nor 6-valued or has a
+            horizontal corner that is not a number. The default layout checks
+            the bbox only for an item without a `geometry`.
         TypeError: When an item is neither a dict nor exposes `to_dict()`;
             with `spec=True`, also when a column's values can be stored
             neither as Arrow nor as JSON.
@@ -1037,7 +1011,8 @@ def to_geoparquet_spec(items: Any, path: str | Path) -> None:
         ValueError: When `items` is empty, when a `properties` key collides
             with one of the reserved spec column names (`id`, `geometry`,
             `bbox`, `assets`, …) — the item could not be reconstructed — or
-            when an item's `bbox` holds neither 4 nor 6 values.
+            when an item's `bbox` holds neither 4 nor 6 values or has a
+            horizontal corner that is not a number.
         TypeError: When an item is neither a dict nor exposes `to_dict()`, or
             when a column's values can be stored neither as Arrow nor as JSON.
         OptionalPackageDoesNotExist: When pyarrow (the `[parquet]` extra) is not
