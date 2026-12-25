@@ -7657,40 +7657,72 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         variable would be written on the first one's dates (#2030). An auxiliary on another
         dimension of the same name as one already used is sent there for the same reason.
         """
+        auxiliaries = [
+            # Through the resolver: an aux name from the readable enumeration may be
+            # group-qualified, which `OpenMDArray` alone does not walk.
+            array
+            for array in (open_mdarray(rg, name) for name in aux_vars)
+            if array is not None
+        ]
+        # Compound as well as string: the streamed write goes through `numpy_to_gdal_dtype`, which
+        # has no mapping for a structured dtype, so a compound auxiliary failed `to_crs(path=...)`
+        # with "numpy data type is not supported" while the in-memory arm dropped it with a
+        # warning. Declining here sends it to that arm.
+        unwritable = (gdal.GEDTC_STRING, gdal.GEDTC_COMPOUND)
+        return (
+            NetCDFBase._one_axis_per_name(
+                [spatial_var_objs[one] for one in spatial_vars]
+            )
+            and NetCDFBase._auxiliaries_share_axes(
+                [open_mdarray(rg, name) for name in spatial_vars], auxiliaries
+            )
+            and not any(
+                array.GetDataType().GetClass() in unwritable for array in auxiliaries
+            )
+        )
+
+    @staticmethod
+    def _one_axis_per_name(variables: list[NetCDFBase]) -> bool:
+        """Whether every variable has at most one band dimension, and equal names mean equal axes.
+
+        Args:
+            variables: The gridded variables to be written to one file.
+
+        Returns:
+            bool: `False` when one has several band dimensions, or two have a dimension of the
+            same name with another length, other coordinates or other time units.
+        """
         axes: dict[str, tuple] = {}
-        for name in spatial_vars:
-            var = spatial_var_objs[name]
-            if len(var._band_dim_names) >= 2:
-                return False
+        agree = True
+        for var in variables:
             units = var._resolved_band_dim_time_attrs()
             for dim, size in zip(var._band_dim_names, var._band_dim_sizes):
                 axis = (size, var._band_dim_values_map.get(dim), units.get(dim))
-                if axes.setdefault(dim, axis) != axis:
-                    return False
+                agree = agree and axes.setdefault(dim, axis) == axis
+        return agree and all(len(var._band_dim_names) < 2 for var in variables)
+
+    @staticmethod
+    def _auxiliaries_share_axes(gridded: list[Any], auxiliaries: list[Any]) -> bool:
+        """Whether each auxiliary's dimensions are the ones already used under those names.
+
+        Args:
+            gridded: The arrays of the gridded variables.
+            auxiliaries: The arrays carried beside them.
+
+        Returns:
+            bool: `False` when an auxiliary has, say, a `time` of another group than the `time`
+            of every array before it.
+        """
         used: dict[str, set[str]] = {}
-        for name in spatial_vars:
-            # A variable that was read a few lines up, so it opens.
-            for dimension in cast(gdal.MDArray, open_mdarray(rg, name)).GetDimensions():
+        for array in gridded:
+            for dimension in array.GetDimensions():
                 used.setdefault(dimension.GetName(), set()).add(dimension.GetFullName())
-        for name in aux_vars:
-            # Through the resolver: an aux name from the readable enumeration may
-            # be group-qualified, which `OpenMDArray` alone does not walk.
-            src_md = open_mdarray(rg, name)
-            for dimension in [] if src_md is None else src_md.GetDimensions():
-                full_name = dimension.GetFullName()
-                if full_name not in used.setdefault(dimension.GetName(), {full_name}):
-                    return False
-            if src_md is not None and src_md.GetDataType().GetClass() in (
-                gdal.GEDTC_STRING,
-                gdal.GEDTC_COMPOUND,
-            ):
-                # Compound as well as string: the streamed write goes through
-                # `numpy_to_gdal_dtype`, which has no mapping for a structured
-                # dtype, so a compound auxiliary failed `to_crs(path=...)` with
-                # "numpy data type is not supported" while the in-memory arm
-                # dropped it with a warning. Declining here sends it to that arm.
-                return False
-        return True
+        return all(
+            dimension.GetFullName()
+            in used.setdefault(dimension.GetName(), {dimension.GetFullName()})
+            for array in auxiliaries
+            for dimension in array.GetDimensions()
+        )
 
     @staticmethod
     def _add_spatial_var_spec(name, var, res, rg, dims, coords, var_specs) -> None:
@@ -14233,37 +14265,50 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         existing = {dim.GetName(): dim for dim in (dst_group.GetDimensions() or [])}
         resolved = []
         for dim in src_dims:
-            size = dim.GetSize()
-            match = existing.get(dim.GetName())
-            followed = existing.get((follow or {}).get(dim.GetFullName(), ""))
-            if followed is not None and followed.GetSize() == size:
-                resolved.append(followed)
-                continue
-            time_axis = NetCDFBase._time_axis_for(dst_group, dim, match)
-            if time_axis is not None:
-                existing[time_axis.GetName()] = time_axis
-                resolved.append(time_axis)
-                continue
-            if match is not None and match.GetSize() == size:
-                resolved.append(match)
-                continue
-            # Name taken by a different-sized dimension: fall back to a size-suffixed name (matching
-            # _get_or_create_dimension), reusing a same-size match and uniquifying on any collision.
-            name = dim.GetName() if match is None else f"{dim.GetName()}_{size}"
-            existing_match = existing.get(name)
-            if existing_match is not None and existing_match.GetSize() == size:
-                resolved.append(existing_match)
-                continue
-            suffix = 1
-            while name in existing and existing[name].GetSize() != size:
-                name = f"{dim.GetName()}_{size}_{suffix}"
-                suffix += 1
-            new_dim = dst_group.CreateDimension(
-                name, dim.GetType(), dim.GetDirection(), size
-            )
-            existing[name] = new_dim
-            resolved.append(new_dim)
+            chosen = existing.get((follow or {}).get(dim.GetFullName(), ""))
+            if chosen is None or chosen.GetSize() != dim.GetSize():
+                match = existing.get(dim.GetName())
+                chosen = NetCDFBase._time_axis_for(dst_group, dim, match)
+            if chosen is None:
+                chosen = NetCDFBase._same_size_dimension(dst_group, existing, dim)
+            existing[chosen.GetName()] = chosen
+            resolved.append(chosen)
         return resolved
+
+    @staticmethod
+    def _same_size_dimension(
+        dst_group: gdal.Group,
+        existing: dict[str, gdal.Dimension],
+        source: gdal.Dimension,
+    ) -> gdal.Dimension:
+        """The destination's dimension of the source's name and length, created when missing.
+
+        Args:
+            dst_group: The group being copied into.
+            existing: Its dimensions, by name.
+            source: The dimension of the array being copied.
+
+        Returns:
+            gdal.Dimension: The dimension of that name when it has that length. When it has
+            another, one named `<name>_<size>`, then `<name>_<size>_1` and so on, matching
+            `_get_or_create_dimension`.
+        """
+        size = source.GetSize()
+        base = source.GetName()
+        candidates = itertools.chain(
+            (base, f"{base}_{size}"),
+            (f"{base}_{size}_{suffix}" for suffix in itertools.count(1)),
+        )
+        name = next(
+            one
+            for one in candidates
+            if one not in existing or existing[one].GetSize() == size
+        )
+        if name in existing:
+            return existing[name]
+        return dst_group.CreateDimension(
+            name, source.GetType(), source.GetDirection(), size
+        )
 
     @staticmethod
     def _time_axis_for(
@@ -14287,7 +14332,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             else _variables._time_pair(read_cf_attributes(stamps))
         )
         result = None
-        if pair is not None and match is not None and match.GetIndexingVariable():
+        if (
+            pair is not None
+            and match is not None
+            and match.GetIndexingVariable() is not None
+        ):
             name = source.GetName()
             known = {one.GetName() for one in dst_group.GetDimensions() or []}
             result = NetCDFBase._get_or_create_dimension(

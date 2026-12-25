@@ -918,6 +918,59 @@ def _time_pair(attrs: dict[str, Any] | None) -> tuple[str, str] | None:
     return pair
 
 
+def _create_band_dimension(
+    nc: NetCDFBase,
+    rg: Any,
+    dim_name: str,
+    values: Any,
+    size: int,
+    coord_dtype: Any,
+    dim_type: str | None,
+    dim_attrs: dict[str, dict[str, str]] | None,
+    *,
+    coordinate_less: bool,
+) -> Any:
+    """Create, or reuse, the GDAL dimension of one non-spatial axis.
+
+    Args:
+        nc: The container being written.
+        rg: Its root group.
+        dim_name: The axis' name.
+        values: Its coordinate values, or `None` when it has none.
+        size: Its length, for an axis without values.
+        coord_dtype: The coordinate array's type for an axis of floats.
+        dim_type: The GDAL dimension type, or `None`.
+        dim_attrs: CF attributes keyed by dimension name, or `None`. They describe `values`, so an
+            axis without any takes none.
+        coordinate_less: What to do without `values`: `True` for an axis the source tracks as
+            having no coordinates, written with no indexing variable so it reads back as `None`
+            (#1192); `False` for one whose labels were left out, numbered `0..size-1` as
+            `from_array` does (#1201).
+
+    Returns:
+        gdal.Dimension: The dimension, which has another name than `dim_name` when the store's own
+        `dim_name` holds another axis.
+    """
+    labelled = values is not None
+    if coordinate_less and not labelled:
+        return nc._coordinateless_dimension(rg, dim_name, size, dim_type)
+    known = {dimension.GetName() for dimension in rg.GetDimensions() or []}
+    # `np.asarray`, not `dtype=np.float64`: a text axis stays text so it can be stored as strings,
+    # where the float cast raised on WRF's `Time` stamps (#1181).
+    stamps = np.asarray(values if labelled else list(range(size)))
+    attrs = dim_attrs if labelled else None
+    created = nc._get_or_create_dimension(
+        rg,
+        dim_name,
+        stamps,
+        _coordinate_dtype(stamps, coord_dtype),
+        dim_type,
+        time_attrs=_time_pair((attrs or {}).get(dim_name)),
+    )
+    _carry_band_dim_attrs(rg, dim_name, created, labelled, known, attrs)
+    return created
+
+
 def _create_multi_band_dims(
     nc: NetCDFBase,
     rg: Any,
@@ -939,42 +992,22 @@ def _create_multi_band_dims(
     coordinate array, so a variable a join adds after the first keeps them through `to_file`
     (#1179).
     """
-    band_dims = []
-    known = {dimension.GetName() for dimension in rg.GetDimensions() or []}
-    for i, dim_name in enumerate(names):
-        dim_type = gdal.DIM_TYPE_TEMPORAL if i == 0 else None
-        # Decide from the same evidence the single-band path uses: an axis *tracked* as
-        # coordinate-less is the key present with a `None` value (a T20 disagreement); a key
-        # simply absent is an omitted axis that keeps the positional `range(size)` default,
-        # matching `from_array`. For a well-formed `values_map` (every name a key) this is
-        # exactly `values is None`; the split only guards a future invariant slip (#1201 N3).
-        if dim_name in values_map and values_map[dim_name] is None:
-            # No coordinates for this axis: write it with no indexing variable so it reads
-            # back `None`, not a fabricated `range(size)` (#1192).
-            band_dims.append(
-                nc._coordinateless_dimension(rg, dim_name, int(sizes[i]), dim_type)
-            )
-            continue
-        values = values_map.get(dim_name)
-        labelled = values is not None
-        if values is None:
-            values = list(range(int(sizes[i])))
-        # `np.asarray`, not `dtype=np.float64`: a text axis stays text so it can be stored
-        # as strings, where the float cast raised on WRF's `Time` stamps (#1181).
-        values = np.asarray(values)
-        created = nc._get_or_create_dimension(
+    return [
+        _create_band_dimension(
+            nc,
             rg,
             dim_name,
-            values,
-            _coordinate_dtype(values, coord_dtype),
-            dim_type,
-            time_attrs=_time_pair((dim_attrs or {}).get(dim_name))
-            if labelled
-            else None,
+            values_map.get(dim_name),
+            int(sizes[i]),
+            coord_dtype,
+            gdal.DIM_TYPE_TEMPORAL if i == 0 else None,
+            dim_attrs,
+            # The key present with a `None` value, not merely absent: the single-band path decides
+            # from the same evidence (#1201 N3).
+            coordinate_less=dim_name in values_map,
         )
-        _carry_band_dim_attrs(rg, dim_name, created, labelled, known, dim_attrs)
-        band_dims.append(created)
-    return band_dims
+        for i, dim_name in enumerate(names)
+    ]
 
 
 def _restore_single_band_axis(arr: np.ndarray, names: tuple) -> np.ndarray:
@@ -1039,43 +1072,22 @@ def _build_variable_mdarray(
     elif arr.ndim == 3:
         if band_dim_name is None:
             band_dim_name = "bands"
-        # Only a source that *tracks* this axis as coordinate-less writes a
-        # coordinate-less dimension — a T20 operator disagreement leaves
-        # `_band_dim_values_map[name] is None` (the key present, the value `None`). A
-        # caller who merely omits `band_dim_values` on a plain raster is not that case:
-        # it still gets the documented positional `range(size)` default, matching
-        # `from_array` (#1192, #1201).
-        coordinate_less = (
-            band_dim_name in values_map and values_map[band_dim_name] is None
+        dim_band = _create_band_dimension(
+            nc,
+            rg,
+            band_dim_name,
+            band_dim_values,
+            arr.shape[0],
+            coord_dtype,
+            gdal.DIM_TYPE_TEMPORAL,
+            dim_attrs,
+            # Only a source that *tracks* this axis as coordinate-less: a T20 operator
+            # disagreement leaves the key present with the value `None`. A caller who merely omits
+            # `band_dim_values` on a plain raster is not that case (#1192, #1201).
+            coordinate_less=(
+                band_dim_name in values_map and values_map[band_dim_name] is None
+            ),
         )
-        if band_dim_values is None and coordinate_less:
-            # Write the dimension with no indexing variable so it reads back `None`,
-            # rather than adopting the store's own stamps (#1192).
-            dim_band = nc._coordinateless_dimension(
-                rg, band_dim_name, arr.shape[0], gdal.DIM_TYPE_TEMPORAL
-            )
-        else:
-            labelled = band_dim_values is not None
-            if band_dim_values is None:
-                band_dim_values = list(range(arr.shape[0]))
-            known = {dimension.GetName() for dimension in rg.GetDimensions() or []}
-            # `np.asarray`, not `dtype=np.float64`: a text axis stays text (#1181).
-            band_values = np.asarray(band_dim_values)
-            dim_band = nc._get_or_create_dimension(
-                rg,
-                band_dim_name,
-                band_values,
-                _coordinate_dtype(band_values, coord_dtype),
-                gdal.DIM_TYPE_TEMPORAL,
-                time_attrs=(
-                    _time_pair((dim_attrs or {}).get(band_dim_name))
-                    if labelled
-                    else None
-                ),
-            )
-            _carry_band_dim_attrs(
-                rg, band_dim_name, dim_band, labelled, known, dim_attrs
-            )
         md_arr = rg.CreateMDArray(variable_name, [dim_band, dim_y, dim_x], data_dtype)
     else:
         md_arr = rg.CreateMDArray(variable_name, [dim_y, dim_x], data_dtype)
