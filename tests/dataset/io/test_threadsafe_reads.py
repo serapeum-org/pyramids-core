@@ -466,6 +466,61 @@ class TestReopenUsesTheProvedSource:
         assert resolved != dataset._file_name, (
             "the resolver must not hand back the cosmetic label"
         )
-        assert resolved is not None and resolved.startswith("/vsimem/"), (
+        assert resolved is not None, "the resolver must find a reopenable source"
+        assert resolved.startswith("/vsimem/"), (
             f"the resolved source must be the real /vsimem/ path, got {resolved!r}"
+        )
+
+
+class TestReopenProbeFallsBackSafely:
+    """Tests the probe's failure arm: an unopenable or mismatched description."""
+
+    def test_a_description_that_no_longer_opens_yields_none(self):
+        """When the reopen raises, the resolver answers `None` rather than propagating.
+
+        Test scenario:
+            Issue #2003's fallback. `_reopenable_name` proves a description by reopening
+            it, and the whole point of the proof is that a description which does NOT
+            reopen must be treated as unprovable -- materialise instead -- rather than
+            handed to a caller or allowed to raise out of a state read. Exercised with a
+            real GDAL failure: the `/vsimem/` file the description names is replaced with
+            non-raster bytes, so `gdal.OpenEx` raises
+            `RuntimeError: not recognized as being in a supported file format`.
+        """
+        path = "/vsimem/reopen_probe_live.tif"
+        raster = gdal.GetDriverByName("GTiff").Create(path, 8, 8, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform((0.0, 1.0, 0.0, 8.0, 0.0, -1.0))
+        raster.GetRasterBand(1).WriteArray(np.ones((8, 8), dtype="float32"))
+        raster.FlushCache()
+        dataset = Dataset(raster)
+        try:
+            assert dataset._reopenable_name() == path, (
+                f"a live /vsimem/ raster must prove reopenable, got "
+                f"{dataset._reopenable_name()!r}"
+            )
+            gdal.FileFromMemBuffer(path, b"this is not a raster")
+            assert dataset._reopenable_name() is None, (
+                "a description that no longer opens must resolve to None"
+            )
+        finally:
+            gdal.Unlink(path)
+
+    def test_a_mem_dataset_has_no_reopenable_name(self):
+        """A pure in-memory raster reports `None`, since nothing can reopen it.
+
+        Test scenario:
+            Issue #2003. `from_array` yields a `memory` driver with an empty description,
+            which is the other way the resolver answers `None` -- and the case
+            `_require_reopenable_path`'s message has always described.
+        """
+        dataset = Dataset.from_array(
+            np.ones((1, 8, 8), dtype="float32"),
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        )
+        assert dataset.driver_type == "memory", (
+            f"the fixture must be a MEM dataset, got {dataset.driver_type}"
+        )
+        assert dataset._reopenable_name() is None, (
+            "a MEM dataset cannot be reopened and must say so"
         )
