@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import geopandas
 import pytest
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
@@ -170,6 +171,18 @@ class TestBboxVerdictMatchesFromStac:
         to_geoparquet([item], str(tmp_path / "items.parquet"), spec=spec)
         cube = DatasetCollection.from_stac([item], "data", bbox=(0, 0, 5, 5))
         assert cube.time_length == 1
+
+    def test_geometry_falls_back_to_the_horizontal_bbox(self, tmp_path):
+        """A geometry-less item is written with its bbox as the footprint.
+
+        Test scenario:
+            A 3D bbox, so the elevation members must not end up in the polygon.
+        """
+        item = self._bbox_item(bbox=[1, 2, 0, 3, 4, 100])
+        path = str(tmp_path / "items.parquet")
+        to_geoparquet([item], path)
+        bounds = geopandas.read_parquet(path).geometry.iloc[0].bounds
+        assert bounds == (1.0, 2.0, 3.0, 4.0)
 
     @pytest.mark.parametrize("spec", [False, True])
     def test_malformed_is_refused_by_both_with_one_message(self, tmp_path, spec):
