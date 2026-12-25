@@ -43,6 +43,7 @@ from pyramids.dataset.cog import (
 from pyramids.dataset.cog.options import _reconcile_predictor_with_nbits
 from pyramids.dataset.cog.validate import _resolve_read_config, config_context
 from pyramids.dataset.engines._base import _Engine
+from pyramids.dataset.engines._validate import world_to_pixel
 from pyramids.dataset.window import Window
 
 if TYPE_CHECKING:
@@ -1009,7 +1010,19 @@ class _COG(_Engine["Dataset"]):
         # and wrong on a rotated one, where the other two corners reach further: it
         # mis-sized both axes in both directions, returning (4, 3) for a box covering
         # (4, 4) and (12, 7) for one covering (10, 10).
-        requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
+        if min_x == max_x or min_y == max_y:
+            # A point bbox, or one degenerate on a single axis. `Window.from_bounds`
+            # requires min < max on both axes, while the arithmetic this replaced floored
+            # and ceiled the SAME corner and so returned the one cell containing the
+            # point -- which `test_geotransform_extent.py` reads a value through. Build
+            # that cell directly rather than widening the box, which would cover two
+            # cells and resample across them.
+            point_col, point_row = world_to_pixel(geotransform, min_x, max_y)
+            requested = Window(
+                int(math.floor(point_col)), int(math.floor(point_row)), 1, 1
+            )
+        else:
+            requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
         if requested.cols <= 0 or requested.rows <= 0:
             raise OutOfBoundsError(
                 f"bbox {bbox} (crs {bbox_crs}) has zero pixel extent"
