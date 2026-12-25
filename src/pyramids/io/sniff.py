@@ -27,7 +27,6 @@ this module can honour, and which archive members count as the one to load.
 
 from __future__ import annotations
 
-import tarfile
 import warnings
 import zipfile
 from pathlib import Path
@@ -165,11 +164,9 @@ def _extract_archive(path: Path, dest: Path, kind: str) -> list[str]:
             members = [n for n in archive.namelist() if not n.endswith("/")]
             archive.extractall(dest)
     elif kind == "tar":
-        with tarfile.open(path) as archive:
-            members = [m.name for m in archive.getmembers() if m.isfile()]
-            # `filter="data"` refuses absolute paths, `..` traversal and special
-            # files -- a tar is attacker-controlled input here.
-            archive.extractall(dest, filter="data")
+        # Delegated to `_io`, which owns the archive mechanics (and validates
+        # members against `dest` before extracting).
+        members = _io.extract_tar(path, dest)
     else:
         # A gzip stream holds exactly one file, named by stripping the `.gz`.
         inner = dest / Path(path.name[: -len(".gz")]).name

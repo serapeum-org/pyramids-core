@@ -1,3 +1,4 @@
+import io
 import tarfile
 from pathlib import Path
 from typing import List
@@ -5,7 +6,7 @@ from typing import List
 import pytest
 from osgeo import gdal
 
-from pyramids._io import _parse_path, extract_from_gz, read_file
+from pyramids._io import _parse_path, extract_from_gz, extract_tar, read_file
 from pyramids.base._errors import FileFormatNotSupportedError
 from pyramids.dataset import Dataset
 from pyramids.dataset._subdataset import SubDataset
@@ -663,3 +664,61 @@ class TestArchiveExtensionVocabulary:
         assert _infer_archive_kind(path) == expected, (
             f"{path!r}: expected {expected!r}, got {_infer_archive_kind(path)!r}"
         )
+
+
+class TestTarExtractionSafety:
+    """`extract_tar` refuses members that would escape the extraction directory.
+
+    A downloaded tar is attacker-controlled input; a member named `../../evil`
+    would otherwise be written outside `dest` ("tarslip", CVE-2007-4559).
+    """
+
+    def test_traversing_member_is_refused_by_name(self, tmp_path):
+        """A `..` member raises, names itself, and writes nothing outside `dest`.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            A tar carrying one ordinary member and one `../../escaped.txt` must
+            be refused outright rather than partially extracted, and the error
+            must name the offending member so the caller can see what was
+            hostile.
+        """
+        archive = tmp_path / "evil.tar"
+        payload = b"x"
+        with tarfile.open(archive, "w") as handle:
+            for name in ("good.txt", "../../escaped.txt"):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                handle.addfile(info, io.BytesIO(payload))
+
+        dest = tmp_path / "out"
+        dest.mkdir()
+        with pytest.raises(ValueError, match=r"escaped\.txt"):
+            extract_tar(archive, dest)
+        assert not (tmp_path.parent / "escaped.txt").exists(), (
+            "a traversing member escaped the extraction directory"
+        )
+
+    def test_safe_members_extract_and_are_listed(self, tmp_path):
+        """An ordinary tar extracts its files and reports their names.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            The guard must not reject legitimate members -- the happy path has
+            to keep working, directories included.
+        """
+        archive = tmp_path / "plain.tar"
+        payload = b"data"
+        with tarfile.open(archive, "w") as handle:
+            info = tarfile.TarInfo("nested/file.txt")
+            info.size = len(payload)
+            handle.addfile(info, io.BytesIO(payload))
+
+        dest = tmp_path / "out"
+        members = extract_tar(archive, dest)
+        assert members == ["nested/file.txt"], f"unexpected members {members}"
+        assert (dest / "nested" / "file.txt").read_bytes() == payload

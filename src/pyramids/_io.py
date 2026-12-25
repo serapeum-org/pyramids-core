@@ -1062,6 +1062,69 @@ archive_dir_vsi = _archive_dir_vsi
 archive_members = _archive_members
 
 
+def _tar_members_within(archive: tarfile.TarFile, dest: Path) -> list[tarfile.TarInfo]:
+    """The regular-file members of `archive` that extract inside `dest`.
+
+    A downloaded tar is attacker-controlled input: a member named `../../evil`
+    or one carrying an absolute path would otherwise be written outside the
+    extraction directory ("tarslip"). Each member is resolved against `dest`
+    and anything escaping it is refused **by name**, so the caller learns which
+    member was hostile rather than seeing an opaque `tarfile` error.
+    Non-regular members (links, devices, FIFOs) are dropped: this extracts data
+    to read, never a special file.
+
+    Args:
+        archive: An open tar archive.
+        dest: The directory members will be extracted into.
+
+    Returns:
+        list[tarfile.TarInfo]: The members that are safe to extract.
+
+    Raises:
+        ValueError: A member resolves outside `dest`.
+    """
+    anchored = dest.resolve()
+    safe: list[tarfile.TarInfo] = []
+    for member in archive.getmembers():
+        if not member.isfile():
+            continue
+        if not (anchored / member.name).resolve().is_relative_to(anchored):
+            raise ValueError(
+                f"refusing to extract {member.name!r}: it resolves outside the "
+                f"extraction directory {anchored}"
+            )
+        safe.append(member)
+    return safe
+
+
+def extract_tar(path: str | Path, dest: str | Path) -> list[str]:
+    """Extract every safe member of a tar archive into `dest`.
+
+    Lives here rather than beside the dispatch policy because this module owns
+    the archive mechanics -- the readers above it decide *what* to do with a
+    container, not how to open one.
+
+    Args:
+        path: The tar archive (gzip-compressed or not).
+        dest: Directory to extract into.
+
+    Returns:
+        list[str]: The extracted member names, relative to `dest`.
+
+    Raises:
+        ValueError: A member resolves outside `dest`.
+    """
+    destination = Path(dest)
+    with tarfile.open(path) as archive:
+        safe = _tar_members_within(archive, destination)
+        # Two independent guards, because a downloaded tar is
+        # attacker-controlled: only members that resolve inside `dest` are
+        # passed, and `filter="data"` additionally refuses absolute paths,
+        # `..` traversal, links and device/special files (PEP 706).
+        archive.extractall(destination, members=safe, filter="data")
+    return [member.name for member in safe]
+
+
 def extract_from_gz(input_file: str | Path, output_file: str | Path, delete=False):
     """Extract data from zip/.gz files and save the data.
 
