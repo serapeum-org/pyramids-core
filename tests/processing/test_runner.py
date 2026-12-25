@@ -193,6 +193,22 @@ class TestRun:
         assert isinstance(result.outputs[0], FeatureCollection), result.outputs
         assert len(result.outputs[0]) == len(points_fc), "every feature should be read"
 
+    def test_vector_output_is_written(self, points_fc, tmp_path):
+        """A vector result is written to `out` under the name of its source.
+
+        Test scenario:
+            A FileGDB spelled with a trailing slash runs through a tool that returns
+            features; `out` holds one readable GeoJSON named after the database.
+        """
+        path = str(tmp_path / "pts.gdb")
+        points_fc.to_file(path, driver="OpenFileGDB")
+        out = tmp_path / "out"
+        pipeline = Pipeline([("with_centroid", {})])
+        run(pipeline, [path + "/"], out=str(out), on_error="raise")
+        assert [item.name for item in out.iterdir()] == ["pts_0.geojson"]
+        written = FeatureCollection.read_file(str(out / "pts_0.geojson"))
+        assert len(written) == len(points_fc), "every feature should be written"
+
     def test_glob_inputs(self, points_fc, tmp_path):
         """A glob input is expanded and each match is processed.
 

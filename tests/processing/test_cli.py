@@ -166,6 +166,18 @@ class TestApply:
         assert rc == 0, "apply must exit 0"
         assert Dataset.read_file(out).band_count >= 1
 
+    @pytest.mark.parametrize(
+        "name, signature", [("o.geojson", b"{"), ("o.gpkg", b"SQLite format 3")]
+    )
+    def test_apply_writes_vector_output(
+        self, points_geojson, tmp_path, name, signature
+    ):
+        """apply writes a vector result in the format the output path names."""
+        out = tmp_path / name
+        assert main(["process", "apply", "voronoi", points_geojson, str(out)]) == 0
+        assert out.read_bytes().startswith(signature), "wrong output format"
+        assert len(FeatureCollection.read_file(str(out))) == 5
+
     def test_unknown_tool_errors(self, dem_raster, tmp_path, capsys):
         """An unknown tool exits 1 naming the registry."""
         rc = main(["process", "apply", "nope", dem_raster, str(tmp_path / "o.tif")])

@@ -214,12 +214,16 @@ def _write(obj: Any, source: Any, out_dir: str, index: int) -> str:
     """
     os.makedirs(out_dir, exist_ok=True)
     if isinstance(source, (str, os.PathLike)):
-        stem = os.path.splitext(os.path.basename(os.fspath(source)))[0]
+        stem = PurePath(source).stem
     else:
         stem = "output"
-    suffix = ".geojson" if _object_type(obj) == "FeatureCollection" else ".tif"
-    path = os.path.join(out_dir, f"{stem}_{index}{suffix}")
-    obj.io.to_file(path)
+    path = os.path.join(out_dir, f"{stem}_{index}")
+    if isinstance(obj, FeatureCollection):
+        path += ".geojson"
+        obj.to_file(path, driver="geojson")
+    else:
+        path += ".tif"
+        obj.io.to_file(path)
     return path
 
 

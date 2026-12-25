@@ -16,7 +16,13 @@ from typing import Any
 import yaml
 
 from pyramids._cli_groups import add_group
-from pyramids._cli_shared import info_print, refuse_existing, refuse_non_empty_dir
+from pyramids._cli_shared import (
+    info_print,
+    refuse_existing,
+    refuse_non_empty_dir,
+    resolve_vector_driver,
+)
+from pyramids.feature import FeatureCollection
 from pyramids.processing.pipeline import Pipeline
 from pyramids.processing.registry import resolve, tool_names
 from pyramids.processing.runner import RunResult, run
@@ -126,14 +132,19 @@ def _cmd_apply(args: argparse.Namespace) -> int:
 
     A one-step pipeline: reuses the runner so an ``Array``-output tool
     (slope/aspect/hillshade/focal_*) is materialised back into a georeferenced
-    raster, then writes to ``output`` (F-1).
+    raster, then writes to ``output`` (F-1). A vector result takes its format from the
+    extension of ``output``.
     """
     refuse_existing(args.output, args.overwrite)
     tool = resolve(args.name)  # ValueError (lists names) on an unknown tool
     params = _parse_set(tool, args.set)
     pipeline = Pipeline([(args.name, params)])  # schema-validates the parameters
     result = run(pipeline, [args.input], on_error="raise")
-    result.outputs[0].io.to_file(args.output)
+    output = result.outputs[0]
+    if isinstance(output, FeatureCollection):
+        output.to_file(args.output, driver=resolve_vector_driver(args.output, None))
+    else:
+        output.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
