@@ -28,6 +28,7 @@ import numpy as np
 from pyproj import CRS as PyProjCRS
 
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.base._optional_deps import _XARRAY_HINT
 from pyramids.base._utils import (
     import_dask,
     import_xarray,
@@ -69,13 +70,6 @@ _FILE_FILL = -999
 #: CF conventions string stamped on the exported dataset, matching the file writer.
 _CONVENTIONS = UGRID_CONVENTIONS
 
-# xarray is an optional peer dependency, not a pyramids extra (there is no `[interop]` extra), so point
-# users at xarray itself rather than at a non-existent `pyramids-core[interop]` / `pyramids-interop` (#1512).
-_XARRAY_HINT = (
-    "xarray is required for UGRID xarray interop. Install it with one of:\n"
-    "  - PyPI:        pip install xarray\n"
-    "  - conda-forge: conda install -c conda-forge xarray"
-)
 _ZARR_HINT = lazy_backend_hint("Zarr IO requires the optional 'zarr' dependency.")
 _DASK_HINT = lazy_backend_hint(
     "A chunked mesh read requires the optional 'dask' dependency."
@@ -294,7 +288,7 @@ def to_xarray(
     Raises:
         pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.
     """
-    xr = import_xarray(_XARRAY_HINT)
+    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.to_xarray"))
 
     data_vars: dict[str, Any] = {}
 
@@ -621,7 +615,7 @@ def from_xarray(ds: Any) -> tuple[Mesh2d, dict[str, MeshVariable]]:
         pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.
         TypeError: ``ds`` is not an ``xarray.Dataset``.
     """
-    xr = import_xarray(_XARRAY_HINT)
+    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.from_xarray"))
     if not isinstance(ds, xr.Dataset):
         raise TypeError(f"Expected xarray.Dataset, got {type(ds).__name__}")
 
@@ -774,7 +768,7 @@ def open_zarr_dataset(store: Any, **open_zarr_kwargs: Any) -> Any:
         pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` or ``zarr`` is not installed.
     """
     require_optional("zarr", _ZARR_HINT)
-    xr = import_xarray(_XARRAY_HINT)
+    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.from_zarr"))
     return xr.open_zarr(store, **open_zarr_kwargs)
 
 

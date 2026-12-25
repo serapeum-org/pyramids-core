@@ -27,6 +27,7 @@ import pandas as pd
 from osgeo import gdal, osr
 
 from pyramids.base._errors import TimeDecodingWarning
+from pyramids.base._optional_deps import _XARRAY_HINT
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     import_xarray,
@@ -85,12 +86,6 @@ _CoordSpec = (
 _VarSpec = (
     tuple[tuple[str, ...], Any, dict[str, Any]]
     | tuple[tuple[str, ...], Any, dict[str, Any], dict[str, Any]]
-)
-
-_XARRAY_HINT = (
-    "xarray is required for {func}(). Install with one of:\n"
-    "  - PyPI:        pip install xarray\n"
-    "  - conda-forge: conda install -c conda-forge xarray"
 )
 
 # netCDF reserves `/` as the group path separator and rejects it in a variable
