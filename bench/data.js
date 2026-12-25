@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798180725887,
+  "lastUpdate": 1798181512097,
   "repoUrl": "https://github.com/serapeum-org/pyramids-core",
   "entries": {
     "Benchmark": [
@@ -7546,6 +7546,301 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00002712561806072835",
             "extra": "mean: 2.5618765643837658 msec\nrounds: 365"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Mostafa Farrag",
+            "username": "MAfarrag",
+            "email": "moah.farag@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "165c77acb3fc6369040ed2ac82bac069080cb9eb",
+          "message": "fix(ugrid)!: stop eight mesh operations from failing quietly (#1980)\n\nFix eight mesh bugs, several of which gave a wrong answer without an\nerror or a warning.\n\n- crop(bbox=, epsg=) keeps the faces along edges that curve in the\n  mesh CRS\n- crop(bbox=) refuses a malformed box and handles one that crosses the\n  180 line; selection.subset shares the same code\n- crop(mask) and burn reproject features that declare another CRS\n- focal_std is right for values far larger than their spread\n- to_geodataframe(crs=) on a mesh warns when it replaces another CRS\n- to_geodataframe(mask=, touch=True) on a raster and a cube takes every\n  cell the mask overlaps, as documented\n- to_dataset checks its cell size and bounds, and gives a mesh without\n  height one row\n- Mesh1d, Network, Mesh3d and Mesh1d2d give the same advice when no\n  driver reads a file\n- the spatial index builds the face polygons once\n\nBREAKING CHANGE: to_geodataframe(mask=) on a raster or a cube returns\n every cell the mask overlaps; pass touch=False for the old rows. On a\n mesh, crop, subset, burn and focal_std can return different, corrected\n results, and crop, subset and to_dataset raise for boxes, bounds or\n cell sizes that are not valid.\n\nCloses #1944, #1945, #1948, #1959, #1966, #1974, #1975, #1976",
+          "timestamp": "2026-12-25T01:54:44Z",
+          "url": "https://github.com/serapeum-org/pyramids-core/commit/165c77acb3fc6369040ed2ac82bac069080cb9eb"
+        },
+        "date": 1798181456288,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/test_bench_collection.py::test_from_dataset",
+            "value": 4103.24610541186,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000027941411956048676",
+            "extra": "mean: 243.70948617512323 usec\nrounds: 434"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_collection.py::test_mean_reduction",
+            "value": 36.48998645805367,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0013066385103744855",
+            "extra": "mean: 27.404778600001123 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_collection.py::test_apply",
+            "value": 43.962091772326445,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0006054009185340036",
+            "extra": "mean: 22.746870307692838 msec\nrounds: 39"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_collection.py::test_to_cog_stack",
+            "value": 3.4084830611374857,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0023469125925055048",
+            "extra": "mean: 293.3856445999993 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_collection.py::test_merge",
+            "value": 5.926664332693511,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004618317778028291",
+            "extra": "mean: 168.72897533333506 msec\nrounds: 6"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_feature.py::test_fishnet_build",
+            "value": 112.92476921419633,
+            "unit": "iter/sec",
+            "range": "stddev: 0.014963705749891889",
+            "extra": "mean: 8.855453121212003 msec\nrounds: 99"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_feature.py::test_rasterize",
+            "value": 3.1302516349063247,
+            "unit": "iter/sec",
+            "range": "stddev: 0.065948196452189",
+            "extra": "mean: 319.46313480000015 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_feature.py::test_with_centroid",
+            "value": 3.4065732292730093,
+            "unit": "iter/sec",
+            "range": "stddev: 0.06244445595198451",
+            "extra": "mean: 293.5501257999988 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_feature.py::test_geodesic_area",
+            "value": 3.008641241865048,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0018957745105374596",
+            "extra": "mean: 332.3759530000004 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_import.py::test_interpreter_startup_baseline",
+            "value": 93.91218340599717,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004888719252952223",
+            "extra": "mean: 10.648245666665446 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_import.py::test_import_osgeo",
+            "value": 28.94349276042576,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000505289945228536",
+            "extra": "mean: 34.550080333334655 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_import.py::test_import_pyramids",
+            "value": 5.770019242360238,
+            "unit": "iter/sec",
+            "range": "stddev: 0.005348785766492815",
+            "extra": "mean: 173.30964733333332 msec\nrounds: 3"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_memory.py::test_lazy_read_is_memory_bounded",
+            "value": 11.577244233928573,
+            "unit": "iter/sec",
+            "range": "stddev: 0.002461409009196508",
+            "extra": "mean: 86.3763413636359 msec\nrounds: 11"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_eager",
+            "value": 137.1857596737193,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007135562367354786",
+            "extra": "mean: 7.289386320988315 msec\nrounds: 81"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_read_array_lazy",
+            "value": 53.00629197382811,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0013122468645819867",
+            "extra": "mean: 18.865684860464313 msec\nrounds: 43"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_isel",
+            "value": 99.17166863770038,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00020689253525809454",
+            "extra": "mean: 10.083525000000325 msec\nrounds: 88"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_sel",
+            "value": 82.13922280457169,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00031611151243218614",
+            "extra": "mean: 12.174451691358616 msec\nrounds: 81"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_netcdf.py::test_subset",
+            "value": 463.2797265870675,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007424798898535383",
+            "extra": "mean: 2.158523118131876 msec\nrounds: 364"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_from_array",
+            "value": 243.39989959783296,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00012172118638125563",
+            "extra": "mean: 4.108465129411677 msec\nrounds: 85"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_read_array_full",
+            "value": 725.6007807889375,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007030357097059113",
+            "extra": "mean: 1.3781683075267799 msec\nrounds: 465"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_read_array_bbox",
+            "value": 655.5587228553517,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00053203099930322",
+            "extra": "mean: 1.525416358803678 msec\nrounds: 301"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_read_array_decimated",
+            "value": 8239.525157085103,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008177756632394202",
+            "extra": "mean: 121.36621721946048 usec\nrounds: 1266"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_read_file_from_disk",
+            "value": 19.735952407662992,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007492145606978051",
+            "extra": "mean: 50.66895072222226 msec\nrounds: 18"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_write_geotiff",
+            "value": 5.824796838731279,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003209166362943806",
+            "extra": "mean: 171.67980750000092 msec\nrounds: 6"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_to_cog",
+            "value": 3.9362040949407855,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004822483796344236",
+            "extra": "mean: 254.05186720000188 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_cog_full_read",
+            "value": 26.751721260983665,
+            "unit": "iter/sec",
+            "range": "stddev: 0.001291124784910415",
+            "extra": "mean: 37.38077225925873 msec\nrounds: 27"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_cog_read_part_decimated",
+            "value": 355.5244560067212,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000029503213029120933",
+            "extra": "mean: 2.812746023809667 msec\nrounds: 294"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_cog_preview",
+            "value": 364.0609501673534,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000022173153869334885",
+            "extra": "mean: 2.746792809117031 msec\nrounds: 351"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_cog_point",
+            "value": 322.669338101339,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000028349063499614183",
+            "extra": "mean: 3.099147895130759 msec\nrounds: 267"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_raster_io.py::test_cog_read_tile",
+            "value": 105.44229968527426,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006764513661686629",
+            "extra": "mean: 9.483859921348593 msec\nrounds: 89"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_spatial.py::test_crop_bbox",
+            "value": 46.6739262643339,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0016963538616645037",
+            "extra": "mean: 21.425238458332885 msec\nrounds: 48"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_spatial.py::test_reproject_to_web_mercator",
+            "value": 710.6455318629767,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000026248634433423657",
+            "extra": "mean: 1.4071713043470107 msec\nrounds: 184"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_spatial.py::test_resample_coarsen",
+            "value": 18.021789810285437,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005021716883906923",
+            "extra": "mean: 55.48838436842037 msec\nrounds: 19"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_spatial.py::test_align_to_grid",
+            "value": 8.616370757103121,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000268186889131206",
+            "extra": "mean: 116.0581442222208 msec\nrounds: 9"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_spatial.py::test_warped_view_windowed_read",
+            "value": 90.88213561352305,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00019193430687088723",
+            "extra": "mean: 11.00326255813912 msec\nrounds: 86"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_vectorize.py::test_to_polygons",
+            "value": 1.014453635114842,
+            "unit": "iter/sec",
+            "range": "stddev: 0.07754211086655878",
+            "extra": "mean: 985.7522959999983 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_vectorize.py::test_contour",
+            "value": 46.68947216392077,
+            "unit": "iter/sec",
+            "range": "stddev: 0.010705697065774235",
+            "extra": "mean: 21.418104631577922 msec\nrounds: 38"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_vectorize.py::test_sieve",
+            "value": 277.640121034842,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000025743313468953635",
+            "extra": "mean: 3.6017849159290147 msec\nrounds: 226"
+          },
+          {
+            "name": "tests/benchmarks/test_bench_vectorize.py::test_proximity",
+            "value": 300.10384870426776,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000315661955081327",
+            "extra": "mean: 3.3321798581311532 msec\nrounds: 289"
           }
         ]
       }
