@@ -137,6 +137,10 @@ class TestIndirection:
             encoding="utf-8",
         )
         env = {**os.environ, "PYTHONPATH": str(repo_root), "MPLBACKEND": "Agg"}
+        # No `--no-cov` here: pytest-cov is absent in the extras-free wheel containers
+        # (verify-debian12 runs python:3.12-slim-bookworm), where the flag is unrecognised and
+        # pytest exits 4 before collecting anything. The inner project has no ini file, so no
+        # `addopts` turns coverage on and there is nothing to disable.
         return subprocess.run(
             [
                 sys.executable,
@@ -146,7 +150,6 @@ class TestIndirection:
                 "-q",
                 "-p",
                 "no:cacheprovider",
-                "--no-cov",
             ],
             capture_output=True,
             text=True,
