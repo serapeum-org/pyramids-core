@@ -77,6 +77,19 @@ _AZURE_FIELDS: dict[str, str] = {
 _BOOL_FIELDS = frozenset(
     {"aws_no_sign_request", "aws_request_payer", "aws_virtual_hosting", "azure_no_sign_request"}
 )
+_FALSE_STRINGS = frozenset({"0", "false", "no", "off", ""})
+
+
+def _as_bool(value: Any) -> bool:
+    """Coerce a credential value to a bool, honouring GDAL's string idiom.
+
+    A plain ``bool(value)`` would flip a GDAL-style ``"FALSE"`` / ``"no"`` / ``"0"`` to ``True``
+    (every non-empty string is truthy), silently inverting the flag. A string is parsed
+    case-insensitively against the false set; any other value falls back to ``bool``.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() not in _FALSE_STRINGS
+    return bool(value)
 
 
 def _cloud_config_from_dicts(
@@ -105,7 +118,7 @@ def _cloud_config_from_dicts(
             if field is None:
                 extra[f"{prefix}_{key.upper()}"] = str(value)
             elif field in _BOOL_FIELDS:
-                kwargs[field] = bool(value)
+                kwargs[field] = _as_bool(value)
             else:
                 kwargs[field] = value
     return CloudConfig(**kwargs, extra=extra)

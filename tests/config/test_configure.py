@@ -126,6 +126,26 @@ class TestConfigureCloudConfigParity:
             gdal.SetConfigOption("AWS_REGION", prev_region)
             gdal.SetConfigOption("AWS_DEFAULT_REGION", prev_default)
 
+    def test_bool_field_false_string_is_not_inverted(self, _restore_credential_config):
+        """A GDAL-idiom ``'FALSE'`` for a bool field must stay False, not invert to True.
+
+        Test scenario:
+            ``bool('FALSE')`` is ``True`` in Python, so a naive coercion would flip
+            ``virtual_hosting='FALSE'`` into ``AWS_VIRTUAL_HOSTING=TRUE``; the mapping must parse
+            the GDAL string instead (#1983 review L1).
+        """
+        applied = configure(aws={"virtual_hosting": "FALSE"})
+        assert applied["AWS_VIRTUAL_HOSTING"] == "FALSE", (
+            f"virtual_hosting='FALSE' inverted to {applied.get('AWS_VIRTUAL_HOSTING')!r}"
+        )
+
+    def test_no_sign_request_false_string_leaves_flag_off(self, _restore_credential_config):
+        """``no_sign_request='false'`` must leave the anonymous flag unset, not enable it."""
+        applied = configure(aws={"no_sign_request": "false"})
+        assert "AWS_NO_SIGN_REQUEST" not in applied, (
+            f"no_sign_request='false' wrongly enabled anonymous access: {applied}"
+        )
+
     def test_anonymous_and_request_payer_rejected(self):
         """configure rejects the anon + Requester-Pays pair, as CloudConfig does.
 
