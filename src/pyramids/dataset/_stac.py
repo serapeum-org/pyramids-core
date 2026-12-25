@@ -700,7 +700,8 @@ def from_stac(
             `signer`) — a low-level hook for ad-hoc URL rewriting.
         bbox: Optional `(minx, miny, maxx, maxy)` lon/lat filter;
             items whose `bbox` doesn't intersect are dropped
-            before hrefs are resolved. This is a **client-side
+            before hrefs are resolved, and items without a bbox (or with an
+            empty one) are kept. This is a **client-side
             post-filter** over the already-materialised `items`; to bound
             the query at the STAC API itself use
             :func:`pyramids.stac.search` (M3).
@@ -809,7 +810,7 @@ def from_stac(
         AlignmentError: Multi-asset with `Alignment(align=False)` and an item's
             assets do not share a grid/CRS.
         ValueError: When no items remain after filtering / skipping; when
-            `groupby` is neither `None`, a string nor a callable, or resolves to
+            `bbox` is given and an item's own bbox is malformed; when `groupby` is neither `None`, a string nor a callable, or resolves to
             an absent property / an unusable key; when a `fusion` field is
             combined with a mode it cannot apply to; or when
             `ReadTolerance(errors_as_nodata=True)` has no reference grid to

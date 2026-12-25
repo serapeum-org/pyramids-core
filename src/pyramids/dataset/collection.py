@@ -3819,7 +3819,8 @@ class DatasetCollection(CFHistoryMixin):
             bbox: **input filter**, `(minx, miny, maxx, maxy)` in
                 **lon/lat** (EPSG:4326). Selects *which STAC items* are read:
                 items whose footprint doesn't intersect it are dropped before
-                their hrefs are resolved. It does **not** clip the output — that
+                their hrefs are resolved, and items without a bbox (or with an
+                empty one) are kept. It does **not** clip the output — that
                 is :attr:`~pyramids.dataset.stac_options.Alignment.grid`'s
                 bounds (see :class:`~pyramids.dataset.Grid`). (Note the
                 difference from odc-stac, where `bbox` sets the output extent.)
