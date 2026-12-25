@@ -610,17 +610,17 @@ class TestVariableIOAccessorLazyRouting:
 
         Test scenario:
             The route is gated on an empty ``_file_name`` (a path-less variable view).
-            With a non-empty path the guard's false branch keeps the base ``_IO`` arm, so
+            With a non-empty path the guard's false branch keeps the base `_IO` arm, so
             the variable-aware lazy reader is never reached. Pins the discriminator
             against a future regression that would route every lazy read to the override.
 
             Updated for issue #2003. The arm now refuses a source it cannot prove
             reopenable before it reaches the absent lazy backend, so the error a
             dask-less environment sees for this fixture changed from
-            ``OptionalPackageDoesNotExist`` to the reopen ``ValueError`` -- this fixture
+            `OptionalPackageDoesNotExist` to the reopen `ValueError` -- this fixture
             monkeypatches a FAKE path onto an in-memory container, which is exactly the
             cosmetic label that issue is about. What the test pins is unchanged: the base
-            ``_IO`` arm is taken and the override is not, whichever of the two it raises.
+            `_IO` arm is taken and the override is not, whichever of the two it raises.
         """
         var = mdim_container.get_variable("values")
         monkeypatch.setattr(var, "_file_name", "fake.nc")
