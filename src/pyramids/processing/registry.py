@@ -223,7 +223,12 @@ _BUILTINS: tuple[ToolMetadata, ...] = (
             ),
             Parameter("band", "Integer", 0, True, _BAND_DESC),
             Parameter(
-                "connectedness", "Integer", 4, True, "Pixel connectedness (4 or 8)."
+                "connectedness",
+                "Integer",
+                4,
+                True,
+                "Pixel connectedness (4 or 8).",
+                choices=(4, 8),
             ),
         ),
     ),
