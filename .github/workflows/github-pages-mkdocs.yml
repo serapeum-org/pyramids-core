@@ -92,15 +92,8 @@ jobs:
         notebooks-path: 'docs/examples'
         # The last two entries are the heavy notebooks kept out of CI execution so
         # their multi-MB, non-deterministic outputs no longer bloat gh-pages (#761).
-        # The first four write Zarr from a Dataset, which pyramids-lazy cannot do on core
-        # 0.90.0 (serapeum-org/pyramids-lazy#108). Once that ships, drop them here, in the
-        # other deploy job and in the lazy_notebooks row of tests.yml.
         # Any notebook not listed here must be tested in CI (test_docs_notebooks_are_tested.py).
         notebooks-exclude: |
-          dask/dataset.ipynb
-          netcdf/ugrid/dask-lazy-ugrid.ipynb
-          zarr/zarr-basics.ipynb
-          zarr/zarr-pyramid-preview.ipynb
           netcdf/dask-lazy-netcdf.ipynb
           feature/dask-lazy-features.ipynb
           stac/stac-cloud-earth-search.ipynb
@@ -176,15 +169,8 @@ jobs:
         notebooks-path: 'docs/examples'
         # The last two entries are the heavy notebooks kept out of CI execution so
         # their multi-MB, non-deterministic outputs no longer bloat gh-pages (#761).
-        # The first four write Zarr from a Dataset, which pyramids-lazy cannot do on core
-        # 0.90.0 (serapeum-org/pyramids-lazy#108). Once that ships, drop them here, in the
-        # other deploy job and in the lazy_notebooks row of tests.yml.
         # Any notebook not listed here must be tested in CI (test_docs_notebooks_are_tested.py).
         notebooks-exclude: |
-          dask/dataset.ipynb
-          netcdf/ugrid/dask-lazy-ugrid.ipynb
-          zarr/zarr-basics.ipynb
-          zarr/zarr-pyramid-preview.ipynb
           netcdf/dask-lazy-netcdf.ipynb
           feature/dask-lazy-features.ipynb
           stac/stac-cloud-earth-search.ipynb

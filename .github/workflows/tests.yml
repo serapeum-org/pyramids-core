@@ -194,7 +194,7 @@ jobs:
           # mesh_lazy: the end-to-end tests for MeshDataset.open_mfdataset(chunks=...) and for the
           # mesh kerchunk methods drive the real pyramids-lazy backend (#1458, #1856). Like lazy_plot
           # they need the plugin, so they run in the `e2e` env -- the one core test env that installs it
-          # (via the `e2e` dependency-group, floored at the release carrying `open_mesh_mfdataset`).
+          # (via the `e2e` dependency-group, floored in pyproject.toml).
           # Elsewhere the `lazy` mark auto-skips them (conftest's requires_lazy), so this row is
           # where they execute.
           - name: mesh_lazy
@@ -226,9 +226,7 @@ jobs:
           # lazy_notebooks: the example notebooks that need the pyramids-lazy backend. The `notebooks`
           # task skips them because the main-matrix envs have no backend, but the docs job executes
           # them, so without this row nothing notices when they break (#1869). The directories are
-          # listed whole so a new notebook in them is picked up. The ignored ones wait on
-          # serapeum-org/pyramids-lazy#108, as does netcdf/ugrid/dask-lazy-ugrid.ipynb, which belongs
-          # in `paths` once that ships; github-pages-mkdocs.yml excludes the same four.
+          # listed whole so a new notebook in them is picked up.
           - name: lazy_notebooks
             env: e2e
             paths: >-
@@ -237,12 +235,9 @@ jobs:
               docs/examples/dataset/lazy-collection-complete.ipynb
               docs/examples/feature/lazy-feature-complete.ipynb
               docs/examples/netcdf/lazy-netcdf-complete.ipynb
+              docs/examples/netcdf/ugrid/dask-lazy-ugrid.ipynb
             markexpr: "not live"
-            strict: >-
-              --nbval --nbval-lax
-              --ignore=docs/examples/dask/dataset.ipynb
-              --ignore=docs/examples/zarr/zarr-basics.ipynb
-              --ignore=docs/examples/zarr/zarr-pyramid-preview.ipynb
+            strict: "--nbval --nbval-lax"
           # No `zarr` row any more. It existed for the four Zarr-store reads in
           # netcdf/selection/test_labeled.py, which reached zarr through their xarray `.to_zarr`
           # fixture; #1798 rewrote those fixtures to build the stores with GDAL and with plain
