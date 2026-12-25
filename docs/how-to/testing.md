@@ -206,7 +206,6 @@ identifiers):
 | `@pytest.mark.netcdf_lazy` | `lazy` (kerchunk + h5py) |
 | `@pytest.mark.parquet` | `parquet` |
 | `@pytest.mark.zarr` | zarr alone (narrower than `lazy`, which also needs dask) |
-| `@pytest.mark.core_only` | not an extra: exempts a test from the extras-gate tracer below |
 
 `tests/conftest.py` runs a `pytest_collection_modifyitems` hook that, for each
 test tagged with one of these markers, auto-applies the matching
