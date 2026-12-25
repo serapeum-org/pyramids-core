@@ -226,6 +226,64 @@ _VSI_PREFIXES: tuple[str, ...] = tuple(
 )
 
 
+# Matches a resolved GDAL `/vsi*` handler wherever GDAL accepts one: at the start of the string, an
+# opening quote, or after a *driver scheme* -- a token of two or more name characters before the
+# colon (`NETCDF:`, `SENTINEL2_L2A:`). Requiring >=2 characters excludes a Windows drive letter
+# (`C:`), so `C:/vsizip/a.zip` or an ordinary `vsi<x>` directory is not mistaken for one. The
+# handler name is `[a-z0-9_]+` (lowercase only, so a `VSI`-named directory never matches) and is
+# never enumerated, so every `/vsi*` GDAL grows is covered, not only the object-store subset
+# `is_remote` lists.
+_VSI_PATH_RE = re.compile(r'(?:^|"|[A-Za-z]\w+:)/vsi[a-z0-9_]+/')
+
+
+def is_vsi(path: str) -> bool:
+    """True if `path` is a resolved GDAL virtual-filesystem (`/vsi*`) path.
+
+    The one predicate for "does GDAL own this path, so it must not be stat-ed on the local
+    filesystem?". Unlike the object-store prefixes :func:`is_remote` enumerates, this recognises
+    *every* `/vsi*` handler -- the local archive and subfile ones (`/vsizip/`, `/vsisubfile/`,
+    `/vsi7z/`, ...) and `/vsicrypt/` as well as the object stores -- and matches it whether it leads
+    the string, sits inside a quote, or follows a `DRIVER:` connection-string prefix.
+
+    Args:
+        path: A string path or URL.
+
+    Returns:
+        `True` for any resolved `/vsi*` path, bare or embedded in a driver connection string;
+        `False` for a plain local path, a Windows drive-letter path, or a remote URL carrying no
+        `/vsi*` handler.
+
+    Examples:
+        - Every `/vsi*` handler is virtual, local archives and object stores alike:
+            ```python
+            >>> is_vsi("/vsizip/a.zip/inner.tif")
+            True
+            >>> is_vsi("/vsisubfile/0_100,file.bin")
+            True
+            >>> is_vsi("/vsis3/bucket/key.tif")
+            True
+
+            ```
+        - So is one embedded in a driver connection string:
+            ```python
+            >>> is_vsi('NETCDF:"/vsizip/a.zip/x.nc"')
+            True
+
+            ```
+        - A plain path, a drive letter, or `/vsi` not at a boundary is not virtual:
+            ```python
+            >>> is_vsi("/home/user/data.tif")
+            False
+            >>> is_vsi("C:/vsizip/a.zip")
+            False
+            >>> is_vsi("/home/vsizip/x.tif")
+            False
+
+            ```
+    """
+    return bool(_VSI_PATH_RE.search(path))
+
+
 def is_remote(path: str) -> bool:
     """True if `path` is a URL with a recognized scheme or a `/vsi*` path.
 
@@ -277,7 +335,11 @@ def is_remote(path: str) -> bool:
             ```
     """
     result: bool
-    if path.startswith(_VSI_PREFIXES):
+    if path.startswith(_VSI_PREFIXES) or is_vsi(path):
+        # `is_vsi` covers every resolved `/vsi*` handler (including the archive and subfile ones the
+        # enumerated tuple omits) and a driver connection string embedding one; `_VSI_PREFIXES` adds
+        # the query form `/vsicurl?...`, which has no trailing slash and so is not matched by the
+        # `/vsi.../` regex.
         result = True
     else:
         scheme = urlparse(path).scheme.lower()

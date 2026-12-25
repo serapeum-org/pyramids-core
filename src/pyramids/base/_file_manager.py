@@ -42,7 +42,11 @@ from typing import Any, cast
 import numpy as np  # noqa: F401 - imported so type checkers see np.ndarray refs
 from osgeo import gdal, ogr
 
-from pyramids.base.remote import _to_vsi
+from pyramids.base._io import (
+    _raise_open_error,
+    _resolve_read_path,
+    normalize_open_options,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,22 +109,31 @@ def _resolve_access(access: str) -> int:
 def gdal_raster_open(
     path: str,
     access: str = "read_only",
-    open_options: tuple[str, ...] | list[str] | None = None,
+    open_options: tuple[str, ...] | list[str] | dict[str, str] | None = None,
     **_: Any,
 ) -> gdal.Dataset:
     """Open a classic-mode raster (GeoTIFF, COG, PNG,...) via GDAL.
 
-    The `path` is rewritten through :func:`pyramids.base.remote._to_vsi`
-    first, so callers can pass URL-scheme paths (`s3://bucket/file.tif`,
-    `https://example.com/file.tif`) directly.
+    The `path` is resolved through :func:`pyramids.base._io._resolve_read_path`
+    first -- the same step :func:`pyramids.base._io.read_file` runs -- so it
+    accepts URL-scheme paths (`s3://bucket/file.tif`) and archive paths
+    (`data.zip`, resolved to `/vsizip/.../inner.tif`) alike, and a GDAL open
+    failure is branded through :func:`pyramids.base._io._raise_open_error`
+    (a missing path -> `FileNotFoundError`), matching `read_file` (#1967).
+
+    Handle sharing is deliberately *not* shared with `read_file`: the file
+    managers own each handle's lifecycle (they cache it and close it on
+    eviction), so the opener returns an independent, unshared handle via
+    `gdal.Open` / `gdal.OpenEx` -- a shared handle would alias across managers.
 
     Args:
         path: File path or URL.
         access: Access mode string — see :func:`_resolve_access`.
-        open_options: GDAL open options as a `("KEY=VALUE", ...)` sequence, or
-            `None`. Passed by the file managers so a per-thread or per-chunk
-            reopen carries the same driver options the dataset was opened with
-            (#1025). A tuple so it stays hashable for the manager's cache key.
+        open_options: GDAL open options as a `("KEY=VALUE", ...)` sequence, a
+            `{"KEY": "VALUE"}` mapping, or `None`. Passed by the file managers so
+            a per-thread or per-chunk reopen carries the same driver options the
+            dataset was opened with (#1025). A tuple stays hashable for the
+            manager's cache key.
         **_: Extra keyword arguments are accepted and ignored so that a
             single uniform opener signature can be used as a
             `FileManager` `opener` callable.
@@ -128,16 +141,20 @@ def gdal_raster_open(
     Returns:
         osgeo.gdal.Dataset: The opened dataset handle.
     """
-    vsi = _to_vsi(path)
-    if open_options:
-        # OF_RASTER | OF_VERBOSE_ERROR restore the raster-only kind restriction
-        # and verbose diagnostics gdal.Open implies; bare OpenEx would open
-        # OF_ALL and could hand back a vector handle for a dual-nature source.
-        flags = gdal.OF_RASTER | gdal.OF_VERBOSE_ERROR
-        if _resolve_access(access) == gdal.GA_Update:
-            flags |= gdal.OF_UPDATE
-        return gdal.OpenEx(vsi, flags, open_options=list(open_options))
-    return gdal.Open(vsi, _resolve_access(access))
+    resolved = _resolve_read_path(path, None, 0)
+    options = normalize_open_options(open_options)
+    try:
+        if options:
+            # OF_RASTER | OF_VERBOSE_ERROR restore the raster-only kind restriction
+            # and verbose diagnostics gdal.Open implies; bare OpenEx would open
+            # OF_ALL and could hand back a vector handle for a dual-nature source.
+            flags = gdal.OF_RASTER | gdal.OF_VERBOSE_ERROR
+            if _resolve_access(access) == gdal.GA_Update:
+                flags |= gdal.OF_UPDATE
+            return gdal.OpenEx(resolved, flags, open_options=options)
+        return gdal.Open(resolved, _resolve_access(access))
+    except Exception as error:
+        _raise_open_error(error, resolved)
 
 
 def gdal_mdarray_open(path: str, access: str = "read_only", **_: Any) -> gdal.Dataset:
@@ -145,7 +162,8 @@ def gdal_mdarray_open(path: str, access: str = "read_only", **_: Any) -> gdal.Da
 
     Equivalent to :func:`gdal_raster_open` but uses
     :data:`gdal.OF_MULTIDIM_RASTER`, which is required for group /
-    :class:`gdal.MDArray` access on NetCDFBase and HDF5 files.
+    :class:`gdal.MDArray` access on NetCDFBase and HDF5 files. Shares the same
+    archive resolution and error branding as :func:`gdal_raster_open` (#1967).
 
     Args:
         path: File path or URL.
@@ -156,13 +174,21 @@ def gdal_mdarray_open(path: str, access: str = "read_only", **_: Any) -> gdal.Da
     Returns:
         osgeo.gdal.Dataset: The opened MDIM dataset.
     """
+    resolved = _resolve_read_path(path, None, 0)
     flags = gdal.OF_MULTIDIM_RASTER
     flags |= gdal.OF_UPDATE if access not in {"read_only", "r"} else gdal.OF_READONLY
-    return gdal.OpenEx(_to_vsi(path), flags)
+    try:
+        return gdal.OpenEx(resolved, flags)
+    except Exception as error:
+        _raise_open_error(error, resolved)
 
 
 def ogr_open(path: str, access: str = "read_only", **_: Any) -> ogr.DataSource:
     """Open a vector datasource via :func:`ogr.Open`.
+
+    Resolves archives and brands open failures the same way
+    :func:`gdal_raster_open` does (#1967); the open itself stays vector
+    (`ogr.Open`), which `read_file` -- a raster dispatcher -- does not cover.
 
     Args:
         path: File path or URL.
@@ -174,8 +200,12 @@ def ogr_open(path: str, access: str = "read_only", **_: Any) -> ogr.DataSource:
     Returns:
         osgeo.ogr.DataSource: The opened vector datasource.
     """
+    resolved = _resolve_read_path(path, None, 0)
     update = 0 if access in {"read_only", "r"} else 1
-    return ogr.Open(_to_vsi(path), update)
+    try:
+        return ogr.Open(resolved, update)
+    except Exception as error:
+        _raise_open_error(error, resolved)
 
 
 class _LRUCache(MutableMapping):
@@ -738,7 +768,7 @@ class CachingFileManager(FileManager):
 
     Args:
         opener: Callable opening the file — for example
-            :func:`pyramids.base._openers.gdal_raster_open`. Must have
+            :func:`pyramids.base._file_manager.gdal_raster_open`. Must have
             signature `opener(path, access, **kwargs) -> handle`.
         path: File path or URL passed to `opener`.
         access: Access mode string passed to `opener`.

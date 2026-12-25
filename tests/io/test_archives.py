@@ -236,7 +236,7 @@ class TestReadFileExceptionBranches:
         self, monkeypatch
     ):
         """When GDAL raises 'not recognized' for a compressed path, FileFormatNotSupportedError is raised."""
-        import pyramids._io as io_mod
+        import pyramids.base._io as io_mod
 
         def mock_parse_path(path, file_i=0):
             """Return a path ending in .gz to trigger compressed branch."""
@@ -253,7 +253,7 @@ class TestReadFileExceptionBranches:
 
     def test_not_recognized_format_non_compressed_reraises(self, monkeypatch):
         """When GDAL raises 'not recognized' for a non-compressed file, the original error is re-raised."""
-        import pyramids._io as io_mod
+        import pyramids.base._io as io_mod
 
         def mock_parse_path(path, file_i=0):
             """Return a non-compressed path."""
@@ -270,7 +270,7 @@ class TestReadFileExceptionBranches:
 
     def test_no_such_file_raises_file_not_found(self, monkeypatch):
         """When GDAL raises 'No such file or directory', FileNotFoundError is raised."""
-        import pyramids._io as io_mod
+        import pyramids.base._io as io_mod
 
         def mock_parse_path(path, file_i=0):
             """Return a non-compressed path."""
@@ -287,7 +287,7 @@ class TestReadFileExceptionBranches:
 
     def test_other_exception_reraises(self, monkeypatch):
         """When GDAL raises an unrecognized error, the original exception is re-raised."""
-        import pyramids._io as io_mod
+        import pyramids.base._io as io_mod
 
         def mock_parse_path(path, file_i=0):
             """Return a non-compressed path."""

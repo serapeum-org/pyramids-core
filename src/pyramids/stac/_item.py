@@ -93,8 +93,9 @@ def item_bbox(item: Any) -> Sequence[float] | None:
 
     A STAC bbox is WGS84 by spec and is either 2D (`[west, south, east, north]`)
     or 3D (`[west, south, min_elev, east, north, max_elev]`). This accessor only
-    locates it on either item shape; interpreting the length is the caller's job
-    (see :func:`pyramids.dataset._stac._horizontal_bounds`).
+    locates it on either item shape and returns whatever is there, an empty or
+    malformed box included; :func:`checked_item_bbox` and
+    :func:`item_horizontal_bounds` interpret it.
 
     Args:
         item: A STAC Item (pystac object or raw dict).
@@ -126,13 +127,162 @@ def item_bbox(item: Any) -> Sequence[float] | None:
     See Also:
         - :func:`item_properties`: the sibling accessor for item-level
           extension fields.
-        - :func:`pyramids.dataset._stac._horizontal_bounds`: reduces either
-          bbox length to `(west, south, east, north)`.
+        - :func:`item_horizontal_bounds`: reduces either bbox length to
+          `(west, south, east, north)`.
     """
     bbox = getattr(item, "bbox", None)
     if bbox is None and isinstance(item, dict):
         bbox = item.get("bbox")
     return bbox
+
+
+def _require_bbox_length(bbox: Sequence[Any], owner: str) -> None:
+    """Refuse a bbox that is neither 2D nor 3D.
+
+    Args:
+        bbox: The bbox sequence.
+        owner: What the bbox belongs to, opening the error message.
+
+    Raises:
+        ValueError: `bbox` has neither 4 nor 6 elements.
+    """
+    if len(bbox) not in (4, 6):
+        raise ValueError(
+            f"{owner} must have 4 (2D) or 6 (3D) elements, got {len(bbox)}: "
+            f"{list(bbox)!r}"
+        )
+
+
+def horizontal_bounds(
+    bbox: Sequence[float], owner: str = "bbox"
+) -> tuple[float, float, float, float]:
+    """Extract `(west, south, east, north)` from a 2D or 3D bbox.
+
+    A GeoJSON / STAC bbox (RFC 7946 §5) is `[west, south, east, north]` in 2D
+    and `[west, south, min_elev, east, north, max_elev]` in 3D. The horizontal
+    members are the first two values and the two values starting at the midpoint,
+    so one rule covers both lengths.
+
+    Args:
+        bbox: A bbox sequence of length 4 (2D) or 6 (3D).
+        owner: What the bbox belongs to, opening the error message.
+
+    Returns:
+        The `(west, south, east, north)` horizontal extent as floats.
+
+    Raises:
+        ValueError: `bbox` has neither 4 nor 6 elements, or one of its
+            horizontal members is not a number.
+
+    Examples:
+        - A 3D bbox loses its elevation members:
+            ```python
+            >>> from pyramids.stac._item import horizontal_bounds
+            >>> horizontal_bounds([1, 2, 0, 3, 4, 100])
+            (1.0, 2.0, 3.0, 4.0)
+
+            ```
+        - Any other length is refused:
+            ```python
+            >>> horizontal_bounds([1, 2, 3])
+            Traceback (most recent call last):
+                ...
+            ValueError: bbox must have 4 (2D) or 6 (3D) elements, got 3: [1, 2, 3]
+
+            ```
+    """
+    _require_bbox_length(bbox, owner)
+    half = len(bbox) // 2
+    try:
+        west, south, east, north = (
+            float(value) for value in (bbox[0], bbox[1], bbox[half], bbox[half + 1])
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{owner} has a horizontal member that is not a number: {list(bbox)!r}"
+        ) from exc
+    return west, south, east, north
+
+
+def _bbox_owner(item: Any) -> str:
+    """Return the words naming an item's bbox in an error message."""
+    return f"STAC item {item_id(item)!r} bbox"
+
+
+def checked_item_bbox(item: Any) -> list[Any] | None:
+    """Return a STAC Item's bbox as a list, or `None` when it declares no extent.
+
+    A missing, null and empty bbox all mean the same thing — real catalogs emit
+    each of them — so every reader that goes through here treats them alike
+    instead of deciding the empty case for itself.
+
+    Args:
+        item: A STAC Item (pystac object or raw dict).
+
+    Returns:
+        The bbox values, elevation members included, or `None` when the item
+        carries no bbox or an empty one.
+
+    Raises:
+        ValueError: The bbox has neither 4 nor 6 elements. The message names the
+            item.
+
+    Examples:
+        - An empty bbox is the same as none at all:
+            ```python
+            >>> from pyramids.stac._item import checked_item_bbox
+            >>> checked_item_bbox({"id": "a", "bbox": []}) is None
+            True
+
+            ```
+        - A malformed one is refused by name:
+            ```python
+            >>> checked_item_bbox({"id": "a", "bbox": [1, 2]})
+            Traceback (most recent call last):
+                ...
+            ValueError: STAC item 'a' bbox must have 4 (2D) or 6 (3D) elements, got 2: [1, 2]
+
+            ```
+    """
+    bbox = item_bbox(item)
+    checked: list[Any] | None = None
+    if bbox is not None and len(bbox) > 0:
+        _require_bbox_length(bbox, _bbox_owner(item))
+        checked = list(bbox)
+    return checked
+
+
+def item_horizontal_bounds(item: Any) -> tuple[float, float, float, float] | None:
+    """Return a STAC Item's `(west, south, east, north)`, or `None` without a bbox.
+
+    Args:
+        item: A STAC Item (pystac object or raw dict).
+
+    Returns:
+        The horizontal extent as floats, or `None` when the item carries no bbox
+        or an empty one (see :func:`checked_item_bbox`).
+
+    Raises:
+        ValueError: The bbox has neither 4 nor 6 elements, or a horizontal
+            member that is not a number. The message names the item.
+
+    Examples:
+        - Elevation members are dropped:
+            ```python
+            >>> from pyramids.stac._item import item_horizontal_bounds
+            >>> item_horizontal_bounds({"id": "a", "bbox": [1, 2, 0, 3, 4, 100]})
+            (1.0, 2.0, 3.0, 4.0)
+
+            ```
+        - An item without an extent gives None:
+            ```python
+            >>> item_horizontal_bounds({"id": "a", "bbox": []}) is None
+            True
+
+            ```
+    """
+    bbox = checked_item_bbox(item)
+    return None if bbox is None else horizontal_bounds(bbox, _bbox_owner(item))
 
 
 def get_assets(item: Any) -> Mapping[str, Any] | None:
@@ -567,9 +717,12 @@ __all__ = [
     "asset_field",
     "asset_href",
     "asset_media_type",
+    "checked_item_bbox",
     "get_asset",
     "get_assets",
+    "horizontal_bounds",
     "item_bbox",
+    "item_horizontal_bounds",
     "item_id",
     "item_properties",
     "preferred_asset_href",

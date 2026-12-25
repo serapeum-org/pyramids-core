@@ -92,6 +92,7 @@ jobs:
         notebooks-path: 'docs/examples'
         # The last two entries are the heavy notebooks kept out of CI execution so
         # their multi-MB, non-deterministic outputs no longer bloat gh-pages (#761).
+        # Any notebook not listed here must be tested in CI (test_docs_notebooks_are_tested.py).
         notebooks-exclude: |
           netcdf/dask-lazy-netcdf.ipynb
           feature/dask-lazy-features.ipynb
@@ -168,6 +169,7 @@ jobs:
         notebooks-path: 'docs/examples'
         # The last two entries are the heavy notebooks kept out of CI execution so
         # their multi-MB, non-deterministic outputs no longer bloat gh-pages (#761).
+        # Any notebook not listed here must be tested in CI (test_docs_notebooks_are_tested.py).
         notebooks-exclude: |
           netcdf/dask-lazy-netcdf.ipynb
           feature/dask-lazy-features.ipynb

@@ -136,6 +136,22 @@ class TestParameter:
         with pytest.raises(ValueError):
             spec.validate(3)
 
+    def test_integer_choices_are_enforced(self):
+        """Integer choices bind in validate, in coerce and in the help text.
+
+        Test scenario:
+            4 is a declared choice and passes both paths; 5 is an integer but not a
+            choice, so both reject it.
+        """
+        spec = Parameter("connectedness", "Integer", 4, choices=(4, 8))
+        spec.validate(4)
+        assert spec.coerce("8") == 8
+        with pytest.raises(ValueError, match=r"one of \[4, 8\]"):
+            spec.validate(5)
+        with pytest.raises(ValueError, match=r"not in \[4, 8\]"):
+            spec.coerce("5")
+        assert "Integer [4, 8]" in spec.help(), spec.help()
+
     def test_validate_optionlist_enforces_choices(self):
         """OptionList enforces membership in choices.
 

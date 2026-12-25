@@ -44,6 +44,7 @@ from pyramids._cli_shared import (
     map_lookup_errors,
     needs_lazy_backend,
     refuse_existing,
+    refuse_non_empty_dir,
     validate_index_pattern,
 )
 from pyramids.base._utils import DEFAULT_RESAMPLING
@@ -159,30 +160,6 @@ def _resolve_times(args: argparse.Namespace, coll: DatasetCollection) -> Any:
     return resolved
 
 
-def _guard_output_dir(directory: str, overwrite: bool) -> None:
-    """Refuse a non-empty output directory unless ``--overwrite`` was passed.
-
-    The per-timestep writers (``resample`` / ``to-file`` / ``reproject`` /
-    ``crop`` / ``align``) emit many files into one directory, so the single-file
-    :func:`~pyramids._cli_shared.refuse_existing` guard does not fit. A missing or
-    empty directory is always allowed; an existing one with contents is refused so
-    a stale run is not silently mixed with a new one.
-
-    Args:
-        directory: The output directory the command is about to populate.
-        overwrite: Whether the user passed ``--overwrite``.
-
-    Raises:
-        ValueError: ``directory`` exists, is non-empty, and ``overwrite`` is
-            ``False``.
-    """
-    if not overwrite and os.path.isdir(directory) and os.listdir(directory):
-        raise ValueError(
-            f"output directory {directory!r} is not empty; pass --overwrite to "
-            "write into it anyway."
-        )
-
-
 def _cmd_collection_info(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection info`` — summarise a temporal raster stack.
 
@@ -255,7 +232,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     # Validate --pattern before opening/reducing anything (only {i} is bound here).
     validate_index_pattern(args.pattern)
     coll = _open_collection(args)
@@ -312,7 +289,7 @@ def _cmd_collection_to_file(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     coll = _open_collection(args)
     coll.to_file(args.output, driver=args.driver, band=args.band)
     info_print(args, f"wrote {args.output}")
@@ -331,7 +308,7 @@ def _cmd_collection_to_cog(args: argparse.Namespace) -> int:
     """
     # Refuse a non-empty output dir up front for parity with the other collection
     # writers (to_cog_stack still owns per-file overwrite semantics below).
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     # Validate --pattern up front: to_file formats it with {name}/{i}, so an unknown
     # placeholder or a missing {i} would otherwise collide/leak mid-loop.
     validate_index_pattern(args.pattern, name=args.name)
@@ -415,7 +392,7 @@ def _cmd_collection_reproject(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     coll = _open_collection(args)
     # Eager collection (opened from files), so to_crs returns a DatasetCollection,
     # never the lazy Delayed / in-place None the union type also allows.
@@ -442,7 +419,7 @@ def _cmd_collection_crop(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     coll = _open_collection(args)
     mask = Dataset.read_file(args.mask) if args.mask else None
     cropped = cast(
@@ -473,7 +450,7 @@ def _cmd_collection_clip(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     coll = _open_collection(args)
     clamped = cast(
         DatasetCollection,
@@ -494,7 +471,7 @@ def _cmd_collection_align(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     coll = _open_collection(args)
     reference = Dataset.read_file(args.reference)
     aligned = cast(DatasetCollection, coll.align(reference, method=args.resampling))
@@ -648,7 +625,7 @@ def _write_stack(
     Returns:
         int: `0` on success.
     """
-    _guard_output_dir(args.output, args.overwrite)
+    refuse_non_empty_dir(args.output, args.overwrite)
     result = build(_open_collection(args))
     result.to_file(args.output, driver=args.driver)
     info_print(args, f"wrote {args.output}")

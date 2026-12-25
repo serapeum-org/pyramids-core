@@ -16,7 +16,9 @@ a lazy VRT, download assets locally, and round-trip Items through GeoParquet.
   into a lazy GDAL VRT read on demand via `/vsicurl/`.
 - **Alternate hrefs** — `preferred_asset_href` / `asset_alternate_href` resolve the
   `alternate-assets` extension, so a caller can prefer an `s3://` mirror over the
-  canonical `https://` href and fall back automatically when it is absent.
+  canonical `https://` href and fall back automatically when it is absent. Every reader takes the
+  same preference as `alternate=`: `load_asset`, the `read_item_*` windowed reads,
+  `build_vrt_from_stac`, and `DatasetCollection.from_stac` / `from_point`.
   `preferred_asset_source` makes the same choice but reports the selected location's
   media type alongside its href, and `asset_field` reads one field off an asset whether
   it arrives as a raw dict or a `pystac.Asset`.

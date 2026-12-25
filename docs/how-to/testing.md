@@ -66,7 +66,7 @@ so incremental solves stay cheap (~8–15 s when adding one extra on top of `dev
 | `lazy` | `dev` + the Dask/Zarr lazy stack and the HDF5-linking bits from conda-forge (kerchunk, h5py — pinned to hdf5 1.14). |
 | `parquet` | `dev` + `[parquet]` + `pyramids-lazy[parquet]` (PyPI wheels). Runs eager and lazy GeoParquet tests. |
 | `py311` / `py312` / `py313` / `py314` | Same as `dev`, pinned Python. What `main-package` CI uses. |
-| `docs` | Everything needed to build the MkDocs site. |
+| `docs` | Everything needed to build the MkDocs site and execute its notebooks, incl. pyramids-lazy. |
 | `notebook` | Jupyter + viz only. Used to validate the example notebooks. |
 
 Why some deps are duplicated between `[project.optional-dependencies]` and
@@ -156,6 +156,13 @@ These mirror the `extras-package` matrix entries. `--strict-extra-skips` is how 
 `stac` jobs fail on a missing-dependency skip (see "No silent skips"); run them with the flag to
 reproduce CI exactly. If these pass locally and `dev` passes too, CI should be green.
 
+The example notebooks that need the pyramids-lazy backend are skipped by the `notebooks` task and run
+by the `lazy_notebooks` matrix entry instead. To run one of them:
+
+```bash
+pixi run -e e2e pytest --nbval --nbval-lax docs/examples/dask/overview.ipynb
+```
+
 ### First-time install
 
 ```bash
@@ -235,7 +242,7 @@ pixi run -e e2e benchmark            # pytest tests/benchmarks -m benchmark --be
 ```
 
 Use `e2e`, not `dev`: three of these benchmarks measure the lazy/dask path, and `e2e` is the only core
-environment that installs the pyramids-lazy backend (#1834).
+test environment that installs the pyramids-lazy backend (#1834).
 
 The suite sits **inside** `testpaths = ["tests"]` so a sweep of the test tree reaches it — it used to
 live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted

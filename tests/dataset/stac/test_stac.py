@@ -27,7 +27,6 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset._stac import (
     _eo_band_names,
-    _horizontal_bounds,
     _item_centroid_lon,
     _item_datetime,
     _item_intersects_bbox,
@@ -622,59 +621,6 @@ class TestAssetShapes:
             DatasetCollection.from_stac(items, asset="data")
 
 
-class TestHorizontalBounds:
-    """M1: ``_horizontal_bounds`` extracts (west, south, east, north) from 2D/3D bboxes."""
-
-    def test_2d_bbox_returned_verbatim(self):
-        """A 4-element bbox returns its four members as floats.
-
-        Test scenario:
-            ``[w, s, e, n]`` → ``(w, s, e, n)``.
-        """
-        assert _horizontal_bounds([1.0, 2.0, 3.0, 4.0]) == (1.0, 2.0, 3.0, 4.0)
-
-    def test_3d_bbox_drops_elevation(self):
-        """A 6-element 3D bbox drops the elevation members.
-
-        Test scenario:
-            ``[w, s, min_z, e, n, max_z]`` → ``(w, s, e, n)`` (indices 0,1,3,4).
-        """
-        result = _horizontal_bounds([1.0, 2.0, 100.0, 3.0, 4.0, 500.0])
-        assert result == (
-            1.0,
-            2.0,
-            3.0,
-            4.0,
-        ), f"3D bbox horizontal extent wrong: {result}"
-
-    def test_integer_members_coerced_to_float(self):
-        """Integer bbox members are returned as floats.
-
-        Test scenario:
-            An all-int bbox yields a float tuple.
-        """
-        result = _horizontal_bounds([0, 0, 10, 10])
-        assert result == (0.0, 0.0, 10.0, 10.0)
-        assert all(isinstance(v, float) for v in result), (
-            f"members not floats: {result}"
-        )
-
-    @pytest.mark.parametrize(
-        "bad", [[1, 2, 3], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7], []]
-    )
-    def test_invalid_length_raises(self, bad):
-        """A bbox that is neither 4- nor 6-element raises ValueError.
-
-        Args:
-            bad: A bbox of an unsupported length.
-
-        Test scenario:
-            Lengths 0, 3, 5, 7 are rejected with a clear message.
-        """
-        with pytest.raises(ValueError, match="4 .2D. or 6 .3D. elements"):
-            _horizontal_bounds(bad)
-
-
 class TestItemIntersectsBbox3D:
     """M1: ``_item_intersects_bbox`` handles 3D item/query bboxes without crashing."""
 
@@ -713,6 +659,14 @@ class TestItemIntersectsBbox3D:
             Missing ``bbox`` → True regardless of the query box.
         """
         assert _item_intersects_bbox({"id": "x"}, (0.0, 0.0, 1.0, 1.0)) is True
+
+    def test_item_with_an_empty_bbox_is_permissive(self):
+        """An empty bbox says as little as a missing one, so it intersects too (#1977).
+
+        Test scenario:
+            `"bbox": []` used to reach the length check and raise.
+        """
+        assert _item_intersects_bbox({"bbox": []}, (0.0, 0.0, 1.0, 1.0)) is True
 
 
 class TestValidateLonLatBbox:

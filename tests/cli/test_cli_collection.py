@@ -55,6 +55,35 @@ def _dated_stack(tmp_path) -> str:
     return str(tmp_path / "2022.01.0*.tif")
 
 
+class TestOutputDirectoryGuard:
+    """Every `collection` verb that fills a directory refuses a populated one."""
+
+    pytestmark = pytest.mark.core
+
+    @pytest.mark.parametrize(
+        "verb, options",
+        [
+            (["resample"], ["--freq", "MS"]),
+            (["export", "file"], []),
+            (["export", "cog"], []),
+            (["reproject"], ["--crs", "3857"]),
+            (["crop"], ["--bbox", "0", "0", "1", "1"]),
+            (["clip"], []),
+            (["align"], ["--reference", "reference.tif"]),
+        ],
+        ids=lambda value: "-".join(value) or "no-options",
+    )
+    def test_populated_directory_is_refused(self, tmp_path, capsys, verb, options):
+        """The verb exits 1 naming --overwrite and leaves the directory as it was."""
+        existing = tmp_path / "keep.tif"
+        existing.write_text("keep me")
+        argv = ["collection", *verb, "no_such_*.tif", str(tmp_path), *options]
+        assert main(argv) == 1, "a populated output directory must be refused"
+        assert "is not empty; pass --overwrite" in capsys.readouterr().err
+        assert [item.name for item in tmp_path.iterdir()] == ["keep.tif"]
+        assert existing.read_text() == "keep me", "the existing file was changed"
+
+
 class TestCollectionInfo:
     """`pyramids collection info` — metadata only, so it runs in the core wheel env."""
 

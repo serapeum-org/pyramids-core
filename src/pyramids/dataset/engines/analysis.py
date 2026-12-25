@@ -9,14 +9,11 @@ from __future__ import annotations
 
 import logging
 import math
-import os
-import sys
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from numbers import Real
 from pathlib import Path
-from types import FrameType
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import geopandas as gpd
@@ -59,6 +56,7 @@ from pyramids.base._errors import (
     OutOfBoundsError,
     ReadOnlyError,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     _is_identity_packing,
     apply_unpack,
@@ -133,39 +131,6 @@ _POINT_WINDOW_MAX_PIXELS = 8_000_000
 # callable raises and falls back to the source type, so the reason has to surface
 # somewhere.
 logger = logging.getLogger(__name__)
-
-# The pyramids package root, used to count past first-party frames when a warning
-# must blame the user. `__file__` is .../pyramids/dataset/engines/analysis.py. The trailing
-# separator stops a sibling like `.../pyramids_app/` from matching, and `normcase` makes the
-# test case-insensitive where the filesystem is (Windows drive-letter case).
-_PYRAMIDS_ROOT = (
-    os.path.normcase(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    )
-    + os.sep
-)
-
-
-def _caller_stacklevel() -> int:
-    """Return the `stacklevel` that makes a warning blame the first non-pyramids frame.
-
-    `combine` reaches the collision warning through a different number of internal frames
-    depending on the entry point (`ds.analysis.combine` directly, or `nc.combine` which adds
-    the `NetCDFBase.combine` override frame), so a fixed `stacklevel` cannot serve both. Walking
-    out to the first frame whose file is outside the package lands on the caller for every
-    route.
-
-    Returns:
-        int: The `stacklevel` for `warnings.warn`, measured from its caller.
-    """
-    frame: FrameType | None = sys._getframe(1)
-    level = 1
-    while frame is not None and os.path.normcase(
-        os.path.abspath(frame.f_code.co_filename)
-    ).startswith(_PYRAMIDS_ROOT):
-        frame = frame.f_back
-        level += 1
-    return level
 
 
 class _DeriveNoData:
