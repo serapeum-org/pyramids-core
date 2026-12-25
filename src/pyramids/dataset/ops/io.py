@@ -60,7 +60,7 @@ def _read_chunk(
             space. Dask injects this when the function is passed as a
             `map_blocks` callback.
         manager: File-handle manager wrapping
-            :func:`pyramids.base._openers.gdal_raster_open`. A single
+            :func:`pyramids.base._file_manager.gdal_raster_open`. A single
             manager is shared by every chunk in the array so GDAL
             opens the file at most once per worker.
         lock: Any context-manager / `acquire`-`release` lock
