@@ -19,6 +19,25 @@ on `.analysis`, band handling on `.bands`, and the COG surface on `.cog`. They a
 [Missing data and comparison](../dataset/analysis.md#missing-data-and-comparison) and the four cell-wise
 members under [Cell-wise transforms](../dataset/analysis.md#cell-wise-transforms).
 
+## Where an operation lives, class by class
+
+The classes do not follow one rule, and that is deliberate:
+
+- **`Dataset`** has no forwarding method. An operation is reached through its engine only, `ds.spatial.crop(...)`,
+  and the class itself keeps construction, properties and `plot`.
+- **`NetCDFBase`** also offers some engine operations directly, so `nc.sel(...)` is `nc.selection.sel(...)`. Of its
+  members, 62 only forward: 54 to `selection`, 4 to `variables`, 3 to `interop` and 1 to `analysis`. They keep the
+  spelling xarray users know, they are supported, and they are not deprecated.
+- **`MeshDataset`** follows `Dataset`: operations are on its engines, `mesh.spatial.crop(...)`. `plot` forwards, and
+  the few operations the class does itself, such as `drop_sel` and `concat`, are not on an engine.
+- **`DatasetCollection`** is the other way round: its operations are its own methods, `collection.crop(...)`, and
+  accessors such as `collection.spatial` group those same methods.
+
+A new operation goes on an engine. It gets a forwarding method on `NetCDFBase` only when it belongs with the ones
+there now, and it is then added to the list in `tests/guards/test_netcdf_forwarders_census.py`.
+
+## The two shapes
+
 Two concrete shapes share this base, and several members behave differently across them:
 
 - a **`NetCDF`** (the container) — what `read_file` / `from_bytes` / `from_array` return; `band_count == 0`;
