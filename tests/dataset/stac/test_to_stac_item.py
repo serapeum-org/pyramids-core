@@ -1576,7 +1576,9 @@ class TestStacItemDatetimeCarriesAnOffset:
         )
 
     @pytest.mark.parametrize(
-        "given", ["", "   ", None, 42], ids=["empty", "blank", "none", "non-timestamp"]
+        "given",
+        ["", "   ", None, 42, "not-a-timestamp", "2020-13-45"],
+        ids=["empty", "blank", "none", "non-string", "junk", "impossible-date"],
     )
     def test_a_value_that_is_not_an_instant_passes_through(self, given):
         """A value carrying no instant is returned untouched.
@@ -1585,10 +1587,13 @@ class TestStacItemDatetimeCarriesAnOffset:
             given: The value handed to `_to_iso`.
 
         Test scenario:
-            Issue #1954's passthrough arm. An empty or blank string parses to `None`, and
-            a non-datetime, non-string value is not a timestamp at all -- neither must be
-            rewritten, and neither must raise, because `to_stac_item` relies on `None`
-            reaching the STAC-valid `datetime: null` + range form.
+            Issue #1954's passthrough arm, widened in review round 1. An empty or blank
+            string parses to `None`, a non-string is not a timestamp at all, and a string
+            that is not RFC 3339 makes `_parse_rfc3339` raise `ValueError` -- which this
+            function swallows, because such a string passed through before the rewrite and
+            these arguments are typed `Any`. None of the four must be rewritten and none
+            must raise, because `to_stac_item` relies on `None` reaching the STAC-valid
+            `datetime: null` + range form.
         """
         assert _to_iso(given) == given, (
             f"{given!r} must pass through, got {_to_iso(given)!r}"
