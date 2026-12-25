@@ -3,11 +3,14 @@
 import pytest
 
 import pyramids.processing.registry as reg
+from pyramids._cli_config import _iter_subparsers
+from pyramids.cli import _build_parser
 from pyramids.processing.schema import (
     INPUT_TYPES,
     OUTPUT_TYPES,
     Parameter,
     ToolMetadata,
+    validate_parameters,
 )
 
 EXPECTED_ALLOWLIST = {
@@ -147,3 +150,104 @@ class TestRegistry:
         assert column is not None, "column param should exist"
         assert column.parameter_type == "Field", column
         assert not column.optional, column
+
+    @pytest.mark.parametrize("value", [5, 0, -1])
+    def test_sieve_rejects_undefined_connectedness(self, value):
+        """The sieve schema admits only the connectedness values GDAL defines."""
+        parameters = {"threshold": 10, "connectedness": value}
+        with pytest.raises(ValueError, match="connectedness"):
+            validate_parameters(reg.resolve("sieve"), parameters)
+
+
+#: The CLI verb that exposes each registry tool.
+CLI_VERBS = {
+    "slope": ("raster", "slope"),
+    "aspect": ("raster", "aspect"),
+    "hillshade": ("raster", "hillshade"),
+    "to_crs": ("raster", "reproject"),
+    "resample": ("raster", "resample"),
+    "fill": ("raster", "fill-domain"),
+    "sieve": ("raster", "sieve"),
+    "focal_mean": ("raster", "focal-mean"),
+    "focal_std": ("raster", "focal-std"),
+    "interpolate_to_raster": ("vector", "tess", "interpolate-to-raster"),
+    "to_h3": ("vector", "tess", "to-h3"),
+    "voronoi": ("vector", "tess", "voronoi"),
+    "quadtree": ("vector", "tess", "quadtree"),
+    "with_centroid": ("vector", "advanced", "with-centroid"),
+    "with_coordinates": ("vector", "advanced", "with-coordinates"),
+}
+
+#: CLI arguments that say where data comes from or goes, not how the op behaves.
+IO_ARGUMENTS = {"help", "input", "src", "output", "dst", "layer", "driver", "overwrite"}
+
+#: Parameters the CLI spells differently: the flag names the engine's `method`.
+CLI_NAMES = {("to_crs", "method"): "resampling", ("resample", "method"): "resampling"}
+
+#: Parameters deliberately declared by the registry alone.
+REGISTRY_ONLY = {
+    # Deprecated alias kept so an old pipeline file still loads (#1753); the CLI has
+    # no saved files to keep loading.
+    ("to_crs", "to_epsg"),
+    # `raster reproject` lets GDAL choose the output resolution and has no flag for it.
+    ("to_crs", "cell_size"),
+}
+
+#: CLI options with no registry parameter type to hold them (a bbox, a mask layer).
+CLI_ONLY = {
+    ("interpolate_to_raster", "bounds"),
+    ("voronoi", "clip"),
+    ("quadtree", "clip"),
+}
+
+#: Choices the CLI leaves to the engine, which matches them case-insensitively or
+#: raises its own error, so argparse declares none.
+ENGINE_CHECKED_CHOICES = {
+    ("to_crs", "method"),
+    ("resample", "method"),
+    ("interpolate_to_raster", "method"),
+    ("quadtree", "agg"),
+}
+
+ARGPARSE_TYPES = {"Integer": int, "Float": float}
+
+
+class TestRegistryMatchesCli:
+    """The registry and the CLI declare one schema per op (issue #1968)."""
+
+    @pytest.fixture(scope="class")
+    def parsers(self):
+        """Every CLI verb's parser, keyed by its command path."""
+        return dict(_iter_subparsers(_build_parser()))
+
+    @pytest.mark.parametrize("tool", reg._BUILTINS, ids=lambda tool: tool.name)
+    def test_parameters_match_cli_verb(self, parsers, tool):
+        """A tool's parameters match its CLI verb's arguments.
+
+        Test scenario:
+            Names agree outside the documented one-sided sets; each shared parameter
+            agrees on default, required-ness, numeric type and choices.
+        """
+        arguments = {
+            action.dest: action
+            for action in parsers[CLI_VERBS[tool.name]]._actions
+            if action.dest not in IO_ARGUMENTS
+            and (tool.name, action.dest) not in CLI_ONLY
+        }
+        shared = {
+            CLI_NAMES.get((tool.name, param.name), param.name): param
+            for param in tool.parameters
+            if (tool.name, param.name) not in REGISTRY_ONLY
+        }
+        assert shared.keys() == arguments.keys(), "parameter names differ"
+        for name, param in shared.items():
+            action = arguments[name]
+            assert param.default == action.default, f"{name}: defaults differ"
+            assert param.optional is not action.required, f"{name}: required differs"
+            assert ARGPARSE_TYPES.get(param.parameter_type) is action.type, (
+                f"{name}: {param.parameter_type} vs argparse type {action.type}"
+            )
+            if (tool.name, param.name) in ENGINE_CHECKED_CHOICES:
+                assert action.choices is None, f"{name}: drop the stale exemption"
+            else:
+                assert param.choices == action.choices, f"{name}: choices differ"
