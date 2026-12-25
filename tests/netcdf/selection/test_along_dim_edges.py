@@ -10,6 +10,7 @@ the numpy / dask helpers called on their own.
 from __future__ import annotations
 
 import inspect
+import os
 import warnings
 from pathlib import Path
 
@@ -32,10 +33,10 @@ from pyramids.base._reductions import (
 from pyramids.base._reductions import (
     window_members as _window_members,
 )
+from pyramids.base._stacklevel import _PYRAMIDS_ROOT
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines import _along_dim
 from pyramids.netcdf.engines._along_dim import (
-    _PACKAGE_ROOT,
     _Applied,
     _carry_auxiliaries,
     _CumSum,
@@ -1503,6 +1504,12 @@ class TestUserStacklevel:
         assert _user_stacklevel() == 1, _user_stacklevel()
 
     def test_the_package_root_is_the_pyramids_directory(self):
-        """The walk stops at the package, not at the engines subpackage or the repository."""
-        assert Path(_PACKAGE_ROOT).name == "pyramids", _PACKAGE_ROOT
-        assert _along_dim.__file__.startswith(_PACKAGE_ROOT), _along_dim.__file__
+        """The walk stops at the package, not at the engines subpackage or the repository.
+
+        The root now lives on the consolidated helper (``base._stacklevel._PYRAMIDS_ROOT``, #1961),
+        normcased with a trailing separator, so the file is compared the same normalised way.
+        """
+        assert Path(_PYRAMIDS_ROOT).name == "pyramids", _PYRAMIDS_ROOT
+        assert os.path.normcase(os.path.abspath(_along_dim.__file__)).startswith(_PYRAMIDS_ROOT), (
+            _along_dim.__file__
+        )
