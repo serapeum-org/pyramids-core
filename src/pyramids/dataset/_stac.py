@@ -39,7 +39,7 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 from datetime import datetime as _datetime_cls
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 import numpy as np
 import shapely
@@ -2824,6 +2824,20 @@ def _point_aoi_bbox(
     return epsg, utm_bbox, (min(lons), min(lats), max(lons), max(lats))
 
 
+class PointCubeOptions(TypedDict, total=False):
+    """The keywords :func:`from_point` only passes on to the cube build.
+
+    Attributes:
+        align: Multi-asset resolution policy, `True` by default. See
+            :attr:`~pyramids.dataset.stac_options.Alignment.align`.
+        alternate: `alternate-assets` preference, `None` by default. See
+            :func:`from_stac`.
+    """
+
+    align: bool
+    alternate: str | Sequence[str] | None
+
+
 def from_point(
     lat: float,
     lon: float,
@@ -2838,8 +2852,7 @@ def from_point(
     stac: str = DEFAULT_STAC_URL,
     query: Any = None,
     signer: Any = None,
-    align: bool = True,
-    alternate: str | Sequence[str] | None = None,
+    **options: Unpack[PointCubeOptions],
 ) -> DatasetCollection:
     """Build a point-centred STAC cube (cubo-style convenience constructor).
 
@@ -2873,14 +2886,18 @@ def from_point(
         query: Optional STAC `query` extension dict (e.g.
             `{"eo:cloud_cover": {"lt": 10}}`).
         signer: Optional signer, forwarded to both the search and the reads.
-        align: Multi-asset resolution policy, forwarded to :func:`from_stac`.
-        alternate: `alternate-assets` preference, forwarded to :func:`from_stac`.
+        **options: How the cube is built from the items: `align` (`True` by
+            default), the multi-asset resolution policy, and `alternate`
+            (`None` by default), the `alternate-assets` preference. Both are
+            forwarded to :func:`from_stac`.
 
     Returns:
         DatasetCollection: A time-stacked cube over the point AOI, resampled
         onto the exact `edge_size`×`edge_size` local-UTM grid.
 
     Raises:
+        TypeError: When `options` holds a name other than `align` or
+            `alternate`.
         ValueError: When `units` is invalid, or the search yields no items.
         OptionalPackageDoesNotExist: When `pystac-client` (the `[stac]` extra)
             is not installed.
@@ -2902,6 +2919,11 @@ def from_point(
 
             ```
     """
+    unknown = sorted(options.keys() - PointCubeOptions.__annotations__.keys())
+    if unknown:
+        raise TypeError(
+            f"from_point() got an unexpected keyword argument {unknown[0]!r}"
+        )
     utm_epsg, utm_bbox, bbox_4326 = _point_aoi_bbox(
         lat, lon, edge_size, resolution, units
     )
@@ -2923,8 +2945,8 @@ def from_point(
         items,
         bands,
         signer=signer,
-        alternate=alternate,
-        alignment=Alignment(align=align, grid=grid),
+        alternate=options.get("alternate"),
+        alignment=Alignment(align=options.get("align", True), grid=grid),
     )
 
 

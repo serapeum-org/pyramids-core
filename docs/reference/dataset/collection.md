@@ -30,7 +30,7 @@ classDiagram
         +from_dataset(dataset, time_length) DatasetCollection
         +from_files(files, glob, date_format, date_regex, start, end, meta, gdal_env, validate) DatasetCollection
         +from_stac(items, asset, patch_url, bbox, max_items, signer, groupby, alignment, ...) DatasetCollection
-        +from_point(lat, lon, collection, bands, start_date, end_date, edge_size, resolution, units, stac, query, signer, align) DatasetCollection
+        +from_point(lat, lon, collection, bands, start_date, end_date, edge_size, resolution, units, ...) DatasetCollection
         +from_zarr(store, storage_options) DatasetCollection
         +from_archive(url_or_path, kind, member_glob, meta) DatasetCollection
         +read_multiple_files(path, with_order, regex_string, date, file_name_data_fmt, start, end, fmt, glob) DatasetCollection

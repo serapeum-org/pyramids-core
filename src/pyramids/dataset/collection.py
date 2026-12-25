@@ -92,6 +92,7 @@ from pyramids.dataset._reduce_ops import (
     _TREND_OPS,
     validate_time_op,
 )
+from pyramids.dataset._stac import PointCubeOptions
 from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
 from pyramids.dataset.abstract_dataset import CATALOG
@@ -4091,8 +4092,7 @@ class DatasetCollection(CFHistoryMixin):
         stac: str | None = None,
         query: Any = None,
         signer: Any = None,
-        align: bool = True,
-        alternate: str | Sequence[str] | None = None,
+        **options: Unpack[PointCubeOptions],
     ) -> DatasetCollection:
         """Build a point-centred STAC cube (cubo-style convenience constructor).
 
@@ -4116,12 +4116,19 @@ class DatasetCollection(CFHistoryMixin):
             stac: STAC API root URL; `None` uses the Planetary Computer default.
             query: Optional STAC `query` extension dict.
             signer: Optional signer, forwarded to the search and the reads.
-            align: Multi-asset resolution policy (see :meth:`from_stac`).
-            alternate: `alternate-assets` preference (see :meth:`from_stac`).
+            **options: How the cube is built from the items: `align` (`True` by
+                default) resamples a multi-asset item onto its first asset's
+                grid, and `alternate` (`None` by default) names the
+                `alternate-assets` mirror to read (see :meth:`from_stac`).
 
         Returns:
             DatasetCollection: A time-stacked cube over the point AOI, on the
             exact `edge_size`×`edge_size` local-UTM grid.
+
+        Raises:
+            TypeError: When `options` holds a name other than `align` or
+                `alternate`.
+            ValueError: When `units` is invalid, or the search yields no items.
         """
         kwargs: dict[str, Any] = {
             "collection": collection,
@@ -4133,8 +4140,7 @@ class DatasetCollection(CFHistoryMixin):
             "units": units,
             "query": query,
             "signer": signer,
-            "align": align,
-            "alternate": alternate,
+            **options,
         }
         if stac is not None:
             kwargs["stac"] = stac
