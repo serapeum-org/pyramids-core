@@ -1085,7 +1085,12 @@ class _IO(_Engine["Dataset"]):
             ValueError: The dataset has no reopenable path (in-memory MEM
                 dataset). Write it to disk or ``/vsimem/`` first.
         """
-        path = self._ds._file_name
+        # The PROVED source, not the cosmetic label. `_file_name` is a name, not an
+        # identity: `from_bytes(data, name="dem.tif")` stamps a label, and handing that
+        # to GDAL reopened whatever `dem.tif` sat in the working directory and returned
+        # ITS pixels -- measured at 111.0 against the real raster's 999.0. The empty
+        # label was already caught here; a wrong one was not.
+        path = self._ds._reopenable_name()
         if not path:
             raise ValueError(
                 "threadsafe reads need a reopenable path: this dataset is a "
@@ -1450,7 +1455,13 @@ class _IO(_Engine["Dataset"]):
         else:
             manager = CachingFileManager(
                 gdal_raster_open,
-                self._ds._file_name,
+                # Same proved source as the threadsafe path. A lazy read reopens the
+                # file long after -- and possibly in another process -- so a cosmetic
+                # label here is the same silent wrong-data read, deferred. There is no
+                # materialise fallback in this method, so an unprovable source raises
+                # with the message `_require_reopenable_path` already carries rather
+                # than reading something else.
+                self._require_reopenable_path(),
                 "read_only",
                 kwargs=self._reopen_open_options(),
                 lock=False,
@@ -5113,28 +5124,7 @@ class _IO(_Engine["Dataset"]):
         Returns:
             str | None: A name that reopens to the same grid, or `None` to materialise.
         """
-        description = self._ds.raster.GetDescription()
-        source = None
-        if description and self._ds.driver_type != "memory":
-            try:
-                with self._ds._cloud_config():
-                    candidate = gdal.OpenEx(description)
-            except RuntimeError:
-                candidate = None
-            if candidate is not None:
-                same_grid = (
-                    candidate.RasterXSize == self._ds.columns
-                    and candidate.RasterYSize == self._ds.rows
-                    and candidate.RasterCount == self._ds.band_count
-                    and np.allclose(
-                        candidate.GetGeoTransform(),
-                        tuple(self._ds.geotransform),
-                        rtol=0,
-                        atol=1e-9,
-                    )
-                )
-                source = description if same_grid else None
-        return source
+        return self._ds._reopenable_name()
 
     def _carry_overview_metadata(self, overview: Dataset, selection: list[int]) -> None:
         """Copy the parent's per-band properties and dataset metadata onto a level.

@@ -14,10 +14,11 @@ import os
 import pickle
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pytest
-from osgeo import gdal
+from osgeo import gdal, osr
 
 from pyramids.base._errors import OutOfBoundsError
 from pyramids.base._file_manager import ThreadLocalFileManager, gdal_raster_open
@@ -396,3 +397,75 @@ class TestThreadsafeLazyReads:
         )
         with pytest.raises(ValueError, match="reopenable path"):
             mem.io.read_array(chunks=4, lock=False, threadsafe=True)
+
+
+class TestReopenUsesTheProvedSource:
+    """Tests that a reopen resolves the real source, not the cosmetic label."""
+
+    @staticmethod
+    def _write(path: str, value: float, size: int = 8) -> str:
+        """A small georeferenced single-band raster filled with `value`."""
+        raster = gdal.GetDriverByName("GTiff").Create(
+            path, size, size, 1, gdal.GDT_Float32
+        )
+        raster.SetGeoTransform((0.0, 1.0, 0.0, float(size), 0.0, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        raster.SetProjection(srs.ExportToWkt())
+        raster.GetRasterBand(1).WriteArray(
+            np.full((size, size), float(value), dtype="float32")
+        )
+        raster = None
+        return path
+
+    def test_a_cosmetic_name_does_not_reopen_a_file_from_the_cwd(
+        self, tmp_path, monkeypatch
+    ):
+        """A threadsafe read never returns an unrelated raster's pixels.
+
+        Test scenario:
+            Issue #2003. `from_bytes(data, name="dem.tif")` stamps a cosmetic label, and
+            the threadsafe path handed that label straight to GDAL -- so with a `dem.tif`
+            sitting in the working directory it reopened THAT file and returned its
+            pixels. Measured before the fix: the ordinary read gave 999.0 (the real data)
+            while the threadsafe read gave 111.0 (the decoy). `_reopenable_source`
+            already resolved the correct `/vsimem/` path; it simply was not consulted.
+        """
+        decoy = self._write(str(tmp_path / "dem.tif"), 111.0)
+        payload = Path(self._write(str(tmp_path / "other.tif"), 999.0)).read_bytes()
+        monkeypatch.chdir(tmp_path)
+        assert Path(decoy).exists(), "the decoy must sit in the working directory"
+
+        dataset = Dataset.from_bytes(payload, name="dem.tif")
+        plain = np.unique(dataset.io.read_array()).tolist()
+        assert plain == [999.0], (
+            f"the ordinary read must see the real data, got {plain}"
+        )
+        threadsafe = np.unique(dataset.io.read_array(threadsafe=True)).tolist()
+        assert threadsafe == [999.0], (
+            f"the threadsafe read must return the same raster, got {threadsafe} -- "
+            f"111.0 means it reopened the decoy from the working directory"
+        )
+
+    def test_the_dask_path_also_resolves_the_proved_source(self, tmp_path, monkeypatch):
+        """The dask reopen resolves the same source the threadsafe one does.
+
+        Test scenario:
+            Issue #2003's second non-adopting site. `CachingFileManager` was constructed
+            with the same cosmetic label, so it had the identical exposure. `dask` is not
+            installed in the dev environment, so this asserts the resolver's answer rather
+            than driving a lazy read: the name handed to a reopen must be the proved
+            `/vsimem/` source, never the label.
+        """
+        self._write(str(tmp_path / "dem.tif"), 111.0)
+        payload = Path(self._write(str(tmp_path / "other.tif"), 999.0)).read_bytes()
+        monkeypatch.chdir(tmp_path)
+
+        dataset = Dataset.from_bytes(payload, name="dem.tif")
+        resolved = dataset.io._reopenable_source()
+        assert resolved != dataset._file_name, (
+            "the resolver must not hand back the cosmetic label"
+        )
+        assert resolved is not None and resolved.startswith("/vsimem/"), (
+            f"the resolved source must be the real /vsimem/ path, got {resolved!r}"
+        )
