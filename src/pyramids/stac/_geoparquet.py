@@ -139,9 +139,9 @@ def _item_geometry(item: dict[str, Any]) -> Any:
     Raises:
         ValueError: When the item carries no `geometry` and its `bbox` — the
             fallback this then has to read — is malformed (raised by
-            :func:`pyramids.stac._item.item_horizontal_bounds`). An item that carries a geometry is not
-            held to that, so the JSON-blob layout stays as tolerant of a
-            malformed bbox as it was.
+            :func:`pyramids.stac._item.item_horizontal_bounds`). An item that
+            carries a geometry is not held to that, so the JSON-blob layout stays
+            as tolerant of a malformed bbox as it was.
     """
     geometry = None
     geom = item.get("geometry")
@@ -828,7 +828,9 @@ def to_geoparquet(items: Any, path: str | Path, *, spec: bool = False) -> None:
     Raises:
         ValueError: When `items` is empty. With `spec=True`, also when a
             `properties` key collides with a reserved spec column name, or
-            when an item's `bbox` is neither 4- nor 6-valued.
+            when an item's `bbox` is neither 4- nor 6-valued or has a
+            horizontal corner that is not a number. The default layout checks
+            the bbox only for an item without a `geometry`.
         TypeError: When an item is neither a dict nor exposes `to_dict()`;
             with `spec=True`, also when a column's values can be stored
             neither as Arrow nor as JSON.
@@ -1009,7 +1011,8 @@ def to_geoparquet_spec(items: Any, path: str | Path) -> None:
         ValueError: When `items` is empty, when a `properties` key collides
             with one of the reserved spec column names (`id`, `geometry`,
             `bbox`, `assets`, …) — the item could not be reconstructed — or
-            when an item's `bbox` holds neither 4 nor 6 values.
+            when an item's `bbox` holds neither 4 nor 6 values or has a
+            horizontal corner that is not a number.
         TypeError: When an item is neither a dict nor exposes `to_dict()`, or
             when a column's values can be stored neither as Arrow nor as JSON.
         OptionalPackageDoesNotExist: When pyarrow (the `[parquet]` extra) is not
