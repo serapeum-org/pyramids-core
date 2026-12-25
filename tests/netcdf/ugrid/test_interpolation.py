@@ -286,6 +286,16 @@ class TestInterpolationEdgeCases:
 class TestToDatasetChecksItsCellSize:
     """`to_dataset(cell_size=)` refuses a size that is not one, and never gives an empty axis (#1976)."""
 
+    @pytest.mark.parametrize(
+        "bounds",
+        [(0.0, 1.0, 2.0, 0.0), (2.0, 0.0, 0.0, 1.0), (0.0, 0.0, float("nan"), 1.0)],
+    )
+    def test_bounds_the_wrong_way_round(self, bounds):
+        """One cell is the least a grid gets, which must not hide a negative span."""
+        mesh = make_square_row([1.0, 2.0])
+        with pytest.raises(ValueError, match="bounds must be"):
+            mesh.io.to_dataset("depth", 1.0, bounds=bounds)
+
     @pytest.mark.parametrize("cell_size", [0, 0.0, -1.0, float("nan")])
     def test_a_size_that_is_not_positive(self, cell_size):
         mesh = make_square_row([1.0, 2.0])

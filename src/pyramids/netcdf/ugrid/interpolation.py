@@ -56,14 +56,19 @@ def mesh_to_grid(
         (x_origin, cell_size, 0, y_origin, 0, -cell_size).
 
     Raises:
-        ValueError: If `cell_size` is not positive, location is unknown or edge
-            coordinates are unavailable for edge-centered data.
+        ValueError: If `cell_size` is not positive, `bounds` are the wrong way round, location
+            is unknown or edge coordinates are unavailable for edge-centered data.
     """
     if not cell_size > 0:
         raise ValueError(f"cell_size must be positive, got {cell_size!r}")
     if bounds is None:
         bounds = mesh.bounds
     xmin, ymin, xmax, ymax = bounds
+    if not (xmin <= xmax and ymin <= ymax):
+        raise ValueError(
+            "bounds must be (xmin, ymin, xmax, ymax) with xmin <= xmax and ymin <= ymax, got "
+            f"{tuple(bounds)}"
+        )
 
     if max_distance is None:
         max_distance = 2.0 * cell_size
