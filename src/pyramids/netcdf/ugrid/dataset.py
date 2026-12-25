@@ -4889,7 +4889,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         if boundary not in _BOUNDARIES:
             raise ValueError(
-                f"coarsen: boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
+                f"boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
             )
         self._require_variable_name("coarsen", variable_name)
         self._alongtime_coord("coarsen")

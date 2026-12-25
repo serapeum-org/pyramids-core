@@ -16,10 +16,14 @@ from __future__ import annotations
 import inspect
 import re
 
+import numpy as np
 import pytest
 
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import GeoReference, NetCDFBase
+from pyramids.netcdf.engines import selection as cube_selection
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid import dataset as mesh_dataset
+from pyramids.netcdf.ugrid.engines import selection as mesh_selection
 from tests.guards.test_mesh_netcdf_api_parity import (
     CLASSIFICATION_TABLES,
     MESH,
@@ -485,6 +489,71 @@ class TestTheSameCallMeansTheSameThing:
             "the return types that differ are not the ones on record. Align them, or record "
             "the pair and the reason in RETURNS_DIFFER."
         )
+
+
+#: The option lists each side declares for itself (#2037): the name, the cube's module and the
+#: mesh's. They are kept apart because the two trees are, and equal because the API is one.
+TWIN_OPTIONS = [
+    ("_BOUNDARIES", cube_selection, mesh_dataset),
+    ("_DIFF_LABELS", cube_selection, mesh_selection),
+    ("_INTERP_KINDS", cube_selection, mesh_dataset),
+    ("_ROLLING_EXP_HOWS", cube_selection, mesh_selection),
+]
+
+
+def _declared_at(module, name: str) -> str:
+    """The `file:line` of a module's assignment to `name`."""
+    lines = inspect.getsource(module).splitlines()
+    number = next(n for n, line in enumerate(lines, 1) if line.startswith(f"{name} ="))
+    return f"{module.__file__}:{number}"
+
+
+class TestTheOptionListsAgree:
+    """One argument takes the same values on a cube and on a mesh, and refuses in the same words."""
+
+    @pytest.mark.parametrize("name, cube, mesh_side", TWIN_OPTIONS)
+    def test_both_sides_list_the_same_options(self, name, cube, mesh_side):
+        """An option added to one side only."""
+        assert getattr(cube, name) == getattr(mesh_side, name), (
+            f"{name} differs between {_declared_at(cube, name)} and "
+            f"{_declared_at(mesh_side, name)}"
+        )
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda s, dim: s.coarsen(**dim, window=2, boundary="no_such"),
+            lambda s, dim: s.diff(**dim, label="no_such"),
+            lambda s, dim: s.rolling_exp(**dim, alpha=0.5, how="no_such"),
+        ],
+        ids=["boundary", "label", "how"],
+    )
+    def test_a_bad_option_is_refused_in_the_same_words(self, call):
+        """The two listed the `rolling_exp` choices in different orders."""
+        cube = NetCDFBase.from_array(
+            np.ones((4, 2, 2)),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+            variable_name="t",
+        )
+        square = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2, 3]]),
+            data={"t": np.ones((4, 1))},
+            data_locations={"t": "face"},
+        )
+        with pytest.raises(ValueError) as from_cube:
+            call(cube.selection, {"dim": "time"})
+        with pytest.raises(ValueError) as from_mesh:
+            call(square.selection, {})
+        assert str(from_mesh.value) == str(from_cube.value)
+
+    def test_a_bad_interpolation_method_is_refused_in_the_same_words(self):
+        """The message is the same but for the member it names, which each side has its own of."""
+        cube_text = inspect.getsource(cube_selection)
+        mesh_text = inspect.getsource(mesh_dataset)
+        ending = '() method must be one of {list(_INTERP_KINDS)}, got {method!r}."'
+        assert ending in cube_text and ending in mesh_text
 
 
 class TestTheCensusCatchesDrift:
