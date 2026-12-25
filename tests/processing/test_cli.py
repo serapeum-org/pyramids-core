@@ -178,6 +178,18 @@ class TestApply:
         assert out.read_bytes().startswith(signature), "wrong output format"
         assert len(FeatureCollection.read_file(str(out))) == 5
 
+    def test_unknown_vector_format_fails_before_the_tool_runs(
+        self, points_geojson, tmp_path, monkeypatch
+    ):
+        """An output extension with no vector driver is refused up front."""
+        calls: list[str] = []
+        monkeypatch.setattr(
+            "pyramids.processing.cli.run", lambda *a, **k: calls.append("run")
+        )
+        out = str(tmp_path / "o.weird")
+        assert main(["process", "apply", "voronoi", points_geojson, out]) == 1
+        assert not calls, "the tool ran although its result cannot be written"
+
     def test_unknown_tool_errors(self, dem_raster, tmp_path, capsys):
         """An unknown tool exits 1 naming the registry."""
         rc = main(["process", "apply", "nope", dem_raster, str(tmp_path / "o.tif")])

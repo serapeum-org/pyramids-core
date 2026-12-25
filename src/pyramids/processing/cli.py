@@ -139,10 +139,15 @@ def _cmd_apply(args: argparse.Namespace) -> int:
     tool = resolve(args.name)  # ValueError (lists names) on an unknown tool
     params = _parse_set(tool, args.set)
     pipeline = Pipeline([(args.name, params)])  # schema-validates the parameters
+    if tool.output_type == "FeatureCollection":
+        # Resolved before the run, so an unwritable format does not waste it.
+        write_options = {"driver": resolve_vector_driver(args.output, None)}
+    else:
+        write_options = {}
     result = run(pipeline, [args.input], on_error="raise")
     output = result.outputs[0]
     if isinstance(output, FeatureCollection):
-        output.to_file(args.output, driver=resolve_vector_driver(args.output, None))
+        output.to_file(args.output, **write_options)
     else:
         output.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
