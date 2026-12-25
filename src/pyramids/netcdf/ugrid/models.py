@@ -15,6 +15,8 @@ from typing import Any, cast
 import numpy as np
 from osgeo import gdal
 
+from pyramids.base._deprecation import renamed_module_attributes
+
 # Re-export: LayerCoordinate and its standard-name tuple were moved to
 # pyramids.base.vertical (issue #1758) because a vertical coordinate is not mesh-specific --
 # pyramids.feature's sampling model needs it for a 3-D record at a gauge, and `feature` sits
@@ -1026,25 +1028,6 @@ class MeshMetadata:
     n_edges: int = 0
 
 
-def __getattr__(name: str):
-    """Resolve the renamed `UgridMetadata` name, warning once.
-
-    Args:
-        name: The attribute requested from this module.
-
-    Returns:
-        :class:`MeshMetadata` for the old ``"UgridMetadata"`` name.
-
-    Raises:
-        AttributeError: Any other unknown name.
-    """
-
-    if name == "UgridMetadata":
-        warnings.warn(
-            "UgridMetadata is renamed to MeshMetadata; import MeshMetadata instead. "
-            "UgridMetadata will be removed in a future release (see the migration guide).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return MeshMetadata
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__getattr__ = renamed_module_attributes(
+    __name__, "0.100.0", UgridMetadata="MeshMetadata"
+)
