@@ -60,6 +60,7 @@ from pyramids.netcdf.array_options import (
     ExtraDimensions,
 )
 from pyramids.netcdf.cf import (
+    CF_CONVENTIONS_WRITTEN,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
     write_global_attributes,
@@ -1919,7 +1920,9 @@ def _create_netcdf_from_array(
 
     src = gdal.GetDriverByName(driver_type).CreateMultiDimensional(str(path))
     rg = src.GetRootGroup()
-    write_global_attributes(rg, {"Conventions": "CF-1.8", **(cf_attrs or {})})
+    write_global_attributes(
+        rg, {"Conventions": CF_CONVENTIONS_WRITTEN, **(cf_attrs or {})}
+    )
 
     # netCDF driver doesn't support SetIndexingVariable — create
     # dimension arrays manually without linking them.

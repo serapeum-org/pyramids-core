@@ -104,6 +104,7 @@ from pyramids.netcdf.array_options import (
     ExtraDimensions,
 )
 from pyramids.netcdf.cf import (
+    CF_CONVENTIONS_WRITTEN,
     build_coordinate_attrs,
     detect_axis,
     write_attributes_to_md_array,
@@ -7861,7 +7862,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _stream_root_attrs(self, template) -> dict[str, Any]:
         """Build the streamed file's root attributes (Conventions + CRS + GeoTransform + nodata)."""
         root_attrs: dict[str, Any] = dict(self.global_attributes)
-        root_attrs.setdefault("Conventions", "CF-1.8")
+        root_attrs.setdefault("Conventions", CF_CONVENTIONS_WRITTEN)
         # CF `history` provenance (#1706): `dict(self.global_attributes)` already carries
         # this store's source `history` verbatim, so only *replace* it when there is a
         # resolved chain to write — a hand-set override, or in-memory op lines. `None`

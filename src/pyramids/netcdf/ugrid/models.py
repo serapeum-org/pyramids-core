@@ -27,6 +27,7 @@ from pyramids.base.vertical import (  # noqa: F401
     LayerCoordinate,
 )
 from pyramids.netcdf._mdim import open_mdarray, read_unpacked
+from pyramids.netcdf.cf import CF_CONVENTIONS_WRITTEN
 
 #: Default UGRID mesh-topology variable name used when a file/in-memory mesh has no
 #: explicit name (the de-facto convention written by Deltares D-Flow FM and others).
@@ -44,7 +45,7 @@ DEFAULT_MESH3D_NAME = "mesh3d"
 #: The ``Conventions`` string a pyramids-written UGRID file declares: CF for the
 #: coordinate/attribute conventions, UGRID for the mesh topology on top of them. One
 #: definition, because the reader, the writer and both bridges have to agree on it.
-UGRID_CONVENTIONS = "CF-1.8 UGRID-1.0"
+UGRID_CONVENTIONS = f"{CF_CONVENTIONS_WRITTEN} UGRID-1.0"
 
 #: Attribute marking a companion variable as a variable's per-element active (wet/dry)
 #: mask — the on-disk role for :attr:`MeshVariable.active` (issue #1331). The main variable

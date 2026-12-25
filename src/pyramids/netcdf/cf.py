@@ -1118,6 +1118,12 @@ def _is_connectivity(attrs: dict[str, Any]) -> bool:
     return isinstance(cf_role, str) and "connectivity" in cf_role
 
 
+#: The CF version every file this package writes claims to conform to. Lower than the newest
+#: version the reader takes, below: reading a version needs only that its files open, while
+#: claiming one says every rule of it is met.
+CF_CONVENTIONS_WRITTEN = "CF-1.8"
+
+#: The newest CF version the reader has been tested against; a newer one is read with a warning.
 _MAX_TESTED_CF_VERSION = "1.11"
 
 
