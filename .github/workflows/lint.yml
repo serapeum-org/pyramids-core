@@ -84,7 +84,7 @@ jobs:
 
   # Src doctests. Run in the `e2e` env, not `dev`: several shipped `>>>` examples demonstrate the
   # lazy (dask-backed) read/compute path, which needs the pyramids-lazy backend. The main test envs
-  # are plugin-free after the decouple, so `e2e` (the one env that installs the plugin, plus
+  # are plugin-free after the decouple, so `e2e` (the one test env that installs the plugin, plus
   # cleopatra/xarray) is the env that matches what these doctests assume a reader has installed.
   # Not platform- or Python-version-sensitive, so one runner covers them. (mypy runs in the
   # `pre-commit` job above, via its hook.)

@@ -88,7 +88,7 @@ jobs:
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
         with:
-          # `e2e`, not `dev`: it is the one env that installs the pyramids-lazy backend (its `e2e`
+          # `e2e`, not `dev`: it is the one test env that installs the pyramids-lazy backend (its `e2e`
           # group), and three benchmarks measure the lazy/dask path. Core ships no lazy engine --
           # `base/_compute_backend.py` looks for a `pyramids.compute_backend` entry point and raises
           # `OptionalPackageDoesNotExist` when nothing is registered -- so in `dev` those three could

@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
-        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # and this workflow asks for 13 of them per run (5 here, 8 in extras-package). GitHub
         # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
         # itself is resolved from the event. main still covers macOS, which matters: PROJ there
         # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
@@ -128,7 +128,7 @@ jobs:
       fail-fast: false
       matrix:
         # macOS only on pushes to main, not on pull requests. It is the scarcest hosted runner
-        # and this workflow asks for 12 of them per run (5 here, 7 in extras-package). GitHub
+        # and this workflow asks for 13 of them per run (5 here, 8 in extras-package). GitHub
         # accepts no `if:` on a matrix row -- a row either exists or it does not -- so the list
         # itself is resolved from the event. main still covers macOS, which matters: PROJ there
         # returns ~1e-11 rather than 0.0 for a zero-length geodesic, a divergence invisible on
@@ -183,7 +183,7 @@ jobs:
             strict: ""
           # lazy_plot: the lazy (dask-backed) plot tests need the pyramids-lazy backend AND cleopatra.
           # The backend is a plugin, so the plugin-free main-matrix envs cannot run them; the `e2e`
-          # env is the one core env that installs the plugin (via the `e2e` dependency-group) and also
+          # env is the one core test env that installs the plugin (via the `e2e` dependency-group) and also
           # carries cleopatra, so they execute here. The eager plot tests stay in the main matrix's
           # plot step (`-m 'plot and not lazy'`); this runs their lazy counterpart.
           - name: lazy_plot
@@ -193,8 +193,8 @@ jobs:
             strict: ""
           # mesh_lazy: the end-to-end tests for MeshDataset.open_mfdataset(chunks=...) and for the
           # mesh kerchunk methods drive the real pyramids-lazy backend (#1458, #1856). Like lazy_plot
-          # they need the plugin, so they run in the `e2e` env -- the one core env that installs it
-          # (via the `e2e` dependency-group, floored at the release carrying `open_mesh_mfdataset`).
+          # they need the plugin, so they run in the `e2e` env -- the one core test env that installs it
+          # (via the `e2e` dependency-group, floored in pyproject.toml).
           # Elsewhere the `lazy` mark auto-skips them (conftest's requires_lazy), so this row is
           # where they execute.
           - name: mesh_lazy
@@ -223,6 +223,21 @@ jobs:
             paths: "tests/benchmarks"
             markexpr: "benchmark"
             strict: "--benchmark-disable"
+          # lazy_notebooks: the example notebooks that need the pyramids-lazy backend. The `notebooks`
+          # task skips them because the main-matrix envs have no backend, but the docs job executes
+          # them, so without this row nothing notices when they break (#1869). The directories are
+          # listed whole so a new notebook in them is picked up.
+          - name: lazy_notebooks
+            env: e2e
+            paths: >-
+              docs/examples/dask
+              docs/examples/zarr
+              docs/examples/dataset/lazy-collection-complete.ipynb
+              docs/examples/feature/lazy-feature-complete.ipynb
+              docs/examples/netcdf/lazy-netcdf-complete.ipynb
+              docs/examples/netcdf/ugrid/dask-lazy-ugrid.ipynb
+            markexpr: "not live"
+            strict: "--nbval --nbval-lax"
           # No `zarr` row any more. It existed for the four Zarr-store reads in
           # netcdf/selection/test_labeled.py, which reached zarr through their xarray `.to_zarr`
           # fixture; #1798 rewrote those fixtures to build the stores with GDAL and with plain
