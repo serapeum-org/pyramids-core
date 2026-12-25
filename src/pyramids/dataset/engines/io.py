@@ -5401,18 +5401,6 @@ class _IO(_Engine["Dataset"]):
                 raise ValueError(
                     "Some bands do not have overviews, please create overviews first"
                 )
-            # read the array from the first overview to get the size of the array.
-            ovr_arr = np.asarray(self.get_overview(0, 0).ReadAsArray())
-            arr: np.ndarray = np.ones(
-                (
-                    self._ds.band_count,
-                    ovr_arr.shape[0],
-                    ovr_arr.shape[1],
-                ),
-                dtype=self._ds.numpy_dtype[0],
-            )
-            for i in range(self._ds.band_count):
-                arr[i, :, :] = self.get_overview(i, overview_index).ReadAsArray()
         else:
             validate_band_index(band, self._ds.band_count)
             if band is None:
@@ -5421,7 +5409,18 @@ class _IO(_Engine["Dataset"]):
                 raise ValueError(
                     f"band {band} has no overviews, please create overviews first"
                 )
-            arr = np.asarray(self.get_overview(band, overview_index).ReadAsArray())
+        # `_stack_bands` owns what `band=None` means, so the stacking is not rebuilt
+        # here. The hand-rolled version sized its buffer from `get_overview(0, 0)` --
+        # level 0 -- while filling it from `get_overview(i, overview_index)`, and since
+        # levels decimate by powers of two any `overview_index != 0` then failed with a
+        # raw `could not broadcast input array from shape (16, 16) into shape (32, 32)`.
+        # Reading through one callable removes the separate sizing step, and with it the
+        # chance for the two to name different levels.
+        arr = _stack_bands(
+            lambda index: self.get_overview(index, overview_index).ReadAsArray(),
+            band,
+            self._ds.band_count,
+        )
         # Physical units, like `read_array`. `_Analysis._read_plot_array` routes
         # `plot(overview=True)` through here, so leaving it in stored counts drew the
         # same raster on two different colour scales depending on that flag. The

@@ -2947,3 +2947,72 @@ class TestReadOverviewArray:
 
         with pytest.raises(ValueError):
             dataset.io.read_overview_array(band=0, overview_index=0)
+
+
+class TestOverviewArrayStacksEveryLevel:
+    """Tests that an all-bands overview read works at every level, not only level 0."""
+
+    @pytest.mark.parametrize("overview_index", [0, 1], ids=["level-0", "level-1"])
+    def test_all_bands_matches_the_per_band_reads(self, tmp_path, overview_index):
+        """`band=None` returns each band's own level-N array, stacked.
+
+        Args:
+            overview_index: The overview level to read.
+
+        Test scenario:
+            Issue #2004. The buffer was sized from `get_overview(0, 0)` -- level 0 --
+            while the loop filled it from `get_overview(i, overview_index)`. Overview
+            levels decimate by powers of two, so for any `overview_index != 0` NumPy
+            refused the assignment outright: `could not broadcast input array from shape
+            (16, 16) into shape (32, 32)`. The single-band path and level 0 both worked,
+            so every existing test passed over it.
+        """
+        dataset = Dataset.read_file(_overviewed_raster(tmp_path))
+        stacked = dataset.io.read_overview_array(
+            band=None, overview_index=overview_index
+        )
+        per_band = [
+            dataset.io.read_overview_array(band=i, overview_index=overview_index)
+            for i in range(dataset.band_count)
+        ]
+        assert stacked.shape == (dataset.band_count, *per_band[0].shape), (
+            f"the stack must be (band_count, *level-{overview_index} shape), got "
+            f"{stacked.shape} against a per-band {per_band[0].shape}"
+        )
+        for index, expected in enumerate(per_band):
+            assert np.array_equal(stacked[index], expected), (
+                f"band {index} of the stack must equal its own read at level "
+                f"{overview_index}"
+            )
+
+    def test_a_single_band_raster_agrees_across_both_read_paths(self, tmp_path):
+        """A one-band raster read with `band=None` has one shape, whichever path reads it.
+
+        Test scenario:
+            Issue #2002. `_stack_bands` is the documented home for what `band=None` means,
+            and two sites bypassed it with their own `band is None and band_count > 1`
+            test. The `> 1` guard sends a single-band raster down the else path, so the
+            block read and the overview read could disagree about the shape one argument
+            produces. Both must give the flat 2-D array the home's own doctest pins.
+        """
+        path = str(tmp_path / "one_band.tif")
+        raster = gdal.GetDriverByName("GTiff").Create(path, 32, 32, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform((10.0, 0.5, 0.0, 80.0, 0.0, -0.5))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        raster.SetProjection(srs.ExportToWkt())
+        raster.GetRasterBand(1).WriteArray(np.full((32, 32), 7.0, dtype="float32"))
+        raster = None
+        handle = gdal.Open(path, gdal.GA_Update)
+        handle.BuildOverviews("AVERAGE", [2])
+        handle = None
+
+        dataset = Dataset.read_file(path)
+        overview = dataset.io.read_overview_array(band=None, overview_index=0)
+        block = dataset.io.read_array(band=None)
+        assert overview.ndim == 2, (
+            f"a single-band overview read must be flat, got {overview.shape}"
+        )
+        assert block.ndim == 2, (
+            f"a single-band block read must be flat too, got {block.shape}"
+        )
