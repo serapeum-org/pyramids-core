@@ -7972,7 +7972,7 @@ listing and <code>pyramids stac &lt;subsystem&gt; --help</code> for a subsystem.
 <p>Reached directly as <code>pyramids stac &lt;verb&gt;</code>.</p>
 <h4 id="pyramids-stac-download"><a class="toclink" href="#pyramids-stac-download"><code>pyramids stac download</code></a><a class="headerlink" href="#pyramids-stac-download" title="Permanent link">#</a></h4>
 <p>download assets from a STAC search</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pyramids stac download [-h] --collections COLLECTIONS [COLLECTIONS ...] [--bbox MINX MINY MAXX MAXY] [--datetime DATETIME] [--assets ASSETS [ASSETS ...]] [--max-items MAX_ITEMS] --out OUT url
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pyramids stac download [-h] --collections COLLECTIONS [COLLECTIONS ...] [--bbox MINX MINY MAXX MAXY] [--datetime DATETIME] [--assets ASSETS [ASSETS ...]] [--max-items MAX_ITEMS] --out OUT [--overwrite] url
 </code></pre></div>
 <table>
 <thead>
@@ -8028,6 +8028,11 @@ listing and <code>pyramids stac &lt;subsystem&gt; --help</code> for a subsystem.
 <td><code>--out</code></td>
 <td><strong>required</strong></td>
 <td>output directory</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace an existing item-collection.json in --out (asset files already there are kept)</td>
 </tr>
 </tbody>
 </table>

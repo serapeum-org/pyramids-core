@@ -10125,6 +10125,14 @@ stderr and forwards (its only spelling difference, <code>--cols</code>, maps to 
 </table>
 <p>As with the reproject rename, a <code>pyramids.yaml</code> section keyed <code>raster: {create-empty: …}</code> only applies to the
 deprecated alias — move it under <code>raster: {create: …}</code> when you switch the command.</p>
+<p><strong><code>process run</code> and <code>stac download</code> no longer replace earlier output unasked.</strong> Hard change, no warning: a script
+that re-runs either command into the same <code>--out</code> now exits 1. Pass the new <code>--overwrite</code> flag to keep the previous
+behaviour.</p>
+<ul>
+<li><code>pyramids process run</code> refuses a non-empty <code>--out</code> directory and an existing <code>--manifest</code>, before the batch starts.</li>
+<li><code>pyramids stac download</code> refuses an <code>--out</code> that holds an <code>item-collection.json</code>, the file written once every asset is
+  down. A download that failed part-way has no such file, so it still resumes without the flag.</li>
+</ul>
 <h3 id="0470_2"><a class="toclink" href="#0470_2">0.47.0</a><a class="headerlink" href="#0470_2" title="Permanent link">#</a></h3>
 <p><strong><code>pyramids calc</code> refuses a first input with no CRS.</strong> The result cannot be georeferenced and pyramids will not
 stamp a default; set a CRS on the input first. <code>pyramids raster georeference</code> is unaffected — its GCPs and <code>--gcp-crs</code>
