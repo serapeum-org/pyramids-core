@@ -7195,8 +7195,7 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
         caller: The member the user called, named in refusals.
 
     Returns:
-        tuple: `(instants, units, calendar)`. The units are the declared ones, except that a
-        nanosecond axis answers in microseconds, the finest `cftime` counts in.
+        tuple: `(instants, units, calendar)`, the units and the calendar as declared.
 
     Raises:
         ValueError: `dim` carries no coordinates or no CF units, holds an infinite offset, or
@@ -7223,7 +7222,7 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
         raise ValueError(
             f"{caller}() cannot work along {dim!r}: its coordinates contain an infinite offset."
         )
-    return np.asarray(instants, dtype=object), units, calendar
+    return np.asarray(instants, dtype=object), declared, calendar
 
 
 def _gridded_band_coordinates(nc: NetCDFBase, dim: str) -> Any:
@@ -7777,7 +7776,9 @@ def _run_convert_calendar(
             `cftime`; or `dim` cannot be decoded.
     """
     caller = "convert_calendar"
-    instants, units, _source = _decoded_instants(nc, dim, caller=caller)
+    instants, declared, _source = _decoded_instants(nc, dim, caller=caller)
+    # In microseconds when the axis counts nanoseconds, which no reader takes on a model calendar.
+    units, _scale = _cftime_units(declared)
     # The five calendar validations and the `units` re-encode live in `netcdf/utils.py` beside
     # the `_carried_to_calendar` kernel they wrap, so the mesh's `convert_calendar` runs exactly
     # the same plan (issue #1381, D8). `axis` is the dimension's `repr` so the refusals read as
@@ -7832,12 +7833,12 @@ def _run_interp_calendar(nc: NetCDFBase, target: NetCDFBase, *, dim: str) -> Net
     source_scale, target_scale = _plan_calendar_interpolation(
         source_instants, target_instants, caller=caller, axis=f"{dim!r}", noun="cube"
     )
-    offsets = [
-        float(value)
-        for value in cftime.date2num(
-            list(target_instants), target_units, target_calendar
-        )
-    ]
+    # The target's stored offsets, not its instants encoded again: those stop at the microsecond.
+    offsets = np.asarray(
+        target._band_dim_values_map.get(dim)
+        if _reduces_as_a_variable(target)
+        else _gridded_band_coordinates(target, dim)
+    ).tolist()
     # Three passes, not one: `assign_coords` puts the source on the common scale, `_run_interp`
     # interpolates onto the target's, and a second `assign_coords` restamps to the target's own
     # offsets. The calendar is declared by the interpolation (through `declares`) and the stamps

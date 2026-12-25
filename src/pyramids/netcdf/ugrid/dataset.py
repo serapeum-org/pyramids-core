@@ -5034,14 +5034,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"steps are not dates and there is no calendar to convert between."
             )
         instants = [_to_cftime(stamp, calendar) for stamp in stamps]
-        # In microseconds when the file counts in nanoseconds, which `cftime` cannot.
-        return np.asarray(instants, dtype=object), _cftime_units(units)[0], calendar
+        return np.asarray(instants, dtype=object), units, calendar
 
     def _convert_calendar_impl(
         self, calendar: str, *, align_on: str = "date"
     ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.convert_calendar`; see that method for the contract."""
-        instants, units, _source = self._calendar_instants("convert_calendar")
+        instants, declared, _source = self._calendar_instants("convert_calendar")
+        # In microseconds when the axis counts nanoseconds, which no reader takes on a model
+        # calendar.
+        units, _scale = _cftime_units(declared)
         # The five validations and the D8 `units` re-encode are the shared plan in
         # `netcdf/utils.py`, so the mesh refuses exactly where the cube's `convert_calendar`
         # does (issue #1381): an epoch the target calendar has no day for is caught here rather

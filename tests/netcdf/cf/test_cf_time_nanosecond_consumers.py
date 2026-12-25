@@ -82,9 +82,14 @@ class TestCalendarMembers:
         assert converted.band_count == 3
 
     def test_interp_calendar(self, cube: NetCDF):
-        """A cube interpolated onto its own stamps is itself."""
-        result = cube.interp_calendar(cube).get_variable("Band_1").read_array()
-        np.testing.assert_allclose(result[:, 0, 0], [0.0, 1.0, 2.0])
+        """A cube interpolated onto its own stamps is itself, stamps and units included."""
+        result = cube.interp_calendar(cube)
+        variable = result.get_variable("Band_1")
+        np.testing.assert_allclose(variable.read_array()[:, 0, 0], [0.0, 1.0, 2.0])
+        assert variable._resolved_band_dim_time_attrs()["time"][0] == NANOSECONDS
+        assert (
+            list(result.get_dimension_values("time")) == DATES.astype("int64").tolist()
+        )
 
     def test_anomaly(self, cube: NetCDF):
         """February's two steps are centred on their own mean."""
@@ -350,6 +355,11 @@ class TestAMesh:
             "2024-02-29",
             "2024-03-01",
         ]
+
+    def test_interp_calendar_keeps_the_targets_units(self, mesh: MeshDataset):
+        """The result lines up with the target, units included."""
+        result = mesh.selection.interp_calendar(mesh)
+        assert result["depth"].attributes[TIME_UNITS_ATTR] == NANOSECONDS
 
     def test_convert_calendar(self, mesh: MeshDataset, tmp_path: Path):
         """The converted axis is written and read back."""
