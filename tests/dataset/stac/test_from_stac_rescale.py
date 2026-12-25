@@ -192,7 +192,6 @@ class TestSingleAssetRescale:
         with pytest.raises(FileNotFoundError):
             from_stac([item], asset="data", read=read)
 
-
     def test_rescale_result_declares_identity_packing(self, file_packed_items):
         """A rescaled timestep declares identity packing, unlike its source.
 
@@ -760,7 +759,6 @@ class TestTransientOpenFailureIsNotSilentlyUnrescaled:
             f"raw counts; got {failed.ravel().tolist()}"
         )
         _assert_physical(_timestep(collection, 0), "the healthy group")
-
 
     def test_a_one_shot_failure_without_rescale_is_still_tolerated(
         self, two_packed_items, monkeypatch
