@@ -219,7 +219,7 @@ def write_global_attributes(
 ) -> None:
     """Write a dict of attributes to a GDAL root group.
 
-    Handles str, bool, int, float values. Bool values are stored
+    Handles the types :func:`write_single_attr` does. Bool values are stored
     as int32. Silently skips attributes that can't be written.
 
     Args:
@@ -598,8 +598,39 @@ def grid_mapping_to_srs(
         osr.SpatialReference: The reconstructed spatial reference.
 
     Raises:
-        ValueError: If the grid_mapping_name is not supported and
-            no `crs_wkt` is available.
+        ValueError: No `crs_wkt` is available and the grid mapping cannot be built from its
+            parameters. That is so for `rotated_latitude_longitude`, `oblique_mercator` and any
+            name CF does not define, and for a `lambert_cylindrical_equal_area` that gives a scale
+            factor and no `standard_parallel`.
+
+    Examples:
+        - A polar stereographic CRS that is true to scale at 70 degrees north:
+            ```python
+            >>> from pyramids.netcdf.cf import grid_mapping_to_srs
+            >>> srs = grid_mapping_to_srs(
+            ...     "polar_stereographic",
+            ...     {
+            ...         "latitude_of_projection_origin": 90.0,
+            ...         "straight_vertical_longitude_from_pole": -45.0,
+            ...         "standard_parallel": 70.0,
+            ...     },
+            ... )
+            >>> srs.ExportToProj4().split()[:4]
+            ['+proj=stere', '+lat_0=90', '+lat_ts=70', '+lon_0=-45']
+
+            ```
+        - A name that cannot be built asks for `crs_wkt`:
+            ```python
+            >>> from pyramids.netcdf.cf import grid_mapping_to_srs
+            >>> grid_mapping_to_srs("oblique_mercator", {})
+            Traceback (most recent call last):
+                ...
+            ValueError: Unsupported CF grid_mapping_name: 'oblique_mercator'. Include crs_wkt ...
+
+            ```
+
+    See Also:
+        srs_to_grid_mapping: The other direction.
     """
     crs_wkt = params.get("crs_wkt")
     if crs_wkt:

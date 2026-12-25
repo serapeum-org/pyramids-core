@@ -1473,7 +1473,23 @@ def encode_cf_time(value: Any, unit: str, calendar: str = "standard") -> float:
         calendar: The CF calendar name.
 
     Returns:
-        float: ``value`` expressed in ``unit`` on the given ``calendar``.
+        float: ``value`` expressed in ``unit`` on the given ``calendar``, to the microsecond.
+
+    Examples:
+        - A date as an offset:
+            ```python
+            >>> from pyramids.netcdf.utils import encode_cf_time
+            >>> encode_cf_time("2024-01-02", "hours since 2024-01-01")
+            24.0
+
+            ```
+        - The nanosecond axis ``DatasetCollection.to_netcdf`` writes:
+            ```python
+            >>> from pyramids.netcdf.utils import encode_cf_time
+            >>> encode_cf_time("1970-01-01T00:00:01", "nanoseconds since 1970-01-01")
+            1000000000.0
+
+            ```
     """
     year, month, day, hour, minute, second, microsecond = _datetime_components(value)
     dt = cftime.datetime(
