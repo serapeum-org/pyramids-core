@@ -61,7 +61,12 @@ from pyramids.base._ogc_api import (
 )
 from pyramids.base._utils import extra_hint, import_pyarrow, ogr_plugin_hint
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
-from pyramids.base.remote import _ARCHIVE_MARKER_RE, is_remote, to_fsspec_url
+from pyramids.base.remote import (
+    _ARCHIVE_MARKER_RE,
+    _ARCHIVE_VSI_PREFIXES,
+    is_remote,
+    to_fsspec_url,
+)
 from pyramids.feature._drivers import VectorDriver, select_driver, vector_drivers
 
 if TYPE_CHECKING:
@@ -1329,11 +1334,6 @@ def _branded_driver_error(path: str, error: BaseException) -> VectorDriverError 
     return VectorDriverError("\n".join(parts))
 
 
-#: `/vsi` prefixes that address something on the local filesystem rather than the network. The
-#: archive ones matter here because `_io._parse_path` generates them from ordinary user input.
-_LOCAL_VSI_PREFIXES = ("/vsizip/", "/vsitar/", "/vsigzip/", "/vsisubfile/")
-
-
 def _local_source_absent(path: str) -> bool:
     """Whether `path` names a local file or directory that is not there.
 
@@ -1344,11 +1344,13 @@ def _local_source_absent(path: str) -> bool:
     `read_parquet()`, which fails the same way. A source that is not there is a different failure
     and must surface as itself.
 
-    Only the *network* `/vsi` prefixes are assumed present -- confirming one costs a round trip,
-    and a missing remote object already fails with its own message from GDAL. The archive
-    prefixes are local: `_io._parse_path` turns `reaches.zip` into
-    `/vsizip/<abs>/reaches.zip/inner.parquet` before this is ever reached, so treating every
-    `/vsi` form as present left a typo'd archive branded as a missing driver.
+    Every `/vsi` form except a true local archive is assumed present: a network object costs a
+    round trip to confirm and already fails with GDAL's own message, and the in-memory (`/vsimem/`)
+    and subfile (`/vsisubfile/`) handlers name no plain filesystem path to stat. Only the archive
+    prefixes are probed: `_io._parse_path` turns `reaches.zip` into
+    `/vsizip/<abs>/reaches.zip/inner.parquet` before this is ever reached, so treating every `/vsi`
+    form as present left a typo'd archive branded as a missing driver, while walking `/vsisubfile/`
+    (whose body is `<off>_<size>,name`, not a path) branded an existing subfile absent (#1969).
 
     Args:
         path: The resolved path about to be opened.
@@ -1371,12 +1373,24 @@ def _local_source_absent(path: str) -> bool:
             False
 
             ```
+        - A `/vsisubfile/` source is virtual, so it is taken as present, never branded absent:
+            ```python
+            >>> from pyramids.feature._read import _local_source_absent
+            >>> _local_source_absent("/vsisubfile/0_100,file.bin")
+            False
+
+            ```
     """
     local_prefix = next(
-        (prefix for prefix in _LOCAL_VSI_PREFIXES if path.startswith(prefix)), None
+        (prefix for prefix in _ARCHIVE_VSI_PREFIXES if path.startswith(prefix)), None
     )
     if local_prefix is None:
-        if is_remote(path) or path.startswith("/vsi"):
+        # Only a true local-archive container (/vsizip//vsigzip//vsitar/, which _io._parse_path
+        # builds from ordinary input) is probed on disk. Every other /vsi form -- /vsimem/,
+        # /vsisubfile/, and the network handlers -- and every remote URL is taken as present:
+        # is_remote now recognises all of them, confirming a remote object costs a round trip, and
+        # the non-archive local handlers name no plain filesystem path to stat.
+        if is_remote(path):
             return False
         return not Path(path).exists()
     probe = path[len(local_prefix) :]
