@@ -265,9 +265,7 @@ def _write_to_file_sync(
         # apply, and preserves the safety the old DatasetCollection.to_file got for free
         # from its now-removed read_array() round-trip.
         ds._materialize_md_view()
-        options = _build_creation_options(
-            driver_name, tile_length, creation_options, ds
-        )
+        options = _build_creation_options(driver_name, tile_length, creation_options)
         save_error = f"Failed to save the {driver_name} raster to the path: {path}"
         _create_copy_and_reopen(
             ds, path, driver_name, options, save_error, reopen=reopen
@@ -279,7 +277,7 @@ def _write_cog(
     path: str | Path,
     band: int,
     tile_length: int | None,
-    creation_options: list[str] | None,
+    creation_options: dict[str, Any] | list[str] | None,
 ) -> None:
     """Write ``ds`` via the COG driver (delegates to :meth:`pyramids.dataset.engines.cog._COG.to_cog`).
 
@@ -472,7 +470,6 @@ def _build_creation_options(
     driver_name: str,
     tile_length: int | None,
     creation_options: dict[str, Any] | list[str] | None,
-    ds: Dataset,
 ) -> list[str]:
     """Build GDAL creation options for a raster write.
 
@@ -488,7 +485,6 @@ def _build_creation_options(
         driver_name: The GDAL driver short name.
         tile_length: Tile edge in pixels, GeoTIFF only, or ``None``.
         creation_options: User options as a mapping or a ``['KEY=VALUE']`` list.
-        ds: The dataset being written.
 
     Returns:
         list[str]: GDAL's ``['KEY=VALUE', ...]`` form.

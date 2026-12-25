@@ -3569,8 +3569,6 @@ def _to_iso(value: Any) -> Any:
     Returns:
         Any: `YYYY-MM-DDTHH:MM:SSZ` for a datetime or timestamp string, else `value`.
 
-    Raises:
-        ValueError: When `value` is a string that is not RFC 3339.
     """
     # Function-scoped to break the pyramids.stac -> _loader -> pyramids.dataset cycle,
     # the same reason the other `pyramids.stac` imports in this module are scoped.

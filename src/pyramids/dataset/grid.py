@@ -40,8 +40,8 @@ class Grid:
 
     Raises:
         ValueError: ``like`` is combined with any of ``crs`` / ``resolution`` /
-            ``bounds``; the explicit trio is given only partially; or ``anchor``
-            is not ``"edge"``.
+            ``bounds``; the explicit trio is given only partially; ``anchor``
+            is not ``"edge"``; or ``resolution`` is not a positive, finite number.
 
     Examples:
         - An explicit target grid:
