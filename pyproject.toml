@@ -355,6 +355,9 @@ markers = [
     # spelled ``plot`` above; don't register a duplicate.
     "lazy: tests requiring the pyramids-lazy backend (the dask/zarr compute plugin)",
     "interop: tests requiring the optional interop peer dependency",
+    # Narrower than `lazy`, which gates on dask AND zarr: the ugrid `to-zarr` / `from-zarr`
+    # paths need zarr only, and `dev` carries zarr without dask.
+    "zarr: tests requiring zarr alone (narrower than `lazy`, which also needs dask)",
     # netcdf_lazy is deliberately NOT folded into lazy: it gates on EXTRA modules beyond the
     # base extra's headline dep, so a test marked merely `lazy` would not skip when
     # kerchunk/h5py are the missing piece. Kept distinct so the skip is precise; see

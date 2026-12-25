@@ -342,6 +342,7 @@ class TestToDataset:
 class TestToZarr:
     """`pyramids mesh export zarr`."""
 
+    @pytest.mark.zarr  # + zarr: to_zarr/from_zarr call require_optional("zarr") before xarray
     @pytest.mark.interop  # to-zarr needs the interop peer
     def test_writes_store(self, tmp_path):
         """export zarr writes a Zarr store directory."""
