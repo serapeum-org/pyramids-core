@@ -181,6 +181,7 @@ class TestPolarStereographic:
                 "+lat_0=90 +lat_ts=70",
                 id="as earlier releases wrote it",
             ),
+            pytest.param({}, "+lat_0=90 +lon_0=0 +k=1", id="nothing given"),
         ],
     )
     def test_the_true_scale_latitude(self, params: dict, expected: str):

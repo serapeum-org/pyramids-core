@@ -145,14 +145,21 @@ class TestTheXarrayBridge:
         offsets = interop._encode_in_declared_units(values, NANOSECONDS, "standard")
         np.testing.assert_array_equal(offsets, [0.0, np.nan])
 
-    def test_an_instant_nanoseconds_cannot_hold_is_not_wrapped(self):
-        """The year 3000 falls back to the epoch encoding, and says so."""
-        values = np.array(["3000-01-01"], dtype="datetime64[us]")
+    @pytest.mark.parametrize(
+        "date, units",
+        [
+            pytest.param("3000-01-01", NANOSECONDS, id="date out of range"),
+            pytest.param(
+                "2200-01-01", "nanoseconds since 1700-01-01", id="count out of range"
+            ),
+        ],
+    )
+    def test_a_count_that_does_not_fit_is_not_wrapped(self, date: str, units: str):
+        """The axis falls back to the epoch encoding, and says so."""
+        values = np.array([date], dtype="datetime64[us]")
         with pytest.warns(TimeDecodingWarning):
-            assert (
-                interop._encode_in_declared_units(values, NANOSECONDS, "standard")
-                is None
-            )
+            offsets = interop._encode_in_declared_units(values, units, "standard")
+        assert offsets is None
 
 
 class TestAMissingOffset:
