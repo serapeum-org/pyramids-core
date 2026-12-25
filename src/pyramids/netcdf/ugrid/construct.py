@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 import geopandas as gpd
 import numpy as np
 
+from pyramids.dataset.transform import GeoTransform
+
 if (
     TYPE_CHECKING
 ):  # pragma: no cover - typing only, avoids importing the heavy Dataset at runtime
@@ -104,8 +106,7 @@ def from_structured(
     # pixel sizes instead read an exact 90-degree rotation (where both are 0.0) as north-up and
     # emitted clockwise faces, breaking the UGRID counter-clockwise convention that every area
     # and polygon consumer relies on.
-    determinant = gt[1] * gt[5] - gt[2] * gt[4]
-    if determinant < 0.0:
+    if GeoTransform(*gt).determinant < 0.0:
         face_node_connectivity = face_node_connectivity[:, ::-1]
 
     data = _band_face_variables(dataset, ny, nx, band_names)

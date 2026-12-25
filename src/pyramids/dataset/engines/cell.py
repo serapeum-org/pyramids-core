@@ -19,6 +19,7 @@ from pyproj import CRS
 from pyramids.base.crs import crs_from_user_input, crs_spec, require_crs_spec
 from pyramids.base.geodesy import _area_scale
 from pyramids.dataset.engines._base import _Engine
+from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection, create_points, create_polygon
 
 if TYPE_CHECKING:
@@ -508,8 +509,10 @@ class _Cell(_Engine["Dataset"]):
         elif crs.is_projected:
             # `unit_conversion_factor` is metres per CRS unit, so it squares.
             metres = crs.axis_info[0].unit_conversion_factor
-            determinant = abs(geo[1] * geo[5] - geo[2] * geo[4])
-            one = determinant * metres * metres / scale
+            # `pixel_area` is the value object's own `abs(determinant)`. Reaching into
+            # the six-tuple for it meant knowing the layout `GeoTransform` exists to
+            # hide, and the same expression lived in two other places.
+            one = GeoTransform(*geo).pixel_area * metres * metres / scale
             if one <= 0.0:
                 raise ValueError(_NO_EXTENT)
             areas = np.broadcast_to(np.float64(one), (self._ds.rows, self._ds.columns))

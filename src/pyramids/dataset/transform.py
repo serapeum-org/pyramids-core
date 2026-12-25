@@ -207,6 +207,76 @@ class GeoTransform(NamedTuple):
         return not self.row_rotation and not self.column_rotation
 
     @property
+    def determinant(self) -> float:
+        """The signed area one pixel covers, in CRS units squared.
+
+        `pixel_width * pixel_height - row_rotation * column_rotation` -- the determinant
+        of the transform's linear part. It answers three questions this package asks
+        repeatedly, which is why it belongs here rather than being recomputed from the
+        raw six-tuple by whoever needs one of them:
+
+        - **is the grid flipped** -- the sign (negative for the ordinary north-up case,
+          where `pixel_height` is negative);
+        - **what does one pixel cover** -- the magnitude, which is `pixel_area`;
+        - **is the transform invertible** -- whether it is zero. That is a stronger test
+          than `is_axis_aligned`, which only asks whether the shear terms are zero: a
+          sheared grid is perfectly invertible, and an axis-aligned one with a zero cell
+          size is not.
+
+        Returns:
+            float: The signed pixel area. Zero means the transform cannot be inverted.
+
+        Examples:
+            - A north-up grid has a negative determinant, because y decreases by row:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 2.0, 0.0, 4.0, 0.0, -3.0).determinant
+                -6.0
+
+                ```
+            - Shear contributes to it, and a degenerate grid gives exactly zero:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 1.0, 1.0, 0.0, 1.0, 1.0).determinant
+                0.0
+
+                ```
+        """
+        return (
+            self.pixel_width * self.pixel_height
+            - self.row_rotation * self.column_rotation
+        )
+
+    @property
+    def pixel_area(self) -> float:
+        """The unsigned area one pixel covers, in CRS units squared.
+
+        `abs(determinant)`. Use this rather than `cell_size` squared when the grid may
+        be sheared: `cell_size` describes one edge and is ambiguous there, while the
+        area is exact for any linear transform.
+
+        Returns:
+            float: The pixel's area, always non-negative.
+
+        Examples:
+            - A north-up grid's area is positive where its determinant is not:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 2.0, 0.0, 4.0, 0.0, -3.0).pixel_area
+                6.0
+
+                ```
+            - A sheared cell covers more ground than its edge lengths suggest:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 1.0, 0.5, 4.0, 0.25, -1.0).pixel_area
+                1.125
+
+                ```
+        """
+        return abs(self.determinant)
+
+    @property
     def is_north_up(self) -> bool:
         """True for a plain north-up grid: axis-aligned, columns east, rows south.
 
