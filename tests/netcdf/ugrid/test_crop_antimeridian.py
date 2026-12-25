@@ -239,9 +239,39 @@ class TestCropChecksItsBox:
         assert kept["west"].data.tolist() == [20.0, 30.0]
 
     def test_an_open_side_in_another_crs(self):
-        """In degrees it ends at 180 or at a pole; elsewhere there is nowhere to end it."""
+        """In degrees north and south end at a pole; nothing else has a place to end."""
         mesh = make_square_row([1.0] * 4, size=1000.0, x0=500000.0, y0=5000000.0)
-        box = (0.0, 40.0, np.inf, np.inf)
+        box = (0.0, 40.0, 10.0, np.inf)
         assert mesh.spatial.crop(bbox=box, epsg=4326).n_face == 4
         with pytest.raises(ValueError, match="infinite side"):
-            mesh.spatial.crop(bbox=(0.0, 0.0, np.inf, 1e7), epsg=3857)
+            mesh.spatial.crop(bbox=(0.0, 0.0, 1e6, np.inf), epsg=3857)
+        with pytest.raises(ValueError, match="infinite side"):
+            self._band(0.0, 360.0).spatial.crop(
+                bbox=(190.0, -5.0, np.inf, 20.0), epsg=4269
+            )
+
+    @pytest.mark.parametrize("frame", [(-180.0, 180.0), (0.0, 360.0)])
+    @pytest.mark.parametrize(
+        ("epsg", "box", "expected"),
+        [
+            (3832, (2226389.0, -5e5, 4452780.0, 2e6), {170, 180}),
+            (4322, (170.0, -5.0, -170.0, 20.0), {170, 180}),
+            (4322, (150.0, -5.0, 180.0, 20.0), {150, 160, 170}),
+            (4322, (-180.0, -5.0, 180.0, 20.0), set(range(0, 360, 10))),
+            (4326, (0.0, -5.0, 360.0, 20.0), set(range(0, 360, 10))),
+        ],
+    )
+    def test_a_box_that_reaches_the_line_when_it_is_moved(
+        self, frame, epsg, box, expected
+    ):
+        """It is not across the line in its own CRS, or only just, but is in the mesh's."""
+        kept = self._band(*frame).spatial.crop(bbox=box, epsg=epsg)
+        assert {int(west) % 360 for west in kept["west"].data} == expected
+
+    def test_a_transposed_box_on_a_projected_mesh(self):
+        mesh = make_square_row([1.0] * 8, size=10000.0, x0=505000.0, y0=5000000.0)
+        box = (3.5, 44.0, 3.2, 46.0)
+        with pytest.raises(ValueError, match="may be transposed"):
+            mesh.spatial.crop(bbox=box, epsg=4326)
+        with pytest.raises(ValueError, match="may be transposed"):
+            mesh.selection.subset("depth", bbox=box)

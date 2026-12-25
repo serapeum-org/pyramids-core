@@ -303,7 +303,9 @@ class _MeshSelection(_MeshEngine):
             time: A step by position, which drops the time axis; a `(start, stop)` pair or a
                 `slice` for a half-open range of steps; or `None` for every step.
             bbox: `(min_x, min_y, max_x, max_y)` in `crs`. A face is kept when its centre is
-                in the box, as a cell is on `NetCDFBase`. `None` keeps the whole mesh.
+                in the box, as a cell is on `NetCDFBase`. The box follows the rules of
+                `spatial.crop(bbox=)`, so `west > east` in degrees crosses the 180 line. `None`
+                keeps the whole mesh.
             crs: The CRS of `bbox`. Defaults to longitude and latitude (4326). `None` means the
                 mesh's own.
             densify: Points per box edge used when reprojecting the box, so its envelope covers

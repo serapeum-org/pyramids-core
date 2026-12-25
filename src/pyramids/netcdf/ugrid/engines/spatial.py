@@ -110,8 +110,9 @@ class _MeshSpatial(_MeshEngine):
                 ``(west, south, east, north)`` in the mesh CRS, or in ``epsg`` when supplied. Accepts
                 a tuple or a list. Selects the faces whose centre is in the box; not affected by
                 ``touch``. In degrees, `west > east` is a box across the 180 line. A side may be
-                infinite, unless the box is in another CRS that is not in degrees. Mutually
-                exclusive with ``mask``.
+                infinite when the box is in the mesh CRS. In another CRS only the south or north
+                of a box in degrees may be, and ends at the pole. Mutually exclusive with
+                ``mask``.
             epsg (int, keyword-only):
                 CRS of ``bbox``. When it differs from the mesh CRS the box is reprojected to the mesh
                 CRS and subset by its envelope; when it equals the mesh CRS it is a no-op. Defaults to

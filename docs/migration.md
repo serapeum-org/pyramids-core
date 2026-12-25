@@ -1442,7 +1442,9 @@ These change what an existing call answers, **without a warning**:
   ([#1948](https://github.com/serapeum-org/pyramids-core/issues/1948)).
 - **`spatial.crop(bbox=...)`** on a mesh keeps the faces along a box edge that curves in the mesh CRS, takes
   `west > east` in degrees for a box across the 180 line, and raises for four numbers that are not a box. It used to
-  answer an empty mesh for the last two ([#1944](https://github.com/serapeum-org/pyramids-core/issues/1944),
+  answer an empty mesh for the last two. An infinite side raises for a box in another CRS, except the south or north of
+  one in degrees. `selection.subset(bbox=...)` follows the same rules
+  ([#1944](https://github.com/serapeum-org/pyramids-core/issues/1944),
   [#1959](https://github.com/serapeum-org/pyramids-core/issues/1959)).
 - **`analysis.focal_std`** on a mesh is right for values far larger than their spread, where it answered 0 or many times
   too much ([#1945](https://github.com/serapeum-org/pyramids-core/issues/1945)).

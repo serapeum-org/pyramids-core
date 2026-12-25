@@ -17,11 +17,12 @@ Depends on:
 from __future__ import annotations
 
 import warnings
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import shapely
-from pyproj import CRS
+from pyproj import CRS, Transformer
 from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.ops import unary_union
@@ -354,62 +355,86 @@ def crop_to_box(
     """
     mesh, native = dataset.mesh, dataset.crs
     globe = native is not None and native.is_geographic
-    if globe and bbox[0] > bbox[2] and mesh.n_face:
-        _require_the_180_line(mesh, bbox)
+    frame = native if source is None else source
+    if bbox[0] > bbox[2] and mesh.n_face:
+        _require_the_180_line(mesh, bbox, native, frame)
     if source is None:
         in_degrees = globe and bool(np.isfinite([bbox[0], bbox[2]]).all())
         boxes = _within_one_turn(bbox) if in_degrees else [bbox]
     else:
-        # Cut at the 180 line before it is moved: a box across it can come back as the rest of
-        # the globe, which happens between some datums.
-        boxes = _within_one_turn(bbox) if source.is_geographic else [bbox]
-        if not np.isfinite(boxes).all():
-            raise ValueError(
-                f"bbox {bbox} has an infinite side, which has no place in the mesh CRS. Give "
-                "all four edges, or the box in the mesh CRS."
-            )
-        boxes = [transform_bbox(part, source, native, densify) for part in boxes]
+        boxes = _moved_box(bbox, source, native, densify)
     return _subset_mesh_by_face_indices(
         dataset, _faces_in_boxes(mesh, boxes, turns=globe)
     )
 
 
-def _within_one_turn(bbox: Box) -> list[Box]:
-    """A box in degrees as one or two boxes between -180 and 180, cut at the 180 line.
+def _moved_box(bbox: Box, source: CRS, native: CRS, densify: int) -> list[Box]:
+    """The boxes in the mesh CRS that cover one given in another.
 
-    An infinite side ends at 180, or at a pole.
+    In degrees a box is cut at the 180 line on both sides of the move. Before it, as a box across
+    the line can come back as the rest of the globe, which happens between some datums. After it,
+    as a box in metres, or one that ends at 180 in another datum, can come out across the line.
     """
     west, south, east, north = bbox
-    west = -180.0 if west == -np.inf else west
-    east = 180.0 if east == np.inf else east
-    south, north = max(south, -90.0), min(north, 90.0)
+    if source.is_geographic:
+        south, north = max(south, -90.0), min(north, 90.0)
+    if not np.isfinite([west, south, east, north]).all():
+        raise ValueError(
+            f"bbox {bbox} has an infinite side, which has no place in the mesh CRS. Give it an "
+            "edge, or give the box in the mesh CRS."
+        )
+    box = (west, south, east, north)
+    parts = _within_one_turn(box) if source.is_geographic else [box]
+    moved = [transform_bbox(part, source, native, densify) for part in parts]
+    if native.is_geographic:
+        moved = [piece for part in moved for piece in _within_one_turn(part)]
+    return moved
+
+
+def _within_one_turn(bbox: Box) -> list[Box]:
+    """A box in degrees as boxes between -180 and 180, cut at the 180 line.
+
+    One wider than half the globe is cut at 0 as well: moved to another datum in one piece, its
+    two ends could change places.
+    """
+    west, south, east, north = bbox
     turns = 360.0 * np.floor((west + 180.0) / 360.0)
     west, east = west - turns, east - turns
     if west > east:
         east += 360.0
-    if east - west >= 360.0:
-        boxes = [(-180.0, south, 180.0, north)]
-    elif east > 180.0:
-        boxes = [(west, south, 180.0, north), (-180.0, south, east - 360.0, north)]
-    else:
-        boxes = [(west, south, east, north)]
-    return boxes
+    east = min(east, west + 360.0)
+    lines = (0.0, 180.0, 360.0) if east - west > 180.0 else (180.0,)
+    edges = [west, *(line for line in lines if west < line < east), east]
+    return [
+        (start - 360.0, south, stop - 360.0, north)
+        if start >= 180.0
+        else (start, south, stop, north)
+        for start, stop in pairwise(edges)
+    ]
 
 
-def _require_the_180_line(mesh: Mesh2d, bbox: Box) -> None:
+def _require_the_180_line(
+    mesh: Mesh2d, bbox: Box, native: CRS | None, frame: CRS | None
+) -> None:
     """Refuse a box across the 180 line on a mesh that ends before it.
 
     `west > east` on such a mesh is more likely a transposed box, which would otherwise keep all
-    but the part it names. A mesh reaches the line when it ends within a face of it.
+    but the part it names. A mesh reaches the line when it ends within a face of it, in the CRS
+    of the box.
     """
+    x = np.asarray(mesh.node_x, dtype=float)
+    if frame != native:
+        x, _ = Transformer.from_crs(native, frame, always_xy=True).transform(
+            x, np.asarray(mesh.node_y, dtype=float)
+        )
     corners = mesh.face_node_connectivity.as_masked()
     longitude = np.ma.masked_array(
-        mesh.node_x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
+        x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
     )
     # The median, since a face across the line can look as wide as the globe.
     spans = np.ma.max(longitude, axis=1) - np.ma.min(longitude, axis=1)
     width = float(np.median(np.asarray(spans)))
-    first, last = float(mesh.node_x.min()), float(mesh.node_x.max())
+    first, last = float(x.min()), float(x.max())
     if not any(first - width <= line <= last + width for line in (-180.0, 180.0)):
         raise ValueError(
             f"bbox has west={bbox[0]} > east={bbox[2]}, which crosses the 180 line, but the "
