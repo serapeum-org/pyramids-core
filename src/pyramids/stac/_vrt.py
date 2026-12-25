@@ -75,6 +75,7 @@ from pyramids.base.remote import (
     cloud_config_from_env,
     is_remote,
     redact_credentials,
+    remote_read_preset,
 )
 from pyramids.dataset import Dataset
 from pyramids.stac._loader import resolved_href
@@ -358,9 +359,15 @@ def _source_config(
     """
     config: AbstractContextManager[Any]
     if any(is_remote(path) for path in hrefs):
-        config = CloudConfig(
-            vsicurl_tuning=True, extra=dict(gdal_env or {}), path=hrefs
-        )
+        # Drop the readdir skip when any source is local: GDAL applies this config to the whole
+        # VRT build, so a global `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` would hide a local
+        # source's `.aux.xml` / world-file sidecars (#2012). Remote sources still carry
+        # `empty_dir=yes` per source via `_embed_source_options`, so an all-remote build keeps the
+        # skip and a mixed one loses nothing for its remote sources. The signer env wins on a key
+        # conflict (merged last).
+        local_present = any(not is_remote(path) for path in hrefs)
+        preset = remote_read_preset(readdir=not local_present)
+        config = CloudConfig(extra={**preset, **(gdal_env or {})}, path=hrefs)
     else:
         config = cloud_config_from_env(gdal_env, path=hrefs)
     return config

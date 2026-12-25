@@ -951,13 +951,62 @@ def redact_credentials(text: str) -> str:
     return _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
 
 
-_VSICURL_FAST_READ_KNOBS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+# The one remote-read preset: the GDAL config every `/vsicurl` read wants, composed rather than
+# copied. Four presets had drifted (here, in `_configure.GDAL_CLOUD_DEFAULTS` and
+# `cog.options.COG_READ_DEFAULTS`) with no two agreeing on retries or multiplexing (#2012); they
+# now all compose from this one base. Requester-pays layers its own delta on top rather than
+# restating the base. `GDAL_DISABLE_READDIR_ON_OPEN` (the dir-listing skip) is a REMOTE-only knob:
+# applied to a local file it hides that file's PAM `.aux.xml` sidecar and world file, so a mixed
+# local+remote build in one GDAL config scope must leave it off.
+_REMOTE_READ_BASE: dict[str, str] = {
     "GDAL_HTTP_MULTIPLEX": "YES",
     "GDAL_HTTP_VERSION": "2",
     "GDAL_HTTP_MULTIRANGE": "YES",
     "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
+    "GDAL_HTTP_MAX_RETRY": "10",
+    "GDAL_HTTP_RETRY_DELAY": "0.5",
+    "VSI_CACHE": "TRUE",
 }
+_REMOTE_READDIR_SKIP: dict[str, str] = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"}
+
+
+def remote_read_preset(readdir: bool = True) -> dict[str, str]:
+    """Return the shared `/vsicurl` remote-read GDAL config preset (#2012).
+
+    One home for the knobs every remote read wants -- HTTP/2 multiplexing, merged multi-range
+    reads, a retry budget and the VSI cache -- so `configure()`, COG reads and the fast-read
+    `CloudConfig(vsicurl_tuning=True)` path all share one answer instead of four drifted copies.
+
+    Args:
+        readdir: Include `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`, the dir-listing skip. Keep the
+            default for an all-remote read; pass `False` when a local file shares the same GDAL
+            config scope, because the skip hides that file's `.aux.xml` and world-file sidecars.
+
+    Returns:
+        A fresh, mutable dict of the base knobs, plus the readdir skip when `readdir` is true.
+
+    Examples:
+        - The default preset carries the readdir skip and a non-zero retry budget:
+            ```python
+            >>> preset = remote_read_preset()
+            >>> preset["GDAL_HTTP_MAX_RETRY"], preset["GDAL_DISABLE_READDIR_ON_OPEN"]
+            ('10', 'EMPTY_DIR')
+
+            ```
+        - With `readdir=False` the skip is absent, so a local sidecar is still read:
+            ```python
+            >>> "GDAL_DISABLE_READDIR_ON_OPEN" in remote_read_preset(readdir=False)
+            False
+
+            ```
+    """
+    preset = dict(_REMOTE_READ_BASE)
+    if readdir:
+        preset.update(_REMOTE_READDIR_SKIP)
+    return preset
+
+
+_VSICURL_FAST_READ_KNOBS: dict[str, str] = remote_read_preset()
 """Fast single-file `/vsicurl/` read preset enabled by `CloudConfig(vsicurl_tuning=True)`."""
 
 
@@ -2232,10 +2281,13 @@ class CloudConfig:
                 >>> cfg = CloudConfig(vsicurl_tuning=True).as_gdal_config()
                 >>> sorted(cfg.items())  # doctest: +NORMALIZE_WHITESPACE
                 [('GDAL_DISABLE_READDIR_ON_OPEN', 'EMPTY_DIR'),
+                 ('GDAL_HTTP_MAX_RETRY', '10'),
                  ('GDAL_HTTP_MERGE_CONSECUTIVE_RANGES', 'YES'),
                  ('GDAL_HTTP_MULTIPLEX', 'YES'),
                  ('GDAL_HTTP_MULTIRANGE', 'YES'),
-                 ('GDAL_HTTP_VERSION', '2')]
+                 ('GDAL_HTTP_RETRY_DELAY', '0.5'),
+                 ('GDAL_HTTP_VERSION', '2'),
+                 ('VSI_CACHE', 'TRUE')]
 
                 ```
             - ``extra`` still overrides a preset knob, and ``curl_cache_size`` sizes
@@ -2715,10 +2767,10 @@ def signer_cloud_config(signer: Any, path: str | Sequence[str] | None = None) ->
 _REQUESTER_PAYS_ACK_ENV = "PYRAMIDS_REQUESTER_PAYS_ACK"
 
 _REQUESTER_PAYS_GDAL_KNOBS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    **remote_read_preset(),
+    # Requester-Pays delta on top of the shared base (#2012): skip the HEAD probe GDAL otherwise
+    # issues before each GET, since on a Requester-Pays bucket that HEAD is itself a billable call.
     "CPL_VSIL_CURL_USE_HEAD": "NO",
-    "GDAL_HTTP_MULTIPLEX": "YES",
-    "GDAL_HTTP_VERSION": "2",
 }
 """GDAL knobs paired with Requester-Pays reads to trim extra billable calls."""
 

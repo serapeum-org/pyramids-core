@@ -29,18 +29,12 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base.remote import CloudConfig
+from pyramids.base.remote import CloudConfig, remote_read_preset
 
 logger = logging.getLogger(__name__)
 
 
-GDAL_CLOUD_DEFAULTS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
-    "GDAL_HTTP_MAX_RETRY": "10",
-    "GDAL_HTTP_RETRY_DELAY": "0.5",
-    "GDAL_HTTP_MULTIRANGE": "YES",
-    "VSI_CACHE": "TRUE",
-}
+GDAL_CLOUD_DEFAULTS: dict[str, str] = remote_read_preset()
 """Default GDAL config options for cloud-hosted COG / NetCDFBase reads.
 
 A curated set of cloud-read GDAL options, including `GDAL_HTTP_MULTIRANGE`
