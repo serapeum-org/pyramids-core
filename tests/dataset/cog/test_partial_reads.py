@@ -1123,8 +1123,20 @@ class TestReadPartOnAShearedRaster:
             ((2.0, 2.0, 2.0, 6.0), (4, 1)),
             ((1.0, 3.0, 5.0, 3.0), (1, 4)),
             ((2.5, 5.5, 2.5, 5.5), (1, 1)),
+            ((1.0, 3.5, 5.0, 3.5), (1, 4)),
+            ((1.0, 2.75, 5.0, 2.75), (1, 4)),
+            ((2.5, 4.0, 2.5, 6.0), (2, 1)),
+            ((2.5, 4.3, 2.5, 6.1), (3, 1)),
         ],
-        ids=["zero-width", "zero-height", "point"],
+        ids=[
+            "zero-width",
+            "zero-height",
+            "point",
+            "zero-height-mid-cell",
+            "zero-height-off-boundary",
+            "zero-width-mid-cell",
+            "zero-width-ragged",
+        ],
     )
     def test_a_degenerate_axis_keeps_the_other_axis_extent(self, bbox, expected):
         """Only the collapsed axis widens; the other keeps the extent asked for.

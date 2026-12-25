@@ -1013,25 +1013,33 @@ class _COG(_Engine["Dataset"]):
         # and wrong on a rotated one, where the other two corners reach further: it
         # mis-sized both axes in both directions, returning (4, 3) for a box covering
         # (4, 4) and (12, 7) for one covering (10, 10).
-        if min_x == max_x and min_y == max_y:
-            # A point bbox, or one degenerate on a single axis. `Window.from_bounds`
-            # requires min < max on both axes, while the arithmetic this replaced floored
-            # and ceiled the SAME corner and so returned the one cell containing the
-            # point -- which `test_geotransform_extent.py` reads a value through. Build
-            # that cell directly rather than widening the box, which would cover two
-            # cells and resample across them.
-            point_col, point_row = world_to_pixel(geotransform, min_x, max_y)
+        if min_x == max_x or min_y == max_y:
+            # A bbox degenerate on either axis, which `Window.from_bounds` refuses --
+            # it requires min < max on both. Resolved in PIXEL space, one axis at a
+            # time: the collapsed axis takes the single cell that CONTAINS its
+            # coordinate (floor), and the live axis keeps the ordinary floor/ceil span.
+            #
+            # Widening the collapsed axis by a cell in MAP space, which this replaced,
+            # was wrong twice over. It spanned two cells unless the coordinate happened
+            # to sit on a cell edge, so the returned shape depended on the caller's
+            # sub-cell position -- and with `dst_height=1` the two source lines were
+            # resampled into one. And on y it grew northward, landing on the far side of
+            # a boundary from both the point case and `Dataset.cell.rowcol`, whose
+            # documented convention is that a coordinate on a boundary falls in the cell
+            # that contains it.
+            col_a, row_a = world_to_pixel(geotransform, min_x, max_y)
+            col_b, row_b = world_to_pixel(geotransform, max_x, min_y)
+            col_off = int(math.floor(min(col_a, col_b)))
+            row_off = int(math.floor(min(row_a, row_b)))
+            span_cols = int(math.ceil(max(col_a, col_b))) - col_off
+            span_rows = int(math.ceil(max(row_a, row_b))) - row_off
             requested = Window(
-                int(math.floor(point_col)), int(math.floor(point_row)), 1, 1
+                col_off,
+                row_off,
+                1 if min_x == max_x else max(span_cols, 1),
+                1 if min_y == max_y else max(span_rows, 1),
             )
         else:
-            # A single degenerate axis keeps the other axis's extent: widen only the
-            # collapsed one by a cell, so a zero-width, N-tall box reads N rows rather
-            # than collapsing to the one cell the point branch would give it.
-            if min_x == max_x:
-                max_x = max_x + abs(geotransform[1] or 1.0)
-            if min_y == max_y:
-                max_y = max_y + abs(geotransform[5] or 1.0)
             requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
         req_xoff, req_yoff = requested.col_off, requested.row_off
         req_xsize, req_ysize = requested.cols, requested.rows
