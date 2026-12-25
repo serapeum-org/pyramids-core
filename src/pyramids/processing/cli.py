@@ -64,9 +64,9 @@ def _manifest_payload(result: RunResult) -> dict[str, Any]:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    """Run a pipeline YAML over ``--inputs`` and report the outcome.
+    """Run a pipeline YAML over `--inputs` and report the outcome.
 
-    A single ``--inputs`` value keeps the scalar path (so a lone glob still
+    A single `--inputs` value keeps the scalar path (so a lone glob still
     expands); multiple values pass through as an explicit file list (B-2). Both
     destinations are checked before the batch starts, so a refusal writes nothing.
     """
@@ -130,10 +130,10 @@ def _parse_set(tool: ToolMetadata, pairs: list[str] | None) -> dict[str, Any]:
 def _cmd_apply(args: argparse.Namespace) -> int:
     """Run one registered tool over a single input into an explicit output path.
 
-    A one-step pipeline: reuses the runner so an ``Array``-output tool
+    A one-step pipeline: reuses the runner so an `Array`-output tool
     (slope/aspect/hillshade/focal_*) is materialised back into a georeferenced
-    raster, then writes to ``output`` (F-1). A vector result takes its format from the
-    extension of ``output``.
+    raster, then writes to `output` (F-1). A vector result takes its format from the
+    extension of `output`.
     """
     refuse_existing(args.output, args.overwrite)
     tool = resolve(args.name)  # ValueError (lists names) on an unknown tool

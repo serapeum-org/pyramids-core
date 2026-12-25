@@ -37,7 +37,7 @@ _SERIALIZABLE_TYPES = frozenset(
     {"Float", "Integer", "Boolean", "String", "Field", "OptionList", "NewFile"}
 )
 
-#: Param types that may restrict their value to a fixed set of ``choices``.
+#: Param types that may restrict their value to a fixed set of `choices`.
 _CHOICE_TYPES = frozenset({"OptionList", "Integer"})
 
 #: Object types a tool can be invoked on.
@@ -54,25 +54,25 @@ class Parameter:
     Args:
         name: The keyword-argument name passed to the underlying op.
         parameter_type: One of :data:`PARAMETER_TYPES`.
-        default: Display-only default shown in ``help``. The runner passes only the
+        default: Display-only default shown in `help`. The runner passes only the
             parameters a step supplies, so this value is never itself applied — the
             *runtime* default is always whatever the underlying method uses. Set it
-            to **mirror** that method's real default so ``help`` advertises the true
-            value (e.g. ``"nearest neighbor"`` for a resampling ``method``); leave it
-            ``None`` only when the method's default is dynamic or unknown.
+            to **mirror** that method's real default so `help` advertises the true
+            value (e.g. `"nearest neighbor"` for a resampling `method`); leave it
+            `None` only when the method's default is dynamic or unknown.
         optional: Whether the parameter may be omitted.
         description: Human-readable help text.
-        choices: Allowed values for an ``"OptionList"`` or ``"Integer"`` parameter.
+        choices: Allowed values for an `"OptionList"` or `"Integer"` parameter.
         serializable: Override for whether the value can be serialized; when
-            ``None`` it is derived from ``parameter_type``.
+            `None` it is derived from `parameter_type`.
         deprecated_for: When set, this parameter is a deprecated alias for the
             parameter it names — kept declared so an old spec still validates, but
-            translated to the canonical name (with a ``DeprecationWarning``) at the
-            pipeline boundary. ``None`` for an ordinary parameter.
+            translated to the canonical name (with a `DeprecationWarning`) at the
+            pipeline boundary. `None` for an ordinary parameter.
 
     Raises:
-        ValueError: If ``parameter_type`` is unknown or ``choices`` is given for a
-            parameter of any other type than ``OptionList``/``Integer``.
+        ValueError: If `parameter_type` is unknown or `choices` is given for a
+            parameter of any other type than `OptionList`/`Integer`.
     """
 
     name: str

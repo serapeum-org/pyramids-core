@@ -44,17 +44,17 @@ def _cmd_stac_search(args: argparse.Namespace) -> int:
 
 
 def _cmd_stac_download(args: argparse.Namespace) -> int:
-    """Handle ``pyramids stac download`` — search, then pull assets to ``--out``.
+    """Handle `pyramids stac download` — search, then pull assets to `--out`.
 
     Args:
-        args: Parsed args with ``url``, ``collections``, ``bbox``, ``datetime``,
-            ``assets``, ``max_items``, ``out``, ``overwrite``.
+        args: Parsed args with `url`, `collections`, `bbox`, `datetime`,
+            `assets`, `max_items`, `out`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--out`` holds an ``item-collection.json`` and ``--overwrite`` was
+        ValueError: `--out` holds an `item-collection.json` and `--overwrite` was
             not passed.
     """
     # stac-asset writes this file last, once every asset is down, and skips assets that

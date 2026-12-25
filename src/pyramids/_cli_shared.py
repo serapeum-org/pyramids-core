@@ -557,24 +557,24 @@ def refuse_existing(path: str, overwrite: bool) -> None:
 
 
 def refuse_non_empty_dir(directory: str, overwrite: bool) -> None:
-    """Refuse a non-empty output directory unless ``--overwrite`` was passed.
+    """Refuse a non-empty output directory unless `--overwrite` was passed.
 
-    The verbs that emit many files into one directory (the ``collection`` per-timestep
-    writers and ``process run``) use this where a single-file verb uses
+    The verbs that emit many files into one directory (the `collection` per-timestep
+    writers and `process run`) use this where a single-file verb uses
     :func:`refuse_existing`. A missing or empty directory is always allowed; one with
     contents is refused so a stale run is not silently mixed with a new one.
 
     Args:
         directory: The output directory the command is about to populate.
-        overwrite: Whether the user passed ``--overwrite``.
+        overwrite: Whether the user passed `--overwrite`.
 
     Raises:
-        ValueError: ``directory`` exists, is non-empty, and ``overwrite`` is
-            ``False``.
+        ValueError: `directory` exists, is non-empty, and `overwrite` is
+            `False`.
 
     Examples:
         - An empty directory is allowed; once it holds a file it is refused, unless
-          ``overwrite=True``:
+          `overwrite=True`:
             ```python
             >>> import os, tempfile
             >>> from pyramids._cli_shared import refuse_non_empty_dir
