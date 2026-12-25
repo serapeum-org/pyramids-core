@@ -376,8 +376,16 @@ def _align_to_sizes(
     # to a single column, and the east window was then cut with that -- delivering as
     # little as 0.5% or as much as 127% of the requested eastern extent, silently.
     cell = _grid_resolution(projwins, res)[0]
+    # The west half is anchored at the SEAM and grown westward, not from its near edge
+    # eastward. Growing eastward pushed a thin sliver's single column past +180, outside
+    # the coverage, where `gdal.Translate` warned the source window "falls partially
+    # outside source raster extent" and padded it. Anchoring at the seam keeps the column
+    # inside the coverage and still on the shared cell size -- it reads a little west of
+    # what was asked for rather than nothing east of it. Where the sliver is a whole
+    # number of cells wide, which is the ordinary case, the near edge does not move.
+    west_near = west[2] - sizes[0][0] * cell
     return [
-        [west[0], west[1], west[0] + sizes[0][0] * cell, west[3]],
+        [west_near, west[1], west[2], west[3]],
         [east[0], east[1], east[0] + sizes[1][0] * cell, east[3]],
     ]
 
