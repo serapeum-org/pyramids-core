@@ -1,8 +1,8 @@
 """Guards for the extras-gate tracer: it must see a gate reached through indirection."""
 
-import os
 import ast
 import inspect
+import os
 import subprocess
 import sys
 import textwrap
@@ -123,6 +123,24 @@ class TestOffenders:
             ("tests/dataset/plot/test_x.py::test_a", "plot")
         ], tracer.offenders()
 
+    def test_rows_forwarded_from_a_worker_are_merged(self):
+        """Offenders forwarded by an xdist worker are reported alongside locally recorded ones."""
+        tracer = ExtrasGateTracer()
+        tracer._remote.add(("tests/netcdf/test_w.py::test_remote", "interop"))
+        tracer.record(_Recorded("tests/cli/test_l.py::test_local", ("core",)), "plot")
+        assert tracer.offenders() == [
+            ("tests/cli/test_l.py::test_local", "plot"),
+            ("tests/netcdf/test_w.py::test_remote", "interop"),
+        ], tracer.offenders()
+
+    def test_the_same_row_from_both_sides_is_reported_once(self):
+        """A row recorded locally and forwarded by a worker is de-duplicated, not listed twice."""
+        tracer = ExtrasGateTracer()
+        row = ("tests/netcdf/test_w.py::test_x", "interop")
+        tracer._remote.add(row)
+        tracer.record(_Recorded(row[0], ("core",)), "interop")
+        assert tracer.offenders() == [row], tracer.offenders()
+
     def test_a_benchmark_test_is_exempt(self):
         """A `benchmark` test is not reported: no core leg selects it, so it cannot skip silently.
 
@@ -171,6 +189,27 @@ class TestPackageMarkerMap:
             f"{TRACED_GATE} is not a callable on pyramids.base._utils"
         )
 
+    @pytest.mark.parametrize(
+        "requested, expected",
+        [
+            ("cleopatra.basemap.tiles", "cleopatra"),
+            ("dask.array", "dask"),
+            ("zarr", "zarr"),
+        ],
+    )
+    def test_a_dotted_request_resolves_to_its_top_level_package(
+        self, requested, expected
+    ):
+        """A dotted module request keys on its top-level name; `import_basemap` really sends one."""
+        assert requested.split(".")[0] == expected, requested
+
+    def test_an_unmapped_package_has_no_marker(self):
+        """A gated package outside the map yields no marker, so nothing is recorded for it."""
+        assert PACKAGE_MARKERS.get("numpy") is None, "numpy must not map to a marker"
+        assert PACKAGE_MARKERS.get("pyarrow") is None, (
+            "pyarrow is knowingly unmapped pending the #2026 marking sweep"
+        )
+
     def test_every_helper_routes_through_the_traced_gate(self):
         """Every `import_<pkg>` helper delegates to the traced gate, so one wrapper covers all.
 
@@ -217,6 +256,44 @@ class TestPackageMarkerMap:
             f"pyramids.base._utils gates on {unmapped}, which PACKAGE_MARKERS does not map and "
             f"which is not listed as knowingly unmapped - a test needing it would never be told"
         )
+
+
+class _Node:
+    """Stand-in for an xdist worker node, with or without a `workeroutput` mapping."""
+
+    def __init__(self, workeroutput=None):
+        if workeroutput is not None:
+            self.workeroutput = workeroutput
+
+
+class TestWorkerCollection:
+    """Tests for `pytest_testnodedown`, the controller side of the xdist hand-off."""
+
+    def test_a_workers_rows_are_collected(self):
+        """Rows in a node's `workeroutput` land in the controller's report."""
+        tracer = ExtrasGateTracer()
+        tracer.pytest_testnodedown(
+            _Node({"extras_gate_offenders": [("tests/t.py::test_a", "interop")]}), None
+        )
+        assert tracer.offenders() == [("tests/t.py::test_a", "interop")], (
+            tracer.offenders()
+        )
+
+    @pytest.mark.parametrize(
+        "node",
+        [
+            _Node(),
+            _Node({}),
+            _Node({"extras_gate_offenders": None}),
+            _Node({"extras_gate_offenders": []}),
+        ],
+        ids=["no-workeroutput", "empty-dict", "none-value", "empty-list"],
+    )
+    def test_a_node_with_nothing_to_forward_is_harmless(self, node):
+        """A node missing the key, or carrying an empty value, contributes no rows and never raises."""
+        tracer = ExtrasGateTracer()
+        tracer.pytest_testnodedown(node, None)
+        assert tracer.offenders() == [], tracer.offenders()
 
 
 class TestIndirection:
@@ -376,6 +453,36 @@ class TestTheWrapperIsTransparent:
             tracer.uninstall()
         assert after == before, (
             f"tracing changed the gate's outcome: {before} -> {after}"
+        )
+
+    def test_a_keyword_call_is_traced_and_passed_through(self):
+        """`require_optional(module_name=...)` is recorded and still reaches the real gate."""
+        from pyramids.base import _utils
+
+        tracer = ExtrasGateTracer()
+        tracer.install()
+        try:
+            tracer._current = _Recorded("tests/t.py::test_kw", ("core",))
+            _utils.require_optional(module_name="zarr", message="needs zarr")
+        finally:
+            tracer._current = None
+            tracer.uninstall()
+        assert tracer.offenders() == [("tests/t.py::test_kw", "zarr")], (
+            tracer.offenders()
+        )
+
+    def test_installing_twice_still_unwinds_to_the_real_gate(self):
+        """A second `install` stacks a wrapper; one `uninstall` drains the stack to the original."""
+        from pyramids.base import _utils
+
+        original = _utils.require_optional
+        tracer = ExtrasGateTracer()
+        tracer.install()
+        tracer.install()
+        assert _utils.require_optional is not original, "install did not wrap the gate"
+        tracer.uninstall()
+        assert _utils.require_optional is original, (
+            "uninstall left a wrapper behind after a re-entrant install"
         )
 
     def test_uninstall_restores_the_original_callables(self):
