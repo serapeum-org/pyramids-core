@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -92,6 +93,19 @@ class Grid:
             )
         if self.anchor != "edge":
             raise ValueError(f"Grid: anchor must be 'edge', got {self.anchor!r}.")
+        if self.resolution is not None and not (
+            math.isfinite(self.resolution) and self.resolution > 0.0
+        ):
+            # Checked here because this is the only placement that catches all four
+            # degenerate values. A negative resolution used to be accepted and align a
+            # whole cube onto a 1x1 template; zero and nan never reached the shared
+            # `grid_size` guard at all, dying earlier in the floor/ceil snap with a
+            # `ZeroDivisionError` and "cannot convert float NaN to integer" -- messages
+            # that name neither the argument nor the value the caller passed.
+            raise ValueError(
+                f"Grid: resolution must be a positive, finite number, got "
+                f"{self.resolution!r}."
+            )
 
     @property
     def is_empty(self) -> bool:

@@ -49,6 +49,7 @@ from shapely.geometry import MultiPolygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
 from pyramids.base._errors import StacAssetError
+from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import cloud_config_from_env, redact_credentials
@@ -1089,8 +1090,13 @@ def _resolve_target_grid(grid: Grid | None) -> Any:
     miny = math.floor(miny / resolution) * resolution
     maxx = math.ceil(maxx / resolution) * resolution
     maxy = math.ceil(maxy / resolution) * resolution
-    cols = max(int(round((maxx - minx) / resolution)), 1)
-    rows = max(int(round((maxy - miny) / resolution)), 1)
+    # The shared extent-to-size home, which carries the positivity guard this division
+    # open-coded past. The floor/ceil snap above stays where it is -- `grid_size` does no
+    # snapping, so folding it in would change the result -- and so does the pixel ceiling
+    # below.
+    cols, rows = grid_size(
+        maxx - minx, maxy - miny, (resolution, resolution), max_px=None
+    )
     # Guard against an absurd request (e.g. a degrees/metres resolution mix-up)
     # so a typo raises a clear, actionable error instead of allocating a
     # multi-GB template and OOM-ing. The template carries only the target CRS +
