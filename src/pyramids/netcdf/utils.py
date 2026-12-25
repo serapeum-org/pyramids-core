@@ -622,6 +622,19 @@ def _cftime_units(units: str) -> tuple[str, int]:
 _GREGORIAN_REFORM = datetime(1582, 10, 15)
 
 
+def _naive_utc(origin: datetime) -> datetime:
+    """A parsed origin in UTC without its zone, as `cftime` reads it.
+
+    Args:
+        origin: The origin of a CF time axis, with or without a zone (`...T00:00:00Z`).
+
+    Returns:
+        datetime: The same instant, comparable with a naive `datetime`.
+    """
+    offset = origin.utcoffset()
+    return origin if offset is None else origin.replace(tzinfo=None) - offset
+
+
 def _origin_precedes_reform(units: str) -> bool:
     """Whether a CF `units` origin falls before the 1582 Gregorian reform.
 
@@ -669,7 +682,7 @@ def _origin_precedes_reform(units: str) -> bool:
     except (ValueError, TypeError):
         precedes = False
     else:
-        precedes = origin < _GREGORIAN_REFORM
+        precedes = _naive_utc(origin) < _GREGORIAN_REFORM
     return precedes
 
 
@@ -802,6 +815,7 @@ def create_time_conversion_func(
         converter = convert_cftime
     else:
         unit, origin = _parse_units_origin(units)
+        origin = _naive_utc(origin)
 
         # datetime/timedelta is microsecond-resolution, so the offset is resolved as
         # ``origin + timedelta(microseconds=value * factor)``: day/hour/minute/second
@@ -1045,11 +1059,7 @@ def _gregorian_scale_and_origin(
         unit, origin = "", None
     nanos = _ns_per_cf_unit(unit) if origin is not None else None
     if origin is not None and nanos is not None:
-        # An origin written with a zone (`...T00:00:00Z`) parses tz-aware; shift
-        # it to UTC so the arithmetic below stays naive, as `cftime` reads it.
-        utc_offset = origin.utcoffset()
-        if utc_offset is not None:
-            origin = origin.replace(tzinfo=None) - utc_offset
+        origin = _naive_utc(origin)
         proleptic = (calendar or "standard").lower() == "proleptic_gregorian"
         if proleptic or origin >= _GREGORIAN_CUTOVER:
             elapsed = origin - datetime(1970, 1, 1)
@@ -1246,8 +1256,8 @@ def _exact_ns_offsets(
 
     An integer axis is scaled in `int64`, so an `int64` count of nanoseconds --
     the lossless encoding of `datetime64[ns]` -- survives untouched. A float axis
-    is scaled in `float64` and rounded to the nearest nanosecond, which is the
-    input's own precision limit rather than one this function imposes.
+    is scaled in two parts, its whole units in `int64` and the fraction in `float64`,
+    so what error is left is the input's own.
 
     Args:
         array: The numeric offsets, already known to fit the type.
@@ -1258,7 +1268,12 @@ def _exact_ns_offsets(
         np.ndarray: The offsets in `int64` nanoseconds.
     """
     if array.dtype.kind == "f":
-        offsets = np.rint(np.where(missing, 0.0, array) * float(nanos)).astype("int64")
+        present = np.where(missing, 0.0, array).astype("float64")
+        whole = np.floor(present)
+        # Whole units apart from the fraction, so the large part is an exact integer. Scaled as
+        # one float, a count near 1e18 is rounded to 512 ns on top of the offset's own error.
+        fraction = np.rint((present - whole) * float(nanos)).astype("int64")
+        offsets = whole.astype("int64") * np.int64(nanos) + fraction
     else:
         offsets = array.astype("int64") * np.int64(nanos)
     return offsets

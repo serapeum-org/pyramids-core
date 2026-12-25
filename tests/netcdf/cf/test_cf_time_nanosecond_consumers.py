@@ -20,7 +20,11 @@ from pyramids.netcdf.engines import interop
 from pyramids.netcdf.labeled import LabeledDataset
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
-from pyramids.netcdf.utils import decode_cf_time, encode_cf_time
+from pyramids.netcdf.utils import (
+    create_time_conversion_func,
+    decode_cf_time,
+    encode_cf_time,
+)
 
 pytestmark = pytest.mark.core
 
@@ -160,6 +164,60 @@ class TestTheXarrayBridge:
         with pytest.warns(TimeDecodingWarning):
             offsets = interop._encode_in_declared_units(values, units, "standard")
         assert offsets is None
+
+
+class TestOrdinaryAxesDecodeAsBefore:
+    """Decoding through the shared decoder keeps what `cftime` gave the bridge."""
+
+    @pytest.mark.parametrize(
+        "origin, expected",
+        [
+            ("1970-01-01T00:00:00Z", "1970-01-01T01:00"),
+            ("1970-01-01 00:00:00+00:00", "1970-01-01T01:00"),
+            ("1970-01-01 00:00:00 +02:00", "1969-12-31T23:00"),
+        ],
+    )
+    def test_an_origin_with_a_zone(self, origin: str, expected: str):
+        """The zone is applied, and does not fail the export."""
+        decoded = interop._decode_cf_offsets(
+            np.array([3600]), f"seconds since {origin}", "standard", "time"
+        )
+        assert decoded.tolist() == [np.datetime64(expected, "ns").item()]
+
+    def test_a_zone_in_a_time_stamp(self):
+        """`time_stamp` applies the zone too, where it used to raise."""
+        convert = create_time_conversion_func(
+            "seconds since 1970-01-01 00:00:00 +02:00", "%Y-%m-%d %H:%M"
+        )
+        assert convert(3600) == "1969-12-31 23:00"
+
+    @pytest.mark.parametrize(
+        "offset, units, expected",
+        [
+            (19723.5, "days since 1970-01-01", "2024-01-01T12:00"),
+            (1086936, "hours since 1900-01-01", "2023-12-31T00:00"),
+        ],
+    )
+    def test_a_float32_axis(self, offset: float, units: str, expected: str):
+        """The offset is scaled in double precision, so the hour is right."""
+        decoded = interop._decode_cf_offsets(
+            np.array([offset], dtype="float32"), units, "standard", "time"
+        )
+        assert decoded.tolist() == [np.datetime64(expected, "ns").item()]
+
+    @pytest.mark.parametrize("period, code", [("hours", "h"), ("days", "D")])
+    def test_ten_minute_steps_far_from_the_origin(self, period: str, code: str):
+        """Every step of a month in 1900-based float offsets lands on its minute."""
+        steps = np.arange(
+            np.datetime64("2024-01-01"),
+            np.datetime64("2024-02-01"),
+            np.timedelta64(10, "m"),
+        )
+        offsets = (steps - np.datetime64("1900-01-01")) / np.timedelta64(1, code)
+        decoded = interop._decode_cf_offsets(
+            offsets, f"{period} since 1900-01-01", "standard", "time"
+        )
+        np.testing.assert_array_equal(decoded, steps)
 
 
 class TestAMissingOffset:
