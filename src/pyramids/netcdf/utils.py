@@ -1378,6 +1378,9 @@ def decode_cf_time(
     values: the ``cftime`` fallback honours the mask ``cftime`` returns, so a ``NaN`` or an
     ``inf`` offset is missing there too rather than silently reading as the origin (#1116).
 
+    A float offset too far from its origin to resolve a nanosecond is rounded to the
+    microsecond, so that an hour stored as a fraction of a day comes back on the hour.
+
     Anything the integer path cannot take exactly -- an unparseable origin, a period such as
     ``"months"``, an instant the integer nanosecond scale cannot reach, or a pre-1582 origin
     on a mixed Julian/Gregorian calendar -- still goes to ``cftime``, which holds a
@@ -1445,6 +1448,15 @@ def decode_cf_time(
             (dtype('O'), 3065)
             >>> caught[0].category.__name__
             'UserWarning'
+
+            ```
+        - An hour stored as a fraction of a day comes back on the hour:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.utils import decode_cf_time
+            >>> decoded = decode_cf_time(np.array([19723 + 2 / 24]), "days since 1970-01-01")
+            >>> str(decoded[0])
+            '2024-01-01T02:00:00.000000000'
 
             ```
         - The resolution the collection writer counts in, read back with its
