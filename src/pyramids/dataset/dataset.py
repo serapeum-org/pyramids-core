@@ -37,6 +37,7 @@ from pyramids.base._errors import (
     ContainerRasterWarning,
     CRSError,
     FileFormatNotSupportedError,
+    NoDataSentinelWarning,
 )
 from pyramids.base._plot_backends import (
     forward_kwargs,
@@ -333,18 +334,6 @@ OUT_OF_CORE_CREATION_OPTIONS = [
     "BIGTIFF=YES",
     "COMPRESS=DEFLATE",
 ]
-
-
-class NoDataSentinelWarning(UserWarning):
-    """Warns that a disk-backed sparse raster was allocated with no no-data sentinel.
-
-    Emitted by :meth:`pyramids.dataset.Dataset.create` / :meth:`Dataset.empty_like` when the
-    target is a sparse GTiff and ``no_data_value`` resolves to ``None``: with no
-    sentinel, never-written blocks read back as ``0`` rather than no-data. Callers
-    who intentionally build sentinel-free rasters can silence it precisely with
-    ``warnings.filterwarnings("ignore", category=NoDataSentinelWarning)`` instead of
-    muting every :class:`UserWarning`.
-    """
 
 
 def _read_via_driver(driver_class: Any, source: str, open_options: Any) -> Dataset:

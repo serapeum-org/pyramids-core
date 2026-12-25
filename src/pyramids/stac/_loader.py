@@ -53,7 +53,11 @@ from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from typing import Any, cast
 
-from pyramids.base._errors import StacError, UnsupportedAssetError
+from pyramids.base._errors import (
+    AssetVerificationWarning,
+    StacError,
+    UnsupportedAssetError,
+)
 from pyramids.base._ogc_api import USER_AGENT, http_error_detail, http_get_with_retry
 from pyramids.base._utils import import_zarr, lazy_backend_hint
 from pyramids.base.remote import CloudConfig, cloud_config_from_env, is_remote
@@ -124,17 +128,6 @@ _GENERIC_MEDIA_TYPES = frozenset({"application/octet-stream", "binary/octet-stre
 # method, and some CDNs answer 400 for it. Each is retried once as a 1-byte ranged
 # GET before the href is declared unreachable.
 _HEAD_UNSUPPORTED: frozenset[int] = frozenset({400, 403, 405, 501})
-
-
-class AssetVerificationWarning(UserWarning):
-    """A verified asset was unreachable, or served a contradicting content type.
-
-    Raised as a warning (not an exception) because verification is a pre-flight:
-    the declared media type is advisory metadata, and a catalog that mislabels an
-    asset GDAL can still read should not become unreadable. Pass
-    `verify_strict=True` to :func:`load_asset` to turn the same finding into a
-    :class:`~pyramids.base._errors.StacError`.
-    """
 
 
 class _HeaderCapture:

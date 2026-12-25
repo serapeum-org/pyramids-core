@@ -37,7 +37,11 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
 from pyramids.base._driver_discovery import fill_registry, validate_driver
-from pyramids.base._errors import FileFormatNotSupportedError
+from pyramids.base._errors import (
+    FileFormatNotSupportedError,
+    NoMeshTopologyError,
+    UnsupportedMeshFormatError,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle, types only
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -104,27 +108,6 @@ CAPABILITIES = frozenset(
         "multi_mesh",
     }
 )
-
-
-class UnsupportedMeshFormatError(FileFormatNotSupportedError):
-    """No installed driver reads this file.
-
-    Subclasses the package's existing :class:`~pyramids.base._errors.FileFormatNotSupportedError`
-    so ``except FileFormatNotSupportedError`` keeps catching an unreadable mesh, as it did when
-    GDAL was the only reader.
-    """
-
-
-class NoMeshTopologyError(ValueError):
-    """A file opened as NetCDFBase but declares no UGRID mesh topology.
-
-    Raised by the built-in reader when GDAL opens a file but it carries no UGRID topology at
-    all — as a 3Di or TUFLOW FV ``.nc`` result does. Its own subtype rather than a bare
-    ``ValueError`` so :meth:`MeshDataset.read_file` can fall back to a driver claiming the
-    NetCDF suffix on **this** failure alone, without also catching a wrong ``mesh_name`` or a
-    GDAL open error. Subclasses :class:`ValueError`, so ``except ValueError`` and the error
-    message are both unchanged for callers that never register a driver.
-    """
 
 
 class MeshDriver(Protocol):

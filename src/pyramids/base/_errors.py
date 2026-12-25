@@ -446,3 +446,60 @@ class TimeDecodingWarning(UserWarning):
         from pyramids.errors import TimeDecodingWarning
         warnings.filterwarnings("ignore", category=TimeDecodingWarning)
     """
+
+
+class UnsupportedMeshFormatError(FileFormatNotSupportedError):
+    """No installed driver reads this file.
+
+    Subclasses the package's existing `FileFormatNotSupportedError` so
+    `except FileFormatNotSupportedError` keeps catching an unreadable mesh, as
+    it did when GDAL was the only reader.
+    """
+
+
+class NoMeshTopologyError(_PyramidsError, ValueError):
+    """A file opened as NetCDFBase but declares no UGRID mesh topology.
+
+    Raised by the built-in reader when GDAL opens a file but it carries no
+    UGRID topology at all -- as a 3Di or TUFLOW FV `.nc` result does. Its own
+    subtype rather than a bare `ValueError` so `MeshDataset.read_file` can fall
+    back to a driver claiming the NetCDF suffix on **this** failure alone,
+    without also catching a wrong `mesh_name` or a GDAL open error.
+
+    Inherits `ValueError` as well as `_PyramidsError`, so `except ValueError`
+    and the error message are both unchanged for callers that never register a
+    driver, while the documented `except PyramidsError` catch-all now reaches
+    it too (#1960).
+    """
+
+
+class NoDataSentinelWarning(UserWarning):
+    """Warns that a disk-backed sparse raster was allocated with no no-data sentinel.
+
+    Emitted by `Dataset.create` / `Dataset.empty_like` when the target is a
+    sparse GTiff and `no_data_value` resolves to `None`: with no sentinel,
+    never-written blocks read back as `0` rather than no-data. Callers who
+    intentionally build sentinel-free rasters can silence it precisely with
+    `warnings.filterwarnings("ignore", category=NoDataSentinelWarning)` instead
+    of muting every `UserWarning`.
+    """
+
+
+class AssetMetadataWarning(UserWarning):
+    """A configured override was not applied because the asset already declares it.
+
+    Emitted as a warning rather than raised because the config is a gap-filler:
+    an item that turns out to carry the metadata is the good case, and the read
+    should still succeed. Silence it per collection with `warnings: "ignore"`.
+    """
+
+
+class AssetVerificationWarning(UserWarning):
+    """A verified asset was unreachable, or served a contradicting content type.
+
+    Raised as a warning (not an exception) because verification is a pre-flight:
+    the declared media type is advisory metadata, and a catalog that mislabels
+    an asset GDAL can still read should not become unreadable. Pass
+    `verify_strict=True` to `load_asset` to turn the same finding into a
+    `StacError`.
+    """
