@@ -8,6 +8,8 @@ the HTTP-fetch ceiling those readers apply on top.
 
 from __future__ import annotations
 
+import math
+
 
 def grid_size(
     span_x: float,
@@ -36,7 +38,8 @@ def grid_size(
         tuple[int, int]: `(width, height)` in pixels.
 
     Raises:
-        ValueError: A resolution component is not strictly positive, or a
+        ValueError: A resolution component is not a strictly positive finite
+            number, or a
             dimension exceeds `max_px`.
 
     Examples:
@@ -70,8 +73,16 @@ def grid_size(
             than a bare span and resolution.
     """
     x_res, y_res = res
-    if x_res <= 0 or y_res <= 0:
-        raise ValueError(f"resolution must be strictly positive, got {res!r}")
+    # Finite AND strictly positive. `<= 0` alone lets `nan` and `inf` through: `nan`
+    # fails every comparison, so it reached `round()` and surfaced as a bare "cannot
+    # convert float NaN to integer", and `inf` divided to 0.0 and was clamped to a 1x1
+    # grid with no error at all -- a plausible, wrong answer, which is the whole reason
+    # callers are asked to come here instead of writing `int(span / res)`.
+    if not all(math.isfinite(value) and value > 0 for value in (x_res, y_res)):
+        raise ValueError(
+            f"resolution must be a strictly positive, finite number on each axis, "
+            f"got {res!r}"
+        )
     width = max(1, round(span_x / x_res))
     height = max(1, round(span_y / y_res))
     if max_px is not None and (width > max_px or height > max_px):

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from osgeo import gdal, osr
 
+from pyramids.base._grid import grid_size
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.dataset.transform import GeoTransform
@@ -222,3 +224,95 @@ class TestAxisSign:
             expected,
             atol=1e-6,
         )
+
+
+class TestExtentDerivationHasOneHome:
+    """Tests that the raster-level extent agrees with the value object's own."""
+
+    @pytest.mark.parametrize(
+        "geotransform",
+        [
+            (0.0, 1.0, 0.0, 10.0, 0.0, -1.0),
+            (0.0, 1.0, 0.3, 10.0, 0.3, -1.0),
+            (500000.0, 10.0, 3.0, 4500000.0, 2.0, -10.0),
+        ],
+        ids=["axis-aligned", "sheared", "sheared-utm"],
+    )
+    def test_own_extent_agrees_with_the_shared_home(self, geotransform):
+        """`Dataset._own_extent` returns what `GeoTransform.extent` returns.
+
+        Args:
+            geotransform: The GDAL six-tuple to build the raster on.
+
+        Test scenario:
+            Issue #2007. `_own_extent` was a second implementation of a projection
+            `GeoTransform.extent` owns, and it had already had to learn the four-corner
+            rotation rule separately -- the thing one home exists to prevent. Both are
+            exercised here on a sheared grid, where two diagonal corners do not bound the
+            other two, so a regression to two-corner arithmetic shows up as an extent
+            that is 23% short per axis.
+        """
+        raster = gdal.GetDriverByName("MEM").Create("", 10, 10, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform(geotransform)
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        raster.SetProjection(srs.ExportToWkt())
+        dataset = Dataset(raster)
+        expected = GeoTransform(*geotransform).extent(10, 10)
+        assert dataset._own_extent() == pytest.approx(expected), (
+            f"the site and the home must agree on {geotransform}: home says {expected}, "
+            f"site says {dataset._own_extent()}"
+        )
+
+    def test_the_identity_default_still_says_nothing(self):
+        """GDAL's identity transform keeps yielding `None`, not pixel indices.
+
+        Test scenario:
+            Issue #2007's `None`-semantics hazard. `GeoTransform.extent` has no such
+            sentinel, so the identity-default check has to stay at the call site -- and
+            `dataset.py` depends on it: `if crs and not within_lonlat_range(
+            self._own_extent())` would otherwise veto a perfectly good CRS using pixel
+            indices as if they were degrees.
+        """
+        raster = gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Float32)
+        assert Dataset(raster)._own_extent() is None, (
+            "a raster with GDAL's identity geotransform must report no extent"
+        )
+
+
+class TestGridSizeHasOneHome:
+    """Tests that every extent+resolution consumer inherits `grid_size`'s guards."""
+
+    @pytest.mark.parametrize(
+        "resolution",
+        [-10.0, 0.0, float("nan"), float("inf")],
+        ids=["negative", "zero", "nan", "inf"],
+    )
+    def test_a_degenerate_resolution_is_refused_by_name(self, resolution):
+        """`grid_size` refuses each degenerate resolution rather than sizing a grid.
+
+        Args:
+            resolution: The degenerate resolution to size with.
+
+        Test scenario:
+            Issue #2008. The home owns the rounding policy, the `max_px` ceiling and
+            these guards; an inline `int(span / res)` accepts all four and produces a
+            plausible, wrong grid. Re-enumerated against HEAD, every genuine
+            extent+resolution site already routes here, so this pins the guards the
+            adoption buys rather than converting anything.
+        """
+        with pytest.raises(ValueError, match="resolution"):
+            grid_size(1000.0, 1000.0, (resolution, resolution), max_px=None)
+
+    def test_max_px_has_no_default_so_each_caller_states_its_ceiling(self):
+        """`grid_size` cannot be called without naming a ceiling.
+
+        Test scenario:
+            Issue #2008 asks that callers pass `max_px` explicitly rather than letting it
+            default, because the ceiling is a per-site policy -- `base/_coverage.py` and
+            `dataset/_wms.py` deliberately disagree about it. The signature already
+            enforces that: `max_px` is keyword-only with no default, so a bypass cannot
+            be written by forgetting it.
+        """
+        with pytest.raises(TypeError):
+            grid_size(10.0, 10.0, (1.0, 1.0))
