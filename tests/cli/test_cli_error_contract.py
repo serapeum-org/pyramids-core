@@ -2,9 +2,11 @@
 
 `src/pyramids/cli.py:220-240` is the single place the contract is implemented: a tuple of expected
 user-error types prints `error: {exc}` and exits 1 (`:231`), and anything else falls to the bare
-`except Exception` and prints `error: unexpected failure: {exc}` (`:239`). No verb module writes
-stderr itself -- `grep -c stderr src/pyramids/cli_dataset_inspect.py` is 0 -- so the *prefix* cannot
-regress from a verb, and a traceback cannot leak at all unless `PYRAMIDS_DEBUG` re-raises.
+`except Exception` and prints `error: unexpected failure: {exc}` (`:239`). Those two are the only
+lines in `src/pyramids/` that print a stream-leading `error: `, so the *prefix* cannot regress from
+a verb: 6 of the 38 `cli*.py` modules write stderr at all, and the closest any of them comes is
+`cli_dataset.py:170`'s indented `  error: {err}`, which cannot start the stream. A traceback cannot
+leak at all unless `PYRAMIDS_DEBUG` re-raises.
 
 What a verb can regress is which branch it lands in. Raising a type outside the tuple at `:221-227`
 degrades a perfectly ordinary user error into `error: unexpected failure: ...`, which reads to the
@@ -12,7 +14,9 @@ user as an internal bug.
 
 Counted on `origin/main`, against 46 `tests/cli/test_*.py` modules, and stating the predicate
 because the figure swings with it: 10 modules assert the `error: ` prefix itself (3 of them through
-a module-level helper duplicated verbatim, which is what `assert_one_line_error` now holds), leaving
+a module-level helper -- the same four assertions in the same order, of which only the last is
+byte-identical across the three; the names and three of the four messages had drifted, and
+`assert_one_line_error` now holds the merged form), leaving
 36 silent and carrying 1450 collected tests; widening the predicate to any part of the contract --
 the prefix, `"Traceback" not in`, or `"unexpected failure" not in` -- brings it to 19 and 27. Nine of
 the ten `test_cli_ugrid*` (mesh) modules are in the silent set either way.
