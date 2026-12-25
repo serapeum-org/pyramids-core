@@ -59,7 +59,7 @@ import logging
 import uuid
 import warnings
 import weakref
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from contextlib import AbstractContextManager
 from functools import partial
 from typing import Any
@@ -555,6 +555,7 @@ def build_vrt_from_stac(
     signer: Any = None,
     separate: bool = False,
     strict: bool = True,
+    alternate: str | Sequence[str] | None = None,
 ) -> Dataset:
     """Mosaic one STAC asset across items into a lazy VRT-backed `Dataset`.
 
@@ -576,6 +577,10 @@ def build_vrt_from_stac(
             complete one. `False` warns and returns the partial mosaic — use it
             only when an incomplete footprint is genuinely acceptable, and check
             what came back.
+        alternate: `alternate-assets` key (or keys in preference order) naming
+            the mirror to mosaic instead of the canonical href. Items without a
+            matching mirror contribute their canonical href. `None` (the default)
+            always uses the canonical href.
 
     Returns:
         Dataset: A lazy `Dataset` over an in-memory `.vrt`; GDAL reads the
@@ -620,7 +625,10 @@ def build_vrt_from_stac(
         raise ValueError("build_vrt_from_stac received no items.")
 
     gdal_env = signer.gdal_env() if signer is not None else None
-    hrefs = [resolved_href(item, asset, signer=signer) for item in item_list]
+    hrefs = [
+        resolved_href(item, asset, signer=signer, alternate=alternate)
+        for item in item_list
+    ]
     # Header credentials are baked into each source path so they survive into
     # the VRT's lazy, read-time source opens (see _embed_source_options). The
     # hrefs are kept alongside: an embedded path carries a live credential and

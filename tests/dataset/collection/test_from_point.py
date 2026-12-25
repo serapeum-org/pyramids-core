@@ -236,3 +236,28 @@ class TestFromPoint:
         assert seen["kwargs"]["collection"] == "c", (
             f"collection not forwarded: {seen['kwargs']}"
         )
+
+    def test_alternate_reaches_from_stac(self, monkeypatch):
+        """`alternate=` travels from the classmethod through to the asset resolution.
+
+        Test scenario:
+            Only the search and the final build are stubbed, so both `from_point`
+            layers have to forward the preference (#1978).
+        """
+        seen: dict = {}
+        monkeypatch.setattr(_SEARCH_MOD, "search", lambda *args, **kwargs: ["ITEM"])
+        monkeypatch.setattr(
+            _STAC_MOD, "from_stac", lambda items, asset, **kwargs: seen.update(kwargs)
+        )
+        DatasetCollection.from_point(
+            46.0,
+            11.0,
+            collection="c",
+            bands="B04",
+            start_date="2021-01-01",
+            end_date="2021-01-31",
+            edge_size=32,
+            resolution=10.0,
+            alternate=["s3"],
+        )
+        assert seen["alternate"] == ["s3"]

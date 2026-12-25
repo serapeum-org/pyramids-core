@@ -282,6 +282,8 @@ the skip warns.
 ```python
 # take the s3:// alternate when the item offers one, else the canonical href
 ds = load_asset(item, "B04", alternate=["s3"])
+# the same preference works for a whole cube
+cube = DatasetCollection.from_stac(items, "B04", alternate=["s3"])
 
 # confirm the asset is reachable and well-typed before GDAL touches it
 ds = load_asset(item, "B04", verify=True)

@@ -3786,6 +3786,7 @@ class DatasetCollection(CFHistoryMixin):
         bbox: tuple | None = None,
         max_items: int | None = None,
         signer: Any = None,
+        alternate: str | Sequence[str] | None = None,
         groupby: str | Callable[[Any], Hashable] | None = None,
         alignment: Alignment | None = None,
         tolerance: ReadTolerance | None = None,
@@ -3831,6 +3832,12 @@ class DatasetCollection(CFHistoryMixin):
                 every read of the backing files authenticates — making
                 Requester-Pays / bearer / SAS catalogs work through
                 `from_stac`. See :func:`pyramids.dataset._stac.from_stac`.
+            alternate: `alternate-assets` key (`"s3"`), or keys in preference
+                order (`["s3", "gs"]`), naming the mirror to read instead of the
+                canonical href — the same choice
+                :func:`pyramids.stac.load_asset` offers. An asset without a
+                matching mirror falls back to its canonical href. `None`
+                (default) always uses the canonical href.
             groupby: How to collapse items into timesteps. `None` (default)
                 keeps **one timestep per item** — the generic behaviour. Any
                 other value buckets the items and mosaics each bucket into one
@@ -4008,6 +4015,28 @@ class DatasetCollection(CFHistoryMixin):
                 [10.0, 20.0]
 
                 ```
+            - Read the `s3` mirror an asset advertises instead of its canonical href:
+                ```python
+                >>> import os, tempfile
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+                >>> folder = tempfile.mkdtemp()
+                >>> paths = {}
+                >>> for name, value in (("https", 1.0), ("s3", 2.0)):
+                ...     paths[name] = os.path.join(folder, f"{name}.tif")
+                ...     Dataset.from_array(
+                ...         np.full((2, 2), value, dtype="float32"),
+                ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+                ...     ).io.to_file(paths[name])
+                >>> asset = {"href": paths["https"], "alternate": {"s3": {"href": paths["s3"]}}}
+                >>> items = [{"id": "m0", "assets": {"data": asset}}]
+                >>> DatasetCollection.from_stac(items, "data").values[:, 0, 0].tolist()
+                [1.0]
+                >>> cube = DatasetCollection.from_stac(items, "data", alternate="s3")
+                >>> cube.values[:, 0, 0].tolist()
+                [2.0]
+
+                ```
             - A fusion rule with no `groupby` is refused rather than silently ignored:
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
@@ -4036,6 +4065,7 @@ class DatasetCollection(CFHistoryMixin):
             bbox=bbox,
             max_items=max_items,
             signer=signer,
+            alternate=alternate,
             groupby=groupby,
             alignment=alignment,
             tolerance=tolerance,
@@ -4061,6 +4091,7 @@ class DatasetCollection(CFHistoryMixin):
         query: Any = None,
         signer: Any = None,
         align: bool = True,
+        alternate: str | Sequence[str] | None = None,
     ) -> DatasetCollection:
         """Build a point-centred STAC cube (cubo-style convenience constructor).
 
@@ -4085,6 +4116,7 @@ class DatasetCollection(CFHistoryMixin):
             query: Optional STAC `query` extension dict.
             signer: Optional signer, forwarded to the search and the reads.
             align: Multi-asset resolution policy (see :meth:`from_stac`).
+            alternate: `alternate-assets` preference (see :meth:`from_stac`).
 
         Returns:
             DatasetCollection: A time-stacked cube over the point AOI, on the
@@ -4101,6 +4133,7 @@ class DatasetCollection(CFHistoryMixin):
             "query": query,
             "signer": signer,
             "align": align,
+            "alternate": alternate,
         }
         if stac is not None:
             kwargs["stac"] = stac
