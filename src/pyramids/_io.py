@@ -22,7 +22,12 @@ from pyramids.base._errors import FileFormatNotSupportedError
 if TYPE_CHECKING:
     from pyramids.dataset import Dataset
 
-COMPRESSED_FILES_EXTENSIONS = [".zip", ".gz", ".tar"]
+# Every archive extension pyramids reads, derived from the single vocabulary in
+# `pyramids.base.remote` so this list cannot drift from the handler map the way
+# it did while it omitted `.tgz` (#1950).
+COMPRESSED_FILES_EXTENSIONS = [f".{ext}" for ext in remote._ARCHIVE_EXT_TO_VSI]
+
+# A gzip stream holds exactly one file, so it has no internal file list.
 DOES_NOT_SUPPORT_INTERNAL = [".gz"]
 
 # What a member-name segment may NOT be. An allow-list of characters was the
@@ -293,15 +298,49 @@ def _is_resolved_vsi(path: str) -> bool:
 
 
 def _is_zip(path: str) -> bool:
-    return path.endswith(".zip") or ".zip" in path
+    """True when `path` names a zip archive, or selects a member inside one."""
+    return _infer_archive_kind(path) == "zip"
 
 
 def _is_gzip(path: str) -> bool:
-    return path.endswith(".gz") or ".gz" in path
+    """True when `path` names a gzip stream, or selects a member inside one.
+
+    A `.tar.gz` is a *tar*, not a gzip: the shared classifier matches the
+    longest extension first, so this no longer depends on callers testing
+    :func:`_is_tar` before :func:`_is_gzip` (#1951).
+    """
+    return _infer_archive_kind(path) == "gzip"
 
 
 def _is_tar(path: str) -> bool:
-    return path.endswith(".tar.gz") or ".tar" in path
+    """True when `path` names a tar archive, or selects a member inside one.
+
+    Covers every spelling the handler map serves through `/vsitar/` --
+    `.tar`, `.tar.gz` and `.tgz`, in any case (#1950).
+    """
+    return _infer_archive_kind(path) == "tar"
+
+
+def _is_gzip_member_path(path: str) -> bool:
+    """True when `path` selects a member *inside* a gzip, which gzip cannot hold.
+
+    A gzip stream holds exactly one file, so `archive.gz/inner.asc` is not
+    readable and earns a specific refusal. Anchored on a path segment, so an
+    ordinary directory named `my.gz.folder` is not mistaken for a gzip and its
+    contents stay readable (#1951).
+
+    Args:
+        path: Path to classify.
+
+    Returns:
+        bool: True only for a gzip archive followed by a member path.
+    """
+    match = remote._ARCHIVE_SEGMENT_RE.search(path)
+    result = False
+    if match is not None:
+        prefix = remote._ARCHIVE_EXT_TO_VSI[match.group(1).lower()]
+        result = prefix == _VSIGZIP and match.end() != len(path)
+    return result
 
 
 def _member_at(path: str, members: list[str], file_i: int, kind: str) -> str:
@@ -834,27 +873,28 @@ def _parse_path(path: str | Path, file_i: int = 0) -> str:
 
 
 def _infer_archive_kind(path: str) -> str | None:
-    """Best-effort archive kind (``"zip"`` / ``"tar"`` / ``"gzip"``) from a path.
+    """Best-effort archive kind (`"zip"` / `"tar"` / `"gzip"`) from a path.
 
-    Returns ``None`` when the extension is not a recognised archive type — e.g.
+    Derived from the single archive vocabulary in `pyramids.base.remote`, so
+    every extension the handler map serves is reachable here -- including
+    `.tgz` and `.tar.gz`, which an earlier hand-written predicate set missed
+    (#1950). The match is case-folded and anchored on a path segment.
+
+    Returns `None` when the extension is not a recognised archive type -- e.g.
     an extension-less download URL, in which case the caller must pass an
-    explicit ``kind``.
+    explicit `kind`.
 
     Args:
         path: Path or URL to sniff.
 
     Returns:
-        str | None: ``"zip"``, ``"tar"``, ``"gzip"``, or ``None``.
+        str | None: `"zip"`, `"tar"`, `"gzip"`, or `None`.
     """
-    result: str | None
-    if _is_zip(path):
-        result = "zip"
-    elif _is_tar(path):
-        result = "tar"
-    elif _is_gzip(path):
-        result = "gzip"
-    else:
-        result = None
+    match = remote._ARCHIVE_SEGMENT_RE.search(str(path))
+    result: str | None = None
+    if match is not None:
+        prefix = remote._ARCHIVE_EXT_TO_VSI[match.group(1).lower()]
+        result = _VSI_PREFIX_KINDS[prefix]
     return result
 
 
@@ -1219,9 +1259,7 @@ def _raise_open_error(error: Exception, path: str) -> NoReturn:
                 "files"
             )
         raise error
-    if any(path.__contains__(i) for i in DOES_NOT_SUPPORT_INTERNAL) and not any(
-        path.endswith(i) for i in DOES_NOT_SUPPORT_INTERNAL
-    ):
+    if _is_gzip_member_path(path):
         raise FileFormatNotSupportedError(
             "File format is not supported, if you provided a gzip compressed file with multiple internal "
             "files. Currently it is not supported to read gzip files with multiple compressed internal "

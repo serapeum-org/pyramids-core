@@ -117,14 +117,33 @@ _ARCHIVE_EXT_TO_VSI: dict[str, str] = {
     "gz": _VSIGZIP,
 }
 
-# Match `.<ext>/` where `<ext>` is an archive extension (longest
-# alternatives first) and the match is followed by `/` (lookahead).
-# The leading literal `.` anchors the match to a file-extension
-# boundary so hostnames that happen to include the token
+# The one alternation every archive-extension matcher is built from, derived
+# from `_ARCHIVE_EXT_TO_VSI` so a newly supported extension is declared in
+# exactly one place. The map's insertion order is longest-first, which the
+# alternation relies on so `.tar.gz` wins over `.gz` instead of the result
+# depending on which branch is tried first.
+_ARCHIVE_EXT_ALTERNATION = "|".join(re.escape(ext) for ext in _ARCHIVE_EXT_TO_VSI)
+
+# Match `.<ext>/` where `<ext>` is an archive extension and the match is
+# followed by `/` (lookahead). The leading literal `.` anchors the match to a
+# file-extension boundary so hostnames that happen to include the token
 # (`host.gz/...`) are matched only when they also look like a path
 # archive segment — see `_extract_archive_search_region` which
 # strips the hostname before this regex is applied.
-_ARCHIVE_MARKER_RE = re.compile(r"\.(tar\.gz|tgz|zip|tar|gz)(?=/)", re.IGNORECASE)
+_ARCHIVE_MARKER_RE = re.compile(
+    rf"\.({_ARCHIVE_EXT_ALTERNATION})(?=/)", re.IGNORECASE
+)
+
+# Like `_ARCHIVE_MARKER_RE`, but it also matches an archive that *ends* the
+# path (no member selected, as a local `read_file("bundle.tgz")` passes) and it
+# tolerates a Windows separator. The lookahead is what makes the match
+# segment-anchored: the extension must close a path segment, so an ordinary
+# directory named `data.zip.d` is not mistaken for a zip (#1951). It stays a
+# search rather than a suffix test because the documented member form puts the
+# archive extension mid-path (`bundle.zip/internal.asc`).
+_ARCHIVE_SEGMENT_RE = re.compile(
+    rf"\.({_ARCHIVE_EXT_ALTERNATION})(?=[/\\]|$)", re.IGNORECASE
+)
 
 
 URL_SCHEMES: dict[str, str] = {
