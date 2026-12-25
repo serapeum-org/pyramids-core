@@ -44,6 +44,7 @@ _MISSING = "no_such_input_file_xyz.tif"
 # so a required option leaves `len(positionals) == 1` and the verb stays in the table. It is for a
 # verb gaining a second positional, or being removed outright.
 _MINIMUM_TABLE_SIZE = 90
+_MINIMUM_VERBS_REACHING_THEIR_HANDLER = 60
 
 
 def _leaf_verbs(parser: ArgumentParser, prefix: tuple[str, ...] = ()) -> list[tuple]:
@@ -62,8 +63,17 @@ def _leaf_verbs(parser: ArgumentParser, prefix: tuple[str, ...] = ()) -> list[tu
     return found
 
 
-def _single_positional_verbs() -> list[tuple[str, list[str]]]:
-    """Return `(label, argv)` for each leaf verb taking exactly one positional argument."""
+def _single_positional_verbs() -> list[tuple[str, list[str], bool]]:
+    """Return `(label, argv, reaches_handler)` per leaf verb taking exactly one positional.
+
+    `reaches_handler` is decided statically, so the size guard below can floor the number of
+    verbs that genuinely exercise `cli.py:220-240` without re-running any of them. argparse lets
+    the argv through only when the verb has no *required* option and its positional is not
+    constrained to a `choices` set. Verified exact against the real outcomes: 64 verbs satisfy
+    the predicate and the same 64 reach their handler, as identical sets -- the one verb the
+    coarser "no required option" test gets wrong is `completion`, whose positional is
+    `{bash,zsh,fish}`.
+    """
     verbs = []
     for prefix, leaf in _leaf_verbs(_build_parser()):
         positionals = [
@@ -71,8 +81,14 @@ def _single_positional_verbs() -> list[tuple[str, list[str]]]:
             for action in leaf._actions
             if not action.option_strings and action.dest != "help"
         ]
-        if len(positionals) == 1:
-            verbs.append((" ".join(prefix), [*prefix, _MISSING]))
+        if len(positionals) != 1:
+            continue
+        needs_an_option = any(
+            action.option_strings and getattr(action, "required", False)
+            for action in leaf._actions
+        )
+        reaches_handler = not needs_an_option and positionals[0].choices is None
+        verbs.append((" ".join(prefix), [*prefix, _MISSING], reaches_handler))
     return verbs
 
 
@@ -107,12 +123,14 @@ def _classify(argv: list[str]) -> tuple[str, str]:
 # Built once at import: the parametrize table and the size guard below both read it, and
 # recomputing it per test would walk the whole parser tree again.
 _VERB_TABLE = _single_positional_verbs()
+_VERB_PARAMS = [(label, argv) for label, argv, _ in _VERB_TABLE]
+_VERBS_REACHING_THEIR_HANDLER = [label for label, _, reaches in _VERB_TABLE if reaches]
 
 
 @pytest.mark.parametrize(
     "label, argv",
-    _VERB_TABLE,
-    ids=[label.replace(" ", "-") for label, _ in _VERB_TABLE],
+    _VERB_PARAMS,
+    ids=[label.replace(" ", "-") for label, _ in _VERB_PARAMS],
 )
 def test_a_missing_input_is_a_handled_user_error(label, argv):
     """Every leaf verb must report a missing input as a handled error, not an internal bug.
@@ -155,5 +173,14 @@ def test_the_verb_table_covers_the_cli_surface():
         f"the verb table holds only {len(_VERB_TABLE)} entries, below the floor of "
         f"{_MINIMUM_TABLE_SIZE} measured when this landed (98). Either the parser walk in "
         f"`_leaf_verbs` has stopped descending, or the single-positional filter has stopped "
-        f"matching: {sorted(label for label, _ in _VERB_TABLE)}"
+        f"matching: {sorted(label for label, _, _ in _VERB_TABLE)}"
+    )
+    reaching = len(_VERBS_REACHING_THEIR_HANDLER)
+    assert reaching >= _MINIMUM_VERBS_REACHING_THEIR_HANDLER, (
+        f"only {reaching} of {len(_VERB_TABLE)} verbs still reach their handler on a bare path, "
+        f"below the floor of {_MINIMUM_VERBS_REACHING_THEIR_HANDLER} (64 measured when this "
+        f"landed). The table size alone cannot catch this: a verb that gains a required option, "
+        f"or whose positional gains a `choices` set, is still in the table but argparse now "
+        f"rejects the argv at exit 2 before `cli.py:220-240` runs -- so it stops exercising the "
+        f"contract while the parametrized case still passes as `rejected`."
     )
