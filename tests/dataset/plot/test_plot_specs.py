@@ -38,7 +38,9 @@ class TestPlotSpecReExports:
         ]
         assert plot_specs.__all__ == expected
         listing = set(dir(plot_specs))
-        assert set(expected) <= listing, "dir() must advertise every lazily re-exported spec"
+        assert set(expected) <= listing, (
+            "dir() must advertise every lazily re-exported spec"
+        )
         assert {"require_optional", "extra_hint", "__getattr__"} <= listing, (
             "dir() must also keep the module's real members, like pyramids.io / pyramids.netcdf"
         )

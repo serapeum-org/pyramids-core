@@ -1079,7 +1079,9 @@ def asset_read_config(
             ```
     """
     if fast_read and is_remote(href):
-        return CloudConfig(extra={**remote_read_preset(), **(gdal_env or {})}, path=href)
+        return CloudConfig(
+            extra={**remote_read_preset(), **(gdal_env or {})}, path=href
+        )
     return cloud_config_from_env(gdal_env, path=href)
 
 

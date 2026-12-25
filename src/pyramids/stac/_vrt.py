@@ -304,7 +304,9 @@ def _dropped_sources(
             ```
     """
     kept = set(retained)
-    return [redact_credentials(href) for href, vsi_path in sources if vsi_path not in kept]
+    return [
+        redact_credentials(href) for href, vsi_path in sources if vsi_path not in kept
+    ]
 
 
 def _source_config(

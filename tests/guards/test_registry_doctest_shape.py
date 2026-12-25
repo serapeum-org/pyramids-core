@@ -38,7 +38,10 @@ def _bare_empty_dict_offenders(lines: list[str]) -> list[int]:
         stripped = lines[index].strip()
         if stripped.startswith(">>>"):
             expression = stripped[3:].strip()
-            if _BARE_REGISTRY_CALL.match(expression) and lines[index + 1].strip() == "{}":
+            if (
+                _BARE_REGISTRY_CALL.match(expression)
+                and lines[index + 1].strip() == "{}"
+            ):
                 offenders.append(index + 1)
     return offenders
 
@@ -62,6 +65,10 @@ class TestRegistryDoctestShape:
     def test_no_source_module_expects_a_bare_empty_dict_registry(self):
         offenders: list[str] = []
         for path in _SRC.rglob("*.py"):
-            for line_number in _bare_empty_dict_offenders(path.read_text(encoding="utf-8").splitlines()):
+            for line_number in _bare_empty_dict_offenders(
+                path.read_text(encoding="utf-8").splitlines()
+            ):
                 offenders.append(f"{path.relative_to(_SRC)}:{line_number}")
-        assert not offenders, "registry doctests asserting a bare {}: " + ", ".join(offenders)
+        assert not offenders, "registry doctests asserting a bare {}: " + ", ".join(
+            offenders
+        )

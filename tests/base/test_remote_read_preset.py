@@ -34,7 +34,9 @@ class TestRemoteReadPreset:
     def test_returns_a_fresh_dict(self):
         a = remote_read_preset()
         a["GDAL_HTTP_MAX_RETRY"] = "0"
-        assert remote_read_preset()["GDAL_HTTP_MAX_RETRY"] == "10", "preset must not share state"
+        assert remote_read_preset()["GDAL_HTTP_MAX_RETRY"] == "10", (
+            "preset must not share state"
+        )
 
 
 class TestPresetsAgree:
@@ -78,7 +80,9 @@ class TestAssetOpenPathsAgree:
         assert loader_cfg == dataset_cfg, (loader_cfg, dataset_cfg)
         # and it is the tuned preset, not the bare signer env the dataset path used to install
         assert loader_cfg["GDAL_HTTP_MULTIPLEX"] == "YES", loader_cfg
-        assert loader_cfg["AWS_REQUEST_PAYER"] == "requester", "signer env must survive and win"
+        assert loader_cfg["AWS_REQUEST_PAYER"] == "requester", (
+            "signer env must survive and win"
+        )
 
     def test_non_raster_remote_keeps_signer_env_only(self):
         from pyramids.base.remote import asset_read_config

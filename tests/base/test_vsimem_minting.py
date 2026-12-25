@@ -19,7 +19,9 @@ class TestVsimemPathsAreRegistered:
         path = new_vsimem_path(".tif")
         try:
             assert path.startswith("/vsimem/") and path.endswith(".tif"), path
-            assert path in artifacts._VSIMEM_PATHS, f"{path} was not registered for the sweep"
+            assert path in artifacts._VSIMEM_PATHS, (
+                f"{path} was not registered for the sweep"
+            )
         finally:
             artifacts.unregister_vsimem(path)
         assert path not in artifacts._VSIMEM_PATHS, "unregister did not remove it"
@@ -28,6 +30,8 @@ class TestVsimemPathsAreRegistered:
         path = _new_vsimem_path()
         try:
             assert path.endswith(".geojson"), path
-            assert path in artifacts._VSIMEM_PATHS, f"{path} was not registered for the sweep"
+            assert path in artifacts._VSIMEM_PATHS, (
+                f"{path} was not registered for the sweep"
+            )
         finally:
             artifacts.unregister_vsimem(path)

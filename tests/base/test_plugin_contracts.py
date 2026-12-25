@@ -36,7 +36,9 @@ _DOCS = Path(__file__).resolve().parents[2] / "docs" / "extending-pyramids.md"
 # The kinds that promise an authorable contract and so must ship a conformance kit. Backends
 # (compute/gpu) validate their duck-typed ops at the call site; a module path and a CLI command
 # have no protocol to conform to -- those are exempt, recorded here so the exemption is explicit.
-_KIT_REQUIRED = [key for key, c in PLUGIN_CONTRACTS.items() if c.kind in {"driver", "renderer"}]
+_KIT_REQUIRED = [
+    key for key, c in PLUGIN_CONTRACTS.items() if c.kind in {"driver", "renderer"}
+]
 
 
 def _import_dotted(path: str):
@@ -64,25 +66,35 @@ class TestPluginContracts:
         """`gdal_plugin_path` resolves at import time before GDAL registers drivers (recorded data)."""
         assert PLUGIN_CONTRACTS["gdal_plugin_path"].registry_discovery is False
         assert all(
-            c.registry_discovery for k, c in PLUGIN_CONTRACTS.items() if k != "gdal_plugin_path"
+            c.registry_discovery
+            for k, c in PLUGIN_CONTRACTS.items()
+            if k != "gdal_plugin_path"
         )
 
     def test_every_seam_is_documented(self):
         text = _DOCS.read_text(encoding="utf-8")
-        missing = sorted(c.group for c in PLUGIN_CONTRACTS.values() if c.group not in text)
+        missing = sorted(
+            c.group for c in PLUGIN_CONTRACTS.values() if c.group not in text
+        )
         assert not missing, f"seams absent from extending-pyramids.md: {missing}"
 
     @pytest.mark.parametrize("key", _KIT_REQUIRED)
     def test_driver_and_renderer_seams_ship_an_importable_kit(self, key):
         contract = PLUGIN_CONTRACTS[key]
-        assert contract.conformance_kit, f"{key}: a {contract.kind} seam must declare a conformance kit"
+        assert contract.conformance_kit, (
+            f"{key}: a {contract.kind} seam must declare a conformance kit"
+        )
         kit = _import_dotted(contract.conformance_kit)
-        assert callable(kit), f"{key}: conformance kit {contract.conformance_kit} is not callable"
+        assert callable(kit), (
+            f"{key}: conformance kit {contract.conformance_kit} is not callable"
+        )
 
     def test_every_declared_kit_is_importable(self):
         for key, contract in PLUGIN_CONTRACTS.items():
             if contract.conformance_kit:
-                assert callable(_import_dotted(contract.conformance_kit)), f"{key}: kit not importable"
+                assert callable(_import_dotted(contract.conformance_kit)), (
+                    f"{key}: kit not importable"
+                )
 
     def test_plugins_seams_command_lists_every_seam(self, capsys):
         parser = argparse.ArgumentParser()
@@ -90,5 +102,7 @@ class TestPluginContracts:
         namespace = parser.parse_args(["plugins", "seams"])
         assert namespace.func(namespace) == 0
         out = capsys.readouterr().out
-        missing = sorted(c.group for c in PLUGIN_CONTRACTS.values() if c.group not in out)
+        missing = sorted(
+            c.group for c in PLUGIN_CONTRACTS.values() if c.group not in out
+        )
         assert not missing, f"`plugins seams` does not list: {missing}"
