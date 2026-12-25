@@ -33,8 +33,9 @@ _MISSING = "no_such_input_file_xyz.tif"
 
 # Measured when this landed: 98 leaf verbs take a single positional, 64 of which reach their
 # handler on a bare path (the rest need a mandatory option, so argparse rejects the argv first).
-# The floor guards against a discovery change silently emptying the table.
-_MINIMUM_REACHABLE_VERBS = 60
+# The floor guards against a parser-walk change silently emptying the table; it is deliberately
+# below 98 so a verb legitimately gaining a mandatory option does not trip it.
+_MINIMUM_TABLE_SIZE = 90
 
 
 def _leaf_verbs(parser: ArgumentParser, prefix: tuple[str, ...] = ()) -> list[tuple]:
@@ -95,10 +96,15 @@ def _classify(argv: list[str]) -> tuple[str, str]:
     return outcome, text
 
 
+# Built once at import: the parametrize table and the size guard below both read it, and
+# recomputing it per test would walk the whole parser tree again.
+_VERB_TABLE = _single_positional_verbs()
+
+
 @pytest.mark.parametrize(
     "label, argv",
-    _single_positional_verbs(),
-    ids=lambda value: value if isinstance(value, str) else "",
+    _VERB_TABLE,
+    ids=[label.replace(" ", "-") for label, _ in _VERB_TABLE],
 )
 def test_a_missing_input_is_a_handled_user_error(label, argv):
     """Every leaf verb must report a missing input as a handled error, not an internal bug.
@@ -121,22 +127,25 @@ def test_a_missing_input_is_a_handled_user_error(label, argv):
     )
 
 
-def test_the_verb_table_is_not_empty():
-    """The parametrized table must actually reach verbs, or the guard above passes vacuously.
+def test_the_verb_table_covers_the_cli_surface():
+    """The parametrized table must actually hold verbs, or the guard above passes vacuously.
 
     Test scenario:
-        A refactor of the parser tree that breaks `_leaf_verbs` would silently collapse the table
-        to nothing and leave the contract unasserted, which is the failure mode this whole module
-        exists to fix. 98 leaf verbs took a single positional when this landed, 64 of which reach
-        their handler on a bare path.
+        A refactor of the parser tree that breaks `_leaf_verbs`, or of the positional filter,
+        would silently collapse the table to nothing and leave the contract unasserted -- which
+        is the failure mode this whole module exists to fix. 98 leaf verbs took a single
+        positional when this landed.
+
+        Asserted on the table's *size* rather than by re-classifying every verb: each entry is
+        already driven by its own parametrized case above, so re-driving all 98 here cost 13.08s
+        against 0.37s for the next-slowest test in the module -- about half its runtime, paid in
+        every one of the seven release-gating wheel jobs, concentrated in one test item under
+        their `--timeout=60` per-test cap and not relieved by `--dist loadfile`, which puts the
+        whole module on a single worker.
     """
-    reachable = [
-        label
-        for label, argv in _single_positional_verbs()
-        if _classify(argv)[0] == "handled"
-    ]
-    assert len(reachable) >= _MINIMUM_REACHABLE_VERBS, (
-        f"only {len(reachable)} leaf verbs reached their handler on a missing path, below the "
-        f"floor of {_MINIMUM_REACHABLE_VERBS} measured when this landed. The parser walk or the "
-        f"positional filter has probably stopped matching: {sorted(reachable)}"
+    assert len(_VERB_TABLE) >= _MINIMUM_TABLE_SIZE, (
+        f"the verb table holds only {len(_VERB_TABLE)} entries, below the floor of "
+        f"{_MINIMUM_TABLE_SIZE} measured when this landed (98). Either the parser walk in "
+        f"`_leaf_verbs` has stopped descending, or the single-positional filter has stopped "
+        f"matching: {sorted(label for label, _ in _VERB_TABLE)}"
     )
