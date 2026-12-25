@@ -810,7 +810,8 @@ def from_stac(
         AlignmentError: Multi-asset with `Alignment(align=False)` and an item's
             assets do not share a grid/CRS.
         ValueError: When no items remain after filtering / skipping; when
-            `bbox` is given and an item's own bbox is malformed; when `groupby` is neither `None`, a string nor a callable, or resolves to
+            `bbox` is given and an item's own bbox is malformed; when
+            `groupby` is neither `None`, a string nor a callable, or resolves to
             an absent property / an unusable key; when a `fusion` field is
             combined with a mode it cannot apply to; or when
             `ReadTolerance(errors_as_nodata=True)` has no reference grid to
