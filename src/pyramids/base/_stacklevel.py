@@ -17,14 +17,18 @@ from __future__ import annotations
 
 import os
 import sys
-from pathlib import Path
 from types import FrameType
 
 # The pyramids package directory, normcased and with a trailing separator. ``normcase`` makes the
 # prefix test case-insensitive where the filesystem is (so a lowercased Windows drive letter still
 # matches); the trailing separator stops a sibling like ``.../pyramids_lazy/`` from matching by
-# prefix, which would otherwise blame the plugin's caller rather than the plugin line.
-_PYRAMIDS_ROOT = os.path.normcase(str(Path(__file__).resolve().parents[1])) + os.sep
+# prefix, which would otherwise blame the plugin's caller rather than the plugin line. The root is
+# built with ``abspath`` (not ``resolve``) so it is normalised exactly as the frame filenames are
+# below -- ``resolve`` would follow symlinks a frame's ``co_filename`` does not, and the prefix test
+# would then miss under a symlinked install.
+_PYRAMIDS_ROOT = (
+    os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + os.sep
+)
 
 
 def _caller_stacklevel(default: int = 2) -> int:
