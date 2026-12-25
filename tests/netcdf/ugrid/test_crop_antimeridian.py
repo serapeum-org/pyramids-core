@@ -245,10 +245,9 @@ class TestCropChecksItsBox:
         assert mesh.spatial.crop(bbox=box, epsg=4326).n_face == 4
         with pytest.raises(ValueError, match="infinite side"):
             mesh.spatial.crop(bbox=(0.0, 0.0, 1e6, np.inf), epsg=3857)
+        globe = self._band(0.0, 360.0)
         with pytest.raises(ValueError, match="infinite side"):
-            self._band(0.0, 360.0).spatial.crop(
-                bbox=(190.0, -5.0, np.inf, 20.0), epsg=4269
-            )
+            globe.spatial.crop(bbox=(190.0, -5.0, np.inf, 20.0), epsg=4269)
 
     @pytest.mark.parametrize("frame", [(-180.0, 180.0), (0.0, 360.0)])
     @pytest.mark.parametrize(

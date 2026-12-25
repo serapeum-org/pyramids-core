@@ -358,7 +358,7 @@ def crop_to_box(
     frame = native if source is None else source
     if bbox[0] > bbox[2] and mesh.n_face:
         _require_the_180_line(mesh, bbox, native, frame)
-    if source is None:
+    if source is None or native is None:
         in_degrees = globe and bool(np.isfinite([bbox[0], bbox[2]]).all())
         boxes = _within_one_turn(bbox) if in_degrees else [bbox]
     else:
