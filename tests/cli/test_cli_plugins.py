@@ -170,6 +170,7 @@ class TestPluginsListCLI:
         monkeypatch.setattr(cli_plugins, "entry_points", lambda group=None: [ep])
         assert main(["plugins", "list"]) == 0
         out = capsys.readouterr().out
-        assert "ERROR" in out and "registration blew up" in out, (
-            "text output should name the registration failure"
+        assert "ERROR" in out, f"text output should mark the plugin failed: {out!r}"
+        assert "registration blew up" in out, (
+            f"text output should name the registration failure: {out!r}"
         )

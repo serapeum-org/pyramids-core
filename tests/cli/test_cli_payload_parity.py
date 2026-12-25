@@ -121,9 +121,7 @@ class TestModelSpecificAreExcludedDeliberately:
             ["mesh", "analysis", "histogram", mesh_file, "--bins", "4", "--json"],
             capsys,
         )
-        assert isinstance(raster, dict) and "counts" in raster, (
-            "raster histogram stays a single object"
-        )
-        assert isinstance(mesh, list) and "bin_left" in mesh[0], (
-            "mesh histogram stays a record table"
-        )
+        assert isinstance(raster, dict), "raster histogram stays a single object"
+        assert "counts" in raster, "raster histogram object carries a counts array"
+        assert isinstance(mesh, list), "mesh histogram stays a record table"
+        assert "bin_left" in mesh[0], "mesh histogram records carry bin_left"

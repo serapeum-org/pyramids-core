@@ -245,8 +245,10 @@ class TestSummaries:
         """
         assert _run(["mesh", "analysis", "domain-area", ramp_file]) == 0
         out = capsys.readouterr().out.strip()
-        assert out.startswith("4") and "area:" not in out and "None" not in out, (
-            f"text should be the bare value, not a key:value line: {out!r}"
+        assert out.startswith("4"), f"text should start with the area value: {out!r}"
+        assert "area:" not in out, f"text should not be a key:value line: {out!r}"
+        assert "None" not in out, (
+            f"the None unit should not leak into the text: {out!r}"
         )
 
     def test_domain_area_text_shows_unit(self, ramp_file, capsys):
@@ -472,8 +474,11 @@ class TestSummaries:
         assert _run(["mesh", "analysis", "footprint", proj]) == 0
         out = capsys.readouterr().out
         assert "wkt:" in out, "the geometry should be listed in text mode"
-        assert "area: 4.0" in out and "geographic" not in out, (
+        assert "area: 4.0" in out, (
             f"projected footprint text should report the real area: {out!r}"
+        )
+        assert "geographic" not in out, (
+            f"a projected CRS must not trigger the geographic note: {out!r}"
         )
 
     def test_footprint_text_notes_geographic_crs(self, ramp_file, tmp_path, capsys):
