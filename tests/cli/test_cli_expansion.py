@@ -20,8 +20,9 @@ from osgeo import gdal
 
 import pyramids
 from pyramids import __version__, cli_dataset
+from pyramids._cli_config import _iter_subparsers
 from pyramids.base.georeference import GeoReference
-from pyramids.cli import main
+from pyramids.cli import _build_parser, main
 from pyramids.dataset import Dataset
 
 pytestmark = pytest.mark.core
@@ -90,6 +91,34 @@ class TestTopLevelHelp:
         err = capsys.readouterr().err
         assert "usage" in err.lower()
         assert "Traceback" not in err
+
+
+#: Argument names a verb uses for a path it writes.
+_DESTINATIONS = {"output", "output_dir", "out", "dst", "manifest"}
+
+#: Write verbs that need no `--overwrite`, each with the reason.
+_OVERWRITE_EXEMPT = {
+    # stac-asset skips an asset file that already exists, so a re-run resumes the
+    # download rather than replacing anything; refusing the directory would break that.
+    ("stac", "download"),
+}
+
+
+def test_every_write_verb_declares_overwrite():
+    """A verb with a destination declares `--overwrite` (issue #1971).
+
+    Test scenario:
+        Walk the live parser tree; the write verbs without the flag are exactly the
+        documented exemptions, so a stale exemption fails too.
+    """
+    dests = {
+        path: {action.dest for action in parser._actions}
+        for path, parser in _iter_subparsers(_build_parser())
+    }
+    writers = {path for path, names in dests.items() if names & _DESTINATIONS}
+    unguarded = {path for path in writers if "overwrite" not in dests[path]}
+    assert len(writers) > 400, f"the parser walk found only {len(writers)} write verbs"
+    assert unguarded == _OVERWRITE_EXEMPT, sorted(unguarded ^ _OVERWRITE_EXEMPT)
 
 
 _HELP_ARGVS = [

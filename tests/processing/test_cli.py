@@ -370,3 +370,58 @@ class TestRunParallel:
         )
         assert rc == 1
         assert "max_workers must be >= 1" in capsys.readouterr().err
+
+
+class TestRunOverwrite:
+    """`pyramids process run` never replaces existing output unasked (issue #1971)."""
+
+    @pytest.fixture
+    def run_argv(self, dem_raster, tmp_path):
+        """The argv of a one-step slope batch writing `out/dem_0.tif` and `m.yaml`."""
+        yaml_path = tmp_path / "pipe.yaml"
+        Pipeline([("slope", {})]).to_yaml(str(yaml_path))
+        return [
+            "process",
+            "run",
+            str(yaml_path),
+            "--inputs",
+            dem_raster,
+            "--out",
+            str(tmp_path / "out"),
+            "--manifest",
+            str(tmp_path / "m.yaml"),
+        ]
+
+    def test_refuses_non_empty_out_dir(self, run_argv, tmp_path, capsys):
+        """A populated --out is refused before anything is written."""
+        existing = tmp_path / "out" / "dem_0.tif"
+        existing.parent.mkdir()
+        existing.write_text("keep me")
+        assert main(run_argv) == 1, "a populated output directory must be refused"
+        assert "--overwrite" in capsys.readouterr().err
+        assert existing.read_text() == "keep me", "the existing output was replaced"
+        assert not (tmp_path / "m.yaml").exists(), "the batch ran despite the refusal"
+
+    def test_refuses_existing_manifest(self, run_argv, tmp_path, capsys):
+        """An existing --manifest is refused before the batch runs."""
+        manifest = tmp_path / "m.yaml"
+        manifest.write_text("keep me")
+        assert main(run_argv) == 1, "an existing manifest must be refused"
+        assert "--overwrite" in capsys.readouterr().err
+        assert manifest.read_text() == "keep me", "the manifest was truncated"
+        assert not (tmp_path / "out").exists(), "the batch ran despite the refusal"
+
+    def test_empty_out_dir_is_allowed(self, run_argv, tmp_path):
+        """A pre-created but empty --out needs no --overwrite."""
+        (tmp_path / "out").mkdir()
+        assert main(run_argv) == 0
+
+    def test_overwrite_replaces_both(self, run_argv, tmp_path):
+        """--overwrite replaces the raster and the manifest."""
+        existing = tmp_path / "out" / "dem_0.tif"
+        existing.parent.mkdir()
+        existing.write_text("stale")
+        (tmp_path / "m.yaml").write_text("stale")
+        assert main([*run_argv, "--overwrite"]) == 0
+        assert Dataset.read_file(str(existing)).shape == (1, 8, 8)
+        assert "runs" in yaml.safe_load((tmp_path / "m.yaml").read_text())

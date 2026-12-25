@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 from pyramids._cli_groups import add_group
-from pyramids._cli_shared import info_print, refuse_existing
+from pyramids._cli_shared import info_print, refuse_existing, refuse_non_empty_dir
 from pyramids.processing.pipeline import Pipeline
 from pyramids.processing.registry import resolve, tool_names
 from pyramids.processing.runner import RunResult, run
@@ -61,8 +61,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
     """Run a pipeline YAML over ``--inputs`` and report the outcome.
 
     A single ``--inputs`` value keeps the scalar path (so a lone glob still
-    expands); multiple values pass through as an explicit file list (B-2).
+    expands); multiple values pass through as an explicit file list (B-2). Both
+    destinations are checked before the batch starts, so a refusal writes nothing.
     """
+    refuse_non_empty_dir(args.out, args.overwrite)
+    if args.manifest:
+        refuse_existing(args.manifest, args.overwrite)
     pipeline = Pipeline.from_yaml(args.pipeline)
     inputs: Any = args.inputs[0] if len(args.inputs) == 1 else args.inputs
     result = run(
@@ -192,6 +196,11 @@ def add_processing_commands(sub: argparse._SubParsersAction) -> None:
     run_p.add_argument(
         "--manifest",
         help="write a provenance manifest (reloadable pipeline + per-input timings) here",
+    )
+    run_p.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="write into a non-empty --out and replace an existing --manifest",
     )
     run_p.set_defaults(func=_cmd_run)
 
