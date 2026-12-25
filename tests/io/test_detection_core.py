@@ -9,6 +9,7 @@ usable suffix.
 
 from __future__ import annotations
 
+import gzip
 import shutil
 import tarfile
 import warnings
@@ -458,6 +459,34 @@ class TestArchiveReaderAgreement:
         assert isinstance(result, Dataset), (
             f"{reader} returned {type(result).__name__} for a 2-member zip"
         )
+
+    @pytest.mark.parametrize("reader", ["load_resource", "read_resource"])
+    def test_both_readers_resolve_a_gzipped_file_to_an_object(self, tmp_path, reader):
+        """A single gzipped file resolves to its inner resource, not raw bytes.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            reader: Which public reader to exercise.
+
+        Test scenario:
+            A gzip stream holds exactly one file, so `table.csv.gz` must come
+            back as the frame that `table.csv` would. `load_resource` knew only
+            `.zip`, so this fell through to the unrecognised-format branch and
+            returned bytes while `read_resource` read it (#1952).
+        """
+        archive = tmp_path / "table.csv.gz"
+        with gzip.open(archive, "wb") as handle:
+            handle.write(b"a,b\n1,2\n")
+
+        result = (
+            load_resource(archive)
+            if reader == "load_resource"
+            else read_resource(archive)
+        )
+        assert isinstance(result, pd.DataFrame), (
+            f"{reader} returned {type(result).__name__} for a .csv.gz, not a frame"
+        )
+        assert list(result.columns) == ["a", "b"], f"unexpected columns {list(result.columns)}"
 
     def test_multi_member_zip_warns_naming_the_members_not_read(self, tmp_path):
         """Reading the first of several members must not drop the rest silently.
