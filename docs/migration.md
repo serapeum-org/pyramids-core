@@ -1406,6 +1406,14 @@ stderr and forwards (its only spelling difference, `--cols`, maps to `--columns`
 As with the reproject rename, a `pyramids.yaml` section keyed `raster: {create-empty: …}` only applies to the
 deprecated alias — move it under `raster: {create: …}` when you switch the command.
 
+**`process run` and `stac download` no longer replace earlier output unasked.** Hard change, no warning: a script
+that re-runs either command into the same `--out` now exits 1. Pass the new `--overwrite` flag to keep the previous
+behaviour.
+
+- `pyramids process run` refuses a non-empty `--out` directory and an existing `--manifest`, before the batch starts.
+- `pyramids stac download` refuses an `--out` that holds an `item-collection.json`, the file written once every asset is
+  down. A download that failed part-way has no such file, so it still resumes without the flag.
+
 ### 0.47.0
 
 **`pyramids calc` refuses a first input with no CRS.** The result cannot be georeferenced and pyramids will not
