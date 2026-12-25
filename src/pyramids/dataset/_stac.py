@@ -357,7 +357,7 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
 
     STAC item bboxes are WGS84 by spec, and :meth:`from_stac` compares the
     query box against them directly, so the query box must also be lon/lat.
-    A projected box (e.g. UTM metres like ``600000``) silently matches nothing;
+    A projected box (e.g. UTM metres like `600000`) silently matches nothing;
     rejecting it up front turns that into a clear error.
 
     Args:
@@ -365,7 +365,7 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
 
     Raises:
         ValueError: When any horizontal coordinate falls outside
-            ``[-180, 180]`` (longitude) / ``[-90, 90]`` (latitude).
+            `[-180, 180]` (longitude) / `[-90, 90]` (latitude).
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
@@ -413,7 +413,7 @@ def _item_intersects_bbox(
     JSON dicts are handled identically here and in the STAC readers. Both the
     query `bbox` and the item bbox may be 2D (4-element) or 3D (6-element) — only
     the horizontal extent is compared. Longitude overlap is antimeridian-aware (a
-    box with ``west > east`` is treated as wrapping the dateline). Items without a
+    box with `west > east` is treated as wrapping the dateline). Items without a
     bbox, or with an empty one, are treated as intersecting (permissive default —
     the caller opted in to the bbox filter, not the item).
     """
@@ -655,9 +655,9 @@ def from_stac(
     .. note::
         This is the private implementation. The **public API** is the
         :meth:`DatasetCollection.from_stac` classmethod — call
-        ``DatasetCollection.from_stac(items, asset, ...)`` rather than importing
+        `DatasetCollection.from_stac(items, asset, ...)` rather than importing
         this function. It lives in a separate module only to break the
-        ``dataset`` ↔ ``stac`` ↔ ``collection`` import cycle, and is not
+        `dataset` ↔ `stac` ↔ `collection` import cycle, and is not
         re-exported from :mod:`pyramids.dataset`.
 
     Two modes, selected by the type of `asset`:
@@ -1181,14 +1181,14 @@ def _item_centroid_lon(item: Any) -> float:
     The bbox is read through the shared
     :func:`pyramids.stac._item.item_horizontal_bounds` accessor, so pystac Items
     and raw JSON dicts behave identically. A box crossing the antimeridian
-    (``west > east``) is averaged across the dateline rather than through the
+    (`west > east`) is averaged across the dateline rather than through the
     prime meridian.
 
     Args:
         item: A STAC Item (pystac object or raw dict).
 
     Returns:
-        The centroid longitude in degrees, normalised to ``[-180, 180]``, or
+        The centroid longitude in degrees, normalised to `[-180, 180]`, or
         `0.0` when the item carries no bbox (no solar-day shift is applied).
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
@@ -2882,7 +2882,7 @@ def from_point(
         resolution: Pixel size in metres.
         units: `"px"` (default) or `"m"`.
         stac: STAC API root URL. Defaults to the Microsoft Planetary Computer
-            (which needs an ``earthlens.stac.PlanetaryComputerSigner``).
+            (which needs an `earthlens.stac.PlanetaryComputerSigner`).
         query: Optional STAC `query` extension dict (e.g.
             `{"eo:cloud_cover": {"lt": 10}}`).
         signer: Optional signer, forwarded to both the search and the reads.

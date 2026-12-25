@@ -664,7 +664,7 @@ class TestItemIntersectsBbox3D:
         """An empty bbox says as little as a missing one, so it intersects too (#1977).
 
         Test scenario:
-            ``"bbox": []`` used to reach the length check and raise.
+            `"bbox": []` used to reach the length check and raise.
         """
         assert _item_intersects_bbox({"bbox": []}, (0.0, 0.0, 1.0, 1.0)) is True
 

@@ -120,7 +120,7 @@ class TestItemBbox:
 
         Test scenario:
             The accessor locates the bbox; interpreting its length is the
-            caller's job (``item_horizontal_bounds``).
+            caller's job (`item_horizontal_bounds`).
         """
         box = [1.0, 2.0, 0.0, 3.0, 4.0, 100.0]
         assert item_bbox({"bbox": box}) == box, "3D bbox should pass through intact"
@@ -149,7 +149,7 @@ class TestHorizontalBounds:
         """A 4-element bbox returns its four members as floats.
 
         Test scenario:
-            ``[w, s, e, n]`` → ``(w, s, e, n)``.
+            `[w, s, e, n]` → `(w, s, e, n)`.
         """
         assert horizontal_bounds([1.0, 2.0, 3.0, 4.0]) == (1.0, 2.0, 3.0, 4.0)
 
@@ -157,7 +157,7 @@ class TestHorizontalBounds:
         """A 6-element 3D bbox drops the elevation members.
 
         Test scenario:
-            ``[w, s, min_z, e, n, max_z]`` → ``(w, s, e, n)`` (indices 0,1,3,4).
+            `[w, s, min_z, e, n, max_z]` → `(w, s, e, n)` (indices 0,1,3,4).
         """
         result = horizontal_bounds([1.0, 2.0, 100.0, 3.0, 4.0, 500.0])
         assert result == (
