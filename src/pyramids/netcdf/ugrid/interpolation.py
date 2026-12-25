@@ -59,7 +59,7 @@ def mesh_to_grid(
         ValueError: If `cell_size` is not positive, `bounds` are the wrong way round, location
             is unknown or edge coordinates are unavailable for edge-centered data.
     """
-    if not cell_size > 0:
+    if np.isnan(cell_size) or cell_size <= 0:
         raise ValueError(f"cell_size must be positive, got {cell_size!r}")
     if bounds is None:
         bounds = mesh.bounds
