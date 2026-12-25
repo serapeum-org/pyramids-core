@@ -53,6 +53,7 @@ class _Mark:
     """Stand-in for a pytest `Mark`, carrying only its `name`."""
 
     def __init__(self, name: str):
+        """Store the marker name."""
         self.name = name
 
 
@@ -70,6 +71,7 @@ class _Recorded:
         markers: tuple[str, ...] = (),
         keywords: tuple[str, ...] = None,
     ):
+        """Record the nodeid, the declared markers, and the keywords pytest would chain."""
         self.nodeid = nodeid
         self._markers = markers
         self.keywords = {
@@ -262,6 +264,7 @@ class _Node:
     """Stand-in for an xdist worker node, with or without a `workeroutput` mapping."""
 
     def __init__(self, workeroutput=None):
+        """Store the mapping a worker would forward, or none at all."""
         if workeroutput is not None:
             self.workeroutput = workeroutput
 
