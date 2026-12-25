@@ -1510,6 +1510,6 @@ class TestUserStacklevel:
         normcased with a trailing separator, so the file is compared the same normalised way.
         """
         assert Path(_PYRAMIDS_ROOT).name == "pyramids", _PYRAMIDS_ROOT
-        assert os.path.normcase(os.path.abspath(_along_dim.__file__)).startswith(_PYRAMIDS_ROOT), (
-            _along_dim.__file__
-        )
+        assert os.path.normcase(os.path.abspath(_along_dim.__file__)).startswith(
+            _PYRAMIDS_ROOT
+        ), _along_dim.__file__

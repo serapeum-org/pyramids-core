@@ -74,7 +74,9 @@ class TestLocalSourceAbsent:
 
     def test_missing_local_archive_is_absent(self):
         """A ``/vsizip/`` whose container file does not exist is still correctly reported absent."""
-        assert _local_source_absent("/vsizip/no_such_dir_xyz/a.zip/inner.parquet") is True
+        assert (
+            _local_source_absent("/vsizip/no_such_dir_xyz/a.zip/inner.parquet") is True
+        )
 
     def test_missing_plain_local_path_is_absent(self):
         """A plain local path that is not there is reported absent."""

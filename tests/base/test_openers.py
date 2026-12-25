@@ -21,7 +21,10 @@ from pyramids.base._file_manager import gdal_raster_open
 from pyramids.base._io import read_file
 
 _ZIP_FIXTURE = (
-    Path(__file__).resolve().parents[1] / "data" / "virtual-file-system" / "one_compressed_file.zip"
+    Path(__file__).resolve().parents[1]
+    / "data"
+    / "virtual-file-system"
+    / "one_compressed_file.zip"
 )
 
 
@@ -32,7 +35,9 @@ class TestGdalRasterOpenMatchesReadFile:
         """A zip-backed raster opens through the opener with the same shape read_file gives."""
         via_opener = gdal_raster_open(str(_ZIP_FIXTURE))
         via_read_file = read_file(str(_ZIP_FIXTURE))
-        assert via_opener is not None, "opener returned no dataset for a zip-backed raster"
+        assert via_opener is not None, (
+            "opener returned no dataset for a zip-backed raster"
+        )
         assert via_opener.RasterXSize == via_read_file.RasterXSize, (
             f"opener {via_opener.RasterXSize} != read_file {via_read_file.RasterXSize}"
         )

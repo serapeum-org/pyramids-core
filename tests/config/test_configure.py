@@ -78,7 +78,10 @@ class TestCredentialMapping:
         assert configure(aws={"aws_unsigned": True})["AWS_NO_SIGN_REQUEST"] == "YES"
 
     def test_aws_keys_upcased(self, _restore_credential_config):
-        assert configure(aws={"access_key_id": "AKIA123"})["AWS_ACCESS_KEY_ID"] == "AKIA123"
+        assert (
+            configure(aws={"access_key_id": "AKIA123"})["AWS_ACCESS_KEY_ID"]
+            == "AKIA123"
+        )
 
     def test_no_credentials_returns_empty(self):
         assert configure() == {}
@@ -87,7 +90,10 @@ class TestCredentialMapping:
         assert configure(gs={"project_id": "my-proj"})["GS_PROJECT_ID"] == "my-proj"
 
     def test_azure_storage_account_mapped(self, _restore_credential_config):
-        assert configure(azure={"storage_account": "acct"})["AZURE_STORAGE_ACCOUNT"] == "acct"
+        assert (
+            configure(azure={"storage_account": "acct"})["AZURE_STORAGE_ACCOUNT"]
+            == "acct"
+        )
 
 
 class TestConfigureAwsEndToEnd:
@@ -139,7 +145,9 @@ class TestConfigureCloudConfigParity:
             f"virtual_hosting='FALSE' inverted to {applied.get('AWS_VIRTUAL_HOSTING')!r}"
         )
 
-    def test_no_sign_request_false_string_leaves_flag_off(self, _restore_credential_config):
+    def test_no_sign_request_false_string_leaves_flag_off(
+        self, _restore_credential_config
+    ):
         """``no_sign_request='false'`` must leave the anonymous flag unset, not enable it."""
         applied = configure(aws={"no_sign_request": "false"})
         assert "AWS_NO_SIGN_REQUEST" not in applied, (

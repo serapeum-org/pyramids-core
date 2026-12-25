@@ -35,7 +35,9 @@ def _docstrings(path: Path) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: list[str] = []
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+        if isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
             doc = ast.get_docstring(node, clean=False)
             if doc:
                 found.append(doc)
@@ -50,7 +52,10 @@ def _offending_examples() -> list[str]:
         for doc in _docstrings(path):
             for example in parser.get_examples(doc):
                 source = example.source.strip()
-                if example.want.strip() in _EMPTY_WANTS and _BARE_REGISTRY_GETTER.search(source):
+                if (
+                    example.want.strip() in _EMPTY_WANTS
+                    and _BARE_REGISTRY_GETTER.search(source)
+                ):
                     rel = path.relative_to(_SRC.parent.parent).as_posix()
                     hits.append(f"{rel}: >>> {source}  -> {example.want.strip()}")
     return hits

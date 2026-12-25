@@ -27,7 +27,8 @@ from types import FrameType
 # below -- ``resolve`` would follow symlinks a frame's ``co_filename`` does not, and the prefix test
 # would then miss under a symlinked install.
 _PYRAMIDS_ROOT = (
-    os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + os.sep
+    os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    + os.sep
 )
 
 
