@@ -3578,9 +3578,21 @@ def _to_iso(value: Any) -> Any:
 
     rendered = value
     if isinstance(value, (_datetime_cls, str)):
-        moment = _parse_rfc3339(value)
+        try:
+            moment = _parse_rfc3339(value)
+        except ValueError:
+            # A string that is not a timestamp passed through before this change, and
+            # `to_stac_item` types these `Any`; raising here would turn a tolerated
+            # oddity into a new failure mode.
+            moment = None
         if moment is not None:
             rendered = _format_rfc3339(moment)
+    elif hasattr(value, "isoformat"):
+        # A `datetime.date` is outside the documented contract but used to be serialised
+        # by the duck-typed `hasattr` test this replaced. Narrowing to `isinstance` left
+        # the object in the item, where `json.dumps` raised "Object of type date is not
+        # JSON serializable" -- a failure at write time rather than at the call.
+        rendered = value.isoformat()
     return rendered
 
 
