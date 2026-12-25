@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset import DatasetCollection
 from pyramids.stac._geoparquet import from_geoparquet, to_geoparquet
 
 pytestmark = pytest.mark.core
+
+_RASTER = str(
+    Path(__file__).parents[1] / "data" / "geotiff" / "era5_land_monthly_averaged.tif"
+)
 
 
 def _item(item_id, lon, lat):
@@ -133,3 +140,47 @@ class TestRoundTrip:
         assert restored["properties"]["proj:code"] == "EPSG:4326", restored[
             "properties"
         ]
+
+
+@pytest.mark.stac
+class TestBboxVerdictMatchesFromStac:
+    """The writer and `from_stac(bbox=...)` must judge one Item's bbox alike (#1977)."""
+
+    @staticmethod
+    def _bbox_item(**bbox):
+        """An item whose extent comes only from `bbox`, so both paths must read it."""
+        return {
+            "id": "i1",
+            "geometry": None,
+            "properties": {},
+            "assets": {"data": {"href": _RASTER}},
+            **bbox,
+        }
+
+    @pytest.mark.parametrize("spec", [False, True])
+    @pytest.mark.parametrize("bbox", [{}, {"bbox": None}, {"bbox": []}])
+    def test_absent_and_empty_are_accepted_by_both(self, tmp_path, bbox, spec):
+        """An item without a usable bbox is written, and kept by the bbox filter.
+
+        Args:
+            bbox: The item's bbox member, or nothing at all.
+            spec: Which GeoParquet layout to write.
+        """
+        item = self._bbox_item(**bbox)
+        to_geoparquet([item], str(tmp_path / "items.parquet"), spec=spec)
+        cube = DatasetCollection.from_stac([item], "data", bbox=(0, 0, 5, 5))
+        assert cube.time_length == 1
+
+    @pytest.mark.parametrize("spec", [False, True])
+    def test_malformed_is_refused_by_both_with_one_message(self, tmp_path, spec):
+        """A 3-element bbox is refused by both, naming the item in the same words.
+
+        Args:
+            spec: Which GeoParquet layout to write.
+        """
+        item = self._bbox_item(bbox=[1, 2, 3])
+        with pytest.raises(ValueError, match="'i1'") as written:
+            to_geoparquet([item], str(tmp_path / "items.parquet"), spec=spec)
+        with pytest.raises(ValueError) as read:
+            DatasetCollection.from_stac([item], "data", bbox=(0, 0, 5, 5))
+        assert str(read.value) == str(written.value)

@@ -346,32 +346,6 @@ def _single_asset_hrefs(
     return hrefs, kept_items, unreadable
 
 
-def _horizontal_bounds(b: Sequence[float]) -> tuple[float, float, float, float]:
-    """Extract `(west, south, east, north)` from a 2D or 3D bbox.
-
-    A GeoJSON / STAC bbox (RFC 7946 §5) is `[west, south, east, north]`
-    in 2D and `[west, south, min_elev, east, north, max_elev]` in 3D.
-    The horizontal members are the first two values and the two values
-    starting at the midpoint, so this works for both lengths.
-
-    Args:
-        b: A bbox sequence of length 4 (2D) or 6 (3D).
-
-    Returns:
-        The `(west, south, east, north)` horizontal extent as floats.
-
-    Raises:
-        ValueError: When `b` has neither 4 nor 6 elements.
-    """
-    n = len(b)
-    if n not in (4, 6):
-        raise ValueError(
-            f"bbox must have 4 (2D) or 6 (3D) elements, got {n}: {list(b)!r}"
-        )
-    half = n // 2
-    return float(b[0]), float(b[1]), float(b[half]), float(b[half + 1])
-
-
 def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
     """Validate that `bbox` is a lon/lat (WGS84) box (L1).
 
@@ -387,7 +361,11 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
         ValueError: When any horizontal coordinate falls outside
             ``[-180, 180]`` (longitude) / ``[-90, 90]`` (latitude).
     """
-    west, south, east, north = _horizontal_bounds(bbox)
+    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
+    # pyramids.dataset import cycle (see _resolve_asset_href above).
+    from pyramids.stac._item import horizontal_bounds
+
+    west, south, east, north = horizontal_bounds(bbox)
     lon_ok = -180.0 <= west <= 180.0 and -180.0 <= east <= 180.0
     lat_ok = -90.0 <= south <= 90.0 and -90.0 <= north <= 90.0
     if not (lon_ok and lat_ok):
@@ -425,24 +403,24 @@ def _item_intersects_bbox(
     """Return True if `item.bbox` overlaps `bbox` (lon/lat box).
 
     Reads `item.bbox` through the shared duck-typed accessor
-    (:func:`pyramids.stac._item.item_bbox`), so pystac Items and raw JSON dicts
-    are handled identically here and in the STAC readers. Both the query `bbox`
-    and the item bbox may be 2D (4-element) or 3D (6-element) — only the
-    horizontal extent is compared (see :func:`_horizontal_bounds`). Longitude
-    overlap is antimeridian-aware (a box with ``west > east`` is treated as
-    wrapping the dateline). Items without a bbox are treated as intersecting
-    (permissive default — the caller opted in to the bbox filter, not the item).
+    (:func:`pyramids.stac._item.item_horizontal_bounds`), so pystac Items and raw
+    JSON dicts are handled identically here and in the STAC readers. Both the
+    query `bbox` and the item bbox may be 2D (4-element) or 3D (6-element) — only
+    the horizontal extent is compared. Longitude overlap is antimeridian-aware (a
+    box with ``west > east`` is treated as wrapping the dateline). Items without a
+    bbox, or with an empty one, are treated as intersecting (permissive default —
+    the caller opted in to the bbox filter, not the item).
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_bbox
+    from pyramids.stac._item import horizontal_bounds, item_horizontal_bounds
 
-    box = item_bbox(item)
-    if box is None:
+    item_bounds = item_horizontal_bounds(item)
+    if item_bounds is None:
         result = True
     else:
-        q_west, q_south, q_east, q_north = _horizontal_bounds(bbox)
-        i_west, i_south, i_east, i_north = _horizontal_bounds(box)
+        q_west, q_south, q_east, q_north = horizontal_bounds(bbox)
+        i_west, i_south, i_east, i_north = item_bounds
         lat_overlap = not (i_north < q_south or i_south > q_north)
         result = lat_overlap and _lon_overlaps(q_west, q_east, i_west, i_east)
     return result
@@ -1151,8 +1129,8 @@ def _item_centroid_lon(item: Any) -> float:
     """Return the longitude of an item's bbox centroid (0.0 when no bbox).
 
     The bbox is read through the shared
-    :func:`pyramids.stac._item.item_bbox` accessor, so pystac Items and raw
-    JSON dicts behave identically. A box crossing the antimeridian
+    :func:`pyramids.stac._item.item_horizontal_bounds` accessor, so pystac Items
+    and raw JSON dicts behave identically. A box crossing the antimeridian
     (``west > east``) is averaged across the dateline rather than through the
     prime meridian.
 
@@ -1165,13 +1143,13 @@ def _item_centroid_lon(item: Any) -> float:
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_bbox
+    from pyramids.stac._item import item_horizontal_bounds
 
-    box = item_bbox(item)
-    if not box:
+    bounds = item_horizontal_bounds(item)
+    if bounds is None:
         centroid = 0.0
     else:
-        west, _s, east, _n = _horizontal_bounds(box)
+        west, _s, east, _n = bounds
         if west <= east:
             centroid = (west + east) / 2.0
         else:

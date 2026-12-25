@@ -17,9 +17,12 @@ from pyramids.stac._item import (
     asset_field,
     asset_href,
     asset_media_type,
+    checked_item_bbox,
     get_asset,
     get_assets,
+    horizontal_bounds,
     item_bbox,
+    item_horizontal_bounds,
     item_id,
     item_properties,
 )
@@ -117,7 +120,7 @@ class TestItemBbox:
 
         Test scenario:
             The accessor locates the bbox; interpreting its length is the
-            caller's job (``_horizontal_bounds``).
+            caller's job (``item_horizontal_bounds``).
         """
         box = [1.0, 2.0, 0.0, 3.0, 4.0, 100.0]
         assert item_bbox({"bbox": box}) == box, "3D bbox should pass through intact"
@@ -137,6 +140,94 @@ class TestItemBbox:
             A bare object is tolerated (duck typing, no AttributeError).
         """
         assert item_bbox(object()) is None, "an unrelated object should give None"
+
+
+class TestHorizontalBounds:
+    """Tests for horizontal_bounds."""
+
+    def test_2d_bbox_returned_verbatim(self):
+        """A 4-element bbox returns its four members as floats.
+
+        Test scenario:
+            ``[w, s, e, n]`` → ``(w, s, e, n)``.
+        """
+        assert horizontal_bounds([1.0, 2.0, 3.0, 4.0]) == (1.0, 2.0, 3.0, 4.0)
+
+    def test_3d_bbox_drops_elevation(self):
+        """A 6-element 3D bbox drops the elevation members.
+
+        Test scenario:
+            ``[w, s, min_z, e, n, max_z]`` → ``(w, s, e, n)`` (indices 0,1,3,4).
+        """
+        result = horizontal_bounds([1.0, 2.0, 100.0, 3.0, 4.0, 500.0])
+        assert result == (
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+        ), f"3D bbox horizontal extent wrong: {result}"
+
+    def test_integer_members_coerced_to_float(self):
+        """Integer bbox members are returned as floats.
+
+        Test scenario:
+            An all-int bbox yields a float tuple.
+        """
+        result = horizontal_bounds([0, 0, 10, 10])
+        assert result == (0.0, 0.0, 10.0, 10.0)
+        assert all(isinstance(v, float) for v in result), (
+            f"members not floats: {result}"
+        )
+
+    @pytest.mark.parametrize(
+        "bad", [[1, 2, 3], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7], []]
+    )
+    def test_invalid_length_raises(self, bad):
+        """A bbox that is neither 4- nor 6-element raises ValueError.
+
+        Args:
+            bad: A bbox of an unsupported length.
+
+        Test scenario:
+            Lengths 0, 3, 5, 7 are rejected with a clear message.
+        """
+        with pytest.raises(ValueError, match="4 .2D. or 6 .3D. elements"):
+            horizontal_bounds(bad)
+
+
+class TestCheckedItemBbox:
+    """Tests for checked_item_bbox and item_horizontal_bounds, which share one rule."""
+
+    @pytest.mark.parametrize("item", [{"id": "x"}, {"bbox": None}, {"bbox": []}])
+    def test_absent_and_empty_are_both_no_bbox(self, item):
+        """A missing, null or empty bbox all read as "no bbox" (#1977).
+
+        Args:
+            item: An item that declares no usable extent.
+        """
+        assert checked_item_bbox(item) is None
+        assert item_horizontal_bounds(item) is None
+
+    def test_valid_bbox_keeps_its_elevation(self):
+        """The checked bbox is the full list; only the reducer drops elevation."""
+        item = SimpleNamespace(id="i1", bbox=(1, 2, 0, 3, 4, 100))
+        assert checked_item_bbox(item) == [1, 2, 0, 3, 4, 100]
+        assert item_horizontal_bounds(item) == (1.0, 2.0, 3.0, 4.0)
+
+    @pytest.mark.parametrize("reader", [checked_item_bbox, item_horizontal_bounds])
+    def test_wrong_length_names_the_item(self, reader):
+        """A malformed bbox is refused, naming the item that carries it.
+
+        Args:
+            reader: The accessor under test.
+        """
+        with pytest.raises(ValueError, match=r"'i1'.*4 \(2D\) or 6 \(3D\).*got 3"):
+            reader({"id": "i1", "bbox": [1, 2, 3]})
+
+    def test_null_horizontal_member_names_the_item(self):
+        """A null corner is refused by name rather than as a bare TypeError."""
+        with pytest.raises(ValueError, match="'i1'.*not a number"):
+            item_horizontal_bounds({"id": "i1", "bbox": [None, 2, 3, 4]})
 
 
 class TestGetAssets:
