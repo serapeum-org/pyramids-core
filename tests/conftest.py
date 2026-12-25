@@ -32,6 +32,7 @@ from geopandas import GeoDataFrame
 
 # isort: on
 from pyramids.base._gdal_plugins import clear_companion_plugin_dir_cache
+from tests._extras_tracer import ExtrasGateTracer
 from tests._marks import extras_skip_marks
 from tests._skip_guard import is_unexpected_dependency_skip, skip_reason
 
@@ -86,6 +87,16 @@ def _stabilize_gdal_data():
     if _GDAL_DATA_BOOTSTRAP is not None:
         os.environ["GDAL_DATA"] = _GDAL_DATA_BOOTSTRAP
         gdal.SetConfigOption("GDAL_DATA", _GDAL_DATA_BOOTSTRAP)
+
+
+def pytest_configure(config):
+    """Register the extras-gate tracer (see `tests/_extras_tracer.py`).
+
+    It watches the two optional-extra gates at runtime and fails the run naming any test that
+    reached one without carrying the marker that gates it. A static source scan cannot do this:
+    a test driving the CLI names the capability only in a string literal (#1927).
+    """
+    config.pluginmanager.register(ExtrasGateTracer(), "extras-gate-tracer")
 
 
 def pytest_collection_modifyitems(config, items):
