@@ -269,6 +269,7 @@ class TestCollections:
                 return
 
         httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        httpd.daemon_threads = True
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         return httpd, f"http://127.0.0.1:{httpd.server_address[1]}", attempts
 
@@ -337,6 +338,7 @@ class TestCollections:
                 return
 
         httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        httpd.daemon_threads = True
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
             with pytest.raises(OGCAPIError, match="collection backend down"):
@@ -374,6 +376,7 @@ class TestCollections:
                 return
 
         httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        httpd.daemon_threads = True
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
             _oapif._get_collections(

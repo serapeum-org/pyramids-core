@@ -1,6 +1,7 @@
 """A protocol-faithful in-process OGC WCS server for driving GDAL's WCS driver.
 
-Used by ``tests/dataset/test_wcs.py`` to exercise the full
+Used by ``tests/dataset/remote/test_wcs.py`` and
+``tests/dataset/remote/test_coverage_antimeridian.py`` to exercise the full
 ``GetCapabilities → DescribeCoverage → GetCoverage`` cycle of
 :meth:`pyramids.dataset.Dataset.from_wcs` offline — no live network. The mock
 speaks both WCS dialects this matters for:
@@ -329,6 +330,8 @@ class WcsMock:
     ):
         self._handler = make_handler(version, getcoverage_body, bounds)
         self._httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), self._handler)
+        # else server_close() joins in-flight request threads (block_on_close=True)
+        self._httpd.daemon_threads = True
         port = self._httpd.server_address[1]
         self.url = f"http://127.0.0.1:{port}/wcs"
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
