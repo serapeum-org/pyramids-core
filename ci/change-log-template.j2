@@ -1,0 +1,41 @@
+{#-
+  Change-log template for commitizen. See [tool.commitizen] in pyproject.toml.
+
+  Hand-wrapped commit bodies can carry padded trailing whitespace. The stock
+  template renders every message line verbatim, so `cz bump` regenerates
+  docs/change-log.md with that padding and the pre-commit trailing-whitespace
+  hook rewrites the file (#916).
+
+  clean_message strips trailing whitespace from each message line, keeping
+  only an intentional two-space markdown line break. That is the shape the
+  trailing-whitespace hook leaves unchanged.
+-#}
+{% macro clean_message(text) -%}
+{%- if text -%}
+{%- for line in text.split('\n') -%}
+{%- set stripped = line.rstrip() -%}
+{%- set padding = line|length - stripped|length -%}
+{{ stripped }}{% if padding == 2 and stripped %}  {% endif %}
+{%- if not loop.last %}{{ '\n' }}{% endif -%}
+{%- endfor -%}
+{%- endif -%}
+{%- endmacro -%}
+{% for entry in tree %}
+
+## {{ entry.version }}{% if entry.date %} ({{ entry.date }}){% endif %}
+
+{% for change_key, changes in entry.changes.items() %}
+
+{% if change_key %}
+### {{ change_key }}
+{% endif %}
+
+{% for change in changes %}
+{% if change.scope %}
+- **{{ change.scope }}**: {{ clean_message(change.message) }}
+{% elif change.message %}
+- {{ clean_message(change.message) }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}

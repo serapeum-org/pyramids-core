@@ -285,6 +285,12 @@ version_provider = "pep621"
 tag_format = "$version"
 changelog_file = "docs/change-log.md"
 update_changelog_on_bump = true
+# Regenerate docs/change-log.md with the repo template rather than the stock
+# one: hand-wrapped commit bodies arrive with padded trailing whitespace, and
+# the template strips it to what the trailing-whitespace pre-commit hook
+# accepts (at most a two-space markdown line break), so a bump leaves Lint
+# green without a manual cleanup pass (#916).
+template = "ci/change-log-template.j2"
 style = [
     ["qmark", "fg:#ff9d00 bold"],
     ["question", "bold"],
