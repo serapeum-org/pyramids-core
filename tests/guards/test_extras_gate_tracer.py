@@ -46,6 +46,21 @@ class TestOffenders:
         )
         assert tracer.offenders() == [], tracer.offenders()
 
+    def test_a_benchmark_test_is_exempt(self):
+        """A `benchmark` test is not reported: no core leg selects it, so it cannot skip silently.
+
+        Same carve-out `tests/guards/test_marker_hygiene.py` already makes. Benchmark modules
+        carry no `core` marker, so `-m core` deselects them; giving them an extras marker would
+        instead pull them into the positive `-m interop` / `-m plot` selectors, which is the
+        opposite of what #1865 arranged.
+        """
+        tracer = ExtrasGateTracer()
+        tracer.record(
+            _Recorded("tests/benchmarks/test_bench_netcdf.py::test_x", ("benchmark",)),
+            "interop",
+        )
+        assert tracer.offenders() == [], tracer.offenders()
+
     def test_each_missing_marker_is_reported_once(self):
         """Two gates on one test yield one row per missing marker, deduplicated."""
         tracer = ExtrasGateTracer()

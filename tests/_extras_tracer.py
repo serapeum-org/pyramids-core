@@ -16,7 +16,8 @@ every recorded test that lacks the matching marker. It follows indirection to an
 helper, fixture, property setter — because it observes the call rather than the text.
 
 It reports; it never adds a marker and never skips. A test that trips a gate deliberately, to
-assert the missing-dependency error, opts out with `@pytest.mark.core_only`.
+assert the missing-dependency error, opts out with `@pytest.mark.core_only`; a `benchmark`
+test is out of scope (see `EXEMPT_MARKERS`).
 """
 
 import sys
@@ -32,7 +33,14 @@ GATED: dict[str, str] = {
     "import_xarray": "interop",
 }
 
-OPT_OUT_MARKER = "core_only"
+# Markers that put a test outside the tracer's scope.
+#   core_only: the test trips a gate deliberately, to assert the missing-dependency error, so
+#              telling it to add the extra's marker would break the thing it tests.
+#   benchmark: no core leg selects a benchmark module (they carry no `core` marker), so it can
+#              never silently skip there. Giving one an extras marker would instead pull it into
+#              the positive `-m interop` / `-m plot` selectors -- the opposite of what #1865
+#              arranged. `tests/guards/test_marker_hygiene.py` makes the same carve-out.
+EXEMPT_MARKERS = frozenset({"core_only", "benchmark"})
 
 
 class ExtrasGateTracer:
@@ -55,7 +63,7 @@ class ExtrasGateTracer:
         """Return `(nodeid, marker)` for every traced test missing a gate's marker."""
         rows: list[tuple[str, str]] = []
         for nodeid, record in sorted(self._touched.items()):
-            if OPT_OUT_MARKER not in record["markers"]:
+            if not (record["markers"] & EXEMPT_MARKERS):
                 for marker in sorted(record["gates"] - record["markers"]):
                     rows.append((nodeid, marker))
         return rows
