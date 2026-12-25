@@ -22,6 +22,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.cli_dataset_spatial import _cmd_warped_view
 from pyramids.dataset import Dataset
+from tests.cli.conftest import assert_one_line_error
 
 pytestmark = pytest.mark.core
 
@@ -136,16 +137,6 @@ def ramp_points(tmp_path) -> str:
     return path
 
 
-def _assert_one_line_error(rc: int, err: str) -> None:
-    """Assert a clean one-line CLI error: exit 1, ``error:`` prefix, no traceback."""
-    assert rc == 1, "expected exit code 1"
-    assert err.startswith("error: "), f"unexpected stderr: {err}"
-    assert "Traceback" not in err, "tracebacks must not leak to users"
-    assert "unexpected failure" not in err, (
-        f"expected-error path leaked into the internal-bug branch: {err!r}"
-    )
-
-
 class TestAlign:
     """`pyramids align`."""
 
@@ -169,7 +160,7 @@ class TestAlign:
                 str(tmp_path / "o.tif"),
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestCombine:
@@ -200,7 +191,7 @@ class TestCombine:
                 "add",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestWarpedView:
@@ -226,7 +217,7 @@ class TestWarpedView:
         rc = main(
             ["raster", "advanced", "warped-view", ramp, out, "--crs", "EPSG:3857"]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestWrapLongitude:
@@ -247,7 +238,7 @@ class TestWrapLongitude:
         rc = main(
             ["raster", "advanced", "wrap-longitude", ramp, str(tmp_path / "o.tif")]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestTranslate:
@@ -368,7 +359,7 @@ class TestTranslate:
         rc = main(
             ["raster", "advanced", "translate", ramp, out, "--scale", "0", "1", "2"]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_missing_input_one_line_error(self, tmp_path, capsys):
         """A missing input raster exits 1 with a one-line error."""
@@ -381,7 +372,7 @@ class TestTranslate:
                 str(tmp_path / "o.tif"),
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestTransect:
@@ -475,7 +466,7 @@ class TestTransect:
                 "2",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_line_bad_vertex_shape_one_line_error(self, ramp, tmp_path, capsys):
         """A vertex that is not an 'x,y' pair exits 1 with a clean error."""
@@ -492,7 +483,7 @@ class TestTransect:
                 "2",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_line_non_numeric_one_line_error(self, ramp, tmp_path, capsys):
         """A vertex with non-numeric coordinates exits 1 with a clean error."""
@@ -509,7 +500,7 @@ class TestTransect:
                 "2",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_missing_input_one_line_error(self, tmp_path, capsys):
         """A missing input raster exits 1 with a one-line error."""
@@ -526,7 +517,7 @@ class TestTransect:
                 "2",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestExtract:
@@ -578,13 +569,13 @@ class TestExtract:
         assert main(["raster", "extract", ramp, out]) == 0
         capsys.readouterr()
         rc = main(["raster", "extract", ramp, out])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_out_of_range_band_clean_error(self, ramp, tmp_path, capsys):
         """An out-of-range --band is a clean user error, not 'unexpected failure'."""
         rc = main(["raster", "extract", ramp, str(tmp_path / "o.csv"), "--band", "99"])
         err = capsys.readouterr().err
-        _assert_one_line_error(rc, err)
+        assert_one_line_error(rc, err)
         assert "unexpected failure" not in err, (
             f"band error must be mapped cleanly: {err!r}"
         )

@@ -20,25 +20,11 @@ from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
+from tests.cli.conftest import assert_one_line_error
 
 pytestmark = pytest.mark.core
 
 _GEO = GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326)
-
-
-def _assert_one_line_error(rc: int, err: str) -> None:
-    """Assert a handler exited 1 with a clean one-line error (no traceback).
-
-    Args:
-        rc: The return code from :func:`pyramids.cli.main`.
-        err: The captured stderr text.
-    """
-    assert rc == 1, f"expected exit 1, got {rc}"
-    assert err.startswith("error: "), f"stderr not a clean error line: {err!r}"
-    assert "Traceback" not in err, "a traceback leaked to the user"
-    assert "unexpected failure" not in err, (
-        f"expected-error path leaked into the internal-bug branch: {err!r}"
-    )
 
 
 @pytest.fixture
@@ -161,7 +147,7 @@ class TestBadBandIsACleanError:
         out = str(tmp_path / f"{verb}.tif")
         rc = main(["raster", verb, ramp, out, "--band", "9"])
         err = capsys.readouterr().err
-        _assert_one_line_error(rc, err)
+        assert_one_line_error(rc, err)
         assert "out of range" in err, f"the error should describe the bad band: {err!r}"
 
 
@@ -181,7 +167,7 @@ class TestProximity:
         """A negative --max-distance is a clean one-line error."""
         out = str(tmp_path / "prox.tif")
         rc = main(["raster", "proximity", target, out, "--max-distance", "-1"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestCluster:
@@ -204,7 +190,7 @@ class TestCluster:
         out = str(tmp_path / "clust.tif")
         open(out, "w").close()
         rc = main(["raster", "cluster", ramp, out, "--lower", "2", "--upper", "40"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_labels_and_count_plain(self, ramp, tmp_path, capsys):
         """Without --json the label raster is written and a count line is printed."""
@@ -244,7 +230,7 @@ class TestZonalStats:
     def test_unknown_stat_errors(self, ramp, zones, capsys):
         """An unknown stat name is a clean one-line error."""
         rc = main(["raster", "zonal-stats", ramp, zones, "--stats", "median"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_out_of_range_band_clean_error(self, ramp, zones, capsys):
         """An out-of-range --band is a clean user error, not 'unexpected failure'."""
@@ -252,7 +238,7 @@ class TestZonalStats:
             ["raster", "zonal-stats", ramp, zones, "--stats", "mean", "--band", "99"]
         )
         err = capsys.readouterr().err
-        _assert_one_line_error(rc, err)
+        assert_one_line_error(rc, err)
         assert "unexpected failure" not in err, (
             f"band error must be mapped cleanly: {err!r}"
         )
@@ -301,7 +287,7 @@ class TestMatchHistogram:
         ).io.to_file(reference)
         out = str(tmp_path / "mh.tif")
         rc = main(["raster", "match-histogram", ramp, reference, out, "--bins", "0"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestPercentileStretch:
@@ -342,7 +328,7 @@ class TestPercentileStretch:
                 "50",
             ]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestPanSharpen:
@@ -364,7 +350,7 @@ class TestPanSharpen:
         rc = main(
             ["raster", "pan-sharpen", ms_path, pan_path, out, "--algorithm", "nope"]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestFillna:
@@ -384,7 +370,7 @@ class TestFillna:
         out = str(tmp_path / "filled.tif")
         open(out, "w").close()
         rc = main(["raster", "fillna", gaps, out, "--value", "0"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestWhere:
@@ -403,7 +389,7 @@ class TestWhere:
         """A condition outside the arithmetic whitelist is a clean one-line error."""
         out = str(tmp_path / "where.tif")
         rc = main(["raster", "where", ramp, out, "--cond", "__import__('os')"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_other_numeric_fills_unselected(self, ramp, tmp_path, capsys):
         """--other <number> fills the unselected cells with that constant."""
@@ -435,7 +421,7 @@ class TestWhere:
         rc = main(
             ["raster", "where", ramp, out, "--cond", "A > 30", "--other", "banana"]
         )
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestConvertUnits:
@@ -453,7 +439,7 @@ class TestConvertUnits:
         """An unsupported --target unit is a clean one-line error."""
         out = str(tmp_path / "celsius.tif")
         rc = main(["raster", "convert-units", kelvin, out, "--target", "furlongs"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestContour:
@@ -472,7 +458,7 @@ class TestContour:
         """A non-positive --interval is a clean one-line error."""
         out = str(tmp_path / "contours.geojson")
         rc = main(["raster", "contour", ramp, out, "--interval", "-1"])
-        _assert_one_line_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestRasterTerrainAndFocal:
