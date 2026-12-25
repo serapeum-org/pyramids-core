@@ -23,6 +23,7 @@ from osgeo import gdal
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._along_dim import _read_no_data, _reduces_as_a_variable
 from pyramids.netcdf.netcdf import NetCDF, Variable
+from tests.netcdf.conftest import make_time_cube
 
 pytestmark = pytest.mark.core
 
@@ -86,7 +87,7 @@ def _masked() -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None) -> NetCDF:
+def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDFBase:
     """An in-memory container holding `values` as variable `v` over `time`.
 
     Args:
@@ -95,13 +96,7 @@ def _container(values: np.ndarray | None = None) -> NetCDF:
     Returns:
         NetCDF: The container, with `NDV` declared as the variable's no-data value.
     """
-    return NetCDFBase.from_array(
-        _values() if values is None else values,
-        geo_ref=GEO,
-        variable_name="v",
-        no_data_value=NDV,
-        dims=ExtraDimensions(name="time", values=TIMES),
-    )
+    return make_time_cube(_values() if values is None else values, ndv=ndv)
 
 
 def _integer_container(dtype: str, ndv: int | None) -> tuple[NetCDF, np.ndarray]:

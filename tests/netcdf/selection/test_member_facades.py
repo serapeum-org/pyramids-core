@@ -18,6 +18,7 @@ from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.selection import _Selection
+from tests.netcdf.conftest import make_time_cube
 
 pytestmark = pytest.mark.core
 
@@ -49,13 +50,7 @@ def _container() -> NetCDFBase:
     rng = np.random.default_rng(1337)
     values = np.round(rng.uniform(-5.0, 15.0, size=(NT, NY, NX)), 2)
     values[1, 0, 1] = -9999.0
-    return NetCDFBase.from_array(
-        values,
-        geo_ref=GEO,
-        variable_name="v",
-        no_data_value=-9999.0,
-        dims=ExtraDimensions(name="time", values=list(TIMES)),
-    )
+    return make_time_cube(values)
 
 
 def _weights() -> np.ndarray:

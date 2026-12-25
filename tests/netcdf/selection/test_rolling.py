@@ -16,6 +16,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.netcdf import Variable
+from tests.netcdf.conftest import make_time_cube
 
 pytestmark = pytest.mark.core
 
@@ -72,7 +73,7 @@ def _masked(values: np.ndarray | None = None) -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None) -> NetCDFBase:
+def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
@@ -81,13 +82,7 @@ def _container(values: np.ndarray | None = None) -> NetCDFBase:
     Returns:
         NetCDFBase: The container, `NDV` declared.
     """
-    return NetCDFBase.from_array(
-        _values() if values is None else values,
-        geo_ref=GEO,
-        variable_name="v",
-        no_data_value=NDV,
-        dims=ExtraDimensions(name="time", values=TIMES),
-    )
+    return make_time_cube(_values() if values is None else values, ndv=ndv)
 
 
 def _members(position: int, size: int, window: int, center: bool) -> list[int]:
