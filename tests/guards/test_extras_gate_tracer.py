@@ -1,6 +1,8 @@
 """Guards for the extras-gate tracer: it must see a gate reached through indirection."""
 
 import os
+import ast
+import inspect
 import subprocess
 import sys
 import textwrap
@@ -8,9 +10,43 @@ from pathlib import Path
 
 import pytest
 
-from tests._extras_tracer import GATED, ExtrasGateTracer
+from tests._extras_tracer import PACKAGE_MARKERS, TRACED_GATE, ExtrasGateTracer
 
 pytestmark = pytest.mark.core
+
+
+def _utils_ast() -> ast.Module:
+    """Parse `pyramids.base._utils` so the gate wiring can be asserted against its real source."""
+    from pyramids.base import _utils
+
+    return ast.parse(inspect.getsource(_utils))
+
+
+def _called_names(node: ast.AST) -> set[str]:
+    """Names of plain (non-attribute) functions called anywhere inside `node`."""
+    return {
+        sub.func.id
+        for sub in ast.walk(node)
+        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+    }
+
+
+def _gated_packages() -> set[str]:
+    """Top-level package names the `import_<pkg>` helpers pass to the traced gate."""
+    packages = set()
+    for node in _utils_ast().body:
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("import_"):
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Name)
+                    and sub.func.id == TRACED_GATE
+                    and sub.args
+                    and isinstance(sub.args[0], ast.Constant)
+                    and isinstance(sub.args[0].value, str)
+                ):
+                    packages.add(sub.args[0].value.split(".")[0])
+    return packages
 
 
 class _Mark:
@@ -115,27 +151,71 @@ class TestOffenders:
         ], tracer.offenders()
 
 
-class TestGatedMap:
-    """Tests for the `GATED` gate-name to marker-name mapping."""
+class TestPackageMarkerMap:
+    """Tests for the package-name to marker-name map and the gate it is read against."""
 
-    def test_every_gate_maps_to_a_registered_extras_marker(self):
-        """Each traced gate names a marker the collection hook knows how to auto-skip."""
+    def test_every_marker_is_a_registered_extras_marker(self):
+        """Each mapped marker is one the collection hook knows how to auto-skip."""
         from tests._marks import EXTRA_MARKERS
 
-        unknown = sorted(set(GATED.values()) - set(EXTRA_MARKERS))
+        unknown = sorted(set(PACKAGE_MARKERS.values()) - set(EXTRA_MARKERS))
         assert not unknown, (
-            f"GATED maps to marker(s) {unknown} absent from tests/_marks.py EXTRA_MARKERS"
+            f"PACKAGE_MARKERS maps to marker(s) {unknown} absent from tests/_marks.py EXTRA_MARKERS"
         )
 
-    def test_every_gate_exists_in_the_source_tree(self):
-        """Each traced gate name is a real function in `pyramids.base._utils`."""
+    def test_the_traced_gate_exists(self):
+        """`TRACED_GATE` names a real callable in `pyramids.base._utils`."""
         from pyramids.base import _utils
 
-        missing = sorted(
-            name for name in GATED if not callable(getattr(_utils, name, None))
+        assert callable(getattr(_utils, TRACED_GATE, None)), (
+            f"{TRACED_GATE} is not a callable on pyramids.base._utils"
         )
-        assert not missing, (
-            f"GATED names {missing}, which are not callables on pyramids.base._utils"
+
+    def test_every_helper_routes_through_the_traced_gate(self):
+        """Every `import_<pkg>` helper delegates to the traced gate, so one wrapper covers all.
+
+        If a helper stops delegating, the wrapper silently stops seeing it.
+        """
+        helpers = [
+            node
+            for node in _utils_ast().body
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("import_")
+        ]
+        assert helpers, "no import_<pkg> helpers found in pyramids.base._utils"
+        detached = [
+            node.name for node in helpers if TRACED_GATE not in _called_names(node)
+        ]
+        assert not detached, (
+            f"these helpers no longer route through {TRACED_GATE}, so the tracer cannot see "
+            f"them: {sorted(detached)}"
+        )
+
+    def test_every_gated_package_is_mapped_or_knowingly_unmapped(self):
+        """Each package a helper asks the gate for is mapped, or listed as having no marker.
+
+        Keeps the map from falling behind `pyramids.base._utils`: a new optional dependency there
+        surfaces here instead of being traced into silence.
+        """
+        # See PACKAGE_MARKERS' comment: h5py/kerchunk have no marker of their own, and the rest
+        # wait on the `importorskip` -> marker sweep in #2026 because their tests are not yet
+        # marked, so tracing them would fail CI on a pre-existing gap rather than a regression.
+        knowingly_unmapped = {
+            "h5py",
+            "kerchunk",
+            "pyarrow",
+            "dask",
+            "dask_geopandas",
+            "pystac_client",
+            "stac_asset",
+        }
+        unmapped = sorted(
+            pkg
+            for pkg in _gated_packages()
+            if pkg not in PACKAGE_MARKERS and pkg not in knowingly_unmapped
+        )
+        assert not unmapped, (
+            f"pyramids.base._utils gates on {unmapped}, which PACKAGE_MARKERS does not map and "
+            f"which is not listed as knowingly unmapped - a test needing it would never be told"
         )
 
 
@@ -143,7 +223,12 @@ class TestIndirection:
     """The decisive guard: a gate reached without naming it in the test body is still seen."""
 
     @staticmethod
-    def _run_inner(project: Path, pytestmark: str) -> subprocess.CompletedProcess:
+    def _run_inner(
+        project: Path,
+        pytestmark: str,
+        importee: str = "require_cleopatra",
+        call: str = "require_cleopatra()",
+    ) -> subprocess.CompletedProcess:
         """Run a one-test pytest session whose test trips a gate only through a helper."""
         repo_root = Path(__file__).resolve().parents[2]
         (project / "conftest.py").write_text(
@@ -161,13 +246,13 @@ class TestIndirection:
             textwrap.dedent(
                 f"""
                 import pytest
-                from pyramids.base._utils import require_cleopatra
+                from pyramids.base._utils import {importee}
 
                 pytestmark = {pytestmark}
 
                 def _helper():
                     try:
-                        require_cleopatra()
+                        {call}
                     except Exception:
                         pass
 
@@ -210,6 +295,26 @@ class TestIndirection:
         tail = proc.stdout[-3000:]
         assert "extras-gate tracer" in proc.stdout, f"tracer section absent:\n{tail}"
         assert "test_through_a_helper  ->  add @pytest.mark.plot" in proc.stdout, tail
+        assert proc.returncode == 1, f"expected exit 1, got {proc.returncode}\n{tail}"
+
+    def test_a_direct_require_optional_call_is_traced(self, tmp_path: Path):
+        """A test tripping the zarr gate is told to add `zarr`, not left unreported.
+
+        `to_zarr` / `from_zarr` reach `require_optional("zarr", ...)` without going through any
+        `import_<pkg>` helper. Tracing only the helpers missed this, which is how review finding H1
+        reached the branch: the tracer saw the `xarray` gate on those tests and said nothing about
+        the zarr one on the same call stack.
+        """
+        project = tmp_path / "zarr_gate"
+        project.mkdir()
+        proc = self._run_inner(
+            project,
+            "pytest.mark.core",
+            importee="require_optional",
+            call='require_optional("zarr", "needs zarr")',
+        )
+        tail = proc.stdout[-3000:]
+        assert "test_through_a_helper  ->  add @pytest.mark.zarr" in proc.stdout, tail
         assert proc.returncode == 1, f"expected exit 1, got {proc.returncode}\n{tail}"
 
     def test_the_marker_clears_the_same_test(self, tmp_path: Path):
@@ -255,9 +360,9 @@ class TestTheWrapperIsTransparent:
         """After `uninstall`, every patched binding is the function it was before."""
         from pyramids.base import _utils
 
-        originals = {name: getattr(_utils, name) for name in GATED}
+        originals = {TRACED_GATE: getattr(_utils, TRACED_GATE)}
         tracer = ExtrasGateTracer()
         tracer.install()
         tracer.uninstall()
-        restored = {name: getattr(_utils, name) for name in GATED}
+        restored = {TRACED_GATE: getattr(_utils, TRACED_GATE)}
         assert restored == originals, "uninstall did not restore pyramids.base._utils"

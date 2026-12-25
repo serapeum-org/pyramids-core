@@ -10,8 +10,8 @@ A static check on the test's source cannot close this: #1927's test reaches the 
 through `main(["raster", "advanced", "color-table", ...])`, where the capability appears only as a
 string literal and no gated name is written in the test body at all.
 
-This tracer watches the gate instead. It wraps the two chokepoint helpers in
-`pyramids.base._utils`, records which test was executing when one fired, and fails the run naming
+This tracer watches the gate instead. It wraps `require_optional`, the single helper every
+`import_<package>` guard in `pyramids.base._utils` delegates to, records which test was executing when one fired, and fails the run naming
 every recorded test that lacks the matching marker. It follows indirection to any depth — CLI,
 helper, fixture, property setter — because it observes the call rather than the text.
 
@@ -27,10 +27,33 @@ import pytest
 
 from pyramids.base import _utils
 
-GATED: dict[str, str] = {
-    # gate helper in pyramids.base._utils -> the extras marker a caller of it must carry
-    "require_cleopatra": "plot",
-    "import_xarray": "interop",
+# The one function to trace. `require_optional` is, in its own docstring's words, "One
+# implementation behind every `import_<package>` guard in this module": `import_xarray`,
+# `import_zarr`, `import_dask`, `import_pyarrow`, `import_pystac_client`, `import_stac_asset`,
+# `import_dask_geopandas` and `import_cleopatra` (hence `require_cleopatra`) all delegate to it, and
+# call sites reach it directly too -- `to_zarr`/`from_zarr` do, which is how a missing zarr marker
+# slipped past an earlier version of this module that wrapped only the helpers.
+TRACED_GATE = "require_optional"
+
+# Top-level package the gate was asked for -> the marker a caller of it must declare. Keyed on the
+# top-level name, so a dotted request like `cleopatra.basemap.tiles` resolves to `cleopatra`.
+#
+# Deliberately NOT the full set of gated packages. Wrapping `require_optional` sees every optional
+# import, but a package only belongs here once the tests that reach it already carry their marker --
+# otherwise the tracer fails CI on a pre-existing gap rather than on a regression. Measured over
+# `tests/{stac,cli,base,feature}` alone, adding `pyarrow` -> `parquet` and the stac pair surfaces 22
+# unmarked tests, almost all of them in `tests/stac`, protected today by a function-body
+# `pytest.importorskip` instead of a marker. Marking that surface is the `importorskip` sweep in
+# #2026, not this change; `dask`/`dask_geopandas` wait on the same sweep.
+#
+# `h5py` and `kerchunk` stay out for a different reason: both arrive with the `lazy` pixi feature,
+# but no marker in `tests/_marks.py::EXTRA_MARKERS` gates them on their own, so there is nothing to
+# tell a caller to add. `tests/guards/test_extras_gate_tracer.py` pins this map against the real
+# helpers, so a package cannot quietly drop out of scope.
+PACKAGE_MARKERS: dict[str, str] = {
+    "cleopatra": "plot",
+    "xarray": "interop",
+    "zarr": "zarr",
 }
 
 # Markers that put a test outside the tracer's scope.
@@ -75,9 +98,8 @@ class ExtrasGateTracer:
         return rows
 
     def install(self) -> None:
-        """Wrap every gate in `GATED`, in its defining module and in every alias of it."""
-        for name, marker in GATED.items():
-            self._wrap(name, marker)
+        """Wrap `require_optional` in its defining module and in every alias of it."""
+        self._wrap(TRACED_GATE)
 
     def uninstall(self) -> None:
         """Restore every binding `install` replaced."""
@@ -85,7 +107,7 @@ class ExtrasGateTracer:
             module, name, original = self._restore.pop()
             setattr(module, name, original)
 
-    def _wrap(self, name: str, marker: str) -> None:
+    def _wrap(self, name: str) -> None:
         """Replace `name` with a recording passthrough wherever it is currently bound.
 
         Call sites import the gate by value (`from pyramids.base._utils import
@@ -96,11 +118,17 @@ class ExtrasGateTracer:
         original = getattr(_utils, name)
         tracer = self
 
-        def traced(*args: Any, **kwargs: Any) -> Any:
+        def traced(module_name: Any = None, *args: Any, **kwargs: Any) -> Any:
             """Record the executing test, then call the real gate unchanged."""
-            if tracer._current is not None:
+            requested = (
+                module_name if module_name is not None else kwargs.get("module_name")
+            )
+            marker = PACKAGE_MARKERS.get(str(requested).split(".")[0])
+            if marker is not None and tracer._current is not None:
                 tracer.record(tracer._current, marker)
-            return original(*args, **kwargs)
+            if module_name is None:
+                return original(*args, **kwargs)
+            return original(module_name, *args, **kwargs)
 
         traced.__name__ = original.__name__
         traced.__qualname__ = original.__qualname__
