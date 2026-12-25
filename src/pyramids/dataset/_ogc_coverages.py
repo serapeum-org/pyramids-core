@@ -309,7 +309,8 @@ def _span(projwin: list[float]) -> float:
 
             ```
         - The absolute value is defensive only. `native_projwin` always returns
-          ``ulx <= lrx``, and :func:`_align_to_sizes` moves the far edge eastward
+          ``ulx <= lrx``, and :func:`_align_to_sizes` moves the EAST half's far edge eastward
+          (the west half is anchored at the seam and grows westward instead)
           unconditionally, so a genuinely west-positive window would not survive
           the rest of this path even though `_span` measures it:
             ```python

@@ -1061,3 +1061,19 @@ class TestSeamLatticeComesFromOneResolution:
             f"the east half must deliver the 10 degrees requested to within one cell, "
             f"got {east_span}"
         )
+        # Review round 2, M2. The anchor itself had no assertion that could observe it:
+        # the west window used to be grown eastward from its near edge, pushing a thin
+        # sliver's single column past +180 and outside the coverage, where
+        # `gdal.Translate` padded it. These two pin the anchor -- the far edge IS the
+        # seam, and the near edge moved by under one cell -- and both fail under the
+        # pre-anchor form for exactly the sliver parameters above.
+        assert snapped[0][2] == 180.0, (
+            f"the west window must end at the antimeridian, got {snapped[0][2]}"
+        )
+        assert snapped[0][0] == pytest.approx(halves[0][0], abs=cells[0]), (
+            f"the west near edge may move by under a cell, not from {halves[0][0]} to "
+            f"{snapped[0][0]}"
+        )
+        assert snapped[0][0] + sizes[0][0] * cells[0] == pytest.approx(180.0), (
+            "the west window must be seam-contiguous so the stitch has no gap"
+        )
