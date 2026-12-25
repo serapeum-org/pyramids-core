@@ -35,12 +35,12 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._errors import FailedToSaveError
-from pyramids.base.remote import remote_read_preset
 from pyramids.base._utils import (
     default_cog_overview_resampling,
     numpy_to_gdal_dtype,
     resolve_cog_predictor,
 )
+from pyramids.base.remote import remote_read_preset
 
 CreationOptions = Mapping[str, Any]
 """Alias for a mapping of GDAL creation-option names to Python values.
