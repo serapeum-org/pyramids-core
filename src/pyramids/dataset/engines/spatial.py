@@ -1454,26 +1454,29 @@ class _Spatial(_Engine["Dataset"]):
         x_spacing = np.abs(new_x_xs[0] - new_x_xs[1])
         y_spacing = np.abs(new_y_ys[0] - new_y_ys[1])
 
-        # Same two homes as `resample` above, for the same two defects: the shear terms
-        # were carried through unscaled, and the size was rounded without a floor of one
-        # pixel. This is the reprojection path, which #1957 does not name but which
-        # open-codes the identical arithmetic.
+        # `grid_size` for the floor of one pixel, as `resample` above uses it: the
+        # hand-rolled round produced a zero-length axis for a coarse enough step.
         cols, rows = grid_size(
             abs(lrx - ulx), abs(uly - lry), (x_spacing, y_spacing), max_px=None
         )
 
         dtype = self._ds.gdal_dtype[0]
-        source_gt = GeoTransform(*src_gt)
-        scaled_gt = source_gt.scaled(
-            x_spacing / abs(source_gt.pixel_width),
-            y_spacing / abs(source_gt.pixel_height),
-        )
+        # NOT `GeoTransform.scaled` here, unlike `resample`. `scaled` is a
+        # right-multiplied decimation -- it pairs `row_rotation` with the ROW factor,
+        # because `row_rotation` is dx/drow. Reprojection is a left-multiplied unit
+        # conversion instead: each term is re-expressed in the target CRS's units along
+        # its OWN output axis, so `row_rotation` (an x-displacement) scales with x. Using
+        # `scaled` here swapped the two factors, giving shear wrong by 1/cos(lat) on one
+        # axis and cos(lat) on the other. The terms were previously passed through in
+        # source units, which was worse, so this is the first correct form.
+        row_rotation = src_gt[2] * x_spacing / abs(src_gt[1])
+        column_rotation = src_gt[4] * y_spacing / abs(src_gt[5])
         new_geo = (
             ulx,
             x_spacing,
-            scaled_gt.row_rotation,
+            row_rotation,
             uly,
-            scaled_gt.column_rotation,
+            column_rotation,
             np.sign(src_gt[-1]) * y_spacing,
         )
         dst_obj = self._ds.__class__._build_dataset(
