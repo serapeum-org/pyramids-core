@@ -1127,7 +1127,13 @@ jobs:
         run: |
           WHEEL=$(ls wheelhouse/pyramids_core-*cp312*manylinux_2_28_x86_64.whl)
           pip install "${WHEEL}" --only-binary=:all:
-          pip install pytest pytest-env pytest-mock pytest-timeout pytest-xdist --only-binary=:all:
+          # Versions pinned so the release gate installs a known test toolchain
+          # (SonarCloud githubactions:S8544). All five publish py3-none-any wheels,
+          # so --only-binary=:all: resolves them on every platform in this matrix.
+          pip install \
+            pytest==9.2.0 pytest-env==1.11.2 pytest-mock==3.17.0 \
+            pytest-timeout==2.4.0 pytest-xdist==3.9.0 \
+            --only-binary=:all:
 
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python ci/verify-wheel.py
@@ -1173,7 +1179,13 @@ jobs:
         run: |
           WHEEL=$(ls wheelhouse/pyramids_core-*cp312*manylinux_2_28_x86_64.whl)
           python3.12 -m pip install "${WHEEL}" --only-binary=:all:
-          python3.12 -m pip install pytest pytest-env pytest-mock pytest-timeout pytest-xdist --only-binary=:all:
+          # Versions pinned so the release gate installs a known test toolchain
+          # (SonarCloud githubactions:S8544). All five publish py3-none-any wheels,
+          # so --only-binary=:all: resolves them on every platform in this matrix.
+          python3.12 -m pip install \
+            pytest==9.2.0 pytest-env==1.11.2 pytest-mock==3.17.0 \
+            pytest-timeout==2.4.0 pytest-xdist==3.9.0 \
+            --only-binary=:all:
 
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python3.12 ci/verify-wheel.py
@@ -1223,7 +1235,13 @@ jobs:
         run: |
           WHEEL=$(ls wheelhouse/pyramids_core-*cp312*manylinux_2_28_aarch64.whl)
           python3.12 -m pip install "${WHEEL}" --only-binary=:all:
-          python3.12 -m pip install pytest pytest-env pytest-mock pytest-timeout pytest-xdist --only-binary=:all:
+          # Versions pinned so the release gate installs a known test toolchain
+          # (SonarCloud githubactions:S8544). All five publish py3-none-any wheels,
+          # so --only-binary=:all: resolves them on every platform in this matrix.
+          python3.12 -m pip install \
+            pytest==9.2.0 pytest-env==1.11.2 pytest-mock==3.17.0 \
+            pytest-timeout==2.4.0 pytest-xdist==3.9.0 \
+            --only-binary=:all:
 
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python3.12 ci/verify-wheel.py
@@ -1291,7 +1309,13 @@ jobs:
               WHEEL=$(ls wheelhouse/pyramids_core-*cp312*musllinux_1_2_${{ matrix.arch }}.whl)
               pip install "${WHEEL}" --only-binary=:all:
               python -c "import pyramids, geopandas, pyogrio, shapely, cftime"
-              pip install pytest pytest-env pytest-mock pytest-timeout pytest-xdist --only-binary=:all:
+              # Versions pinned so the release gate installs a known test toolchain
+              # (SonarCloud githubactions:S8544). All five publish py3-none-any wheels,
+              # so --only-binary=:all: resolves them on every platform in this matrix.
+              pip install \
+                pytest==9.2.0 pytest-env==1.11.2 pytest-mock==3.17.0 \
+                pytest-timeout==2.4.0 pytest-xdist==3.9.0 \
+                --only-binary=:all:
               python ci/verify-wheel.py
               # Parallel, like test-wheels-musl above (#1155).
               pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread \
