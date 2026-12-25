@@ -62,6 +62,31 @@ class TestPresetsAgree:
         assert "AWS_REQUEST_PAYER" not in remote_read_preset()
 
 
+class TestAssetOpenPathsAgree:
+    """The STAC loader and the dataset-side materialisation install one config (#2013)."""
+
+    def test_loader_and_dataset_paths_install_identical_config(self):
+        from pyramids.base.remote import asset_read_config
+        from pyramids.stac._loader import _open_config
+
+        href = "/vsicurl/https://h/a.tif"
+        env = {"AWS_REQUEST_PAYER": "requester"}
+        loader_cfg = _open_config(href, "gdal", env).as_gdal_config()
+        # what dataset._stac._materialise_asset now installs (it is always a raster open)
+        dataset_cfg = asset_read_config(href, env).as_gdal_config()
+        assert loader_cfg == dataset_cfg, (loader_cfg, dataset_cfg)
+        # and it is the tuned preset, not the bare signer env the dataset path used to install
+        assert loader_cfg["GDAL_HTTP_MULTIPLEX"] == "YES", loader_cfg
+        assert loader_cfg["AWS_REQUEST_PAYER"] == "requester", "signer env must survive and win"
+
+    def test_non_raster_remote_keeps_signer_env_only(self):
+        from pyramids.base.remote import asset_read_config
+
+        env = {"AWS_REQUEST_PAYER": "requester"}
+        cfg = asset_read_config("s3://b/cube.nc", env, fast_read=False).as_gdal_config()
+        assert cfg == env, "a NetCDF/Zarr open must keep its sidecars (no readdir skip)"
+
+
 class TestMixedVrtKeepsLocalSidecars:
     """`_source_config` drops the readdir skip when any source is local (#2012)."""
 

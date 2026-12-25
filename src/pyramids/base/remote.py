@@ -1010,6 +1010,53 @@ _VSICURL_FAST_READ_KNOBS: dict[str, str] = remote_read_preset()
 """Fast single-file `/vsicurl/` read preset enabled by `CloudConfig(vsicurl_tuning=True)`."""
 
 
+def asset_read_config(
+    href: str, gdal_env: dict[str, str] | None = None, *, fast_read: bool = True
+) -> AbstractContextManager[Any]:
+    """Return the GDAL config context for opening a remote asset -- the one both open paths use.
+
+    The STAC loader (`stac.load_asset`) and the dataset-side materialisation (`dataset._stac`) both
+    resolve the same href and apply the same signer, but used to install different GDAL config
+    before the open, so the same input behaved differently depending on which API opened it
+    (#2013). Both now call this, so the installed config is identical for an identical href+signer.
+
+    A remote asset read as a plain raster (`fast_read`, the default) gets the shared
+    `remote_read_preset()`; formats that need sibling files (NetCDF/GRIB) or are not read by GDAL
+    (Zarr) pass `fast_read=False` so the readdir skip does not hide a `.aux.xml` sidecar. The signer
+    env wins on a key conflict, and a local href always takes the signer env alone.
+
+    Args:
+        href: The resolved, already-signed asset href.
+        gdal_env: The signer's already-resolved GDAL config, or `None` (resolved once, not re-asked,
+            so a token-refreshing signer is not billed or split across the open).
+        fast_read: Apply the remote-read preset for a remote href. The caller sets it from the
+            reader it will use -- true for a GDAL raster, false for NetCDF/GRIB/Zarr.
+
+    Returns:
+        A context manager installing the resolved config for the open.
+
+    Examples:
+        - A remote raster open carries the shared preset:
+            ```python
+            >>> asset_read_config("/vsicurl/https://h/a.tif").as_gdal_config()[
+            ...     "GDAL_DISABLE_READDIR_ON_OPEN"
+            ... ]
+            'EMPTY_DIR'
+
+            ```
+        - A non-raster (or local) open keeps the signer env alone:
+            ```python
+            >>> env = {"AWS_REQUEST_PAYER": "requester"}
+            >>> asset_read_config("s3://b/cube.nc", env, fast_read=False).as_gdal_config()
+            {'AWS_REQUEST_PAYER': 'requester'}
+
+            ```
+    """
+    if fast_read and is_remote(href):
+        return CloudConfig(extra={**remote_read_preset(), **(gdal_env or {})}, path=href)
+    return cloud_config_from_env(gdal_env, path=href)
+
+
 # Config keys GDAL's object-store handlers read *per path* (via
 # `VSIGetPathSpecificOption`), so scoping them to a bucket reaches the VSICurl
 # worker threads. An explicit allowlist, not an `AWS_`/`GS_` prefix match: keys

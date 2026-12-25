@@ -52,7 +52,11 @@ from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
-from pyramids.base.remote import cloud_config_from_env, redact_credentials
+from pyramids.base.remote import (
+    asset_read_config,
+    cloud_config_from_env,
+    redact_credentials,
+)
 from pyramids.dataset.grid import Grid
 from pyramids.dataset.stac_options import (
     Alignment,
@@ -264,7 +268,10 @@ def _materialise_asset(
         item, asset_key, rescale=rescale, cfg=cfg, collection_id=collection_id
     )
     if not overrides.is_empty:
-        with cloud_config_from_env(gdal_env, path=[href]):
+        # Open through the one shared asset-read config so this materialisation installs the same
+        # GDAL config load_asset does for the identical href+signer (#2013); it is always a raster
+        # (Dataset.read_file), so the remote fast-read preset applies.
+        with asset_read_config(href, gdal_env):
             try:
                 dataset = Dataset.read_file(href)
             except (OSError, RuntimeError) as exc:
