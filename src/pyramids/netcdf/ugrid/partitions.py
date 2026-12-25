@@ -32,53 +32,17 @@ union those subsets cannot do.
 
 from __future__ import annotations
 
-import pathlib
-import sys
 import warnings
 from collections.abc import Sequence
-from types import FrameType
 from typing import Any
 
 import numpy as np
 
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
 from pyramids.netcdf.ugrid.spatial import subset_mesh_by_faces
-
-# The pyramids source tree, used to find the first frame outside it.
-_PYRAMIDS_SRC = str(pathlib.Path(__file__).resolve().parents[2])
-
-
-def _caller_stacklevel(default: int = 2) -> int:
-    """Frames to skip so a warning is attributed to the caller, not to pyramids.
-
-    A fixed ``stacklevel`` cannot serve this module: the dropped-variable warning is reachable
-    at two depths -- :func:`combine_partitions` called directly, which this module's own doctest
-    demonstrates and CI runs, and one frame deeper through
-    :meth:`~pyramids.netcdf.ugrid.MeshDataset.combine_partitions`. A constant measured for the
-    facade lands outside the user's stack entirely on a direct call, which also breaks
-    de-duplication, since ``__warningregistry__`` keys on the attributed location.
-
-    Mirrors :func:`pyramids.dataset.ops.io._caller_stacklevel`, which solves the same problem
-    for a method reachable at four depths.
-
-    Args:
-        default: Returned when every frame is inside pyramids -- an internal caller, where there
-            is no user frame to blame.
-
-    Returns:
-        int: The ``stacklevel`` attributing the warning to the first frame outside the package.
-    """
-    depth = 1
-    frame: FrameType | None = sys._getframe(1)
-    while frame is not None:
-        if not frame.f_code.co_filename.startswith(_PYRAMIDS_SRC):
-            return depth
-        frame = frame.f_back
-        depth += 1
-    return default
-
 
 #: Per-face owning-domain variable D-Flow FM writes; a face is a ghost where this is not the
 #: partition's own domain. Other codes differ, so the name is a parameter (issue #1762).

@@ -15,8 +15,6 @@ rather than a band dimension; it lives in `_weighted`, which reuses this module'
 
 from __future__ import annotations
 
-import os
-import sys
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -65,6 +63,7 @@ from pyramids.base._reductions import (
 from pyramids.base._reductions import (
     window_members as _window_members,
 )
+from pyramids.base._stacklevel import _caller_stacklevel as _user_stacklevel
 from pyramids.base._timeseries import (
     anomaly_axis,
     argextremum_axis,
@@ -83,34 +82,6 @@ from pyramids.netcdf._mdim import scalar_no_data
 
 if TYPE_CHECKING:
     from pyramids.netcdf.netcdf import NetCDFBase
-
-
-_PACKAGE_ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-)
-"""The `pyramids` package directory, which `_user_stacklevel` walks out of."""
-
-
-def _user_stacklevel() -> int:
-    """How far up the caller's own frame sits, as `warnings.warn`'s `stacklevel` counts.
-
-    Counting the frames pyramids adds means a literal per call site, and one that is silently
-    wrong for any other route to the same warning: the members are reachable both as
-    `nc.rolling(...)`, which goes through a one-line facade, and as `nc.selection.rolling(...)`,
-    which does not, so no single number serves both. This walks out to the first frame outside
-    the package instead, so the warning lands on the line the user wrote whatever brought it
-    here — including a test calling the helper directly.
-
-    Returns:
-        int: The `stacklevel` for a `warnings.warn` in the function that calls this, `1` meaning
-        that function's own line.
-    """
-    level = 1
-    frame: Any = sys._getframe(1)
-    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE_ROOT):
-        frame = frame.f_back
-        level += 1
-    return level
 
 
 class _Applied(NamedTuple):
