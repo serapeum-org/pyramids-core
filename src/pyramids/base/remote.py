@@ -130,9 +130,7 @@ _ARCHIVE_EXT_ALTERNATION = "|".join(re.escape(ext) for ext in _ARCHIVE_EXT_TO_VS
 # (`host.gz/...`) are matched only when they also look like a path
 # archive segment — see `_extract_archive_search_region` which
 # strips the hostname before this regex is applied.
-_ARCHIVE_MARKER_RE = re.compile(
-    rf"\.({_ARCHIVE_EXT_ALTERNATION})(?=/)", re.IGNORECASE
-)
+_ARCHIVE_MARKER_RE = re.compile(rf"\.({_ARCHIVE_EXT_ALTERNATION})(?=/)", re.IGNORECASE)
 
 # Like `_ARCHIVE_MARKER_RE`, but it also matches an archive that *ends* the
 # path (no member selected, as a local `read_file("bundle.tgz")` passes) and it

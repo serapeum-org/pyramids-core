@@ -38,7 +38,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from pyramids.base._driver_discovery import fill_registry, validate_driver
 from pyramids.base._errors import (
-    FileFormatNotSupportedError,
     NoMeshTopologyError,
     UnsupportedMeshFormatError,
 )

@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 import pyramids
-
 from pyramids import errors as public_errors
 from pyramids.base._errors import (
     AlignmentError,
