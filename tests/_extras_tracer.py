@@ -42,15 +42,14 @@ TRACED_GATE = "require_optional"
 # Deliberately NOT the full set of gated packages. Wrapping `require_optional` sees every optional
 # import, but a package only belongs here once the tests that reach it already carry their marker --
 # otherwise the tracer fails CI on a pre-existing gap rather than on a regression. Measured over
-# `tests/{stac,cli,base,feature}` alone, adding `pyarrow` -> `parquet` and the stac pair surfaces 22
-# unmarked tests, almost all of them in `tests/stac`, protected today by a function-body
-# `pytest.importorskip` instead of a marker. Marking that surface is the `importorskip` sweep in
-# #2026, not this change; `dask`/`dask_geopandas` wait on the same sweep.
+# `tests/{stac,base,feature,cli}` with every package mapped: 75 tests lack a marker, 74 `parquet` and
+# 1 `stac`. 59 of them are in `tests/stac/test_geoparquet_spec.py`, which is marked `stac` but skips
+# on pyarrow through a module-level `importorskip` (#2026). Map a package once its tests are marked.
 #
 # `h5py` and `kerchunk` stay out for a different reason: both arrive with the `lazy` pixi feature,
 # but no marker in `tests/_marks.py::EXTRA_MARKERS` gates them on their own, so there is nothing to
-# tell a caller to add. `tests/guards/test_extras_gate_tracer.py` pins this map against the real
-# helpers, so a package cannot quietly drop out of scope.
+# tell a caller to add. `tests/guards/test_extras_gate_tracer.py` checks this map against every
+# package pyramids asks the gate for by name, so a new one needs a decision either way.
 PACKAGE_MARKERS: dict[str, str] = {
     "cleopatra": "plot",
     "xarray": "interop",

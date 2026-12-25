@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import pyramids
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from tests._extras_tracer import PACKAGE_MARKERS, TRACED_GATE, ExtrasGateTracer
 
@@ -34,20 +35,28 @@ def _called_names(node: ast.AST) -> set[str]:
 
 
 def _gated_packages() -> set[str]:
-    """Top-level package names the `import_<pkg>` helpers pass to the traced gate."""
+    """Top-level package names passed to the traced gate anywhere in pyramids' own source.
+
+    Scans the whole package, because modules outside `pyramids.base._utils` call the gate directly.
+    `_vendor` is third-party code. A computed name cannot be read here; the one such call, in
+    `pyramids.plot`, only ever asks for cleopatra modules.
+    """
+    root = Path(pyramids.__file__).parent
     packages = set()
-    for node in _utils_ast().body:
-        if isinstance(node, ast.FunctionDef) and node.name.startswith("import_"):
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Call)
-                    and isinstance(sub.func, ast.Name)
-                    and sub.func.id == TRACED_GATE
-                    and sub.args
-                    and isinstance(sub.args[0], ast.Constant)
-                    and isinstance(sub.args[0].value, str)
-                ):
-                    packages.add(sub.args[0].value.split(".")[0])
+    for module in root.rglob("*.py"):
+        if "_vendor" in module.relative_to(root).parts:
+            continue
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and TRACED_GATE in (
+                getattr(node.func, "id", None),
+                getattr(node.func, "attr", None),
+            ):
+                named = [kw.value for kw in node.keywords if kw.arg == "module_name"]
+                for requested in node.args[:1] or named:
+                    if isinstance(requested, ast.Constant) and isinstance(
+                        requested.value, str
+                    ):
+                        packages.add(requested.value.split(".")[0])
     return packages
 
 
@@ -222,10 +231,10 @@ class TestPackageMarkerMap:
         )
 
     def test_every_gated_package_is_mapped_or_knowingly_unmapped(self):
-        """Each package a helper asks the gate for is mapped, or listed as having no marker.
+        """Each package pyramids asks the gate for is mapped, or listed as having no marker.
 
-        Keeps the map from falling behind `pyramids.base._utils`: a new optional dependency there
-        surfaces here instead of being traced into silence.
+        Keeps the map from falling behind the source: a new optional dependency surfaces here
+        instead of being traced into silence.
         """
         # See PACKAGE_MARKERS' comment: h5py/kerchunk have no marker of their own, and the rest
         # wait on the `importorskip` -> marker sweep in #2026 because their tests are not yet
@@ -245,7 +254,7 @@ class TestPackageMarkerMap:
             if pkg not in PACKAGE_MARKERS and pkg not in knowingly_unmapped
         )
         assert not unmapped, (
-            f"pyramids.base._utils gates on {unmapped}, which PACKAGE_MARKERS does not map and "
+            f"pyramids gates on {unmapped}, which PACKAGE_MARKERS does not map and "
             f"which is not listed as knowingly unmapped - a test needing it would never be told"
         )
 
