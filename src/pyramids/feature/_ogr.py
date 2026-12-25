@@ -16,9 +16,7 @@ Do not import this module from user code; its signatures are unstable.
 from __future__ import annotations
 
 import io
-import itertools
 import json
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -27,49 +25,39 @@ from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
 from pyproj.exceptions import CRSError as _PyprojCRSError
 
+from pyramids.base._artifacts import mint_vsimem
 from pyramids.base._errors import VectorDriverError
 from pyramids.base.crs import crs_from_user_input
 
-# Process-wide monotonic counter guaranteeing `/vsimem/` path uniqueness;
-# see the note in `pyramids._io`. `next()` on an itertools.count is atomic
-# under the GIL.
-_VSIMEM_COUNTER = itertools.count()
-
 
 def _new_vsimem_path() -> str:
-    """Return a fresh unique `/vsimem/` path for a GeoJSON serialization.
+    """Return a fresh, registered `/vsimem/` path for a GeoJSON serialization.
 
-    The suffix is `<time_ns>_<counter>` — shorter than a UUID4 and
-    collision-proof within a single process run: the strictly increasing
-    counter guarantees uniqueness even when `time.time_ns` repeats within
-    a clock tick.
+    Delegates to `pyramids.base._artifacts.mint_vsimem`, the one home for minting a `/vsimem` path
+    and registering it for the exit sweep in a single call (#2016), so a serialization that fails
+    to unlink its own scratch path does not leak it for the life of the process. The hand-rolled
+    counter this replaced minted an unregistered `<time>_<counter>.geojson` name.
 
     Returns:
-        str: A `/vsimem/<time>_<counter>.geojson` path.
+        str: A registered `/vsimem/geojson_<uuid>.geojson` path.
 
     Examples:
-        - Check the shape of a freshly generated path:
+        - A freshly minted path lives under `/vsimem/` and ends in `.geojson`:
             ```python
             >>> from pyramids.feature._ogr import _new_vsimem_path
             >>> path = _new_vsimem_path()
-            >>> path.startswith("/vsimem/")
-            True
-            >>> path.endswith(".geojson")
+            >>> path.startswith("/vsimem/") and path.endswith(".geojson")
             True
 
             ```
-        - Two successive calls return distinct paths so concurrent
-          conversions cannot clobber each other:
+        - Two successive calls return distinct paths:
             ```python
-            >>> from pyramids.feature._ogr import _new_vsimem_path
-            >>> p1 = _new_vsimem_path()
-            >>> p2 = _new_vsimem_path()
-            >>> p1 != p2
+            >>> _new_vsimem_path() != _new_vsimem_path()
             True
 
             ```
     """
-    return f"/vsimem/{time.time_ns()}_{next(_VSIMEM_COUNTER)}.geojson"
+    return mint_vsimem("geojson", ".geojson")
 
 
 @contextmanager

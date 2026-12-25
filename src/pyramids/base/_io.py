@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import fnmatch
 import gzip
-import itertools
 import ntpath
 import re
 import tarfile
-import time
 import warnings
 import weakref
 import zipfile
@@ -17,6 +15,7 @@ import numpy as np
 from osgeo import gdal
 
 from pyramids.base import remote
+from pyramids.base._artifacts import mint_vsimem
 from pyramids.base._errors import FileFormatNotSupportedError
 
 if TYPE_CHECKING:
@@ -95,23 +94,15 @@ _VSI_PREFIX_KINDS: dict[str, str] = {
 # or as a file (a single compressed stream, which a plain gzip is)?
 _VSI_STAT_FLAGS = gdal.VSI_STAT_EXISTS_FLAG | gdal.VSI_STAT_NATURE_FLAG
 
-# Process-wide monotonic counter guaranteeing `/vsimem/` path uniqueness.
-# `time.time_ns()` repeats within a clock tick (coarse on Windows), so a
-# strictly increasing counter — not entropy — is what makes successive
-# paths collision-proof within a process run. `next()` on an
-# itertools.count is atomic under the GIL.
-_VSIMEM_COUNTER = itertools.count()
-
 
 def new_vsimem_path(suffix: str = ".tif") -> str:
-    """Return a fresh, unique GDAL ``/vsimem/`` path.
+    """Return a fresh, registered GDAL ``/vsimem/`` path.
 
-    Mirrors :func:`pyramids.feature._ogr._new_vsimem_path` but takes an
-    arbitrary extension so the same scheme can back rasters, NetCDFs, or
-    anything else. The ``<time_ns>_<counter>`` body is collision-proof
-    within a single process run: the strictly increasing counter
-    guarantees uniqueness even when ``time.time_ns()`` repeats within a
-    clock tick.
+    Delegates to :func:`pyramids.base._artifacts.mint_vsimem` -- the one home for minting a
+    ``/vsimem`` path and registering it for the exit sweep in a single call (#2016) -- so a path
+    this returns is tracked and cannot leak for the life of the process if a caller fails to unlink
+    it. Takes an arbitrary extension so the same scheme can back rasters, NetCDFs, or anything else;
+    the body is a uuid, unique within and across process runs.
 
     Args:
         suffix: Extension to append (including the leading dot). Used by
@@ -151,7 +142,7 @@ def new_vsimem_path(suffix: str = ".tif") -> str:
         bytes_to_gdal: Uses this to back an in-memory dataset.
         silent_unlink: Removes the path once the dataset is gone.
     """
-    return f"/vsimem/{time.time_ns()}_{next(_VSIMEM_COUNTER)}{suffix}"
+    return mint_vsimem("vsimem", suffix)
 
 
 def silent_unlink(path: str) -> None:

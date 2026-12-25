@@ -56,7 +56,6 @@ from at source-open time. Consequences to plan for:
 from __future__ import annotations
 
 import logging
-import uuid
 import warnings
 import weakref
 from collections.abc import Iterable, Sequence
@@ -67,7 +66,7 @@ from urllib.parse import quote
 
 from osgeo import gdal
 
-from pyramids.base._artifacts import register_vsimem, unregister_vsimem
+from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._coverage import run_gdal_op
 from pyramids.base.remote import (
     CloudConfig,
@@ -605,7 +604,10 @@ def build_vrt_from_stac(
     sources = [(href, _embed_source_options(href, gdal_env)) for href in hrefs]
     vsi_paths = [vsi_path for _href, vsi_path in sources]
     _warn_unembeddable_credentials(gdal_env, hrefs)
-    vrt_path = f"/vsimem/pyramids_scratch_{uuid.uuid4().hex}.vrt"
+    # Mint through the shared helper, which registers the path for the exit sweep at mint time, so
+    # a failure in `_build_vrt` below (which runs before anything else could register it) cannot
+    # orphan the artefact (#2016).
+    vrt_path = mint_vsimem("stac_vrt", ".vrt")
 
     # BuildVRT opens every source. Over `/vsicurl/` that costs a directory
     # listing plus a fan of sidecar probes per source unless the fast-read
@@ -620,9 +622,8 @@ def build_vrt_from_stac(
         dropped = _dropped_sources(sources, vrt_ds.GetFileList() or ())
         vrt_ds.FlushCache()
         vrt_ds = None
-        # Track the in-memory VRT *before* anything else can raise, so a failure
-        # below cannot orphan it beyond the process-exit sweep (M1).
-        register_vsimem(vrt_path)
+        # Already registered for the exit sweep by `mint_vsimem` at mint time (#2016); the
+        # weakref.finalize below reclaims it eagerly once the Dataset is collected.
         try:
             _check_dropped_sources(dropped, len(vsi_paths), asset, strict)
             # Persist the signer env on the returned Dataset: the VRT opens its
@@ -639,6 +640,6 @@ def build_vrt_from_stac(
     # Reclaim the VRT when the Dataset that needs it is collected, mirroring
     # `Dataset.from_bytes`. Without this a service building one mosaic per
     # request accumulates a /vsimem VRT per request for the life of the process;
-    # the `register_vsimem` above is only the process-exit backstop.
+    # `mint_vsimem`'s registration at mint time is only the process-exit backstop.
     weakref.finalize(dataset, _reclaim_vsimem, vrt_path)
     return dataset
