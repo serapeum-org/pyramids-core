@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pyproj import Transformer
 
-from pyramids.base._bbox import transform as transform_bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import CRSError
 from pyramids.base.crs import (
@@ -111,7 +110,8 @@ class _MeshSpatial(_MeshEngine):
                 ``(west, south, east, north)`` in the mesh CRS, or in ``epsg`` when supplied. Accepts
                 a tuple or a list. Selects the faces whose centre is in the box; not affected by
                 ``touch``. In degrees, `west > east` is a box across the 180 line. A side may be
-                infinite. Mutually exclusive with ``mask``.
+                infinite, unless the box is in another CRS that is not in degrees. Mutually
+                exclusive with ``mask``.
             epsg (int, keyword-only):
                 CRS of ``bbox``. When it differs from the mesh CRS the box is reprojected to the mesh
                 CRS and subset by its envelope; when it equals the mesh CRS it is a no-op. Defaults to
@@ -157,26 +157,7 @@ class _MeshSpatial(_MeshEngine):
         if bbox is not None:
             if mask is not None:
                 raise ValueError("crop accepts either `mask` or `bbox`, not both")
-            native = self._ds.crs
-            foreign = None if epsg is None else crs_from_user_input(epsg)
-            given = native if foreign is None else foreign
-            edges = checked_box(bbox, wraps=given is not None and given.is_geographic)
-            if foreign is not None and (
-                self._ds.epsg is None or foreign.to_epsg() != self._ds.epsg
-            ):
-                if native is None:
-                    raise ValueError(
-                        f"cannot reproject a bbox given in {epsg!r} into a mesh that has no "
-                        "CRS; drop epsg to treat the bbox as native coordinates"
-                    )
-                # Reproject the bbox to the mesh CRS and subset by its envelope, so the bbox path
-                # selects faces with the same rule regardless of the source CRS. The edges are
-                # followed, not the corners alone: a projected edge bulges.
-                edges = transform_bbox(edges, foreign, native)
-            mesh, data_variables = crop_to_box(
-                self._ds, edges, wraps=native is not None and native.is_geographic
-            )
-            result = self._ds._wrap_subset(mesh, data_variables)
+            result = self._crop_to_bbox(bbox, epsg)
         elif mask is not None:
             # Call the private clipper directly. This used to avoid a deprecation warning
             # from the `analysis.clip` alias; that alias was removed at 0.90.0 and
@@ -189,6 +170,34 @@ class _MeshSpatial(_MeshEngine):
                 "crop requires a `mask` (polygon) or a `bbox` (west, south, east, north) tuple"
             )
         return result
+
+    def _crop_to_bbox(self, bbox: Any, epsg: Any, densify: int = 21) -> MeshDataset:
+        """The faces whose centres are in a box, for `crop` and `selection.subset`.
+
+        Args:
+            bbox: `(west, south, east, north)` in `epsg`.
+            epsg: The CRS of `bbox`, or `None` for the mesh's own.
+            densify: Points per box edge used when reprojecting.
+
+        Returns:
+            MeshDataset: The sub-mesh.
+
+        Raises:
+            ValueError: `bbox` cannot be a box, or cannot be placed on the mesh.
+        """
+        self._ds._require_mesh2d("cropping to a region (crop)")
+        native = self._ds.crs
+        source = None if epsg is None else crs_from_user_input(epsg)
+        frame = native if source is None else source
+        edges = checked_box(bbox, wraps=frame is not None and frame.is_geographic)
+        if source is not None and native is None:
+            raise ValueError(
+                f"cannot reproject a bbox given in {epsg!r} into a mesh that has no CRS; leave "
+                "its CRS out (no `epsg`, or `crs=None`) to treat the bbox as native coordinates"
+            )
+        if source is not None and source.to_epsg() == self._ds.epsg is not None:
+            source = None
+        return self._ds._wrap_subset(*crop_to_box(self._ds, edges, source, densify))
 
     @stamps_history()
     def to_crs(

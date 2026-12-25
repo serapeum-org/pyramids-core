@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
+from tests.netcdf.ugrid.conftest import make_square_row
 
 PI = float(np.pi)
 
@@ -203,6 +204,30 @@ class TestCropChecksItsBox:
         kept = self._band(*frame).spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0))
         assert sorted(kept["west"].data.tolist()) == expected
 
+    @pytest.mark.parametrize("epsg", [4326, 4258, 4269, 4283])
+    @pytest.mark.parametrize("frame", [(-180.0, 180.0), (0.0, 360.0)])
+    @pytest.mark.parametrize(
+        ("west", "east", "expected"),
+        [(170.0, -170.0, {170, 180}), (190.0, 220.0, {190, 200, 210})],
+    )
+    def test_a_box_past_180_in_any_datum(self, epsg, frame, west, east, expected):
+        """Moving such a box whole can give the rest of the globe instead, as from NAD83."""
+        mesh = self._band(*frame)
+        box = (west, -5.0, east, 20.0)
+        kept = mesh.spatial.crop(bbox=box, epsg=epsg)
+        assert {int(west) % 360 for west in kept["west"].data} == expected
+        part = mesh.selection.subset("west", bbox=box, crs=epsg)
+        assert part["west"].data.tolist() == kept["west"].data.tolist()
+
+    @pytest.mark.parametrize("stop", [190.0, 200.0])
+    def test_a_mesh_that_ends_just_past_the_line(self, stop):
+        kept = self._band(150.0, stop).spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0))
+        assert kept["west"].data.tolist() == [170.0, 180.0]
+
+    def test_a_mesh_without_faces(self):
+        empty = self._band(0.0, 40.0).spatial.crop(bbox=(50.0, 0.0, 60.0, 10.0))
+        assert empty.spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0)).n_face == 0
+
     def test_a_box_across_the_180_line_onto_a_projected_mesh(self):
         """EPSG:3832 is centred on the Pacific, so the line is not an edge there."""
         mesh = self._band(150.0, 210.0).spatial.to_crs(3832)
@@ -212,3 +237,11 @@ class TestCropChecksItsBox:
     def test_an_open_side(self):
         kept = self._band(0.0, 40.0).spatial.crop(bbox=(20.0, 0.0, np.inf, 10.0))
         assert kept["west"].data.tolist() == [20.0, 30.0]
+
+    def test_an_open_side_in_another_crs(self):
+        """In degrees it ends at 180 or at a pole; elsewhere there is nowhere to end it."""
+        mesh = make_square_row([1.0] * 4, size=1000.0, x0=500000.0, y0=5000000.0)
+        box = (0.0, 40.0, np.inf, np.inf)
+        assert mesh.spatial.crop(bbox=box, epsg=4326).n_face == 4
+        with pytest.raises(ValueError, match="infinite side"):
+            mesh.spatial.crop(bbox=(0.0, 0.0, np.inf, 1e7), epsg=3857)

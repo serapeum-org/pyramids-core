@@ -299,22 +299,12 @@ def _reaches_antimeridian_seam(ds: RasterBase) -> bool:
         True when the extent reaches the seam; False otherwise.
     """
     lon_min, lon_max = float(ds.total_bounds[0]), float(ds.total_bounds[2])
-    return _extent_reaches_seam(lon_min, lon_max, abs(ds.geotransform[1]))
-
-
-def _extent_reaches_seam(lon_min: float, lon_max: float, cell_x: float) -> bool:
-    """Whether longitudes from `lon_min` to `lon_max` reach the edge a wrapping box crosses.
-
-    The numeric core of :func:`_reaches_antimeridian_seam`, shared with the mesh crop. `cell_x`
-    is the width of a cell, or of a typical face, and serves as the tolerance.
-    """
+    cell_x = abs(ds.geotransform[1])
     if lon_max > 180.0 + cell_x:
         # 0..360 frame: the wrap is at the 0/360 edge, so require a near-full span.
-        reaches = lon_max >= 360.0 - cell_x and lon_min <= cell_x
-    else:
-        # -180..180 frame: the extent must touch +180 or -180.
-        reaches = lon_max >= 180.0 - cell_x or lon_min <= -180.0 + cell_x
-    return reaches
+        return lon_max >= 360.0 - cell_x and lon_min <= cell_x
+    # -180..180 frame: the extent must touch +180 or -180.
+    return lon_max >= 180.0 - cell_x or lon_min <= -180.0 + cell_x
 
 
 def _require_antimeridian_seam(

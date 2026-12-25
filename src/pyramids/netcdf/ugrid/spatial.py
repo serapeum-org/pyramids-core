@@ -26,8 +26,8 @@ from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.ops import unary_union
 
+from pyramids.base._bbox import transform as transform_bbox
 from pyramids.base.crs import sr_from_epsg
-from pyramids.dataset.engines.spatial import _extent_reaches_seam, _split_lon_bbox
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.graph import _face_polygons
 from pyramids.netcdf.ugrid.mesh import Mesh2d
@@ -335,41 +335,87 @@ def subset_by_bounds(
 
 
 def crop_to_box(
-    dataset: Any, bbox: Box, *, wraps: bool
+    dataset: Any, bbox: Box, source: CRS | None = None, densify: int = 21
 ) -> tuple[Mesh2d, dict[str, MeshVariable]]:
-    """Subset a mesh to the faces whose centres are in a box in its own CRS.
+    """Subset a mesh to the faces whose centres are in a box.
 
     Args:
         dataset: Source MeshDataset.
         bbox: `(west, south, east, north)`, already checked by :func:`checked_box`.
-        wraps: Whether the CRS is geographic, where `west > east` crosses the 180 line.
+        source: The CRS of `bbox`, or `None` for the mesh's own.
+        densify: Points per box edge used when reprojecting.
 
     Returns:
         tuple: `(mesh, data_variables)` for the faces in the box.
 
     Raises:
-        ValueError: The box crosses the 180 line and the mesh does not reach it.
+        ValueError: The box crosses the 180 line and the mesh does not reach it, or it has an
+            infinite side that cannot be reprojected.
     """
-    boxes = [bbox]
-    if wraps and bbox[0] > bbox[2]:
-        mesh = dataset.mesh
-        corners = mesh.face_node_connectivity.as_masked()
-        longitude = np.ma.masked_array(
-            mesh.node_x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
-        )
-        # The width of a typical face, as a raster uses the width of a cell. The median, since a
-        # face across the 180 line can look as wide as the globe.
-        spans = np.ma.max(longitude, axis=1) - np.ma.min(longitude, axis=1)
-        width = float(np.median(np.asarray(spans)))
-        lon_min, lon_max = float(mesh.node_x.min()), float(mesh.node_x.max())
-        boxes = _split_lon_bbox(bbox, lon_max, width)
-        if len(boxes) > 1 and not _extent_reaches_seam(lon_min, lon_max, width):
+    mesh, native = dataset.mesh, dataset.crs
+    globe = native is not None and native.is_geographic
+    if globe and bbox[0] > bbox[2] and mesh.n_face:
+        _require_the_180_line(mesh, bbox)
+    if source is None:
+        in_degrees = globe and bool(np.isfinite([bbox[0], bbox[2]]).all())
+        boxes = _within_one_turn(bbox) if in_degrees else [bbox]
+    else:
+        # Cut at the 180 line before it is moved: a box across it can come back as the rest of
+        # the globe, which happens between some datums.
+        boxes = _within_one_turn(bbox) if source.is_geographic else [bbox]
+        if not np.isfinite(boxes).all():
             raise ValueError(
-                f"bbox has west={bbox[0]} > east={bbox[2]}, which crosses the 180 line, but "
-                f"the mesh runs from {lon_min:g} to {lon_max:g} and does not reach it. The bbox "
-                "may be transposed."
+                f"bbox {bbox} has an infinite side, which has no place in the mesh CRS. Give "
+                "all four edges, or the box in the mesh CRS."
             )
-    return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))
+        boxes = [transform_bbox(part, source, native, densify) for part in boxes]
+    return _subset_mesh_by_face_indices(
+        dataset, _faces_in_boxes(mesh, boxes, turns=globe)
+    )
+
+
+def _within_one_turn(bbox: Box) -> list[Box]:
+    """A box in degrees as one or two boxes between -180 and 180, cut at the 180 line.
+
+    An infinite side ends at 180, or at a pole.
+    """
+    west, south, east, north = bbox
+    west = -180.0 if west == -np.inf else west
+    east = 180.0 if east == np.inf else east
+    south, north = max(south, -90.0), min(north, 90.0)
+    turns = 360.0 * np.floor((west + 180.0) / 360.0)
+    west, east = west - turns, east - turns
+    if west > east:
+        east += 360.0
+    if east - west >= 360.0:
+        boxes = [(-180.0, south, 180.0, north)]
+    elif east > 180.0:
+        boxes = [(west, south, 180.0, north), (-180.0, south, east - 360.0, north)]
+    else:
+        boxes = [(west, south, east, north)]
+    return boxes
+
+
+def _require_the_180_line(mesh: Mesh2d, bbox: Box) -> None:
+    """Refuse a box across the 180 line on a mesh that ends before it.
+
+    `west > east` on such a mesh is more likely a transposed box, which would otherwise keep all
+    but the part it names. A mesh reaches the line when it ends within a face of it.
+    """
+    corners = mesh.face_node_connectivity.as_masked()
+    longitude = np.ma.masked_array(
+        mesh.node_x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
+    )
+    # The median, since a face across the line can look as wide as the globe.
+    spans = np.ma.max(longitude, axis=1) - np.ma.min(longitude, axis=1)
+    width = float(np.median(np.asarray(spans)))
+    first, last = float(mesh.node_x.min()), float(mesh.node_x.max())
+    if not any(first - width <= line <= last + width for line in (-180.0, 180.0)):
+        raise ValueError(
+            f"bbox has west={bbox[0]} > east={bbox[2]}, which crosses the 180 line, but the "
+            f"mesh runs from {first:g} to {last:g} and does not reach it. The bbox may be "
+            "transposed."
+        )
 
 
 def checked_box(bbox: Any, *, wraps: bool) -> Box:
@@ -402,12 +448,22 @@ def checked_box(bbox: Any, *, wraps: bool) -> Box:
     return west, south, east, north
 
 
-def _faces_in_boxes(mesh: Mesh2d, boxes: list[Box]) -> list[int]:
-    """The faces whose centres are in any of the boxes."""
+def _faces_in_boxes(
+    mesh: Mesh2d, boxes: list[Box], *, turns: bool = False
+) -> list[int]:
+    """The faces whose centres are in any of the boxes.
+
+    With `turns` the x is a longitude, and a face a whole turn away from a box is in it as well:
+    190 and -170 are one place.
+    """
     x, y = mesh.face_centroids
     inside = np.zeros(mesh.n_face, dtype=bool)
     for west, south, east, north in boxes:
-        inside |= (x >= west) & (x <= east) & (y >= south) & (y <= north)
+        whole = turns and np.isfinite(west) and np.isfinite(east)
+        in_x = np.zeros(mesh.n_face, dtype=bool)
+        for turn in (0.0, 360.0, -360.0) if whole else (0.0,):
+            in_x |= (x + turn >= west) & (x + turn <= east)
+        inside |= in_x & (y >= south) & (y <= north)
     return np.flatnonzero(inside).tolist()
 
 
