@@ -44,6 +44,7 @@ from pyramids.dataset.cog.options import _reconcile_predictor_with_nbits
 from pyramids.dataset.cog.validate import _resolve_read_config, config_context
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._validate import world_to_pixel
+from pyramids.dataset.window import Window
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import (  # noqa: F401  (forward ref in _Engine["Dataset"])
@@ -171,6 +172,52 @@ def _cached_transformer(src_crs: Any, dst_crs: Any) -> Transformer:
     # database but not pyproj's still builds a transformer (issue #943).
     return Transformer.from_crs(
         crs_from_user_input(src_crs), crs_from_user_input(dst_crs), always_xy=True
+    )
+
+
+def _degenerate_window(
+    geotransform: tuple[float, float, float, float, float, float],
+    min_x: float,
+    min_y: float,
+    max_x: float,
+    max_y: float,
+) -> Window:
+    """The pixel window for a bbox that is zero-extent on one or both axes.
+
+    `Window.from_bounds` requires ``min < max`` on both axes, so a point bbox -- or one
+    collapsed on a single axis -- is resolved here instead, per axis and in PIXEL space:
+    the collapsed axis takes the single cell that CONTAINS its coordinate (floor), and
+    the live axis keeps the ordinary floor/ceil span.
+
+    Widening the collapsed axis by a cell in MAP space is the obvious alternative and is
+    wrong twice over. It spans two cells unless the coordinate happens to sit on a cell
+    edge, so the returned shape would depend on the caller's sub-cell position -- and
+    with ``dst_height=1`` the two source lines are resampled into one. On y it also grows
+    northward, landing on the far side of a boundary from
+    :meth:`pyramids.dataset.engines.cell._Cell.rowcol`, whose documented convention is
+    that a coordinate on a boundary falls in the cell that contains it.
+
+    Args:
+        geotransform: The GDAL 6-tuple of the raster.
+        min_x: Western edge of the requested box, in the raster's CRS.
+        min_y: Southern edge.
+        max_x: Eastern edge; equal to `min_x` when the box is zero-width.
+        max_y: Northern edge; equal to `min_y` when the box is zero-height.
+
+    Returns:
+        Window: One cell on each collapsed axis, the covering span on each live one.
+    """
+    col_a, row_a = world_to_pixel(geotransform, min_x, max_y)
+    col_b, row_b = world_to_pixel(geotransform, max_x, min_y)
+    col_off = int(math.floor(min(col_a, col_b)))
+    row_off = int(math.floor(min(row_a, row_b)))
+    span_cols = int(math.ceil(max(col_a, col_b))) - col_off
+    span_rows = int(math.ceil(max(row_a, row_b))) - row_off
+    return Window(
+        col_off,
+        row_off,
+        1 if min_x == max_x else max(span_cols, 1),
+        1 if min_y == max_y else max(span_rows, 1),
     )
 
 
@@ -832,7 +879,8 @@ class _COG(_Engine["Dataset"]):
         below).
 
         Args:
-            bbox: `(min_x, min_y, max_x, max_y)` window in `bbox_crs`.
+            bbox: `(min_x, min_y, max_x, max_y)` window in `bbox_crs`. The ordering
+                is required: an inverted box raises rather than being normalised.
             dst_width: Output width in pixels. Defaults to the source window
                 width (no decimation).
             dst_height: Output height in pixels. Defaults to the source window
@@ -901,6 +949,8 @@ class _COG(_Engine["Dataset"]):
                 `dst_width`/`dst_height`; or `gsd` is not a positive finite
                 number (0, negative, NaN, or infinite).
             OutOfBoundsError: The window does not intersect the raster at all.
+            ValueError: If `bbox` is inverted -- `min_x >= max_x` or
+                `min_y >= max_y` on the dataset's axes.
 
         Note:
             A window that only **partially** overlaps the raster is **not**
@@ -1004,29 +1054,31 @@ class _COG(_Engine["Dataset"]):
         ds = self._ds._raster
         min_x, min_y, max_x, max_y = self._reproject_bbox(bbox, bbox_crs)
         geotransform = ds.GetGeoTransform()
-        px_tl, py_tl = world_to_pixel(geotransform, min_x, max_y)
-        px_br, py_br = world_to_pixel(geotransform, max_x, min_y)
+        # The shared window home, which solves all FOUR corners through the 2x2 inverse.
+        # Reading only the top-left and bottom-right corners is exact on a north-up grid
+        # and wrong on a rotated one, where the other two corners reach further: it
+        # mis-sized both axes in both directions, returning (4, 3) for a box covering
+        # (4, 4) and (12, 7) for one covering (10, 10).
+        if min_x == max_x or min_y == max_y:
+            requested = _degenerate_window(geotransform, min_x, min_y, max_x, max_y)
+        else:
+            requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
+        req_xoff, req_yoff = requested.col_off, requested.row_off
+        req_xsize, req_ysize = requested.cols, requested.rows
 
-        # The full requested window, in source pixel coordinates (may extend
-        # beyond the raster on any side).
-        req_xoff = int(math.floor(min(px_tl, px_br)))
-        req_yoff = int(math.floor(min(py_tl, py_br)))
-        req_xsize = int(math.ceil(max(px_tl, px_br))) - req_xoff
-        req_ysize = int(math.ceil(max(py_tl, py_br))) - req_yoff
-        if req_xsize <= 0 or req_ysize <= 0:
-            raise OutOfBoundsError(
-                f"bbox {bbox} (crs {bbox_crs}) has zero pixel extent"
-            )
-
-        # Intersection of the requested window with the raster.
-        ix0 = max(0, req_xoff)
-        iy0 = max(0, req_yoff)
-        ix1 = min(ds.RasterXSize, req_xoff + req_xsize)
-        iy1 = min(ds.RasterYSize, req_yoff + req_ysize)
-        if ix1 - ix0 <= 0 or iy1 - iy0 <= 0:
+        # Intersection of the requested window with the raster. The requested window is
+        # kept whole for sizing and for the returned geotransform, so a bbox that
+        # overhangs an edge still comes back at the size it asked for with the overhang
+        # no-data filled -- the padding contract `test_partial_overlap_pads_with_nodata`
+        # pins. `crop` answers `None` where this method raises, so the emptiness protocol
+        # stays here rather than being inherited from the home.
+        inside = requested.crop(rows=ds.RasterYSize, cols=ds.RasterXSize)
+        if inside is None:
             raise OutOfBoundsError(
                 f"bbox {bbox} (crs {bbox_crs}) does not intersect the raster"
             )
+        ix0, iy0 = inside.col_off, inside.row_off
+        ix1, iy1 = ix0 + inside.cols, iy0 + inside.rows
 
         out_w = dst_width if dst_width is not None else req_xsize
         out_h = dst_height if dst_height is not None else req_ysize

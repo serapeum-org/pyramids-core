@@ -13,7 +13,7 @@ import argparse
 import json
 import os
 
-from pyramids._cli_shared import info_print
+from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.stac import download_item_collection, search
 
 
@@ -44,15 +44,22 @@ def _cmd_stac_search(args: argparse.Namespace) -> int:
 
 
 def _cmd_stac_download(args: argparse.Namespace) -> int:
-    """Handle ``pyramids stac download`` — search, then pull assets to ``--out``.
+    """Handle `pyramids stac download` — search, then pull assets to `--out`.
 
     Args:
-        args: Parsed args with ``url``, ``collections``, ``bbox``, ``datetime``,
-            ``assets``, ``max_items``, ``out``.
+        args: Parsed args with `url`, `collections`, `bbox`, `datetime`,
+            `assets`, `max_items`, `out`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--out` holds an `item-collection.json` and `--overwrite` was
+            not passed.
     """
+    # stac-asset writes this file last, once every asset is down, and skips assets that
+    # already exist. So checking it alone still lets a failed download resume.
+    refuse_existing(os.path.join(args.out, "item-collection.json"), args.overwrite)
     os.makedirs(args.out, exist_ok=True)
     items = search(
         args.url,
@@ -104,4 +111,10 @@ def add_stac_commands(sub: argparse._SubParsersAction) -> None:
     )
     s_dl.add_argument("--max-items", dest="max_items", type=int)
     s_dl.add_argument("--out", required=True, help="output directory")
+    s_dl.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace an existing item-collection.json in --out (asset files already "
+        "there are kept)",
+    )
     s_dl.set_defaults(func=_cmd_stac_download)

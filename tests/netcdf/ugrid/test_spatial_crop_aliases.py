@@ -15,7 +15,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon, box
 
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
+from tests.netcdf.ugrid.conftest import make_square_row
 
 pytestmark = pytest.mark.core
 
@@ -70,3 +72,56 @@ class TestCropBboxReprojectsWithEpsg:
         assert via_epsg.n_face == expected.n_face, (
             f"{via_epsg.n_face} vs {expected.n_face}"
         )
+
+
+class TestCropByABoxInAnotherCrs:
+    """The box is placed on the mesh with its edges followed, not its corners alone (#1944)."""
+
+    BOX = (-100.0, 20.0, -80.0, 50.0)
+
+    def test_a_face_past_the_corners_is_kept(self):
+        """On a conic projection the edge between two corners bulges past both of them.
+
+        The southern edge of this box reaches y = -324039 in EPSG:5070, and its corners only
+        -315034. The face lies between the two.
+        """
+        mesh = make_square_row([1.0], epsg=5070, size=1000.0, x0=0.0, y0=-320000.0)
+        assert mesh.spatial.crop(bbox=self.BOX, epsg=4326).n_face == 1
+        part = mesh.selection.subset("depth", bbox=self.BOX, crs=4326)
+        assert part.n_face == 1
+
+    def test_a_mesh_whose_crs_has_no_epsg_code(self):
+        """It has a CRS, so a box in another one can be placed on it."""
+        mesh = make_square_row([1.0, 2.0], epsg=4326).spatial.to_crs("ESRI:54030")
+        assert mesh.epsg is None
+        kept = mesh.spatial.crop(bbox=(-0.5, -0.5, 1.0, 1.5), epsg=4326)
+        assert kept["depth"].data.tolist() == [1.0]
+
+
+class TestFeaturesInAnotherCrs:
+    """Features are placed on the mesh by their CRS, whichever method takes them (#1948)."""
+
+    #: Inside the first of two squares, on a mesh in degrees.
+    REGION = box(0.1, 0.1, 0.9, 0.9)
+
+    @pytest.mark.parametrize("epsg", [4326, 3857, 32631])
+    @pytest.mark.parametrize(
+        "kind", [gpd.GeoDataFrame, FeatureCollection, gpd.GeoSeries]
+    )
+    def test_every_method_finds_the_same_face(self, epsg, kind):
+        mesh = make_square_row([1.0, 2.0], epsg=4326)
+        region = gpd.GeoSeries([self.REGION], crs=4326).to_crs(epsg)
+        if kind is not gpd.GeoSeries:
+            region = kind(geometry=region)
+        assert mesh.spatial.crop(region)["depth"].data.tolist() == [1.0]
+        burned = mesh.io.burn(region, 5.0)["burned"].data
+        np.testing.assert_array_equal(burned, [5.0, np.nan])
+        if kind is not gpd.GeoSeries:
+            table = mesh.vector.to_geodataframe("depth", mask=region)
+            assert table["depth"].tolist() == [1.0]
+
+    def test_features_without_a_crs_are_in_the_mesh_coordinates(self):
+        mesh = make_square_row([1.0, 2.0], epsg=4326)
+        region = gpd.GeoDataFrame(geometry=[self.REGION])
+        assert mesh.spatial.crop(region).n_face == 1
+        assert mesh.spatial.crop(self.REGION).n_face == 1

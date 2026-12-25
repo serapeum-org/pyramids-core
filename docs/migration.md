@@ -178,6 +178,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the
+default, used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask
+that holds no centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is
+unchanged and goes by the cell centres ([#1974](https://github.com/serapeum-org/pyramids-core/issues/1974)).
+
 **The flat method surface is gone; the engine accessors are the API.** Every member that forwarded to an
 engine has been removed, along with the xarray-named aliases. `Dataset` went from 200 public members to 70
 and `MeshDataset` from 182 to 65. The replacement is always the same shape — insert the engine:
@@ -1401,6 +1406,14 @@ stderr and forwards (its only spelling difference, `--cols`, maps to `--columns`
 As with the reproject rename, a `pyramids.yaml` section keyed `raster: {create-empty: …}` only applies to the
 deprecated alias — move it under `raster: {create: …}` when you switch the command.
 
+**`process run` and `stac download` no longer replace earlier output unasked.** Hard change, no warning: a script
+that re-runs either command into the same `--out` now exits 1. Pass the new `--overwrite` flag to keep the previous
+behaviour.
+
+- `pyramids process run` refuses a non-empty `--out` directory and an existing `--manifest`, before the batch starts.
+- `pyramids stac download` refuses an `--out` that holds an `item-collection.json`, the file written once every asset is
+  down. A download that failed part-way has no such file, so it still resumes without the flag.
+
 ### 0.47.0
 
 **`pyramids calc` refuses a first input with no CRS.** The result cannot be georeferenced and pyramids will not
@@ -1432,6 +1445,17 @@ These change what an existing call answers, **without a warning**:
   raises for a lower bound equal to its upper one or a `None` inside the pair (use `np.inf`). They used to pass the
   check and then answer `NaN` in every cell
   ([#1934](https://github.com/serapeum-org/pyramids-core/issues/1934)).
+- **`spatial.crop(mask)` and `io.burn(geometry)`** on a mesh reproject features that declare another CRS. They used to
+  compare the raw coordinates, so a mask in metres kept a whole mesh in degrees
+  ([#1948](https://github.com/serapeum-org/pyramids-core/issues/1948)).
+- **`spatial.crop(bbox=...)`** on a mesh keeps the faces along a box edge that curves in the mesh CRS, takes
+  `west > east` in degrees for a box across the 180 line, and raises for four numbers that are not a box. It used to
+  answer an empty mesh for the last two. An infinite side raises for a box in another CRS, except the south or north of
+  one in degrees. `selection.subset(bbox=...)` follows the same rules
+  ([#1944](https://github.com/serapeum-org/pyramids-core/issues/1944),
+  [#1959](https://github.com/serapeum-org/pyramids-core/issues/1959)).
+- **`analysis.focal_std`** on a mesh is right for values far larger than their spread, where it answered 0 or many times
+  too much ([#1945](https://github.com/serapeum-org/pyramids-core/issues/1945)).
 - **`analysis.footprint`** returns a `GeoDataFrame` with the mesh CRS, one row per separate outline, or `None` when
   nothing is covered.
 - **`selection.groupby_bins`** with explicit edges leaves out a step on the first edge, and raises for a step outside

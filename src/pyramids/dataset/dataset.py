@@ -1252,6 +1252,12 @@ class Dataset(RasterBase):
         """Internal, non-deprecated crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""
         return self.spatial.crop(*args, **kwargs)
 
+    def _crop_touched(self, mask):
+        """Internal crop to every cell a polygon overlaps, where `crop` goes by the cell centres."""
+        return self.spatial._crop_with_polygon_warp(
+            mask, touch=True, cutline_all_touched=True
+        )
+
     def _to_crs(self, *args, **kwargs):
         """Internal, non-deprecated reproject (`NetCDFBase` overrides to materialize a multidim view)."""
         return self.spatial.to_crs(*args, **kwargs)

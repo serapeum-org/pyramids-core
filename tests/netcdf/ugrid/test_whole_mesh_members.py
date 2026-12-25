@@ -221,7 +221,7 @@ class TestSubset:
             run.subset("nope")
         with pytest.raises(ValueError, match="no face has its centre"):
             run.subset("depth", bbox=(50.0, 50.0, 51.0, 51.0), crs=None)
-        with pytest.raises(ValueError, match="min_x"):
+        with pytest.raises(ValueError, match="must be a 4-tuple"):
             run.subset("depth", bbox=(0.0, 1.0))
         bare = make_square_row([1.0])
         bare._crs_wkt = bare._cached_crs = None

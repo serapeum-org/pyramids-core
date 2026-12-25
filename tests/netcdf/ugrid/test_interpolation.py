@@ -15,6 +15,7 @@ from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshTopologyInfo, MeshVariable
+from tests.netcdf.ugrid.conftest import make_square_row
 
 pytestmark = pytest.mark.core
 
@@ -280,3 +281,38 @@ class TestInterpolationEdgeCases:
         mesh, data = grid_mesh
         grid, _ = mesh_to_grid(mesh, data, "face", cell_size=10.0)
         assert grid.shape == (1, 1), f"Expected (1, 1), got {grid.shape}"
+
+
+class TestToDatasetChecksItsCellSize:
+    """`to_dataset(cell_size=)` refuses a size that is not one, and never gives an empty axis (#1976)."""
+
+    @pytest.mark.parametrize(
+        "bounds",
+        [(0.0, 1.0, 2.0, 0.0), (2.0, 0.0, 0.0, 1.0), (0.0, 0.0, float("nan"), 1.0)],
+    )
+    def test_bounds_the_wrong_way_round(self, bounds):
+        """One cell is the least a grid gets, which must not hide a negative span."""
+        mesh = make_square_row([1.0, 2.0])
+        with pytest.raises(ValueError, match="bounds must be"):
+            mesh.io.to_dataset("depth", 1.0, bounds=bounds)
+
+    @pytest.mark.parametrize("cell_size", [0, 0.0, -1.0, float("nan")])
+    def test_a_size_that_is_not_positive(self, cell_size):
+        mesh = make_square_row([1.0, 2.0])
+        with pytest.raises(ValueError, match="cell_size must be positive"):
+            mesh.io.to_dataset("depth", cell_size=cell_size)
+
+    def test_a_mesh_without_height_gets_one_row(self):
+        mesh = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.zeros(3),
+            face_node_connectivity=np.array([[0, 1, 2]]),
+            data={"depth": np.array([7.0])},
+        )
+        raster = mesh.io.to_dataset("depth", cell_size=0.5)
+        assert raster.shape == (1, 1, 4)
+
+    def test_a_last_partial_cell_is_still_covered(self):
+        """The raster reaches past the mesh rather than stopping short of it."""
+        raster = make_square_row([1.0, 2.0, 3.0]).io.to_dataset("depth", cell_size=0.9)
+        assert raster.shape == (1, 2, 4)

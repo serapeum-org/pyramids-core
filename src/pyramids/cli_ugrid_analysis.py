@@ -36,6 +36,7 @@ import pandas as pd
 import shapely
 
 from pyramids._cli_shared import (
+    emit,
     info_print,
     json_sanitize,
     map_lookup_errors,
@@ -65,20 +66,6 @@ _COMBINE_OPS = {
     "minimum": np.minimum,
     "maximum": np.maximum,
 }
-
-
-def _print_payload(args: argparse.Namespace, payload: dict) -> None:
-    """Emit a scalar/summary payload as JSON or as ``key: value`` lines.
-
-    Args:
-        args: Parsed args carrying the ``json`` flag.
-        payload: The mapping to print.
-    """
-    if args.json:
-        print(json.dumps(json_sanitize(payload)))
-    else:
-        for key, value in payload.items():
-            print(f"{key}: {value}")
 
 
 def _emit_records(args: argparse.Namespace, frame: pd.DataFrame) -> None:
@@ -413,7 +400,11 @@ def _cmd_domain_area(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
         area = mesh.analysis.domain_area(variable_name=args.var, unit=args.unit)
-    _print_payload(args, {"area": float(area)})
+    # `unit` mirrors the raster side's key so a script reading `result["unit"]` works on
+    # either model; `band` is left out because a mesh has no bands (#1973). The unit defaults
+    # to None here (planar/native units), so the text drops the label rather than print "None".
+    text = f"{area} {args.unit}" if args.unit else f"{area}"
+    emit(args, {"unit": args.unit, "area": float(area)}, text=text)
     return 0
 
 
@@ -429,7 +420,8 @@ def _cmd_count_domain_cells(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
         count = mesh.analysis.count_domain_cells(variable_name=args.var)
-    _print_payload(args, {"count": int(count)})
+    # Bare int in text mode, matching the raster side; `band` is raster-only (#1973).
+    emit(args, {"count": int(count)}, text=str(int(count)))
     return 0
 
 
@@ -464,7 +456,7 @@ def _cmd_mesh_weighted(args: argparse.Namespace) -> int:
         value = mesh.selection.weighted(
             args.var, how=args.how, time_index=args.time_index, q=args.q
         )
-    _print_payload(args, {"weighted": float(value)})
+    emit(args, {"weighted": float(value)}, text=f"weighted: {value}")
     return 0
 
 
@@ -515,7 +507,8 @@ def _cmd_footprint(args: argparse.Namespace) -> int:
     """Handle ``mesh footprint`` — the dissolved outline of the valid-value faces.
 
     Writes the outline polygon as a one-row vector file with ``--output``, else
-    prints its WKT, bounds, and area.
+    prints its WKT, bounds, and area. The area is omitted on a geographic CRS,
+    where a planar polygon area would be meaningless square degrees.
 
     Args:
         args: Parsed args with ``file``, ``var``, ``output``, ``driver``,
@@ -535,14 +528,25 @@ def _cmd_footprint(args: argparse.Namespace) -> int:
         FeatureCollection(frame).to_file(args.output, driver=driver)
         info_print(args, f"wrote {args.output}")
     else:
-        _print_payload(
-            args,
-            {
-                "wkt": polygon.wkt,
-                "bounds": [float(v) for v in polygon.bounds],
-                "area": float(polygon.area),
-            },
-        )
+        # A polygon area in degrees is meaningless, so omit it on a geographic CRS exactly as
+        # the raster footprint does, rather than printing a lon/lat area unconditionally (#1973).
+        crs = mesh.crs
+        is_geographic = crs is not None and crs.is_geographic
+        payload = {
+            "wkt": polygon.wkt,
+            "bounds": [float(v) for v in polygon.bounds],
+            "area": None if is_geographic else float(polygon.area),
+        }
+        if is_geographic:
+            text = (
+                f"wkt: {payload['wkt']}\n"
+                f"bounds: {payload['bounds']}\n"
+                "area: omitted — CRS is geographic (reproject for a real area, "
+                "or use --json/--output for the geometry)"
+            )
+        else:
+            text = "\n".join(f"{key}: {value}" for key, value in payload.items())
+        emit(args, payload, text=text)
     return 0
 
 

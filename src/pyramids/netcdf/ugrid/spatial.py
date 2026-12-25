@@ -17,22 +17,29 @@ Depends on:
 from __future__ import annotations
 
 import warnings
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import shapely
-from pyproj import CRS
+from pyproj import CRS, Transformer
 from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.ops import unary_union
 
+from pyramids.base._bbox import transform as transform_bbox
 from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.graph import _face_polygons
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import _KEEP_ACTIVE, MeshVariable
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+
+#: `(west, south, east, north)`.
+Box = tuple[float, float, float, float]
 
 
 class MeshSpatialIndex:
@@ -78,8 +85,7 @@ class MeshSpatialIndex:
     def face_rtree(self) -> Any:
         """Shapely STRtree on face polygons. Lazy-built on first access."""
         if self._face_rtree is None:
-            self._face_polygons = self._build_face_polygons()
-            self._face_rtree = STRtree(self._face_polygons)
+            self._face_rtree = STRtree(self.face_polygons)
         return self._face_rtree
 
     @property
@@ -122,27 +128,8 @@ class MeshSpatialIndex:
         return self.face_rtree
 
     def _build_face_polygons(self) -> list[Any]:
-        """Build Shapely Polygon objects for all mesh faces.
-
-        Vectorised: every face's vertices are gathered into one flat coordinate array
-        and handed to ``shapely.linearrings`` / ``shapely.polygons`` with a per-vertex
-        ring index, instead of constructing one ``Polygon`` per face in a Python loop.
-        ``shapely.linearrings`` closes each ring automatically, so no explicit
-        first-point append is needed.
-
-        Returns:
-            List of Shapely Polygon objects, one per face (in face-index order).
-        """
-        fnc = self._mesh.face_node_connectivity
-        masked = fnc.as_masked()
-        valid = ~np.ma.getmaskarray(masked)
-        flat_nodes = np.asarray(masked.data[valid], dtype=np.intp)
-        coords = np.column_stack(
-            [self._mesh.node_x[flat_nodes], self._mesh.node_y[flat_nodes]]
-        )
-        ring_index = np.repeat(np.arange(fnc.n_elements), fnc.nodes_per_element())
-        rings = shapely.linearrings(coords, indices=ring_index)
-        return list(shapely.polygons(rings))
+        """One shapely polygon per face, in face order."""
+        return list(_face_polygons(self._mesh))
 
     def locate_nearest_node(
         self,
@@ -344,13 +331,165 @@ def subset_by_bounds(
         wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
         (the ``subset_by_bounds`` accessor was removed in that break).
     """
-    mesh = dataset.mesh
-    cx, cy = mesh.face_centroids
-    mask = (cx >= xmin) & (cx <= xmax) & (cy >= ymin) & (cy <= ymax)
-    selected_faces = np.nonzero(mask)[0].tolist()
+    boxes = [(xmin, ymin, xmax, ymax)]
+    return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))
 
-    result = _subset_mesh_by_face_indices(dataset, selected_faces)
-    return result
+
+def crop_to_box(
+    dataset: Any, bbox: Box, source: CRS | None = None, densify: int = 21
+) -> tuple[Mesh2d, dict[str, MeshVariable]]:
+    """Subset a mesh to the faces whose centres are in a box.
+
+    Args:
+        dataset: Source MeshDataset.
+        bbox: `(west, south, east, north)`, already checked by :func:`checked_box`.
+        source: The CRS of `bbox`, or `None` for the mesh's own.
+        densify: Points per box edge used when reprojecting.
+
+    Returns:
+        tuple: `(mesh, data_variables)` for the faces in the box.
+
+    Raises:
+        ValueError: The box crosses the 180 line and the mesh does not reach it, or it has an
+            infinite side that cannot be reprojected.
+    """
+    mesh, native = dataset.mesh, dataset.crs
+    globe = native is not None and native.is_geographic
+    frame = native if source is None else source
+    if bbox[0] > bbox[2] and mesh.n_face:
+        _require_the_180_line(mesh, bbox, native, frame)
+    if source is None or native is None:
+        in_degrees = globe and bool(np.isfinite([bbox[0], bbox[2]]).all())
+        boxes = _within_one_turn(bbox) if in_degrees else [bbox]
+    else:
+        boxes = _moved_box(bbox, source, native, densify)
+    return _subset_mesh_by_face_indices(
+        dataset, _faces_in_boxes(mesh, boxes, turns=globe)
+    )
+
+
+def _moved_box(bbox: Box, source: CRS, native: CRS, densify: int) -> list[Box]:
+    """The boxes in the mesh CRS that cover one given in another.
+
+    In degrees a box is cut at the 180 line on both sides of the move. Before it, as a box across
+    the line can come back as the rest of the globe, which happens between some datums. After it,
+    as a box in metres, or one that ends at 180 in another datum, can come out across the line.
+    """
+    west, south, east, north = bbox
+    if source.is_geographic:
+        south, north = max(south, -90.0), min(north, 90.0)
+    if not np.isfinite([west, south, east, north]).all():
+        raise ValueError(
+            f"bbox {bbox} has an infinite side, which has no place in the mesh CRS. Give it an "
+            "edge, or give the box in the mesh CRS."
+        )
+    box = (west, south, east, north)
+    parts = _within_one_turn(box) if source.is_geographic else [box]
+    moved = [transform_bbox(part, source, native, densify) for part in parts]
+    if native.is_geographic:
+        moved = [piece for part in moved for piece in _within_one_turn(part)]
+    return moved
+
+
+def _within_one_turn(bbox: Box) -> list[Box]:
+    """A box in degrees as boxes between -180 and 180, cut at the 180 line.
+
+    One wider than half the globe is cut at 0 as well: moved to another datum in one piece, its
+    two ends could change places.
+    """
+    west, south, east, north = bbox
+    turns = 360.0 * np.floor((west + 180.0) / 360.0)
+    west, east = west - turns, east - turns
+    if west > east:
+        east += 360.0
+    east = min(east, west + 360.0)
+    lines = (0.0, 180.0, 360.0) if east - west > 180.0 else (180.0,)
+    edges = [west, *(line for line in lines if west < line < east), east]
+    return [
+        (start - 360.0, south, stop - 360.0, north)
+        if start >= 180.0
+        else (start, south, stop, north)
+        for start, stop in pairwise(edges)
+    ]
+
+
+def _require_the_180_line(
+    mesh: Mesh2d, bbox: Box, native: CRS | None, frame: CRS | None
+) -> None:
+    """Refuse a box across the 180 line on a mesh that ends before it.
+
+    `west > east` on such a mesh is more likely a transposed box, which would otherwise keep all
+    but the part it names. A mesh reaches the line when it ends within a face of it, in the CRS
+    of the box.
+    """
+    x = np.asarray(mesh.node_x, dtype=float)
+    if frame != native:
+        x, _ = Transformer.from_crs(native, frame, always_xy=True).transform(
+            x, np.asarray(mesh.node_y, dtype=float)
+        )
+    corners = mesh.face_node_connectivity.as_masked()
+    longitude = np.ma.masked_array(
+        x[corners.filled(0)], mask=np.ma.getmaskarray(corners)
+    )
+    # The median, since a face across the line can look as wide as the globe.
+    spans = np.ma.max(longitude, axis=1) - np.ma.min(longitude, axis=1)
+    width = float(np.median(np.asarray(spans)))
+    first, last = float(x.min()), float(x.max())
+    if not any(first - width <= line <= last + width for line in (-180.0, 180.0)):
+        raise ValueError(
+            f"bbox has west={bbox[0]} > east={bbox[2]}, which crosses the 180 line, but the "
+            f"mesh runs from {first:g} to {last:g} and does not reach it. The bbox may be "
+            "transposed."
+        )
+
+
+def checked_box(bbox: Any, *, wraps: bool) -> Box:
+    """A `(west, south, east, north)` box as four floats, refused when it cannot be one.
+
+    Args:
+        bbox: The box as the caller gave it. A side may be infinite, to leave it open.
+        wraps: Whether its CRS is geographic, where `west > east` crosses the 180 line.
+
+    Returns:
+        tuple: The four edges.
+
+    Raises:
+        ValueError: `bbox` does not hold four numbers, holds a `NaN`, or has no width or height.
+    """
+    if len(bbox) != 4:
+        raise ValueError(
+            "bbox must be a 4-tuple of (west, south, east, north), "
+            f"got {len(bbox)} value(s)"
+        )
+    west, south, east, north = (float(edge) for edge in bbox)
+    if np.isnan([west, south, east, north]).any():
+        raise ValueError(f"bbox coordinates must not be NaN; got {tuple(bbox)!r}")
+    if west == east or (west > east and not wraps):
+        raise ValueError(f"bbox must satisfy west < east; got west={west}, east={east}")
+    if south >= north:
+        raise ValueError(
+            f"bbox must satisfy south < north; got south={south}, north={north}"
+        )
+    return west, south, east, north
+
+
+def _faces_in_boxes(
+    mesh: Mesh2d, boxes: list[Box], *, turns: bool = False
+) -> list[int]:
+    """The faces whose centres are in any of the boxes.
+
+    With `turns` the x is a longitude, and a face a whole turn away from a box is in it as well:
+    190 and -170 are one place.
+    """
+    x, y = mesh.face_centroids
+    inside = np.zeros(mesh.n_face, dtype=bool)
+    for west, south, east, north in boxes:
+        whole = turns and np.isfinite(west) and np.isfinite(east)
+        in_x = np.zeros(mesh.n_face, dtype=bool)
+        for turn in (0.0, 360.0, -360.0) if whole else (0.0,):
+            in_x |= (x + turn >= west) & (x + turn <= east)
+        inside |= in_x & (y >= south) & (y <= north)
+    return np.flatnonzero(inside).tolist()
 
 
 def subset_mesh_by_faces(

@@ -372,17 +372,39 @@ class TestTranslateWithPath:
 class TestToFileOptions:
     """Tests for to_file with various creation options."""
 
-    def test_to_file_with_tile_length_raises(self, single_band_dataset, tmp_path):
-        """to_file with invalid tile_length exercises the RuntimeError handler."""
+    def test_to_file_with_tile_length_writes_a_tiled_raster(
+        self, single_band_dataset, tmp_path
+    ):
+        """to_file with tile_length writes the tiles instead of failing.
+
+        Test scenario:
+            Updated for issue #1949. This asserted `FailedToSaveError` and called it
+            "invalid tile_length", pinning the defect as if it were the contract: the
+            raise came from emitting the source raster's own BLOCKXSIZE/BLOCKYSIZE under
+            TILED=YES, which GDAL refuses unless both are multiples of 16. Every value of
+            N failed on a stripped source. `tile_length` now sets the block size.
+        """
         path = str(tmp_path / "tiled.tif")
-        with pytest.raises(FailedToSaveError):
-            single_band_dataset.io.to_file(path, tile_length=256)
+        single_band_dataset.io.to_file(path, tile_length=256)
+        written = gdal.Open(path)
+        assert written.GetRasterBand(1).GetBlockSize() == [256, 256], (
+            f"tile_length must set the block size, got "
+            f"{written.GetRasterBand(1).GetBlockSize()}"
+        )
 
     def test_to_file_with_creation_options(self, single_band_dataset, tmp_path):
-        """to_file with creation_options should pass them to GDAL."""
+        """to_file with creation_options should pass them to GDAL.
+
+        Test scenario:
+            Issue #1949 noted this asserted only `path.exists()`, so it could not catch a
+            discarded option. It now reads the option back off the written raster.
+        """
         path = tmp_path / "opts.tif"
-        single_band_dataset.io.to_file(path, creation_options=["BIGTIFF=YES"])
+        single_band_dataset.io.to_file(path, creation_options=["COMPRESS=LZW"])
         assert path.exists(), "Output file with creation options should exist"
+        written = gdal.Open(str(path))
+        actual = written.GetMetadata("IMAGE_STRUCTURE").get("COMPRESSION")
+        assert actual == "LZW", f"the requested COMPRESS must reach GDAL, got {actual}"
 
     def test_to_file_runtime_error_raises(self, single_band_dataset):
         """to_file to an invalid path should raise FailedToSaveError."""
@@ -854,3 +876,109 @@ class TestMapBlocks:
         assert np.allclose(result.io.read_array(band=0), 10.0), "Band 0 should be 10"
         assert np.allclose(result.io.read_array(band=1), 20.0), "Band 1 should be 20"
         assert np.allclose(result.io.read_array(band=2), 30.0), "Band 2 should be 30"
+
+
+class TestCreationOptionAssembly:
+    """Tests that user creation options win and that tile_length sets the tile size."""
+
+    def test_user_creation_options_override_the_default(self, tmp_path):
+        """A user `COMPRESS=` beats the GeoTIFF default instead of losing to it.
+
+        Test scenario:
+            Issue #1949. `_build_creation_options` appended `COMPRESS=DEFLATE` and then
+            `options += creation_options`, and GDAL's `CSLFetchNameValue` returns the
+            FIRST match for a key -- so the user's value reached the list and was ignored.
+            The docstring claimed user options "always pass through".
+        """
+        arr = np.arange(16, dtype="float32").reshape(1, 4, 4)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        out = tmp_path / "lzw.tif"
+        ds.io.to_file(str(out), creation_options=["COMPRESS=LZW"])
+        written = gdal.Open(str(out))
+        actual = written.GetMetadata("IMAGE_STRUCTURE").get("COMPRESSION")
+        assert actual == "LZW", f"the user's COMPRESS must win, got {actual}"
+
+    def test_a_dict_of_creation_options_is_accepted(self, tmp_path):
+        """A mapping does not degenerate to bare keys.
+
+        Test scenario:
+            Issue #1949. `options += creation_options` iterates KEYS for a mapping, so
+            `{'COMPRESS': 'LZW'}` became `['COMPRESS']` -- which GDAL rejects with
+            "not formatted with the key=value format" and ignores.
+        """
+        arr = np.arange(16, dtype="float32").reshape(1, 4, 4)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        out = tmp_path / "dict.tif"
+        ds.io.to_file(str(out), creation_options={"COMPRESS": "LZW"})
+        written = gdal.Open(str(out))
+        actual = written.GetMetadata("IMAGE_STRUCTURE").get("COMPRESSION")
+        assert actual == "LZW", f"a dict must be honoured, got {actual}"
+
+    @pytest.mark.parametrize(
+        "tile_length", [100, 17, 3, 0, -16], ids=["100", "17", "3", "zero", "negative"]
+    )
+    def test_a_tile_length_gdal_cannot_use_is_refused_by_name(
+        self, tmp_path, tile_length
+    ):
+        """A tile edge GDAL will not accept says so instead of failing opaquely.
+
+        Args:
+            tile_length: The unusable tile edge.
+
+        Test scenario:
+            Review round 1, L4. GDAL refuses a BLOCKXSIZE/BLOCKYSIZE that is not a
+            positive multiple of 16 under TILED=YES, and reports it as a bare
+            `FailedToSaveError` naming neither the constraint nor the argument. Before
+            this PR every value failed that way so it hardly mattered; now that
+            `tile_length` works, a plausible 100 needs to explain itself.
+        """
+        arr = np.arange(64 * 64, dtype="float32").reshape(1, 64, 64)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 64), cell_size=1.0, epsg=4326),
+        )
+        out = tmp_path / "bad.tif"
+        with pytest.raises(ValueError, match="multiple of 16") as excinfo:
+            ds.io.to_file(str(out), tile_length=tile_length)
+        assert str(tile_length) in str(excinfo.value), (
+            f"the error must name the value given; got {excinfo.value}"
+        )
+
+    @pytest.mark.parametrize("tile_length", [64, 128, 256], ids=["64", "128", "256"])
+    def test_tile_length_sets_the_block_size(self, tmp_path, tile_length):
+        """`tile_length=N` writes an NxN tiled GeoTIFF.
+
+        Args:
+            tile_length: The tile edge to request.
+
+        Test scenario:
+            Issue #1949, whose stated mechanism is wrong. The bogus `TILE_LENGTH=` option
+            is only warned about and ignored by GDAL; the raise came from emitting the
+            SOURCE raster's `BLOCKXSIZE`/`BLOCKYSIZE` under `TILED=YES`, which GDAL
+            rejects unless both are multiples of 16 -- so every stripped source
+            (`BLOCKYSIZE=1`) failed. And when a source happened to be 16-aligned the write
+            succeeded while discarding N, so `tile_length` had never set a tile size for
+            any N on any raster.
+        """
+        arr = np.arange(64 * 64, dtype="float32").reshape(1, 64, 64)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 64), cell_size=1.0, epsg=4326),
+        )
+        out = tmp_path / f"tiled_{tile_length}.tif"
+        ds.io.to_file(str(out), tile_length=tile_length)
+        written = gdal.Open(str(out))
+        assert written.GetRasterBand(1).GetBlockSize() == [tile_length, tile_length], (
+            f"tile_length={tile_length} must set the block size, got "
+            f"{written.GetRasterBand(1).GetBlockSize()}"
+        )

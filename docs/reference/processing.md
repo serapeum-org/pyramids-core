@@ -57,17 +57,17 @@ print(result.provenance[0].total_seconds)        # per-run timing
 ## Example (CLI)
 
 ```bash
-pyramids tools                                   # list registered tools
-pyramids tool interpolate_to_raster              # show a tool's parameters
-pyramids run elevation_slope.yaml \
+pyramids process tool list                       # list registered tools
+pyramids process tool show interpolate_to_raster # show a tool's parameters
+pyramids process run elevation_slope.yaml \
     --inputs "samples/*.geojson" --out out/      # batch over a glob, write to out/
 ```
 
-`run` writes each output into `--out` as `<source-stem>_<index>` (the batch index keeps same-basename inputs from
-colliding); existing files in `--out` are overwritten, so re-running a batch into the same directory replaces the
-prior outputs. `--on-error skip` (default) collects failures and continues, `--on-error raise` fails fast, and
-`--parallel` (with `--max-workers`) fans the batch across a process pool (file-path inputs only — GDAL handles
-cannot cross process boundaries).
+`process run` writes each output into `--out` as `<source-stem>_<index>` (the batch index keeps same-basename inputs
+from colliding). A non-empty `--out` or an existing `--manifest` is refused; pass `--overwrite` to re-run a batch into
+the same directory and replace the prior outputs. `--on-error skip` (default) collects failures and continues,
+`--on-error raise` fails fast, and `--parallel` (with `--max-workers`) fans the batch across a process pool (file-path
+inputs only — GDAL handles cannot cross process boundaries).
 
 ## API
 

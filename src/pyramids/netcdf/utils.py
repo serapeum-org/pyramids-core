@@ -579,11 +579,60 @@ def _ns_per_cf_unit(unit: str) -> int | None:
     )
 
 
+def _cftime_units(units: str) -> tuple[str, int]:
+    """Units `cftime` can count in, and how many of the declared ones make one of them.
+
+    `cftime` counts in microseconds at best and refuses `"nanoseconds since ..."`, both ways. Its
+    datetimes hold no more than a microsecond, so counting in those instead costs nothing (#1943).
+
+    Args:
+        units: A CF `"<period> since <origin>"` string.
+
+    Returns:
+        tuple[str, int]: Microseconds from the same origin and `1000` for a nanosecond axis,
+            otherwise `units` unchanged and `1`.
+
+    Examples:
+        - A nanosecond axis is counted in microseconds:
+            ```python
+            >>> from pyramids.netcdf.utils import _cftime_units
+            >>> _cftime_units("nanoseconds since 1970-01-01")
+            ('microseconds since 1970-01-01', 1000)
+
+            ```
+        - Any other axis is left alone:
+            ```python
+            >>> from pyramids.netcdf.utils import _cftime_units
+            >>> _cftime_units("days since 1970-01-01")
+            ('days since 1970-01-01', 1)
+
+            ```
+    """
+    period = re.match(r"\s*nanoseconds?\b", units, flags=re.IGNORECASE)
+    countable = (units, 1)
+    if period is not None:
+        countable = (f"microseconds{units[period.end() :]}", 1000)
+    return countable
+
+
 #: The first day of the Gregorian calendar. CF's `standard` / `gregorian` calendar is Julian
 #: before it, while Python's `datetime` is proleptic Gregorian throughout, so below this instant
 #: the two put the same offset on different dates — ten days apart at the cutover, and further
 #: apart the earlier the origin sits.
 _GREGORIAN_REFORM = datetime(1582, 10, 15)
+
+
+def _naive_utc(origin: datetime) -> datetime:
+    """A parsed origin in UTC without its zone, as `cftime` reads it.
+
+    Args:
+        origin: The origin of a CF time axis, with or without a zone (`...T00:00:00Z`).
+
+    Returns:
+        datetime: The same instant, comparable with a naive `datetime`.
+    """
+    offset = origin.utcoffset()
+    return origin if offset is None else origin.replace(tzinfo=None) - offset
 
 
 def _origin_precedes_reform(units: str) -> bool:
@@ -633,7 +682,7 @@ def _origin_precedes_reform(units: str) -> bool:
     except (ValueError, TypeError):
         precedes = False
     else:
-        precedes = origin < _GREGORIAN_REFORM
+        precedes = _naive_utc(origin) < _GREGORIAN_REFORM
     return precedes
 
 
@@ -646,7 +695,8 @@ def create_time_conversion_func(
 
     Parses CF-compliant time unit strings (e.g.,
     `"days since 1979-01-01"`) and returns a callable that
-    converts numeric offsets to formatted date strings.
+    converts numeric offsets to formatted date strings. An origin written with a
+    zone (`...T00:00:00Z`, `... +02:00`) is converted to UTC, and so are the dates.
 
     The fast `datetime` + `timedelta` path is taken only for the Gregorian
     family (`standard`, `gregorian`, `proleptic_gregorian`) on an origin at or
@@ -766,6 +816,7 @@ def create_time_conversion_func(
         converter = convert_cftime
     else:
         unit, origin = _parse_units_origin(units)
+        origin = _naive_utc(origin)
 
         # datetime/timedelta is microsecond-resolution, so the offset is resolved as
         # ``origin + timedelta(microseconds=value * factor)``: day/hour/minute/second
@@ -1009,11 +1060,7 @@ def _gregorian_scale_and_origin(
         unit, origin = "", None
     nanos = _ns_per_cf_unit(unit) if origin is not None else None
     if origin is not None and nanos is not None:
-        # An origin written with a zone (`...T00:00:00Z`) parses tz-aware; shift
-        # it to UTC so the arithmetic below stays naive, as `cftime` reads it.
-        utc_offset = origin.utcoffset()
-        if utc_offset is not None:
-            origin = origin.replace(tzinfo=None) - utc_offset
+        origin = _naive_utc(origin)
         proleptic = (calendar or "standard").lower() == "proleptic_gregorian"
         if proleptic or origin >= _GREGORIAN_CUTOVER:
             elapsed = origin - datetime(1970, 1, 1)
@@ -1042,6 +1089,9 @@ def _num2date(
     other case is an offset landing outside `datetime`'s year 1 to 9999, which `cftime`
     reports as an overflow rather than returning a datetime for.
 
+    A nanosecond axis arrives here when the exact path cannot take it: on a model calendar, or too
+    far from its origin. It is counted in microseconds, which is all `cftime` holds.
+
     Args:
         values: The numeric offsets to decode.
         units: The CF `"<period> since <origin>"` string.
@@ -1063,9 +1113,12 @@ def _num2date(
             failure type to catch. Re-raised rather than allowed through, so the message
             names the axis, units and calendar, with the original chained.
     """
+    countable, scale = _cftime_units(units)
+    if scale != 1:
+        values = np.rint(np.asarray(values) / scale)
     try:
         decoded = cftime.num2date(
-            values, units, calendar, only_use_cftime_datetimes=not standard
+            values, countable, calendar, only_use_cftime_datetimes=not standard
         )
     except (ValueError, OverflowError) as error:
         axis = f"{context!r} " if context else ""
@@ -1204,8 +1257,11 @@ def _exact_ns_offsets(
 
     An integer axis is scaled in `int64`, so an `int64` count of nanoseconds --
     the lossless encoding of `datetime64[ns]` -- survives untouched. A float axis
-    is scaled in `float64` and rounded to the nearest nanosecond, which is the
-    input's own precision limit rather than one this function imposes.
+    is scaled in two parts, its whole units in `int64` and the fraction in `float64`,
+    so what error is left is the input's own. Where that error reaches a nanosecond, the
+    result is rounded to the microsecond: two in the morning, as a count of days since
+    1970, is off by 105 ns and would read `01:59:59.999999895`. A float count of
+    nanoseconds is taken as it stands.
 
     Args:
         array: The numeric offsets, already known to fit the type.
@@ -1215,8 +1271,17 @@ def _exact_ns_offsets(
     Returns:
         np.ndarray: The offsets in `int64` nanoseconds.
     """
+    offsets: np.typing.NDArray
     if array.dtype.kind == "f":
-        offsets = np.rint(np.where(missing, 0.0, array) * float(nanos)).astype("int64")
+        present = np.where(missing, 0.0, array).astype("float64")
+        whole = np.floor(present)
+        # Whole units apart from the fraction, so the large part is an exact integer. Scaled as
+        # one float, a count near 1e18 is rounded to 512 ns on top of the offset's own error.
+        fraction = np.rint((present - whole) * float(nanos)).astype("int64")
+        offsets = whole.astype("int64") * np.int64(nanos) + fraction
+        resolution = np.spacing(np.max(np.abs(present), initial=0.0)) * nanos
+        if nanos > 1 and resolution >= 1.0:
+            offsets = (offsets + 500) // 1000 * 1000
     else:
         offsets = array.astype("int64") * np.int64(nanos)
     return offsets
@@ -1313,9 +1378,13 @@ def decode_cf_time(
     values: the ``cftime`` fallback honours the mask ``cftime`` returns, so a ``NaN`` or an
     ``inf`` offset is missing there too rather than silently reading as the origin (#1116).
 
+    A float offset too far from its origin to resolve a nanosecond is rounded to the
+    microsecond, so that an hour stored as a fraction of a day comes back on the hour.
+
     Anything the integer path cannot take exactly -- an unparseable origin, a period such as
     ``"months"``, an instant the integer nanosecond scale cannot reach, or a pre-1582 origin
-    on a mixed Julian/Gregorian calendar -- still goes to ``cftime``. That reach is not a
+    on a mixed Julian/Gregorian calendar -- still goes to ``cftime``, which holds a
+    nanosecond axis to the microsecond. That reach is not a
     fixed span of years: the gate sums the offset's magnitude and the origin's distance from
     1970, so a far-from-1970 epoch shortens it (off ``days since 1900-01-01`` it gives out in
     March 2115). That is a wider range than the integer path's, not a narrower one: a date
@@ -1381,6 +1450,15 @@ def decode_cf_time(
             'UserWarning'
 
             ```
+        - An hour stored as a fraction of a day comes back on the hour:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.utils import decode_cf_time
+            >>> decoded = decode_cf_time(np.array([19723 + 2 / 24]), "days since 1970-01-01")
+            >>> str(decoded[0])
+            '2024-01-01T02:00:00.000000000'
+
+            ```
         - The resolution the collection writer counts in, read back with its
           sub-microsecond digits intact:
             ```python
@@ -1431,7 +1509,23 @@ def encode_cf_time(value: Any, unit: str, calendar: str = "standard") -> float:
         calendar: The CF calendar name.
 
     Returns:
-        float: ``value`` expressed in ``unit`` on the given ``calendar``.
+        float: ``value`` expressed in ``unit`` on the given ``calendar``, to the microsecond.
+
+    Examples:
+        - A date as an offset:
+            ```python
+            >>> from pyramids.netcdf.utils import encode_cf_time
+            >>> encode_cf_time("2024-01-02", "hours since 2024-01-01")
+            24.0
+
+            ```
+        - The nanosecond axis ``DatasetCollection.to_netcdf`` writes:
+            ```python
+            >>> from pyramids.netcdf.utils import encode_cf_time
+            >>> encode_cf_time("1970-01-01T00:00:01", "nanoseconds since 1970-01-01")
+            1000000000.0
+
+            ```
     """
     year, month, day, hour, minute, second, microsecond = _datetime_components(value)
     dt = cftime.datetime(
@@ -1444,7 +1538,8 @@ def encode_cf_time(value: Any, unit: str, calendar: str = "standard") -> float:
         microsecond,
         calendar=calendar,
     )
-    return float(cftime.date2num(dt, unit, calendar))
+    countable, scale = _cftime_units(unit)
+    return float(cftime.date2num(dt, countable, calendar)) * scale
 
 
 def _datetime_components(value: Any) -> tuple[int, int, int, int, int, int, int]:

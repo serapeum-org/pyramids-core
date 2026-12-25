@@ -51,6 +51,7 @@ from pyramids.base._terrain import (
     slope_from_gradient,
     validate_angle_units,
 )
+from pyramids.dataset.engines._validate import validate_band_index
 
 if TYPE_CHECKING:
     import dask.array as da
@@ -234,7 +235,13 @@ def _apply_eager_or_lazy(
 
     Raises:
         ImportError: `chunks` is given and dask is not installed.
+        ValueError: `band` is outside the dataset's band range.
     """
+    # Every focal/terrain op (slope/aspect/hillshade/focal_mean/focal_std/focal_apply) funnels
+    # through here, so validating once covers them all. Without it `no_data_value[band]` below
+    # raised a bare IndexError that the CLI reported as `unexpected failure:` (#1972); this
+    # gives the same descriptive ValueError the sibling engine paths already raise.
+    validate_band_index(band, ds.band_count)
     no_data_value = ds.no_data_value[band]
     # The kernel runs on physical values, so gaps are found with the sentinel in those
     # units; the declared, stored `no_data_value` is what the output marks them with.

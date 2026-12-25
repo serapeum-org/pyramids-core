@@ -26,6 +26,7 @@ from pyramids.dataset.abstract_dataset import (
     CATALOG,
 )
 from pyramids.dataset.cog import Layout
+from pyramids.dataset.cog.options import merge_options, to_gdal_options
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
@@ -167,7 +168,7 @@ def _write_to_file_sync(
     path: str | Path,
     band: int,
     tile_length: int | None,
-    creation_options: list[str] | None,
+    creation_options: dict[str, Any] | list[str] | None,
     driver: str | None,
     *,
     reopen: bool = True,
@@ -229,9 +230,7 @@ def _write_to_file_sync(
         # apply, and preserves the safety the old DatasetCollection.to_file got for free
         # from its now-removed read_array() round-trip.
         ds._materialize_md_view()
-        options = _build_creation_options(
-            driver_name, tile_length, creation_options, ds
-        )
+        options = _build_creation_options(driver_name, tile_length, creation_options)
         save_error = f"Failed to save the {driver_name} raster to the path: {path}"
         _create_copy_and_reopen(
             ds, path, driver_name, options, save_error, reopen=reopen
@@ -243,7 +242,7 @@ def _write_cog(
     path: str | Path,
     band: int,
     tile_length: int | None,
-    creation_options: list[str] | None,
+    creation_options: dict[str, Any] | list[str] | None,
 ) -> None:
     """Write ``ds`` via the COG driver (delegates to :meth:`pyramids.dataset.engines.cog._COG.to_cog`).
 
@@ -435,38 +434,57 @@ def _resolve_output_driver(driver: str | None, path: Path) -> tuple[str, str]:
 def _build_creation_options(
     driver_name: str,
     tile_length: int | None,
-    creation_options: list[str] | None,
-    ds: Dataset,
+    creation_options: dict[str, Any] | list[str] | None,
 ) -> list[str]:
     """Build GDAL creation options for a raster write.
 
     ``COMPRESS=DEFLATE`` and the ``TILED``/``BLOCK*`` options are GeoTIFF-only —
     applying them to other drivers is at best ignored and at worst breaks the
     output (e.g. netCDF ``COMPRESS=DEFLATE`` forces an NC4C file some GDAL builds
-    cannot read back). They are emitted only for GeoTIFF; user-supplied
-    ``creation_options`` always pass through.
+    cannot read back). They are emitted only for GeoTIFF, and user-supplied
+    ``creation_options`` override them: the merge is
+    :func:`pyramids.dataset.cog.options.merge_options`, where the extras win, so a
+    user ``COMPRESS=`` replaces the default rather than being appended behind it.
+
+    Args:
+        driver_name: The GDAL driver short name.
+        tile_length: Tile edge in pixels, GeoTIFF only, or ``None``.
+        creation_options: User options as a mapping or a ``['KEY=VALUE']`` list.
+
+    Returns:
+        list[str]: GDAL's ``['KEY=VALUE', ...]`` form.
     """
-    options: list[str] = []
+    defaults: dict[str, Any] = {}
     if driver_name != "GTiff" and tile_length is not None:
         logging.getLogger("pyramids.dataset").warning(
             "tile_length is a GeoTIFF-only option and is ignored for the "
             f"{driver_name} driver."
         )
     if driver_name == "GTiff":
-        options.append("COMPRESS=DEFLATE")
+        defaults["COMPRESS"] = "DEFLATE"
         if tile_length is not None:
-            options += [
-                "TILED=YES",
-                f"TILE_LENGTH={tile_length}",
-            ]
-            if ds._block_size is not None and ds._block_size != []:
-                options += [
-                    f"BLOCKXSIZE={ds._block_size[0][0]}",
-                    f"BLOCKYSIZE={ds._block_size[0][1]}",
-                ]
-    if creation_options is not None:
-        options += creation_options
-    return options
+            # The tile edge GDAL actually reads is BLOCKXSIZE/BLOCKYSIZE. The old code
+            # emitted `TILE_LENGTH=`, which GDAL warns about and ignores, and then the
+            # SOURCE raster's own block size -- which under `TILED=YES` GDAL rejects
+            # unless both axes are multiples of 16, so every stripped source
+            # (`BLOCKYSIZE=1`) raised, and a 16-aligned one wrote successfully while
+            # discarding the requested N entirely. This is the same pairing the COG
+            # branch already uses.
+            if tile_length <= 0 or tile_length % 16:
+                # GDAL refuses a BLOCKXSIZE/BLOCKYSIZE that is not a positive multiple of
+                # 16 under TILED=YES, and does it with a bare "Failed to save" that names
+                # neither the constraint nor the argument. Now that `tile_length` works
+                # at all, a plausible value like 100 deserves to say why it cannot.
+                # `validate_blocksize` does the same job for the COG driver, whose rule
+                # (a power of two in [64, 4096]) is stricter than GTiff's.
+                raise ValueError(
+                    f"tile_length must be a positive multiple of 16 for the GTiff "
+                    f"driver, got {tile_length}."
+                )
+            defaults["TILED"] = "YES"
+            defaults["BLOCKXSIZE"] = tile_length
+            defaults["BLOCKYSIZE"] = tile_length
+    return to_gdal_options(merge_options(defaults, creation_options))
 
 
 def _create_copy_and_reopen(

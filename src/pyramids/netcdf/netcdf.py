@@ -2553,7 +2553,7 @@ class _NetCDFIO(_IO):
         path: str | Path,
         band: int = 0,
         tile_length: int | None = None,
-        creation_options: list[str] | None = None,
+        creation_options: dict[str, Any] | list[str] | None = None,
         driver: str | None = None,
         *,
         compute: bool = True,
@@ -5397,6 +5397,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _crop(self, *args, **kwargs):
         """Non-deprecated internal crop — routes to NetCDFBase's multidim/curvilinear override."""
         return self.crop(*args, **kwargs)
+
+    def _crop_touched(self, mask):
+        """Internal crop of a variable to every cell a polygon overlaps, as on `Dataset`."""
+        return self.selection._crop_one(mask, touch=True, all_touched=True)
 
     def _to_crs(self, *args, **kwargs):
         """Non-deprecated internal reproject — routes to NetCDFBase's multidim override."""

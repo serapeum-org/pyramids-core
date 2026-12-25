@@ -98,3 +98,33 @@ class TestStacDownload:
         assert rc == 0
         assert captured["directory"] == out
         assert captured["include"] == ["B01"]
+
+    @pytest.mark.parametrize("flags, expected", [([], 1), (["--overwrite"], 0)])
+    def test_existing_item_collection(self, monkeypatch, tmp_path, flags, expected):
+        """A previous run's item-collection.json is only replaced with --overwrite.
+
+        Test scenario:
+            The refusal comes before the search, so nothing is requested or written.
+        """
+        calls: list[str] = []
+        monkeypatch.setattr(
+            "pyramids.cli_stac.search", lambda *a, **k: calls.append("search")
+        )
+        monkeypatch.setattr(
+            "pyramids.cli_stac.download_item_collection",
+            lambda *a, **k: calls.append("download"),
+        )
+        (tmp_path / "item-collection.json").write_text("{}")
+        argv = ["stac", "download", "https://ex", "--collections", "c"]
+        assert main([*argv, "--out", str(tmp_path), *flags]) == expected
+        assert calls == (["search", "download"] if flags else []), calls
+
+    def test_partial_download_can_resume(self, monkeypatch, tmp_path):
+        """Assets without an item-collection.json, as a failed run leaves, are allowed."""
+        monkeypatch.setattr("pyramids.cli_stac.search", lambda *a, **k: [])
+        monkeypatch.setattr(
+            "pyramids.cli_stac.download_item_collection", lambda *a, **k: None
+        )
+        (tmp_path / "B01.tif").write_text("asset")
+        argv = ["stac", "download", "https://ex", "--collections", "c"]
+        assert main([*argv, "--out", str(tmp_path)]) == 0

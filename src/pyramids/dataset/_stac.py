@@ -49,6 +49,7 @@ from shapely.geometry import MultiPolygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
 from pyramids.base._errors import StacAssetError
+from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import cloud_config_from_env, redact_credentials
@@ -1089,8 +1090,13 @@ def _resolve_target_grid(grid: Grid | None) -> Any:
     miny = math.floor(miny / resolution) * resolution
     maxx = math.ceil(maxx / resolution) * resolution
     maxy = math.ceil(maxy / resolution) * resolution
-    cols = max(int(round((maxx - minx) / resolution)), 1)
-    rows = max(int(round((maxy - miny) / resolution)), 1)
+    # The shared extent-to-size home, which carries the positivity guard this division
+    # open-coded past. The floor/ceil snap above stays where it is -- `grid_size` does no
+    # snapping, so folding it in would change the result -- and so does the pixel ceiling
+    # below.
+    cols, rows = grid_size(
+        maxx - minx, maxy - miny, (resolution, resolution), max_px=None
+    )
     # Guard against an absurd request (e.g. a degrees/metres resolution mix-up)
     # so a typo raises a clear, actionable error instead of allocating a
     # multi-GB template and OOM-ing. The template carries only the target CRS +
@@ -3550,8 +3556,42 @@ def _outline_footprint_4326(
 
 
 def _to_iso(value: Any) -> Any:
-    """Serialise a datetime-like value via ``isoformat()``; pass strings/None through."""
-    return value.isoformat() if hasattr(value, "isoformat") else value
+    """Render a datetime-like value as the RFC 3339 spelling STAC requires.
+
+    A naive value is read as UTC, matching every other datetime entry point in the
+    package, and an aware value in another zone is normalised to UTC -- so one instant
+    has one spelling whichever form it arrived in. `None` and anything that is not a
+    datetime or a string pass through untouched.
+
+    Args:
+        value: A `datetime`, an RFC 3339 string, or `None`.
+
+    Returns:
+        Any: `YYYY-MM-DDTHH:MM:SSZ` for a datetime or timestamp string, else `value`.
+
+    """
+    # Function-scoped to break the pyramids.stac -> _loader -> pyramids.dataset cycle,
+    # the same reason the other `pyramids.stac` imports in this module are scoped.
+    from pyramids.stac._geoparquet import _format_rfc3339, _parse_rfc3339
+
+    rendered = value
+    if isinstance(value, (_datetime_cls, str)):
+        try:
+            moment = _parse_rfc3339(value)
+        except ValueError:
+            # A string that is not a timestamp passed through before this change, and
+            # `to_stac_item` types these `Any`; raising here would turn a tolerated
+            # oddity into a new failure mode.
+            moment = None
+        if moment is not None:
+            rendered = _format_rfc3339(moment)
+    elif hasattr(value, "isoformat"):
+        # A `datetime.date` is outside the documented contract but used to be serialised
+        # by the duck-typed `hasattr` test this replaced. Narrowing to `isinstance` left
+        # the object in the item, where `json.dumps` raised "Object of type date is not
+        # JSON serializable" -- a failure at write time rather than at the call.
+        rendered = value.isoformat()
+    return rendered
 
 
 def _proj_fields(
@@ -3955,8 +3995,9 @@ def to_stac_item(
             `band_count`, `no_data_value`, `dtype`).
         item_id: The STAC Item id.
         asset_href: The href to record for the single data asset.
-        datetime: The item datetime — a `datetime.datetime` (serialised via
-            `isoformat()`) or an RFC 3339 string. When `None` **and** a
+        datetime: The item datetime — a `datetime.datetime` or an RFC 3339
+            string, emitted as `YYYY-MM-DDTHH:MM:SSZ`; a naive value is read as
+            UTC and an aware one is normalised to it. When `None` **and** a
             `start_datetime`/`end_datetime` range is given, the `datetime`
             property is null and the range is written (the only STAC-valid way
             to have a null `datetime`). When `None` with no range, it defaults
