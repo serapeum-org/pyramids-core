@@ -40,7 +40,7 @@ pyramids process apply [-h] [--set KEY=VALUE] [--overwrite] name input output
 run a pipeline YAML over inputs
 
 ```text
-pyramids process run [-h] --inputs INPUTS [INPUTS ...] --out OUT [--on-error {skip,raise}] [--parallel] [--max-workers MAX_WORKERS] [--manifest MANIFEST] pipeline
+pyramids process run [-h] --inputs INPUTS [INPUTS ...] --out OUT [--on-error {skip,raise}] [--parallel] [--max-workers MAX_WORKERS] [--manifest MANIFEST] [--overwrite] pipeline
 ```
 
 | argument | | description |
@@ -55,6 +55,7 @@ pyramids process run [-h] --inputs INPUTS [INPUTS ...] --out OUT [--on-error {sk
 | `--parallel` | optional | run the batch across a process pool (path inputs only) |
 | `--max-workers` | optional | worker-process count for --parallel (default: ~CPU count) |
 | `--manifest` | optional | write a provenance manifest (reloadable pipeline + per-input timings) here |
+| `--overwrite` | optional | write into a non-empty --out and replace an existing --manifest |
 
 ## Subsystem `process tool`
 

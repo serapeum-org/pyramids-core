@@ -115,6 +115,13 @@ class TestCalendarMembers:
 class TestTheXarrayBridge:
     """`to_xarray` decodes the axis and `from_xarray` writes it back unchanged."""
 
+    # to_xarray()/from_xarray() are the only xarray-backed members in this module; everything
+    # else here calls the pure-python interop._encode/_decode helpers. The module is
+    # `pytest.mark.core`, so without this marker the extras-free `-m core` wheel legs select
+    # these two and OptionalPackageDoesNotExist fails all 15 of them. `interop` is the gate for
+    # the xarray peer (tests/_marks.py) and routes them to the interop extras row, which
+    # installs xarray>=2023.1.0 (pure-wheel-test.yml:235).
+    @pytest.mark.interop
     def test_the_coordinate_is_datetime64(self, cube: NetCDF):
         """Decoded to the nanosecond, with nothing to report."""
         with warnings.catch_warnings():
@@ -123,6 +130,7 @@ class TestTheXarrayBridge:
         np.testing.assert_array_equal(time.values, DATES)
         assert time.dtype == DATES.dtype
 
+    @pytest.mark.interop
     def test_the_axis_round_trips_exactly(self, cube: NetCDF):
         """The stored integers and their units come back as they were."""
         with warnings.catch_warnings():

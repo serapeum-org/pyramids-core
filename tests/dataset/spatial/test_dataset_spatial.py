@@ -2175,3 +2175,38 @@ class TestCropFillValues:
 
         with pytest.raises(NoDataValueError, match="no value is free to mark"):
             source.spatial.crop(mask)
+
+
+class TestReprojectionKeepsShearInTargetUnits:
+    """Tests the shear terms a rotated raster carries through an aligned reprojection."""
+
+    def test_the_shear_terms_are_converted_per_output_axis(self):
+        """Each rotation term is re-expressed along its own output axis.
+
+        Test scenario:
+            Review round 1, M2. The #1957 sibling fix reached for
+            `GeoTransform.scaled`, which is a right-multiplied decimation pairing
+            `row_rotation` with the ROW factor. A reprojection is a left-multiplied unit
+            conversion, where `row_rotation` -- an x-displacement -- scales with x. Using
+            `scaled` swapped the factors, producing shear wrong by 1/cos(lat) on one axis
+            and cos(lat) on the other. Nothing covered it because every existing
+            `maintain_alignment` test uses a north-up source, where both terms are zero.
+        """
+        src = gdal.GetDriverByName("MEM").Create("", 8, 8, 1, gdal.GDT_Float32)
+        src.SetGeoTransform((10.0, 0.01, 0.003, 50.0, 0.002, -0.01))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        src.SetProjection(srs.ExportToWkt())
+        src.GetRasterBand(1).WriteArray(np.arange(64, dtype="float32").reshape(8, 8))
+        out = Dataset(src).spatial.to_crs(3857, maintain_alignment=True)
+        gt = out.geotransform
+        expected_row = 0.003 * abs(gt[1]) / 0.01
+        expected_col = 0.002 * abs(gt[5]) / 0.01
+        assert gt[2] == pytest.approx(expected_row, rel=1e-6), (
+            f"row_rotation must scale with the X spacing: expected {expected_row}, "
+            f"got {gt[2]}"
+        )
+        assert gt[4] == pytest.approx(expected_col, rel=1e-6), (
+            f"column_rotation must scale with the Y spacing: expected {expected_col}, "
+            f"got {gt[4]}"
+        )

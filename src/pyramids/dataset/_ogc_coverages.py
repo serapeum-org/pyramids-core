@@ -150,6 +150,34 @@ def _translate_window(
     )
 
 
+def _grid_resolution(
+    projwins: list[list[float]], res: tuple[float, float] | None
+) -> tuple[float, float]:
+    """The one cell size both halves of a seam read are cut at.
+
+    Shared by :func:`_window_sizes`, which sizes the windows, and
+    :func:`_align_to_sizes`, which snaps their edges, so the two cannot disagree about
+    the lattice. They used to: the snap re-derived the cell from the west half alone,
+    and a thin western sliver collapses to a single column, making that "cell" the whole
+    sliver span.
+
+    Args:
+        projwins: The seam halves, west first.
+        res: The requested cell size, or ``None`` to derive it from the server's own
+            grid over the combined span.
+
+    Returns:
+        tuple: ``(x, y)`` cell size in the bbox CRS's units.
+    """
+    grid_res = res
+    if grid_res is None:
+        span_x = sum(abs(pw[2] - pw[0]) for pw in projwins)
+        ulx, uly, _, lry = projwins[0]
+        total, height = _read_size([ulx, uly, ulx + span_x, lry], None)
+        grid_res = (span_x / total, abs(uly - lry) / height)
+    return grid_res
+
+
 def _window_sizes(
     projwins: list[list[float]], res: tuple[float, float] | None
 ) -> list[tuple[int, int]]:
@@ -227,12 +255,7 @@ def _window_sizes(
     """
     if len(projwins) < 2:
         return [_read_size(projwin, res) for projwin in projwins]
-    grid_res = res
-    if grid_res is None:
-        span_x = sum(abs(pw[2] - pw[0]) for pw in projwins)
-        ulx, uly, _, lry = projwins[0]
-        total, height = _read_size([ulx, uly, ulx + span_x, lry], None)
-        grid_res = (span_x / total, abs(uly - lry) / height)
+    grid_res = _grid_resolution(projwins, res)
     # Round the west half, then take the east as the remainder of the combined
     # width, exactly as `_seam_windows` does for WMS. Rounding each half on its own
     # gives them cell sizes that differ in the sixth decimal, which the stitch
@@ -253,7 +276,12 @@ def _window_sizes(
             f"at least 2 pixels of width; resolution {grid_res[0]} over this bbox "
             f"gives {total}. Pass a finer resolution."
         )
-    west_width = max(1, min(total - 1, round(_span(west) / grid_res[0])))
+    # Half-up, not banker's. `_wms.py` uses `int(span / res + 0.5)` under a comment
+    # recording what plain `round` did there: it "sends an exactly-half-a-pixel half to
+    # zero and drops it -- discarded the entire western half and moved the request 10
+    # degrees east". The `-> 0` case is masked here by the `max(1, ...)` clamp, but
+    # `2.5 -> 2` is live and feeds the width the east half is cut from.
+    west_width = max(1, min(total - 1, int(_span(west) / grid_res[0] + 0.5)))
     return [(west_width, height), (total - west_width, height)]
 
 
@@ -281,7 +309,8 @@ def _span(projwin: list[float]) -> float:
 
             ```
         - The absolute value is defensive only. `native_projwin` always returns
-          ``ulx <= lrx``, and :func:`_align_to_sizes` moves the far edge eastward
+          ``ulx <= lrx``, and :func:`_align_to_sizes` moves the EAST half's far edge eastward
+          (the west half is anchored at the seam and grows westward instead)
           unconditionally, so a genuinely west-positive window would not survive
           the rest of this path even though `_span` measures it:
             ```python
@@ -295,9 +324,16 @@ def _span(projwin: list[float]) -> float:
 
 
 def _align_to_sizes(
-    projwins: list[list[float]], sizes: list[tuple[int, int]]
+    projwins: list[list[float]],
+    sizes: list[tuple[int, int]],
+    res: tuple[float, float] | None = None,
 ) -> list[list[float]]:
     """Trim each window to the whole number of pixels it will actually be read at.
+
+    The lattice comes from :func:`_grid_resolution`, the same source
+    :func:`_window_sizes` sizes from; re-deriving it here from the west half alone is
+    what made a thin sliver's cell size govern both windows. The west half is anchored at
+    the seam and grown westward so its column cannot overhang the coverage.
 
     :func:`_window_sizes` gives the two halves of a seam read one cell size and
     splits the combined width between them, which means neither half's requested
@@ -313,6 +349,9 @@ def _align_to_sizes(
     Args:
         projwins: One or two ``[ulx, uly, lrx, lry]`` windows.
         sizes: The ``(width, height)`` chosen for each, in the same order.
+        res: The requested cell size, passed through to :func:`_grid_resolution` so the
+            snap lands on the same lattice :func:`_window_sizes` sized the windows from.
+            ``None`` derives it, as that function does.
 
     Returns:
         list[list[float]]: The windows, with the far x edge snapped for a split
@@ -341,9 +380,21 @@ def _align_to_sizes(
     if len(projwins) < 2:
         return projwins
     west, east = projwins
-    cell = _span(west) / sizes[0][0]
+    # The SHARED lattice, not one re-derived from the west half. `_span(west) /
+    # sizes[0][0]` was the whole sliver span whenever the clamp forced the west window
+    # to a single column, and the east window was then cut with that -- delivering as
+    # little as 0.5% or as much as 127% of the requested eastern extent, silently.
+    cell = _grid_resolution(projwins, res)[0]
+    # The west half is anchored at the SEAM and grown westward, not from its near edge
+    # eastward. Growing eastward pushed a thin sliver's single column past +180, outside
+    # the coverage, where `gdal.Translate` warned the source window "falls partially
+    # outside source raster extent" and padded it. Anchoring at the seam keeps the column
+    # inside the coverage and still on the shared cell size -- it reads a little west of
+    # what was asked for rather than nothing east of it. Where the sliver is a whole
+    # number of cells wide, which is the ordinary case, the near edge does not move.
+    west_near = west[2] - sizes[0][0] * cell
     return [
-        [west[0], west[1], west[0] + sizes[0][0] * cell, west[3]],
+        [west_near, west[1], west[2], west[3]],
         [east[0], east[1], east[0] + sizes[1][0] * cell, east[3]],
     ]
 
@@ -411,7 +462,7 @@ def _fetch_windows(
                 # nothing to size.
                 projwins = [pw for pw in projwins if _window_overlaps(pw, src)]
             sizes = _window_sizes(projwins, res)
-            projwins = _align_to_sizes(projwins, sizes)
+            projwins = _align_to_sizes(projwins, sizes, res)
             try:
                 for projwin, size in zip(projwins, sizes, strict=True):
                     mems.append(_translate_window(src, projwin, size, coverage))

@@ -176,6 +176,39 @@ class TestRun:
         assert isinstance(result.outputs[0], Dataset), type(result.outputs[0])
         assert (tmp_path / "output_0.tif").exists(), list(tmp_path.iterdir())
 
+    @pytest.mark.parametrize("suffix", ["", "/"])
+    def test_filegdb_input_opens_as_vector(self, points_fc, tmp_path, suffix):
+        """A FileGDB input reaches the vector reader (issue #1970).
+
+        Test scenario:
+            A `.gdb` directory, spelled with and without the trailing slash that shell
+            completion appends, runs through a vector tool instead of failing in the
+            raster reader.
+        """
+        path = str(tmp_path / "pts.gdb")
+        points_fc.to_file(path, driver="OpenFileGDB")
+        result = run(
+            Pipeline([("with_centroid", {})]), [path + suffix], on_error="raise"
+        )
+        assert isinstance(result.outputs[0], FeatureCollection), result.outputs
+        assert len(result.outputs[0]) == len(points_fc), "every feature should be read"
+
+    def test_vector_output_is_written(self, points_fc, tmp_path):
+        """A vector result is written to `out` under the name of its source.
+
+        Test scenario:
+            A FileGDB spelled with a trailing slash runs through a tool that returns
+            features; `out` holds one readable GeoJSON named after the database.
+        """
+        path = str(tmp_path / "pts.gdb")
+        points_fc.to_file(path, driver="OpenFileGDB")
+        out = tmp_path / "out"
+        pipeline = Pipeline([("with_centroid", {})])
+        run(pipeline, [path + "/"], out=str(out), on_error="raise")
+        assert [item.name for item in out.iterdir()] == ["pts_0.geojson"]
+        written = FeatureCollection.read_file(str(out / "pts_0.geojson"))
+        assert len(written) == len(points_fc), "every feature should be written"
+
     def test_glob_inputs(self, points_fc, tmp_path):
         """A glob input is expanded and each match is processed.
 

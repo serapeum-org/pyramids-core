@@ -2553,7 +2553,7 @@ class _NetCDFIO(_IO):
         path: str | Path,
         band: int = 0,
         tile_length: int | None = None,
-        creation_options: list[str] | None = None,
+        creation_options: dict[str, Any] | list[str] | None = None,
         driver: str | None = None,
         *,
         compute: bool = True,
