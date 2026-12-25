@@ -121,6 +121,25 @@ class TestGdalHttpConfig:
             f"the GDAL read must carry the urllib side's retry delay: {config}"
         )
 
+    def test_the_retry_budget_values_are_pinned(self):
+        """The retry constants hold their tuned values, not merely whatever the module says.
+
+        Test scenario:
+            `test_the_retry_knobs_mirror_the_urllib_side_constants` asserts the *wiring* --
+            that the mapping is built from the module constants -- so it keeps passing if a
+            constant is retuned. The three consumer-side tests this module replaced each pinned
+            `GDAL_HTTP_RETRY_DELAY == "0.5"` as a literal, and `GDAL_HTTP_MAX_RETRY`'s `'2'`
+            survives in the `_ogc_api.py` doctest while the delay appears in none. This restores
+            the absolute values so retuning either is a deliberate edit here.
+        """
+        assert GDAL_HTTP_MAX_RETRY == 2, (
+            f"GDAL counts retries after the first attempt, so the budget is "
+            f"HTTP_RETRY_ATTEMPTS - 1 = 2; got {GDAL_HTTP_MAX_RETRY}"
+        )
+        assert HTTP_RETRY_DELAY == 0.5, (
+            f"the retry delay is tuned to half a second; got {HTTP_RETRY_DELAY}"
+        )
+
     def test_every_value_is_a_string(self):
         """GDAL config values must all be strings -- a stray int is silently ignored.
 
