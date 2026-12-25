@@ -41,16 +41,15 @@ Three properties matter enough to state outright, because each is load-bearing:
 
 from __future__ import annotations
 
-import threading
 import warnings
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
 from pyramids.base._driver_discovery import (
+    PLUGIN_CONTRACTS,
+    EntryPointRegistry,
     declared_route_tokens,
     extract_tokens,
-    fill_registry,
-    validate_driver,
 )
 from pyramids.base._errors import DriverNotExistError
 
@@ -72,17 +71,19 @@ __all__ = [
     "vector_drivers",
 ]
 
+_HOOK = EntryPointRegistry(PLUGIN_CONTRACTS["vector_drivers"])
+
 #: The contract version a driver must declare. Bumped only on a breaking change to
 #: :class:`VectorDriver`'s members. A driver declaring anything else is skipped with a warning, so
 #: an old plugin never breaks a pyramids upgrade and a new plugin never half-loads on an old one.
-VECTOR_DRIVER_API_VERSION = 1
+VECTOR_DRIVER_API_VERSION = _HOOK.contract.required_api_version
 
 #: The entry-point group a plugin registers into. Part of the published contract.
-ENTRY_POINT_GROUP = "pyramids.vector_drivers"
+ENTRY_POINT_GROUP = _HOOK.contract.group
 
 #: Names a plugin may not claim. ``ogr`` identifies pyramids' own built-in geopandas/pyogrio reader
 #: in ``driver=`` and in listings, so a plugin taking it would make both ambiguous.
-RESERVED_NAMES = frozenset({"ogr"})
+RESERVED_NAMES = _HOOK.contract.reserved_names
 
 #: Every capability token a driver may declare. A driver naming anything else is skipped: an unknown
 #: token means the plugin was written against a different contract than it claims.
@@ -90,7 +91,7 @@ RESERVED_NAMES = frozenset({"ogr"})
 #: ``read`` is required (it gates :meth:`VectorDriver.read`, the method
 #: :meth:`FeatureCollection.read_file` dispatches into). ``needs_auth`` is declarative — it tells
 #: :func:`describe_drivers` and a reader of the plugin's docs that the source needs credentials.
-CAPABILITIES = frozenset({"read", "needs_auth"})
+CAPABILITIES = _HOOK.contract.capabilities
 
 
 class VectorDriver(Protocol):
@@ -188,14 +189,14 @@ _CACHE: dict[str, type[VectorDriver]] | None = None
 #: Guards only the **publish** of the discovered mapping, never the discovery itself — discovery
 #: imports third-party modules, and holding a lock across that could deadlock a plugin that calls
 #: back into :func:`vector_drivers` from its own module import.
-_PUBLISH_LOCK = threading.Lock()
+_PUBLISH_LOCK = _HOOK.publish_lock
 
 #: Per-thread marker that this thread is inside discovery, holding the drivers resolved so far. A
 #: plugin may call :func:`vector_drivers` from its own module import (to check for a companion
 #: driver); without this the nested call would re-run discovery, re-enter the still-incomplete
 #: load, and clobber the outer result — dropping the legitimately-installed driver. The nested call
 #: now answers with what is known so far, which is well-defined and finite.
-_IN_PROGRESS = threading.local()
+_IN_PROGRESS = _HOOK.in_progress
 
 
 def _validate(driver: Any) -> str | None:
@@ -211,13 +212,7 @@ def _validate(driver: Any) -> str | None:
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
     """
-    return validate_driver(
-        driver,
-        api_version=VECTOR_DRIVER_API_VERSION,
-        reserved_names=RESERVED_NAMES,
-        reserved_blurb="OGR reader",
-        capabilities=CAPABILITIES,
-    )
+    return _HOOK.validate(driver)
 
 
 def vector_drivers() -> dict[str, type[VectorDriver]]:
@@ -288,31 +283,7 @@ def _discover() -> dict[str, type[VectorDriver]]:
     Returns:
         The usable driver classes. A name collision keeps the first and warns.
     """
-    resolved: dict[str, type[VectorDriver]] = {}
-    _IN_PROGRESS.resolved = resolved
-    try:
-        _fill(resolved)
-    finally:
-        _IN_PROGRESS.resolved = None
-    return resolved
-
-
-def _fill(resolved: dict[str, type[VectorDriver]]) -> None:
-    """Load each entry point in the group into ``resolved`` via the shared fill loop.
-
-    Separated from :func:`_discover` so the thread-local marker is set and cleared in one place,
-    whatever the plugin code this calls does; a re-entrant call may observe ``resolved`` part-built.
-
-    Args:
-        resolved: The mapping to fill, keyed by driver name in discovery order.
-    """
-    fill_registry(
-        resolved,
-        entry_points(group=ENTRY_POINT_GROUP),
-        kind="Vector",
-        validate=_validate,
-        construct=False,
-    )
+    return _HOOK.discover(entry_points(group=ENTRY_POINT_GROUP))
 
 
 def drivers_for_suffix(suffix: str) -> list[type[VectorDriver]]:

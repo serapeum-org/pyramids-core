@@ -34,8 +34,9 @@ source if you need to.
 
 A seventh seam, `pyramids.gpu_backend`, is the GPU counterpart of the compute backend: a single-backend hook
 contracted by the `GpuBackend` protocol in `pyramids.base`, filled by `pyramids-cuda`. Unlike the compute backend
-it is **optional at the point of use** — core falls back to the CPU path and warns rather than raising when no GPU
-backend is installed or a version handshake fails — so, like `compute_backend`, it has no author guide of its own.
+it is **optional at the point of use**: with no GPU backend installed core runs on the CPU silently, and with one that
+is installed but unusable (it fails to load, or declares too old an `api_version`) it warns and runs on the CPU. Like
+`compute_backend`, it has no author guide of its own.
 
 An eighth seam, `pyramids.gdal_plugin_path`, is lower-level still: it contributes a directory of **compiled GDAL
 driver plugins** rather than Python code, so its contract is a path, not a protocol. A distribution registers the

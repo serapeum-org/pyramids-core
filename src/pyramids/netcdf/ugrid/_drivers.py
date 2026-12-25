@@ -32,11 +32,13 @@ Three properties matter enough to state outright, because each is load-bearing:
 
 from __future__ import annotations
 
-import threading
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
-from pyramids.base._driver_discovery import fill_registry, validate_driver
+from pyramids.base._driver_discovery import (
+    PLUGIN_CONTRACTS,
+    EntryPointRegistry,
+)
 from pyramids.base._errors import (
     NoMeshTopologyError,
     UnsupportedMeshFormatError,
@@ -63,13 +65,15 @@ __all__ = [
     "unsupported_format_message",
 ]
 
+_HOOK = EntryPointRegistry(PLUGIN_CONTRACTS["mesh_drivers"])
+
 #: The contract version a driver must declare. Bumped only on a breaking change to
 #: :class:`MeshDriver`'s members or to the constructors a driver builds. A driver declaring
 #: anything else is skipped with a warning, so an old plugin never breaks a pyramids upgrade.
-MESH_DRIVER_API_VERSION = 1
+MESH_DRIVER_API_VERSION = _HOOK.contract.required_api_version
 
 #: The entry-point group a plugin registers into. Part of the published contract.
-ENTRY_POINT_GROUP = "pyramids.mesh_drivers"
+ENTRY_POINT_GROUP = _HOOK.contract.group
 
 #: The suffixes pyramids' own UGRID NetCDF reader claims. A path ending in one of these
 #: never reaches the registry, so a NetCDFBase read performs no entry-point discovery.
@@ -81,7 +85,7 @@ NETCDF_SUFFIXES = frozenset({".nc", ".nc4", ".nc3", ".cdf", ".netcdf"})
 
 #: Names a plugin may not claim. `ugrid` identifies pyramids' own reader in `info()`
 #: listings and in `driver=`, so a plugin taking it would make both ambiguous.
-RESERVED_NAMES = frozenset({"ugrid", "netcdf"})
+RESERVED_NAMES = _HOOK.contract.reserved_names
 
 #: Every capability token a driver may declare. A driver naming anything else is skipped: an
 #: unknown token means the plugin was written against a different contract than it claims.
@@ -96,17 +100,7 @@ RESERVED_NAMES = frozenset({"ugrid", "netcdf"})
 #: are deliberately not dispatch filters -- ``lazy`` is forwarded to every driver regardless, and
 #: ``mesh_names`` asks every driver rather than only multi-mesh ones, because a single-mesh
 #: format answering with a one-item list is the right answer rather than an error.
-CAPABILITIES = frozenset(
-    {
-        "read_mesh",
-        "read_data",
-        "needs_mesh",
-        "write_mesh",
-        "write_data",
-        "lazy_data",
-        "multi_mesh",
-    }
-)
+CAPABILITIES = _HOOK.contract.capabilities
 
 
 class MeshDriver(Protocol):
@@ -248,7 +242,7 @@ _CACHE: dict[str, MeshDriver] | None = None
 #: the process: a non-reentrant lock cannot be re-acquired by the thread that holds it, and
 #: the hung thread then blocked every later reader too. `RLock` is not the fix either; it
 #: would let the nested call recurse into discovery instead.
-_PUBLISH_LOCK = threading.Lock()
+_PUBLISH_LOCK = _HOOK.publish_lock
 
 #: Per-thread marker that this thread is inside discovery, and the drivers it has resolved
 #: so far. A plugin may call `mesh_drivers()` from its own constructor; without this the
@@ -256,7 +250,7 @@ _PUBLISH_LOCK = threading.Lock()
 #: `_instantiate` then reports as "could not be loaded" -- a defined outcome only by
 #: accident, and one that silently drops a plugin for asking a reasonable question. The
 #: nested call now answers with what is known so far, which is well-defined and finite.
-_IN_PROGRESS = threading.local()
+_IN_PROGRESS = _HOOK.in_progress
 
 
 def _validate(driver: Any) -> str | None:
@@ -275,22 +269,7 @@ def _validate(driver: Any) -> str | None:
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
     """
-    return validate_driver(
-        driver,
-        api_version=MESH_DRIVER_API_VERSION,
-        reserved_names=RESERVED_NAMES,
-        reserved_blurb="reader",
-        capabilities=CAPABILITIES,
-        method_capabilities={
-            "read_mesh": "read",
-            "needs_mesh": "read_data",
-            "write_mesh": "write",
-        },
-        require_schemes=False,
-        required_capability=None,
-        exclusive_capabilities=frozenset({"read_mesh", "needs_mesh"}),
-        base_methods=("can_open", "mesh_names"),
-    )
+    return _HOOK.validate(driver)
 
 
 def mesh_drivers() -> dict[str, MeshDriver]:
@@ -369,31 +348,7 @@ def _discover() -> dict[str, MeshDriver]:
     Returns:
         The usable drivers, keyed by name, in discovery order.
     """
-    resolved: dict[str, MeshDriver] = {}
-    _IN_PROGRESS.resolved = resolved
-    try:
-        _fill(resolved)
-    finally:
-        _IN_PROGRESS.resolved = None
-    return resolved
-
-
-def _fill(resolved: dict[str, MeshDriver]) -> None:
-    """Load each entry point in the group into ``resolved`` via the shared fill loop.
-
-    Separated from :func:`_discover` so the thread-local marker is set and cleared in one place,
-    whatever the plugin code this calls does; a re-entrant call may observe ``resolved`` part-built.
-
-    Args:
-        resolved: The mapping to fill, keyed by driver name in discovery order.
-    """
-    fill_registry(
-        resolved,
-        entry_points(group=ENTRY_POINT_GROUP),
-        kind="Mesh",
-        validate=_validate,
-        construct=True,
-    )
+    return _HOOK.discover(entry_points(group=ENTRY_POINT_GROUP))
 
 
 def drivers_for_suffix(suffix: str) -> list[MeshDriver]:
