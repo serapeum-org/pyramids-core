@@ -51,6 +51,7 @@ from pyramids.feature import _ogr as _feature_ogr
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
 
+from pyramids.base._grid import grid_size
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._warp import carry_raster_metadata, warp_to_dataset
@@ -1213,18 +1214,22 @@ class _Spatial(_Engine["Dataset"]):
         lrx = self._ds.geotransform[0] + self._ds.geotransform[1] * self._ds.columns
         lry = self._ds.geotransform[3] + self._ds.geotransform[5] * self._ds.rows
 
-        # new geotransform — separate X/Y cell sizes so non-square output is supported
-        new_geo = (
-            self._ds.geotransform[0],
-            x_res,
-            self._ds.geotransform[2],
-            self._ds.geotransform[3],
-            self._ds.geotransform[4],
-            -1 * y_res,
+        # The shared affine home, which scales ALL FOUR resolution and rotation terms.
+        # Scaling only `gt[1]` and `gt[5]` by hand left the shear at its source value, so
+        # on a skewed grid the output cells were placed wrong and the footprint shrank --
+        # 21.7% of a sheared raster's bounding-box area, silently.
+        source = GeoTransform(*self._ds.geotransform)
+        new_geo = tuple(
+            source.scaled(
+                x_res / abs(source.pixel_width), y_res / abs(source.pixel_height)
+            )
         )
-        # create a new raster
-        cols = int(np.round(abs(lrx - ulx) / x_res))
-        rows = int(np.round(abs(uly - lry) / y_res))
+        # The shared extent-to-size home, for its floor of one pixel: the hand-rolled
+        # round produced a zero-length axis for a factor coarser than the extent, and
+        # GDAL then raised "Invalid block dimension : 0 * 1".
+        cols, rows = grid_size(
+            abs(lrx - ulx), abs(uly - lry), (x_res, y_res), max_px=None
+        )
         dtype = self._ds.gdal_dtype[0]
         bands = self._ds.band_count
 
@@ -1449,16 +1454,26 @@ class _Spatial(_Engine["Dataset"]):
         x_spacing = np.abs(new_x_xs[0] - new_x_xs[1])
         y_spacing = np.abs(new_y_ys[0] - new_y_ys[1])
 
-        cols = int(np.round(abs(lrx - ulx) / x_spacing))
-        rows = int(np.round(abs(uly - lry) / y_spacing))
+        # Same two homes as `resample` above, for the same two defects: the shear terms
+        # were carried through unscaled, and the size was rounded without a floor of one
+        # pixel. This is the reprojection path, which #1957 does not name but which
+        # open-codes the identical arithmetic.
+        cols, rows = grid_size(
+            abs(lrx - ulx), abs(uly - lry), (x_spacing, y_spacing), max_px=None
+        )
 
         dtype = self._ds.gdal_dtype[0]
+        source_gt = GeoTransform(*src_gt)
+        scaled_gt = source_gt.scaled(
+            x_spacing / abs(source_gt.pixel_width),
+            y_spacing / abs(source_gt.pixel_height),
+        )
         new_geo = (
             ulx,
             x_spacing,
-            src_gt[2],
+            scaled_gt.row_rotation,
             uly,
-            src_gt[4],
+            scaled_gt.column_rotation,
             np.sign(src_gt[-1]) * y_spacing,
         )
         dst_obj = self._ds.__class__._build_dataset(
