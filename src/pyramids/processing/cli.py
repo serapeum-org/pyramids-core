@@ -16,7 +16,13 @@ from typing import Any
 import yaml
 
 from pyramids._cli_groups import add_group
-from pyramids._cli_shared import info_print, refuse_existing
+from pyramids._cli_shared import (
+    info_print,
+    refuse_existing,
+    refuse_non_empty_dir,
+    resolve_vector_driver,
+)
+from pyramids.feature import FeatureCollection
 from pyramids.processing.pipeline import Pipeline
 from pyramids.processing.registry import resolve, tool_names
 from pyramids.processing.runner import RunResult, run
@@ -58,11 +64,15 @@ def _manifest_payload(result: RunResult) -> dict[str, Any]:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    """Run a pipeline YAML over ``--inputs`` and report the outcome.
+    """Run a pipeline YAML over `--inputs` and report the outcome.
 
-    A single ``--inputs`` value keeps the scalar path (so a lone glob still
-    expands); multiple values pass through as an explicit file list (B-2).
+    A single `--inputs` value keeps the scalar path (so a lone glob still
+    expands); multiple values pass through as an explicit file list (B-2). Both
+    destinations are checked before the batch starts, so a refusal writes nothing.
     """
+    refuse_non_empty_dir(args.out, args.overwrite)
+    if args.manifest:
+        refuse_existing(args.manifest, args.overwrite)
     pipeline = Pipeline.from_yaml(args.pipeline)
     inputs: Any = args.inputs[0] if len(args.inputs) == 1 else args.inputs
     result = run(
@@ -120,16 +130,26 @@ def _parse_set(tool: ToolMetadata, pairs: list[str] | None) -> dict[str, Any]:
 def _cmd_apply(args: argparse.Namespace) -> int:
     """Run one registered tool over a single input into an explicit output path.
 
-    A one-step pipeline: reuses the runner so an ``Array``-output tool
+    A one-step pipeline: reuses the runner so an `Array`-output tool
     (slope/aspect/hillshade/focal_*) is materialised back into a georeferenced
-    raster, then writes to ``output`` (F-1).
+    raster, then writes to `output` (F-1). A vector result takes its format from the
+    extension of `output`.
     """
     refuse_existing(args.output, args.overwrite)
     tool = resolve(args.name)  # ValueError (lists names) on an unknown tool
     params = _parse_set(tool, args.set)
     pipeline = Pipeline([(args.name, params)])  # schema-validates the parameters
+    if tool.output_type == "FeatureCollection":
+        # Resolved before the run, so an unwritable format does not waste it.
+        write_options = {"driver": resolve_vector_driver(args.output, None)}
+    else:
+        write_options = {}
     result = run(pipeline, [args.input], on_error="raise")
-    result.outputs[0].io.to_file(args.output)
+    output = result.outputs[0]
+    if isinstance(output, FeatureCollection):
+        output.to_file(args.output, **write_options)
+    else:
+        output.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -192,6 +212,11 @@ def add_processing_commands(sub: argparse._SubParsersAction) -> None:
     run_p.add_argument(
         "--manifest",
         help="write a provenance manifest (reloadable pipeline + per-input timings) here",
+    )
+    run_p.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="write into a non-empty --out and replace an existing --manifest",
     )
     run_p.set_defaults(func=_cmd_run)
 

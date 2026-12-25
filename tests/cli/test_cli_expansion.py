@@ -20,8 +20,9 @@ from osgeo import gdal
 
 import pyramids
 from pyramids import __version__, cli_dataset
+from pyramids._cli_config import _iter_subparsers
 from pyramids.base.georeference import GeoReference
-from pyramids.cli import main
+from pyramids.cli import _build_parser, main
 from pyramids.dataset import Dataset
 
 pytestmark = pytest.mark.core
@@ -90,6 +91,26 @@ class TestTopLevelHelp:
         err = capsys.readouterr().err
         assert "usage" in err.lower()
         assert "Traceback" not in err
+
+
+#: Argument names a verb uses for a path it writes.
+_DESTINATIONS = {"output", "output_dir", "out", "dst", "manifest"}
+
+
+def test_every_write_verb_declares_overwrite():
+    """A verb with a destination declares `--overwrite` (issue #1971).
+
+    Test scenario:
+        Walk the live parser tree; no verb that takes a path it writes lacks the flag.
+    """
+    dests = {
+        path: {action.dest for action in parser._actions}
+        for path, parser in _iter_subparsers(_build_parser())
+    }
+    writers = {path for path, names in dests.items() if names & _DESTINATIONS}
+    unguarded = sorted(path for path in writers if "overwrite" not in dests[path])
+    assert len(writers) > 400, f"the parser walk found only {len(writers)} write verbs"
+    assert not unguarded, f"write verbs without --overwrite: {unguarded}"
 
 
 _HELP_ARGVS = [

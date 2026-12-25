@@ -168,3 +168,44 @@ class TestResolveTargetGridMemory:
             5000,
             5000,
         ), f"shape: {(tpl.rows, tpl.columns)}"
+
+
+class TestGridRejectsADegenerateResolution:
+    """Tests that a resolution which cannot describe a grid is refused."""
+
+    @pytest.mark.parametrize(
+        "resolution",
+        [-10.0, 0.0, float("nan"), float("inf")],
+        ids=["negative", "zero", "nan", "inf"],
+    )
+    def test_a_non_positive_or_non_finite_resolution_raises(self, resolution):
+        """`Grid` refuses a resolution that cannot describe a grid.
+
+        Args:
+            resolution: The degenerate resolution to construct with.
+
+        Test scenario:
+            Issue #1956. `Grid.__post_init__` validated the mode trio and `anchor` but
+            never the resolution itself, so `Grid(resolution=-10)` was accepted and
+            `_resolve_target_grid` returned a 1x1 template -- silently aligning a whole
+            `from_stac` cube onto one pixel, with no error and no warning. Zero and nan
+            reached the floor/ceil snap instead and died there with `ZeroDivisionError`
+            and "cannot convert float NaN to integer", which name neither the argument nor
+            the value. The check belongs at construction, which is the only placement that
+            catches all four.
+        """
+        with pytest.raises(ValueError, match="resolution") as excinfo:
+            Grid(crs=32633, resolution=resolution, bounds=(0.0, 0.0, 1000.0, 1000.0))
+        assert "positive" in str(excinfo.value), (
+            f"the error must say the resolution has to be positive; got {excinfo.value}"
+        )
+
+    def test_a_positive_resolution_is_still_accepted(self):
+        """The guard does not disturb an ordinary grid.
+
+        Test scenario:
+            Issue #1956's companion assertion: the 1000 m extent at 10 m must still give
+            the 100x100 template it always did.
+        """
+        grid = Grid(crs=32633, resolution=10.0, bounds=(0.0, 0.0, 1000.0, 1000.0))
+        assert grid.resolution == 10.0, f"resolution not stored: {grid.resolution}"

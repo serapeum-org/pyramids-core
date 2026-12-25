@@ -37,6 +37,9 @@ _SERIALIZABLE_TYPES = frozenset(
     {"Float", "Integer", "Boolean", "String", "Field", "OptionList", "NewFile"}
 )
 
+#: Param types that may restrict their value to a fixed set of `choices`.
+_CHOICE_TYPES = frozenset({"OptionList", "Integer"})
+
 #: Object types a tool can be invoked on.
 INPUT_TYPES = frozenset({"Dataset", "FeatureCollection"})
 
@@ -51,25 +54,25 @@ class Parameter:
     Args:
         name: The keyword-argument name passed to the underlying op.
         parameter_type: One of :data:`PARAMETER_TYPES`.
-        default: Display-only default shown in ``help``. The runner passes only the
+        default: Display-only default shown in `help`. The runner passes only the
             parameters a step supplies, so this value is never itself applied — the
             *runtime* default is always whatever the underlying method uses. Set it
-            to **mirror** that method's real default so ``help`` advertises the true
-            value (e.g. ``"nearest neighbor"`` for a resampling ``method``); leave it
-            ``None`` only when the method's default is dynamic or unknown.
+            to **mirror** that method's real default so `help` advertises the true
+            value (e.g. `"nearest neighbor"` for a resampling `method`); leave it
+            `None` only when the method's default is dynamic or unknown.
         optional: Whether the parameter may be omitted.
         description: Human-readable help text.
-        choices: Allowed values for an ``"OptionList"`` parameter.
+        choices: Allowed values for an `"OptionList"` or `"Integer"` parameter.
         serializable: Override for whether the value can be serialized; when
-            ``None`` it is derived from ``parameter_type``.
+            `None` it is derived from `parameter_type`.
         deprecated_for: When set, this parameter is a deprecated alias for the
             parameter it names — kept declared so an old spec still validates, but
-            translated to the canonical name (with a ``DeprecationWarning``) at the
-            pipeline boundary. ``None`` for an ordinary parameter.
+            translated to the canonical name (with a `DeprecationWarning`) at the
+            pipeline boundary. `None` for an ordinary parameter.
 
     Raises:
-        ValueError: If ``parameter_type`` is unknown or ``choices`` is given for a
-            non-``OptionList`` parameter.
+        ValueError: If `parameter_type` is unknown or `choices` is given for a
+            parameter of any other type than `OptionList`/`Integer`.
     """
 
     name: str
@@ -77,7 +80,7 @@ class Parameter:
     default: Any = None
     optional: bool = True
     description: str = ""
-    choices: tuple[str, ...] | None = None
+    choices: tuple[str, ...] | tuple[int, ...] | None = None
     serializable: bool | None = None
     deprecated_for: str | None = None
 
@@ -87,10 +90,10 @@ class Parameter:
                 f"unknown parameter_type {self.parameter_type!r} for parameter "
                 f"{self.name!r}; valid: {sorted(PARAMETER_TYPES)}"
             )
-        if self.choices is not None and self.parameter_type != "OptionList":
+        if self.choices is not None and self.parameter_type not in _CHOICE_TYPES:
             raise ValueError(
                 f"parameter {self.name!r}: choices are only valid for an "
-                f"'OptionList' parameter_type, not {self.parameter_type!r}"
+                f"'OptionList' or 'Integer' parameter_type, not {self.parameter_type!r}"
             )
 
     @property
@@ -144,9 +147,7 @@ class Parameter:
         elif pt in {"String", "Field"}:
             ok = isinstance(value, str)
         elif pt == "OptionList":
-            ok = isinstance(value, str) and (
-                self.choices is None or value in self.choices
-            )
+            ok = isinstance(value, str)
         elif pt == "NewFile":
             ok = isinstance(value, (str, os.PathLike))
         elif pt == "CRS":
@@ -156,6 +157,8 @@ class Parameter:
             # for the engine to reject at reprojection time with a GDAL/PROJ message.
             ok = value is not None and not isinstance(value, bool)
         # Raster/Vector accept an object or a path; left permissive, flagged non-serializable.
+        if self.choices is not None:
+            ok = ok and value in self.choices
         if not ok:
             expected = pt if self.choices is None else f"one of {list(self.choices)}"
             raise ValueError(
@@ -194,14 +197,10 @@ class Parameter:
                 raise ValueError(f"parameter {self.name!r}: {raw!r} is not a boolean")
         else:
             result = raw
-            if (
-                pt == "OptionList"
-                and self.choices is not None
-                and raw not in self.choices
-            ):
-                raise ValueError(
-                    f"parameter {self.name!r}: {raw!r} not in {list(self.choices)}"
-                )
+        if self.choices is not None and result not in self.choices:
+            raise ValueError(
+                f"parameter {self.name!r}: {raw!r} not in {list(self.choices)}"
+            )
         return result
 
     def help(self) -> str:
