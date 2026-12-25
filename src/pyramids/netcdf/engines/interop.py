@@ -1335,9 +1335,8 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
         else:
             decoded = instants.astype(_NS_DTYPE)
             if np.asarray(values).dtype.kind == "f":
-                # A float offset holds about a microsecond this far from its origin. Kept to the
-                # nanosecond, 1468800000.125 seconds since 1970 reads 00:00:00.124999936 and a
-                # lookup of 00:00:00.125 misses it.
+                # To the microsecond, as `cftime` answers. An axis built by adding up 0.1 second
+                # is 19 ns off after 100,000 steps, and an exact lookup would miss it.
                 half = np.timedelta64(500, "ns")
                 decoded = (decoded + half).astype(_US_DTYPE).astype(_NS_DTYPE)
     return decoded

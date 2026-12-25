@@ -1258,7 +1258,10 @@ def _exact_ns_offsets(
     An integer axis is scaled in `int64`, so an `int64` count of nanoseconds --
     the lossless encoding of `datetime64[ns]` -- survives untouched. A float axis
     is scaled in two parts, its whole units in `int64` and the fraction in `float64`,
-    so what error is left is the input's own.
+    so what error is left is the input's own. Where that error reaches a nanosecond, the
+    result is rounded to the microsecond: two in the morning, as a count of days since
+    1970, is off by 105 ns and would read `01:59:59.999999895`. A float count of
+    nanoseconds is taken as it stands.
 
     Args:
         array: The numeric offsets, already known to fit the type.
@@ -1268,6 +1271,7 @@ def _exact_ns_offsets(
     Returns:
         np.ndarray: The offsets in `int64` nanoseconds.
     """
+    offsets: np.typing.NDArray
     if array.dtype.kind == "f":
         present = np.where(missing, 0.0, array).astype("float64")
         whole = np.floor(present)
@@ -1275,6 +1279,9 @@ def _exact_ns_offsets(
         # one float, a count near 1e18 is rounded to 512 ns on top of the offset's own error.
         fraction = np.rint((present - whole) * float(nanos)).astype("int64")
         offsets = whole.astype("int64") * np.int64(nanos) + fraction
+        resolution = np.spacing(np.max(np.abs(present), initial=0.0)) * nanos
+        if nanos > 1 and resolution >= 1.0:
+            offsets = (offsets + 500) // 1000 * 1000
     else:
         offsets = array.astype("int64") * np.int64(nanos)
     return offsets

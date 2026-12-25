@@ -135,13 +135,14 @@ class TestTheXarrayBridge:
         decoded = interop._decode_cf_offsets(offsets, units, "standard", "time")
         np.testing.assert_array_equal(decoded, values)
 
-    def test_a_float_axis_is_rounded_to_the_microsecond(self):
-        """A float offset is good to a microsecond; its noise below that is not a time."""
-        seconds = np.array([1_468_800_000.125, np.nan])
+    def test_a_step_added_up_lands_on_its_time(self):
+        """The bridge rounds to the microsecond, so the error of the sum is not a time."""
+        seconds = np.cumsum(np.full(100_000, 0.1))
         decoded = interop._decode_cf_offsets(
-            seconds, "seconds since 1970-01-01", "standard", "time"
+            seconds, "seconds since 2024-01-01", "standard", "time"
         )
-        assert decoded.astype(str).tolist() == ["2016-07-18T00:00:00.125000000", "NaT"]
+        steps = np.arange(1, 100_001) * np.timedelta64(100, "ms")
+        np.testing.assert_array_equal(decoded, np.datetime64("2024-01-01") + steps)
 
     def test_a_missing_instant_encodes_as_nan(self):
         """An integer count has no `NaN`, so the axis becomes float."""
@@ -218,6 +219,50 @@ class TestOrdinaryAxesDecodeAsBefore:
             offsets, f"{period} since 1900-01-01", "standard", "time"
         )
         np.testing.assert_array_equal(decoded, steps)
+
+
+HOURS = np.arange(24) * np.timedelta64(1, "h") + np.datetime64("2024-01-01", "ns")
+
+
+@pytest.mark.parametrize(
+    "units, unit, step",
+    [
+        ("days since 1970-01-01", "D", np.timedelta64(1, "h")),
+        ("days since 1900-01-01", "D", np.timedelta64(10, "m")),
+        ("days since 2017-01-01", "D", np.timedelta64(1, "h")),
+        ("hours since 2000-01-01", "h", np.timedelta64(1, "m")),
+        ("minutes since 1970-01-01", "m", np.timedelta64(1, "s")),
+        ("seconds since 1970-01-01", "s", np.timedelta64(100, "ms")),
+    ],
+)
+def test_the_decoder_lands_on_the_step(units: str, unit: str, step: np.timedelta64):
+    """A float offset's own rounding error is not part of the time."""
+    steps = np.datetime64("2024-01-01", "ns") + np.arange(5000) * step
+    offsets = (steps - np.datetime64(units[-10:])) / np.timedelta64(1, unit)
+    np.testing.assert_array_equal(decode_cf_time(offsets, units), steps)
+
+
+def test_the_decoder_keeps_nanoseconds_a_float_can_hold():
+    """Near its origin a float offset is finer than a nanosecond, and nothing is rounded."""
+    decoded = decode_cf_time(np.array([0.123456789]), "seconds since 2024-01-01")
+    assert str(decoded[0]) == "2024-01-01T00:00:00.123456789"
+
+
+def test_an_hourly_axis_in_days_reads_on_the_hour(tmp_path: Path):
+    """`LabeledDataset` hands over what the decoder returns."""
+    days = (HOURS - np.datetime64("1970-01-01")) / np.timedelta64(1, "D")
+    path = str(tmp_path / "hourly.nc")
+    NetCDF.from_array(
+        np.zeros((24, 2, 2)),
+        geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+        variable_name="t",
+        dims=ExtraDimensions(
+            name="time",
+            values=days.tolist(),
+            attrs={"time": {"units": "days since 1970-01-01"}},
+        ),
+    ).to_file(path)
+    np.testing.assert_array_equal(LabeledDataset.read_file(path)["time"].values, HOURS)
 
 
 class TestAMissingOffset:
