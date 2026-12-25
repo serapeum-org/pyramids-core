@@ -1,10 +1,10 @@
-"""Guard meta-test: every localhost mock server sets ``daemon_threads``.
+"""Guard meta-test: every localhost mock server sets `daemon_threads`.
 
-`socketserver.ThreadingTCPServer` defaults to ``daemon_threads = False`` with
-``block_on_close = True``, so ``server_close()`` *joins* any in-flight request thread. A test
+`socketserver.ThreadingTCPServer` defaults to `daemon_threads = False` with
+`block_on_close = True`, so `server_close()` *joins* any in-flight request thread. A test
 whose request is still being served when teardown runs then blocks instead of returning -- the
 usual shape of a localhost test that hangs on CI rather than failing. The stdlib sets
-``daemon_threads = True`` on its own ``http.server.ThreadingHTTPServer`` for exactly this reason,
+`daemon_threads = True` on its own `http.server.ThreadingHTTPServer` for exactly this reason,
 which is why the subclass needs no annotation and the bare `ThreadingTCPServer` does.
 
 The suite builds nine servers: eight bare `ThreadingTCPServer` constructions hand-rolled per
@@ -12,7 +12,7 @@ module, plus one stdlib `ThreadingHTTPServer`. Of the eight, two set the flag an
 which is the divergence this pins rather than the teardown shapes themselves (those were
 measured and all nine release their port and thread, including when the test body raises).
 
-Dependency-free (``pathlib`` only), so it runs in the bare-wheel ``-m core`` job.
+Dependency-free (`pathlib` only), so it runs in the bare-wheel `-m core` job.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ _CONSTRUCTION = re.compile(r"=\s*(?:socketserver\.)?ThreadingTCPServer\(")
 
 
 def _modules_constructing_a_threading_tcp_server() -> dict[str, str]:
-    """Map each tests/ module that constructs a ``ThreadingTCPServer`` to its text."""
+    """Map each tests/ module that constructs a `ThreadingTCPServer` to its text."""
     return {
         str(path.relative_to(_REPO)).replace("\\", "/"): text
         for path in _TESTS.rglob("*.py")
@@ -43,7 +43,7 @@ def _modules_constructing_a_threading_tcp_server() -> dict[str, str]:
 
 
 def test_every_threading_tcp_server_sets_daemon_threads():
-    """A module constructing a ``ThreadingTCPServer`` must also set ``daemon_threads = True``.
+    """A module constructing a `ThreadingTCPServer` must also set `daemon_threads = True`.
 
     Asserted per module rather than per construction site, because three of them build several
     servers in one module and the attribute is set on each local handle -- a per-site pairing

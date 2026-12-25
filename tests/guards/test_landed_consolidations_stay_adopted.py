@@ -10,7 +10,7 @@ reach the helper, and (where the inline form has a distinctive shape) that the i
 reappeared. Each helper below was extracted by #1602; the counts are the adoption measured when
 this guard landed, so a *new* call site is also surfaced rather than silently joining the old ones.
 
-Dependency-free (``pathlib`` only), so it runs in the bare-wheel ``-m core`` job.
+Dependency-free (`pathlib` only), so it runs in the bare-wheel `-m core` job.
 """
 
 from __future__ import annotations
@@ -26,12 +26,12 @@ _SRC = _REPO / "src" / "pyramids"
 
 
 def _read(relative: str) -> str:
-    """Return the text of a path under ``src/pyramids``."""
+    """Return the text of a path under `src/pyramids`."""
     return (_SRC / relative).read_text(encoding="utf-8")
 
 
 def _sources() -> dict[str, str]:
-    """Map every ``src/pyramids`` module's repo-relative path to its text."""
+    """Map every `src/pyramids` module's repo-relative path to its text."""
     return {
         str(path.relative_to(_REPO)).replace("\\", "/"): path.read_text(
             encoding="utf-8"

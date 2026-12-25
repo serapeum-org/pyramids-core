@@ -22,12 +22,12 @@ def assert_one_line_error(rc: int, err: str) -> None:
 
     The load-bearing assertion is the last one. `src/pyramids/cli.py:220-227` catches a tuple of
     expected user-error types and prints `error: {exc}` (`:231`); anything else falls to the bare
-    `except Exception` at `:236` and prints `error: unexpected failure: {exc}` (`:239`). So a verb
+    `except Exception` at `:233` and prints `error: unexpected failure: {exc}` (`:239`). So a verb
     that raises a type outside that tuple still exits 1 with a prefixed one-line message, and the
     only thing that distinguishes "handled user error" from "internal bug leaked to the user" is
     the absence of `unexpected failure`.
 
-    The `Traceback` check is near-tautological for the same reason -- `cli.py:236` catches
+    The `Traceback` check is near-tautological for the same reason -- `cli.py:233` catches
     `Exception` unconditionally unless `PYRAMIDS_DEBUG` is set -- and is kept only so a future
     narrowing of that handler cannot pass silently.
 

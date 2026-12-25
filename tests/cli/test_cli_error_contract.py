@@ -8,8 +8,10 @@ regress from a verb, and a traceback cannot leak at all unless `PYRAMIDS_DEBUG` 
 
 What a verb can regress is which branch it lands in. Raising a type outside the tuple at `:221-227`
 degrades a perfectly ordinary user error into `error: unexpected failure: ...`, which reads to the
-user as an internal bug. That was asserted in 3 of 46 CLI test modules; 35 modules and 942 tests
-said nothing about it, including the whole mesh tier.
+user as an internal bug. That was asserted somewhere in 17 of 46 CLI test modules -- 3 of them
+through a module-level helper duplicated verbatim, which is what `assert_one_line_error` now holds
+-- while the other 29 modules and the 1183 tests in them said nothing about it, including nine of
+the ten `test_cli_ugrid*` (mesh) modules.
 
 This drives every leaf verb that takes a single positional with a path that does not exist -- the
 one user error every such verb shares -- and requires each to land in the handled branch. The two
