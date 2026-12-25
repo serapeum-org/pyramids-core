@@ -5,10 +5,14 @@ the message, construction logs at DEBUG (not ERROR), and caught exceptions
 are still traceable via DEBUG logs.
 """
 
+import ast
 import logging
+import warnings
+from pathlib import Path
 
 import pytest
 
+import pyramids
 from pyramids import errors as public_errors
 from pyramids.base._errors import (
     AlignmentError,
@@ -294,3 +298,125 @@ class TestErrorsReExport:
         assert public_errors.OverviewTargetError is OverviewTargetError, (
             "the public name must be the class the engine raises, not a copy"
         )
+
+
+class TestFacadeCompleteness:
+    """`pyramids.errors` is the single public home, so nothing may be unreachable.
+
+    `errors.py` promises that `except PyramidsError` catches every pyramids
+    failure and that a warning category can be filtered through this module.
+    Both promises were broken: ten `*Error` / `*Warning` classes were not
+    re-exported, and `NoMeshTopologyError` inherited only `ValueError`, so it
+    escaped the hierarchy entirely (#1960).
+    """
+
+    @staticmethod
+    def _declared_error_classes() -> dict[str, list[str]]:
+        """Every public `*Error` / `*Warning` class defined under `src/pyramids`.
+
+        Parsed with `ast` rather than imported, so the scan does not depend on
+        optional extras being installed.
+
+        Returns:
+            dict[str, list[str]]: Class name mapped to the modules declaring it.
+        """
+        package_root = Path(pyramids.__file__).parent
+        declared: dict[str, list[str]] = {}
+        for module in package_root.rglob("*.py"):
+            tree = ast.parse(module.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                is_error_class = isinstance(node, ast.ClassDef) and (
+                    node.name.endswith("Error") or node.name.endswith("Warning")
+                )
+                if is_error_class and not node.name.startswith("_"):
+                    declared.setdefault(node.name, []).append(
+                        str(module.relative_to(package_root))
+                    )
+        return declared
+
+    def test_every_error_and_warning_is_reachable_from_the_facade(self):
+        """No public error or warning class may be missing from `pyramids.errors`.
+
+        Test scenario:
+            The guard the issue asked for: walk every class under the package
+            whose name ends in `Error` or `Warning` and assert it is an
+            attribute of the public facade. This is what caught three classes
+            the audit itself missed.
+        """
+        declared = self._declared_error_classes()
+        unreachable = {
+            name: modules
+            for name, modules in declared.items()
+            if not hasattr(public_errors, name)
+        }
+        assert not unreachable, (
+            "these classes are not reachable from pyramids.errors: "
+            + ", ".join(f"{n} ({'; '.join(m)})" for n, m in sorted(unreachable.items()))
+        )
+
+    def test_mesh_topology_error_is_catchable_as_a_pyramids_error(self):
+        """`NoMeshTopologyError` must be caught by `except PyramidsError`.
+
+        Test scenario:
+            It inherited only `ValueError`, so the documented catch-all missed
+            it. It must now satisfy both, keeping `except ValueError` working.
+        """
+        assert issubclass(
+            public_errors.NoMeshTopologyError, public_errors.PyramidsError
+        ), "NoMeshTopologyError escapes the PyramidsError hierarchy"
+        assert issubclass(public_errors.NoMeshTopologyError, ValueError), (
+            "NoMeshTopologyError must stay a ValueError for existing handlers"
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "AssetMetadataWarning",
+            "AssetVerificationWarning",
+            "NoDataSentinelWarning",
+        ],
+    )
+    def test_documented_filterwarnings_recipe_works(self, name):
+        """The recipe `errors.py` prescribes must not raise `AttributeError`.
+
+        Args:
+            name: A pyramids warning category that was unreachable.
+
+        Test scenario:
+            `warnings.filterwarnings("ignore", category=errors.<W>)` is the
+            module's own documented recipe; it raised `AttributeError` for
+            every warning category defined outside `base/_errors.py`.
+        """
+        category = getattr(public_errors, name)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=category)
+        assert issubclass(category, Warning), f"{name} is not a warning category"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "AssetMetadataWarning",
+            "AssetVerificationWarning",
+            "GeolocationArrayError",
+            "NoDataSentinelWarning",
+            "NoMeshTopologyError",
+            "StacAssetError",
+            "StacError",
+            "UnsupportedAssetError",
+            "UnsupportedMeshFormatError",
+            "VectorTileServerError",
+        ],
+    )
+    def test_previously_unreachable_class_is_exported(self, name):
+        """Each class the facade omitted is now re-exported and listed.
+
+        Args:
+            name: A class that `pyramids.errors` did not expose.
+
+        Test scenario:
+            Presence on the module is not enough -- it must also be in
+            `__all__`, which is what `from pyramids.errors import *` and the
+            docs build read.
+        """
+        assert hasattr(public_errors, name), f"pyramids.errors is missing {name}"
+        assert name in public_errors.__all__, f"{name} is absent from __all__"

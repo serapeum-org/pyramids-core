@@ -37,6 +37,7 @@ from pyramids.base._errors import (
     ContainerRasterWarning,
     CRSError,
     FileFormatNotSupportedError,
+    NoDataSentinelWarning,
 )
 from pyramids.base._plot_backends import (
     forward_kwargs,
@@ -333,18 +334,6 @@ OUT_OF_CORE_CREATION_OPTIONS = [
     "BIGTIFF=YES",
     "COMPRESS=DEFLATE",
 ]
-
-
-class NoDataSentinelWarning(UserWarning):
-    """Warns that a disk-backed sparse raster was allocated with no no-data sentinel.
-
-    Emitted by :meth:`pyramids.dataset.Dataset.create` / :meth:`Dataset.empty_like` when the
-    target is a sparse GTiff and ``no_data_value`` resolves to ``None``: with no
-    sentinel, never-written blocks read back as ``0`` rather than no-data. Callers
-    who intentionally build sentinel-free rasters can silence it precisely with
-    ``warnings.filterwarnings("ignore", category=NoDataSentinelWarning)`` instead of
-    muting every :class:`UserWarning`.
-    """
 
 
 def _read_via_driver(driver_class: Any, source: str, open_options: Any) -> Dataset:
@@ -6417,15 +6406,15 @@ class Dataset(RasterBase):
         directly with :meth:`read_file` (which accepts ``open_options=``).
 
         The archive's file name must carry a recognised extension (``.zip`` /
-        ``.tar`` / ``.tar.gz`` / ``.gz``) — GDAL's archive handlers key off the
+        `.tar` / `.tar.gz` / `.tgz` / `.gz`) -- GDAL's archive handlers key off the
         extension. An extension-less download URL (e.g. an Earth Engine
         ``getDownloadURL`` ending in ``:getPixels``) must first be fetched and
         saved with a ``.zip`` name (or written to ``/vsimem/<name>.zip`` via
         :func:`osgeo.gdal.FileFromMemBuffer`) before calling this.
 
         Args:
-            url_or_path: Path or URL of the archive (``.zip`` / ``.tar`` /
-                ``.tar.gz`` / ``.gz``).
+            url_or_path: Path or URL of the archive (`.zip` / `.tar` /
+                `.tar.gz` / `.tgz` / `.gz`).
             kind: Archive kind — ``"zip"``, ``"tar"`` (also ``"tar.gz"`` /
                 ``"tgz"``), ``"gzip"`` (also ``"gz"``), or ``"auto"`` (default,
                 infer from the extension).

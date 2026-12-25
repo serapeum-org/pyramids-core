@@ -32,6 +32,7 @@ from pyramids.base._io import archive_dir_vsi as archive_dir_vsi
 from pyramids.base._io import archive_members as archive_members
 from pyramids.base._io import bytes_to_gdal as bytes_to_gdal
 from pyramids.base._io import extract_from_gz as extract_from_gz
+from pyramids.base._io import extract_tar as extract_tar
 from pyramids.base._io import insert_space as insert_space
 from pyramids.base._io import new_vsimem_path as new_vsimem_path
 from pyramids.base._io import normalize_open_options as normalize_open_options
@@ -48,6 +49,7 @@ __all__ = [
     "archive_members",
     "bytes_to_gdal",
     "extract_from_gz",
+    "extract_tar",
     "insert_space",
     "new_vsimem_path",
     "normalize_open_options",

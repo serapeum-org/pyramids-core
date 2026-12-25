@@ -9883,7 +9883,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         (``http(s)://``, ``s3://``, ``gs://``, ``az://``, ``abfs://`` / ``abfss://``,
         ``file://``) are all accepted — URLs are transparently rewritten
         to GDAL's virtual filesystem. Compressed archives (``.zip`` /
-        ``.tar`` / ``.tar.gz`` / ``.gz``) are detected from the
+        `.tar` / `.tar.gz` / `.tgz` / `.gz`) are detected from the
         extension; pass ``vsi=`` to be explicit about the archive kind
         (e.g. an archive without a recognised extension, or to open a
         specific member by index).

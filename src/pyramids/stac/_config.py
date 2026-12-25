@@ -62,6 +62,7 @@ from typing import Any
 
 import numpy as np
 
+from pyramids.base._errors import AssetMetadataWarning
 from pyramids.base._utils import _is_identity_packing, apply_unpack
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.dataset import Dataset
@@ -123,15 +124,6 @@ Everything else — `units` (which names the unit the packing decodes *to*),
 `WAVELENGTH`, `BANDWIDTH`, `DESCRIPTION`, a driver's own band tags — identifies
 what the band *is* and stays true, so it is carried verbatim.
 """
-
-
-class AssetMetadataWarning(UserWarning):
-    """A configured override was not applied because the asset already declares it.
-
-    Emitted as a warning rather than raised because the config is a gap-filler:
-    an item that turns out to carry the metadata is the good case, and the read
-    should still succeed. Silence it per collection with `warnings: "ignore"`.
-    """
 
 
 def item_collection_id(item: Any) -> str | None:

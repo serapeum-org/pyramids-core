@@ -9,7 +9,10 @@ usable suffix.
 
 from __future__ import annotations
 
+import gzip
 import shutil
+import tarfile
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -18,10 +21,13 @@ import pytest
 
 from pyramids._resource import (
     _EXT_TO_FORMAT,
+    _archive_members_for_kind,
     read_resource,
     sniff_format,
     sniff_magic,
 )
+from pyramids.base._errors import FileFormatNotSupportedError
+from pyramids.dataset import Dataset
 from pyramids.io.sniff import _PRIMARY_EXTS, load_resource
 
 pytestmark = pytest.mark.core
@@ -360,3 +366,157 @@ class TestLoadResourceTabularCoverage:
         assert list(result.columns) == ["a", "b"], (
             f"expected columns ['a', 'b'], got {list(result.columns)}"
         )
+
+
+class TestArchiveReaderAgreement:
+    """Both public readers resolve an archive to the same kind of thing (#1952).
+
+    The format layer was already shared; the archive layer was not, so
+    `io.load_resource` and `_resource.read_resource` returned different things
+    for the same file -- raw bytes versus a `Dataset` for a `.tar.gz`, and an
+    extraction-directory `Path` versus a `Dataset` for a multi-member zip.
+    """
+
+    @staticmethod
+    def _tar_gz_of_one_raster(tmp_path: Path) -> Path:
+        """Gzip-tar a single GeoTIFF.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Returns:
+            Path: The created `.tar.gz`.
+        """
+        archive = tmp_path / "bundle.tar.gz"
+        with tarfile.open(archive, "w:gz") as handle:
+            handle.add(_GEOTIFF, arcname="grid.tif")
+        return archive
+
+    @staticmethod
+    def _zip_of_two_rasters(tmp_path: Path) -> Path:
+        """Zip two GeoTIFFs, so no single member is the obvious primary.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Returns:
+            Path: The created `.zip`.
+        """
+        archive = tmp_path / "two.zip"
+        with zipfile.ZipFile(archive, "w") as handle:
+            handle.write(_GEOTIFF, arcname="a.tif")
+            handle.write(_GEOTIFF, arcname="b.tif")
+        return archive
+
+    @pytest.mark.parametrize("reader", ["load_resource", "read_resource"])
+    def test_both_readers_resolve_a_gzipped_tar_to_an_object(self, tmp_path, reader):
+        """A `.tar.gz` resolves to a `Dataset` through either entry point.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            reader: Which public reader to exercise.
+
+        Test scenario:
+            `load_resource` knew only `.zip` among archives, so the whole tar
+            family fell through to the unrecognised-format branch and came back
+            as raw bytes while `read_resource` returned a `Dataset`.
+        """
+        archive = self._tar_gz_of_one_raster(tmp_path)
+        result = (
+            load_resource(archive)
+            if reader == "load_resource"
+            else read_resource(archive)
+        )
+        assert isinstance(result, Dataset), (
+            f"{reader} returned {type(result).__name__} for a .tar.gz, not a Dataset"
+        )
+        assert result.band_count == 9, f"{reader}: expected 9 bands"
+
+    @pytest.mark.parametrize("reader", ["load_resource", "read_resource"])
+    def test_both_readers_resolve_a_multi_member_zip_to_an_object(
+        self, tmp_path, reader
+    ):
+        """A zip with several primary members resolves to an object, not a path.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            reader: Which public reader to exercise.
+
+        Test scenario:
+            `load_resource` returned the extraction directory `Path`, so the two
+            readers disagreed on the same archive. Both now read the first
+            member (warning that more exist) rather than handing back a
+            directory.
+        """
+        archive = self._zip_of_two_rasters(tmp_path)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            result = (
+                load_resource(archive)
+                if reader == "load_resource"
+                else read_resource(archive)
+            )
+        assert isinstance(result, Dataset), (
+            f"{reader} returned {type(result).__name__} for a 2-member zip"
+        )
+
+    @pytest.mark.parametrize("reader", ["load_resource", "read_resource"])
+    def test_both_readers_resolve_a_gzipped_file_to_an_object(self, tmp_path, reader):
+        """A single gzipped file resolves to its inner resource, not raw bytes.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            reader: Which public reader to exercise.
+
+        Test scenario:
+            A gzip stream holds exactly one file, so `table.csv.gz` must come
+            back as the frame that `table.csv` would. `load_resource` knew only
+            `.zip`, so this fell through to the unrecognised-format branch and
+            returned bytes while `read_resource` read it (#1952).
+        """
+        archive = tmp_path / "table.csv.gz"
+        with gzip.open(archive, "wb") as handle:
+            handle.write(b"a,b\n1,2\n")
+
+        result = (
+            load_resource(archive)
+            if reader == "load_resource"
+            else read_resource(archive)
+        )
+        assert isinstance(result, pd.DataFrame), (
+            f"{reader} returned {type(result).__name__} for a .csv.gz, not a frame"
+        )
+        assert list(result.columns) == ["a", "b"], (
+            f"unexpected columns {list(result.columns)}"
+        )
+
+    def test_multi_member_zip_warns_naming_the_members_not_read(self, tmp_path):
+        """Reading the first of several members must not drop the rest silently.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            Mirrors the multi-layer vector policy, where `layer=None` reads the
+            first and warns that others exist -- data is never silently
+            dropped.
+        """
+        archive = self._zip_of_two_rasters(tmp_path)
+        with pytest.warns(UserWarning, match="b.tif"):
+            load_resource(archive)
+
+    def test_unlistable_archive_surfaces_instead_of_degrading(self, tmp_path):
+        """An archive kind that cannot be inferred raises rather than returning `[]`.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            `_archive_members_for_kind` swallowed the refusal and returned an
+            empty list, so the read silently degraded to the whole container
+            instead of the requested member.
+        """
+        bogus = tmp_path / "mystery.bin"
+        bogus.write_bytes(b"not an archive")
+        with pytest.raises(FileFormatNotSupportedError):
+            _archive_members_for_kind(bogus, "raster")

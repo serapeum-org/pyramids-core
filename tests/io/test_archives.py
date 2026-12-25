@@ -1,13 +1,16 @@
+import io
+import tarfile
 from pathlib import Path
 from typing import List
 
 import pytest
 from osgeo import gdal
 
-from pyramids._io import _parse_path, extract_from_gz, read_file
+from pyramids._io import _parse_path, extract_from_gz, extract_tar, read_file
 from pyramids.base._errors import FileFormatNotSupportedError
 from pyramids.dataset import Dataset
 from pyramids.dataset._subdataset import SubDataset
+from tests._helpers import write_raster
 
 
 class TestZipFiles:
@@ -503,3 +506,219 @@ class TestVsiPathNotDoubleWrapped:
             Dataset.read_file(f"{multiple_compressed_file_zip}/{member}").band_count
             >= 1
         ), "a bare archive member must still open"
+
+
+_GZIPPED_TAR_SPELLINGS = ["bundle.tar.gz", "bundle.tgz", "BUNDLE.TGZ"]
+"""Three names for one byte-identical gzipped tar; all must read alike (#1950)."""
+
+_ARCHIVE_LOOKALIKE_DIRS = ["data.zip.d", "my.gz.folder", "release.tar.d"]
+"""Ordinary directories whose *name* embeds an archive suffix (#1951)."""
+
+
+def _tar_one_raster(tmp_path: Path, name: str) -> Path:
+    """Write a 4x4 raster and tar it, gzipped, under `name`.
+
+    Args:
+        tmp_path: Test-scoped directory.
+        name: Archive file name to create inside `tmp_path`.
+
+    Returns:
+        Path: The created archive.
+    """
+    (tmp_path / "src").mkdir(parents=True, exist_ok=True)
+    source = Path(
+        write_raster(
+            tmp_path / "src" / "inner.tif",
+            np.ones((4, 4), "float32"),
+            (0.0, 4.0),
+        )
+    )
+    archive = tmp_path / name
+    with tarfile.open(archive, "w:gz") as handle:
+        handle.add(source, arcname="inner.tif")
+    return archive
+
+
+class TestArchiveExtensionVocabulary:
+    """One vocabulary decides what is an archive, case-folded and segment-anchored.
+
+    Covers #1950 (`.tgz` and uppercase spellings were unknown to the dispatching
+    predicates while the byte-identical `.tar.gz` worked) and #1951 (a bare
+    substring match routed an ordinary file under a `data.zip.d` directory down
+    the archive path).
+    """
+
+    @pytest.mark.parametrize("name", _GZIPPED_TAR_SPELLINGS)
+    def test_read_file_reads_every_gzipped_tar_spelling(self, tmp_path, name):
+        """`read_file` opens a member of `.tar.gz`, `.tgz` and `.TGZ` alike.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            name: One of the three equivalent archive spellings.
+
+        Test scenario:
+            The three archives are byte-identical apart from their name, so a
+            member read must succeed for all three.
+        """
+        archive = _tar_one_raster(tmp_path, name)
+        dataset = Dataset.read_file(f"{archive}/inner.tif")
+        assert dataset.shape == (1, 4, 4), (
+            f"{name}: expected (1, 4, 4), got {dataset.shape}"
+        )
+
+    @pytest.mark.parametrize("name", _GZIPPED_TAR_SPELLINGS)
+    def test_from_archive_infers_every_gzipped_tar_spelling(self, tmp_path, name):
+        """`from_archive(kind='auto')` infers the kind for all three spellings.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            name: One of the three equivalent archive spellings.
+
+        Test scenario:
+            Inference must reach the `tgz` / `tar.gz` keys of the handler map,
+            which it previously could not.
+        """
+        archive = _tar_one_raster(tmp_path, name)
+        dataset = Dataset.from_archive(str(archive))
+        assert dataset.shape == (1, 4, 4), (
+            f"{name}: expected (1, 4, 4), got {dataset.shape}"
+        )
+
+    @pytest.mark.parametrize("parent", _ARCHIVE_LOOKALIKE_DIRS)
+    def test_directory_named_like_an_archive_is_not_an_archive(self, tmp_path, parent):
+        """An ordinary raster under an archive-looking directory still reads.
+
+        Args:
+            tmp_path: Test-scoped directory.
+            parent: A directory name embedding an archive suffix.
+
+        Test scenario:
+            `data.zip.d/file.tif` is a plain file path; matching the archive
+            suffix anywhere in the string sent it to `/vsizip/` and made it
+            unreadable.
+        """
+        (tmp_path / parent).mkdir(parents=True, exist_ok=True)
+        path = write_raster(
+            tmp_path / parent / "file.tif",
+            np.ones((4, 4), "float32"),
+            (0.0, 4.0),
+        )
+        dataset = Dataset.read_file(str(path))
+        assert dataset.shape == (1, 4, 4), (
+            f"{parent}: expected (1, 4, 4), got {dataset.shape}"
+        )
+
+    @pytest.mark.parametrize(
+        "path, expected",
+        [
+            ("a.zip", "zip"),
+            ("a.ZIP", "zip"),
+            ("a.tar", "tar"),
+            ("a.tgz", "tar"),
+            ("a.TGZ", "tar"),
+            ("a.tar.gz", "tar"),
+            ("a.TAR.GZ", "tar"),
+            ("a.gz", "gzip"),
+            ("a.GZ", "gzip"),
+            ("plain.tif", None),
+            ("data.zip.d/file.tif", None),
+            ("my.gz.folder/file.tif", None),
+        ],
+    )
+    def test_infer_archive_kind_vocabulary(self, path, expected):
+        """The inferred kind is case-folded and anchored on a path segment.
+
+        Args:
+            path: Candidate path to classify.
+            expected: The kind inference must report, or `None`.
+
+        Test scenario:
+            `.tgz` and the uppercase spellings must resolve, and a directory
+            name that merely embeds a suffix must not.
+        """
+        assert _infer_archive_kind(path) == expected, (
+            f"{path!r}: expected {expected!r}, got {_infer_archive_kind(path)!r}"
+        )
+
+    @pytest.mark.parametrize(
+        "path, expected",
+        [
+            ("archive.zip/internal.asc", "zip"),
+            ("bundle.tar/1.asc", "tar"),
+            ("bundle.tar.gz/1.asc", "tar"),
+            ("bundle.tgz/1.asc", "tar"),
+            ("one.gz/inner.asc", "gzip"),
+        ],
+    )
+    def test_member_form_keeps_matching_mid_path(self, path, expected):
+        """The documented `archive.zip/member` form stays an archive.
+
+        Args:
+            path: A member path whose archive suffix sits mid-string.
+            expected: The kind inference must report.
+
+        Test scenario:
+            Anchoring must not narrow to a suffix match: the doctested member
+            form puts the archive suffix in the middle of the path.
+        """
+        assert _infer_archive_kind(path) == expected, (
+            f"{path!r}: expected {expected!r}, got {_infer_archive_kind(path)!r}"
+        )
+
+
+class TestTarExtractionSafety:
+    """`extract_tar` refuses members that would escape the extraction directory.
+
+    A downloaded tar is attacker-controlled input; a member named `../../evil`
+    would otherwise be written outside `dest` ("tarslip", CVE-2007-4559).
+    """
+
+    def test_traversing_member_is_refused_by_name(self, tmp_path):
+        """A `..` member raises, names itself, and writes nothing outside `dest`.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            A tar carrying one ordinary member and one `../../escaped.txt` must
+            be refused outright rather than partially extracted, and the error
+            must name the offending member so the caller can see what was
+            hostile.
+        """
+        archive = tmp_path / "evil.tar"
+        payload = b"x"
+        with tarfile.open(archive, "w") as handle:
+            for name in ("good.txt", "../../escaped.txt"):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                handle.addfile(info, io.BytesIO(payload))
+
+        dest = tmp_path / "out"
+        dest.mkdir()
+        with pytest.raises(ValueError, match=r"escaped\.txt"):
+            extract_tar(archive, dest)
+        assert not (tmp_path.parent / "escaped.txt").exists(), (
+            "a traversing member escaped the extraction directory"
+        )
+
+    def test_safe_members_extract_and_are_listed(self, tmp_path):
+        """An ordinary tar extracts its files and reports their names.
+
+        Args:
+            tmp_path: Test-scoped directory.
+
+        Test scenario:
+            The guard must not reject legitimate members -- the happy path has
+            to keep working, directories included.
+        """
+        archive = tmp_path / "plain.tar"
+        payload = b"data"
+        with tarfile.open(archive, "w") as handle:
+            info = tarfile.TarInfo("nested/file.txt")
+            info.size = len(payload)
+            handle.addfile(info, io.BytesIO(payload))
+
+        dest = tmp_path / "out"
+        members = extract_tar(archive, dest)
+        assert members == ["nested/file.txt"], f"unexpected members {members}"
+        assert (dest / "nested" / "file.txt").read_bytes() == payload
