@@ -1016,3 +1016,48 @@ class TestOgcCoverages:
                 url, coverage="demo", bbox=WRAP, resolution=0.05, output_crs="EPSG:3857"
             )
         assert merged.epsg == 3857
+
+
+class TestSeamLatticeComesFromOneResolution:
+    """Tests that a thin western sliver does not set the cell size for both halves."""
+
+    @pytest.mark.parametrize(
+        "west_edge, resolution",
+        [(179.99, None), (179.9, 0.5), (179.75, 0.1)],
+        ids=["auto", "half-degree", "tenth-degree"],
+    )
+    def test_the_east_half_keeps_the_requested_cell(self, west_edge, resolution):
+        """Both snapped halves are on the resolution `_window_sizes` chose.
+
+        Args:
+            west_edge: The bbox's western longitude, just short of the antimeridian.
+            resolution: The requested cell size, or `None` to derive it.
+
+        Test scenario:
+            Issue #1942. `_align_to_sizes` recomputed `cell = _span(west) / sizes[0][0]`,
+            re-deriving the lattice from the WEST half alone. A thin western sliver
+            collapses to 1 px under the `max(1, ...)` clamp, so the derived cell became
+            the whole sliver span and the east window was then cut with it -- delivering
+            far less or far more than was asked for, at a cell size nobody requested, with
+            a self-consistent geotransform and no warning.
+        """
+        halves = [
+            [west_edge, 10.0, 180.0, -10.0],
+            [-180.0, 10.0, -170.0, -10.0],
+        ]
+        res = None if resolution is None else (resolution, resolution)
+        sizes = _ogc_coverages._window_sizes(halves, res)
+        snapped = _ogc_coverages._align_to_sizes(halves, sizes, res)
+        cells = [(w[2] - w[0]) / n for w, (n, _) in zip(snapped, sizes)]
+        assert cells[0] == pytest.approx(cells[1]), (
+            f"the halves must share one cell size, got {cells}"
+        )
+        if resolution is not None:
+            assert cells[1] == pytest.approx(resolution), (
+                f"the east half must be cut at the requested {resolution}, got {cells[1]}"
+            )
+        east_span = snapped[1][2] - snapped[1][0]
+        assert east_span == pytest.approx(10.0, abs=cells[1]), (
+            f"the east half must deliver the 10 degrees requested to within one cell, "
+            f"got {east_span}"
+        )
