@@ -1008,7 +1008,8 @@ def _raise_unlistable_archive(dir_vsi: str) -> NoReturn:
     """
     raise FileFormatNotSupportedError(
         f"could not list archive members at {dir_vsi!r}; GDAL's archive handlers "
-        "need a recognised extension (.zip / .tar / .tar.gz / .gz) on the file "
+        "need a recognised extension (.zip / .tar / .tar.gz / .tgz / .gz) on the "
+        "file "
         "name, and nested archives are not supported. See "
         "DatasetCollection.from_archive's docstring for the extension-less-URL "
         "workaround (write bytes to '/vsimem/<name>.zip' first)."

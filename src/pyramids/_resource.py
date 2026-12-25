@@ -2,7 +2,7 @@
 
 A single entry point, :func:`read_resource`, that takes a local file path
 (optionally plus a format hint), sniffs the format, transparently handles
-``.gz`` / ``.zip`` / ``.tar`` / ``.tar.gz`` containers, and returns the
+`.gz` / `.zip` / `.tar` / `.tar.gz` / `.tgz` containers, and returns the
 appropriate pyramids type:
 
 * raster  (``.tif`` / ``.tiff`` / ``.cog`` / ``.nc`` / ``.nc4`` / ``.vrt``) --
@@ -509,7 +509,7 @@ def _determine_kind(path: Path, fmt: str | None) -> ResourceKind:
 def _read_raster(path: Path) -> Dataset:
     """Read a raster, targeting the matching member when ``path`` is an archive.
 
-    For a ``.zip`` / ``.tar`` / ``.tar.gz`` the raster member is selected
+    For a `.zip` / `.tar` / `.tar.gz` / `.tgz` the raster member is selected
     explicitly (``<archive>/<member>``) rather than relying on the archive
     handler's first-member default — which, for a tar, would otherwise open the
     container directory and fail.

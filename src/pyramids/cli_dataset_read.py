@@ -582,7 +582,7 @@ def _add_from_archive(sub: argparse._SubParsersAction) -> None:
         "archive", help="stack the raster members of a zip/tar/gzip archive"
     )
     parser.add_argument(
-        "archive", help="archive path or URL (.zip / .tar / .tar.gz / .gz)"
+        "archive", help="archive path or URL (.zip / .tar / .tar.gz / .tgz / .gz)"
     )
     parser.add_argument("output", help=_HELP_OUTPUT)
     parser.add_argument(

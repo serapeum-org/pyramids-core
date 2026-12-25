@@ -6406,15 +6406,15 @@ class Dataset(RasterBase):
         directly with :meth:`read_file` (which accepts ``open_options=``).
 
         The archive's file name must carry a recognised extension (``.zip`` /
-        ``.tar`` / ``.tar.gz`` / ``.gz``) — GDAL's archive handlers key off the
+        `.tar` / `.tar.gz` / `.tgz` / `.gz`) -- GDAL's archive handlers key off the
         extension. An extension-less download URL (e.g. an Earth Engine
         ``getDownloadURL`` ending in ``:getPixels``) must first be fetched and
         saved with a ``.zip`` name (or written to ``/vsimem/<name>.zip`` via
         :func:`osgeo.gdal.FileFromMemBuffer`) before calling this.
 
         Args:
-            url_or_path: Path or URL of the archive (``.zip`` / ``.tar`` /
-                ``.tar.gz`` / ``.gz``).
+            url_or_path: Path or URL of the archive (`.zip` / `.tar` /
+                `.tar.gz` / `.tgz` / `.gz`).
             kind: Archive kind — ``"zip"``, ``"tar"`` (also ``"tar.gz"`` /
                 ``"tgz"``), ``"gzip"`` (also ``"gz"``), or ``"auto"`` (default,
                 infer from the extension).
