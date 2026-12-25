@@ -7523,13 +7523,33 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 dimension.GetName()
                 for dimension in result_rg.OpenMDArray(name).GetDimensions()
             ]
+            names = [dimension.GetName() for dimension in source.GetDimensions()]
             for dimension in source.GetDimensions():
-                # A second `time` was written as `time_4`, or `time_4_2` (`_unused_dimension_name`).
-                suffixed = re.compile(rf"{re.escape(dimension.GetName())}(_\d+){{0,2}}")
-                target = next((one for one in kept if suffixed.fullmatch(one)), None)
+                target = NetCDFBase._name_after(dimension.GetName(), names, kept)
                 if target is not None:
                     followed.setdefault(dimension.GetFullName(), target)
         return followed
+
+    @staticmethod
+    def _name_after(name: str, before: list[str], after: list[str]) -> str | None:
+        """What a variable's dimension is called once an operation has rebuilt the variable.
+
+        Args:
+            name: The dimension's name in the source.
+            before: The names of all the source variable's dimensions.
+            after: The names of the rebuilt variable's.
+
+        Returns:
+            str | None: `name` itself when the rebuilt variable has it. Otherwise a suffixed form,
+            `time_4` or `time_4_2` (`_unused_dimension_name`), that is not the name of another of
+            the source's dimensions: a variable may span both `time_2` and `time`. `None` when the
+            operation removed the dimension.
+        """
+        suffixed = re.compile(rf"{re.escape(name)}(_\d+){{1,2}}")
+        renamed = (
+            one for one in after if suffixed.fullmatch(one) and one not in before
+        )
+        return name if name in after else next(renamed, None)
 
     def _stream_apply_to_file(
         self, operation, op_kwargs, spatial_vars, aux_vars, path
@@ -13739,7 +13759,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         dst_rg = dst.GetRootGroup()
         self._copy_md_array_attributes(src_rg, dst_rg)
         for var_name in src_rg.GetMDArrayNames():
-            self._add_md_array_to_group(dst_rg, var_name, src_rg.OpenMDArray(var_name))
+            array = src_rg.OpenMDArray(var_name)
+            # One store copied whole, so one name is one dimension and no dates are compared. They
+            # could not be: in a netCDF file being written GDAL gives the first 1-D array on a
+            # dimension as its coordinate, whatever that array holds.
+            same = {one.GetFullName(): one.GetName() for one in array.GetDimensions()}
+            self._add_md_array_to_group(dst_rg, var_name, array, follow=same)
         dst_rg = None
         dst.FlushCache()
         dst = None
@@ -14260,13 +14285,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         and a length in common gave the copied variable the destination's dates (#2030).
 
         `follow` names the destination dimension to use for a source dimension, by the source's
-        full name, whatever dates it holds: see :meth:`_dimensions_followed`.
+        full name, whatever dates it holds: see :meth:`_dimensions_followed`. A name that is not
+        there yet is created as any other dimension is, without comparing dates.
         """
         existing = {dim.GetName(): dim for dim in (dst_group.GetDimensions() or [])}
         resolved = []
         for dim in src_dims:
-            chosen = existing.get((follow or {}).get(dim.GetFullName(), ""))
-            if chosen is None or chosen.GetSize() != dim.GetSize():
+            target = (follow or {}).get(dim.GetFullName())
+            chosen = existing.get(target) if target is not None else None
+            if chosen is not None and chosen.GetSize() != dim.GetSize():
+                chosen = target = None
+            if target is None:
                 match = existing.get(dim.GetName())
                 chosen = NetCDFBase._time_axis_for(dst_group, dim, match)
             if chosen is None:
@@ -14323,7 +14352,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns:
             gdal.Dimension | None: `None`, leaving the choice to the name and the length, when
-            `source` is no time axis, or `match` is missing or has no coordinates to compare.
+            `source` is no time axis, or `match` has no coordinates to compare.
         """
         stamps = source.GetIndexingVariable()
         pair = (
@@ -14332,7 +14361,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             else _variables._time_pair(read_cf_attributes(stamps))
         )
         result = None
-        if (
+        if pair is not None and match is None:
+            result = NetCDFBase._copied_axis(dst_group, source, stamps)
+        elif (
             pair is not None
             and match is not None
             and match.GetIndexingVariable() is not None
@@ -14356,6 +14387,34 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 NetCDFBase._cf_axis_attributes({name: pair}),
             )
         return result
+
+    @staticmethod
+    def _copied_axis(
+        dst_group: gdal.Group, source: gdal.Dimension, stamps: gdal.MDArray
+    ) -> gdal.Dimension:
+        """`source` made again in `dst_group` with its coordinate, values and attributes.
+
+        Without the coordinate a variable copied onto it loses its dates, and a second `time`
+        copied later has nothing to differ from.
+
+        Args:
+            dst_group: The group being copied into, which has no dimension of that name.
+            source: The dimension to copy.
+            stamps: Its indexing variable.
+
+        Returns:
+            gdal.Dimension: The new dimension.
+        """
+        name = source.GetName()
+        created = dst_group.CreateDimension(
+            name, source.GetType(), source.GetDirection(), source.GetSize()
+        )
+        created.SetIndexingVariable(
+            NetCDFBase._recreate_md_array(
+                dst_group, name, stamps, [created], derive_dtype_from_values=True
+            )
+        )
+        return created
 
     @staticmethod
     def _dimension_holding(
@@ -14575,13 +14634,16 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ValueError: The source is a compound. `numpy_to_gdal_dtype` has no GDAL
                 type for its structured dtype, so nothing is created.
         """
+        dimensions = src_mdarray.GetDimensions()
+        if [one.GetName() for one in dimensions] == [src_mdarray.GetName()]:
+            # A coordinate array brings its dimension's values itself, so the dimension is not
+            # given another one first.
+            follow = {dimensions[0].GetFullName(): dimensions[0].GetName()}
         NetCDFBase._recreate_md_array(
             dst_group,
             var_name,
             src_mdarray,
-            NetCDFBase._resolve_dst_dimensions(
-                dst_group, src_mdarray.GetDimensions(), follow
-            ),
+            NetCDFBase._resolve_dst_dimensions(dst_group, dimensions, follow),
             derive_dtype_from_values=True,
         )
 

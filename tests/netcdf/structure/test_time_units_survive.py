@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 from osgeo import gdal
+from scipy.io import netcdf_file
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF, NetCDFBase
 from pyramids.netcdf.utils import decode_cf_time, same_time_axis
 
 pytestmark = pytest.mark.core
@@ -24,6 +25,11 @@ GRID = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 def _dates(values, pair) -> list[str]:
     """The instants `values` stand for, to the hour."""
     return [str(one)[:13] for one in decode_cf_time(np.asarray(values, float), *pair)]
+
+
+def _days(*values: int) -> list[str]:
+    """The dates that many days into 2000, as `time_stamp` spells them."""
+    return [str(np.datetime64("2000-01-01") + one) for one in values]
 
 
 def _cube(name: str, values: list[float], pair: tuple[str, str] | None) -> NetCDF:
@@ -292,6 +298,133 @@ def test_adding_a_longer_axis_brings_its_dates():
         receiver.variables.add(daily)
     assert _read_dates(receiver, "b") == _dates([0.0, 1.0, 2.0], HOURS)
     assert _read_dates(receiver, "c") == _dates([100.0, 101.0, 102.0], DAYS)
+
+
+def _with_text_columns(path: Path, order: list[str]) -> str:
+    """A station file: two text columns and a number on `time`, declared in `order`."""
+    with netcdf_file(str(path), "w") as store:
+        for name, size in (("time", 3), ("len_a", 6), ("len_b", 5)):
+            store.createDimension(name, size)
+        for name in order:
+            if name in ("station", "report"):
+                word, width = (
+                    ("KDEN12", "len_a") if name == "station" else ("METAR", "len_b")
+                )
+                column = store.createVariable(name, "c", ("time", width))
+                column[:] = np.array([list(word)] * 3, dtype="S1")
+            else:
+                column = store.createVariable(name, "d", ("time",))
+                column[:] = np.array([10.0, 11.0, 12.0])
+                if name == "time":
+                    column.units = DAYS[0]
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        ["temperature", "station", "report", "time"],
+        ["time", "temperature", "station", "report"],
+        ["station", "report", "time", "temperature"],
+    ],
+    ids=["time-last", "time-first", "time-between"],
+)
+def test_a_station_file_still_saves(order, tmp_path, monkeypatch):
+    """GDAL cannot copy it in one call, so each array is copied, all from one store.
+
+    There one name is one dimension. While the file is written GDAL gives `temperature` as the
+    coordinate of `time`, so comparing dates made a second axis, which the driver refuses.
+    """
+    copied = []
+    by_array = NetCDFBase._manual_netcdf_copy
+    monkeypatch.setattr(
+        NetCDFBase,
+        "_manual_netcdf_copy",
+        lambda self, path: (copied.append(path), by_array(self, path)),
+    )
+    source = NetCDF.read_file(_with_text_columns(tmp_path / "in.nc", order))
+    source.to_file(tmp_path / "out.nc")
+    assert copied, "GDAL copied the file itself, so this no longer tests the fallback"
+    saved = NetCDF.read_file(tmp_path / "out.nc")
+    assert saved.time_stamp == source.time_stamp == _days(10, 11, 12)
+    assert [one for one in saved.dimension_names if one.startswith("time")] == ["time"]
+    group = saved._raster.GetRootGroup()
+    assert group.OpenMDArray("station").Read() == ["KDEN12"] * 3
+    assert group.OpenMDArray("report").Read() == ["METAR"] * 3
+
+
+@pytest.mark.parametrize("operation", ["cumsum", "pad", "to_crs"])
+def test_an_auxiliary_beside_a_variable_on_two_time_axes(operation):
+    """`time_2` came first in `both`, and its name also reads as a renamed `time`."""
+    cube = _with_an_auxiliary("t", DAYS)
+    late = _cube("late", [70.0, 71.0], DAYS)
+    with pytest.warns(UserWarning, match="'time_2'"):
+        cube.update(late)
+    both = cube.get_variable("late").broadcast_like(cube.get_variable("t"))
+    assert both._band_dim_names == ("time_2", "time")
+    cube.variables.set("both", both)
+    result = WHOLE_FILE[operation](cube)
+    assert _stored_dates(result, "t_flag") == _dates([58.0, 59.0], DAYS)
+
+
+def _two_flags_and_a_flat_grid(path: Path) -> str:
+    """No gridded variable has a `time`; two groups each hold a flag on their own."""
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    kind = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = []
+    for name, values, unit in (
+        ("lat", [1.5, 0.5], "degrees_north"),
+        ("lon", [0.5, 1.5], "degrees_east"),
+    ):
+        axes.append(root.CreateDimension(name, None, None, 2))
+        array = root.CreateMDArray(name, [axes[-1]], kind)
+        array.SetUnit(unit)
+        array.Write(np.asarray(values))
+    root.CreateMDArray("elev", axes, kind).Write(np.ones((2, 2)))
+    for name, stamps, pair in (
+        ("u", [0.0, 1.0, 2.0], DAYS),
+        ("v", [240.0, 241.0, 242.0], HOURS),
+    ):
+        group = root.CreateGroup(name)
+        axis = group.CreateDimension("time", None, None, 3)
+        time = group.CreateMDArray("time", [axis], kind)
+        time.SetUnit(pair[0])
+        time.Write(np.asarray(stamps))
+        group.CreateMDArray(f"flag_{name}", [axis], kind).Write(np.arange(3.0))
+    return str(path)
+
+
+@pytest.mark.filterwarnings("ignore:the axis holds")
+@pytest.mark.parametrize("operation", ["pad", "transpose", "to_crs"])
+def test_two_flags_without_a_gridded_time_keep_their_dates(operation, tmp_path):
+    """The first made a `time` without coordinates, so the second had nothing to differ from."""
+    source = NetCDF.read_file(_two_flags_and_a_flat_grid(tmp_path / "flags.nc"))
+    result = WHOLE_FILE[operation](source)
+    result.to_file(tmp_path / "out.nc")
+    saved = NetCDF.read_file(tmp_path / "out.nc")
+    for container in (result, saved):
+        assert _stored_dates(container, "flag_u") == _dates([0.0, 1.0, 2.0], DAYS)
+        assert _stored_dates(container, "flag_v") == _dates([240, 241, 242], HOURS)
+
+
+def test_adding_to_a_container_without_a_time_brings_the_dates():
+    """The dimension was made with no coordinates, so the dates were dropped."""
+    receiver = NetCDF.from_array(np.ones((2, 2)), geo_ref=GRID, variable_name="a")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        receiver.variables.add(_cube("b", [5.0, 6.0], HOURS))
+    assert receiver.get_variable("b")._band_dim_names == ("time",)
+    assert _read_dates(receiver, "b") == _dates([5.0, 6.0], HOURS)
+
+
+def test_adding_the_time_coordinate_itself():
+    """It is the array its dimension is indexed by, so it is not created twice."""
+    receiver = NetCDF.from_array(np.ones((2, 2)), geo_ref=GRID, variable_name="a")
+    receiver.variables.add(_cube("b", [5.0, 6.0], HOURS), "time")
+    stored = receiver._raster.GetRootGroup().OpenMDArray("time")
+    assert stored.ReadAsArray().tolist() == [5.0, 6.0]
+    assert "time-new" not in receiver._raster.GetRootGroup().GetMDArrayNames()
 
 
 def test_new_labels_do_not_take_the_old_units():
