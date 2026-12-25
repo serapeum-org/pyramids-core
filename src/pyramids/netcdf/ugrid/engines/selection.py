@@ -29,7 +29,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
-from pyproj import Transformer
 
 from pyramids.base import _timeseries
 from pyramids.base._cf_history import stamps_history
@@ -46,7 +45,6 @@ from pyramids.base._reductions import (
 
 # Imported, not copied: `shift`'s fill-value rule is the NetCDF side's, so a bool is refused
 # identically on both classes (#1816).
-from pyramids.base.crs import crs_from_user_input
 from pyramids.netcdf.engines.selection import _check_fill_value
 from pyramids.netcdf.ugrid._facades import _axis_distances
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
@@ -305,7 +303,9 @@ class _MeshSelection(_MeshEngine):
             time: A step by position, which drops the time axis; a `(start, stop)` pair or a
                 `slice` for a half-open range of steps; or `None` for every step.
             bbox: `(min_x, min_y, max_x, max_y)` in `crs`. A face is kept when its centre is
-                in the box, as a cell is on `NetCDFBase`. `None` keeps the whole mesh.
+                in the box, as a cell is on `NetCDFBase`. The box follows the rules of
+                `spatial.crop(bbox=)`, so `west > east` in degrees crosses the 180 line. `None`
+                keeps the whole mesh.
             crs: The CRS of `bbox`. Defaults to longitude and latitude (4326). `None` means the
                 mesh's own.
             densify: Points per box edge used when reprojecting the box, so its envelope covers
@@ -350,44 +350,12 @@ class _MeshSelection(_MeshEngine):
                 slice(*time) if isinstance(time, tuple) else time
             )
         if bbox is not None:
-            result = result.spatial.crop(bbox=self._native_box(bbox, crs, densify))
+            result = result.spatial._crop_to_bbox(bbox, crs, densify)
             if result.n_face == 0:
                 raise ValueError(
                     f"subset: no face has its centre in the box {tuple(bbox)}."
                 )
         return result.copy() if result is self._ds else result
-
-    def _native_box(
-        self, bbox: Sequence[float], crs: Any, densify: int
-    ) -> tuple[float, float, float, float]:
-        """A box in the mesh CRS that covers one given in another.
-
-        Args:
-            bbox: `(min_x, min_y, max_x, max_y)` in `crs`.
-            crs: The CRS of `bbox`, or `None` for the mesh's own.
-            densify: Points per edge used when reprojecting.
-
-        Returns:
-            tuple: The box in the mesh CRS.
-
-        Raises:
-            ValueError: `bbox` is not four numbers, or the mesh has no CRS to reproject into.
-        """
-        if len(bbox) != 4:
-            raise ValueError(
-                f"subset: bbox needs (min_x, min_y, max_x, max_y), got {len(bbox)} value(s)."
-            )
-        west, south, east, north = (float(edge) for edge in bbox)
-        if crs is not None:
-            if self._ds.crs is None:
-                raise ValueError(
-                    "subset: the mesh has no CRS, so a bbox in another cannot be placed on "
-                    "it. Pass crs=None to give the box in the mesh's own coordinates."
-                )
-            west, south, east, north = Transformer.from_crs(
-                crs_from_user_input(crs), self._ds.crs, always_xy=True
-            ).transform_bounds(west, south, east, north, densify_pts=densify)
-        return west, south, east, north
 
     @stamps_history()
     def resample(

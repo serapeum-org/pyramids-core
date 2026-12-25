@@ -550,7 +550,12 @@ class _Selection(_Engine["NetCDFBase"]):
         return mask
 
     def _crop_one(
-        self, mask: Any, touch: bool = True, chunks: Any = None
+        self,
+        mask: Any,
+        touch: bool = True,
+        chunks: Any = None,
+        *,
+        all_touched: bool = False,
     ) -> NetCDFBase:
         """Crop a single variable/subset, routing curvilinear grids to the 2-D coordinate masker.
 
@@ -570,6 +575,8 @@ class _Selection(_Engine["NetCDFBase"]):
             mask: The resolved polygon/raster mask to crop with.
             touch: If True, include cells touching the mask boundary. Defaults to True.
             chunks: Lazy-read chunking, valid only on the curvilinear path; see :meth:`crop`.
+            all_touched: Keep every cell a polygon overlaps rather than those whose centre it
+                holds. No effect on a curvilinear grid.
 
         Returns:
             NetCDFBase: The cropped variable subset.
@@ -599,31 +606,36 @@ class _Selection(_Engine["NetCDFBase"]):
             # the windowed read needs — and the windowed raster carries the CRS already (#1071).
             source = self._mask_window_source(mask)
             if source is None:
-                # Stamp the variable's known CRS onto its backing raster before the cutline warp.
-                # A NetCDF variable tracks its EPSG even when the raster (the AsClassicDataset
-                # MDArray view, or a wrap_longitude/materialized MEM raster) carries no projection
-                # string; without it GDAL's cutline warp warns ("the input vector layer has a SRS,
-                # but the source raster dataset does not") and — for a cutline in a different CRS —
-                # would clip the wrong region. The driver-less MDArray view does not persist
-                # SetProjection, so materialize it first (that path reads it fully anyway).
-                # See issue #629.
-                if (
-                    nc.epsg
-                    and nc._raster is not None
-                    and not nc._raster.GetProjection()
-                ):
-                    wkt = sr_from_epsg(int(nc.epsg)).ExportToWkt()
-                    nc._raster.SetProjection(wkt)
-                    if not nc._raster.GetProjection():
-                        nc._materialize_md_view()
-                        nc._raster.SetProjection(wkt)
+                self._stamp_crs()
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
             # NetCDFBase.crop override reached via `super().crop(...)`, bypassing this engine.
-            result = nc._preserve_netcdf_metadata(
-                source.spatial.crop(mask=mask, touch=touch)
-            )
+            if all_touched:
+                cropped = source.spatial._crop_with_polygon_warp(
+                    mask, touch=True, cutline_all_touched=True
+                )
+            else:
+                cropped = source.spatial.crop(mask=mask, touch=touch)
+            result = nc._preserve_netcdf_metadata(cropped)
         return result
+
+    def _stamp_crs(self) -> None:
+        """Give the backing raster of a variable the CRS the variable is known to have."""
+        nc = self._ds
+        # Stamp the variable's known CRS onto its backing raster before the cutline warp.
+        # A NetCDF variable tracks its EPSG even when the raster (the AsClassicDataset
+        # MDArray view, or a wrap_longitude/materialized MEM raster) carries no projection
+        # string; without it GDAL's cutline warp warns ("the input vector layer has a SRS,
+        # but the source raster dataset does not") and — for a cutline in a different CRS —
+        # would clip the wrong region. The driver-less MDArray view does not persist
+        # SetProjection, so materialize it first (that path reads it fully anyway).
+        # See issue #629.
+        if nc.epsg and nc._raster is not None and not nc._raster.GetProjection():
+            wkt = sr_from_epsg(int(nc.epsg)).ExportToWkt()
+            nc._raster.SetProjection(wkt)
+            if not nc._raster.GetProjection():
+                nc._materialize_md_view()
+                nc._raster.SetProjection(wkt)
 
     def _mask_window_source(self, mask: Any) -> Dataset | None:
         """A `Dataset` over just the mask's window, read straight from the MDArray.

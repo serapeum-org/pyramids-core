@@ -5398,6 +5398,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Non-deprecated internal crop — routes to NetCDFBase's multidim/curvilinear override."""
         return self.crop(*args, **kwargs)
 
+    def _crop_touched(self, mask):
+        """Internal crop of a variable to every cell a polygon overlaps, as on `Dataset`."""
+        return self.selection._crop_one(mask, touch=True, all_touched=True)
+
     def _to_crs(self, *args, **kwargs):
         """Non-deprecated internal reproject — routes to NetCDFBase's multidim override."""
         return self.to_crs(*args, **kwargs)

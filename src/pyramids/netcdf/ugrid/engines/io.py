@@ -608,6 +608,8 @@ class _MeshIO(_MeshEngine):
 
         Args:
             geometry: A shapely geometry, GeoDataFrame, FeatureCollection, or iterable of them.
+                A frame that declares a CRS is reprojected to the mesh's; the items of an
+                iterable are taken to be in the mesh CRS.
             value: The value burned into the covered faces.
             name: The new variable's name. Defaults to ``"burned"``.
             fill: The value for the faces the geometry misses. Defaults to NaN.
@@ -621,7 +623,7 @@ class _MeshIO(_MeshEngine):
         mesh = self._ds._require_mesh2d("burning geometry onto faces (burn)")
         values = _vector_ops.burn(
             mesh,
-            geometry,
+            _vector_ops.in_mesh_crs(geometry, self._ds.crs),
             value,
             fill=fill,
             all_touched=all_touched,

@@ -41,6 +41,24 @@ __all__ = ["polygonize", "sample_line", "burn"]
 _ZERO_AREA = 0.0
 
 
+def in_mesh_crs(features: Any, crs: Any) -> Any:
+    """Features in the CRS of a mesh, for a method that compares them with its coordinates.
+
+    Args:
+        features: A `GeoDataFrame`, `FeatureCollection` or `GeoSeries`, or geometries that
+            declare no CRS.
+        crs: The CRS of the mesh, or `None`.
+
+    Returns:
+        Any: The features reprojected, or as they are when they or the mesh declare no CRS: they
+        are then taken to be in the mesh coordinates.
+    """
+    declared = getattr(features, "crs", None)
+    if declared is not None and crs is not None:
+        features = features.to_crs(crs)
+    return features
+
+
 def _as_single_geometry(geometry: Any) -> BaseGeometry:
     """Reduce any supported vector input to a single shapely geometry.
 

@@ -347,3 +347,59 @@ class TestReachReachableFromTheFacade:
         wrong = sparse.identity(9, dtype=bool, format="csr")
         with pytest.raises(ValueError, match="reach matrix is"):
             ds.analysis.focal_mean(reach=wrong)
+
+
+class TestFocalStdOfLargeValues:
+    """The spread does not depend on how large the values around it are (#1945)."""
+
+    @staticmethod
+    def _mesh(values, nodata=None):
+        """Twelve squares in four columns, with the faces each one reaches in one hop."""
+        x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
+        faces = [
+            [r * 5 + c, r * 5 + c + 1, r * 5 + c + 6, r * 5 + c + 5]
+            for r in range(3)
+            for c in range(4)
+        ]
+        mesh = MeshDataset.from_arrays(
+            node_x=x.ravel(),
+            node_y=y.ravel(),
+            face_node_connectivity=np.array(faces),
+            data={"v": values},
+        )
+        mesh["v"].nodata = nodata
+        return mesh, neighbourhood(mesh.mesh, 1).toarray() > 0
+
+    @pytest.mark.parametrize("base", [0.0, 1.0, 1e6, 1e9, -1e12])
+    def test_it_matches_numpy_on_each_neighbourhood(self, base):
+        values = base + np.random.default_rng(1).random(12)
+        mesh, reach = self._mesh(values)
+        expected = [np.std(values[row] - base) for row in reach]
+        # The values themselves are rounded: 1e12 leaves about 1e-4 of a spread near 1.
+        rounding = max(1e-12, 4 * np.finfo("float64").eps * abs(base))
+        got = mesh.analysis.focal_std(1, "v")
+        np.testing.assert_allclose(got, expected, rtol=0, atol=rounding)
+
+    def test_a_far_value_does_not_spoil_its_neighbours(self):
+        """One shift for the whole mesh would be right for one group and wrong for the other."""
+        values = np.random.default_rng(2).random(12)
+        values[:4] += 1e9
+        mesh, reach = self._mesh(values)
+        got = mesh.analysis.focal_std(1, "v")
+        upper = [i for i in range(12) if not reach[i, :4].any()]
+        assert upper, "some faces must reach none of the large values"
+        expected = [np.std(values[reach[i]]) for i in upper]
+        np.testing.assert_allclose(got[upper], expected, rtol=1e-12)
+
+    def test_a_constant_neighbourhood_is_exactly_zero(self):
+        mesh, _ = self._mesh(np.full(12, 1e9 + 0.1))
+        assert mesh.analysis.focal_std(1, "v").tolist() == [0.0] * 12
+
+    def test_a_gap_is_left_out(self):
+        values = 1e9 + np.random.default_rng(3).random(12)
+        values[[0, 5]] = -9999.0
+        mesh, reach = self._mesh(values, nodata=-9999.0)
+        held = values != -9999.0
+        expected = [np.std(values[row & held] - 1e9) for row in reach]
+        got = mesh.analysis.focal_std(1, "v")
+        np.testing.assert_allclose(got, expected, rtol=0, atol=1e-6)

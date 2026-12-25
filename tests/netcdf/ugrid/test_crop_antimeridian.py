@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
+from tests.netcdf.ugrid.conftest import make_square_row
 
 PI = float(np.pi)
 
@@ -155,3 +156,121 @@ class TestRaggedWrappingFace:
         assert abs(abs(float(cx[1])) - PI) < 0.05, (
             f"padded seam triangle centroid {cx[1]} should be ~+/-pi"
         )
+
+
+class TestCropChecksItsBox:
+    """A box that cannot be one is refused, and one across the 180 line is not (#1959)."""
+
+    @staticmethod
+    def _band(start: float, stop: float, epsg: int | None = 4326) -> MeshDataset:
+        """Ten-degree squares from `start` to `stop`, each holding its western longitude."""
+        lon = np.arange(start, stop + 1.0, 10.0)
+        n = lon.size - 1
+        return MeshDataset.from_arrays(
+            node_x=np.tile(lon, 2),
+            node_y=np.repeat([0.0, 10.0], n + 1),
+            face_node_connectivity=np.array(
+                [[i, i + 1, i + n + 2, i + n + 1] for i in range(n)]
+            ),
+            data={"west": lon[:-1]},
+            epsg=epsg,
+        )
+
+    @pytest.mark.parametrize(
+        ("bbox", "message"),
+        [
+            ((0.0, 10.0, 10.0, 0.0), "south < north"),
+            ((5.0, 0.0, 5.0, 10.0), "west < east"),
+            ((np.nan, 0.0, 10.0, 10.0), "must not be NaN"),
+            ((20.0, 0.0, 0.0, 10.0), "may be transposed"),
+        ],
+    )
+    def test_a_malformed_box(self, bbox, message):
+        mesh = self._band(0.0, 40.0)
+        with pytest.raises(ValueError, match=message):
+            mesh.spatial.crop(bbox=bbox)
+
+    def test_west_past_east_means_nothing_in_a_projected_crs(self):
+        mesh = self._band(0.0, 40.0, epsg=32631)
+        with pytest.raises(ValueError, match="west < east"):
+            mesh.spatial.crop(bbox=(20.0, 0.0, 0.0, 10.0))
+
+    @pytest.mark.parametrize(
+        ("frame", "expected"),
+        [((-180.0, 180.0), [-180.0, 170.0]), ((0.0, 360.0), [170.0, 180.0])],
+        ids=["-180 to 180", "0 to 360"],
+    )
+    def test_a_box_across_the_180_line(self, frame, expected):
+        kept = self._band(*frame).spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0))
+        assert sorted(kept["west"].data.tolist()) == expected
+
+    @pytest.mark.parametrize("epsg", [4326, 4258, 4269, 4283])
+    @pytest.mark.parametrize("frame", [(-180.0, 180.0), (0.0, 360.0)])
+    @pytest.mark.parametrize(
+        ("west", "east", "expected"),
+        [(170.0, -170.0, {170, 180}), (190.0, 220.0, {190, 200, 210})],
+    )
+    def test_a_box_past_180_in_any_datum(self, epsg, frame, west, east, expected):
+        """Moving such a box whole can give the rest of the globe instead, as from NAD83."""
+        mesh = self._band(*frame)
+        box = (west, -5.0, east, 20.0)
+        kept = mesh.spatial.crop(bbox=box, epsg=epsg)
+        assert {int(west) % 360 for west in kept["west"].data} == expected
+        part = mesh.selection.subset("west", bbox=box, crs=epsg)
+        assert part["west"].data.tolist() == kept["west"].data.tolist()
+
+    @pytest.mark.parametrize("stop", [190.0, 200.0])
+    def test_a_mesh_that_ends_just_past_the_line(self, stop):
+        kept = self._band(150.0, stop).spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0))
+        assert kept["west"].data.tolist() == [170.0, 180.0]
+
+    def test_a_mesh_without_faces(self):
+        empty = self._band(0.0, 40.0).spatial.crop(bbox=(50.0, 0.0, 60.0, 10.0))
+        assert empty.spatial.crop(bbox=(170.0, 0.0, -170.0, 10.0)).n_face == 0
+
+    def test_a_box_across_the_180_line_onto_a_projected_mesh(self):
+        """EPSG:3832 is centred on the Pacific, so the line is not an edge there."""
+        mesh = self._band(150.0, 210.0).spatial.to_crs(3832)
+        kept = mesh.spatial.crop(bbox=(170.0, -1.0, -170.0, 11.0), epsg=4326)
+        assert sorted(kept["west"].data.tolist()) == [170.0, 180.0]
+
+    def test_an_open_side(self):
+        kept = self._band(0.0, 40.0).spatial.crop(bbox=(20.0, 0.0, np.inf, 10.0))
+        assert kept["west"].data.tolist() == [20.0, 30.0]
+
+    def test_an_open_side_in_another_crs(self):
+        """In degrees north and south end at a pole; nothing else has a place to end."""
+        mesh = make_square_row([1.0] * 4, size=1000.0, x0=500000.0, y0=5000000.0)
+        box = (0.0, 40.0, 10.0, np.inf)
+        assert mesh.spatial.crop(bbox=box, epsg=4326).n_face == 4
+        with pytest.raises(ValueError, match="infinite side"):
+            mesh.spatial.crop(bbox=(0.0, 0.0, 1e6, np.inf), epsg=3857)
+        globe = self._band(0.0, 360.0)
+        with pytest.raises(ValueError, match="infinite side"):
+            globe.spatial.crop(bbox=(190.0, -5.0, np.inf, 20.0), epsg=4269)
+
+    @pytest.mark.parametrize("frame", [(-180.0, 180.0), (0.0, 360.0)])
+    @pytest.mark.parametrize(
+        ("epsg", "box", "expected"),
+        [
+            (3832, (2226389.0, -5e5, 4452780.0, 2e6), {170, 180}),
+            (4322, (170.0, -5.0, -170.0, 20.0), {170, 180}),
+            (4322, (150.0, -5.0, 180.0, 20.0), {150, 160, 170}),
+            (4322, (-180.0, -5.0, 180.0, 20.0), set(range(0, 360, 10))),
+            (4326, (0.0, -5.0, 360.0, 20.0), set(range(0, 360, 10))),
+        ],
+    )
+    def test_a_box_that_reaches_the_line_when_it_is_moved(
+        self, frame, epsg, box, expected
+    ):
+        """It is not across the line in its own CRS, or only just, but is in the mesh's."""
+        kept = self._band(*frame).spatial.crop(bbox=box, epsg=epsg)
+        assert {int(west) % 360 for west in kept["west"].data} == expected
+
+    def test_a_transposed_box_on_a_projected_mesh(self):
+        mesh = make_square_row([1.0] * 8, size=10000.0, x0=505000.0, y0=5000000.0)
+        box = (3.5, 44.0, 3.2, 46.0)
+        with pytest.raises(ValueError, match="may be transposed"):
+            mesh.spatial.crop(bbox=box, epsg=4326)
+        with pytest.raises(ValueError, match="may be transposed"):
+            mesh.selection.subset("depth", bbox=box)

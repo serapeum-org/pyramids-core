@@ -357,6 +357,20 @@ class TestToGeodataframe:
         table = make_square_row(VALUES).vector.to_geodataframe(mask=region, touch=touch)
         assert table.index.tolist() == faces
 
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_mask_over_part_of_a_cell(self, touch):
+        """The mask covers a tenth of the first cell, and not its centre (#1974)."""
+        region = GeoDataFrame(geometry=[box(0.2, 0.2, 0.3, 0.8)], crs=32631)
+        options = {"mask": region, "touch": touch, "geometry": "polygon"}
+        values = [1.0, 2.0, 3.0]
+        mesh = make_square_row(values).vector.to_geodataframe("depth", **options)
+        raster = make_raster_row(values)
+        table = raster.vector.to_geodataframe(**options)
+        outlines = raster.vector.to_geodataframe(**options, values=False)
+        assert mesh["depth"].tolist() == ([1.0] if touch else [])
+        assert table["Band_1"].tolist() == mesh["depth"].tolist()
+        assert len(outlines) == len(mesh)
+
     def test_a_mask_in_another_crs(self):
         mesh = make_square_row(VALUES, size=1000.0, x0=500000.0)
         region = GeoDataFrame(
@@ -366,9 +380,17 @@ class TestToGeodataframe:
         assert table.index.tolist() == [1]
 
     def test_crs_relabels(self):
-        table = make_square_row(VALUES).vector.to_geodataframe(crs=3857)
+        """The coordinates stay, so a CRS that replaces another is announced (#1974)."""
+        vector = make_square_row(VALUES).vector
+        with pytest.warns(UserWarning, match="relabels the CRS") as caught:
+            table = vector.to_geodataframe(crs=3857)
+        assert caught[0].filename == __file__
         assert table.crs.to_epsg() == 3857
         assert table.total_bounds.tolist() == [0.0, 0.0, 4.0, 1.0]
+
+    def test_the_same_crs_is_not_announced(self, recwarn):
+        make_square_row(VALUES).vector.to_geodataframe(crs="EPSG:32631")
+        assert not [w for w in recwarn.list if "relabels" in str(w.message)]
 
     def test_what_it_refuses(self):
         vector = make_square_row(VALUES).vector

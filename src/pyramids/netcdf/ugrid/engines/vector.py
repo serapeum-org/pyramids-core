@@ -19,6 +19,7 @@ import numpy as np
 import shapely
 
 from pyramids.base._deprecation import renamed_arguments
+from pyramids.dataset.engines.vectorize import _Vector
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import graph as _graph
@@ -91,7 +92,7 @@ class _MeshVector(_MeshEngine):
                 they declare another CRS.
             touch: With `mask`, keep the elements that merely touch it as well.
             crs: Declare this CRS on the result instead of the mesh's. It relabels and does not
-                reproject; use `to_crs` for that.
+                reproject; use `to_crs` for that. Warns when it replaces a different one.
 
         Returns:
             FeatureCollection: One row per element, indexed by its number in the mesh. It is a
@@ -136,7 +137,7 @@ class _MeshVector(_MeshEngine):
         if mask is not None:
             gdf = self._rows_inside(gdf, mask, touch)
         if crs is not None:
-            gdf = gdf.set_crs(crs, allow_override=True)
+            gdf = _Vector._relabel_crs(gdf, crs, stacklevel=3)
         return FeatureCollection(gdf)
 
     def _column(self, var: MeshVariable, length: int) -> np.ndarray:
@@ -167,10 +168,7 @@ class _MeshVector(_MeshEngine):
         table: gpd.GeoDataFrame, mask: gpd.GeoDataFrame, touch: bool
     ) -> gpd.GeoDataFrame:
         """The rows of a table inside some features, or touching them with `touch`."""
-        region = mask
-        if region.crs is not None and table.crs is not None:
-            region = region.to_crs(table.crs)
-        outline = region.union_all()
+        outline = _vector_ops.in_mesh_crs(mask, table.crs).union_all()
         return table[table.intersects(outline) if touch else table.within(outline)]
 
     def _element_geometries(self, location: str, geometry: str | None) -> list:

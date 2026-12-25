@@ -30,23 +30,13 @@ from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString
 
-from pyramids.netcdf.ugrid._drivers import (
-    NETCDF_SUFFIXES,
-    RESERVED_NAMES,
-    UnsupportedMeshFormatError,
-    drivers_for_suffix,
-    mesh_drivers,
-)
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
 )
 from pyramids.netcdf.ugrid.dataset import (
     MeshDataset,
-    _netcdf_fallback_driver,
-    _read_through_driver,
-    _require_existing_file,
-    _resolve_read_driver,
+    _read_object_through_driver,
 )
 from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
@@ -60,67 +50,6 @@ if TYPE_CHECKING:
 #: Distance marker for a node a breadth-first sweep from the outlet never reached. Shared by
 #: `_hop_distances` and `_oriented_towards`, which have to agree on it.
 _UNREACHED = -1
-
-
-def _no_network_driver_message(path: str | Path) -> str:
-    """Build the error text for a file no installed driver reads as a 1D network.
-
-    Three things had to be right here, and the first two versions each got one of them
-    wrong. The original sent the caller to :meth:`MeshDataset.read_file`, which refuses a
-    network by design and sent them straight back -- a loop. Removing that pointer
-    overcorrected: handing a perfectly good surface mesh to the 1D entry point is the most
-    likely mistake, and the only imperative line then told the caller to install a plugin
-    for a format pyramids already reads. And suggesting `driver=` from the installed names
-    sorted alphabetically named a driver with no relation to the file -- possibly a
-    ``needs_mesh`` results-only reader, which :func:`_resolve_read_driver` refuses outright,
-    so following the advice could not work.
-
-    So the suggestion is drawn only from the drivers that claim this suffix and can open a
-    file on their own, the surface-mesh pointer appears only for a NetCDF suffix where that
-    confusion is possible, and "install a plugin" is reserved for a suffix no installed
-    reader claims at all.
-
-    Args:
-        path: The file that could not be read, named in the message.
-
-    Returns:
-        A message whose every imperative line is followable for this particular file.
-    """
-    suffix = Path(path).suffix.lower()
-    # A `needs_mesh` driver carries values but no topology, so naming it would hit
-    # `_resolve_read_driver`'s attach_data refusal -- one dead end traded for another.
-    claiming = sorted(
-        driver.name
-        for driver in drivers_for_suffix(suffix)
-        if "needs_mesh" not in driver.capabilities
-    )
-    # The path is interpolated bare rather than through `!r`: on Windows the repr doubles
-    # every separator, which is noisy in a message this long.
-    lines = [f"No installed driver reads {path} as a 1D network."]
-    if claiming:
-        lines.append(f"  Drivers claiming {suffix!r}: {', '.join(claiming)}")
-        lines.append(
-            f"  None recognised this file. Force one with "
-            f"read_file(path, driver='{claiming[0]}') if you know it is the right reader."
-        )
-    else:
-        installed = ", ".join(sorted(mesh_drivers())) or "none installed"
-        # "claims" would be false when a `needs_mesh` driver claims the suffix but cannot
-        # open a file by itself, which is exactly the case filtered out above.
-        lines.append(
-            f"  No installed driver opens {suffix!r} on its own. Installed: {installed}"
-        )
-        lines.append("  Install a mesh driver plugin that reads this format.")
-    if suffix in NETCDF_SUFFIXES:
-        lines.append(
-            "  If this file holds a surface mesh rather than a 1D network, read it with "
-            "MeshDataset.read_file."
-        )
-    lines.append(
-        "  The built-in UGRID reader is not a route to a network: it builds a 2D mesh "
-        "whatever topology dimension a file declares."
-    )
-    return "\n".join(lines)
 
 
 class Mesh1d:
@@ -286,44 +215,15 @@ class Mesh1d:
 
                 ```
         """
-        # Before anything about drivers: a path that does not exist is a missing file,
-        # whatever reader was named. `_resolve_read_driver` runs this check first for the
-        # same reason, and the reserved-name refusal below would otherwise be the one route
-        # of four that answered a typo'd filename with a format error.
-        _require_existing_file(path)
-        if driver is not None and driver.strip().lower() in RESERVED_NAMES:
-            # The docstring has always said a reserved name is refused here. It was not:
-            # `_named_read_driver` mapped it to the built-in reader, the fallback declined
-            # because a driver was named, and the generic message then reported "no
-            # installed driver ... none installed" -- false, since `ugrid` is installed as
-            # the built-in reader, and unhelpful to a caller who had just named it.
-            raise UnsupportedMeshFormatError(
-                f"{driver!r} is a reserved name for pyramids' own built-in reading, not "
-                f"a plugin, and it cannot produce a Mesh1d: the built-in UGRID reader "
-                f"builds a 2D mesh whatever topology dimension a file declares. Read "
-                f"{path} with MeshDataset.read_file to get that mesh, or name a plugin "
-                f"driver that reads this file as a 1D network."
-            )
-        selected, _native = _resolve_read_driver(path, driver, "Mesh1d")
-        if selected is None:
-            # A NetCDF suffix short-circuits ahead of driver discovery inside
-            # `_detected_read_driver`, so a `.nc` network never reached the driver able to read
-            # it. `MeshDataset.read_file` recovers by consulting the fallback once its own read
-            # has raised NoMeshTopologyError; a network has no built-in read to fail first --
-            # pyramids' UGRID reader builds a Mesh2d whatever dimension a file declares -- so
-            # the fallback runs here, at resolution time, instead.
-            selected = _netcdf_fallback_driver(path, driver, "Mesh1d")
-        if selected is None:
-            if Path(path).is_dir():
-                # `_require_existing_file` lets a directory through on purpose -- Esri TIN
-                # is one -- and leaves it to the fallback read to report. `MeshDataset`
-                # has a GDAL fallback that does; a network has none, so an unclaimed
-                # directory reached the no-driver message, whose one imperative line
-                # ("install a plugin") cannot fix having passed a directory.
-                raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
-            raise UnsupportedMeshFormatError(_no_network_driver_message(path))
-        result = _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
-        return result
+        return _read_object_through_driver(
+            path,
+            driver,
+            mesh_name,
+            lazy,
+            cls=cls,
+            type_label="a 1D network",
+            **options,
+        )
 
     def to_file(
         self,
