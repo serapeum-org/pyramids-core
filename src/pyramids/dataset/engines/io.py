@@ -2925,7 +2925,7 @@ class _IO(_Engine["Dataset"]):
                 pass
         return payload
 
-    def _tile_offsets(self, size: int = 256) -> Generator:
+    def _tile_offsets(self, size: int = 256) -> Generator[Window]:
         """Dataset square window size/offsets.
 
         Args:
@@ -2951,8 +2951,15 @@ class _IO(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
               >>> tile_dimensions = list(dataset.io._tile_offsets(2))
-              >>> print(tile_dimensions)
-              [(0, 0, 2, 2), (2, 0, 2, 2), (4, 0, 1, 2), (0, 2, 2, 1), (2, 2, 2, 1), (4, 2, 1, 1)]
+              >>> len(tile_dimensions)
+              6
+              >>> for window in tile_dimensions[:3]:
+              ...     print(window)
+              Window(col_off=0, row_off=0, cols=2, rows=2)
+              Window(col_off=2, row_off=0, cols=2, rows=2)
+              Window(col_off=4, row_off=0, cols=1, rows=2)
+              >>> tuple(tile_dimensions[0])
+              (0, 0, 2, 2)
 
               ```
         """
@@ -2962,7 +2969,11 @@ class _IO(_Engine["Dataset"]):
             ysize = size if size + yoff <= rows else rows - yoff
             for xoff in range(0, cols, size):
                 xsize = size if size + xoff <= cols else cols - xoff
-                yield xoff, yoff, xsize, ysize
+                # The value object, not four loose numbers. `Window`'s own field order is
+                # `(col_off, row_off, cols, rows)` -- the same order every consumer here
+                # already used -- and it unpacks, so this changes the container rather than
+                # the meaning while giving the four numbers names at every call site.
+                yield Window(xoff, yoff, xsize, ysize)
 
     def _tile_with_domain(
         self, band: int | None, window: list[int], *, unpack: bool
@@ -3570,8 +3581,15 @@ class _IO(_Engine["Dataset"]):
 
               ```python
               >>> tile_dimensions = list(dataset.io._tile_offsets(2))
-              >>> print(tile_dimensions)
-              [(0, 0, 2, 2), (2, 0, 2, 2), (4, 0, 1, 2), (0, 2, 2, 1), (2, 2, 2, 1), (4, 2, 1, 1)]
+              >>> len(tile_dimensions)
+              6
+              >>> for window in tile_dimensions[:3]:
+              ...     print(window)
+              Window(col_off=0, row_off=0, cols=2, rows=2)
+              Window(col_off=2, row_off=0, cols=2, rows=2)
+              Window(col_off=4, row_off=0, cols=1, rows=2)
+              >>> tuple(tile_dimensions[0])
+              (0, 0, 2, 2)
 
               ```
               ![get_tile](./../../_images/dataset/get_tile.png)
