@@ -197,3 +197,18 @@ class TestBboxVerdictMatchesFromStac:
         with pytest.raises(ValueError) as read:
             DatasetCollection.from_stac([item], "data", bbox=(0, 0, 5, 5))
         assert str(read.value) == str(written.value)
+
+    def test_null_corner_is_refused_by_both_with_one_message(self, tmp_path):
+        """A null corner is refused by the spec writer in the words `from_stac` uses.
+
+        Test scenario:
+            The item has a geometry, so the error can only come from the `bbox`
+            column, which used to store the corner as a null ordinate.
+        """
+        item = self._bbox_item(bbox=[None, 0, 2, 2])
+        item["geometry"] = {"type": "Point", "coordinates": [1.0, 1.0]}
+        with pytest.raises(ValueError, match="'i1'.*not a number") as written:
+            to_geoparquet([item], str(tmp_path / "items.parquet"), spec=True)
+        with pytest.raises(ValueError) as read:
+            DatasetCollection.from_stac([item], "data", bbox=(0, 0, 5, 5))
+        assert str(read.value) == str(written.value)
