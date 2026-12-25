@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8649,6 +8649,10 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>vector.to_geodataframe(mask=...)</code> takes every cell the mask overlaps, without a warning.</strong> <code>touch=True</code>, the
+default, used to do nothing: the cells were those whose centre the mask holds, as with <code>touch=False</code>. A small mask
+that holds no centre raised, and now gives the cells it is in. Pass <code>touch=False</code> for the old rows. <code>spatial.crop</code> is
+unchanged and goes by the cell centres (<a href="https://github.com/serapeum-org/pyramids-core/issues/1974">#1974</a>).</p>
 <p><strong>The flat method surface is gone; the engine accessors are the API.</strong> Every member that forwarded to an
 engine has been removed, along with the xarray-named aliases. <code>Dataset</code> went from 200 public members to 70
 and <code>MeshDataset</code> from 182 to 65. The replacement is always the same shape — insert the engine:</p>
@@ -10147,6 +10151,17 @@ replace the georeference wholesale.</p>
   raises for a lower bound equal to its upper one or a <code>None</code> inside the pair (use <code>np.inf</code>). They used to pass the
   check and then answer <code>NaN</code> in every cell
   (<a href="https://github.com/serapeum-org/pyramids-core/issues/1934">#1934</a>).</li>
+<li><strong><code>spatial.crop(mask)</code> and <code>io.burn(geometry)</code></strong> on a mesh reproject features that declare another CRS. They used to
+  compare the raw coordinates, so a mask in metres kept a whole mesh in degrees
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1948">#1948</a>).</li>
+<li><strong><code>spatial.crop(bbox=...)</code></strong> on a mesh keeps the faces along a box edge that curves in the mesh CRS, takes
+  <code>west &gt; east</code> in degrees for a box across the 180 line, and raises for four numbers that are not a box. It used to
+  answer an empty mesh for the last two. An infinite side raises for a box in another CRS, except the south or north of
+  one in degrees. <code>selection.subset(bbox=...)</code> follows the same rules
+  (<a href="https://github.com/serapeum-org/pyramids-core/issues/1944">#1944</a>,
+  <a href="https://github.com/serapeum-org/pyramids-core/issues/1959">#1959</a>).</li>
+<li><strong><code>analysis.focal_std</code></strong> on a mesh is right for values far larger than their spread, where it answered 0 or many times
+  too much (<a href="https://github.com/serapeum-org/pyramids-core/issues/1945">#1945</a>).</li>
 <li><strong><code>analysis.footprint</code></strong> returns a <code>GeoDataFrame</code> with the mesh CRS, one row per separate outline, or <code>None</code> when
   nothing is covered.</li>
 <li><strong><code>selection.groupby_bins</code></strong> with explicit edges leaves out a step on the first edge, and raises for a step outside
