@@ -928,6 +928,19 @@ class MeshVariable:
         axis = self.time_axis_index if self.time_axis_index is not None else 0
         return np.take(mask, np.asarray(indices, dtype=np.intp), axis=axis)
 
+    def _take_elements(self, elements: np.ndarray) -> np.ndarray | None:
+        """The data of some elements, taken along the element axis, or ``None`` without data.
+
+        The elements are on the last axis unless the file stores time there.
+        """
+        data = self.data
+        if data is None:
+            return None
+        array = np.asarray(data)
+        last = array.ndim - 1
+        time_is_last = last > 0 and self.time_axis_index == last
+        return np.take(array, elements, axis=last - 1 if time_is_last else last)
+
     def _element_sliced_active(self, elements: np.ndarray) -> np.ndarray | None:
         """The active mask restricted to ``elements`` along its (last) element axis.
 

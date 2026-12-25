@@ -65,9 +65,9 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `cluster` — label connected faces whose values fall in a range
   - `combine` — combine one variable of two meshes element by element
   - `contour` — trace iso-value contour lines to a vector
-  - `count-domain-cells` — number of active mesh faces
+  - `count-domain-cells` — number of faces, or of those a variable holds data on
   - `curvefit` — per-element fit of a named model along time (writes parameters)
-  - `domain-area` — total area of the mesh domain
+  - `domain-area` — area of the mesh, or of the faces a variable holds data on
   - `extract-series` — a variable's series at each feature, as CSV
   - `focal-mean` — k-ring neighbourhood mean
   - `focal-reduce` — k-ring neighbourhood aggregated with a named reducer
@@ -81,7 +81,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `proximity` — topological hop distance to target faces
   - `sample` — element-resolved values at point locations
   - `sample-line` — one sample per face crossing along a line
-  - `sample-point` — variable values at arbitrary x/y coordinates
+  - `sample-point` — variable values at arbitrary x/y coordinates, at the first step
   - `sample-random` — draw spatially random samples from the domain
   - `sieve` — drop value-connected groups below a size
   - `slope` — per-face slope magnitude
@@ -108,6 +108,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `voronoi-polygons` — Voronoi (Thiessen) cells of the mesh nodes, as a vector file
   - `zarr` — write the mesh to a Zarr store
 - `inspect` …
+  - `aspect-ratios` — score the shape of every triangle (1.0 is best)
   - `bounding-polygon` — write the mesh outline polygon
   - `circumcenters` — write triangle circumcenters as points
   - `dim-values` — the coordinate values of a dimension
@@ -450,7 +451,7 @@ pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [-
 | `--how` | optional | aggregation per block (mean, sum, min, max, ...) |
 | `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
 | `--boundary` | optional | `exact` (default, refuses a leftover step), `trim` (drop it) or `pad` (keep it) |
-| `--skipna` / `--no-skipna` | optional | skip gaps inside a block instead of letting them poison it |
+| `--skipna` / `--no-skipna` | optional | skip gaps (default: on); off, NaN spreads and no-data reads as a number |
 | `--q` | optional | quantile in `[0, 1]`, required with `--how quantile` |
 
 #### `pyramids mesh advanced collapse-layer`
@@ -1011,8 +1012,8 @@ pyramids mesh advanced groupby-bins [-h] [--overwrite] --bins EDGE [EDGE ...] [-
 | `--overwrite` | optional | replace the output if it already exists |
 | `--bins` | **required** | a single bin count, or two-plus explicit edges |
 | `--how` | optional | aggregation per bin (mean, sum, min, max, ...) |
-| `--right` / `--no-right` | optional | include each bin's right edge (default: on) |
-| `--include-lowest` / `--no-include-lowest` | optional | include the first bin's left edge (default: on) |
+| `--right` / `--no-right` | optional | include each bin's right edge, for explicit edges (default: on) |
+| `--include-lowest` / `--no-include-lowest` | optional | include the first explicit edge in the first bin (default: on) |
 | `--skipna` / `--no-skipna` | optional | exclude gaps from each bin's reduction (default: on) |
 | `--q` | optional | quantile in [0, 1] when --how quantile |
 
@@ -1227,7 +1228,7 @@ pyramids mesh analysis contour [-h] [--levels LEVELS [LEVELS ...]] [--var VAR] [
 
 #### `pyramids mesh analysis count-domain-cells`
 
-number of active mesh faces
+number of faces, or of those a variable holds data on
 
 ```text
 pyramids mesh analysis count-domain-cells [-h] [--var VAR] [--json] file
@@ -1264,10 +1265,10 @@ pyramids mesh analysis curvefit [-h] --model {exponential,gaussian,linear,logist
 
 #### `pyramids mesh analysis domain-area`
 
-total area of the mesh domain
+area of the mesh, or of the faces a variable holds data on
 
 ```text
-pyramids mesh analysis domain-area [-h] [--json] file
+pyramids mesh analysis domain-area [-h] [--var VAR] [--unit {m2,km2,ha}] [--json] file
 ```
 
 | argument | | description |
@@ -1276,6 +1277,8 @@ pyramids mesh analysis domain-area [-h] [--json] file
 
 | option | | description |
 |---|---|---|
+| `--var` | optional | mesh variable whose data to measure; the whole mesh when left out |
+| `--unit` | optional | measure on the ground in this unit (default: the mesh's coordinate units) (choices: `m2`, `km2`, `ha`) |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh analysis focal-mean`
@@ -1538,7 +1541,7 @@ pyramids mesh analysis sample-line [-h] --coords COORDS [COORDS ...] [--var VAR]
 
 #### `pyramids mesh analysis sample-point`
 
-variable values at arbitrary x/y coordinates
+variable values at arbitrary x/y coordinates, at the first step
 
 ```text
 pyramids mesh analysis sample-point [-h] --x X [X ...] --y Y [Y ...] [--var VAR] [--output OUTPUT] [--json] [--overwrite] file
@@ -2035,6 +2038,24 @@ pyramids mesh export zarr [-h] [--overwrite] file output
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `mesh inspect`
+
+#### `pyramids mesh inspect aspect-ratios`
+
+score the shape of every triangle (1.0 is best)
+
+```text
+pyramids mesh inspect aspect-ratios [-h] [--output OUTPUT] [--overwrite] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--output` | optional | write the array to this .npy file |
+| `--overwrite` | optional | replace --output if it exists |
+| `--json` | optional | emit JSON |
 
 #### `pyramids mesh inspect bounding-polygon`
 

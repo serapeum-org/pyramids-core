@@ -7,10 +7,12 @@ Same contract as ``fill.py``, ``graph.py``, ``vector_ops.py``.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import geopandas as gpd
 import numpy as np
+import shapely
 from shapely.geometry import LineString
 
 from pyramids.netcdf.ugrid.mesh import Mesh2d
@@ -203,42 +205,110 @@ def sample_random(
     return sx, sy, sampled
 
 
+def _triangulated(
+    mesh: Mesh2d, values: np.ndarray, location: str
+) -> tuple[Any, np.ndarray]:
+    """The mesh as a matplotlib triangulation with one value per node, gaps masked out.
+
+    Args:
+        mesh: The mesh topology.
+        values: One value per element, a gap as NaN.
+        location: `"face"`, whose values are averaged onto the nodes, or `"node"`.
+
+    Returns:
+        tuple: The triangulation, with every triangle that touches a gap masked, and the node
+        values.
+
+    Raises:
+        ValueError: Every triangle touches a gap, so there is nothing to contour.
+    """
+    import matplotlib.tri as mtri
+
+    triangles = mesh.fan_triangles
+    if location == "face":
+        # Fans are laid out face after face, each face of `k` nodes giving `k - 2` triangles.
+        per_face = np.maximum(mesh.face_node_connectivity.nodes_per_element() - 2, 0)
+        gap = np.isnan(values)
+        masked = np.repeat(gap, per_face)
+        node_values = _face_values_to_nodes(mesh, values, skip_gaps=True)
+    else:
+        node_values = np.asarray(values, dtype="float64")
+        masked = np.isnan(node_values)[triangles].any(axis=1)
+    if masked.all():
+        raise ValueError("contour: the variable holds no data to contour.")
+    triangulation = mtri.Triangulation(mesh.node_x, mesh.node_y, triangles)
+    triangulation.set_mask(masked)
+    # A masked triangle is skipped, but matplotlib still refuses a non-finite node value.
+    return triangulation, np.where(np.isnan(node_values), 0.0, node_values)
+
+
+def contour_levels(
+    values: np.ndarray, interval: float, base: float, *, around: bool = False
+) -> np.ndarray:
+    """The regularly spaced levels a variable's values cross.
+
+    Args:
+        values: The data array, a gap as NaN.
+        interval: The spacing between levels.
+        base: The level the spacing is anchored to.
+        around: Add the level below the smallest value and the one above the largest, so bands
+            between the levels cover every value.
+
+    Returns:
+        np.ndarray: The levels, ascending.
+
+    Raises:
+        ValueError: `interval` is not positive.
+
+    Examples:
+        >>> import numpy as np
+        >>> contour_levels(np.array([1.0, 9.0]), 2.0, 0.0).tolist()
+        [2.0, 4.0, 6.0, 8.0]
+        >>> contour_levels(np.array([1.0, 9.0]), 2.0, 0.0, around=True).tolist()
+        [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+    """
+    if interval <= 0:
+        raise ValueError(f"interval must be positive, got {interval!r}.")
+    low = (np.nanmin(values) - base) / interval
+    high = (np.nanmax(values) - base) / interval
+    if around:
+        first, last = np.floor(low), np.ceil(high)
+        last = max(last, first + 1)
+    else:
+        first, last = np.ceil(low), np.floor(high)
+    return np.asarray(base + interval * np.arange(first, last + 1), dtype="float64")
+
+
 def contour_lines(
     mesh: Mesh2d,
     values: np.ndarray,
     levels: Any = None,
     location: str = "face",
     crs: Any = None,
+    attribute: str = "level",
 ) -> Any:
     """Generate contour lines from mesh data via tricontour.
 
     Args:
         mesh: The mesh topology.
-        values: 1-D variable data (one value per element).
+        values: 1-D variable data (one value per element), a gap as NaN.
         levels: Contour levels (int for count, array for explicit).
         location: ``"face"`` or ``"node"``.
-        crs: CRS to stamp on the result. The caller (``MeshFacades.contour``) passes the
+        crs: CRS to stamp on the result. The caller (`mesh.vector.contour`) passes the
             dataset's own CRS, so the single owner of the dataset's coordinate system is the
             dataset -- geometry exports no longer depend on the mesh carrying a duplicate
             copy (D4). Falls back to ``mesh.crs`` when not given, for a direct caller.
+        attribute: The column holding each line's level.
 
     Returns:
-        GeoDataFrame: Contour lines with a ``level`` column.
+        GeoDataFrame: Contour lines with their level in the `attribute` column.
     """
     from pyramids.base._utils import require_cleopatra
 
     require_cleopatra()
     import matplotlib.pyplot as plt
-    import matplotlib.tri as mtri
 
-    tri_arr = mesh.fan_triangles
-    triangulation = mtri.Triangulation(mesh.node_x, mesh.node_y, tri_arr)
-
-    if location == "face":
-        node_values = _face_values_to_nodes(mesh, values)
-    else:
-        node_values = np.asarray(values)
-
+    triangulation, node_values = _triangulated(mesh, values, location)
     if levels is None:
         levels = 10
     fig, ax = plt.subplots()
@@ -254,23 +324,121 @@ def contour_lines(
     plt.close(fig)
 
     result = gpd.GeoDataFrame(
-        {"level": level_values},
+        {attribute: level_values},
         geometry=geometries,
         crs=crs if crs is not None else mesh.crs,
     )
     return result
 
 
-def _face_values_to_nodes(mesh: Mesh2d, face_values: np.ndarray) -> np.ndarray:
+def _filled_polygons(rings: Iterable[Any]) -> list[Any]:
+    """Assemble one contour band's rings into polygons with their holes.
+
+    The contouring code winds an outline one way and a hole the other, so the direction of a
+    ring says which it is. A hole belongs to the smallest outline around it. Rings may touch,
+    which is why they are not simply handed to a polygonizer: it loses the ones that do.
+
+    Args:
+        rings: Closed `(n, 2)` coordinate rings.
+
+    Returns:
+        list: One polygon per separate patch.
+    """
+    rings = [ring for ring in rings if len(ring) > 3]
+    outlines = [ring for ring in rings if shapely.is_ccw(shapely.linearrings(ring))]
+    holes = [ring for ring in rings if not shapely.is_ccw(shapely.linearrings(ring))]
+    inside: list[list[np.ndarray]] = [[] for _ in outlines]
+    if holes and outlines:
+        shells = shapely.make_valid(
+            np.array([shapely.Polygon(ring) for ring in outlines], dtype=object)
+        )
+        cuts = np.array([shapely.Polygon(ring) for ring in holes], dtype=object)
+        shell_areas, cut_areas = shapely.area(shells), shapely.area(cuts)
+        cut, shell = shapely.STRtree(shells).query(
+            shapely.point_on_surface(cuts), predicate="intersects"
+        )
+        for index, ring in enumerate(holes):
+            # Larger than the hole, or an island standing in it would be taken for its outline.
+            around = shell[(cut == index) & (shell_areas[shell] > cut_areas[index])]
+            if around.size:
+                inside[around[np.argmin(shell_areas[around])]].append(ring)
+    patches: list[Any] = []
+    for outline, cut in zip(outlines, inside):
+        patch = shapely.make_valid(shapely.Polygon(outline, cut))
+        patches.extend(
+            part for part in shapely.get_parts(patch) if part.geom_type == "Polygon"
+        )
+    return patches
+
+
+def contour_bands(
+    mesh: Mesh2d,
+    values: np.ndarray,
+    levels: Any = None,
+    location: str = "face",
+    crs: Any = None,
+    attribute: str = "level",
+) -> Any:
+    """Generate the filled polygons between successive contour levels.
+
+    Args:
+        mesh: The mesh topology.
+        values: 1-D variable data (one value per element), a gap as NaN.
+        levels: Contour levels (int for count, array for explicit).
+        location: `"face"` or `"node"`.
+        crs: CRS to stamp on the result; `mesh.crs` when not given.
+        attribute: The stem of the two columns holding each polygon's bounds.
+
+    Returns:
+        GeoDataFrame: One polygon per separate patch, with its band in `<attribute>_min` and
+        `<attribute>_max`.
+    """
+    from pyramids.base._utils import require_cleopatra
+
+    require_cleopatra()
+    import matplotlib.pyplot as plt
+
+    triangulation, node_values = _triangulated(mesh, values, location)
+    fig, ax = plt.subplots()
+    cs = ax.tricontourf(triangulation, node_values, 10 if levels is None else levels)
+    edges = list(cs.levels)
+    paths = cs.get_paths()
+    plt.close(fig)
+
+    geometries, lower, upper = [], [], []
+    for low, high, path in zip(edges[:-1], edges[1:], paths):
+        for part in _filled_polygons(path.to_polygons(closed_only=True)):
+            geometries.append(part)
+            lower.append(float(low))
+            upper.append(float(high))
+    return gpd.GeoDataFrame(
+        {f"{attribute}_min": lower, f"{attribute}_max": upper},
+        geometry=geometries,
+        crs=crs if crs is not None else mesh.crs,
+    )
+
+
+def _face_values_to_nodes(
+    mesh: Mesh2d, face_values: np.ndarray, *, skip_gaps: bool = False
+) -> np.ndarray:
     """Average face values to nodes for tricontour input.
 
-    Each node gets the mean of its surrounding face values.
+    Args:
+        mesh: The mesh topology.
+        face_values: One value per face, a gap as NaN.
+        skip_gaps: Average only the faces that hold a value. By default a gap makes every node
+            of its face NaN, which is how the terrain derivatives blank the faces beside it.
+
+    Returns:
+        np.ndarray: One value per node; a node on no contributing face reads 0.
     """
     node_sums = np.zeros(mesh.n_node, dtype=float)
     node_counts = np.zeros(mesh.n_node, dtype=float)
     fnc = mesh.face_node_connectivity
     masked = fnc.as_masked()
     valid = ~np.ma.getmaskarray(masked)
+    if skip_gaps:
+        valid &= ~np.isnan(np.asarray(face_values, dtype=float))[:, None]
 
     rows, cols = np.nonzero(valid)
     node_ids = masked.data[rows, cols]
@@ -356,7 +524,10 @@ def histogram(
     values: np.ndarray,
     nodata: Any = None,
     bins: int = 256,
-    value_range: tuple[float, float] | None = None,
+    *,
+    min_value: float | None = None,
+    max_value: float | None = None,
+    include_out_of_range: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The histogram of a variable's values as data, rather than as a picture.
 
@@ -368,15 +539,23 @@ def histogram(
         values: The data array, of any shape.
         nodata: No-data sentinel to exclude, or ``None``.
         bins: Number of equal-width bins. Defaults to 256, as the raster version does.
-        value_range: ``(low, high)`` to bin within, or ``None`` to span the data.
+        min_value: Low end of the binned range, or `None` for the smallest value.
+        max_value: High end of the binned range, or `None` for the largest value.
+        include_out_of_range: Count the values outside the range in the first and last bins.
 
     Returns:
         tuple: ``(counts, edges)`` -- the per-bin counts and the ``bins + 1`` bin edges, in the
         variable's own units.
 
     Raises:
-        ValueError: Nothing survives the no-data masking.
+        ValueError: Nothing survives the no-data masking, or the range is upside down.
     """
     valid = valid_samples(values, nodata)
-    counts, edges = np.histogram(valid, bins=bins, range=value_range)
+    low = valid.min() if min_value is None else min_value
+    high = valid.max() if max_value is None else max_value
+    if low > high:
+        raise ValueError(f"histogram: the range runs from {low} down to {high}.")
+    if include_out_of_range:
+        valid = np.clip(valid, low, high)
+    counts, edges = np.histogram(valid, bins=bins, range=(low, high))
     return counts, edges

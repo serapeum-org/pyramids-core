@@ -936,3 +936,139 @@ def apply_values(
     # `regap` always returns a fresh array, so an identity `func` cannot leave the result
     # aliasing the caller's buffer -- a later in-place write through one must not reach both.
     return regap(result, domain, sentinel), sentinel
+
+
+def normalize_values(values: np.ndarray) -> np.ndarray:
+    """Rescale an array into `0.0`-`1.0` over its own range; a NaN is a gap and stays one.
+
+    Args:
+        values: The data array, with its gaps already NaN.
+
+    Returns:
+        np.ndarray: The rescaled values. All NaN when no value is finite, and `0.0` at every
+        finite cell of a constant array, which has no range to spread.
+
+    Examples:
+        >>> import numpy as np
+        >>> normalize_values(np.array([1.0, 2.0, 3.0, np.nan])).tolist()
+        [0.0, 0.5, 1.0, nan]
+    """
+    array = np.asarray(values, dtype=float)
+    if not np.isfinite(array).any():
+        result = np.full_like(array, np.nan)
+    else:
+        low = np.nanmin(array)
+        span = np.nanmax(array) - low
+        if span == 0:
+            result = np.where(np.isnan(array), np.nan, 0.0)
+        else:
+            result = np.asarray((array - low) / span)
+    return result
+
+
+def stretch_values(
+    values: np.ndarray, valid: np.ndarray, lower: float, upper: float
+) -> np.ndarray:
+    """Rescale so two percentiles become `0` and `1`, clipping everything outside them.
+
+    Args:
+        values: The data array.
+        valid: True where a cell holds a finite value; the percentiles are taken over these.
+        lower: The percentile that becomes `0`.
+        upper: The percentile that becomes `1`.
+
+    Returns:
+        np.ndarray: The stretched values as `float64`, NaN outside `valid`.
+
+    Raises:
+        ValueError: The percentiles do not satisfy `0 <= lower < upper <= 100`, no cell is
+            valid, or both percentiles fall on the same value.
+
+    Examples:
+        >>> import numpy as np
+        >>> values = np.array([1.0, 2.0, 3.0, np.nan])
+        >>> stretch_values(values, np.isfinite(values), 0, 50).tolist()
+        [0.0, 1.0, 1.0, nan]
+    """
+    if not 0.0 <= lower < upper <= 100.0:
+        raise ValueError(
+            f"require 0 <= lower < upper <= 100, got lower={lower}, upper={upper}."
+        )
+    if not valid.any():
+        raise ValueError(
+            "percentile stretch needs finite samples after masking no-data / NaN."
+        )
+    array = np.asarray(values, dtype=float)
+    low_value, high_value = np.percentile(array[valid], [lower, upper])
+    if high_value == low_value:
+        raise ValueError(
+            f"degenerate stretch: the {lower} and {upper} percentiles are "
+            f"both {low_value}."
+        )
+    stretched = np.clip((array - low_value) / (high_value - low_value), 0.0, 1.0)
+    # NaN, not the source's sentinel: a stored sentinel can land inside `[0, 1]` and turn a
+    # valid cell into a gap (#1564).
+    return np.where(valid, stretched, np.nan)
+
+
+def match_values(
+    values: np.ndarray,
+    valid: np.ndarray,
+    reference: np.ndarray,
+    reference_valid: np.ndarray,
+    bins: int = 256,
+) -> np.ndarray:
+    """Remap an array so its distribution matches a reference's (histogram matching).
+
+    Args:
+        values: The data array to remap.
+        valid: True where `values` holds a finite value.
+        reference: The array whose distribution is matched, of any shape.
+        reference_valid: True where `reference` holds a finite value.
+        bins: How many evenly spaced quantile levels sample each distribution.
+
+    Returns:
+        np.ndarray: The remapped values as `float64`, NaN outside `valid`.
+
+    Raises:
+        ValueError: `bins` is less than 1, either array has no valid cell, or every valid cell
+            of `values` holds the same number.
+
+    Examples:
+        >>> import numpy as np
+        >>> values = np.array([1.0, 2.0, 3.0])
+        >>> reference = np.array([10.0, 20.0, 30.0, 40.0])
+        >>> everywhere = np.ones(4, dtype=bool)
+        >>> match_values(values, everywhere[:3], reference, everywhere).tolist()
+        [10.0, 25.0, 40.0]
+    """
+    if bins < 1:
+        raise ValueError(f"bins must be >= 1, got {bins}.")
+    if not valid.any() or not reference_valid.any():
+        raise ValueError(
+            "histogram matching needs finite samples in both the source and "
+            "reference bands after masking no-data / NaN."
+        )
+    array = np.asarray(values, dtype=float)
+    held = array[valid]
+    if held.min() == held.max():
+        raise ValueError(
+            "histogram matching needs a source band with a range to remap; "
+            f"every valid pixel is {float(held.min())}."
+        )
+    # Match on the quantile functions rather than fixed-width bin centres: sampling each
+    # distribution at `bins + 1` evenly spaced probabilities (including 0 and 1) lets the
+    # output reach the reference's true min/max and span a continuous range, instead of being
+    # capped to `bins` bin-centre levels. `probs` is strictly increasing, so the inverse
+    # interpolation back to reference values never relies on numpy's unspecified behaviour
+    # for a non-increasing `xp`.
+    probs = np.linspace(0.0, 1.0, bins + 1)
+    source_quantiles = np.quantile(held, probs)
+    reference_quantiles = np.quantile(
+        np.asarray(reference, dtype=float)[reference_valid], probs
+    )
+    probability = np.interp(held, source_quantiles, probs)
+    # NaN for the gaps, for the reason `stretch_values` gives (#1564).
+    result = np.full(array.shape, np.nan, dtype="float64")
+    result[valid] = np.interp(probability, probs, reference_quantiles)
+    return result

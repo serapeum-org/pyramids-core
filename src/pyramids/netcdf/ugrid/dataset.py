@@ -58,9 +58,11 @@ from pyramids.base._reductions import (
     REDUCERS,
     _check_min_periods,
     _check_window,
+    bin_membership,
     gaps_as_nan,
     reduce_axis,
     reduce_groups,
+    refuse_unbinned,
     validate_min_count,
     window_members,
     window_positions,
@@ -158,6 +160,7 @@ from pyramids.netcdf.ugrid.spatial import (
     subset_mesh_by_faces,
 )
 from pyramids.netcdf.utils import (
+    _cftime_units,
     _decimal_years,
     _dtype_to_str,
     _plan_calendar_conversion,
@@ -1590,13 +1593,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         grid_array, geotransform = mesh_to_grid(
             mesh=self._require_mesh2d("rasterising to a grid (to_dataset)"),
-            data=data,
+            data=self._gap_free(var, data),
             location=var.location,
             cell_size=cell_size,
             method=method,
             bounds=bounds,
             nodata=nodata,
         )
+
+        # A cell whose source is a gap is a gap in the grid, marked the grid's own way.
+        grid_array = np.where(np.isnan(grid_array), nodata, grid_array)
 
         # `crs_spec` rather than `self.epsg or 4326`: a mesh carrying a projected
         # WKT with no EPSG code has `epsg is None`, and the old default stamped
@@ -3995,7 +4001,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return cast("np.typing.NDArray", values)
 
     def _element_values(
-        self, variable_name: str, time_index: int = 0, *, apply_active: bool = False
+        self,
+        variable_name: str,
+        time_index: int = 0,
+        *,
+        apply_active: bool = False,
+        skipna: bool = True,
     ) -> tuple[MeshVariable, np.typing.NDArray]:
         """The per-element values of a variable, no-data blanked to NaN.
 
@@ -4014,6 +4025,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 NaN, the mask reduced to the same step. Defaults to ``False`` — the mask is
                 never applied unless a caller asks, so "dry" stays distinct from "missing"
                 (issue #1331).
+            skipna: Blank the declared no-data value (the default). `False` hands it over as the
+                number it is.
 
         Returns:
             tuple: The :class:`MeshVariable` and its ``(n_elements,)`` float64 values.
@@ -4033,7 +4046,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = np.take(
                 np.asarray(data), time_index, axis=cast("int", var.time_axis_index)
             )
-        result = gaps_as_nan(np.asarray(data), var.nodata)
+        result = gaps_as_nan(np.asarray(data), var.nodata if skipna else None)
         if apply_active and var.active is not None and result.ndim == 1:
             # Reduce a per-step mask to the same step, then blank dry elements. A static mask
             # is used as-is. Only meaningful once `result` is the 1-D per-element vector.
@@ -4781,7 +4794,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         bins: Any,
         how: str,
         right: bool = True,
-        include_lowest: bool = True,
+        include_lowest: bool = False,
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
@@ -4796,7 +4809,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             MeshDataset: A new dataset with one step per bin, stamped at the bin centres.
 
         Raises:
-            ValueError: If a temporal variable has no loaded data.
+            ValueError: If a temporal variable has no loaded data, the bins make no sense, or a
+                step falls outside every one of them.
         """
         self._require_temporal("groupby_bins")
         _check_reduce_how(how, q)
@@ -4811,21 +4825,20 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 raise ValueError(f"Variable {name!r} has no loaded data to bin.")
             stamps = _variable_time_coord(var)
             coord = np.asarray(stamps, dtype="float64")
-            if isinstance(bins, int):
-                edges = np.linspace(coord.min(), coord.max(), bins + 1)
-                # The last bin has to include the final stamp; `np.digitize` is half-open, so
-                # nudging the top edge is what keeps that stamp out of a phantom extra bin.
-                edges[-1] = np.nextafter(edges[-1], np.inf)
-            else:
-                edges = np.asarray(list(bins), dtype="float64")
-            # `right` and `include_lowest` are pandas' `cut` semantics, which `np.digitize`
-            # spells as its own `right` flag inverted: digitize's `right=True` means
-            # "bins[i-1] < x <= bins[i]", which is pandas' right-closed bin.
-            slot = np.digitize(coord, edges, right=right) - 1
-            if include_lowest:
-                # A stamp exactly on the first edge lands in bin -1 under a right-closed rule;
-                # pandas' `include_lowest` pulls it into the first bin instead of dropping it.
-                slot = np.where(coord == edges[0], 0, slot)
+            dated = _is_dated(stamps)
+            edges, slot = bin_membership(
+                coord, bins, right=right, include_lowest=include_lowest
+            )
+            refuse_unbinned(
+                coord,
+                edges,
+                slot,
+                "time",
+                include_lowest,
+                shown=(lambda given: [str(_as_date(n)) for n in given])
+                if dated
+                else None,
+            )
             groups = [np.flatnonzero(slot == b) for b in range(len(edges) - 1)]
             masked = (
                 gaps_as_nan(np.asarray(data, dtype="float64"), var.nodata)
@@ -4839,7 +4852,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
             moved.attributes = {
                 **var.attributes,
-                "time_values": _bin_centres(edges, dated=_is_dated(stamps)),
+                "time_values": _bin_centres(edges, dated=dated),
             }
             new_vars[name] = moved
         return self._rebuild(new_vars)
@@ -5027,7 +5040,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         self, calendar: str, *, align_on: str = "date"
     ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.convert_calendar`; see that method for the contract."""
-        instants, units, _source = self._calendar_instants("convert_calendar")
+        instants, declared, _source = self._calendar_instants("convert_calendar")
+        # In microseconds when the axis counts nanoseconds, which no reader takes on a model
+        # calendar.
+        units, _scale = _cftime_units(declared)
         # The five validations and the D8 `units` re-encode are the shared plan in
         # `netcdf/utils.py`, so the mesh refuses exactly where the cube's `convert_calendar`
         # does (issue #1381): an epoch the target calendar has no day for is caught here rather
@@ -5554,24 +5570,27 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 kept.append(i)
         return self._select_steps(np.asarray(kept, dtype=np.intp))
 
-    def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
-        """Refuse ``operation`` unless ``other`` sits on the same mesh as ``self``.
-
-        Same mesh means the same node/face/edge counts and the same node coordinates and
-        face-node connectivity — combining data across different meshes is meaningless.
-        """
+    def _shares_mesh(self, other: MeshDataset) -> bool:
+        """Whether `other` has this mesh's elements, coordinates and connectivity, exactly."""
         mine, theirs = self._mesh, other._mesh
         # `n_face` is undefined on a 1D mesh, and the defining connectivity differs by topology
         # kind (faces for 2D, edges for 1D), so both go through `_same_topology_connectivity`
         # rather than reaching for `n_face` / `face_node_connectivity` unconditionally (#1652).
-        same = (
+        return bool(
             mine.n_node == theirs.n_node
             and mine.n_edge == theirs.n_edge
             and np.array_equal(mine.node_x, theirs.node_x)
             and np.array_equal(mine.node_y, theirs.node_y)
             and self._same_topology_connectivity(mine, theirs)
         )
-        if not same:
+
+    def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
+        """Refuse `operation` unless `other` sits on the same mesh as `self`.
+
+        Same mesh means the same node/face/edge counts and the same node coordinates and
+        face-node connectivity — combining data across different meshes is meaningless.
+        """
+        if not self._shares_mesh(other):
             raise AlignmentError(
                 f"{operation} requires datasets on the same mesh topology "
                 f"(matching node/face/edge counts, coordinates and connectivity)."
@@ -6382,7 +6401,12 @@ def _bin_centres(edges: np.typing.NDArray, dated: bool) -> list:
         list: One `datetime64[ns]` or float per bin.
     """
     centres = [float(centre) for centre in (edges[:-1] + edges[1:]) / 2.0]
-    return [np.datetime64(round(c), "ns") for c in centres] if dated else centres
+    return [_as_date(centre) for centre in centres] if dated else centres
+
+
+def _as_date(nanoseconds: float) -> np.datetime64:
+    """A number of nanoseconds since 1970 as the date it stands for."""
+    return np.datetime64(round(nanoseconds), "ns")
 
 
 def _as_stamps(given: list) -> list:
@@ -6547,13 +6571,18 @@ def _coarsened_variable(
     axis = cast("int", var.time_axis_index)
     # One coarsen implementation (D6): the window positions and the grouped reduction are the
     # shared raster/mesh primitives, and `boundary` is now the caller's to choose rather than a
-    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. The sentinel is
-    # masked to NaN first and `ndv=None` is passed, so
-    # a declared gap is skipped (not averaged in) and an all-missing block stays NaN rather than
-    # declaring the sentinel — the positional binner's long-standing convention.
+    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. While gaps are
+    # skipped the sentinel is masked to NaN first and `ndv=None` is passed, so a declared gap is
+    # not averaged in and an all-missing block stays NaN rather than declaring the sentinel — the
+    # positional binner's long-standing convention. Without `skipna` it is read as the number it
+    # is, as `reduce` and `groupby_bins` read it (#1935).
     resized, positions = window_positions("time", len(coord), window, boundary)
     labels = [coord[int(group[0])] for group in positions]
-    masked = gaps_as_nan(np.asarray(data), var.nodata)
+    masked = (
+        gaps_as_nan(np.asarray(data), var.nodata)
+        if skipna
+        else np.asarray(data, dtype="float64")
+    )
     if resized > masked.shape[axis]:
         # `boundary="pad"` reports a trailing partial window, so its last group indexes past the
         # real steps -- `window_positions(size=3, window=2, "pad")` returns groups [[0, 1],
@@ -7929,6 +7958,57 @@ def _element_dimension_names(rg: gdal.Group, topo_info: MeshTopologyInfo) -> set
     return names
 
 
+def _no_driver_message(path: str | Path, type_label: str) -> str:
+    """The error text for a file no installed driver reads as the thing asked for.
+
+    Every line that tells the caller what to do has to be one they can follow for this file. A
+    driver is suggested only if it claims the suffix and can open a file by itself, which a
+    `needs_mesh` one cannot. "Install a plugin" is kept for a suffix nobody claims. The pointer
+    to :meth:`MeshDataset.read_file` appears for a NetCDF suffix alone, where handing over a
+    surface mesh is the likely mistake.
+
+    Args:
+        path: The file that could not be read.
+        type_label: What it was to be read as, e.g. `"a 1D network"`.
+
+    Returns:
+        str: The message.
+    """
+    suffix = Path(path).suffix.lower()
+    claiming = sorted(
+        driver.name
+        for driver in drivers_for_suffix(suffix)
+        if "needs_mesh" not in driver.capabilities
+    )
+    # The path is interpolated bare rather than through `!r`: on Windows the repr doubles
+    # every separator, which is noisy in a message this long.
+    lines = [f"No installed driver reads {path} as {type_label}."]
+    if claiming:
+        lines.append(f"  Drivers claiming {suffix!r}: {', '.join(claiming)}")
+        lines.append(
+            f"  None recognised this file. Force one with "
+            f"read_file(path, driver='{claiming[0]}') if you know it is the right reader."
+        )
+    else:
+        installed = ", ".join(sorted(mesh_drivers())) or "none installed"
+        # "claims" would be false when a `needs_mesh` driver claims the suffix but cannot
+        # open a file by itself, which is exactly the case filtered out above.
+        lines.append(
+            f"  No installed driver opens {suffix!r} on its own. Installed: {installed}"
+        )
+        lines.append("  Install a mesh driver plugin that reads this format.")
+    if suffix in NETCDF_SUFFIXES:
+        lines.append(
+            f"  If this file holds a surface mesh rather than {type_label}, read it with "
+            "MeshDataset.read_file."
+        )
+    lines.append(
+        f"  The built-in UGRID reader is not a route to {type_label}: it builds a 2D mesh "
+        "whatever topology dimension a file declares."
+    )
+    return "\n".join(lines)
+
+
 def _read_object_through_driver(
     path: str | Path,
     driver: str | None,
@@ -7941,11 +8021,10 @@ def _read_object_through_driver(
 ) -> _MeshObject:
     """Resolve a mesh driver and read ``path`` as a ``cls``, for the driver-only read entries.
 
-    Shared by :meth:`Network.read_file` (#1702) and :meth:`Mesh1d2d.read_file` (#1701). Both
-    are driver-only, like :meth:`Mesh1d.read_file`: pyramids' built-in UGRID reader builds a
-    :class:`Mesh2d` whatever topology dimension a file declares, so a standalone branch layer
-    or a coupled 1D2D model always comes from a plugin. This mirrors
-    ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDF suffix short-circuits ahead
+    Shared by :meth:`Mesh1d.read_file`, :meth:`Network.read_file` (#1702),
+    :meth:`Mesh1d2d.read_file` (#1701) and :meth:`Mesh3d.read_file`. All are driver-only:
+    pyramids' built-in UGRID reader builds a :class:`Mesh2d` whatever topology dimension a file
+    declares, so anything else always comes from a plugin. A NetCDF suffix short-circuits ahead
     of driver discovery, so the NetCDFBase fallback runs here at resolution time rather than
     after a built-in read fails (there is none to fail).
 
@@ -7972,13 +8051,16 @@ def _read_object_through_driver(
         UnsupportedMeshFormatError: A reserved driver name was given; no installed driver
             reads the file; or the driver returned a different mesh type.
     """
+    # Before anything about drivers: a path that does not exist is a missing file, whatever
+    # reader was named.
     _require_existing_file(path)
     if driver is not None and driver.strip().lower() in RESERVED_NAMES:
         raise UnsupportedMeshFormatError(
             f"{driver!r} is a reserved name for pyramids' own built-in reading, not a "
             f"plugin, and it cannot produce a {cls.__name__}: the built-in UGRID reader "
-            f"builds a 2D mesh whatever topology dimension a file declares. Name a plugin "
-            f"driver that reads {path} as {type_label}."
+            f"builds a 2D mesh whatever topology dimension a file declares. Read {path} with "
+            f"MeshDataset.read_file to get that mesh, or name a plugin driver that reads this "
+            f"file as {type_label}."
         )
     selected, _native = _resolve_read_driver(path, driver, cls.__name__)
     if selected is None:
@@ -7986,10 +8068,7 @@ def _read_object_through_driver(
     if selected is None:
         if Path(path).is_dir():
             raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
-        raise UnsupportedMeshFormatError(
-            f"No installed mesh driver reads {path} as {type_label}. Install a plugin "
-            f"(for example pyramids-mesh) that declares a driver for this format."
-        )
+        raise UnsupportedMeshFormatError(_no_driver_message(path, type_label))
     return _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
 
 

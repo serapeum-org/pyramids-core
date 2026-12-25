@@ -49,7 +49,7 @@ from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
 from pyproj import CRS as _PyprojCRS
 from pyproj.exceptions import CRSError as _PyprojCRSError
-from shapely.geometry import LineString, MultiLineString, box
+from shapely.geometry import LineString, MultiLineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from pyramids.base._errors import (
@@ -65,6 +65,7 @@ from pyramids.base._plot_backends import (
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
 from pyramids.base.geodesy import _geodetic_frame
 from pyramids.base.geodesy import geodesic_azimuth as _geodesic_azimuth
+from pyramids.base.geodesy import geodesic_destination as _geodesic_destination
 from pyramids.base.geodesy import geodesic_distance as _geodesic_distance
 from pyramids.base.geodesy import geodesic_geometry_area as _geodesic_geometry_area
 from pyramids.base.geodesy import geodesic_geometry_length as _geodesic_geometry_length
@@ -3575,6 +3576,524 @@ class FeatureCollection(GeoDataFrame):
                 "an area is not a line operation."
             )
         return result
+
+    def _finite_scalar(self, name: str, value: Any) -> float:
+        """Coerce one argument to a finite real float, or refuse it.
+
+        Args:
+            name: The argument's name, used in the error message.
+            value: The value to check.
+
+        Returns:
+            float: `value` as a float.
+
+        Raises:
+            ValueError: `value` is a bool, is not a real number, or is not finite.
+        """
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, Real)
+            or not math.isfinite(value)
+        ):
+            raise ValueError(f"{name} must be a finite real number, got {value!r}")
+        return float(value)
+
+    def _positive_metres(self, name: str, value: Any) -> float:
+        """Coerce one argument to a positive finite distance in metres, or refuse it.
+
+        Args:
+            name: The argument's name, used in the error message.
+            value: The value to check.
+
+        Returns:
+            float: `value` as a positive float.
+
+        Raises:
+            ValueError: `value` is not a positive finite real number.
+        """
+        number = self._finite_scalar(name, value)
+        if number <= 0.0:
+            raise ValueError(
+                f"{name} must be a positive distance in metres, got {value!r}"
+            )
+        return number
+
+    @staticmethod
+    def _ring_count(n: Any) -> int:
+        """Validate the vertex count of a geodesic ring.
+
+        Args:
+            n: The requested number of ring vertices.
+
+        Returns:
+            int: `n` as an int.
+
+        Raises:
+            ValueError: `n` is not an integer of at least 3 (a polygon needs three
+                vertices).
+        """
+        if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 3:
+            raise ValueError(
+                "n must be an integer >= 3; a polygon needs at least three "
+                f"vertices, got {n!r}"
+            )
+        return int(n)
+
+    def _geodesic_buffer(
+        self, easts: np.ndarray, norths: np.ndarray, op: str
+    ) -> FeatureCollection:
+        """Build one polygon per point from local metre offsets walked out geodesically.
+
+        `easts`/`norths` describe a ring in a local east-north tangent frame, in
+        metres, the same ring for every point. Each offset is turned into a bearing
+        and a ground distance and walked out from the point on the ellipsoid, so the
+        ring is a real ground shape rather than a planar one in degrees.
+
+        Args:
+            easts: Eastward offsets of the ring vertices, in metres.
+            norths: Northward offsets of the ring vertices, in metres.
+            op: Name of the calling method, used in error messages.
+
+        Returns:
+            FeatureCollection: A new collection, same length / index / columns / CRS
+            as this one, each point replaced by its ring polygon.
+
+        Raises:
+            InvalidGeometryError: A geometry is null, empty, or not a point.
+            CRSError: This collection has no CRS, or its geographic counterpart uses
+                non-degree (grad) axes.
+        """
+        if self.crs is None:
+            raise CRSError(
+                f"{op}: the FeatureCollection has no CRS, so nothing says what its "
+                "coordinates measure; set one first (e.g. `fc.crs = 4326`)"
+            )
+        resolved = crs_from_user_input(self.crs)
+        geodetic, to_degrees = _geodetic_frame(resolved)
+        if not math.isclose(to_degrees, 1.0):
+            raise CRSError(
+                f"{op}: the geographic CRS uses grad axes, which this method does "
+                "not support; reproject to a degree-based CRS first."
+            )
+        geographic = (
+            self.geometry if resolved.is_geographic else self.geometry.to_crs(geodetic)
+        )
+        self._geodesic_points(geographic, op)
+        # Local tangent-frame offsets -> (bearing clockwise from north, ground metres).
+        azimuths = np.degrees(np.arctan2(easts, norths))
+        distances = np.hypot(easts, norths)
+        lons = geographic.x.to_numpy()
+        lats = geographic.y.to_numpy()
+        # Broadcast each point (column) against the shared ring (row) into an
+        # (n_points, n_vertices) grid of destinations in one call.
+        # Array inputs guarantee array outputs; coerce so the types say so too.
+        destination = _geodesic_destination(
+            lons[:, None],
+            lats[:, None],
+            azimuths[None, :],
+            distances[None, :],
+            crs=resolved,
+        )
+        ring_lons = np.asarray(destination[0], dtype=float)
+        ring_lats = np.asarray(destination[1], dtype=float)
+        # `geodesic_destination` wraps longitudes to [-180, 180], so a ring around a
+        # point near +-180 jumps from +180 to -180 and shapely would join the two
+        # ends the long way round -- a globe-spanning, invalid polygon. Shift each
+        # ring's longitudes to stay within 180 degrees of its own centre so the ring
+        # is contiguous and the polygon is valid; a dateline-crossing buffer then
+        # carries longitudes slightly outside [-180, 180], the standard continuous
+        # representation. (Splitting it into a MultiPolygon at the antimeridian is
+        # map-drawing work left to the caller, as elsewhere in this module.)
+        centre_lons = lons[:, None]
+        ring_lons = centre_lons + (((ring_lons - centre_lons + 180.0) % 360.0) - 180.0)
+        polygons = [
+            Polygon(np.column_stack([ring_lons[row], ring_lats[row]]))
+            for row in range(len(lons))
+        ]
+        built = gpd.GeoSeries(polygons, index=self.index, crs=geodetic)
+        if not resolved.is_geographic:
+            built = built.to_crs(resolved)
+        out = self.copy()
+        geom_col = out.geometry.name
+        out[geom_col] = built.to_numpy()
+        return type(self)(out.set_geometry(geom_col, crs=resolved))
+
+    def geodesic_circles(self, radius_m: float, *, n: int = 72) -> FeatureCollection:
+        """A geodesic circle polygon of `radius_m` metres around each point.
+
+        Every point becomes a closed polygon whose vertices lie `radius_m` metres
+        away on the ellipsoid, in `n` evenly spaced directions. Unlike the inherited
+        planar `buffer`, whose radius is in the CRS's own units -- degrees on a
+        geographic CRS, which is not a distance -- this is a real ground radius, so
+        the ring encloses `~pi * radius_m**2` square metres at the equator and at
+        high latitude alike.
+
+        Only point geometries are accepted: a circle is defined around a centre. A
+        projected collection is measured on its datum's ellipsoid and the polygons
+        come home in the collection's own CRS. A circle crossing the antimeridian
+        keeps continuous longitudes (which may fall just outside +-180) so the
+        polygon stays valid instead of wrapping the globe; one near a pole is valid
+        but spans the full longitude range (a centre exactly at +-90 is degenerate
+        and may be invalid). Splitting at the antimeridian is map-drawing work left
+        to the caller.
+
+        Args:
+            radius_m: The circle radius in metres. Must be positive.
+            n: The number of ring vertices (segments). Must be at least 3; the
+                default 72 draws a smooth circle (one vertex every 5 degrees).
+
+        Returns:
+            FeatureCollection: A new collection, same length / index / columns / CRS
+            as this one, each point replaced by its circle polygon.
+
+        Raises:
+            ValueError: `radius_m` is not positive, or `n` is not an integer >= 3.
+            InvalidGeometryError: A geometry is null, empty, or not a point.
+            CRSError: This collection has no CRS, or its geographic counterpart uses
+                grad axes.
+
+        Examples:
+            - A 500 m circle encloses about `pi * 500**2` square metres of ground:
+                ```python
+                >>> import math
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import Point
+                >>> from pyramids.feature import FeatureCollection
+                >>> fc = FeatureCollection(
+                ...     gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+                ... )
+                >>> circles = fc.geodesic_circles(500)
+                >>> circles.geometry.iloc[0].geom_type
+                'Polygon'
+                >>> round(float(circles.geodesic_area().iloc[0]) / (math.pi * 500**2), 2)
+                1.0
+
+                ```
+
+        See Also:
+            geodesic_ellipses: The elliptical generalisation, oriented by a bearing.
+            geodesic_rectangles: A rectangular ground footprint.
+            pyramids.base.geodesy.geodesic_destination: The primitive each vertex is
+                walked out with.
+        """
+        radius = self._positive_metres("radius_m", radius_m)
+        count = self._ring_count(n)
+        phi = np.linspace(0.0, 2.0 * np.pi, count, endpoint=False)
+        easts = radius * np.sin(phi)
+        norths = radius * np.cos(phi)
+        return self._geodesic_buffer(easts, norths, "geodesic_circles")
+
+    def geodesic_ellipses(
+        self, a_m: float, b_m: float, *, bearing: float = 0.0, n: int = 72
+    ) -> FeatureCollection:
+        """A geodesic ellipse polygon of ground semi-axes around each point.
+
+        The elliptical generalisation of :meth:`geodesic_circles`: each point becomes
+        a closed polygon with semi-major axis `a_m` metres and semi-minor axis `b_m`
+        metres on the ground, the major axis pointing along `bearing`. Equal axes
+        reproduce the circle. The footprint encloses `~pi * a_m * b_m` square metres.
+
+        Only point geometries are accepted. A projected collection is measured on its
+        datum's ellipsoid and the polygons come home in the collection's own CRS. A
+        footprint crossing the antimeridian keeps continuous longitudes (which may
+        fall just outside +-180) so the polygon stays valid instead of wrapping the
+        globe; one near a pole is valid but spans the full longitude range (a centre
+        exactly at +-90 is degenerate and may be invalid).
+
+        Args:
+            a_m: Semi-major axis length in metres. Must be positive.
+            b_m: Semi-minor axis length in metres. Must be positive.
+            bearing: Direction of the semi-major axis, in degrees clockwise from
+                north. Default 0 (major axis points north).
+            n: The number of ring vertices. Must be at least 3; default 72.
+
+        Returns:
+            FeatureCollection: A new collection, same length / index / columns / CRS
+            as this one, each point replaced by its ellipse polygon.
+
+        Raises:
+            ValueError: `a_m` or `b_m` is not positive, `bearing` is not finite, or
+                `n` is not an integer >= 3.
+            InvalidGeometryError: A geometry is null, empty, or not a point.
+            CRSError: This collection has no CRS, or its geographic counterpart uses
+                grad axes.
+
+        Examples:
+            - A 1000 m x 500 m ellipse encloses about `pi * a * b` square metres:
+                ```python
+                >>> import math
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import Point
+                >>> from pyramids.feature import FeatureCollection
+                >>> fc = FeatureCollection(
+                ...     gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+                ... )
+                >>> ellipse = fc.geodesic_ellipses(1000, 500)
+                >>> round(float(ellipse.geodesic_area().iloc[0]) / (math.pi * 1000 * 500), 2)
+                1.0
+
+                ```
+
+        See Also:
+            geodesic_circles: The equal-axis special case.
+            geodesic_rectangles: A rectangular ground footprint.
+        """
+        semi_major = self._positive_metres("a_m", a_m)
+        semi_minor = self._positive_metres("b_m", b_m)
+        count = self._ring_count(n)
+        heading = self._finite_scalar("bearing", bearing)
+        angle = np.linspace(0.0, 2.0 * np.pi, count, endpoint=False)
+        along_major = semi_major * np.cos(angle)
+        along_minor = semi_minor * np.sin(angle)
+        radians = math.radians(heading)
+        # Major axis points along `bearing`; the minor axis is 90 degrees clockwise.
+        easts = along_major * math.sin(radians) + along_minor * math.cos(radians)
+        norths = along_major * math.cos(radians) - along_minor * math.sin(radians)
+        return self._geodesic_buffer(easts, norths, "geodesic_ellipses")
+
+    def geodesic_rectangles(
+        self, width_m: float, height_m: float, *, bearing: float = 0.0
+    ) -> FeatureCollection:
+        """A geodesic rectangle polygon of a ground size around each point.
+
+        Each point becomes a closed four-corner polygon centred on it, `height_m`
+        metres along `bearing` and `width_m` metres across it, on the ground. The
+        footprint encloses `~width_m * height_m` square metres.
+
+        Only point geometries are accepted. A projected collection is measured on its
+        datum's ellipsoid and the polygons come home in the collection's own CRS. A
+        footprint crossing the antimeridian keeps continuous longitudes (which may
+        fall just outside +-180) so the polygon stays valid instead of wrapping the
+        globe; one near a pole is valid but spans the full longitude range (a centre
+        exactly at +-90 is degenerate and may be invalid).
+
+        Args:
+            width_m: The side perpendicular to `bearing`, in metres. Must be positive.
+            height_m: The side along `bearing`, in metres. Must be positive.
+            bearing: Direction of the `height_m` side, in degrees clockwise from
+                north. Default 0 (the height runs north-south).
+
+        Returns:
+            FeatureCollection: A new collection, same length / index / columns / CRS
+            as this one, each point replaced by its rectangle polygon.
+
+        Raises:
+            ValueError: `width_m` or `height_m` is not positive, or `bearing` is not
+                finite.
+            InvalidGeometryError: A geometry is null, empty, or not a point.
+            CRSError: This collection has no CRS, or its geographic counterpart uses
+                grad axes.
+
+        Examples:
+            - A 1000 m x 600 m rectangle encloses about `width * height` square metres:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import Point
+                >>> from pyramids.feature import FeatureCollection
+                >>> fc = FeatureCollection(
+                ...     gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+                ... )
+                >>> rect = fc.geodesic_rectangles(1000, 600)
+                >>> rect.geometry.iloc[0].geom_type
+                'Polygon'
+                >>> round(float(rect.geodesic_area().iloc[0]) / (1000 * 600), 2)
+                1.0
+
+                ```
+
+        See Also:
+            geodesic_circles: A circular ground footprint.
+            geodesic_ellipses: An elliptical ground footprint.
+        """
+        half_width = self._positive_metres("width_m", width_m) / 2.0
+        half_height = self._positive_metres("height_m", height_m) / 2.0
+        heading = self._finite_scalar("bearing", bearing)
+        # Corners in the local (along-bearing, across-bearing) frame, walked around.
+        along = np.array([half_height, half_height, -half_height, -half_height])
+        across = np.array([-half_width, half_width, half_width, -half_width])
+        radians = math.radians(heading)
+        easts = along * math.sin(radians) + across * math.cos(radians)
+        norths = along * math.cos(radians) - across * math.sin(radians)
+        return self._geodesic_buffer(easts, norths, "geodesic_rectangles")
+
+    def _contiguity_geometries(self, op: str) -> np.ndarray:
+        """The polygon geometries to test for contiguity, or refuse the collection.
+
+        Args:
+            op: Name of the calling method, used in the error messages.
+
+        Returns:
+            np.ndarray: The geometries as a 1-D object array in row order.
+
+        Raises:
+            InvalidGeometryError: A geometry is null or empty, or any geometry is
+                not a `Polygon` / `MultiPolygon` (contiguity is a polygon relation).
+        """
+        geometries = self.geometry
+        missing = geometries.isna() | geometries.is_empty
+        if bool(missing.any()):
+            rows = list(geometries.index[missing])[:5]
+            raise InvalidGeometryError(
+                f"{op}: rows {rows} hold a missing or empty geometry, which has no "
+                "boundary to test for contiguity; drop or fill them first."
+            )
+        kinds = set(geometries.geom_type.dropna().unique())
+        if not kinds <= {"Polygon", "MultiPolygon"}:
+            raise InvalidGeometryError(
+                f"{op}: only polygon geometries have contiguity; this collection "
+                f"holds {sorted(kinds)}. Polygonise or buffer the geometries first."
+            )
+        values: np.ndarray = geometries.to_numpy()
+        return values
+
+    def adjacency(self, *, rule: str = "queen") -> dict[int, list[int]]:
+        """Neighbour indices per polygon, by Queen or Rook contiguity.
+
+        The topology the inherited planar operations do not expose: which polygons
+        touch which. Two polygons are **Queen** neighbours when they share any point
+        -- an edge or a single vertex -- and **Rook** neighbours only when they share
+        an edge (a one-dimensional boundary), so a pair meeting at just a corner is
+        Queen-adjacent but not Rook. Overlapping polygons (shared interior) are not
+        neighbours of either kind.
+
+        Built on the inherited `GeoDataFrame` spatial index and shapely predicates,
+        so it needs no extra dependency, and it is purely topological -- the result
+        is unchanged by the CRS, and a collection with no CRS is accepted.
+
+        Keys and values are **positional** (0-based) row indices into this
+        collection, not the DataFrame index, so they line up with
+        :meth:`greedy_colors`' array. Every row gets an entry, even an isolated
+        polygon (an empty list).
+
+        Args:
+            rule: `queen` (default -- edge or vertex) or `rook` (edge only). Matched
+                case-insensitively.
+
+        Returns:
+            dict[int, list[int]]: For each polygon's row position, the sorted row
+            positions of its neighbours.
+
+        Raises:
+            ValueError: `rule` is neither `queen` nor `rook`.
+            InvalidGeometryError: A geometry is null/empty or not a polygon.
+
+        Examples:
+            - The centre of a 3x3 grid has 4 Rook neighbours and 8 Queen neighbours:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(i, j, i + 1, j + 1) for j in range(3) for i in range(3)]
+                >>> fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> sorted(fc.adjacency(rule="rook")[4])
+                [1, 3, 5, 7]
+                >>> sorted(fc.adjacency(rule="queen")[4])
+                [0, 1, 2, 3, 5, 6, 7, 8]
+
+                ```
+
+        See Also:
+            greedy_colors: A colouring of the graph this returns.
+        """
+        normalised = rule.strip().lower() if isinstance(rule, str) else rule
+        if normalised not in {"queen", "rook"}:
+            raise ValueError(f"rule must be 'queen' or 'rook', got {rule!r}")
+        geometries = self._contiguity_geometries("adjacency")
+        index = self.geometry.sindex
+        neighbours: dict[int, list[int]] = {}
+        for position, geometry in enumerate(geometries):
+            found: list[int] = []
+            for candidate in sorted(int(c) for c in index.query(geometry)):
+                if candidate == position:
+                    continue
+                other = geometries[candidate]
+                # `touches` is Queen: boundaries meet, interiors stay disjoint, so an
+                # overlap (shared interior) is excluded for both rules.
+                if not geometry.touches(other):
+                    continue
+                # Rook needs a shared *edge*; a corner-only touch intersects in a
+                # point, whose length is 0, so it is dropped.
+                if normalised == "rook" and geometry.intersection(other).length <= 0.0:
+                    continue
+                found.append(candidate)
+            neighbours[position] = found
+        return neighbours
+
+    def greedy_colors(
+        self, *, rule: str = "queen", strategy: str = "balanced"
+    ) -> np.ndarray:
+        """A greedy topological colouring: no two adjacent polygons share a class.
+
+        Assigns each polygon a small integer class so that neighbours (by `rule`,
+        as :meth:`adjacency` defines it) never share one -- the per-feature class a
+        downstream categorical choropleth draws so adjacent regions stay visually
+        distinct. It is a first-fit greedy colouring (each polygon takes the smallest
+        class none of its already-coloured neighbours use), which `strategy` steers
+        by the order polygons are visited:
+
+        * `balanced` (default) -- row order, which keeps class sizes even on a
+          regular tessellation;
+        * `largest_first` -- highest-degree polygons first (Welsh-Powell), which
+          tends to use fewer classes on an irregular graph.
+
+        Both give a valid colouring; a bipartite layout such as a Rook grid gets two
+        classes either way. The colouring is not guaranteed minimal -- greedy
+        colouring is a heuristic, not an optimum.
+
+        Args:
+            rule: `queen` (default) or `rook`, passed through to :meth:`adjacency`.
+            strategy: `balanced` (default) or `largest_first`. Matched
+                case-insensitively.
+
+        Returns:
+            np.ndarray: One integer class per polygon, as a 1-D array in row order
+            (aligned with :meth:`adjacency`'s positional keys), smallest class `0`.
+
+        Raises:
+            ValueError: `strategy` is not `balanced`/`largest_first`, or `rule` is
+                not `queen`/`rook`.
+            InvalidGeometryError: A geometry is null/empty or not a polygon.
+
+        Examples:
+            - A 3x3 Rook grid is two-colourable, and no edge-sharing cells match:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(i, j, i + 1, j + 1) for j in range(3) for i in range(3)]
+                >>> fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> colors = fc.greedy_colors(rule="rook")
+                >>> len(set(colors.tolist()))
+                2
+                >>> bool(colors[4] != colors[1])
+                True
+
+                ```
+
+        See Also:
+            adjacency: The neighbour graph this colours.
+        """
+        chosen = strategy.strip().lower() if isinstance(strategy, str) else strategy
+        if chosen not in {"balanced", "largest_first"}:
+            raise ValueError(
+                f"strategy must be 'balanced' or 'largest_first', got {strategy!r}"
+            )
+        neighbours = self.adjacency(rule=rule)
+        count = len(neighbours)
+        colors = np.full(count, -1, dtype=int)
+        if chosen == "largest_first":
+            order = sorted(
+                range(count), key=lambda node: (-len(neighbours[node]), node)
+            )
+        else:
+            order = list(range(count))
+        for node in order:
+            used = {int(colors[nb]) for nb in neighbours[node] if colors[nb] >= 0}
+            colour = 0
+            while colour in used:
+                colour += 1
+            colors[node] = colour
+        return colors
 
     def _geodesic_targets(self, other: Any, resolved: Any, count: int) -> gpd.GeoSeries:
         """Resolve `other` into a point GeoSeries aligned with this collection.

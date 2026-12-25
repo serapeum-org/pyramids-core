@@ -64,6 +64,11 @@ See [the FeatureCollection reference](../feature/index.md).
         show_root_heading: true
         heading_level: 3
 
+::: pyramids.base.geodesy.geodesic_destination
+    options:
+        show_root_heading: true
+        heading_level: 3
+
 ::: pyramids.base.geodesy.ground_distance_in_crs
     options:
         show_root_heading: true

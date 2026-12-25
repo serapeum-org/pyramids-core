@@ -34,6 +34,14 @@ from pyramids._cli_shared import emit, mark_format_support
 
 PLUGIN_GROUP = "pyramids.cli_commands"
 
+# Registration failures captured by the last `load_plugin_commands` call, keyed by plugin
+# name. `discover_plugins` only *imports* each plugin (so `plugins list` can report import
+# status) and never runs the registration callable, so a plugin that imports cleanly but
+# raises while registering its verbs would otherwise look healthy to `plugins list`. The
+# parser is always built (running `load_plugin_commands`) before any verb is dispatched, so
+# this stash is populated by the time `_cmd_plugins_list` reads it (#1963).
+_REGISTRATION_ERRORS: dict[str, str] = {}
+
 
 @dataclass
 class PluginRecord:
@@ -122,16 +130,25 @@ def load_plugin_commands(
         sub: The top-level ``add_subparsers`` action to register plugin verbs onto.
         eps: Entry points to load; defaults to the installed ones (injectable for testing).
 
+    Side effect:
+        Records each failure in :data:`_REGISTRATION_ERRORS` (keyed by plugin name, cleared
+        first) so ``pyramids plugins list`` can report a registration failure it could not
+        otherwise observe — see :func:`discover_plugins`.
+
     Returns:
         list[str]: Error messages for plugins that failed to load/register (empty if all OK).
     """
     errors: list[str] = []
+    _REGISTRATION_ERRORS.clear()
     for ep in _entry_points() if eps is None else eps:
+        name = getattr(ep, "name", "?")
         try:
             register = ep.load()
             register(sub)
         except Exception as exc:  # noqa: BLE001 - one bad plugin must not break the CLI
-            errors.append(f"{getattr(ep, 'name', '?')}: {type(exc).__name__}: {exc}")
+            detail = f"{type(exc).__name__}: {exc}"
+            _REGISTRATION_ERRORS[name] = detail
+            errors.append(f"{name}: {detail}")
     return errors
 
 
@@ -145,24 +162,31 @@ def _cmd_plugins_list(args: argparse.Namespace) -> int:
         int: ``0`` on success (an empty list when no plugins are installed).
     """
     records = discover_plugins()
+    # `discover_plugins` sees import failures; a registration failure is only visible in the
+    # stash `load_plugin_commands` filled when the parser was built (#1963). Fold it in so a
+    # plugin that imported cleanly but raised while registering is reported, not shown as ok.
+    resolved = [
+        (record, record.error or _REGISTRATION_ERRORS.get(record.name))
+        for record in records
+    ]
     payload = [
         {
             "name": record.name,
             "distribution": record.distribution,
             "version": record.version,
-            "status": "ok" if record.error is None else "error",
+            "status": "ok" if error is None else "error",
             "target": record.value,
-            "error": record.error,
+            "error": error,
         }
-        for record in records
+        for record, error in resolved
     ]
     if not records:
         text = "no pyramids CLI plugins installed"
     else:
         text = "\n".join(
             f"{record.name}  {record.version}  "
-            f"{'ok' if record.error is None else 'ERROR: ' + record.error}"
-            for record in records
+            f"{'ok' if error is None else 'ERROR: ' + error}"
+            for record, error in resolved
         )
     emit(args, payload, text=text)
     return 0

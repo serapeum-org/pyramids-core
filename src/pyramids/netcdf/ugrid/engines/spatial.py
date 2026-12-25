@@ -2,8 +2,8 @@
 
 Owns the spatial-subset / reprojection / resampling family -- ``crop`` (polygon or bbox),
 ``subset_by_bounds`` (axis-aligned envelope), ``to_crs`` (reproject node coordinates),
-``set_crs`` (declare a CRS without warping) and ``resample`` (bin the time axis by a calendar
-frequency). Mirrors the raster ``Dataset.spatial`` engine; the per-operation maths live in
+`set_crs` (declare a CRS without warping) and `regrid` (move a variable onto another
+mesh). Mirrors the raster `Dataset.spatial` engine; the per-operation maths live in
 :mod:`pyramids.netcdf.ugrid.spatial` (the subsetters) and :mod:`pyramids.netcdf.ugrid.mesh`,
 with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports ``ugrid.dataset`` and
 the import graph stays acyclic.
@@ -15,10 +15,8 @@ import warnings
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-import geopandas as gpd
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import box
 
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import CRSError
@@ -30,16 +28,24 @@ from pyramids.base.crs import (
     sr_from_wkt,
 )
 from pyramids.netcdf.ugrid import regrid as _regrid
+from pyramids.netcdf.ugrid._facades import _MeshFacades
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.mesh import Mesh2d
-from pyramids.netcdf.ugrid.spatial import clip_mesh, resolve_crs, subset_by_bounds
+from pyramids.netcdf.ugrid.spatial import (
+    checked_box,
+    clip_mesh,
+    crop_to_box,
+    resolve_crs,
+    wrap_mesh_longitude,
+)
+from pyramids.netcdf.ugrid.vector_ops import in_mesh_crs
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
 
 
 class _MeshSpatial(_MeshEngine):
-    """Spatial ops for a mesh: crop, subset_by_bounds, to_crs, set_crs, resample (``mesh.spatial``)."""
+    """Spatial ops for a mesh: crop, to_crs, set_crs, regrid (`mesh.spatial`)."""
 
     __slots__ = ()
 
@@ -93,6 +99,7 @@ class _MeshSpatial(_MeshEngine):
         Args:
             mask (Any):
                 Polygon mask — a shapely geometry, ``GeoDataFrame``, or ``FeatureCollection``.
+                Features that declare a CRS are reprojected to the mesh's.
                 Mutually exclusive with ``bbox``.
             touch (bool):
                 Applies only to a polygon ``mask``: if ``True`` (default), keep faces that touch the
@@ -101,8 +108,11 @@ class _MeshSpatial(_MeshEngine):
                 Defaults to True.
             bbox (tuple or list of 4 floats, keyword-only):
                 ``(west, south, east, north)`` in the mesh CRS, or in ``epsg`` when supplied. Accepts
-                a tuple or a list. Selects faces by the axis-aligned envelope; not affected by
-                ``touch``. Mutually exclusive with ``mask``.
+                a tuple or a list. Selects the faces whose centre is in the box; not affected by
+                ``touch``. In degrees, `west > east` is a box across the 180 line. A side may be
+                infinite when the box is in the mesh CRS. In another CRS only the south or north
+                of a box in degrees may be, and ends at the pole. Mutually exclusive with
+                ``mask``.
             epsg (int, keyword-only):
                 CRS of ``bbox``. When it differs from the mesh CRS the box is reprojected to the mesh
                 CRS and subset by its envelope; when it equals the mesh CRS it is a no-op. Defaults to
@@ -113,8 +123,10 @@ class _MeshSpatial(_MeshEngine):
                 variables subset to the surviving elements.
 
         Raises:
-            ValueError: If both ``mask`` and ``bbox`` are supplied, if ``bbox`` is not a 4-tuple, or
-                if ``epsg`` is given for a ``bbox`` but the mesh has no CRS to reproject into.
+            ValueError: If both ``mask`` and ``bbox`` are supplied; if ``bbox`` is not a 4-tuple,
+                holds a `NaN` or has no width or height; if it crosses the 180 line, which the
+                mesh does not reach; or if ``epsg`` is given for a ``bbox`` but the mesh has no CRS
+                to reproject into.
             TypeError: If neither ``mask`` nor ``bbox`` is supplied.
 
         Examples:
@@ -146,42 +158,47 @@ class _MeshSpatial(_MeshEngine):
         if bbox is not None:
             if mask is not None:
                 raise ValueError("crop accepts either `mask` or `bbox`, not both")
-            if len(bbox) != 4:
-                raise ValueError(
-                    "bbox must be a 4-tuple of (west, south, east, north), "
-                    f"got {len(bbox)} value(s)"
-                )
-            west, south, east, north = bbox
-            if epsg is not None and (
-                self._ds.epsg is None or int(epsg) != int(self._ds.epsg)
-            ):
-                if self._ds.epsg is None:
-                    raise ValueError(
-                        f"cannot reproject a bbox given in EPSG:{int(epsg)} into a mesh that has no "
-                        "CRS; drop epsg to treat the bbox as native coordinates"
-                    )
-                # Reproject the bbox to the mesh CRS and subset by its envelope, so the bbox path
-                # selects faces with the same rule (subset_by_bounds) regardless of the source CRS.
-                west, south, east, north = (
-                    gpd.GeoSeries([box(west, south, east, north)], crs=epsg)
-                    .to_crs(self._ds.epsg)
-                    .total_bounds
-                )
-            # Call the private subsetter directly, not the now-deprecated `subset_by_bounds`
-            # alias, so a bbox crop does not emit a deprecation warning from inside `crop`.
-            mesh, data_variables = subset_by_bounds(self._ds, west, south, east, north)
-            result = self._ds._wrap_subset(mesh, data_variables)
+            result = self._crop_to_bbox(bbox, epsg)
         elif mask is not None:
             # Call the private clipper directly. This used to avoid a deprecation warning
             # from the `analysis.clip` alias; that alias was removed at 0.90.0 and
             # `analysis.clip` is the value clamp now, so this is the only route left.
-            mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
+            features = in_mesh_crs(mask, self._ds.crs)
+            mesh, data_variables = clip_mesh(self._ds, features, touch=touch)
             result = self._ds._wrap_subset(mesh, data_variables)
         else:
             raise TypeError(
                 "crop requires a `mask` (polygon) or a `bbox` (west, south, east, north) tuple"
             )
         return result
+
+    def _crop_to_bbox(self, bbox: Any, epsg: Any, densify: int = 21) -> MeshDataset:
+        """The faces whose centres are in a box, for `crop` and `selection.subset`.
+
+        Args:
+            bbox: `(west, south, east, north)` in `epsg`.
+            epsg: The CRS of `bbox`, or `None` for the mesh's own.
+            densify: Points per box edge used when reprojecting.
+
+        Returns:
+            MeshDataset: The sub-mesh.
+
+        Raises:
+            ValueError: `bbox` cannot be a box, or cannot be placed on the mesh.
+        """
+        self._ds._require_mesh2d("cropping to a region (crop)")
+        native = self._ds.crs
+        source = None if epsg is None else crs_from_user_input(epsg)
+        frame = native if source is None else source
+        edges = checked_box(bbox, wraps=frame is not None and frame.is_geographic)
+        if source is not None and native is None:
+            raise ValueError(
+                f"cannot reproject a bbox given in {epsg!r} into a mesh that has no CRS; leave "
+                "its CRS out (no `epsg`, or `crs=None`) to treat the bbox as native coordinates"
+            )
+        if source is not None and source.to_epsg() == self._ds.epsg is not None:
+            source = None
+        return self._ds._wrap_subset(*crop_to_box(self._ds, edges, source, densify))
 
     @stamps_history()
     def to_crs(
@@ -479,7 +496,6 @@ class _MeshSpatial(_MeshEngine):
             )
         return result
 
-    @stamps_history()
     def resample(
         self,
         freq: str,
@@ -488,15 +504,10 @@ class _MeshSpatial(_MeshEngine):
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
-        """Bin the time axis by a calendar frequency and reduce each bin.
+        """Deprecated alias of `mesh.selection.resample`, removed in 0.100.0.
 
-        Sugar over ``reduce(how, groupby=freq)``: the mesh counterpart of the raster
-        ``resample``. The time coordinates must be date-like, since the bins come from a pandas
-        offset alias (``"1MS"``, ``"YS"``, ``"7D"``, …). The time dimension is kept, one step
-        per non-empty bin, stamped with **pandas' own label for that bin** — which is the bin's
-        start for a start-anchored alias and its end for an end-anchored one. Over steps in
-        January, February and March 2020, ``"MS"`` labels the bins 01-01 / 02-01 / 03-01 while
-        ``"ME"`` labels them 01-31 / 02-29 / 03-31, and ``"W"`` labels each week by its Sunday.
+        Binning the time axis is not a spatial operation, and on `NetCDFBase` the member of this
+        name changes the cell size. The mesh counterpart of that is :meth:`regrid`.
 
         Args:
             freq: A pandas offset alias naming the bin width.
@@ -505,15 +516,136 @@ class _MeshSpatial(_MeshEngine):
             q: The quantile, required when ``how="quantile"``.
 
         Returns:
-            MeshDataset: A new dataset with one time step per bin.
+            MeshDataset: Whatever `mesh.selection.resample` returns.
+        """
+        warnings.warn(
+            "`mesh.spatial.resample` is deprecated and will be removed in 0.100.0; use "
+            "`mesh.selection.resample`, which bins the time axis the same way (#1923).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._ds.selection.resample(freq, how, skipna=skipna, q=q)
+
+    def same_grid(self, other: MeshDataset, *, compare_crs: bool = True) -> bool:
+        """Whether another mesh has exactly this one's elements, so the two combine directly.
+
+        The mesh form of the raster `same_grid`: the same nodes at the same coordinates, joined
+        the same way, in the same CRS. It is what :meth:`combine` and `merge` ask for before
+        they run; :meth:`regrid` brings a variable onto another mesh.
+
+        Args:
+            other: The mesh to compare with.
+            compare_crs: Also require the same CRS. Two meshes that declare none agree.
+
+        Returns:
+            bool: `True` when the meshes match.
 
         Raises:
-            ValueError: No variable has a time dimension, the coordinates are not date-like,
-                or ``how``/``q`` is invalid.
+            TypeError: `other` is not a mesh.
+
+        Examples:
+            - A shifted copy is another mesh:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def mesh(shift):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0]) + shift,
+                ...         node_y=np.array([0.0, 0.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     )
+                >>> mesh(0).spatial.same_grid(mesh(0)), mesh(0).spatial.same_grid(mesh(5))
+                (True, False)
+
+                ```
         """
-        # Call the selection engine, not the deprecated flat `reduce` facade, so a resample
-        # does not emit the `reduce` deprecation warning from inside `spatial.resample`.
-        return self._ds.selection.reduce(how, skipna=skipna, q=q, groupby=freq)
+        if not isinstance(other, _MeshFacades):
+            raise TypeError(
+                f"same_grid: expected another MeshDataset, got {type(other).__name__}."
+            )
+        same = self._ds._shares_mesh(other)  # type: ignore[arg-type]
+        if same and compare_crs:
+            same = bool(self._ds.crs == other.crs)  # type: ignore[attr-defined]
+        return same
+
+    @stamps_history()
+    def wrap_longitude(self) -> MeshDataset:
+        """Move a mesh from the 0/360 longitude frame to -180/180.
+
+        No face is lost, split or resampled: each moves whole to the side the middle of its
+        corners is on, so one that straddles the 180 line sticks out past it a little. A stored
+        centre moves with its face. A node that both sides use
+        is repeated, with its values, and the nodes at 0 and 360 become one, so the mesh is
+        joined where it used to be cut. The faces keep their numbers.
+
+        Returns:
+            MeshDataset: The same data on the moved mesh.
+
+        Raises:
+            ValueError: The mesh is not in degrees, or no part of it lies past 180.
+
+        Examples:
+            - Four 90-degree squares round the globe:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.tile([0.0, 90.0, 180.0, 270.0, 360.0], 2),
+                ...     node_y=np.repeat([0.0, 45.0], 5),
+                ...     face_node_connectivity=np.array(
+                ...         [[i, i + 1, i + 6, i + 5] for i in range(4)]
+                ...     ),
+                ...     data={"t": np.array([1.0, 2.0, 3.0, 4.0])},
+                ... )
+                >>> wrapped = mesh.spatial.wrap_longitude()
+                >>> wrapped.total_bounds.tolist()
+                [-180.0, 0.0, 180.0, 45.0]
+                >>> wrapped.analysis.sample("t", [45.0, -135.0], [10.0, 10.0]).tolist()
+                [1.0, 3.0]
+
+                ```
+
+        See Also:
+            to_crs: Reproject the coordinates.
+        """
+        # A 1D network's edges are its elements, with no face to say which side they are on.
+        mesh = self._ds._require_mesh2d("wrap_longitude")
+        crs = self._ds.crs
+        if crs is not None and not crs.is_geographic:
+            raise ValueError(
+                "wrap_longitude: the mesh is in a projected CRS, so its x is not a longitude. "
+                "Reproject it first with `to_crs(4326)`."
+            )
+        west, east = float(mesh.node_x.min()), float(mesh.node_x.max())
+        if not (east > 180.0 and west >= -180.0 and east - west <= 360.0 + 1e-6):
+            raise ValueError(
+                "wrap_longitude: expected longitudes in the 0/360 frame, some of them past "
+                f"180; this mesh runs from {west:g} to {east:g}."
+            )
+        moved, node_source, edge_source = wrap_mesh_longitude(mesh)
+        sources = {"node": node_source, "edge": edge_source}
+        variables = {}
+        for name, var in self._ds._data_variables.items():
+            source = sources.get(var.location)
+            variables[name] = (
+                var
+                if source is None
+                else var.with_data(
+                    var._take_elements(source),
+                    active=var._element_sliced_active(source),
+                )
+            )
+        return type(self._ds)(
+            mesh=moved,
+            data_variables=variables,
+            global_attributes=self._ds._global_attributes,
+            topology_info=self._ds._topology_info,
+            crs_wkt=self._ds._crs_wkt,
+            file_name=self._ds._file_name,
+            # The faces keep their numbers, so what hangs off them still fits.
+            volume_topology=self._ds._volume_topology,
+            layer_coordinate=self._ds._layer_coordinate,
+        )
 
     def regrid(
         self, target: Any, *, method: str = "overlap", variable_name: str | None = None
@@ -543,7 +675,7 @@ class _MeshSpatial(_MeshEngine):
             method=method,
             source_location=var.location,
         )
-        values = regridder.regrid(np.asarray(var.data))
+        values = regridder.regrid(self._ds._gap_free(var))
         # A target element the source does not cover comes back NaN, so the regridded variable
         # has to declare NaN as its no-data value -- otherwise `to_file` writes those NaNs with
         # no `_FillValue` and a reader cannot tell them from data.

@@ -313,6 +313,61 @@ class TestConnectedComponents:
         assert np.load(out).size > 0
 
 
+class TestAspectRatios:
+    """``pyramids mesh inspect aspect-ratios`` (#1924)."""
+
+    @staticmethod
+    def _file(tmp_path, faces) -> str:
+        """Write a mesh over two 3-4-5 triangles and a node on the line of two others."""
+        path = str(tmp_path / "faces.nc")
+        MeshDataset.from_arrays(
+            np.array([0.0, 3.0, 0.0, 3.0, 6.0]),
+            np.array([0.0, 0.0, 4.0, 4.0, 0.0]),
+            np.array(faces, dtype=np.intp),
+            epsg=32631,
+        ).io.to_file(path)
+        return path
+
+    def test_json_keeps_a_degenerate_face_out_of_the_statistics(self, tmp_path, capsys):
+        """Nodes 0, 1 and 4 are on one line, so the second face scores `inf`."""
+        path = self._file(tmp_path, [[0, 1, 2], [0, 1, 4]])
+        assert _run(["mesh", "inspect", "aspect-ratios", path, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == {
+            "n_elements": 2,
+            "n_degenerate": 1,
+            "min": 1.25,
+            "max": 1.25,
+            "mean": 1.25,
+        }
+
+    def test_nothing_but_degenerate_faces(self, tmp_path, capsys):
+        """There is nothing to average, and JSON has no `inf` to print."""
+        path = self._file(tmp_path, [[0, 1, 4]])
+        assert _run(["mesh", "inspect", "aspect-ratios", path, "--json"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["n_degenerate"] == 1
+        assert payload["mean"] is None
+
+    def test_plain(self, tmp_path, capsys):
+        path = self._file(tmp_path, [[0, 1, 2], [1, 3, 2]])
+        assert _run(["mesh", "inspect", "aspect-ratios", path]) == 0
+        assert "mean: 1.25" in capsys.readouterr().out
+
+    def test_writes_every_score(self, tmp_path):
+        path = self._file(tmp_path, [[0, 1, 2], [0, 1, 4]])
+        out = str(tmp_path / "scores.npy")
+        command = ["mesh", "inspect", "aspect-ratios", path, "--output", out]
+        assert _run(command) == 0
+        assert np.load(out).tolist() == [1.25, np.inf]
+        with pytest.raises(ValueError, match="already exists"):
+            _run(command)
+
+    def test_a_mesh_with_other_faces_is_refused(self):
+        command = ["mesh", "inspect", "aspect-ratios", str(_MESH)]
+        with pytest.raises(ValueError, match="face 127 has 4 nodes"):
+            _run(command)
+
+
 class TestActiveMask:
     """``pyramids mesh active-mask``."""
 

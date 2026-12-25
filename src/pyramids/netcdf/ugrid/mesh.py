@@ -790,10 +790,13 @@ class Mesh2d:
             side_b = float(np.hypot(ax - cx, ay - cy))
             side_c = float(np.hypot(ax - bx, ay - by))
             semiperimeter = (side_a + side_b + side_c) / 2.0
-            # Twice the signed area via the cross product; `abs` makes `<= 0` the degenerate
-            # test, which avoids comparing a computed float for equality with zero.
+            # Twice the signed area via the cross product. A coordinate is known to about one
+            # part in 1e16, so an area below that share of the longest side is rounding alone:
+            # in projected coordinates three nodes on a line rarely give exactly 0.
             area = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
-            if area <= 0.0:
+            reach = max(abs(float(value)) for value in (ax, ay, bx, by, cx, cy))
+            rounding = 4.0 * np.finfo("float64").eps * reach
+            if area <= rounding * max(side_a, side_b, side_c):
                 ratios[face] = np.inf
                 continue
             inradius = area / semiperimeter

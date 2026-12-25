@@ -8,6 +8,7 @@ convention #1818 established for `cumsum`/`cumprod`/`coarsen`.
 import numpy as np
 import pytest
 
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 NODE_X = np.array([0.0, 1.0, 1.0, 0.0])
@@ -470,6 +471,67 @@ class TestGroupbyBins:
 
         assert _col0(mesh.selection.groupby_bins(2, how="max")) == [3.0, 7.0]
 
+    def test_right_applies_to_edges_and_not_to_a_count(self):
+        """`right=False` moves a step on an edge; bins made from a count always close right."""
+        mesh = _mesh([[1.0, 1.0], [3.0, 3.0], [8.0, 8.0]], stamps=[0.0, 1.0, 2.0])
+        groupby_bins = mesh.selection.groupby_bins
+
+        assert _col0(groupby_bins([-1, 1, 3])) == [2.0, 8.0]
+        assert _col0(groupby_bins([-1, 1, 3], right=False)) == [1.0, 5.5]
+        assert (
+            _col0(groupby_bins(2, right=False)) == _col0(groupby_bins(2)) == [2.0, 8.0]
+        )
+
+    def test_the_first_edge_is_left_out_as_on_netcdf(self):
+        """The same call on both classes refuses, or bins, the same steps (#1923).
+
+        Test scenario:
+            Time 0 sits on the first edge, which a right-closed bin leaves out. The mesh used to
+            include it by default, so one call gave two answers.
+        """
+        values = np.array([1.0, 2.0, 4.0])
+        mesh = _mesh(np.tile(values[:, None], 2), stamps=[0.0, 1.0, 2.0])
+        cube = NetCDFBase.from_array(
+            values[:, None, None],
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+            variable_name="d",
+            dims=ExtraDimensions(name="time", values=[0.0, 1.0, 2.0]),
+        )
+
+        with pytest.raises(ValueError, match="include_lowest=True"):
+            mesh.selection.groupby_bins([0, 1, 2])
+        with pytest.raises(ValueError, match="include_lowest=True"):
+            cube.selection.groupby_bins("time", [0, 1, 2])
+        binned = mesh.selection.groupby_bins([0, 1, 2], include_lowest=True)
+        twin = cube.selection.groupby_bins("time", [0, 1, 2], include_lowest=True)
+        twin_values = twin.get_variable("d").read_array().ravel().tolist()
+
+        assert _col0(binned) == twin_values == [1.5, 4.0]
+
+    def test_a_step_outside_every_bin_is_refused(self):
+        """It was dropped without a word, so a total came out short."""
+        mesh = _mesh(np.ones((3, 2)), stamps=[1.0, 2.0, 9.0])
+
+        with pytest.raises(ValueError, match=r"outside every bin.*9\.0"):
+            mesh.selection.groupby_bins([0, 5])
+
+    def test_a_dated_step_is_named_as_a_date(self):
+        """The message shows the date a caller knows, not nanoseconds."""
+        stamps = list(np.array(["2020-01-01", "2021-01-01"], dtype="datetime64[ns]"))
+        mesh = _mesh(np.ones((2, 2)), stamps=stamps)
+        edges = np.array(["2019-06-01", "2020-06-01"], dtype="datetime64[ns]")
+
+        with pytest.raises(ValueError, match="outside every bin.*2021-01-01"):
+            mesh.selection.groupby_bins(edges)
+
+    @pytest.mark.parametrize("bins", [[2, 1], [1, 1, 2], 1.5, True])
+    def test_bins_that_make_no_sense_are_refused(self, bins):
+        """The rules are the NetCDF ones, applied by the same function."""
+        mesh = _mesh(np.ones((2, 2)), stamps=[1.0, 2.0])
+
+        with pytest.raises(ValueError, match="groupby_bins"):
+            mesh.selection.groupby_bins(bins)
+
     def test_a_bad_reducer_is_refused(self):
         """Only the reducers the shared gate admits are accepted."""
         mesh = _mesh([[1.0, 1.0], [3.0, 3.0]], stamps=[0.0, 1.0])
@@ -832,7 +894,7 @@ class TestMalformedWidthsAndEdges:
         """
         mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
 
-        with pytest.raises(ValueError, match=r"(?i)two edges"):
+        with pytest.raises(ValueError, match=r"(?i)two bin edges"):
             mesh.selection.groupby_bins([0.0])
 
 

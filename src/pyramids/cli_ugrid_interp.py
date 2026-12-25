@@ -244,7 +244,7 @@ def _cmd_mesh_resample(args: argparse.Namespace) -> int:
     """
     return _apply(
         args,
-        lambda mesh: mesh.spatial.resample(
+        lambda mesh: mesh.selection.resample(
             args.freq, args.how, skipna=args.skipna, q=args.q
         ),
     )
@@ -276,8 +276,8 @@ def _cmd_mesh_rolling(args: argparse.Namespace) -> int:
 def _cmd_mesh_coarsen(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh coarsen`` — block-reduce the time axis by a window.
 
-    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether a gap
-    inside a block poisons it, and ``--q`` supplies the quantile for ``--how quantile`` --
+    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether the
+    gaps inside a block are skipped, and ``--q`` supplies the quantile for ``--how quantile`` --
     the three options #1816 added to `MeshDataset.coarsen`, mirroring
     ``pyramids nc coarsen``, which has carried them all along.
 
@@ -1011,7 +1011,7 @@ def add_ugrid_interp_commands(
         "--skipna",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="skip gaps inside a block instead of letting them poison it",
+        help="skip gaps (default: on); off, NaN spreads and no-data reads as a number",
     )
     m_co.add_argument(
         "--q",
@@ -1176,14 +1176,14 @@ def add_ugrid_interp_commands(
         "--right",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="include each bin's right edge (default: on)",
+        help="include each bin's right edge, for explicit edges (default: on)",
     )
     m_gb.add_argument(
         "--include-lowest",
         dest="include_lowest",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="include the first bin's left edge (default: on)",
+        help="include the first explicit edge in the first bin (default: on)",
     )
     m_gb.add_argument(
         "--skipna",

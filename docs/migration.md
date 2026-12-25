@@ -178,6 +178,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the
+default, used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask
+that holds no centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is
+unchanged and goes by the cell centres ([#1974](https://github.com/serapeum-org/pyramids-core/issues/1974)).
+
 **The flat method surface is gone; the engine accessors are the API.** Every member that forwarded to an
 engine has been removed, along with the xarray-named aliases. `Dataset` went from 200 public members to 70
 and `MeshDataset` from 182 to 65. The replacement is always the same shape — insert the engine:
@@ -218,8 +223,8 @@ also required by `pyramids.base.protocols.SpatialObject`.
 
 On `NetCDFBase` the xarray aliases are gone: `attrs` → `global_attributes`, `data_vars` → `variables`,
 `dims` and `sizes` → `dimension_sizes`. `NetCDFBase` itself still declares its own 188-member surface — it
-was never a facade layer — so only the aliases above change there. The resulting asymmetry between
-`NetCDFBase` and `MeshDataset` is tracked in #1840.
+was never a facade layer — so only the aliases above change there. `NetCDFBase` keeps those members as shortcuts
+to its engines (`nc.sel` for `nc.selection.sel`); on `MeshDataset` the engine accessor is the only spelling.
 
 **An ODIM_H5 granule's `no_data_value` is now the sentinel it declares, not `None` (issue #1801).**
 GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted `/datasetN/dataM/what`'s
@@ -1410,6 +1415,72 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**The mesh methods follow the raster ones: gaps, time bins, names and return types.** `MeshDataset` and
+`NetCDFBase` now mean the same thing by a method they share, or a guard test records why not
+([#1923](https://github.com/serapeum-org/pyramids-core/issues/1923),
+[#1921](https://github.com/serapeum-org/pyramids-core/issues/1921)).
+
+These change what an existing call answers, **without a warning**:
+
+- **A gap is never data.** `sample_line`, `sample_random`, `fill_na_spatial`, `laplace_interpolate`,
+  `to_location`, `regrid`, `polygonize`, `contour`, `to_geodataframe`, `to_dataset` and `rasterize_like` took a
+  declared no-data value such as `-9999` for a measurement. They now leave it out: `NaN` in an array or a table, the
+  grid's own no-data value in a raster.
+- **`analysis.count_domain_cells("depth")`** no longer counts the faces where `depth` has no data, and refuses a
+  variable that is not on the faces. Without a variable it still counts every face.
+- **`selection.coarsen(..., skipna=False)`** reads the declared no-data value as the number it is, as `NetCDFBase` and
+  the mesh `reduce` do. It used to turn it into `NaN`
+  ([#1935](https://github.com/serapeum-org/pyramids-core/issues/1935)). The default, `skipna=True`, is unchanged,
+  and `mesh advanced coarsen --no-skipna` follows.
+- **`NetCDFBase.curvefit(bounds=...)`** takes a side with one entry, such as `([0.0], [10.0])`, for every parameter, and
+  raises for a lower bound equal to its upper one or a `None` inside the pair (use `np.inf`). They used to pass the
+  check and then answer `NaN` in every cell
+  ([#1934](https://github.com/serapeum-org/pyramids-core/issues/1934)).
+- **`spatial.crop(mask)` and `io.burn(geometry)`** on a mesh reproject features that declare another CRS. They used to
+  compare the raw coordinates, so a mask in metres kept a whole mesh in degrees
+  ([#1948](https://github.com/serapeum-org/pyramids-core/issues/1948)).
+- **`spatial.crop(bbox=...)`** on a mesh keeps the faces along a box edge that curves in the mesh CRS, takes
+  `west > east` in degrees for a box across the 180 line, and raises for four numbers that are not a box. It used to
+  answer an empty mesh for the last two. An infinite side raises for a box in another CRS, except the south or north of
+  one in degrees. `selection.subset(bbox=...)` follows the same rules
+  ([#1944](https://github.com/serapeum-org/pyramids-core/issues/1944),
+  [#1959](https://github.com/serapeum-org/pyramids-core/issues/1959)).
+- **`analysis.focal_std`** on a mesh is right for values far larger than their spread, where it answered 0 or many times
+  too much ([#1945](https://github.com/serapeum-org/pyramids-core/issues/1945)).
+- **`analysis.footprint`** returns a `GeoDataFrame` with the mesh CRS, one row per separate outline, or `None` when
+  nothing is covered.
+- **`selection.groupby_bins`** with explicit edges leaves out a step on the first edge, and raises for a step outside
+  every bin, where it used to include the one and silently drop the other. With a number of bins, `right=False` has no
+  effect any more: those bins always include their right edge, as on `NetCDFBase`. The `mesh advanced groupby-bins`
+  command still includes the first edge by default, and follows the other two changes.
+
+```python
+# before
+area = mesh.analysis.footprint("depth").area
+binned = mesh.selection.groupby_bins([0, 6, 12])
+
+# after
+area = mesh.analysis.footprint("depth").union_all().area
+binned = mesh.selection.groupby_bins([0, 6, 12], include_lowest=True)
+```
+
+These still work with a `DeprecationWarning`, and are removed in 0.100.0:
+
+| old | new |
+|---|---|
+| `analysis.extract(x, y, "depth")` | `analysis.sample("depth", x, y)` |
+| `analysis.isin(test_values=...)` | `analysis.isin(test_elements=...)` |
+| `analysis.get_histogram(value_range=(a, b))` | `analysis.get_histogram(min_value=a, max_value=b)` |
+| `vector.cluster(lower=a, upper=b)` | `vector.cluster(lower_bound=a, upper_bound=b)` |
+| `vector.contour(levels=...)` | `vector.contour(fixed_levels=...)` |
+| `spatial.resample("1MS")` | `selection.resample("1MS")` |
+
+`sample` is not `extract(x, y)` under another name. It reads one step of a temporal variable, the first unless you pass
+`time_index=`, needs `method="nearest"` for a variable on the nodes, and answers `NaN` in a gap, where `extract` handed
+back the stored no-data value. `extract_series` reads every step at a table of points, for a variable on the faces; on
+the nodes, call `sample` once per step. `extract()` without points now answers every value the variable holds, as it
+does on `Dataset`.
 
 **`MeshDataset.bounds` returns a `GeoDataFrame`, and `time_values` is renamed `time_stamp`.** Both align the mesh
 with the raster classes it is deliberately kept parallel to

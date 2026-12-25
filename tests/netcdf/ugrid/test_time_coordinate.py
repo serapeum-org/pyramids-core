@@ -163,7 +163,7 @@ class TestResampleUnblocked:
         path = tmp_path / "resample.nc"
         ds.io.to_file(path)
         back = MeshDataset.read_file(path)
-        hourly = back.spatial.resample("1h", how="mean")
+        hourly = back.selection.resample("1h", how="mean")
         assert hourly["depth"].n_time_steps == 2
 
 
@@ -639,7 +639,7 @@ class TestATimeAxisThatNamesNoDates:
             assert caught[0].filename == __file__, "the notice names the caller's line"
 
         with pytest.raises(ValueError, match="plain numbers, which carry no calendar"):
-            mesh.spatial.resample("1MS")
+            mesh.selection.resample("1MS")
         assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
 
     def test_two_numeric_axes_are_joined(self, tmp_path):

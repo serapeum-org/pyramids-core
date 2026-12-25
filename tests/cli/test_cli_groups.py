@@ -323,6 +323,8 @@ class TestGroupedCliStructure:
             # #1916 — mesh constructors + dimension-values inspection.
             ("mesh", "read", {"mesh1d", "combine-partitions"}),
             ("mesh", "inspect", {"dim-values"}),
+            # #1924 — the triangle quality score.
+            ("mesh", "inspect", {"aspect-ratios"}),
             # #1917 — nc container-level transforms + curvefit + from-bytes + broadcast ops.
             ("nc", "", {"reproject", "resample"}),
             ("nc", "import", {"bytes"}),

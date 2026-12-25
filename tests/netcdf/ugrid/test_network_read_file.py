@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf.ugrid import _drivers
+from pyramids.netcdf.ugrid import Mesh1d2d, Mesh3d, Network, _drivers
 from pyramids.netcdf.ugrid._drivers import (
     MESH_DRIVER_API_VERSION,
     UnsupportedMeshFormatError,
@@ -463,3 +463,51 @@ class TestResultsOnlyDriver:
             f"the MeshDataset recipe must not reach a network caller on the {suffix} "
             f"arm; got:\n{message}"
         )
+
+
+class TestEveryReaderGivesTheSameAdvice:
+    """The four readers that need a driver say the same when none reads the file (#1966)."""
+
+    READERS = {
+        Mesh1d: "a 1D network",
+        Network: "a standalone Network (a network1d branch layer)",
+        Mesh3d: "a 3-D unstructured volume mesh",
+        Mesh1d2d: "a coupled 1D2D model (two meshes and their link1d2d contacts)",
+    }
+
+    @pytest.mark.parametrize("reader", READERS)
+    def test_nothing_installed(self, netcdf_path, registered, reader):
+        registered()
+        with pytest.raises(UnsupportedMeshFormatError) as caught:
+            reader.read_file(netcdf_path)
+        message = str(caught.value)
+        assert f"as {self.READERS[reader]}." in message
+        assert "Install a mesh driver plugin" in message
+        assert "read it with MeshDataset.read_file" in message
+
+    @pytest.mark.parametrize("reader", READERS)
+    def test_a_driver_that_declines_is_named(self, netcdf_path, registered, reader):
+        class DecliningDriver(NetworkNetcdfDriver):
+            """Claims the suffix but declines every file."""
+
+            name = "declines"
+
+            def can_open(self, path: str) -> bool:
+                """Decline the file."""
+                return False
+
+        registered(DecliningDriver())
+        with pytest.raises(UnsupportedMeshFormatError) as caught:
+            reader.read_file(netcdf_path)
+        message = str(caught.value)
+        assert "driver='declines'" in message
+        assert "Install" not in message
+
+    @pytest.mark.parametrize("reader", READERS)
+    def test_a_reserved_name(self, netcdf_path, registered, reader):
+        registered()
+        with pytest.raises(UnsupportedMeshFormatError) as caught:
+            reader.read_file(netcdf_path, driver="ugrid")
+        message = str(caught.value)
+        assert f"cannot produce a {reader.__name__}" in message
+        assert "MeshDataset.read_file" in message

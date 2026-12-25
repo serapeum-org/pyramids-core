@@ -18,6 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from pyproj import Geod
 from shapely.geometry import Point, Polygon
 
 from pyramids._cli_groups import add_group
@@ -236,9 +237,59 @@ class TestSummaries:
         assert rc == 0
         assert payload["area"] == pytest.approx(4.0)
 
-    def test_domain_area_text(self, ramp_file, capsys):
+    def test_domain_area_text_is_the_bare_value(self, ramp_file, capsys):
+        """Text is the value (not a `key: value` line), aligned with raster (#1973).
+
+        The unit defaults to None on a mesh, so the label is dropped rather than printing
+        the string "None".
+        """
         assert _run(["mesh", "analysis", "domain-area", ramp_file]) == 0
-        assert "area:" in capsys.readouterr().out
+        out = capsys.readouterr().out.strip()
+        assert out.startswith("4"), f"text should start with the area value: {out!r}"
+        assert "area:" not in out, f"text should not be a key:value line: {out!r}"
+        assert "None" not in out, (
+            f"the None unit should not leak into the text: {out!r}"
+        )
+
+    def test_domain_area_text_shows_unit(self, ramp_file, capsys):
+        """When `--unit` is given the text appends it, matching the raster side (#1973)."""
+        assert (
+            _run(["mesh", "analysis", "domain-area", ramp_file, "--unit", "km2"]) == 0
+        )
+        assert capsys.readouterr().out.strip().endswith("km2")
+
+    def test_domain_area_json_carries_unit(self, ramp_file, capsys):
+        """JSON now carries the `unit` key so reading it does not KeyError on a mesh (#1973)."""
+        rc, payload = _run_capture(
+            ["mesh", "analysis", "domain-area", ramp_file, "--unit", "km2", "--json"],
+            capsys,
+        )
+        assert rc == 0
+        assert payload["unit"] == "km2", "the requested unit should be reported"
+
+    def test_domain_area_of_a_variable_in_ground_units(self, ramp_file, capsys):
+        """`--var` and `--unit` reach the method (#1921)."""
+        geod = Geod(ellps="WGS84")
+        expected = sum(
+            abs(geod.polygon_area_perimeter(_NODE_X[face], _NODE_Y[face])[0])
+            for face in _FACES
+        )
+        rc, payload = _run_capture(
+            [
+                "mesh",
+                "analysis",
+                "domain-area",
+                ramp_file,
+                "--var",
+                "v",
+                "--unit",
+                "km2",
+                "--json",
+            ],
+            capsys,
+        )
+        assert rc == 0
+        assert payload["area"] == pytest.approx(expected / 1e6)
 
     def test_count_domain_cells_json(self, ramp_file, capsys):
         rc, payload = _run_capture(
@@ -374,13 +425,72 @@ class TestSummaries:
         assert _run(["mesh", "analysis", "histogram", ramp_file, "--bins", "2"]) == 0
         assert "count" in capsys.readouterr().out
 
-    def test_footprint_json(self, ramp_file, capsys):
+    def test_footprint_json_reports_area_on_projected_crs(
+        self, ramp_file, tmp_path, capsys
+    ):
+        """On a projected CRS the footprint reports a real planar area (#1973).
+
+        A bare mesh defaults to geographic EPSG:4326, so this relabels it to a projected CRS
+        (the coordinates are unchanged) to exercise the area-present branch.
+        """
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(epsg=32631)
+        proj = str(tmp_path / "proj.nc")
+        mesh.io.to_file(proj)
         rc, payload = _run_capture(
-            ["mesh", "analysis", "footprint", ramp_file, "--json"], capsys
+            ["mesh", "analysis", "footprint", proj, "--json"], capsys
         )
         assert rc == 0
         assert payload["area"] == pytest.approx(4.0)
         assert payload["wkt"].startswith("POLYGON")
+
+    def test_footprint_omits_area_on_geographic_crs(self, ramp_file, tmp_path, capsys):
+        """On a lon/lat mesh the area is omitted (null), matching the raster guard (#1973)."""
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(epsg=4326)
+        geo_mesh = str(tmp_path / "geo.nc")
+        mesh.io.to_file(geo_mesh)
+        rc, payload = _run_capture(
+            ["mesh", "analysis", "footprint", geo_mesh, "--json"], capsys
+        )
+        assert rc == 0
+        assert payload["area"] is None, (
+            "area is meaningless in degrees; it must be omitted on a geographic CRS"
+        )
+        assert payload["wkt"].startswith("POLYGON"), "the geometry is still reported"
+
+    def test_footprint_text_reports_area_on_projected_crs(
+        self, ramp_file, tmp_path, capsys
+    ):
+        """Text output on a projected CRS lists the geometry and a real area (#1973).
+
+        Pins the non-geographic `key: value` branch content, which the JSON tests execute but
+        do not assert.
+        """
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(epsg=32631)
+        proj = str(tmp_path / "proj.nc")
+        mesh.io.to_file(proj)
+        assert _run(["mesh", "analysis", "footprint", proj]) == 0
+        out = capsys.readouterr().out
+        assert "wkt:" in out, "the geometry should be listed in text mode"
+        assert "area: 4.0" in out, (
+            f"projected footprint text should report the real area: {out!r}"
+        )
+        assert "geographic" not in out, (
+            f"a projected CRS must not trigger the geographic note: {out!r}"
+        )
+
+    def test_footprint_text_notes_geographic_crs(self, ramp_file, tmp_path, capsys):
+        """The text rendering says the area was omitted and why, on a geographic CRS."""
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(epsg=4326)
+        geo_mesh = str(tmp_path / "geo.nc")
+        mesh.io.to_file(geo_mesh)
+        assert _run(["mesh", "analysis", "footprint", geo_mesh]) == 0
+        assert "geographic" in capsys.readouterr().out, (
+            "text output should explain the omitted area"
+        )
 
     def test_footprint_vector(self, ramp_file, tmp_path):
         out = str(tmp_path / "fp.geojson")

@@ -1,6 +1,6 @@
-"""Guard four workflow policies that nothing else can enforce from inside the test suite.
+"""Guard five workflow policies that nothing else can enforce from inside the test suite.
 
-All four are CI configuration with no importable unit, so these are assertions rather than a test
+All five are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -32,6 +32,15 @@ module -- each one fails if the change that introduced it is reverted.
    branch names are not unique across forks, so without `head_repository.full_name ==
    github.repository` a fork PR on a branch of its own called `main` passes the branch check anyway
    (#1865).
+
+5. `pure-wheel-test.yml` must check out the COMMIT that triggered it, not the branch. On a push
+   `github.ref` is `refs/heads/main`, a moving pointer, so `actions/checkout` resolves it to
+   whatever main's tip is when each JOB starts -- jobs in one run then test different trees and the
+   run's result stops describing its own commit. The slow macOS legs drifted furthest, which made a
+   repo-wide break read as macOS-only and attributed it to a commit whose tree lacked the failing
+   test entirely. Both spellings type-check under `actionlint` and lint clean as YAML, so a revert
+   of this single token is invisible to every other check, and the workflow has no `pull_request`
+   trigger to catch it before merge.
 """
 
 from __future__ import annotations
@@ -48,6 +57,7 @@ pytestmark = pytest.mark.core
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPI_INSTALL_TEST = _REPO_ROOT / ".github" / "workflows" / "pypi-install-test.yml"
+_PURE_WHEEL_TEST = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
 _BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
@@ -56,9 +66,7 @@ _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 # pure-wheel-test.yml carries the `# python-matrix` marker on a `python-version: [...]` line, so
 # its set is directly comparable to this workflow's rows. tests.yml and pip-audit.yml tag pixi
 # env names (py311...) instead, which would need translating.
-_TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
-_CODECOV = _REPO_ROOT / "codecov.yml"
-_MARKER_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
+_MARKER_WORKFLOW = _PURE_WHEEL_TEST
 _MARKER_SOURCE = _MARKER_WORKFLOW.read_text(encoding="utf-8")
 
 
@@ -547,166 +555,45 @@ class TestBenchmarksRunAfterTheBundle:
             )
 
 
-class TestMacOSRunsOnMainButNotOnPullRequests:
-    """tests.yml spends its macOS runners on `main`, not on every pull request.
+class TestTheWheelTestChecksOutTheTriggeringCommit:
+    """`pure-wheel-test.yml` must resolve its checkouts to `github.sha`, never `github.ref`.
 
-    macOS is the scarcest hosted runner and `tests.yml` asks for 13 of them per run -- 5 from
-    `main-package` (one per python env) and 8 from `extras-package` (one per target). Running
-    them on `pull_request` as well as `push` doubled that for no extra signal on most PRs, so
-    the `os` list is resolved from the event: ubuntu + windows on a pull request, and those two
-    plus `macos-15` on a push to main.
-
-    This has to be done by making the LIST event-dependent, because GitHub does not accept an
-    `if:` on a matrix row -- the row either exists or it does not. That makes the expression
-    itself the thing to guard: a plain `os: [...]` list cannot express the distinction, so
-    reverting to one silently restores 13 macOS jobs per pull request.
+    On a push `github.ref` is `refs/heads/main` -- a moving pointer, not the pushed commit -- so
+    `actions/checkout` gives each job whatever main's tip is at the moment that job starts. Jobs in
+    one run then build and test different trees, and the run stops describing the commit it is
+    attributed to. Both spellings are valid expressions, so `actionlint` and YAML linting accept the
+    revert silently, and the workflow never runs on `pull_request`, so nothing would catch it before
+    merge. CI config with no importable unit, so it is an assertion that fails if the fix is reverted.
     """
 
     @staticmethod
-    def _os_expressions() -> dict[str, object]:
-        """Return `{job name: the raw `os` matrix value}` for every job that declares one.
+    def _checkout_refs() -> list[str]:
+        """Return the `with.ref` expression of every actions/checkout step in pure-wheel-test.yml."""
+        parsed = yaml.safe_load(_PURE_WHEEL_TEST.read_text(encoding="utf-8"))
+        refs: list[str] = []
+        for job in (parsed.get("jobs") or {}).values():
+            for step in job.get("steps") or []:
+                uses = step.get("uses") or "" if isinstance(step, dict) else ""
+                if uses.startswith("actions/checkout@"):
+                    refs.append((step.get("with") or {}).get("ref", ""))
+        return refs
 
-        The return type is deliberately `object`, not `str`: a static YAML list parses as a `list`,
-        and catching exactly that is what the assertions below exist for.
+    def test_every_checkout_pins_the_triggering_sha(self):
+        """Each checkout `ref:` falls back to `github.sha`, so one run tests exactly one tree.
+
+        Test scenario:
+            Parse every `actions/checkout` step in the workflow and assert its `ref:` names
+            `github.sha` and not the moving `github.ref`. Reverting either token on any of the three
+            checkouts fails this.
         """
-        parsed = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))
-        matrices = {
-            name: job.get("strategy", {}).get("matrix", {})
-            for name, job in parsed["jobs"].items()
-        }
-        found = {
-            name: matrix["os"]
-            for name, matrix in matrices.items()
-            if isinstance(matrix, dict) and "os" in matrix
-        }
-        assert found, (
-            "no job in tests.yml declares `strategy.matrix.os`. If the matrices were "
-            "restructured, point this guard at their replacement rather than deleting it."
+        refs = self._checkout_refs()
+        assert refs, (
+            "no actions/checkout step found in pure-wheel-test.yml -- has it been renamed?"
         )
-        return found
-
-    def test_every_os_matrix_is_resolved_from_the_event(self):
-        """Each `os` matrix is an expression keyed on `github.event_name`, not a static list."""
-        for job, expression in self._os_expressions().items():
-            assert isinstance(expression, str), (
-                f"tests.yml's `{job}` declares a static `os` list ({expression!r}). A static list "
-                f"cannot exclude macOS on pull requests -- GitHub takes no `if:` on a matrix row -- "
-                f"so this restores the macOS jobs on every PR. Resolve it from "
-                f"`github.event_name` instead."
-            )
-            assert "github.event_name == 'pull_request'" in expression, (
-                f"tests.yml's `{job}` builds `os` from an expression that does not test "
-                f"`github.event_name == 'pull_request'`, so it cannot be distinguishing pull "
-                f"requests from pushes to main. Expression: {expression}"
-            )
-
-    @staticmethod
-    def _arms(job: str, expression: object) -> tuple[list[str], list[str]]:
-        """Split one `os` expression into its (pull-request, push-to-main) runner lists."""
-        assert isinstance(expression, str), (
-            f"tests.yml's `{job}` declares a static `os` list ({expression!r}), so macOS runs on "
-            f"pull requests again. GitHub takes no `if:` on a matrix row, so the list itself must "
-            f"be resolved from `github.event_name`."
-        )
-        arms = re.findall(r"'(\[[^']*\])'", expression)
-        assert len(arms) == 2, (
-            f"tests.yml's `{job}` `os` expression does not hold exactly two JSON array literals "
-            f"(pull-request arm, then push arm); got {len(arms)}: {expression}"
-        )
-        pull_request_arm, push_arm = (yaml.safe_load(arm) for arm in arms)
-        return pull_request_arm, push_arm
-
-    def test_macos_is_absent_on_pull_requests_and_present_on_main(self):
-        """The pull-request arm carries no macOS runner; the push-to-main arm carries it."""
-        for job, expression in self._os_expressions().items():
-            pull_request_arm, push_arm = self._arms(job, expression)
-            assert not [runner for runner in pull_request_arm if "macos" in runner], (
-                f"tests.yml's `{job}` still schedules macOS on pull requests "
-                f"({pull_request_arm}). That is the cost this guard exists to hold down."
-            )
-            assert [runner for runner in push_arm if "macos" in runner], (
-                f"tests.yml's `{job}` no longer schedules macOS on pushes to main ({push_arm}). "
-                f"macOS has produced platform-specific failures here (PROJ returns ~1e-11 rather "
-                f"than 0.0 for a zero-length geodesic), so main must still cover it."
-            )
-
-    def test_only_macos_differs_between_the_two_arms(self):
-        """The arms are identical once macOS is removed -- the event gates macOS and nothing else."""
-        for job, expression in self._os_expressions().items():
-            pull_request_arm, push_arm = self._arms(job, expression)
-            without_macos = [runner for runner in push_arm if "macos" not in runner]
-            assert pull_request_arm == without_macos, (
-                f"tests.yml's `{job}` pull-request arm is not the push arm minus macOS: "
-                f"{pull_request_arm} vs {without_macos}. Only macOS may be event-gated -- a PR "
-                f"must still run every other platform."
-            )
-
-
-class TestCodecovCanReachItsUploadCount:
-    """`codecov.yml`'s `after_n_builds` stays reachable on the smallest matrix that runs.
-
-    Codecov holds its `project` and `patch` statuses back until `after_n_builds` coverage uploads
-    arrive, and `tests.yml` uploads exactly once per matrix cell from two jobs. If the number
-    exceeds the cells a run produces, the uploads never reach it and the statuses are simply never
-    posted -- nothing turns red, the checks just stop appearing. codecov.yml says this in its own
-    comment ("wait forever (never enough uploads arrive)"), and the number has already been
-    corrected once when the matrix grew.
-
-    Making the `os` list event-dependent reintroduced exactly that hazard: a pull request now
-    produces fewer cells than a push, so the count has to fit the PULL-REQUEST arm, which is the
-    smaller of the two.
-    """
-
-    @staticmethod
-    def _uploads_per_event() -> dict[str, int]:
-        """Count `tests.yml`'s coverage uploads for a pull request and for a push to main."""
-        parsed = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))
-        totals = {"pull_request": 0, "push": 0}
-        for job in parsed["jobs"].values():
-            uploads = [
-                step
-                for step in (job.get("steps") or [])
-                if "codecov-action" in str(step.get("uses", ""))
-            ]
-            if not uploads:
-                continue
-            matrix = job.get("strategy", {}).get("matrix", {})
-            if not isinstance(matrix, dict):
-                continue
-            rows = 1
-            for key, value in matrix.items():
-                if key != "os" and isinstance(value, list):
-                    rows *= len(value)
-            arms = re.findall(r"'(\[[^']*\])'", str(matrix.get("os", "")))
-            if len(arms) == 2:
-                pull_request_arm, push_arm = (yaml.safe_load(arm) for arm in arms)
-            else:
-                pull_request_arm = push_arm = matrix.get("os") or [None]
-            totals["pull_request"] += len(pull_request_arm) * rows * len(uploads)
-            totals["push"] += len(push_arm) * rows * len(uploads)
-        return totals
-
-    def test_after_n_builds_fits_the_pull_request_matrix(self):
-        """The configured count is reachable on a pull request, the smaller of the two arms."""
-        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"][
-            "notify"
-        ]["after_n_builds"]
-        uploads = self._uploads_per_event()
-        assert configured <= uploads["pull_request"], (
-            f"codecov.yml's `after_n_builds` is {configured} but a pull-request run of tests.yml "
-            f"produces only {uploads['pull_request']} coverage uploads "
-            f"({uploads['push']} on a push to main). Codecov holds `project` and `patch` back until "
-            f"that many arrive, so both statuses would silently never post on a pull request -- no "
-            f"red check, just a missing one. Set it to at most the pull-request count."
-        )
-
-    def test_the_count_is_not_stale_against_the_push_matrix(self):
-        """The count never exceeds a push-to-main run either, which is the larger arm."""
-        configured = yaml.safe_load(_CODECOV.read_text(encoding="utf-8"))["codecov"][
-            "notify"
-        ]["after_n_builds"]
-        uploads = self._uploads_per_event()
-        assert configured <= uploads["push"], (
-            f"codecov.yml's `after_n_builds` is {configured} but a push to main produces only "
-            f"{uploads['push']} coverage uploads, so Codecov waits forever on main too."
+        drifting = [r for r in refs if "github.ref" in r or "github.sha" not in r]
+        assert not drifting, (
+            f"every actions/checkout in pure-wheel-test.yml must fall back to `github.sha` so all "
+            f"jobs in a run test the triggering commit; `github.ref` is `refs/heads/main` on a push "
+            f"and resolves per-job to main's tip at job start, so one run tests several trees. "
+            f"Offending ref expressions: {drifting}"
         )

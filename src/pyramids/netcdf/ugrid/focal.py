@@ -183,11 +183,10 @@ def _usable(
 
 def _sums(
     reach: Any, values: np.typing.NDArray, usable: np.typing.NDArray
-) -> tuple[np.typing.NDArray, np.typing.NDArray, np.typing.NDArray]:
-    """Per-face neighbourhood count, sum and sum of squares, excluding unusable faces.
+) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+    """Per-face neighbourhood count and sum, excluding unusable faces.
 
-    The three moments every vectorised aggregation here is built from: one sparse product
-    each, rather than gathering each face's neighbourhood.
+    One sparse product each, rather than gathering each face's neighbourhood.
 
     Args:
         reach: The boolean k-ring neighbourhood matrix from :func:`neighbourhood`.
@@ -195,14 +194,13 @@ def _sums(
         usable: Per-face mask of the faces allowed to contribute.
 
     Returns:
-        tuple: ``(count, total, total_sq)``, each of length ``n_face``.
+        tuple: ``(count, total)``, each of length ``n_face``.
     """
     weights = usable.astype("float64")
     filled = np.where(usable, values, 0.0)
     count = np.asarray(reach @ weights, dtype="float64")
     total = np.asarray(reach @ filled, dtype="float64")
-    total_sq = np.asarray(reach @ (filled * filled), dtype="float64")
-    return count, total, total_sq
+    return count, total
 
 
 def focal_mean(
@@ -237,7 +235,7 @@ def focal_mean(
     """
     array, usable = _usable(values, nodata, active, mesh)
     matrix = _resolve_reach(mesh, rings, reach)
-    count, total, _ = _sums(matrix, array, usable)
+    count, total = _sums(matrix, array, usable)
     with np.errstate(invalid="ignore", divide="ignore"):
         result = np.where(count > 0, total / np.where(count > 0, count, 1.0), np.nan)
     return np.asarray(result, dtype="float64")
@@ -254,8 +252,8 @@ def focal_std(
 ) -> np.typing.NDArray:
     """The population standard deviation of each face's k-ring neighbourhood.
 
-    Computed from the neighbourhood sums rather than by gathering each neighbourhood, so the
-    whole mesh is one sparse product per moment.
+    Computed from the deviations about each neighbourhood's own mean, so that it stays right for
+    values far larger than their spread: the difference of two large moments does not.
 
     Args:
         mesh: The mesh to read.
@@ -277,15 +275,26 @@ def focal_std(
     """
     array, usable = _usable(values, nodata, active, mesh)
     matrix = _resolve_reach(mesh, rings, reach)
-    count, total, total_sq = _sums(matrix, array, usable)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        safe = np.where(count > 0, count, 1.0)
-        mean = total / safe
-        variance = total_sq / safe - mean * mean
-        # Catmull's identity is one subtraction away from a tiny negative on a constant
-        # neighbourhood; clamp rather than hand back a NaN from the square root.
-        result = np.where(count > 0, np.sqrt(np.maximum(variance, 0.0)), np.nan)
-    return np.asarray(result, dtype="float64")
+    n_face = mesh.n_face
+    # One entry per (face, usable neighbour) pair, in face order.
+    face = np.repeat(np.arange(n_face), np.diff(matrix.indptr))
+    neighbour = matrix.indices
+    kept = usable[neighbour] & (matrix.data != 0)
+    face, held = face[kept], array[neighbour[kept]]
+    count = np.bincount(face, minlength=n_face)
+    result = np.full(n_face, np.nan, dtype="float64")
+    filled = count > 0
+    # Each value is first taken relative to one of its own neighbourhood. That subtraction loses
+    # nothing between values close together, and makes a constant neighbourhood exactly 0.
+    first = np.zeros(n_face, dtype="float64")
+    first[filled] = held[(np.cumsum(count) - count)[filled]]
+    local = held - first[face]
+    size = np.maximum(count, 1)
+    mean = np.bincount(face, weights=local, minlength=n_face) / size
+    deviation = local - mean[face]
+    variance = np.bincount(face, weights=deviation**2, minlength=n_face) / size
+    result[filled] = np.sqrt(variance[filled])
+    return result
 
 
 def focal_apply(
@@ -302,7 +311,7 @@ def focal_apply(
 
     ``func`` receives the 1-D array of usable values in one neighbourhood and returns a scalar,
     so anything numpy-shaped works (``np.ptp``, ``np.median``, a lambda). Unlike
-    :func:`focal_mean` and :func:`focal_std`, this cannot be expressed as a sparse product, so
+    :func:`focal_mean` and :func:`focal_std`, this cannot be computed for all faces at once, so
     it visits each face in turn -- noticeably slower on a large mesh, which is the price of an
     arbitrary aggregation.
 

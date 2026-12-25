@@ -345,6 +345,8 @@ def rasterize_like(
             f"rasterize_like method must be 'nearest', 'linear' or 'idw', got {method!r}."
         )
 
+    # A cell whose source is a gap is a gap in the grid, marked the grid's own way.
+    grid_values = np.where(np.isnan(grid_values), nodata, grid_values)
     grid_array = grid_values.reshape(rows, cols)
     result = Dataset.from_array(
         grid_array,
@@ -373,7 +375,8 @@ def _interpolate_idw(
 
     Each target cell averages its ``k`` nearest source points, weighting by
     ``1 / distance**power``. Cells whose nearest source lies beyond ``max_distance`` get
-    ``nodata``; a cell coinciding with a source point takes that source value exactly.
+    `nodata`; a cell coinciding with a source point takes that source value exactly. A NaN
+    source is a gap: it is left out of the average, and a cell nearest to one answers NaN.
 
     Args:
         source_points: ``(N, 2)`` source coordinates.
@@ -415,9 +418,15 @@ def _interpolate_idw(
     np.divide(1.0, np.power(dist, power), out=weights, where=~coincident)
     weights[exact] = 0.0
     weights[exact, 0] = 1.0
-    numer = np.sum(weights * source_values[neigh], axis=1)
-    denom = np.sum(weights, axis=1)
-    result[valid] = numer / denom
+    # A gap among the neighbours carries no weight. A cell whose NEAREST source is the gap is
+    # one itself: blending the ones further out would fill the hole rather than report it.
+    blended = source_values[neigh]
+    gap = np.isnan(blended)
+    weights[gap] = 0.0
+    weights[gap[:, 0], 0] = 1.0
+    blended[gap] = 0.0
+    values = np.sum(weights * blended, axis=1) / np.sum(weights, axis=1)
+    result[valid] = np.where(gap[:, 0], np.nan, values)
     return result
 
 

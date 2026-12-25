@@ -56,18 +56,27 @@ def mesh_to_grid(
         (x_origin, cell_size, 0, y_origin, 0, -cell_size).
 
     Raises:
-        ValueError: If location is unknown or edge coordinates are
-            unavailable for edge-centered data.
+        ValueError: If `cell_size` is not positive, `bounds` are the wrong way round, location
+            is unknown or edge coordinates are unavailable for edge-centered data.
     """
+    if np.isnan(cell_size) or cell_size <= 0:
+        raise ValueError(f"cell_size must be positive, got {cell_size!r}")
     if bounds is None:
         bounds = mesh.bounds
     xmin, ymin, xmax, ymax = bounds
+    if not (xmin <= xmax and ymin <= ymax):
+        raise ValueError(
+            "bounds must be (xmin, ymin, xmax, ymax) with xmin <= xmax and ymin <= ymax, got "
+            f"{tuple(bounds)}"
+        )
 
     if max_distance is None:
         max_distance = 2.0 * cell_size
 
-    cols = int(np.ceil((xmax - xmin) / cell_size))
-    rows = int(np.ceil((ymax - ymin) / cell_size))
+    # Rounded up, where `pyramids.base._grid.grid_size` rounds to the nearest: the grid has to
+    # cover the mesh, last partial cell included. A mesh with no width or height gets one cell.
+    cols = max(1, int(np.ceil((xmax - xmin) / cell_size)))
+    rows = max(1, int(np.ceil((ymax - ymin) / cell_size)))
 
     grid = GeoTransform(xmin, cell_size, 0.0, ymax, 0.0, -cell_size)
     x_centers = grid.x_axis(cols)

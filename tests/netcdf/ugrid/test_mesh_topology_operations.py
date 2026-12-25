@@ -140,6 +140,21 @@ class TestAspectRatios:
 
         assert np.isinf(mesh.aspect_ratios()[0]), "collinear nodes should score inf"
 
+    @pytest.mark.parametrize("step", [(1.1, 0.7), (33.3, 11.1), (1234.5, 678.9)])
+    @pytest.mark.parametrize("origin", [(0.0, 0.0), (612345.6, 5723456.7)])
+    def test_rounding_does_not_hide_collinear_nodes(self, origin, step):
+        """In projected coordinates the area of such a face comes out as a tiny number, not 0."""
+        along = np.array([0.0, 1.0, 3.0])
+        x, y = origin[0] + along * step[0], origin[1] + along * step[1]
+        assert np.isinf(_mesh(x, y, [[0, 1, 2]]).aspect_ratios()[0])
+
+    def test_a_very_thin_face_is_still_scored(self):
+        """A kilometre long and a millimetre high, far from the origin."""
+        x = 612345.6 + np.array([0.0, 1000.0, 500.0])
+        y = 5723456.7 + np.array([0.0, 0.0, 0.001])
+        score = _mesh(x, y, [[0, 1, 2]]).aspect_ratios()[0]
+        assert score == pytest.approx(1.25e11, rel=0.01)
+
     def test_there_is_one_ratio_per_face(self):
         """The result is `(n_face,)` of float64."""
         mesh = _quad()

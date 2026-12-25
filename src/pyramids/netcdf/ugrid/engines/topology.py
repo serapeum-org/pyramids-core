@@ -2,11 +2,13 @@
 
 Owns the unstructured-grid operations that have **no raster analogue** -- they read the mesh's
 connectivity rather than a regular grid. The geometry/graph family: ``circumcenters`` (per-face
-circumcentres), ``exterior_edges`` / ``exterior_faces`` (the boundary), ``bounding_polygon`` (the
-dissolved footprint), ``connected_components`` (topology-only face labelling), the morphology pair
+circumcentres), `aspect_ratios` (per-face triangle quality), ``exterior_edges`` /
+``exterior_faces`` (the boundary), ``bounding_polygon`` (the dissolved footprint),
+``connected_components`` (topology-only face labelling), the morphology pair
 ``binary_dilation`` / ``binary_erosion`` (grow/shrink a boolean face mask over the adjacency),
 ``sparse_adjacency`` (the adjacency as a sparse matrix) and ``active_mask`` (a variable's per-element
-wet/dry mask). The per-method maths live in :mod:`pyramids.netcdf.ugrid.graph`; this engine marshals
+wet/dry mask). The per-method maths live in :mod:`pyramids.netcdf.ugrid.graph`, or on the mesh
+itself for `aspect_ratios`; this engine marshals
 the mesh and its values and hands them over, exactly as the other mesh engines do.
 """
 
@@ -36,6 +38,43 @@ class _MeshTopology(_MeshEngine):
         """
         mesh = self._ds._require_mesh2d("circumcenters")
         return _graph.circumcenters(mesh)
+
+    def aspect_ratios(self) -> np.ndarray:
+        """The quality of every face, `circumradius / (2 * inradius)` (triangular meshes only).
+
+        An equilateral triangle scores `1.0`, the best there is, and a thinner one scores more. A
+        face whose corners lie on one line scores `inf`.
+
+        Returns:
+            numpy.ndarray: One score per face.
+
+        Raises:
+            ValueError: A face does not have exactly three corners.
+            TypeError: The mesh is a 1D network, which has no faces.
+
+        Examples:
+            - A right triangle, and the faces worse than a chosen score:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 3.0, 0.0, 30.0]),
+                ...     node_y=np.array([0.0, 0.0, 4.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [1, 3, 2]]),
+                ... )
+                >>> scores = mesh.topology.aspect_ratios()
+                >>> scores.round(2).tolist()
+                [1.25, 5.14]
+                >>> np.flatnonzero(scores > 5).tolist()
+                [1]
+
+                ```
+
+        See Also:
+            circumcenters: The centre of the circle through each face's corners.
+        """
+        mesh = self._ds._require_mesh2d("aspect_ratios")
+        return mesh.aspect_ratios()
 
     def exterior_edges(self) -> np.ndarray:
         """The indices of the edges on the mesh boundary.
