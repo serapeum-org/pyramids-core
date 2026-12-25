@@ -1132,9 +1132,9 @@ jobs:
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python ci/verify-wheel.py
 
+      - name: Run hermetic core test suite
         # Parallel (`-n auto --dist loadfile`) like test-wheels above: this was the
         # longest step in the job, and the serial run trends toward its cap (#1155).
-      - name: Run hermetic core test suite
         run: |
           pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread \
             -n auto --dist loadfile \
@@ -1178,9 +1178,9 @@ jobs:
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python3.12 ci/verify-wheel.py
 
+      - name: Run hermetic core test suite
         # Parallel (`-n auto --dist loadfile`) like test-wheels above: this was the
         # longest step in the job, and the serial run trends toward its cap (#1155).
-      - name: Run hermetic core test suite
         run: >-
           python3.12 -m pytest -q -o "pythonpath=" --timeout=60
           --timeout-method=thread -n auto --dist loadfile
@@ -1228,9 +1228,9 @@ jobs:
       - name: Verify GDAL import + drivers (netCDF, JP2, TLS)
         run: python3.12 ci/verify-wheel.py
 
+      - name: Run hermetic core test suite
         # Parallel (`-n auto --dist loadfile`) like test-wheels above: this was the
         # longest step in the job, and the serial run trends toward its cap (#1155).
-      - name: Run hermetic core test suite
         run: >-
           python3.12 -m pytest -q -o "pythonpath=" --timeout=60
           --timeout-method=thread -n auto --dist loadfile
