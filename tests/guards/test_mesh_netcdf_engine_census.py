@@ -85,6 +85,7 @@ NETCDF_ENGINE_ONLY: dict[str, str] = {
     "io.to_terrain_rgb": "encodes a grid of heights as web map tiles",
     "io.write_lock": _HANDLE,
     "io.write_target": _HANDLE,
+    "terrain.to_terrain_rgb": "encodes a grid of heights as web map tiles",
     "variables.clear": _MAPPING,
     "variables.fromkeys": _MAPPING,
     "variables.pop": _MAPPING,
