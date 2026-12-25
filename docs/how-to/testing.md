@@ -109,7 +109,7 @@ A skipped test is invisible: it folds into "N skipped", CI stays green, and a wh
 in no job for months unnoticed — which is exactly what happened to the `stac` suite. It was tagged
 `core`, and the tests needing the real `pystac-client` were installed in no CI test env: the
 mock-client tests still ran in the main job, but the **real-dependency** coverage skipped in every
-job while reading as passing. Three mechanisms make that impossible:
+job while reading as passing. Four mechanisms make that impossible:
 
 1. **Marker-routing.** Every extras marker runs in a CI job whose environment installs its
    dependency (the `extras-package` matrix in `.github/workflows/tests.yml`), so the tests
@@ -125,6 +125,23 @@ job while reading as passing. Three mechanisms make that impossible:
 3. **A coverage guard.** `tests/guards/test_extras_markers_run_in_ci.py` asserts that every
    registered extras marker (`tests/_marks.py::EXTRA_MARKERS`) is run by some CI job. Add a marker
    with no job and the guard fails that PR — the check that would have caught `stac` on day one.
+4. **The extras-gate tracer.** The first three catch a *marked* test that runs nowhere. The
+   remaining hole is the opposite one: a test that needs an extra but declares **no** marker. It
+   passes the main job, whose selector only *excludes* markers, and is then picked up by the
+   extras-free wheel legs, whose selector names `core` *positively* — so it fails after merge, not
+   on the pull request. `tests/_extras_tracer.py` wraps `require_optional` (the one helper every
+   `import_<package>` guard delegates to), records which test was running when a gate fired, and
+   fails the run naming each test that lacks the matching marker:
+
+   ```text
+   ============================= extras-gate tracer ==============================
+     tests/cli/test_x.py::test_writes_png  ->  add @pytest.mark.plot
+   ```
+
+   It watches the *call*, so it follows indirection a source scan cannot — a test driving the CLI
+   names the capability only in a string literal. A test that trips a gate on purpose, to assert the
+   missing-dependency error, declares `@pytest.mark.core_only` and is exempt; so are `benchmark`
+   tests, which no `core` leg selects. The tracer reports but never adds a marker and never skips.
 
 **Genuinely-absent native capabilities** — ones no Python package can supply — use `xfail`, not
 `skip`, so they stay visible. The OGR Parquet vector driver (`libgdal-arrow-parquet`) is the
@@ -188,6 +205,8 @@ identifiers):
 | `@pytest.mark.interop` | the interop peer dep (pixi feature, not an extra) |
 | `@pytest.mark.netcdf_lazy` | `lazy` (kerchunk + h5py) |
 | `@pytest.mark.parquet` | `parquet` |
+| `@pytest.mark.zarr` | zarr alone (narrower than `lazy`, which also needs dask) |
+| `@pytest.mark.core_only` | not an extra: exempts a test from the extras-gate tracer below |
 
 `tests/conftest.py` runs a `pytest_collection_modifyitems` hook that, for each
 test tagged with one of these markers, auto-applies the matching
