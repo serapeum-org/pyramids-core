@@ -31,3 +31,12 @@ See the [subpackage overview](index.md) for how `MeshDataset` composes `Mesh2d`,
         # (`tests/guards/test_docs_reference_pages.py`), so this only keeps the page whole if it
         # does again.
         inherited_members: true
+
+## Attaching a results file
+
+::: pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data
+    options:
+        show_root_heading: true
+        show_source: false
+        show_root_full_path: false
+        heading_level: 3
