@@ -231,6 +231,9 @@ class TestCloudConfigVsicurlTuning:
         "GDAL_HTTP_VERSION": "2",
         "GDAL_HTTP_MULTIRANGE": "YES",
         "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
+        "GDAL_HTTP_MAX_RETRY": "10",
+        "GDAL_HTTP_RETRY_DELAY": "0.5",
+        "VSI_CACHE": "TRUE",
     }
 
     def test_tuning_false_by_default_emits_nothing(self):
@@ -248,7 +251,7 @@ class TestCloudConfigVsicurlTuning:
         """``vsicurl_tuning=True`` emits exactly the fast-read preset.
 
         Test scenario:
-            Build ``CloudConfig(vsicurl_tuning=True)`` — expected: the five preset
+            Build ``CloudConfig(vsicurl_tuning=True)`` — expected: the eight preset
             knobs and nothing else.
         """
         cfg = CloudConfig(vsicurl_tuning=True).as_gdal_config()
