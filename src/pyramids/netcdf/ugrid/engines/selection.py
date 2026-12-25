@@ -1616,7 +1616,8 @@ class _MeshSelection(_MeshEngine):
 
         Returns:
             MeshDataset: A new dataset whose time axis is restamped onto ``calendar``, carrying
-            that calendar and the original units.
+            that calendar and the original units. An axis in nanoseconds comes back in
+            microseconds, the finest ``cftime`` counts in.
 
         Raises:
             ValueError: The axis carries no CF time units; ``calendar`` is not one ``cftime``

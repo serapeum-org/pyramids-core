@@ -108,6 +108,7 @@ from pyramids.netcdf.engines._weighted import _WEIGHTED_HOWS, _weighted_result
 # which own the validation preamble and wrap the `_carried_to_calendar` / `_decimal_years`
 # kernels, so neither kernel is referenced here directly any more.
 from pyramids.netcdf.utils import (
+    _cftime_units,
     _plan_calendar_conversion,
     _plan_calendar_interpolation,
 )
@@ -4464,7 +4465,9 @@ class _Selection(_Engine["NetCDFBase"]):
         Returns:
             NetCDFBase: A container for a container, a variable for a variable, with `dim` restamped
             and carrying the target `calendar` (its `units` string is kept, so the offsets are
-            re-counted in the same unit and epoch). `to_file` writes both attributes.
+            re-counted in the same unit and epoch). `to_file` writes both attributes. An axis in
+            nanoseconds, such as `DatasetCollection.to_netcdf` writes, comes back in microseconds:
+            other software reads no nanoseconds on a model calendar.
 
         Raises:
             ValueError: `dim` is not a dimension, carries no coordinate values, or declares no CF
@@ -7014,25 +7017,19 @@ def _band_dims_of(nc: NetCDFBase) -> list[str]:
 def _same_spatial_grid(nc: NetCDFBase, other: NetCDFBase) -> bool:
     """Whether two cubes occupy the same horizontal grid (CRS, size and geotransform).
 
-    Compared from the raster properties directly rather than through `Dataset.same_grid`, so it
-    holds for a root MDIM container whose geotransform is derived.
+    :meth:`Spatial.same_grid <pyramids.dataset.engines.Spatial.same_grid>`, the rule arithmetic
+    between two cubes follows. It compares the CRSs themselves, since two different ones without an
+    EPSG code both report `epsg` as `None`. Its tolerance is tight enough to tell apart two UTM
+    grids that lie one cell from each other (#1947).
 
     Args:
         nc: One cube.
         other: The other cube.
 
     Returns:
-        bool: `True` iff both share EPSG, row/column counts and geotransform.
+        bool: `True` iff both share the CRS, row/column counts and geotransform.
     """
-    return bool(
-        nc.epsg == other.epsg
-        and nc.rows == other.rows
-        and nc.columns == other.columns
-        and np.allclose(
-            np.asarray(nc.geotransform, dtype="float64"),
-            np.asarray(other.geotransform, dtype="float64"),
-        )
-    )
+    return bool(nc.spatial.same_grid(other))
 
 
 def _refuse_spatial_band_op(
@@ -7198,15 +7195,19 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
         caller: The member the user called, named in refusals.
 
     Returns:
-        tuple: `(instants, units, calendar)`.
+        tuple: `(instants, units, calendar)`, the units and the calendar as declared.
 
     Raises:
-        ValueError: `dim` carries no coordinates or no CF units, or `cftime` refuses the pair.
+        ValueError: `dim` carries no coordinates or no CF units, holds an infinite offset, or
+            `cftime` refuses the pair.
     """
     offsets = _numeric_band_coordinates(
         nc, dim, caller=caller, purpose="decode as dates"
     )
-    units, calendar = _cf_time_units(nc, dim, caller=caller)
+    declared, calendar = _cf_time_units(nc, dim, caller=caller)
+    units, scale = _cftime_units(declared)
+    if scale != 1:
+        offsets = np.rint(offsets / scale)
     try:
         instants = cftime.num2date(
             offsets, units, calendar, only_use_cftime_datetimes=True
@@ -7216,7 +7217,12 @@ def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, st
             f"{caller}() could not decode {dim!r} as {units!r} on the {calendar!r} calendar: "
             f"{exc}"
         ) from exc
-    return np.asarray(instants, dtype=object), units, calendar
+    if np.ma.getmaskarray(np.ma.asarray(instants)).any():
+        # `cftime` masks an infinite offset, and without the mask it reads as the origin.
+        raise ValueError(
+            f"{caller}() cannot work along {dim!r}: its coordinates contain an infinite offset."
+        )
+    return np.asarray(instants, dtype=object), declared, calendar
 
 
 def _gridded_band_coordinates(nc: NetCDFBase, dim: str) -> Any:
@@ -7770,7 +7776,9 @@ def _run_convert_calendar(
             `cftime`; or `dim` cannot be decoded.
     """
     caller = "convert_calendar"
-    instants, units, _source = _decoded_instants(nc, dim, caller=caller)
+    instants, declared, _source = _decoded_instants(nc, dim, caller=caller)
+    # In microseconds when the axis counts nanoseconds, which no reader takes on a model calendar.
+    units, _scale = _cftime_units(declared)
     # The five calendar validations and the `units` re-encode live in `netcdf/utils.py` beside
     # the `_carried_to_calendar` kernel they wrap, so the mesh's `convert_calendar` runs exactly
     # the same plan (issue #1381, D8). `axis` is the dimension's `repr` so the refusals read as
@@ -7825,12 +7833,12 @@ def _run_interp_calendar(nc: NetCDFBase, target: NetCDFBase, *, dim: str) -> Net
     source_scale, target_scale = _plan_calendar_interpolation(
         source_instants, target_instants, caller=caller, axis=f"{dim!r}", noun="cube"
     )
-    offsets = [
-        float(value)
-        for value in cftime.date2num(
-            list(target_instants), target_units, target_calendar
-        )
-    ]
+    # The target's stored offsets, not its instants encoded again: those stop at the microsecond.
+    offsets = np.asarray(
+        target._band_dim_values_map.get(dim)
+        if _reduces_as_a_variable(target)
+        else _gridded_band_coordinates(target, dim)
+    ).tolist()
     # Three passes, not one: `assign_coords` puts the source on the common scale, `_run_interp`
     # interpolates onto the target's, and a second `assign_coords` restamps to the target's own
     # offsets. The calendar is declared by the interpolation (through `declares`) and the stamps

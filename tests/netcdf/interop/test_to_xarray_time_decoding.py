@@ -176,8 +176,8 @@ class TestAxesThatAreNotDecoded:
         """A converter that raises degrades to the stored numbers rather than failing.
 
         Test scenario:
-            A malformed origin, an out-of-range offset or a fill value in the axis makes
-            `cftime.num2date` raise. Exporting the cube must still succeed — the export
+            A malformed origin or an out-of-range offset in the axis makes
+            `decode_cf_time` raise. Exporting the cube must still succeed — the export
             is not the place to discover a bad coordinate — so the axis keeps its raw
             values.
         """
@@ -185,7 +185,7 @@ class TestAxesThatAreNotDecoded:
         def explode(*_args, **_kwargs):
             raise ValueError("cannot convert")
 
-        monkeypatch.setattr(interop.cftime, "num2date", explode)
+        monkeypatch.setattr(interop, "decode_cf_time", explode)
         xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds.coords["time"].dtype == np.dtype("float64"), (
             "a failed decode should leave the stored offsets in place"
@@ -451,7 +451,7 @@ class TestTheUndecodedAxisIsReported:
         def explode(*_args, **_kwargs):
             raise ValueError("cannot convert")
 
-        monkeypatch.setattr(interop.cftime, "num2date", explode)
+        monkeypatch.setattr(interop, "decode_cf_time", explode)
         with pytest.warns(TimeDecodingWarning, match="cannot convert"):
             interop._decode_time_coordinate(
                 np.array([0.0]), {"units": "hours since 2024-01-01"}, "time"
@@ -481,7 +481,7 @@ class TestTheUndecodedAxisIsReported:
             NetCDFBase.read_file(NOLEAP_PATH).to_xarray(decode_times=False)
 
     def test_an_unexpected_error_is_not_swallowed(self, monkeypatch):
-        """A defect inside `num2date` propagates instead of becoming a numeric axis.
+        """A defect inside `decode_cf_time` propagates instead of becoming a numeric axis.
 
         Args:
             monkeypatch: pytest's patcher.
@@ -494,7 +494,7 @@ class TestTheUndecodedAxisIsReported:
         def explode(*_args, **_kwargs):
             raise AttributeError("a defect, not a bad coordinate")
 
-        monkeypatch.setattr(interop.cftime, "num2date", explode)
+        monkeypatch.setattr(interop, "decode_cf_time", explode)
         with pytest.raises(AttributeError, match="a defect"):
             interop._decode_time_coordinate(
                 np.array([0.0]), {"units": "hours since 2024-01-01"}, "time"

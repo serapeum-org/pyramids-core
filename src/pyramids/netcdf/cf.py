@@ -13,6 +13,7 @@ import math
 import re
 from typing import Any
 
+import numpy as np
 from osgeo import gdal, osr
 
 from pyramids.base.crs import sr_from_wkt
@@ -35,9 +36,11 @@ def write_single_attr(
     serves the MDArray writers, `write_global_attributes`, and
     `NetCDFBase.set_global_attribute` alike.
 
-    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int, float, a
-    non-empty numeric `list`/`tuple` (written as a real CF vector attribute rather than its
-    Python repr), and fallback-to-string for everything else.
+    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int (int32, int64
+    when it does not fit, text beyond that), float, a non-empty numeric `list`/`tuple` (written
+    as a real CF vector attribute rather than its Python repr), and fallback-to-string for
+    everything else. NumPy numbers, alone or in an array or a sequence, are written as the Python
+    numbers they hold.
 
     Exceptions propagate. Callers that want the per-attribute "skip and log" behaviour wrap
     the call themselves — `_write_attrs` does, `set_global_attribute` deliberately does not.
@@ -55,49 +58,65 @@ def write_single_attr(
             target.DeleteAttribute(name)
         except RuntimeError:
             pass  # nosec B110 - no attribute of that name to replace
-    if isinstance(value, bool):
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Int32),
-        )
-        value = int(value)
-    elif isinstance(value, str):
-        attr = target.CreateAttribute(name, [], gdal.ExtendedDataType.CreateString())
-    elif isinstance(value, float):
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Float64),
-        )
-    elif isinstance(value, int):
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Int32),
-        )
-    elif isinstance(value, (list, tuple)) and len(value) > 0:
-        if isinstance(value[0], (int, float)):
-            # A numeric sequence is a CF vector attribute (`valid_range`, `bounds`), so it
-            # is written as Float64[n]. Stringifying it would emit the Python repr and make
-            # the file CF-invalid.
-            attr = target.CreateAttribute(
-                name,
-                [len(value)],
-                gdal.ExtendedDataType.Create(gdal.GDT_Float64),
-            )
-            value = list(value)
-        else:
-            attr = target.CreateAttribute(
-                name,
-                [],
-                gdal.ExtendedDataType.CreateString(),
-            )
-            value = str(value)
+    shape, data_type, native = _attribute_form(value)
+    target.CreateAttribute(name, shape, data_type).Write(native)
+
+
+def _attribute_form(value: Any) -> tuple[list[int], gdal.ExtendedDataType, Any]:
+    """How an attribute value is stored: its shape, its GDAL type and the value to write.
+
+    Args:
+        value: The value as the caller gave it.
+
+    Returns:
+        tuple: The shape (empty for a scalar), the type, and the value as plain Python.
+    """
+    native = _native_numbers(value)
+    shape: list[int] = []
+    number: int | None = None
+    if isinstance(native, bool):
+        number, native = gdal.GDT_Int32, int(native)
+    elif isinstance(native, int) and -(2**63) <= native < 2**63:
+        # GDAL clamps a value that does not fit the type instead of refusing it.
+        number = gdal.GDT_Int32 if -(2**31) <= native < 2**31 else gdal.GDT_Int64
+    elif isinstance(native, float):
+        number = gdal.GDT_Float64
+    elif (
+        isinstance(native, (list, tuple))
+        and native
+        and isinstance(native[0], (int, float))
+    ):
+        # A numeric sequence is a CF vector attribute (`valid_range`, `bounds`), so it
+        # is written as Float64[n]. Stringifying it would emit the Python repr and make
+        # the file CF-invalid.
+        number, shape, native = gdal.GDT_Float64, [len(native)], list(native)
     else:
-        attr = target.CreateAttribute(name, [], gdal.ExtendedDataType.CreateString())
-        value = str(value)
-    attr.Write(value)
+        native = str(native)
+    data_type = (
+        gdal.ExtendedDataType.CreateString()
+        if number is None
+        else gdal.ExtendedDataType.Create(number)
+    )
+    return shape, data_type, native
+
+
+def _native_numbers(value: Any) -> Any:
+    """`value` with NumPy numbers, alone or in an array or a sequence, as Python ones.
+
+    Args:
+        value: Any attribute value.
+
+    Returns:
+        Any: The Python number, the list of them, or `value` unchanged.
+    """
+    native = value
+    if isinstance(value, (np.generic, np.ndarray)):
+        if value.dtype.kind in "biuf":
+            native = value.tolist()
+    elif isinstance(value, (list, tuple)):
+        if any(isinstance(item, np.generic) for item in value):
+            native = [_native_numbers(item) for item in value]
+    return native
 
 
 def _write_attrs(target: Any, attrs: dict[str, Any]) -> None:
@@ -213,7 +232,7 @@ def write_global_attributes(
 ) -> None:
     """Write a dict of attributes to a GDAL root group.
 
-    Handles str, bool, int, float values. Bool values are stored
+    Handles the types :func:`write_single_attr` does. Bool values are stored
     as int32. Silently skips attributes that can't be written.
 
     Args:
@@ -236,6 +255,100 @@ _GDAL_PROJ_TO_CF: dict[str, str] = {
     "Azimuthal_Equidistant": "azimuthal_equidistant",
     "Orthographic": "orthographic",
     "Geostationary_Satellite": "geostationary",
+}
+
+_FALSE_ORIGIN = (("false_easting", 0.0), ("false_northing", 0.0))
+_PROJECTION_ORIGIN = (
+    ("latitude_of_projection_origin", 0.0),
+    ("longitude_of_projection_origin", 0.0),
+)
+_CENTRAL_MERIDIAN = ("longitude_of_central_meridian", 0.0)
+_SCALE_AT_ORIGIN = ("scale_factor_at_projection_origin", 1.0)
+
+#: For each CF grid mapping, the `osr.SpatialReference` setter that builds it and the CF parameters
+#: the setter takes, in its order, each with its default. `standard_parallel_1`,
+#: `standard_parallel_2` and `latitude_of_true_scale` are not CF names: `_projection_values` derives
+#: them.
+_CF_GRID_MAPPINGS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
+    "transverse_mercator": (
+        "SetTM",
+        (
+            ("latitude_of_projection_origin", 0.0),
+            _CENTRAL_MERIDIAN,
+            ("scale_factor_at_central_meridian", 1.0),
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "lambert_conformal_conic": (
+        "SetLCC",
+        (
+            ("standard_parallel_1", 0.0),
+            ("standard_parallel_2", 0.0),
+            ("latitude_of_projection_origin", 0.0),
+            _CENTRAL_MERIDIAN,
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "albers_conical_equal_area": (
+        "SetACEA",
+        (
+            ("standard_parallel_1", 0.0),
+            ("standard_parallel_2", 0.0),
+            ("latitude_of_projection_origin", 0.0),
+            _CENTRAL_MERIDIAN,
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "mercator": (
+        "SetMercator",
+        (
+            ("standard_parallel_1", 0.0),
+            ("longitude_of_projection_origin", 0.0),
+            _SCALE_AT_ORIGIN,
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "polar_stereographic": (
+        "SetPS",
+        (
+            ("latitude_of_true_scale", 90.0),
+            ("straight_vertical_longitude_from_pole", 0.0),
+            _SCALE_AT_ORIGIN,
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "stereographic": (
+        "SetStereographic",
+        (*_PROJECTION_ORIGIN, _SCALE_AT_ORIGIN, *_FALSE_ORIGIN),
+    ),
+    "lambert_azimuthal_equal_area": ("SetLAEA", (*_PROJECTION_ORIGIN, *_FALSE_ORIGIN)),
+    "orthographic": ("SetOrthographic", (*_PROJECTION_ORIGIN, *_FALSE_ORIGIN)),
+    "azimuthal_equidistant": ("SetAE", (*_PROJECTION_ORIGIN, *_FALSE_ORIGIN)),
+    "geostationary": (
+        "SetGEOS",
+        (
+            ("longitude_of_projection_origin", 0.0),
+            ("perspective_point_height", 35785831.0),
+            *_FALSE_ORIGIN,
+        ),
+    ),
+    "sinusoidal": (
+        "SetSinusoidal",
+        (("longitude_of_projection_origin", 0.0), *_FALSE_ORIGIN),
+    ),
+    "lambert_cylindrical_equal_area": (
+        "SetCEA",
+        (("standard_parallel_1", 0.0), _CENTRAL_MERIDIAN, *_FALSE_ORIGIN),
+    ),
+    "vertical_perspective": (
+        "SetVerticalPerspective",
+        (
+            *_PROJECTION_ORIGIN,
+            ("height_of_projection_origin", 0.0),
+            ("perspective_point_height", 0.0),
+            *_FALSE_ORIGIN,
+        ),
+    ),
 }
 
 
@@ -410,7 +523,7 @@ def _extract_proj_params(srs: osr.SpatialReference, proj_name: str) -> dict[str,
             osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
         )
         p["perspective_point_height"] = srs.GetProjParm("satellite_height", 35785831.0)
-        p["sweep_angle_axis"] = "y"
+        p["sweep_angle_axis"] = "x" if "+sweep=x" in srs.ExportToProj4() else "y"
 
     return p
 
@@ -462,17 +575,22 @@ def _mercator_params(srs: osr.SpatialReference) -> dict[str, Any]:
 
 
 def _polar_stereographic_params(srs: osr.SpatialReference) -> dict[str, Any]:
-    """CF params for a Polar Stereographic projection (scale factor / standard
-    parallel are emitted only when non-zero)."""
+    """CF params for a Polar Stereographic projection.
+
+    GDAL keeps the latitude of true scale in `latitude_of_origin`. CF wants the pole there, and a
+    true-scale latitude other than the pole in `standard_parallel` (#1964).
+    """
+    true_scale = srs.GetProjParm(osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0)
     p: dict[str, Any] = {
         "straight_vertical_longitude_from_pole": srs.GetProjParm(
             osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
         ),
-        "latitude_of_projection_origin": srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        ),
+        "latitude_of_projection_origin": math.copysign(90.0, true_scale),
     }
-    _add_scale_and_parallel(srs, p)
+    if math.isclose(abs(true_scale), 90.0):
+        _add_scale_and_parallel(srs, p)
+    else:
+        p["standard_parallel"] = true_scale
     return p
 
 
@@ -493,8 +611,39 @@ def grid_mapping_to_srs(
         osr.SpatialReference: The reconstructed spatial reference.
 
     Raises:
-        ValueError: If the grid_mapping_name is not supported and
-            no `crs_wkt` is available.
+        ValueError: No `crs_wkt` is available and the grid mapping cannot be built from its
+            parameters. That is so for `rotated_latitude_longitude`, `oblique_mercator` and any
+            name CF does not define, and for a `lambert_cylindrical_equal_area` that gives a scale
+            factor and no `standard_parallel`.
+
+    Examples:
+        - A polar stereographic CRS that is true to scale at 70 degrees north:
+            ```python
+            >>> from pyramids.netcdf.cf import grid_mapping_to_srs
+            >>> srs = grid_mapping_to_srs(
+            ...     "polar_stereographic",
+            ...     {
+            ...         "latitude_of_projection_origin": 90.0,
+            ...         "straight_vertical_longitude_from_pole": -45.0,
+            ...         "standard_parallel": 70.0,
+            ...     },
+            ... )
+            >>> srs.ExportToProj4().split()[:4]
+            ['+proj=stere', '+lat_0=90', '+lat_ts=70', '+lon_0=-45']
+
+            ```
+        - A name that cannot be built asks for `crs_wkt`:
+            ```python
+            >>> from pyramids.netcdf.cf import grid_mapping_to_srs
+            >>> grid_mapping_to_srs("oblique_mercator", {})
+            Traceback (most recent call last):
+                ...
+            ValueError: Unsupported CF grid_mapping_name: 'oblique_mercator'. Include crs_wkt ...
+
+            ```
+
+    See Also:
+        srs_to_grid_mapping: The other direction.
     """
     crs_wkt = params.get("crs_wkt")
     if crs_wkt:
@@ -535,86 +684,14 @@ def _build_srs_from_cf_params(
             float(inv_flat),
         )
 
-    if grid_mapping_name == "transverse_mercator":
-        srs.SetTM(
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_central_meridian", 0.0),
-            params.get("scale_factor_at_central_meridian", 1.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
+    if grid_mapping_name in _CF_GRID_MAPPINGS:
+        setter, arguments = _CF_GRID_MAPPINGS[grid_mapping_name]
+        values = _projection_values(grid_mapping_name, params)
+        getattr(srs, setter)(
+            *(float(values.get(key, default)) for key, default in arguments)
         )
-    elif grid_mapping_name == "lambert_conformal_conic":
-        sp1, sp2 = _two_standard_parallels(params)
-        srs.SetLCC(
-            sp1,
-            sp2,
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_central_meridian", 0.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "mercator":
-        srs.SetMercator(
-            _single_standard_parallel(params),
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("scale_factor_at_projection_origin", 1.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "polar_stereographic":
-        srs.SetPS(
-            params.get("latitude_of_projection_origin", 90.0),
-            params.get("straight_vertical_longitude_from_pole", 0.0),
-            params.get("scale_factor_at_projection_origin", 1.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "albers_conical_equal_area":
-        sp1, sp2 = _two_standard_parallels(params)
-        srs.SetACEA(
-            sp1,
-            sp2,
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_central_meridian", 0.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "stereographic":
-        srs.SetStereographic(
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("scale_factor_at_projection_origin", 1.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "lambert_azimuthal_equal_area":
-        srs.SetLAEA(
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "orthographic":
-        srs.SetOrthographic(
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "azimuthal_equidistant":
-        srs.SetAE(
-            params.get("latitude_of_projection_origin", 0.0),
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
-    elif grid_mapping_name == "geostationary":
-        srs.SetGEOS(
-            params.get("longitude_of_projection_origin", 0.0),
-            params.get("perspective_point_height", 35785831.0),
-            params.get("false_easting", 0.0),
-            params.get("false_northing", 0.0),
-        )
+        if grid_mapping_name == "geostationary" and _sweeps_x(params):
+            srs = _with_x_sweep(srs)
     elif grid_mapping_name != "latitude_longitude":
         # `latitude_longitude` is geographic and sets no projection parameters,
         # so it is accepted as a no-op; any other name is unsupported.
@@ -624,6 +701,79 @@ def _build_srs_from_cf_params(
         )
 
     return srs
+
+
+def _projection_values(
+    grid_mapping_name: str, params: dict[str, Any]
+) -> dict[str, Any]:
+    """`params` with the values `_CF_GRID_MAPPINGS` names but CF does not.
+
+    Args:
+        grid_mapping_name: A key of `_CF_GRID_MAPPINGS`.
+        params: The CF parameters.
+
+    Returns:
+        dict[str, Any]: The parameters, plus the two standard parallels and, for a polar
+        stereographic CRS, the latitude of true scale.
+
+    Raises:
+        ValueError: A cylindrical equal-area CRS declares a scale factor and no standard parallel.
+            GDAL builds it from the parallel only, so the scale would be lost.
+    """
+    first, second = _two_standard_parallels(params)
+    values = {**params, "standard_parallel_1": first, "standard_parallel_2": second}
+    declared = "standard_parallel" in params
+    scale = params.get("scale_factor_at_projection_origin", 1.0)
+    if grid_mapping_name == "polar_stereographic":
+        origin = params.get("latitude_of_projection_origin")
+        if declared:
+            # CF gives the parallel *or* the scale factor. The parallel already fixes the scale,
+            # and the pole decides the hemisphere when the parallel is written without its sign.
+            pole = first if origin is None else origin
+            values["latitude_of_true_scale"] = math.copysign(first, pole)
+            values["scale_factor_at_projection_origin"] = 1.0
+        elif origin is not None:
+            values["latitude_of_true_scale"] = origin
+    elif (
+        grid_mapping_name == "lambert_cylindrical_equal_area"
+        and not declared
+        and not math.isclose(scale, 1.0)
+    ):
+        raise ValueError(
+            "A lambert_cylindrical_equal_area grid mapping with only a scale factor is not "
+            "supported. Include standard_parallel or crs_wkt in the grid_mapping variable."
+        )
+    return values
+
+
+def _sweeps_x(params: dict[str, Any]) -> bool:
+    """Whether a geostationary mapping sweeps about the x axis, as GOES-R does.
+
+    Args:
+        params: The CF parameters. `fixed_angle_axis` names the other axis, so `"y"` there means
+            the same as `sweep_angle_axis="x"`.
+
+    Returns:
+        bool: `True` for an x sweep. `False` for a y sweep, or when neither attribute is given.
+    """
+    sweep = _coerce_cf_attr(params.get("sweep_angle_axis"))
+    fixed = _coerce_cf_attr(params.get("fixed_angle_axis"))
+    return bool(sweep == "x" or (sweep is None and fixed == "y"))
+
+
+def _with_x_sweep(srs: osr.SpatialReference) -> osr.SpatialReference:
+    """A geostationary CRS with its sweep axis changed from y to x.
+
+    `SetGEOS` has no argument for the axis. In WKT2 it is part of the method's name.
+
+    Args:
+        srs: The CRS `SetGEOS` built.
+
+    Returns:
+        osr.SpatialReference: The same CRS, sweeping about x.
+    """
+    wkt = srs.ExportToWkt(["FORMAT=WKT2_2019"])
+    return sr_from_wkt(wkt.replace("(Sweep Y)", "(Sweep X)"))
 
 
 def _two_standard_parallels(params: dict[str, Any]) -> tuple[float, float]:
@@ -636,14 +786,6 @@ def _two_standard_parallels(params: dict[str, Any]) -> tuple[float, float]:
     if isinstance(sp, (int, float)):
         sp = [sp, sp]
     return sp[0], (sp[1] if len(sp) > 1 else sp[0])
-
-
-def _single_standard_parallel(params: dict[str, Any]) -> float:
-    """Return the scalar CF standard parallel, taking the first of a list."""
-    sp = params.get("standard_parallel", 0.0)
-    if isinstance(sp, list):
-        sp = sp[0]
-    return float(sp)
 
 
 _STDNAME_TO_AXIS: dict[str, str] = {

@@ -160,6 +160,7 @@ from pyramids.netcdf.ugrid.spatial import (
     subset_mesh_by_faces,
 )
 from pyramids.netcdf.utils import (
+    _cftime_units,
     _decimal_years,
     _dtype_to_str,
     _plan_calendar_conversion,
@@ -5039,7 +5040,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         self, calendar: str, *, align_on: str = "date"
     ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.convert_calendar`; see that method for the contract."""
-        instants, units, _source = self._calendar_instants("convert_calendar")
+        instants, declared, _source = self._calendar_instants("convert_calendar")
+        # In microseconds when the axis counts nanoseconds, which no reader takes on a model
+        # calendar.
+        units, _scale = _cftime_units(declared)
         # The five validations and the D8 `units` re-encode are the shared plan in
         # `netcdf/utils.py`, so the mesh refuses exactly where the cube's `convert_calendar`
         # does (issue #1381): an epoch the target calendar has no day for is caught here rather
