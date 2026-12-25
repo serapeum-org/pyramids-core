@@ -9,13 +9,13 @@ decision — so each hook configures the few things that differ (its API version
 capability tokens, which capabilities promise a method, and whether it validates a ``preempts``
 attribute) instead of copying the logic.
 
-All three hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
-(:mod:`pyramids.feature._drivers`) and **mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it.
-Besides the validation decision, it also owns the two discovery steps that were copied across the
-three hooks: :func:`load_driver` (load one entry point, skip-and-warn on any failure, optionally
-construct) and :func:`fill_registry` (walk a hook's discovered entry points, first-name-wins, warn on a
-collision). Each hook
-keeps only its own cache, its re-entrancy marker and its thin routing helpers.
+All four driver hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
+(:mod:`pyramids.feature._drivers`), **sampling** (:mod:`pyramids.feature._sampling_drivers`) and
+**mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it. Besides the validation decision, it
+also owns the two discovery steps that were copied across those hooks: :func:`load_driver` (load one
+entry point, skip-and-warn on any failure, optionally construct) and :func:`fill_registry` (walk a
+hook's discovered entry points, first-name-wins, warn on a collision). Each hook keeps only its own
+cache, its re-entrancy marker and its thin routing helpers.
 
 Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
 Validation normally reports a problem as a message string rather than raising, and the token helpers
@@ -373,15 +373,16 @@ def validate_driver(
 ) -> str | None:
     """Check a driver against a hook's contract, returning the first problem or ``None``.
 
-    Shared by every driver hook; the hook supplies the parts that differ between raster, vector and
-    mesh via the keyword arguments below, so what is "always required" is per hook, not universal.
+    Shared by every driver hook; the hook supplies the parts that differ between raster, vector,
+    sampling and mesh via the keyword arguments below, so what is "always required" is per hook, not
+    universal.
     The checks run in a fixed order so the message a caller warns with always names the first thing
     wrong.
 
     Args:
-        driver: The driver to check. The raster and vector hooks pass the loaded class (never
-            constructed); the mesh hook caches instances and passes a constructed driver. Only
-            attributes and methods are read, so either works.
+        driver: The driver to check. The raster, vector and sampling hooks pass the loaded class
+            (never constructed); the mesh hook caches instances and passes a constructed driver.
+            Only attributes and methods are read, so either works.
         api_version: The contract version this hook speaks; a driver must declare exactly it.
         reserved_names: Lowercased names a plugin may not claim (they name the built-in reader).
         reserved_blurb: What the reserved names identify, for the message (e.g. ``"GDAL reader"``).
@@ -393,17 +394,17 @@ def validate_driver(
             required regardless of capabilities are ``base_methods`` below, not fixed to
             ``can_open`` / ``read``.
         validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
-            tokens (the raster hook); vector/mesh leave it False.
-        require_schemes: When True (raster/vector) a ``schemes`` attribute is required and routes
-            alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes`` alone
-            must be non-empty.
+            tokens (the raster hook); vector/sampling/mesh leave it False.
+        require_schemes: When True (raster/vector/sampling) a ``schemes`` attribute is required and
+            routes alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes``
+            alone must be non-empty.
         required_capability: A single capability token every driver must declare (``"read"`` for
-            raster/vector); ``None`` when the requirement is expressed by ``exclusive_capabilities``
-            instead (mesh).
+            raster/vector/sampling); ``None`` when the requirement is expressed by
+            ``exclusive_capabilities`` instead (mesh).
         exclusive_capabilities: When given, the driver must declare exactly one of these tokens
             (mesh's ``read_mesh`` / ``needs_mesh``); ``None`` to skip this rule.
         base_methods: The methods required regardless of capabilities (``("can_open", "read")`` for
-            raster/vector, ``("can_open", "mesh_names")`` for mesh).
+            raster/vector/sampling, ``("can_open", "mesh_names")`` for mesh).
 
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
