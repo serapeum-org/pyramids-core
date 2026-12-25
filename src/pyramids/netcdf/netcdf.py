@@ -26,7 +26,11 @@ import pandas as pd
 from osgeo import gdal, osr
 
 from pyramids import _io
-from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._axes import (
+    AXIS_NAMES,
+    X_AXIS_NAMES_ORDERED,
+    Y_AXIS_NAMES_ORDERED,
+)
 from pyramids.base._cf_history import (
     CFHistoryMixin,
     history_as_text,
@@ -582,24 +586,35 @@ def _reconstruct_netcdf(
 # Listed in *preference* order — most common and most specific first. The order matters for the
 # blind tail of `_coordinate_candidates` (a store whose names could not be enumerated): a set has
 # none, and sorting alphabetically is an accident that puts `grid_latitude`, a rotated-pole axis,
-# ahead of plain `latitude`.
-_Y_NAME_PREFERENCE = (
-    "latitude",
-    "lat",
-    "y",
-    "northing",
-    "rlat",
-    "grid_latitude",
-    "south_north",
+# ahead of plain `latitude`. The order is this reader's own, geographic names first, so the names
+# it does not rank follow from `pyramids.base._axes`: a spelling added there is known here (#2029).
+_Y_NAME_PREFERENCE = tuple(
+    dict.fromkeys(
+        (
+            "latitude",
+            "lat",
+            "y",
+            "northing",
+            "rlat",
+            "grid_latitude",
+            "south_north",
+            *Y_AXIS_NAMES_ORDERED,
+        )
+    )
 )
-_X_NAME_PREFERENCE = (
-    "longitude",
-    "lon",
-    "x",
-    "easting",
-    "rlon",
-    "grid_longitude",
-    "west_east",
+_X_NAME_PREFERENCE = tuple(
+    dict.fromkeys(
+        (
+            "longitude",
+            "lon",
+            "x",
+            "easting",
+            "rlon",
+            "grid_longitude",
+            "west_east",
+            *X_AXIS_NAMES_ORDERED,
+        )
+    )
 )
 # Membership views of the same names for the case-insensitive "is this well known" test. Derived,
 # not written out a second time: two hand-kept copies of one list drift, and the drift is silent —

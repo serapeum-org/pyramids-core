@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 from osgeo import gdal, osr
 
+from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
 from pyramids.base.crs import sr_from_wkt
 from pyramids.netcdf.utils import is_cf_time_units
 
@@ -765,13 +766,8 @@ _STDNAME_TO_AXIS: dict[str, str] = {
     "air_pressure": "Z",
 }
 
-_NAME_PATTERNS: dict[str, str] = {
-    "lat": "Y",
-    "latitude": "Y",
-    "y": "Y",
-    "lon": "X",
-    "longitude": "X",
-    "x": "X",
+#: The names of the axes `pyramids.base._axes` does not cover: it holds the horizontal ones.
+_OTHER_AXIS_NAMES: dict[str, str] = {
     "time": "T",
     "lev": "Z",
     "level": "Z",
@@ -813,7 +809,8 @@ def detect_axis(
     1. Explicit `axis` attribute (`"X"`, `"Y"`, `"Z"`, `"T"`)
     2. `standard_name` lookup against CF conventions
     3. Unit string matching (`degrees_north` -> Y, etc.)
-    4. Variable name pattern matching (`lat` -> Y, `lon` -> X)
+    4. The variable's name (`lat` -> Y, `rlon` -> X). The horizontal names are those of
+       `pyramids.base._axes`, which every reader shares.
 
     Args:
         name: Variable or dimension short name.
@@ -929,8 +926,28 @@ def _detect_axis_from_metadata(
     if result is None:
         result = _axis_from_units(units or attrs.get("units"))
     if result is None:
-        result = _NAME_PATTERNS.get(name.lower().strip())
+        result = _axis_from_name(name)
     return result
+
+
+def _axis_from_name(name: str) -> str | None:
+    """The axis a variable's or dimension's name stands for, or `None`.
+
+    Args:
+        name: The name, in any case.
+
+    Returns:
+        str | None: `"X"`, `"Y"`, `"Z"`, `"T"` or `None`.
+    """
+    lowered = name.lower().strip()
+    axis: str | None
+    if lowered in X_AXIS_NAMES:
+        axis = "X"
+    elif lowered in Y_AXIS_NAMES:
+        axis = "Y"
+    else:
+        axis = _OTHER_AXIS_NAMES.get(lowered)
+    return axis
 
 
 def classify_variables(
