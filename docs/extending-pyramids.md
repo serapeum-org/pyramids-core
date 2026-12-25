@@ -20,18 +20,24 @@ kit** you can assert against in your own test suite. Pick the one that matches w
 |------------------|-------------------|---------------|-----------------|-------|
 | A raster source GDAL can't open (an asset id, a scene directory, a scheme) | `pyramids.raster_drivers` | `RasterDriver` protocol | `pyramids.dataset.driver_conformance.assert_raster_driver_conforms` | [Writing a raster driver](reference/dataset/writing-a-raster-driver.md) |
 | A vector format | `pyramids.vector_drivers` | `VectorDriver` protocol | `pyramids.feature.driver_conformance.assert_vector_driver_conforms` | [Writing a vector driver](reference/feature/writing-a-vector-driver.md) |
+| A station / cross-section sampling format | `pyramids.sampling_drivers` | `SamplingDriver` protocol | — | read the `SamplingDriver` protocol in `pyramids.feature` |
 | An unstructured-mesh format | `pyramids.mesh_drivers` | `MeshDriver` protocol | — | [Writing a mesh driver](reference/netcdf/ugrid/writing-a-mesh-driver.md) |
 | A non-matplotlib renderer for `plot(backend=...)` | `pyramids.plot_backends` | plot-backend protocol | `pyramids.base.plot_backend_conformance.assert_plot_backend_conforms` | [Writing a plot backend](reference/writing-a-plot-backend.md) |
 
 The renderers a plugin registers show up in [Plot backends](reference/plot-backends.md) once it is installed.
 
-A fifth seam, `pyramids.compute_backend`, is different in kind: it is a **single-backend** hook (one engine serves
+A sixth seam, `pyramids.compute_backend`, is different in kind: it is a **single-backend** hook (one engine serves
 the whole lazy/dask layer, not a family of named drivers), contracted by the `ComputeBackend` protocol in
 `pyramids.base`. It is filled by `pyramids-lazy` (see the [Plugins & extensions catalog](plugins.md)); replacing
 it is an advanced, rarely needed task, so it has no author guide of its own — read the protocol and the plugin's
 source if you need to.
 
-A sixth seam, `pyramids.gdal_plugin_path`, is lower-level still: it contributes a directory of **compiled GDAL
+A seventh seam, `pyramids.gpu_backend`, is the GPU counterpart of the compute backend: a single-backend hook
+contracted by the `GpuBackend` protocol in `pyramids.base`, filled by `pyramids-cuda`. Unlike the compute backend
+it is **optional at the point of use** — core falls back to the CPU path and warns rather than raising when no GPU
+backend is installed or a version handshake fails — so, like `compute_backend`, it has no author guide of its own.
+
+An eighth seam, `pyramids.gdal_plugin_path`, is lower-level still: it contributes a directory of **compiled GDAL
 driver plugins** rather than Python code, so its contract is a path, not a protocol. A distribution registers the
 module that holds its `gdalplugins/` directory and pyramids appends it to `GDAL_DRIVER_PATH` before
 `gdal.AllRegister()`. Nothing is imported during discovery, and a companion can only *add* drivers — it can never
@@ -39,7 +45,7 @@ shadow the version-locked ones the active `libgdal` was built with. The binaries
 `libgdal`, which is a real constraint rather than a formality; see
 [GDAL driver plugins](reference/gdal-driver-plugins.md).
 
-A seventh seam, `pyramids.cli_commands`, adds **subcommands to the `pyramids` CLI**. Each entry point is an
+A ninth seam, `pyramids.cli_commands`, adds **subcommands to the `pyramids` CLI**. Each entry point is an
 `add_<domain>_commands(sub)` callable that receives the top-level argparse subparsers action and registers its own
 verbs, so an installed plugin's commands appear under `pyramids` automatically. Discovery is failure-isolated — a
 plugin that fails to import or raises while registering is recorded and skipped rather than crashing the CLI — and

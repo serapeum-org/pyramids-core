@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from typing import Any
@@ -45,7 +46,174 @@ __all__ = [
     "load_driver",
     "lower_string_tokens",
     "validate_driver",
+    "PluginContract",
+    "PLUGIN_CONTRACTS",
 ]
+
+
+@dataclass(frozen=True)
+class PluginContract:
+    """The contract one pyramids plugin seam publishes, recorded as data (#2017).
+
+    One descriptor per entry-point group, so the nine seams' policies -- which differ on purpose
+    between drivers and backends -- are recorded in one place instead of reimplemented per module.
+    Commit B parameterises discovery and generates the conformance checks from these; the coverage
+    guard reads them to prove every seam is documented, listed and (for the driver seams) kitted.
+
+    The backends' policies (`at_least` version, method-presence capabilities, their own absence
+    behaviour) are carried here verbatim and must never be normalised to the drivers' -- doing so is
+    a breaking change to `pyramids-lazy` and `pyramids-cuda`. The descriptor records the differences;
+    it does not erase them.
+
+    Attributes:
+        group: The published entry-point group string. This is contract; it never changes spelling.
+        kind: The seam family -- `driver`, `backend`, `renderer`, `module_path` or `command`.
+        object_kind: What a plugin registers -- a `class`, an `instance`, a `callable`, a
+            `module_path` (resolved without import), or a `command`.
+        api_version: The contract version the seam speaks, or `None` where it has none.
+        version_policy: How `api_version` is compared -- `exact` (drivers), `at_least` (backends),
+            or `none`.
+        absence_policy: What happens when nothing is registered -- `warn_skip_raise`, `warn_skip`,
+            `raise`, `warn_none` or `debug_log`.
+        conformance_kit: Dotted path to the seam's `assert_*_conforms` kit, or `None` where none
+            exists yet (commit B closes these gaps).
+        registry_discovery: `False` for `gdal_plugin_path`, which resolves module names at
+            `import pyramids` time -- before GDAL registers drivers -- and so stays out of the
+            entry-point registry. Recorded here so that constraint is data, not folklore.
+        capabilities, reserved_names, reserved_blurb, base_methods, method_capabilities,
+        required_capability, exclusive_capabilities, require_schemes, validate_preempts: the driver
+            seams' `validate_driver` parameters, recorded so commit B can generate the per-hook
+            check from the descriptor. Empty for the non-driver seams, whose contract is
+            method-presence or none.
+    """
+
+    group: str
+    kind: str
+    object_kind: str
+    api_version: int | None
+    version_policy: str
+    absence_policy: str
+    conformance_kit: str | None
+    registry_discovery: bool = True
+    capabilities: frozenset[str] = frozenset()
+    reserved_names: frozenset[str] = frozenset()
+    reserved_blurb: str = ""
+    base_methods: tuple[str, ...] = ()
+    method_capabilities: Mapping[str, str] = field(default_factory=dict)
+    required_capability: str | None = None
+    exclusive_capabilities: frozenset[str] | None = None
+    require_schemes: bool = True
+    validate_preempts: bool = False
+
+
+PLUGIN_CONTRACTS: dict[str, PluginContract] = {
+    "raster_drivers": PluginContract(
+        group="pyramids.raster_drivers",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        absence_policy="warn_skip_raise",
+        conformance_kit="pyramids.dataset.driver_conformance.assert_raster_driver_conforms",
+        capabilities=frozenset({"read", "read_collection", "needs_auth"}),
+        reserved_names=frozenset({"gdal"}),
+        reserved_blurb="GDAL reader",
+        base_methods=("can_open", "read"),
+        method_capabilities={"read_collection": "read_collection"},
+        validate_preempts=True,
+    ),
+    "vector_drivers": PluginContract(
+        group="pyramids.vector_drivers",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        absence_policy="warn_skip_raise",
+        conformance_kit="pyramids.feature.driver_conformance.assert_vector_driver_conforms",
+        capabilities=frozenset({"read", "needs_auth"}),
+        reserved_names=frozenset({"ogr"}),
+        reserved_blurb="OGR reader",
+        base_methods=("can_open", "read"),
+    ),
+    "sampling_drivers": PluginContract(
+        group="pyramids.sampling_drivers",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        absence_policy="warn_skip",
+        conformance_kit=None,
+        capabilities=frozenset({"read", "needs_auth"}),
+        reserved_names=frozenset(),
+        reserved_blurb="built-in sampling reader",
+        base_methods=("can_open", "read"),
+    ),
+    "mesh_drivers": PluginContract(
+        group="pyramids.mesh_drivers",
+        kind="driver",
+        object_kind="instance",
+        api_version=1,
+        version_policy="exact",
+        absence_policy="warn_skip",
+        conformance_kit=None,
+        capabilities=frozenset(
+            {"read_mesh", "read_data", "needs_mesh", "write_mesh", "write_data", "lazy_data", "multi_mesh"}
+        ),
+        reserved_names=frozenset({"ugrid", "netcdf"}),
+        reserved_blurb="reader",
+        base_methods=("can_open", "mesh_names"),
+        method_capabilities={"read_mesh": "read", "needs_mesh": "read_data", "write_mesh": "write"},
+        exclusive_capabilities=frozenset({"read_mesh", "needs_mesh"}),
+        require_schemes=False,
+    ),
+    "compute_backend": PluginContract(
+        group="pyramids.compute_backend",
+        kind="backend",
+        object_kind="instance",
+        api_version=2,
+        version_policy="at_least",
+        absence_policy="raise",
+        conformance_kit=None,
+    ),
+    "plot_backends": PluginContract(
+        group="pyramids.plot_backends",
+        kind="renderer",
+        object_kind="callable",
+        api_version=None,
+        version_policy="none",
+        absence_policy="raise",
+        conformance_kit="pyramids.base.plot_backend_conformance.assert_plot_backend_conforms",
+    ),
+    "gpu_backend": PluginContract(
+        group="pyramids.gpu_backend",
+        kind="backend",
+        object_kind="instance",
+        api_version=1,
+        version_policy="at_least",
+        absence_policy="warn_none",
+        conformance_kit=None,
+    ),
+    "gdal_plugin_path": PluginContract(
+        group="pyramids.gdal_plugin_path",
+        kind="module_path",
+        object_kind="module_path",
+        api_version=None,
+        version_policy="none",
+        absence_policy="debug_log",
+        conformance_kit=None,
+        registry_discovery=False,
+    ),
+    "cli_commands": PluginContract(
+        group="pyramids.cli_commands",
+        kind="command",
+        object_kind="callable",
+        api_version=None,
+        version_policy="none",
+        absence_policy="warn_skip",
+        conformance_kit=None,
+    ),
+}
+"""Every pyramids plugin seam, keyed by a short name, with its contract recorded as data (#2017)."""
 
 
 def extra_missing(extra: Any) -> bool:
