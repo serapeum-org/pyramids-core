@@ -1,74 +1,75 @@
-"""No registry-discovery doctest asserts a bare `{}` as the result of a `*_drivers()` call (#2020).
+"""No doctest expects a plugin registry to be empty.
 
-PR #1983 fixed the raster / vector / sampling / mesh discovery doctests that showed `{}` as the
-expected result of a bare `*_drivers()` call. That expectation is a time bomb: it passes only while
-no plugin is installed and fails the instant one registers -- including on any CI job that bundles
-a plugin. The safe shapes PR #1983 established assert `isinstance(..., dict)` and inspect the names,
-never a bare `{}`. This guard pins that fix so it cannot regress anywhere in the source tree.
-
-It flags only the dangerous shape -- a doctest line whose whole expression is a bare registry call
-(optionally module-qualified), echoing the registry dict, immediately followed by a `{}` expected
-line. An assignment (`drivers = raster_drivers()`) or a wrapped call (`sorted(raster_drivers())`)
-echoes nothing or a list, so neither is flagged.
+What a registry holds depends on which plugins are installed, so an example showing `{}` passes on
+a clean checkout and fails as soon as one registers. The scan reads source only: it gives the same
+answer with and without plugins.
 """
 
 from __future__ import annotations
 
-import re
+import ast
+import doctest
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.core
+
 _SRC = Path(__file__).resolve().parents[2] / "src" / "pyramids"
-_BARE_REGISTRY_CALL = re.compile(
-    r"^[\w.]*(?:raster_drivers|vector_drivers|sampling_drivers|mesh_drivers|plot_backends)\(\)$"
-)
+
+# The getter of each of the nine seams, and how it prints when nothing is installed.
+_EMPTY = {
+    "raster_drivers": "{}",
+    "vector_drivers": "{}",
+    "sampling_drivers": "{}",
+    "mesh_drivers": "{}",
+    "compute_backends": "{}",
+    "plot_backends": "{}",
+    "gpu_backends": "{}",
+    "companion_plugin_dirs": "()",
+    "discover_plugins": "[]",
+}
+_DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
-def _bare_empty_dict_offenders(lines: list[str]) -> list[int]:
-    """Return the 1-based line numbers of bare-registry-call doctests expecting `{}`.
-
-    Args:
-        lines: The source lines of a module (no trailing newlines needed).
-
-    Returns:
-        The 1-based indices of each `>>>` line that is a bare registry call followed by a `{}`
-        expected-output line; empty when the module has none.
-    """
-    offenders: list[int] = []
-    for index in range(len(lines) - 1):
-        stripped = lines[index].strip()
-        if stripped.startswith(">>>"):
-            expression = stripped[3:].strip()
-            if (
-                _BARE_REGISTRY_CALL.match(expression)
-                and lines[index + 1].strip() == "{}"
-            ):
-                offenders.append(index + 1)
-    return offenders
-
-
-class TestRegistryDoctestShape:
-    """The detector flags the dangerous shape, and no source module exhibits it."""
-
-    def test_detector_flags_a_bare_empty_dict_registry_doctest(self):
-        bad = [">>>     raster_drivers()", "            {}", ""]
-        assert _bare_empty_dict_offenders(bad) == [1]
-
-    def test_detector_ignores_assignments_and_wrapped_calls(self):
-        safe = [
-            ">>> drivers = raster_drivers()",
-            "{}",
-            ">>> sorted(vector_drivers())",
-            "[]",
-        ]
-        assert _bare_empty_dict_offenders(safe) == []
-
-    def test_no_source_module_expects_a_bare_empty_dict_registry(self):
-        offenders: list[str] = []
-        for path in _SRC.rglob("*.py"):
-            for line_number in _bare_empty_dict_offenders(
-                path.read_text(encoding="utf-8").splitlines()
-            ):
-                offenders.append(f"{path.relative_to(_SRC)}:{line_number}")
-        assert not offenders, "registry doctests asserting a bare {}: " + ", ".join(
-            offenders
+def _offenders(source: str) -> list[int]:
+    """Return the lines of doctests that call a registry getter and expect it to be empty."""
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        docstring = (
+            ast.get_docstring(node, clean=False)
+            if isinstance(node, _DOCUMENTED)
+            else None
         )
+        for example in doctest.DocTestParser().get_examples(docstring or ""):
+            expected = example.want.strip().splitlines()[:1]
+            called = {
+                getattr(call.func, "attr", getattr(call.func, "id", None))
+                for call in ast.walk(ast.parse(example.source))
+                if isinstance(call, ast.Call)
+            }
+            if expected and expected[0] in {_EMPTY[n] for n in called & set(_EMPTY)}:
+                lines.append(node.body[0].lineno + example.lineno)
+    return sorted(lines)
+
+
+@pytest.mark.parametrize("getter", _EMPTY)
+def test_the_scan_finds_an_empty_expectation(getter):
+    source = f'def f():\n    """Doc.\n\n    >>> m.{getter}()\n    {_EMPTY[getter]}\n    """\n'
+    assert _offenders(source) == [4]
+
+
+def test_the_scan_ignores_other_empty_results():
+    source = '"""Doc.\n\n>>> signer.gdal_env()\n{}\n>>> d = raster_drivers()\n"""\n'
+    assert _offenders(source) == []
+
+
+def test_no_doctest_expects_an_empty_registry():
+    offenders = [
+        f"{path.relative_to(_SRC).as_posix()}:{line}"
+        for path in sorted(_SRC.rglob("*.py"))
+        for line in _offenders(path.read_text(encoding="utf-8"))
+    ]
+    assert not offenders, (
+        f"these examples break once a plugin is installed: {offenders}"
+    )
