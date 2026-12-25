@@ -65,6 +65,7 @@ from pyramids.netcdf.cf import (
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionInfo
+from pyramids.netcdf.utils import is_cf_time_units
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,13 @@ class _Variables(_Engine["NetCDFBase"]):
                 newly created, labelled dimension is stamped; a dimension already in the
                 store keeps what it was created with. A join uses this so a variable it
                 adds after the first keeps its band axis' calendar through `to_file`
-                (#1179). Defaults to None.
+                (#1179). Defaults to None, which takes the time units `dataset` itself
+                carries.
+
+        Warns:
+            UserWarning: The container's dimension of that name holds other coordinate values,
+                or reads the same ones as other dates, so the variable was written on a new
+                dimension the message names.
             copy: When True (the default) an in-memory container is copied
                 before mutation so that any handle sharing the same backing
                 `gdal.Dataset` (a `get_group()` view, or a caller holding
@@ -197,6 +204,11 @@ class _Variables(_Engine["NetCDFBase"]):
             work, rg = nc._writable_root_group()
             nc._replace_raster(work)
 
+        # Before the labels are resolved below, which fills in the ones the caller left out.
+        dim_attrs = {
+            **_source_time_attrs(dataset, band_dim_values),
+            **(dim_attrs or {}),
+        } or None
         band_dim_name, band_dim_values, attrs, band = _resolve_band_metadata(
             dataset, band_dim_name, band_dim_values, attrs
         )
@@ -320,6 +332,31 @@ class _Variables(_Engine["NetCDFBase"]):
                 `variable_name` does not resolve in the source. An unresolved
                 name used to be skipped, so a typo returned `None` and left
                 this container unchanged with nothing said.
+
+        Warns:
+            UserWarning: A variable's time dimension holds other dates than this container's
+                dimension of that name, so it was copied onto one of its own, which the
+                message names.
+        """
+        self._copy_variables(dataset, variable_name, copy=copy)
+
+    def _copy_variables(
+        self,
+        dataset: Dataset | NetCDFBase,
+        variable_name: str | None,
+        *,
+        copy: bool,
+        follow_labels: bool = False,
+    ):
+        """What :meth:`add_variable` does, and what carrying an auxiliary through an operation does.
+
+        Args:
+            dataset: As :meth:`add_variable` takes it.
+            variable_name: As :meth:`add_variable` takes it.
+            copy: As :meth:`add_variable` takes it.
+            follow_labels: Put a variable on this container's time dimension even when that holds
+                other dates. For an auxiliary carried through an operation that relabelled the
+                axis (`convert_calendar`, `assign_coords`): its steps are the relabelled ones.
         """
         nc = self._ds
         working_group = nc._working_group()
@@ -358,7 +395,7 @@ class _Variables(_Engine["NetCDFBase"]):
             # use a suffixed name to avoid overwriting the original.
             existing = dst_rg.GetMDArrayNames() or []
             target_name = _free_target_name(var, existing)
-            nc._add_md_array_to_group(dst_rg, target_name, md_arr)
+            nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow_labels)
 
         if not in_place:
             nc._replace_raster(dst)
@@ -709,6 +746,35 @@ def _resolve_band_metadata(
     return band_dim_name, band_dim_values, attrs, band
 
 
+def _source_time_attrs(
+    dataset: Dataset, band_dim_values: list | None
+) -> dict[str, dict[str, str]]:
+    """The CF time attributes a raster carries for its own band dimensions.
+
+    Args:
+        dataset: The raster being written into a container.
+        band_dim_values: The labels the caller passed, or `None`. Labels other than the
+            raster's own are not described by its units, so nothing is taken then.
+
+    Returns:
+        dict[str, dict[str, str]]: `{dimension: {"units": …, "calendar": …}}`, empty for a
+        plain raster.
+    """
+    # Local import breaks the netcdf.py <-> engines.variables import cycle.
+    from pyramids.netcdf.netcdf import NetCDFBase
+
+    own = band_dim_values is None or list(band_dim_values) == list(
+        getattr(dataset, "_band_dim_values", None) or []
+    )
+    if not own:
+        carried = {}
+    elif isinstance(dataset, NetCDFBase):
+        carried = dataset._resolved_band_dim_time_attrs()
+    else:
+        carried = getattr(dataset, "_band_dim_time_attrs", {})
+    return NetCDFBase._cf_axis_attributes(carried) or {}
+
+
 def _is_text_axis(values: np.ndarray) -> bool:
     """Whether a coordinate axis holds text rather than numbers.
 
@@ -800,7 +866,7 @@ def _carry_band_dim_attrs(
     dim_name: str,
     created: Any,
     labelled: bool,
-    preexisting: bool,
+    known: set[str],
     dim_attrs: dict[str, dict[str, str]] | None,
 ) -> None:
     """Write a band dimension's carried CF attributes onto its coordinate array.
@@ -817,10 +883,12 @@ def _carry_band_dim_attrs(
         dim_name: The dimension's name.
         created: The dimension just returned by `_get_or_create_dimension`.
         labelled: Whether the caller supplied this axis' coordinate values.
-        preexisting: Whether a dimension of this name was already in the store.
+        known: The names of the dimensions the store had before this one was asked for. Tested
+            against `created`'s own name, which differs from `dim_name` when the store's
+            `dim_name` holds another axis: a new `time_4` needs its units written (#2030).
         dim_attrs: CF attributes keyed by dimension name, or `None`.
     """
-    if preexisting or not labelled:
+    if created.GetName() in known or not labelled:
         return
     carried = (dim_attrs or {}).get(dim_name)
     if carried:
@@ -828,9 +896,26 @@ def _carry_band_dim_attrs(
         # reached by name there. A dimension just created on this MEM group always has one,
         # so the `is not None` guard covers a driver that refuses rather than any supported
         # path — it is not covered, and cannot be (as in `_create_extra_dimensions`).
-        indexing = created.GetIndexingVariable() or rg.OpenMDArray(dim_name)
+        indexing = created.GetIndexingVariable() or rg.OpenMDArray(created.GetName())
         if indexing is not None:
             write_attributes_to_md_array(indexing, carried)
+
+
+def _time_pair(attrs: dict[str, Any] | None) -> tuple[str, str] | None:
+    """The CF time `(units, calendar)` in a dimension's attributes, or `None`.
+
+    Args:
+        attrs: The attributes, or `None`.
+
+    Returns:
+        tuple[str, str] | None: The pair, the calendar defaulting to `"standard"`; `None` when
+        there are no units or they are not time units.
+    """
+    units = (attrs or {}).get("units")
+    pair = None
+    if units is not None and is_cf_time_units(units):
+        pair = (units, (attrs or {}).get("calendar") or "standard")
+    return pair
 
 
 def _create_multi_band_dims(
@@ -878,11 +963,16 @@ def _create_multi_band_dims(
         # as strings, where the float cast raised on WRF's `Time` stamps (#1181).
         values = np.asarray(values)
         created = nc._get_or_create_dimension(
-            rg, dim_name, values, _coordinate_dtype(values, coord_dtype), dim_type
+            rg,
+            dim_name,
+            values,
+            _coordinate_dtype(values, coord_dtype),
+            dim_type,
+            time_attrs=_time_pair((dim_attrs or {}).get(dim_name))
+            if labelled
+            else None,
         )
-        _carry_band_dim_attrs(
-            rg, dim_name, created, labelled, dim_name in known, dim_attrs
-        )
+        _carry_band_dim_attrs(rg, dim_name, created, labelled, known, dim_attrs)
         band_dims.append(created)
     return band_dims
 
@@ -968,9 +1058,7 @@ def _build_variable_mdarray(
             labelled = band_dim_values is not None
             if band_dim_values is None:
                 band_dim_values = list(range(arr.shape[0]))
-            preexisting = band_dim_name in {
-                dimension.GetName() for dimension in rg.GetDimensions() or []
-            }
+            known = {dimension.GetName() for dimension in rg.GetDimensions() or []}
             # `np.asarray`, not `dtype=np.float64`: a text axis stays text (#1181).
             band_values = np.asarray(band_dim_values)
             dim_band = nc._get_or_create_dimension(
@@ -979,9 +1067,14 @@ def _build_variable_mdarray(
                 band_values,
                 _coordinate_dtype(band_values, coord_dtype),
                 gdal.DIM_TYPE_TEMPORAL,
+                time_attrs=(
+                    _time_pair((dim_attrs or {}).get(band_dim_name))
+                    if labelled
+                    else None
+                ),
             )
             _carry_band_dim_attrs(
-                rg, band_dim_name, dim_band, labelled, preexisting, dim_attrs
+                rg, band_dim_name, dim_band, labelled, known, dim_attrs
             )
         md_arr = rg.CreateMDArray(variable_name, [dim_band, dim_y, dim_x], data_dtype)
     else:

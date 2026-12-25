@@ -136,6 +136,7 @@ from pyramids.netcdf.utils import (
     create_time_conversion_func,
     is_cf_time_units,
     read_cf_attributes,
+    same_time_axis,
 )
 
 if TYPE_CHECKING:
@@ -7471,7 +7472,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # `result` is the private container the fan-out built; nothing else
                 # references its raster yet, so carry each aux var in place (copy=False)
                 # to avoid a full MEM copy per aux variable (#143).
-                result.variables.add(self, var_name, copy=False)
+                result._varops._copy_variables(
+                    self, var_name, copy=False, follow_labels=True
+                )
             except (RuntimeError, TypeError, ValueError) as exc:
                 # `TypeError` too: a string array with a NULL entry reads back
                 # with `None` in it, and writing that list raises "sequence must
@@ -7612,11 +7615,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Rejects a spatial variable with two or more band dimensions and a string/object-typed
         auxiliary variable — shapes the writer cannot handle, for which the caller falls back to the
-        eager build.
+        eager build. So does a band dimension two variables label differently (two groups, each
+        with its own `time`): the streamed file has one dimension per name, and the second
+        variable would be written on the first one's dates (#2030).
         """
+        axes: dict[str, tuple] = {}
         for name in spatial_vars:
-            if len(spatial_var_objs[name]._band_dim_names) >= 2:
+            var = spatial_var_objs[name]
+            if len(var._band_dim_names) >= 2:
                 return False
+            units = var._resolved_band_dim_time_attrs()
+            for dim, size in zip(var._band_dim_names, var._band_dim_sizes):
+                axis = (size, var._band_dim_values_map.get(dim), units.get(dim))
+                if axes.setdefault(dim, axis) != axis:
+                    return False
         for name in aux_vars:
             # Through the resolver: an aux name from the readable enumeration may
             # be group-qualified, which `OpenMDArray` alone does not walk.
@@ -7716,7 +7728,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # axis through `_create_dimension`; writing nothing here left
                 # the two spellings of one call disagreeing about whether the
                 # streamed file's `time` axis declares itself a time axis.
-                build_coordinate_attrs(bd),
+                {
+                    **build_coordinate_attrs(bd),
+                    **(NetCDFBase._source_dim_attrs(var, [bd]) or {}).get(bd, {}),
+                },
             )
         var_specs[name] = ((bd, "y", "x"), np.dtype(res.numpy_dtype[0]), attrs)
 
@@ -8140,7 +8155,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     ),
                     no_data_value=var_ndv_scalar,
                     variable_name=var_name,
-                    dims=ExtraDimensions(dims=extra_dims),
+                    # The time units go into the store with the labels, or every date is lost
+                    # (#2030); a later variable's travel on `ds` below.
+                    dims=ExtraDimensions(
+                        dims=extra_dims,
+                        attrs=NetCDFBase._source_dim_attrs(var, var._band_dim_names),
+                    ),
                 )
                 # `from_array` takes only CF *global* attributes, so the source
                 # variable's own attributes (`long_name`, `standard_name`, ...)
@@ -9070,6 +9090,39 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 source._resolved_band_dim_time_attrs()
             )
         return names, attrs
+
+    def _kept_time_attrs(self, kept: Iterable[str]) -> dict[str, tuple[str, str]]:
+        """The time units a result of this variable carries: those of the dimensions it keeps.
+
+        The one rule for whether a band dimension's `(units, calendar)` survive an operation.
+        An operation that changes what the stamps mean declares its own pair over this.
+
+        Args:
+            kept: The band dimensions the result has, under this variable's names, less any it
+                holds without coordinates.
+
+        Returns:
+            dict[str, tuple[str, str]]: `{dimension: (units, calendar)}`.
+        """
+        names = set(kept)
+        return {
+            name: pair
+            for name, pair in self._resolved_band_dim_time_attrs().items()
+            if name in names
+        }
+
+    @staticmethod
+    def _source_dim_attrs(source: NetCDFBase, kept: Iterable[str]) -> dict | None:
+        """:meth:`_kept_time_attrs` of `source`, as the attributes a store writes.
+
+        Args:
+            source: The variable a rebuild copies.
+            kept: The band dimensions it keeps.
+
+        Returns:
+            dict | None: As :meth:`_cf_axis_attributes` returns.
+        """
+        return NetCDFBase._cf_axis_attributes(source._kept_time_attrs(kept))
 
     @staticmethod
     def _cf_axis_attributes(time_attrs: dict | None) -> dict | None:
@@ -14112,7 +14165,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
 
     @staticmethod
-    def _resolve_dst_dimensions(dst_group, src_dims):
+    def _resolve_dst_dimensions(dst_group, src_dims, follow_labels=False):
         """Map source dimensions onto `dst_group`, creating any that are missing.
 
         Reuses a destination dimension when one already exists with the same
@@ -14120,6 +14173,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         their dimensions); otherwise recreates it from the source dimension's
         name, type, direction, and size. This lets `_add_md_array_to_group`
         copy a variable into a *different* container's group.
+
+        A **time** dimension is reused only when it also holds the source's dates; otherwise the
+        source's stamps and units get a dimension of their own, with a warning naming it. A name
+        and a length in common gave the copied variable the destination's dates (#2030).
+        `follow_labels` takes the destination's dates when no dimension there holds the source's,
+        which is what an auxiliary carried through a relabelling needs.
         """
         existing = {dim.GetName(): dim for dim in (dst_group.GetDimensions() or [])}
         resolved = []
@@ -14127,7 +14186,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             size = dim.GetSize()
             match = existing.get(dim.GetName())
             if match is not None and match.GetSize() == size:
-                resolved.append(match)
+                resolved.append(
+                    NetCDFBase._matching_time_axis(dst_group, dim, match, follow_labels)
+                )
                 continue
             # Name taken by a different-sized dimension: fall back to a size-suffixed name (matching
             # _get_or_create_dimension), reusing a same-size match and uniquifying on any collision.
@@ -14146,6 +14207,90 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             existing[name] = new_dim
             resolved.append(new_dim)
         return resolved
+
+    @staticmethod
+    def _matching_time_axis(
+        dst_group: gdal.Group,
+        source: gdal.Dimension,
+        match: gdal.Dimension,
+        follow_labels: bool = False,
+    ) -> gdal.Dimension:
+        """`match`, or a dimension of its own for a `source` whose dates `match` does not hold.
+
+        Args:
+            dst_group: The group being copied into.
+            source: The dimension of the array being copied.
+            match: The destination's dimension of the same name and length.
+            follow_labels: Create nothing: fall back to `match` when no dimension of the
+                destination holds the source's dates.
+
+        Returns:
+            gdal.Dimension: `match` when `source` is no time axis, when `match` has no
+            coordinates to contradict it, or when the two hold the same dates.
+        """
+        stamps = source.GetIndexingVariable()
+        attrs = {} if stamps is None else read_cf_attributes(stamps)
+        pair = _variables._time_pair(attrs)
+        result = match
+        if pair is not None and match.GetIndexingVariable() is not None:
+            name = source.GetName()
+            values = np.asarray(NetCDFBase._read_band_dim_values(source))
+            existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
+            holder = NetCDFBase._dimension_holding(existing, name, values, pair)
+            if holder is None and not follow_labels:
+                holder = NetCDFBase._get_or_create_dimension(
+                    dst_group,
+                    name,
+                    values,
+                    stamps.GetDataType(),
+                    source.GetType(),
+                    time_attrs=pair,
+                )
+                _variables._carry_band_dim_attrs(
+                    dst_group,
+                    name,
+                    holder,
+                    True,
+                    set(existing),
+                    NetCDFBase._cf_axis_attributes({name: pair}),
+                )
+            result = match if holder is None else holder
+        return result
+
+    @staticmethod
+    def _dimension_holding(
+        existing: dict[str, gdal.Dimension],
+        dim_name: str,
+        values: np.ndarray,
+        time_attrs: tuple[str, str] | None,
+    ) -> gdal.Dimension | None:
+        """The dimension named `dim_name`, or a suffixed one of it, that holds this axis.
+
+        A suffixed sibling may already hold exactly these coordinates: the same reordered axis
+        written twice must land on one dimension, not on `time_4` and then `time_4_2`, which
+        would leave a CF reader looking at two unrelated axes carrying the same stamps.
+
+        Args:
+            existing: The group's dimensions, by name.
+            dim_name: The wanted name.
+            values: The coordinate values.
+            time_attrs: Their CF time `(units, calendar)`, or `None`.
+
+        Returns:
+            gdal.Dimension | None: The first match, the exact name before its siblings.
+        """
+        named = [existing[dim_name]] if dim_name in existing else []
+        siblings = [
+            one for name, one in existing.items() if name.startswith(f"{dim_name}_")
+        ]
+        return next(
+            (
+                one
+                for one in named + siblings
+                if NetCDFBase._dimension_holds(one, values, time_attrs)
+            ),
+            None,
+        )
 
     @staticmethod
     def _rewritten_attribute_value(name, value, dim_rename):
@@ -14300,7 +14445,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         NetCDFBase._copy_md_array_attributes(src_mdarray, dst_mdarray, dim_rename)
 
     @staticmethod
-    def _add_md_array_to_group(dst_group, var_name, src_mdarray):
+    def _add_md_array_to_group(dst_group, var_name, src_mdarray, follow_labels=False):
         """Copy an MDArray into `dst_group`, preserving data, packing, and metadata.
 
         Dimensions are resolved against the destination group, so the source may
@@ -14317,6 +14462,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dst_group: The `gdal.Group` to create the copy in.
             var_name: The name to create it under.
             src_mdarray: The `gdal.MDArray` to copy.
+            follow_labels: As :meth:`_resolve_dst_dimensions` takes it.
 
         Raises:
             RuntimeError: GDAL refuses the string write; its Python `Write` rejects
@@ -14331,7 +14477,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dst_group,
             var_name,
             src_mdarray,
-            NetCDFBase._resolve_dst_dimensions(dst_group, src_mdarray.GetDimensions()),
+            NetCDFBase._resolve_dst_dimensions(
+                dst_group, src_mdarray.GetDimensions(), follow_labels
+            ),
             derive_dtype_from_values=True,
         )
 
@@ -14583,7 +14731,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _get_or_create_dimension(
-        rg: gdal.Group, dim_name: str, values: np.ndarray, dtype, dim_type=None
+        rg: gdal.Group,
+        dim_name: str,
+        values: np.ndarray,
+        dtype,
+        dim_type=None,
+        time_attrs: tuple[str, str] | None = None,
     ) -> gdal.Dimension:
         """Reuse an existing dimension or create a new one.
 
@@ -14594,6 +14747,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         `[0, 6, 12, 18]`, so each plane landed on the wrong stamp. On any mismatch — a
         different length or different values — a suffixed dimension is created instead.
 
+        So it is on a match of the values alone when `time_attrs` reads them as other dates:
+        `[0, 24]` in hours, written on the store's `[0, 24]` in days, became 25 days (#2030).
+
         Args:
             rg: The root group of the multidimensional dataset.
             dim_name: Name of the dimension (e.g., `"x"`, `"time"`).
@@ -14601,36 +14757,28 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dtype: GDAL `ExtendedDataType` for the indexing variable.
             dim_type: GDAL dimension type constant (e.g.,
                 `gdal.DIM_TYPE_HORIZONTAL_X`). Defaults to None.
+            time_attrs: The CF time `(units, calendar)` of `values`. Defaults to None, for
+                values that declare none, which are matched as numbers.
 
         Returns:
-            gdal.Dimension: The reused or newly created dimension.
+            gdal.Dimension: The reused or newly created dimension. A new one does not declare
+            `time_attrs`; the caller writes them.
         """
         existing = {
             dimension.GetName(): dimension for dimension in rg.GetDimensions() or []
         }
         wanted = dim_name
-        reused = existing.get(dim_name)
-        if reused is not None and not NetCDFBase._dimension_holds(reused, values):
-            # A suffixed sibling may already hold exactly these coordinates: the same
-            # reordered axis written twice must land on one dimension, not on `time_4` and
-            # then `time_4_2`, which would leave a CF reader looking at two unrelated axes
-            # carrying the same stamps.
-            reused = next(
-                (
-                    sibling
-                    for name, sibling in existing.items()
-                    if name.startswith(f"{wanted}_")
-                    and NetCDFBase._dimension_holds(sibling, values)
-                ),
-                None,
-            )
+        reused = None
+        if dim_name in existing:
+            reused = NetCDFBase._dimension_holding(existing, wanted, values, time_attrs)
+        if dim_name in existing and reused is not existing[dim_name]:
             if reused is None:
                 dim_name = NetCDFBase._unused_dimension_name(
                     existing, wanted, len(values)
                 )
             written = reused.GetName() if reused is not None else dim_name
             warnings.warn(
-                f"the axis holds different coordinate values from the store's own "
+                f"the axis holds different coordinate values or time units from the store's own "
                 f"{wanted!r}, which one netCDF dimension cannot carry at once, so it was "
                 f"written as {written!r}. Select on the result under that name.",
                 stacklevel=2,
@@ -14872,7 +15020,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return same
 
     @staticmethod
-    def _dimension_holds(dimension: gdal.Dimension, values: np.ndarray) -> bool:
+    def _dimension_holds(
+        dimension: gdal.Dimension,
+        values: np.ndarray,
+        time_attrs: tuple[str, str] | None = None,
+    ) -> bool:
         """Whether an existing dimension already carries exactly `values`, in order.
 
         A dimension with no indexing variable carries no values to disagree with, so it
@@ -14882,6 +15034,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             dimension: The dimension found under the wanted name.
             values: The coordinate values about to be written.
+            time_attrs: Their CF time `(units, calendar)`, when they have one. The dimension must
+                then declare time units too, and read `values` as the same dates
+                (:func:`~pyramids.netcdf.utils.same_time_axis`).
 
         Returns:
             bool: `True` when the dimension can be reused as it stands.
@@ -14895,6 +15050,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     NetCDFBase._same_stamp(one, other)
                     for one, other in zip(stored, wanted)
                 )
+                if holds and time_attrs is not None:
+                    declared = _variables._time_pair(
+                        read_cf_attributes(dimension.GetIndexingVariable())
+                    )
+                    holds = declared is not None and same_time_axis(
+                        values, declared, time_attrs
+                    )
         return holds
 
     @staticmethod

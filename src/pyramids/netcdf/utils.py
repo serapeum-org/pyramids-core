@@ -1496,6 +1496,50 @@ def decode_cf_time(
     return decoded
 
 
+def same_time_axis(values: Any, left: tuple[str, str], right: tuple[str, str]) -> bool:
+    """Whether two `(units, calendar)` pairs give the same numbers the same dates.
+
+    What decides whether two variables can share one time dimension: the dimension holds one row
+    of numbers under one pair, so a variable whose own pair reads those numbers differently
+    needs a dimension of its own.
+
+    Args:
+        values: The numbers both axes hold.
+        left: One axis' CF time units and calendar.
+        right: The other's.
+
+    Returns:
+        bool: `True` when the pairs are equal, or both decode `values` to the same instants in
+        the same family of calendars. `False` when either cannot decode them.
+
+    Examples:
+        - One origin spelled two ways is one axis, and days are not hours:
+            ```python
+            >>> from pyramids.netcdf.utils import same_time_axis
+            >>> hours = ("hours since 2000-01-01", "standard")
+            >>> same_time_axis([0, 24], hours, ("hours since 2000-01-01 00:00", "gregorian"))
+            True
+            >>> same_time_axis([0, 24], hours, ("days since 2000-01-01", "standard"))
+            False
+
+            ```
+    """
+    same = left == right
+    if not same and _is_standard_calendar(left[1]) == _is_standard_calendar(right[1]):
+        try:
+            numbers = np.asarray(values, dtype=np.float64)
+            same = bool(
+                np.array_equal(
+                    decode_cf_time(numbers, *left), decode_cf_time(numbers, *right)
+                )
+            )
+        except (TypeError, ValueError, OverflowError):
+            # Units, a calendar or stamps that will not decode, or instants of two calendars
+            # that cannot be compared: nothing says the two axes agree.
+            same = False
+    return same
+
+
 def encode_cf_time(value: Any, unit: str, calendar: str = "standard") -> float:
     """Convert a date string / datetime to a coordinate's numeric CF scale.
 
@@ -2181,4 +2225,5 @@ __all__ = [
     "is_cf_time_units",
     "read_cf_attributes",
     "resolve_full_name",
+    "same_time_axis",
 ]

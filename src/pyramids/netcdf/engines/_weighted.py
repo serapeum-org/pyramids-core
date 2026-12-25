@@ -198,13 +198,7 @@ def _weighted_container(
             values_map,
             source=var,
         )
-        time_attrs.update(
-            {
-                name: attrs
-                for name, attrs in var._resolved_band_dim_time_attrs().items()
-                if name in band_names
-            }
-        )
+        time_attrs = {**var._kept_time_attrs(band_names), **time_attrs}
     if not found:
         named = (
             repr(dims)
