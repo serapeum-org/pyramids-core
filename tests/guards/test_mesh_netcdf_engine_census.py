@@ -550,10 +550,9 @@ class TestTheOptionListsAgree:
 
     def test_a_bad_interpolation_method_is_refused_in_the_same_words(self):
         """The message is the same but for the member it names, which each side has its own of."""
-        cube_text = inspect.getsource(cube_selection)
-        mesh_text = inspect.getsource(mesh_dataset)
         ending = '() method must be one of {list(_INTERP_KINDS)}, got {method!r}."'
-        assert ending in cube_text and ending in mesh_text
+        for module in (cube_selection, mesh_dataset):
+            assert ending in inspect.getsource(module), module.__name__
 
 
 class TestTheCensusCatchesDrift:

@@ -179,8 +179,9 @@ ENTRIES = {
 def test_a_donor_keeps_its_own_dates(entry, stamps, pair):
     """2000-01-02 became 2000-01-25, or lost its units, or took the receiver's stamps."""
     receiver = _cube("a", [0.0, 24.0], DAYS)
+    donor = _cube("b", stamps, pair)
     with pytest.warns(UserWarning, match="'time_2'"):
-        ENTRIES[entry](receiver, _cube("b", stamps, pair))
+        ENTRIES[entry](receiver, donor)
     assert _read_dates(receiver, "b") == _dates(stamps, pair)
     assert _read_dates(receiver, "a") == _dates([0.0, 24.0], DAYS)
 
@@ -203,9 +204,10 @@ def test_a_donor_on_the_same_axis_shares_it(entry, pair):
 def test_a_second_donor_joins_the_axis_the_first_one_made():
     """Two hourly donors land on one `time_2`, not on `time_2` and `time_2_2`."""
     receiver = _cube("a", [0.0, 24.0], DAYS)
-    with pytest.warns(UserWarning, match="'time_2'"):
-        receiver.update(_cube("b", [0.0, 24.0], HOURS))
-        receiver.update(_cube("c", [0.0, 24.0], HOURS))
+    for name in ("b", "c"):
+        donor = _cube(name, [0.0, 24.0], HOURS)
+        with pytest.warns(UserWarning, match="'time_2'"):
+            receiver.update(donor)
     assert receiver.get_variable("c")._band_dim_names == ("time_2",)
 
 
@@ -282,10 +284,12 @@ def test_a_flag_on_its_own_axis_is_not_streamed(tmp_path):
 def test_adding_a_longer_axis_brings_its_dates():
     """It took a `time_3` of the right length: another donor's dates, or none at all."""
     receiver = _cube("a", [0.0, 24.0], DAYS)
+    hourly = _cube("b", [0.0, 1.0, 2.0], HOURS)
+    daily = _cube("c", [100.0, 101.0, 102.0], DAYS)
     with pytest.warns(UserWarning, match="'time_3'"):
-        receiver.variables.add(_cube("b", [0.0, 1.0, 2.0], HOURS))
+        receiver.variables.add(hourly)
     with pytest.warns(UserWarning, match="'time_3_2'"):
-        receiver.variables.add(_cube("c", [100.0, 101.0, 102.0], DAYS))
+        receiver.variables.add(daily)
     assert _read_dates(receiver, "b") == _dates([0.0, 1.0, 2.0], HOURS)
     assert _read_dates(receiver, "c") == _dates([100.0, 101.0, 102.0], DAYS)
 
