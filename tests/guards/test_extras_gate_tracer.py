@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from pyramids.base._errors import OptionalPackageDoesNotExist
 from tests._extras_tracer import PACKAGE_MARKERS, TRACED_GATE, ExtrasGateTracer
 
-pytestmark = pytest.mark.core
+# `core` is declared per class, not per module: `TestUnderXdist` needs pytest-xdist, which some
+# extras-free wheel jobs do not install, so it must not be selected by their `-m core`.
 
 
 def _utils_ast() -> ast.Module:
@@ -83,6 +85,7 @@ class _Recorded:
         return (_Mark(name) for name in self._markers)
 
 
+@pytest.mark.core
 class TestOffenders:
     """Tests for `ExtrasGateTracer.offenders`."""
 
@@ -171,6 +174,7 @@ class TestOffenders:
         ], tracer.offenders()
 
 
+@pytest.mark.core
 class TestPackageMarkerMap:
     """Tests for the package-name to marker-name map and the gate it is read against."""
 
@@ -190,20 +194,6 @@ class TestPackageMarkerMap:
         assert callable(getattr(_utils, TRACED_GATE, None)), (
             f"{TRACED_GATE} is not a callable on pyramids.base._utils"
         )
-
-    @pytest.mark.parametrize(
-        "requested, expected",
-        [
-            ("cleopatra.basemap.tiles", "cleopatra"),
-            ("dask.array", "dask"),
-            ("zarr", "zarr"),
-        ],
-    )
-    def test_a_dotted_request_resolves_to_its_top_level_package(
-        self, requested, expected
-    ):
-        """A dotted module request keys on its top-level name; `import_basemap` really sends one."""
-        assert requested.split(".")[0] == expected, requested
 
     def test_an_unmapped_package_has_no_marker(self):
         """A gated package outside the map yields no marker, so nothing is recorded for it."""
@@ -269,6 +259,7 @@ class _Node:
             self.workeroutput = workeroutput
 
 
+@pytest.mark.core
 class TestWorkerCollection:
     """Tests for `pytest_testnodedown`, the controller side of the xdist hand-off."""
 
@@ -299,6 +290,7 @@ class TestWorkerCollection:
         assert tracer.offenders() == [], tracer.offenders()
 
 
+@pytest.mark.core
 class TestIndirection:
     """The decisive guard: a gate reached without naming it in the test body is still seen."""
 
@@ -399,25 +391,20 @@ class TestIndirection:
         assert "test_through_a_helper  ->  add @pytest.mark.zarr" in proc.stdout, tail
         assert proc.returncode == 1, f"expected exit 1, got {proc.returncode}\n{tail}"
 
-    def test_an_offender_in_an_xdist_worker_still_fails_the_run(self, tmp_path: Path):
-        """The report survives pytest-xdist, which is how CI runs the whole `tests/netcdf` subtree.
+    def test_the_plugin_loads_without_xdist(self, tmp_path: Path):
+        """The tracer still reports where pytest-xdist is absent, as in the wheel containers.
 
-        A worker's `session.exitstatus` never reaches the controller, and xdist unregisters the
-        terminal reporter inside workers, so a plugin that only mutates those loses both halves of
-        its report. `tests.yml:84` runs `tests/netcdf` with `-n auto --dist loadfile`, and
-        `:97` excludes that subtree from the serial leg, so a silent tracer there covers nothing --
-        including #1987, which was fixed inside it.
+        `pytest_testnodedown` is xdist's hook. Declared as an ordinary hook it made pytest abort
+        with `PluginValidationError: unknown hook` (exit 3) before running a single test.
         """
-        project = tmp_path / "xdist"
+        project = tmp_path / "no_xdist"
         project.mkdir()
         proc = self._run_inner(
-            project, "pytest.mark.core", extra_args=("-n", "2", "--dist", "loadfile")
+            project, "pytest.mark.core", extra_args=("-p", "no:xdist")
         )
-        tail = proc.stdout[-3000:]
-        assert "test_through_a_helper  ->  add @pytest.mark.plot" in proc.stdout, tail
-        assert proc.returncode == 1, (
-            f"expected exit 1 under xdist, got {proc.returncode}\n{tail}"
-        )
+        output = (proc.stdout + proc.stderr)[-3000:]
+        assert "test_through_a_helper  ->  add @pytest.mark.plot" in proc.stdout, output
+        assert proc.returncode == 1, f"expected exit 1, got {proc.returncode}\n{output}"
 
     def test_the_marker_clears_the_same_test(self, tmp_path: Path):
         """The identical test passes once it declares `plot` — the tracer only reports a real gap."""
@@ -431,6 +418,31 @@ class TestIndirection:
         assert proc.returncode == 0, f"expected exit 0, got {proc.returncode}\n{tail}"
 
 
+class TestUnderXdist:
+    """The worker-to-controller hand-off, driven through a real pytest-xdist session."""
+
+    def test_an_offender_in_an_xdist_worker_still_fails_the_run(self, tmp_path: Path):
+        """The report survives pytest-xdist, which is how CI runs the whole `tests/netcdf` subtree.
+
+        A worker's `session.exitstatus` never reaches the controller, and xdist unregisters the
+        terminal reporter inside workers, so a plugin that only mutates those loses both halves of
+        its report. `tests.yml:84` runs `tests/netcdf` with `-n auto --dist loadfile`, and
+        `:97` excludes that subtree from the serial leg, so a silent tracer there covers nothing --
+        including #1987, which was fixed inside it.
+        """
+        project = tmp_path / "xdist"
+        project.mkdir()
+        proc = TestIndirection._run_inner(
+            project, "pytest.mark.core", extra_args=("-n", "2", "--dist", "loadfile")
+        )
+        tail = proc.stdout[-3000:]
+        assert "test_through_a_helper  ->  add @pytest.mark.plot" in proc.stdout, tail
+        assert proc.returncode == 1, (
+            f"expected exit 1 under xdist, got {proc.returncode}\n{tail}"
+        )
+
+
+@pytest.mark.core
 @pytest.mark.core_only  # calls the gates directly to prove the wrapper is transparent
 class TestTheWrapperIsTransparent:
     """The tracer must not reshape what the gate raises or returns."""
@@ -458,15 +470,21 @@ class TestTheWrapperIsTransparent:
             f"tracing changed the gate's outcome: {before} -> {after}"
         )
 
-    def test_a_keyword_call_is_traced_and_passed_through(self):
-        """`require_optional(module_name=...)` is recorded and still reaches the real gate."""
+    def test_a_dotted_keyword_call_is_traced_and_its_error_propagates(self):
+        """`require_optional(module_name="zarr.x")` records `zarr` and the gate's error gets out.
+
+        The submodule exists nowhere, so the gate raises whether or not zarr is installed.
+        """
         from pyramids.base import _utils
 
         tracer = ExtrasGateTracer()
         tracer.install()
         try:
             tracer._current = _Recorded("tests/t.py::test_kw", ("core",))
-            _utils.require_optional(module_name="zarr", message="needs zarr")
+            with pytest.raises(OptionalPackageDoesNotExist, match="^needs zarr$"):
+                _utils.require_optional(
+                    module_name="zarr.no_such_submodule", message="needs zarr"
+                )
         finally:
             tracer._current = None
             tracer.uninstall()

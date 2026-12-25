@@ -11,9 +11,10 @@ through `main(["raster", "advanced", "color-table", ...])`, where the capability
 string literal and no gated name is written in the test body at all.
 
 This tracer watches the gate instead. It wraps `require_optional`, the single helper every
-`import_<package>` guard in `pyramids.base._utils` delegates to, records which test was executing when one fired, and fails the run naming
-every recorded test that lacks the matching marker. It follows indirection to any depth — CLI,
-helper, fixture, property setter — because it observes the call rather than the text.
+`import_<package>` guard in `pyramids.base._utils` delegates to, records which test was executing
+when one fired, and fails the run naming every recorded test that lacks the matching marker. It
+follows indirection to any depth — CLI, helper, fixture, property setter — because it observes the
+call rather than the text.
 
 It reports; it never adds a marker and never skips. A test that trips a gate deliberately, to
 assert the missing-dependency error, opts out with `@pytest.mark.core_only`; a `benchmark`
@@ -178,6 +179,9 @@ class ExtrasGateTracer:
         elif self.offenders():
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
+    # `optionalhook`: pytest-xdist owns this hook, and without xdist pytest rejects the unknown name
+    # and aborts the whole session (exit 3). Several wheel jobs do not install xdist.
+    @pytest.hookimpl(optionalhook=True)
     def pytest_testnodedown(self, node: Any, error: Any) -> None:
         """Collect an xdist worker's offenders as it shuts down (controller side)."""
         forwarded = getattr(node, "workeroutput", {}).get(_WORKER_KEY) or []
