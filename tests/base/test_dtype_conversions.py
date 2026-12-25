@@ -200,6 +200,7 @@ class TestImportCleopatra:
             import_cleopatra("cleopatra is required")
 
 
+@pytest.mark.core_only  # exercises require_cleopatra itself, both present and absent
 class TestRequireCleopatra:
     """Tests for the D-5 ``require_cleopatra`` consolidation helper."""
 

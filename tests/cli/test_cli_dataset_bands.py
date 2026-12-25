@@ -308,6 +308,7 @@ class TestGetMask:
 class TestSetColorRamp:
     """`pyramids set-color-ramp`."""
 
+    @pytest.mark.plot  # set-color-ramp goes through require_cleopatra
     def test_writes_color_table(self, single_band, tmp_path):
         """A two-colour ramp fills one colour entry per value in the range."""
         # set-color-ramp builds the colour table through Dataset._set_color_table, which

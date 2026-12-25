@@ -272,12 +272,14 @@ class TestFromZarr:
         MeshDataset.read_file(_MESH).io.to_zarr(store)
         return store
 
+    @pytest.mark.interop  # from-zarr needs the interop peer; test_missing_extra_is_clean_error deliberately does not
     def test_round_trip(self, tmp_path):
         """read zarr reads a store written by to_zarr and writes a NetCDF."""
         out = str(tmp_path / "fz.nc")
         assert _run(["mesh", "read", "zarr", self._store(tmp_path), out]) == 0
         assert MeshDataset.read_file(out).n_node > 0
 
+    @pytest.mark.interop
     def test_refuses_existing(self, tmp_path):
         """A second read zarr without --overwrite is refused."""
         store = self._store(tmp_path)
