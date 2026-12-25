@@ -57,53 +57,65 @@ def write_single_attr(
             target.DeleteAttribute(name)
         except RuntimeError:
             pass  # nosec B110 - no attribute of that name to replace
-    if isinstance(value, (np.generic, np.ndarray)) and value.dtype.kind in "biuf":
-        value = value.tolist()
-    if isinstance(value, bool):
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Int32),
-        )
-        value = int(value)
-    elif isinstance(value, str):
-        attr = target.CreateAttribute(name, [], gdal.ExtendedDataType.CreateString())
-    elif isinstance(value, float):
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Float64),
-        )
-    elif isinstance(value, int) and -(2**63) <= value < 2**63:
+    shape, data_type, native = _attribute_form(value)
+    target.CreateAttribute(name, shape, data_type).Write(native)
+
+
+def _attribute_form(value: Any) -> tuple[list[int], gdal.ExtendedDataType, Any]:
+    """How an attribute value is stored: its shape, its GDAL type and the value to write.
+
+    Args:
+        value: The value as the caller gave it.
+
+    Returns:
+        tuple: The shape (empty for a scalar), the type, and the value as plain Python.
+    """
+    native = _native_numbers(value)
+    shape: list[int] = []
+    number: int | None = None
+    if isinstance(native, bool):
+        number, native = gdal.GDT_Int32, int(native)
+    elif isinstance(native, int) and -(2**63) <= native < 2**63:
         # GDAL clamps a value that does not fit the type instead of refusing it.
-        fits = -(2**31) <= value < 2**31
-        attr = target.CreateAttribute(
-            name,
-            [],
-            gdal.ExtendedDataType.Create(gdal.GDT_Int32 if fits else gdal.GDT_Int64),
-        )
-    elif isinstance(value, (list, tuple)) and len(value) > 0:
-        if isinstance(value[0], (int, float)):
-            # A numeric sequence is a CF vector attribute (`valid_range`, `bounds`), so it
-            # is written as Float64[n]. Stringifying it would emit the Python repr and make
-            # the file CF-invalid.
-            attr = target.CreateAttribute(
-                name,
-                [len(value)],
-                gdal.ExtendedDataType.Create(gdal.GDT_Float64),
-            )
-            value = list(value)
-        else:
-            attr = target.CreateAttribute(
-                name,
-                [],
-                gdal.ExtendedDataType.CreateString(),
-            )
-            value = str(value)
+        number = gdal.GDT_Int32 if -(2**31) <= native < 2**31 else gdal.GDT_Int64
+    elif isinstance(native, float):
+        number = gdal.GDT_Float64
+    elif (
+        isinstance(native, (list, tuple))
+        and native
+        and isinstance(native[0], (int, float))
+    ):
+        # A numeric sequence is a CF vector attribute (`valid_range`, `bounds`), so it
+        # is written as Float64[n]. Stringifying it would emit the Python repr and make
+        # the file CF-invalid.
+        number, shape, native = gdal.GDT_Float64, [len(native)], list(native)
     else:
-        attr = target.CreateAttribute(name, [], gdal.ExtendedDataType.CreateString())
-        value = str(value)
-    attr.Write(value)
+        native = str(native)
+    data_type = (
+        gdal.ExtendedDataType.CreateString()
+        if number is None
+        else gdal.ExtendedDataType.Create(number)
+    )
+    return shape, data_type, native
+
+
+def _native_numbers(value: Any) -> Any:
+    """`value` with NumPy numbers, alone or in an array or a sequence, as Python ones.
+
+    Args:
+        value: Any attribute value.
+
+    Returns:
+        Any: The Python number, the list of them, or `value` unchanged.
+    """
+    native = value
+    if isinstance(value, (np.generic, np.ndarray)):
+        if value.dtype.kind in "biuf":
+            native = value.tolist()
+    elif isinstance(value, (list, tuple)):
+        if any(isinstance(item, np.generic) for item in value):
+            native = [_native_numbers(item) for item in value]
+    return native
 
 
 def _write_attrs(target: Any, attrs: dict[str, Any]) -> None:

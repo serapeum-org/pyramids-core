@@ -62,9 +62,17 @@ def test_a_value_survives_the_file(value, tmp_path: Path):
     assert isinstance(back["key"], str) == isinstance(value, str)
 
 
-def test_an_array_comes_back_as_a_list(tmp_path: Path):
-    """A NumPy array is a vector attribute, not the text of its repr."""
-    back = _round_trip({"pair": np.array([1.0, 2.0])}, tmp_path / "gauges.nc")
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(np.array([1.0, 2.0]), id="array"),
+        pytest.param(list(np.array([1, 2])), id="list of numpy int"),
+        pytest.param(tuple(np.array([1, 2], dtype="float32")), id="tuple of float32"),
+    ],
+)
+def test_numpy_numbers_come_back_as_a_list(value, tmp_path: Path):
+    """Several NumPy numbers are a vector attribute, not the text of their repr."""
+    back = _round_trip({"pair": value}, tmp_path / "gauges.nc")
     assert back["pair"] == [1.0, 2.0]
 
 
