@@ -175,6 +175,52 @@ def _cached_transformer(src_crs: Any, dst_crs: Any) -> Transformer:
     )
 
 
+def _degenerate_window(
+    geotransform: tuple[float, float, float, float, float, float],
+    min_x: float,
+    min_y: float,
+    max_x: float,
+    max_y: float,
+) -> Window:
+    """The pixel window for a bbox that is zero-extent on one or both axes.
+
+    `Window.from_bounds` requires ``min < max`` on both axes, so a point bbox -- or one
+    collapsed on a single axis -- is resolved here instead, per axis and in PIXEL space:
+    the collapsed axis takes the single cell that CONTAINS its coordinate (floor), and
+    the live axis keeps the ordinary floor/ceil span.
+
+    Widening the collapsed axis by a cell in MAP space is the obvious alternative and is
+    wrong twice over. It spans two cells unless the coordinate happens to sit on a cell
+    edge, so the returned shape would depend on the caller's sub-cell position -- and
+    with ``dst_height=1`` the two source lines are resampled into one. On y it also grows
+    northward, landing on the far side of a boundary from
+    :meth:`pyramids.dataset.engines.cell._Cell.rowcol`, whose documented convention is
+    that a coordinate on a boundary falls in the cell that contains it.
+
+    Args:
+        geotransform: The GDAL 6-tuple of the raster.
+        min_x: Western edge of the requested box, in the raster's CRS.
+        min_y: Southern edge.
+        max_x: Eastern edge; equal to `min_x` when the box is zero-width.
+        max_y: Northern edge; equal to `min_y` when the box is zero-height.
+
+    Returns:
+        Window: One cell on each collapsed axis, the covering span on each live one.
+    """
+    col_a, row_a = world_to_pixel(geotransform, min_x, max_y)
+    col_b, row_b = world_to_pixel(geotransform, max_x, min_y)
+    col_off = int(math.floor(min(col_a, col_b)))
+    row_off = int(math.floor(min(row_a, row_b)))
+    span_cols = int(math.ceil(max(col_a, col_b))) - col_off
+    span_rows = int(math.ceil(max(row_a, row_b))) - row_off
+    return Window(
+        col_off,
+        row_off,
+        1 if min_x == max_x else max(span_cols, 1),
+        1 if min_y == max_y else max(span_rows, 1),
+    )
+
+
 class _COG(_Engine["Dataset"]):
     """Cloud Optimized GeoTIFF read/write/validate operations for `Dataset`.
 
@@ -1014,31 +1060,7 @@ class _COG(_Engine["Dataset"]):
         # mis-sized both axes in both directions, returning (4, 3) for a box covering
         # (4, 4) and (12, 7) for one covering (10, 10).
         if min_x == max_x or min_y == max_y:
-            # A bbox degenerate on either axis, which `Window.from_bounds` refuses --
-            # it requires min < max on both. Resolved in PIXEL space, one axis at a
-            # time: the collapsed axis takes the single cell that CONTAINS its
-            # coordinate (floor), and the live axis keeps the ordinary floor/ceil span.
-            #
-            # Widening the collapsed axis by a cell in MAP space, which this replaced,
-            # was wrong twice over. It spanned two cells unless the coordinate happened
-            # to sit on a cell edge, so the returned shape depended on the caller's
-            # sub-cell position -- and with `dst_height=1` the two source lines were
-            # resampled into one. And on y it grew northward, landing on the far side of
-            # a boundary from both the point case and `Dataset.cell.rowcol`, whose
-            # documented convention is that a coordinate on a boundary falls in the cell
-            # that contains it.
-            col_a, row_a = world_to_pixel(geotransform, min_x, max_y)
-            col_b, row_b = world_to_pixel(geotransform, max_x, min_y)
-            col_off = int(math.floor(min(col_a, col_b)))
-            row_off = int(math.floor(min(row_a, row_b)))
-            span_cols = int(math.ceil(max(col_a, col_b))) - col_off
-            span_rows = int(math.ceil(max(row_a, row_b))) - row_off
-            requested = Window(
-                col_off,
-                row_off,
-                1 if min_x == max_x else max(span_cols, 1),
-                1 if min_y == max_y else max(span_rows, 1),
-            )
+            requested = _degenerate_window(geotransform, min_x, min_y, max_x, max_y)
         else:
             requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
         req_xoff, req_yoff = requested.col_off, requested.row_off

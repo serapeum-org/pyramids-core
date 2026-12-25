@@ -746,12 +746,10 @@ class TestSampleOnADegenerateTransform:
             `_rowcol_indices` all raise. `on_out_of_bounds="raise"` was worse than silent:
             it blamed the extent for a degenerate transform.
         """
+        engine = self._singular().analysis
+        points = GeoDataFrame(geometry=[Point(2.0, 2.0)], crs=3857)
         with pytest.raises(ValueError, match="not invertible") as excinfo:
-            self._singular().analysis.sample(
-                GeoDataFrame(geometry=[Point(2.0, 2.0)], crs=3857),
-                bands=0,
-                on_out_of_bounds=on_out_of_bounds,
-            )
+            engine.sample(points, bands=0, on_out_of_bounds=on_out_of_bounds)
         assert "geotransform" in str(excinfo.value), (
             f"the error must name the geotransform; got {excinfo.value}"
         )

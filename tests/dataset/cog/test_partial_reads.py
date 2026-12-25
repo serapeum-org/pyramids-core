@@ -1109,9 +1109,9 @@ class TestReadPartOnAShearedRaster:
         source = self._sheared()
         window = Window.from_bounds(bbox, source.geotransform)
         out = source.cog.read_part(bbox)
-        assert (window.rows, window.cols) == expected, (
-            f"the home describes {expected} for {bbox}, got "
-            f"({window.rows}, {window.cols})"
+        described = (window.rows, window.cols)
+        assert described == expected, (
+            f"the home describes {expected} for {bbox}, got {described}"
         )
         assert out.shape == expected, (
             f"bbox {bbox} must cover {expected}, got {out.shape}"
@@ -1174,8 +1174,9 @@ class TestReadPartOnAShearedRaster:
             `Window.from_bounds` requires the ordering, which is the better contract --
             this pins it so the choice is deliberate rather than inherited.
         """
+        engine = self._sheared().cog
         with pytest.raises(ValueError, match="min_x, min_y, max_x, max_y"):
-            self._sheared().cog.read_part((5.0, 5.0, 2.0, 2.0))
+            engine.read_part((5.0, 5.0, 2.0, 2.0))
 
     def test_a_non_intersecting_bbox_still_raises(self):
         """A box outside the raster keeps raising rather than clamping to a pixel.
@@ -1186,5 +1187,6 @@ class TestReadPartOnAShearedRaster:
             home naively would have changed the emptiness contract that
             `test_partial_reads.py` already pins.
         """
+        engine = self._sheared().cog
         with pytest.raises(OutOfBoundsError, match="does not intersect"):
-            self._sheared().cog.read_part((500.0, 500.0, 600.0, 600.0))
+            engine.read_part((500.0, 500.0, 600.0, 600.0))
