@@ -16,6 +16,7 @@ is set, so normal CI stays offline.
 
 from __future__ import annotations
 
+import base64
 import copy
 import io
 import pickle
@@ -1167,3 +1168,51 @@ class TestLiveEdoDirect:
         assert ds.epsg == 4326
         arr = ds.read_array()
         assert float(arr.min()) >= 0.0 and float(arr.max()) <= 3.0
+
+
+class TestWcsPreemptiveAuth:
+    """Tests that the WCS legs send Basic credentials without waiting for a challenge."""
+
+    @pytest.mark.parametrize(
+        "what, accept",
+        [("GetCapabilities", "application/json"), ("GetCoverage", None)],
+        ids=["capabilities", "coverage"],
+    )
+    def test_http_get_sends_credentials_and_a_real_user_agent(
+        self, monkeypatch, what, accept
+    ):
+        """Both legs put `Authorization` and a non-urllib agent on the request.
+
+        Args:
+            what: The WCS request the leg is serving.
+            accept: The `Accept` header that leg must send, or `None` for the payload.
+
+        Test scenario:
+            Issue #1953. `_http_get` built its own opener and registered an
+            `HTTPBasicAuthHandler`, so urllib sent nothing until challenged -- and a server
+            that answers 403 with no `WWW-Authenticate` is never challenged, so credentials
+            never went at all. `from_wfs` reads the same services because it goes through
+            `discovery_request`, which puts Basic on the request up front. The agent
+            matters for the same reason: some services filter the default
+            `Python-urllib/3.x`. The `GetCoverage` leg must not negotiate JSON -- its body
+            is a GeoTIFF.
+        """
+        captured: dict[str, dict[str, str]] = {}
+
+        def fake_get(target, timeout, **kwargs):
+            captured["headers"] = {k.lower(): v for k, v in target.header_items()}
+            return b"body"
+
+        monkeypatch.setattr(_wcs, "_http_get_with_retry", fake_get)
+        _wcs._http_get("https://demo/ows", ("ada", "s3cret"), 60.0, what)
+        expected = "Basic " + base64.b64encode(b"ada:s3cret").decode()
+        assert captured["headers"].get("authorization") == expected, (
+            f"credentials not sent preemptively on the {what} leg: {captured['headers']}"
+        )
+        assert "urllib" not in captured["headers"].get("user-agent", "").lower(), (
+            f"default urllib agent not replaced: {captured['headers']}"
+        )
+        assert captured["headers"].get("accept") == accept, (
+            f"the {what} leg must send Accept={accept!r}, got "
+            f"{captured['headers'].get('accept')!r}"
+        )

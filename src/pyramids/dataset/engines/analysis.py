@@ -4431,12 +4431,14 @@ class _Analysis(_Engine["Dataset"]):
                 xy = np.column_stack([xs, ys])
         n_points = xy.shape[0]
 
-        x0, dx, rxy, y0, ryx, dy = self._ds.geotransform
-        det = dx * dy - rxy * ryx
-        delta_x = xy[:, 0] - x0
-        delta_y = xy[:, 1] - y0
-        col = np.floor((dy * delta_x - rxy * delta_y) / det).astype(int)
-        row = np.floor((-ryx * delta_x + dx * delta_y) / det).astype(int)
+        # The shared world-to-index home, which carries the invertibility guard this
+        # block lacked: a zero determinant divided to `nan`, floored to
+        # -9223372036854775808, read out of bounds and filled with no-data, so a
+        # degenerate transform was reported as an extent problem under every
+        # `on_out_of_bounds` policy. `_rowcol_indices` returns `(rows, cols)` -- the
+        # opposite order to the `(col, row)` computed here -- and `clip=False` because
+        # the policies below own the clamping.
+        row, col = self._ds.cell._rowcol_indices(xy[:, 0], xy[:, 1], clip=False)
 
         n_rows, n_cols = self._ds.rows, self._ds.columns
         out_of_bounds = (row < 0) | (row >= n_rows) | (col < 0) | (col >= n_cols)

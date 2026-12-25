@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from osgeo import gdal
+from osgeo import gdal, osr
 
 from pyramids.base._utils import INTERPOLATION_METHODS, resolve_resampling
 from pyramids.base.georeference import GeoReference
@@ -351,4 +351,62 @@ class TestCogEngineResamplingNames:
         )
         assert ("rms" in _RESAMPLING_ALG) == hasattr(gdal, "GRIORA_RMS"), (
             "'rms' registration must track gdal.GRIORA_RMS availability"
+        )
+
+
+class TestResampleOnASkewedGrid:
+    """Tests that resampling keeps the shear terms and clamps the output size."""
+
+    @staticmethod
+    def _sheared(size: int = 10) -> Dataset:
+        """A square raster whose geotransform carries equal shear on both axes."""
+        src = gdal.GetDriverByName("MEM").Create("", size, size, 1, gdal.GDT_Float32)
+        src.SetGeoTransform((0.0, 1.0, 0.3, 10.0, 0.3, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        src.SetProjection(srs.ExportToWkt())
+        src.GetRasterBand(1).WriteArray(
+            np.arange(size * size, dtype="float32").reshape(size, size)
+        )
+        return Dataset(src)
+
+    def test_resampling_keeps_the_footprint_of_a_sheared_raster(self):
+        """A coarsened sheared raster still covers the extent it started from.
+
+        Test scenario:
+            Issue #1957. `resample` rescaled the geotransform by hand and scaled only
+            `gt[1]` and `gt[5]`, leaving the shear terms `gt[2]` and `gt[4]` at their
+            source values. The output cells were placed wrong and the bounding-box area
+            fell from 169.00 to 132.25 -- 21.7% of the footprint lost, silently.
+            `GeoTransform.scaled` scales all four terms, which is what GDAL's
+            `GDALOverviewDataset` does.
+        """
+        source = self._sheared()
+        # `bounds` is a GeoDataFrame; `total_bounds` is the (minx, miny, maxx, maxy) tuple.
+        source_bounds = tuple(source.bounds.total_bounds)
+        out = source.spatial.resample(2.0)
+        assert out.geotransform[2] == pytest.approx(0.6), (
+            f"the row-rotation term must scale with the factor; got {out.geotransform[2]}"
+        )
+        assert out.geotransform[4] == pytest.approx(0.6), (
+            f"the column-rotation term must scale too; got {out.geotransform[4]}"
+        )
+        assert tuple(out.bounds.total_bounds) == pytest.approx(
+            source_bounds, abs=1e-9
+        ), (
+            f"the resampled footprint must match the source {source_bounds}, "
+            f"got {tuple(out.bounds.total_bounds)}"
+        )
+
+    def test_a_factor_coarser_than_the_extent_yields_one_pixel(self):
+        """A resample step larger than the raster returns 1x1 instead of raising.
+
+        Test scenario:
+            Issue #1957's second defect. The size was open-coded without `grid_size`'s
+            floor of one pixel, so a factor coarser than the extent produced a zero-length
+            axis and GDAL raised `RuntimeError: Invalid block dimension : 0 * 1`.
+        """
+        out = self._sheared(size=8).spatial.resample(17.0)
+        assert (out.rows, out.columns) == (1, 1), (
+            f"a sub-pixel extent must clamp to 1x1, got {out.rows}x{out.columns}"
         )

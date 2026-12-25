@@ -2592,7 +2592,7 @@ class _IO(_Engine["Dataset"]):
         path: str | Path,
         band: int = 0,
         tile_length: int | None = None,
-        creation_options: list[str] | None = None,
+        creation_options: dict[str, Any] | list[str] | None = None,
         driver: str | None = None,
         *,
         compute: bool = True,
@@ -2619,18 +2619,22 @@ class _IO(_Engine["Dataset"]):
             band (int):
                 Band index, needed only in case of ascii drivers. Default is 0.
             tile_length (int, optional):
-                Length of the tiles in the driver. Default is 256.
-            creation_options: List[str], Default is None
-                List of strings that will be passed to the GDAL driver during the creation of the dataset.
-                i.e., ['PREDICTOR=2']
+                Tile edge in pixels, GeoTIFF only. Must be a positive multiple
+                of 16, which is what GDAL accepts for `BLOCKXSIZE`/`BLOCKYSIZE`
+                under `TILED=YES`. Default is None (untiled).
+            creation_options: GDAL creation options, either as a mapping
+                `{'COMPRESS': 'LZW'}` or as a `['COMPRESS=LZW']` list. These
+                override the driver defaults this method applies, so a
+                `COMPRESS=` of your own replaces the GeoTIFF default rather than
+                losing to it. Default is None.
             driver (str, optional):
                 Explicit GDAL driver name to use instead of inferring
                 from the file extension. Use `driver="COG"` to write
                 a Cloud Optimized GeoTIFF; the call delegates to
                 :meth:`pyramids.dataset.engines.COG.to_cog`:
 
-                - `creation_options` (list form) is forwarded as the
-                  `extra` argument.
+                - `creation_options` is forwarded as the `extra` argument,
+                  in either form.
                 - `tile_length` is forwarded as the COG
                   `blocksize` parameter.
                 - `band` must be `0` (COG writes all bands); any
@@ -2684,6 +2688,8 @@ class _IO(_Engine["Dataset"]):
                 or one the driver catalog does not know; or an explicit `driver`
                 is neither a catalog key nor a GDAL short name.
             FailedToSaveError: The resolved driver refused the write.
+            ValueError: `tile_length` is not a positive multiple of 16 on the
+                GTiff driver, or a `creation_options` list entry has no `=`.
             pickle.PicklingError: `compute=False` on a dataset that is not on
                 disk (a `MEM` or `/vsimem/` source), which cannot be pickled
                 into a dask graph.

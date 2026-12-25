@@ -1063,3 +1063,130 @@ class TestReadPartGsd:
         assert arr.shape == (4, 8), (
             f"expected (rows=4, cols=8) from the 3857 span, got {arr.shape}"
         )
+
+
+class TestReadPartOnAShearedRaster:
+    """Tests that a rotated raster's read window covers the box that was asked for."""
+
+    @staticmethod
+    def _sheared() -> Dataset:
+        """A 10x10 raster with equal shear on both axes, in EPSG:3857."""
+        src = gdal.GetDriverByName("MEM").Create("", 10, 10, 1, gdal.GDT_Float32)
+        src.SetGeoTransform((0.0, 1.0, 0.3, 10.0, 0.3, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        src.SetProjection(srs.ExportToWkt())
+        src.GetRasterBand(1).WriteArray(np.arange(100, dtype="float32").reshape(10, 10))
+        return Dataset(src)
+
+    @pytest.mark.parametrize(
+        "bbox, expected",
+        [
+            ((2.0, 2.0, 5.0, 5.0), (4, 5)),
+            ((0.0, 0.0, 10.0, 10.0), (12, 13)),
+            ((1.0, 1.0, 9.0, 9.0), (10, 10)),
+        ],
+        ids=["interior", "whole-raster", "inset"],
+    )
+    def test_the_window_matches_the_shared_home(self, bbox, expected):
+        """`read_part` returns what `Window.from_bounds` describes, cropped.
+
+        Args:
+            bbox: The requested box in the dataset's CRS.
+            expected: The `(rows, cols)` the cropped window covers.
+
+        Test scenario:
+            Issue #1946. `read_part` sized its window from only the top-left and
+            bottom-right corners, which on a rotated grid are not the extremes -- the
+            other two corners reach further. It mis-sized both axes in both directions:
+            the interior box came back (4, 3) against a covering (4, 4), and the
+            whole-raster box came back (12, 7) against (10, 10). `Window.from_bounds`
+            solves all four corners through the shared 2x2 inverse, so it is exact on
+            shear.
+        """
+        from pyramids.dataset.window import Window
+
+        source = self._sheared()
+        window = Window.from_bounds(bbox, source.geotransform)
+        out = source.cog.read_part(bbox)
+        described = (window.rows, window.cols)
+        assert described == expected, (
+            f"the home describes {expected} for {bbox}, got {described}"
+        )
+        assert out.shape == expected, (
+            f"bbox {bbox} must cover {expected}, got {out.shape}"
+        )
+
+    @pytest.mark.parametrize(
+        "bbox, expected",
+        [
+            ((2.0, 2.0, 2.0, 6.0), (4, 1)),
+            ((1.0, 3.0, 5.0, 3.0), (1, 4)),
+            ((2.5, 5.5, 2.5, 5.5), (1, 1)),
+            ((1.0, 3.5, 5.0, 3.5), (1, 4)),
+            ((1.0, 2.75, 5.0, 2.75), (1, 4)),
+            ((2.5, 4.0, 2.5, 6.0), (2, 1)),
+            ((2.5, 4.3, 2.5, 6.1), (3, 1)),
+        ],
+        ids=[
+            "zero-width",
+            "zero-height",
+            "point",
+            "zero-height-mid-cell",
+            "zero-height-off-boundary",
+            "zero-width-mid-cell",
+            "zero-width-ragged",
+        ],
+    )
+    def test_a_degenerate_axis_keeps_the_other_axis_extent(self, bbox, expected):
+        """Only the collapsed axis widens; the other keeps the extent asked for.
+
+        Args:
+            bbox: The requested box, degenerate on one or both axes.
+            expected: The `(rows, cols)` it must return.
+
+        Test scenario:
+            Review round 1, M1. The point-bbox branch fired on `min_x == max_x OR
+            min_y == max_y` but its body always built a 1x1 window, so a zero-width,
+            4-unit-tall box silently returned one cell and discarded the whole vertical
+            extent -- where the arithmetic it replaced raised `OutOfBoundsError`. The 1x1
+            shortcut now applies only when BOTH axes are degenerate.
+        """
+        north_up = gdal.GetDriverByName("MEM").Create("", 8, 8, 1, gdal.GDT_Float32)
+        north_up.SetGeoTransform((0.0, 1.0, 0.0, 8.0, 0.0, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        north_up.SetProjection(srs.ExportToWkt())
+        north_up.GetRasterBand(1).WriteArray(
+            np.arange(64, dtype="float32").reshape(8, 8)
+        )
+        out = Dataset(north_up).cog.read_part(bbox)
+        assert out.shape == expected, (
+            f"bbox {bbox} must return {expected}, got {out.shape}"
+        )
+
+    def test_an_inverted_bbox_is_refused(self):
+        """A box given back-to-front raises instead of being silently normalised.
+
+        Test scenario:
+            Review round 1, L5. The arithmetic this PR replaced took `min`/`max` of the
+            two projected corners, so an inverted box quietly returned real data.
+            `Window.from_bounds` requires the ordering, which is the better contract --
+            this pins it so the choice is deliberate rather than inherited.
+        """
+        engine = self._sheared().cog
+        with pytest.raises(ValueError, match="min_x, min_y, max_x, max_y"):
+            engine.read_part((5.0, 5.0, 2.0, 2.0))
+
+    def test_a_non_intersecting_bbox_still_raises(self):
+        """A box outside the raster keeps raising rather than clamping to a pixel.
+
+        Test scenario:
+            Issue #1946's protocol constraint. `Window.from_bounds` clamps a degenerate
+            window to 1 px while `read_part` raises `OutOfBoundsError`, so adopting the
+            home naively would have changed the emptiness contract that
+            `test_partial_reads.py` already pins.
+        """
+        engine = self._sheared().cog
+        with pytest.raises(OutOfBoundsError, match="does not intersect"):
+            engine.read_part((500.0, 500.0, 600.0, 600.0))

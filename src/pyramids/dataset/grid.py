@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,8 +40,8 @@ class Grid:
 
     Raises:
         ValueError: ``like`` is combined with any of ``crs`` / ``resolution`` /
-            ``bounds``; the explicit trio is given only partially; or ``anchor``
-            is not ``"edge"``.
+            ``bounds``; the explicit trio is given only partially; ``anchor``
+            is not ``"edge"``; or ``resolution`` is not a positive, finite number.
 
     Examples:
         - An explicit target grid:
@@ -79,7 +80,13 @@ class Grid:
     anchor: str = "edge"
 
     def __post_init__(self) -> None:
-        """Validate the mutually-exclusive modes and the anchor."""
+        """Validate the mutually-exclusive modes, the anchor and the resolution.
+
+        Raises:
+            ValueError: If `like` is combined with `crs`/`resolution`/`bounds`, if those
+                three are not all given together, if `anchor` is not ``"edge"``, or if
+                `resolution` is not a positive, finite number.
+        """
         given = [v is not None for v in (self.crs, self.resolution, self.bounds)]
         if self.like is not None and any(given):
             raise ValueError(
@@ -92,6 +99,19 @@ class Grid:
             )
         if self.anchor != "edge":
             raise ValueError(f"Grid: anchor must be 'edge', got {self.anchor!r}.")
+        if self.resolution is not None and not (
+            math.isfinite(self.resolution) and self.resolution > 0.0
+        ):
+            # Checked here because this is the only placement that catches all four
+            # degenerate values. A negative resolution used to be accepted and align a
+            # whole cube onto a 1x1 template; zero and nan never reached the shared
+            # `grid_size` guard at all, dying earlier in the floor/ceil snap with a
+            # `ZeroDivisionError` and "cannot convert float NaN to integer" -- messages
+            # that name neither the argument nor the value the caller passed.
+            raise ValueError(
+                f"Grid: resolution must be a positive, finite number, got "
+                f"{self.resolution!r}."
+            )
 
     @property
     def is_empty(self) -> bool:
