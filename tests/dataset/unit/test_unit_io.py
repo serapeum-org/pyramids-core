@@ -922,6 +922,37 @@ class TestCreationOptionAssembly:
         actual = written.GetMetadata("IMAGE_STRUCTURE").get("COMPRESSION")
         assert actual == "LZW", f"a dict must be honoured, got {actual}"
 
+    @pytest.mark.parametrize(
+        "tile_length", [100, 17, 3, 0, -16], ids=["100", "17", "3", "zero", "negative"]
+    )
+    def test_a_tile_length_gdal_cannot_use_is_refused_by_name(
+        self, tmp_path, tile_length
+    ):
+        """A tile edge GDAL will not accept says so instead of failing opaquely.
+
+        Args:
+            tile_length: The unusable tile edge.
+
+        Test scenario:
+            Review round 1, L4. GDAL refuses a BLOCKXSIZE/BLOCKYSIZE that is not a
+            positive multiple of 16 under TILED=YES, and reports it as a bare
+            `FailedToSaveError` naming neither the constraint nor the argument. Before
+            this PR every value failed that way so it hardly mattered; now that
+            `tile_length` works, a plausible 100 needs to explain itself.
+        """
+        arr = np.arange(64 * 64, dtype="float32").reshape(1, 64, 64)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 64), cell_size=1.0, epsg=4326),
+        )
+        out = tmp_path / "bad.tif"
+        with pytest.raises(ValueError, match="multiple of 16") as excinfo:
+            ds.io.to_file(str(out), tile_length=tile_length)
+        assert str(tile_length) in str(excinfo.value), (
+            f"the error must name the value given; got {excinfo.value}"
+        )
+
     @pytest.mark.parametrize("tile_length", [64, 128, 256], ids=["64", "128", "256"])
     def test_tile_length_sets_the_block_size(self, tmp_path, tile_length):
         """`tile_length=N` writes an NxN tiled GeoTIFF.

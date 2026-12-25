@@ -203,7 +203,7 @@ def _write_to_file_sync(
     path: str | Path,
     band: int,
     tile_length: int | None,
-    creation_options: list[str] | None,
+    creation_options: dict[str, Any] | list[str] | None,
     driver: str | None,
     *,
     reopen: bool = True,
@@ -509,6 +509,17 @@ def _build_creation_options(
             # (`BLOCKYSIZE=1`) raised, and a 16-aligned one wrote successfully while
             # discarding the requested N entirely. This is the same pairing the COG
             # branch already uses.
+            if tile_length <= 0 or tile_length % 16:
+                # GDAL refuses a BLOCKXSIZE/BLOCKYSIZE that is not a positive multiple of
+                # 16 under TILED=YES, and does it with a bare "Failed to save" that names
+                # neither the constraint nor the argument. Now that `tile_length` works
+                # at all, a plausible value like 100 deserves to say why it cannot.
+                # `validate_blocksize` does the same job for the COG driver, whose rule
+                # (a power of two in [64, 4096]) is stricter than GTiff's.
+                raise ValueError(
+                    f"tile_length must be a positive multiple of 16 for the GTiff "
+                    f"driver, got {tile_length}."
+                )
             defaults["TILED"] = "YES"
             defaults["BLOCKXSIZE"] = tile_length
             defaults["BLOCKYSIZE"] = tile_length
