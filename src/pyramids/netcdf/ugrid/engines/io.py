@@ -608,7 +608,8 @@ class _MeshIO(_MeshEngine):
 
         Args:
             geometry: A shapely geometry, GeoDataFrame, FeatureCollection, or iterable of them.
-                Features that declare a CRS are reprojected to the mesh's.
+                A frame that declares a CRS is reprojected to the mesh's; the items of an
+                iterable are taken to be in the mesh CRS.
             value: The value burned into the covered faces.
             name: The new variable's name. Defaults to ``"burned"``.
             fill: The value for the faces the geometry misses. Defaults to NaN.

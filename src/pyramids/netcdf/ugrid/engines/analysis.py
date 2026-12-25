@@ -1376,7 +1376,7 @@ class _MeshAnalysis(_MeshEngine):
 
         ``func`` receives the 1-D array of usable values in one neighbourhood and returns a
         scalar, so ``np.ptp``, ``np.median`` or a lambda all work. Unlike :meth:`focal_mean`
-        and :meth:`focal_std` this cannot be expressed as a sparse product, so it visits each
+        and :meth:`focal_std` this cannot be computed for all faces at once, so it visits each
         face in turn — noticeably slower on a large mesh, which is the price of an arbitrary
         aggregation.
 

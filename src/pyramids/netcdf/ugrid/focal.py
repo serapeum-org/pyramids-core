@@ -311,7 +311,7 @@ def focal_apply(
 
     ``func`` receives the 1-D array of usable values in one neighbourhood and returns a scalar,
     so anything numpy-shaped works (``np.ptp``, ``np.median``, a lambda). Unlike
-    :func:`focal_mean` and :func:`focal_std`, this cannot be expressed as a sparse product, so
+    :func:`focal_mean` and :func:`focal_std`, this cannot be computed for all faces at once, so
     it visits each face in turn -- noticeably slower on a large mesh, which is the price of an
     arbitrary aggregation.
 
