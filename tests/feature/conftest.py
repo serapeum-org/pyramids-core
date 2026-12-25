@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 from typing import List, Tuple
 
@@ -8,6 +9,36 @@ from osgeo import ogr
 from osgeo.gdal import Dataset
 from shapely import wkt
 from shapely.geometry import Polygon
+
+from pyramids.feature import FeatureCollection
+
+
+def point_gauges(
+    n: int = 3, *, crs: int = 4326, names: Sequence[str] | None = None
+) -> FeatureCollection:
+    """Build `n` named point gauges at x = 0..n-1, y = 50..50+n-1.
+
+    The synthetic gauge geometry the `SamplingDataset` tests build on. It is a plain function
+    rather than a `@pytest.fixture` on purpose: most callers reach it from another module-level
+    helper (`_shared()`, `_ragged_with_layers()`, `_with_one_sentinel_cell()`, ...), and a
+    non-test callable cannot request a fixture.
+
+    Args:
+        n: How many gauges to build.
+        crs: EPSG code for the collection.
+        names: Station names, defaulting to `g0`, `g1`, ... Pass a sequence when a test asserts
+            on specific names; it must be `n` long.
+
+    Returns:
+        FeatureCollection: `n` points carrying a `name` column.
+    """
+    collection = FeatureCollection.from_xyz(
+        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=crs
+    )
+    collection["name"] = (
+        list(names) if names is not None else [f"g{i}" for i in range(n)]
+    )
+    return collection
 
 
 @pytest.fixture(scope="module")

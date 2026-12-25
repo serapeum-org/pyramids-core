@@ -21,15 +21,7 @@ import pytest
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import STATION, FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
-
-
-def _gauges(n: int = 2) -> FeatureCollection:
-    """``n`` named points."""
-    collection = FeatureCollection.from_xyz(
-        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
-    )
-    collection["name"] = [f"g{i}" for i in range(n)]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 def _flat(name: str, shape: tuple[int, ...]) -> SamplingVariable:
@@ -46,7 +38,7 @@ class TestAProfileBesideASurfaceVariable:
     def _mixed() -> SamplingDataset:
         """`temp` is (3 steps, 2 gauges, 2 layers); `level` is (3 steps, 2 gauges)."""
         return SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "temp": SamplingVariable(
@@ -101,7 +93,7 @@ class TestARaggedAxisWithUniformLayers:
     def _ragged_with_layers() -> SamplingDataset:
         """Runs of 2 and 1 observations, each carrying 2 uniform layers."""
         return SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -143,7 +135,7 @@ class TestALayerCoordinateWithOnlyFlatVariables:
     def _declared_only() -> SamplingDataset:
         """`layer_coordinate` is set but the single variable is 2-D."""
         return SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={"level": _flat("level", (3, 2))},
             axis=SeriesAxis(values=np.arange(3.0)),

@@ -18,22 +18,14 @@ from shapely.geometry import LineString, Polygon
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import CROSS_SECTION, STATION, ZONE, FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
-
-
-def _gauges(n: int = 3) -> FeatureCollection:
-    """``n`` named points."""
-    collection = FeatureCollection.from_xyz(
-        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
-    )
-    collection["name"] = [f"g{i}" for i in range(n)]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 def _shared() -> SamplingDataset:
     """An orthogonal dataset: 4 steps, 3 gauges, one variable."""
     data = np.arange(12.0).reshape(4, 3)
     return SamplingDataset(
-        stations=_gauges(),
+        stations=point_gauges(3),
         cross_sections=None,
         variables={
             "wl": SamplingVariable(
@@ -41,7 +33,7 @@ def _shared() -> SamplingDataset:
             )
         },
         axis=SeriesAxis(values=np.arange(4.0), name="time"),
-        crs_wkt=_gauges().crs.to_wkt(),
+        crs_wkt=point_gauges(3).crs.to_wkt(),
     )
 
 
@@ -67,7 +59,7 @@ class TestLongLayout:
     def test_the_axis_column_takes_the_axis_name(self):
         """The axis is not always time, so the column cannot be hard-coded to it."""
         dataset = SamplingDataset(
-            stations=_gauges(1),
+            stations=point_gauges(1),
             cross_sections=None,
             variables={
                 "v": SamplingVariable(
@@ -92,7 +84,7 @@ class TestLongLayout:
             {"name": ["x0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
         )
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=FeatureCollection(sections),
             variables={
                 "wl": SamplingVariable(
@@ -115,7 +107,7 @@ class TestLongLayout:
         """Runs of 2, 3, 1 -- six rows, no padding."""
         data = np.array([0.0, 1.0, 10.0, 11.0, 12.0, 100.0])
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -135,7 +127,7 @@ class TestLongLayout:
             values=np.array([[0.0, 1.0], [10.0, 11.0], [20.0, 21.0]]), name="time"
         )
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -151,7 +143,7 @@ class TestLongLayout:
     def test_uniform_depth_adds_a_layer_column(self):
         """A 3-D dataset has a third index, so the long frame needs a third key."""
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -172,7 +164,7 @@ class TestLongLayout:
     def test_ragged_depth_gives_each_location_its_own_layers(self):
         """Layer runs of 1, 2, 3 across 4 steps -- 4 * 6 rows, each with its real depth."""
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -213,7 +205,7 @@ class TestWideLayout:
     def test_a_multi_variable_dataset_gets_a_column_pair_per_variable(self):
         """Two variables cannot share one column space, so the columns carry both keys."""
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -236,7 +228,7 @@ class TestWideRefusals:
     def test_a_ragged_axis_is_refused(self):
         """Each location has its own run, so there is no shared row to key on."""
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -251,7 +243,7 @@ class TestWideRefusals:
     def test_an_incomplete_axis_is_refused(self):
         """Step 0 means a different instant per location, so one index would be a lie."""
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -269,7 +261,7 @@ class TestWideRefusals:
             {"name": ["x0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
         )
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=FeatureCollection(sections),
             variables={
                 "wl": SamplingVariable(
@@ -284,7 +276,7 @@ class TestWideRefusals:
     def test_ragged_depth_is_refused(self):
         """A column per location cannot also hold a varying number of layers."""
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -302,7 +294,7 @@ class TestWideRefusals:
     def test_the_refusal_points_at_the_long_layout(self):
         """A refusal with no way forward is the failure mode this project keeps hitting."""
         dataset = SamplingDataset(
-            stations=_gauges(3),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
