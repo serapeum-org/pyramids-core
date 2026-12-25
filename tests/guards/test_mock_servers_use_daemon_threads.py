@@ -8,8 +8,9 @@ usual shape of a localhost test that hangs on CI rather than failing. The stdlib
 which is why the subclass needs no annotation and the bare `ThreadingTCPServer` does.
 
 The suite builds nine servers: eight bare `ThreadingTCPServer` constructions hand-rolled per
-module, plus one stdlib `ThreadingHTTPServer`. Of the eight, two set the flag and six did not, which is the divergence this pins rather than the teardown shapes themselves (those
-were measured and all nine release their port and thread, including when the test body raises).
+module, plus one stdlib `ThreadingHTTPServer`. Of the eight, two set the flag and six did not,
+which is the divergence this pins rather than the teardown shapes themselves (those were
+measured and all nine release their port and thread, including when the test body raises).
 
 Dependency-free (``pathlib`` only), so it runs in the bare-wheel ``-m core`` job.
 """
@@ -78,6 +79,7 @@ def test_the_count_of_hand_rolled_servers_has_not_grown_silently():
     )
     assert sites <= 8, (
         f"there are now {sites} hand-rolled ThreadingTCPServer constructions under tests/, up "
-        f"from the 8 measured when this landed. Check whether tests/http_mock.py's make_fixed_body_server can serve the new "
-        f"case; if it genuinely cannot, raise this bound with the reason."
+        f"from the 8 measured when this landed. Check whether tests/http_mock.py's "
+        f"make_fixed_body_server can serve the new case; if it genuinely cannot, raise this "
+        f"bound with the reason."
     )
