@@ -142,7 +142,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         api_version=1,
         version_policy="exact",
         absence_policy="warn_skip",
-        conformance_kit=None,
+        conformance_kit="pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms",
         capabilities=frozenset({"read", "needs_auth"}),
         reserved_names=frozenset(),
         reserved_blurb="built-in sampling reader",
@@ -155,7 +155,7 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
         api_version=1,
         version_policy="exact",
         absence_policy="warn_skip",
-        conformance_kit=None,
+        conformance_kit="pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms",
         capabilities=frozenset(
             {"read_mesh", "read_data", "needs_mesh", "write_mesh", "write_data", "lazy_data", "multi_mesh"}
         ),
@@ -740,19 +740,26 @@ def declared_route_tokens(*values: Any) -> set[str]:
 _CAN_OPEN_PROBES: tuple[Any, ...] = ("", "no-such-source-xyz", 123, None)
 
 
-def check_driver(driver: Any, *, validate: Callable[[Any], str | None]) -> list[str]:
-    """Return every way a driver class departs from a hook's contract.
+def check_driver(
+    driver: Any, *, validate: Callable[[Any], str | None], construct: bool = True
+) -> list[str]:
+    """Return every way a driver departs from a hook's contract.
 
-    The reusable core of each hook's conformance kit (raster, vector). The caller passes its hook's
-    static ``validate`` (which pins that hook's ``api_version``, reserved names and capability
-    tokens); this runs it first, then the behavioural probes static validation cannot see:
-    ``can_open`` is callable on the *class*, returns a ``bool``, and never raises on a hostile input;
-    and the driver builds with no arguments (as ``read_file`` dispatches it) and exposes a callable
-    ``read``.
+    The reusable core of each hook's conformance kit (raster, vector, sampling, mesh). The caller
+    passes its hook's static `validate` (which pins that hook's `api_version`, reserved names and
+    capability tokens); this runs it first, then the behavioural probes static validation cannot
+    see: `can_open` is callable, returns a `bool`, and never raises on a hostile input; and -- for
+    a class-caching hook -- the driver builds with no arguments (as `read_file` dispatches it) and
+    exposes a callable `read`.
 
     Args:
-        driver: The driver class to check (the class itself, not an instance).
-        validate: The hook's static validator (e.g. ``pyramids.feature._drivers._validate``).
+        driver: The driver to check. A class for the class-caching hooks (raster/vector/sampling);
+            the constructed instance (or its class) for the mesh hook, which caches instances.
+        validate: The hook's static validator (e.g. `pyramids.feature._drivers._validate`). The
+            shared validator reads attributes and methods the same way on a class or an instance.
+        construct: Whether the hook caches classes (`True`, the default) and so must build with no
+            arguments and expose a callable `read`, or caches already-constructed instances
+            (`False`, the mesh hook), for which that class-construction probe does not apply.
 
     Returns:
         A list of human-readable problems; empty when the driver conforms. The first entry, if any,
@@ -765,7 +772,8 @@ def check_driver(driver: Any, *, validate: Callable[[Any], str | None]) -> list[
     can_open = getattr(driver, "can_open", None)
     if callable(can_open):
         problems.extend(_check_can_open(can_open))
-    problems.extend(_check_constructible(driver))
+    if construct:
+        problems.extend(_check_constructible(driver))
     return problems
 
 
@@ -823,19 +831,23 @@ def _check_can_open(can_open: Any) -> list[str]:
 
 
 def assert_driver_conforms(
-    driver: Any, *, validate: Callable[[Any], str | None], kind: str
+    driver: Any, *, validate: Callable[[Any], str | None], kind: str, construct: bool = True
 ) -> None:
-    """Raise :class:`AssertionError` when a driver class violates its hook's contract.
+    """Raise `AssertionError` when a driver violates its hook's contract.
 
     Args:
-        driver: The driver class to check.
+        driver: The driver to check (a class for the class-caching hooks; the instance or its
+            class for the mesh hook).
         validate: The hook's static validator.
-        kind: The hook family, e.g. ``"raster"`` / ``"vector"``; names the group in the message.
+        kind: The hook family, e.g. `raster` / `vector` / `sampling` / `mesh`; names the group in
+            the message.
+        construct: `True` (default) for a class-caching hook; `False` for the instance-caching
+            mesh hook, whose plugin is already constructed and has no no-arg `read` to probe.
 
     Raises:
         AssertionError: The driver departs from the contract; the message lists every problem.
     """
-    problems = check_driver(driver, validate=validate)
+    problems = check_driver(driver, validate=validate, construct=construct)
     if problems:
         raise AssertionError(
             f"{kind} driver does not conform to pyramids.{kind}_drivers:\n- "

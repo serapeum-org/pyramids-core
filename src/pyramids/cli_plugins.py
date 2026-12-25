@@ -31,6 +31,7 @@ from importlib.metadata import entry_points
 from typing import Any
 
 from pyramids._cli_shared import emit, mark_format_support
+from pyramids.base._driver_discovery import PLUGIN_CONTRACTS
 
 PLUGIN_GROUP = "pyramids.cli_commands"
 
@@ -192,13 +193,61 @@ def _cmd_plugins_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_plugins_seams(args: argparse.Namespace) -> int:
+    """Handle `pyramids plugins seams` — report every plugin seam and what is registered on it.
+
+    Where `plugins list` inspects only the CLI-command seam, this renders the whole extensible
+    surface from `PLUGIN_CONTRACTS`: each of the nine seams, its contract (kind, api version and
+    policy), whether a conformance kit exists for it, and — for the seams discovered through the
+    entry-point registry — the distributions currently registered on it. The one seam not
+    discovered that way (`gdal_plugin_path`, resolved at import time before GDAL registers its
+    drivers) is shown as such rather than probed.
+
+    Args:
+        args: Parsed args (carries the global `format` / `json` for output).
+
+    Returns:
+        int: `0` on success.
+    """
+    payload = []
+    lines = []
+    for key, contract in PLUGIN_CONTRACTS.items():
+        names = (
+            sorted(ep.name for ep in entry_points(group=contract.group))
+            if contract.registry_discovery
+            else []
+        )
+        payload.append(
+            {
+                "seam": key,
+                "group": contract.group,
+                "kind": contract.kind,
+                "api_version": contract.api_version,
+                "version_policy": contract.version_policy,
+                "conformance_kit": contract.conformance_kit,
+                "registered": names,
+                "discovered_via_registry": contract.registry_discovery,
+            }
+        )
+        kit = "kit" if contract.conformance_kit else "no-kit"
+        if not contract.registry_discovery:
+            registered = "resolved at import time"
+        elif names:
+            registered = ", ".join(names)
+        else:
+            registered = "nothing registered"
+        lines.append(f"{contract.group}  [{contract.kind}]  {kit}  <- {registered}")
+    emit(args, payload, text="\n".join(lines))
+    return 0
+
+
 def add_plugins_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``plugins`` command group on the top-level subparsers.
 
     Args:
         sub: The top-level ``add_subparsers`` action to register onto.
     """
-    plugins = sub.add_parser("plugins", help="inspect installed pyramids CLI plugins")
+    plugins = sub.add_parser("plugins", help="inspect installed pyramids plugins")
     plugins_sub = plugins.add_subparsers(dest="plugins_command", required=True)
     listing = plugins_sub.add_parser(
         "list", help="list installed CLI plugins and their load status"
@@ -206,3 +255,9 @@ def add_plugins_commands(sub: argparse._SubParsersAction) -> None:
     listing.add_argument("--json", action="store_true", help="emit JSON")
     listing.set_defaults(func=_cmd_plugins_list)
     mark_format_support(listing)
+    seams = plugins_sub.add_parser(
+        "seams", help="list every plugin seam and what is registered on it"
+    )
+    seams.add_argument("--json", action="store_true", help="emit JSON")
+    seams.set_defaults(func=_cmd_plugins_seams)
+    mark_format_support(seams)

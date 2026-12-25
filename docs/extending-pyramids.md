@@ -20,8 +20,8 @@ kit** you can assert against in your own test suite. Pick the one that matches w
 |------------------|-------------------|---------------|-----------------|-------|
 | A raster source GDAL can't open (an asset id, a scene directory, a scheme) | `pyramids.raster_drivers` | `RasterDriver` protocol | `pyramids.dataset.driver_conformance.assert_raster_driver_conforms` | [Writing a raster driver](reference/dataset/writing-a-raster-driver.md) |
 | A vector format | `pyramids.vector_drivers` | `VectorDriver` protocol | `pyramids.feature.driver_conformance.assert_vector_driver_conforms` | [Writing a vector driver](reference/feature/writing-a-vector-driver.md) |
-| A station / cross-section sampling format | `pyramids.sampling_drivers` | `SamplingDriver` protocol | — | read the `SamplingDriver` protocol in `pyramids.feature` |
-| An unstructured-mesh format | `pyramids.mesh_drivers` | `MeshDriver` protocol | — | [Writing a mesh driver](reference/netcdf/ugrid/writing-a-mesh-driver.md) |
+| A station / cross-section sampling format | `pyramids.sampling_drivers` | `SamplingDriver` protocol | `pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms` | read the `SamplingDriver` protocol in `pyramids.feature` |
+| An unstructured-mesh format | `pyramids.mesh_drivers` | `MeshDriver` protocol | `pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms` | [Writing a mesh driver](reference/netcdf/ugrid/writing-a-mesh-driver.md) |
 | A non-matplotlib renderer for `plot(backend=...)` | `pyramids.plot_backends` | plot-backend protocol | `pyramids.base.plot_backend_conformance.assert_plot_backend_conforms` | [Writing a plot backend](reference/writing-a-plot-backend.md) |
 
 The renderers a plugin registers show up in [Plot backends](reference/plot-backends.md) once it is installed.
