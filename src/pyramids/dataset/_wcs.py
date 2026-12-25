@@ -73,6 +73,7 @@ from pyramids.base._errors import CoverageError, WCSError
 from pyramids.base._ogc_api import (
     HTTP_RETRY_ATTEMPTS,
     capabilities_url,
+    discovery_request,
     exception_text,
     localname,
     not_advertised,
@@ -233,20 +234,21 @@ def _http_get(
     scratch costs far more than the retry saves. A 4xx is surfaced on the first
     attempt either way.
     """
-    opener = urllib.request.build_opener()
-    if auth is not None:
-        mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
-        mgr.add_password(None, url, auth[0], auth[1])
-        opener.add_handler(urllib.request.HTTPBasicAuthHandler(mgr))
+    # The shared OGC request builder, which puts Basic credentials on the request
+    # itself. The handler this replaced only answered a `WWW-Authenticate` challenge, so
+    # a service that returns a bare 403 was never challenged and never received the
+    # credentials at all -- while `from_wfs` read the same service, because it already
+    # goes through here. It also replaces the default `Python-urllib/3.x` agent, which
+    # some deployments filter. `accept_json` is off for `GetCoverage`: that body is a
+    # GeoTIFF, not JSON.
+    request = discovery_request(url, auth, accept_json=(what == "GetCapabilities"))
     try:
         # GetCapabilities is a small discovery fetch worth retrying; a
         # GetCoverage *is* the payload, and re-downloading a large raster from
         # scratch after a mid-transfer failure costs far more than the retry
         # saves — so only the discovery leg gets a budget.
         attempts = HTTP_RETRY_ATTEMPTS if what == "GetCapabilities" else 1
-        return cast(
-            bytes, _http_get_with_retry(url, timeout, opener=opener, attempts=attempts)
-        )
+        return cast(bytes, _http_get_with_retry(request, timeout, attempts=attempts))
     except urllib.error.HTTPError as exc:
         # A 4xx/5xx status carries a body with the server's real explanation
         # (non-spec shims return e.g. a JSON {"message": ...}); surface it in the
