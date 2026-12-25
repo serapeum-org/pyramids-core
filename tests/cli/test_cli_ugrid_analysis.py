@@ -457,6 +457,25 @@ class TestSummaries:
         )
         assert payload["wkt"].startswith("POLYGON"), "the geometry is still reported"
 
+    def test_footprint_text_reports_area_on_projected_crs(
+        self, ramp_file, tmp_path, capsys
+    ):
+        """Text output on a projected CRS lists the geometry and a real area (#1973).
+
+        Pins the non-geographic `key: value` branch content, which the JSON tests execute but
+        do not assert.
+        """
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(epsg=32631)
+        proj = str(tmp_path / "proj.nc")
+        mesh.io.to_file(proj)
+        assert _run(["mesh", "analysis", "footprint", proj]) == 0
+        out = capsys.readouterr().out
+        assert "wkt:" in out, "the geometry should be listed in text mode"
+        assert "area: 4.0" in out and "geographic" not in out, (
+            f"projected footprint text should report the real area: {out!r}"
+        )
+
     def test_footprint_text_notes_geographic_crs(self, ramp_file, tmp_path, capsys):
         """The text rendering says the area was omitted and why, on a geographic CRS."""
         mesh = MeshDataset.read_file(ramp_file)
