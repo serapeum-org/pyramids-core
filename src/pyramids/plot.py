@@ -114,5 +114,11 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    """List the re-exported spec names (for tab-completion)."""
-    return __all__
+    """List the module's names, the PEP-562 lazily-forwarded cleopatra specs included.
+
+    `__getattr__`-provided spec names are invisible to the default `dir()`, so without this
+    `dir(pyramids.plot)` would omit them; and returning `__all__` alone (the lazy specs only)
+    dropped every real module member. Union the real globals with the lazy spec names, matching
+    the sibling forwarding modules `pyramids.io` and `pyramids.netcdf`.
+    """
+    return sorted(set(globals()) | set(_CLEO_EXPORTS))

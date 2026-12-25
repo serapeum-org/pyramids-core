@@ -22,7 +22,7 @@ class TestPlotSpecReExports:
     """`pyramids.plot` lazily re-exports cleopatra's plot spec classes."""
 
     def test_all_and_dir_list_the_specs(self):
-        """`__all__` / `dir()` advertise every re-exported spec, sorted."""
+        """`__all__` advertises the specs; `dir()` adds them to the module's real members (#2021)."""
         expected = [
             "Basemap",
             "CellValues",
@@ -37,7 +37,11 @@ class TestPlotSpecReExports:
             "PointOverlay",
         ]
         assert plot_specs.__all__ == expected
-        assert dir(plot_specs) == expected
+        listing = set(dir(plot_specs))
+        assert set(expected) <= listing, "dir() must advertise every lazily re-exported spec"
+        assert {"require_optional", "extra_hint", "__getattr__"} <= listing, (
+            "dir() must also keep the module's real members, like pyramids.io / pyramids.netcdf"
+        )
 
     @pytest.mark.parametrize(
         "name, module_name, attribute",
