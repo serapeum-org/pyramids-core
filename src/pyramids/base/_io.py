@@ -1051,9 +1051,7 @@ archive_dir_vsi = _archive_dir_vsi
 archive_members = _archive_members
 
 
-def _tar_members_within(
-    archive: tarfile.TarFile, dest: Path
-) -> list[tarfile.TarInfo]:
+def _tar_members_within(archive: tarfile.TarFile, dest: Path) -> list[tarfile.TarInfo]:
     """The regular-file members of `archive` that extract inside `dest`.
 
     A downloaded tar is attacker-controlled input: a member named `../../evil`

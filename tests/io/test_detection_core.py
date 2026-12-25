@@ -486,7 +486,9 @@ class TestArchiveReaderAgreement:
         assert isinstance(result, pd.DataFrame), (
             f"{reader} returned {type(result).__name__} for a .csv.gz, not a frame"
         )
-        assert list(result.columns) == ["a", "b"], f"unexpected columns {list(result.columns)}"
+        assert list(result.columns) == ["a", "b"], (
+            f"unexpected columns {list(result.columns)}"
+        )
 
     def test_multi_member_zip_warns_naming_the_members_not_read(self, tmp_path):
         """Reading the first of several members must not drop the rest silently.
