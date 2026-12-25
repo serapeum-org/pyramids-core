@@ -879,6 +879,8 @@ _CREDENTIAL_OPTION_NAMES = (
     "token",
     "api_key",
     "apikey",
+    "access_key",
+    "accesskey",
     "password",
     "passwd",
     "pwd",
@@ -904,6 +906,12 @@ Anchored on a `?`/`&` boundary (a lookbehind, so the delimiter survives the
 substitution) rather than a word boundary: `\\b` also matched the tail of an
 unrelated name (`my_token=`, `bucket-key=`) and gained nothing in exchange, since
 a real option always follows a delimiter."""
+
+# An S3 `versionId` (any `version_id` / `versionid` spelling) is not a secret, but it is noise in a
+# shortened href or error message, so it is dropped rather than preserved (#2015). The lookbehind
+# keeps the leading delimiter; the alternation eats a trailing `&` so the query stays well-formed.
+_VERSION_ID_RE = re.compile(r"(?i)(?<=[?&])version[_-]?id=[^&]*(?:&|$)")
+_DANGLING_QUERY_RE = re.compile(r"[?&]+$")
 
 
 def redact_credentials(text: str) -> str:
@@ -947,8 +955,26 @@ def redact_credentials(text: str) -> str:
             'https://h/a.tif?my_token=abc'
 
             ```
+        - An `access_key` identifier is masked, and an S3 `versionId` is dropped as noise:
+            ```python
+            >>> redact_credentials("https://h/a.tif?access_key=AKIA123&versionId=v9")
+            'https://h/a.tif?access_key=<redacted>'
+
+            ```
+        - A non-string (e.g. `None` reaching an error path) is returned, never raised on:
+            ```python
+            >>> redact_credentials(None) is None
+            True
+
+            ```
     """
-    return _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
+    if not isinstance(text, str):
+        # Total by contract: a redactor on an error path must never raise and turn a diagnostic
+        # into a crash inside the handler (#2015). A non-string (None, a path object) passes through.
+        return text
+    masked = _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
+    masked = _VERSION_ID_RE.sub("", masked)
+    return _DANGLING_QUERY_RE.sub("", masked)
 
 
 # The one remote-read preset: the GDAL config every `/vsicurl` read wants, composed rather than

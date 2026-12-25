@@ -294,7 +294,7 @@ def _dropped_sources(
             ```python
             >>> pairs = [("https://h/b.tif?sig=SECRET", "/vsicurl?header.X=SECRET")]
             >>> _dropped_sources(pairs, [])
-            ['https://h/b.tif?<redacted>']
+            ['https://h/b.tif?sig=<redacted>']
 
             ```
         - Nothing is reported when every source was kept:
@@ -305,7 +305,7 @@ def _dropped_sources(
             ```
     """
     kept = set(retained)
-    return [redact(href) for href, vsi_path in sources if vsi_path not in kept]
+    return [redact_credentials(href) for href, vsi_path in sources if vsi_path not in kept]
 
 
 def _source_config(
@@ -371,44 +371,6 @@ def _source_config(
     else:
         config = cloud_config_from_env(gdal_env, path=hrefs)
     return config
-
-
-def redact(href: str) -> str:
-    """Return `href` with its query string replaced by a placeholder.
-
-    Internal, like the rest of this module — unprefixed only because the
-    docstrings elsewhere in the package point at it by name.
-
-    A signed href carries its credential in the query string — a SAS token from
-    a URL-signing signer, or the `header.Authorization` this module embeds for a
-    bearer signer. Anything that reaches an exception message, a warning or a log
-    has to go through here first: those strings routinely end up in application
-    logs, CI output and error trackers.
-
-    Args:
-        href: The href or VSI path to redact.
-
-    Returns:
-        The href up to its `?`, with `?<redacted>` appended when it carried a
-        query string; unchanged when it carried none.
-
-    Examples:
-        - A SAS-signed href keeps its identity but loses the token:
-            ```python
-            >>> from pyramids.stac._vrt import redact
-            >>> redact("https://host/B04.tif?sv=2021&sig=SECRET")
-            'https://host/B04.tif?<redacted>'
-
-            ```
-        - An unsigned href passes through untouched:
-            ```python
-            >>> redact("https://host/B04.tif")
-            'https://host/B04.tif'
-
-            ```
-    """
-    base, sep, _query = href.partition("?")
-    return f"{base}?<redacted>" if sep else base
 
 
 def _reclaim_vsimem(vrt_path: str) -> None:
