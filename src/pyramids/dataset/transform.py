@@ -276,6 +276,51 @@ class GeoTransform(NamedTuple):
         """
         return abs(self.determinant)
 
+    def translated(self, col_off: int, row_off: int) -> GeoTransform:
+        """The transform of a sub-window of this grid starting at a pixel offset.
+
+        Only the origin moves: the four resolution and rotation terms describe the grid's
+        cells, which a window into that grid shares. Carrying `row_rotation` and
+        `column_rotation` through is the whole point -- writing literal zeros into those
+        two slots silently converts a rotated grid into an axis-aligned one of the same
+        cell size, which georeferences every pixel but the origin wrongly.
+
+        Args:
+            col_off: Column index of the window's left edge.
+            row_off: Row index of the window's top edge.
+
+        Returns:
+            GeoTransform: The same cell geometry, re-originated on the window.
+
+        Examples:
+            - On a north-up grid the origin simply steps by whole cells:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> tuple(GeoTransform(0.0, 1.0, 0.0, 10.0, 0.0, -1.0).translated(2, 3))
+                (2.0, 1.0, 0.0, 7.0, 0.0, -1.0)
+
+                ```
+            - On a sheared grid both skew terms survive, and each contributes to the
+              new origin on the axis it shears:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> sheared = GeoTransform(0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+                >>> tuple(sheared.translated(2, 3))
+                (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)
+
+                ```
+        """
+        return GeoTransform(
+            self.x_origin + col_off * self.pixel_width + row_off * self.row_rotation,
+            self.pixel_width,
+            self.row_rotation,
+            self.y_origin
+            + col_off * self.column_rotation
+            + row_off * self.pixel_height,
+            self.column_rotation,
+            self.pixel_height,
+        )
+
     @property
     def is_north_up(self) -> bool:
         """True for a plain north-up grid: axis-aligned, columns east, rows south.

@@ -19,6 +19,7 @@ from osgeo import gdal, osr
 from pyramids.base._grid import grid_size
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.abstract_dataset import RasterBase
+from pyramids.dataset.merge import _restrict_grid
 from pyramids.dataset.transform import GeoTransform
 
 pytestmark = pytest.mark.core
@@ -316,3 +317,85 @@ class TestGridSizeHasOneHome:
         """
         with pytest.raises(TypeError):
             grid_size(10.0, 10.0, (1.0, 1.0))
+
+
+class TestSubWindowTransformKeepsTheSkew:
+    """Tests the window-to-geotransform derivation on a rotated grid."""
+
+    @pytest.mark.parametrize(
+        "geotransform, offsets, expected",
+        [
+            ((0.0, 1.0, 0.0, 10.0, 0.0, -1.0), (2, 3), (2.0, 1.0, 0.0, 7.0, 0.0, -1.0)),
+            ((0.0, 1.0, 0.3, 10.0, 0.3, -1.0), (2, 3), (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)),
+            (
+                (500000.0, 10.0, 3.0, 4500000.0, 2.0, -10.0),
+                (4, 5),
+                (500055.0, 10.0, 3.0, 4499958.0, 2.0, -10.0),
+            ),
+        ],
+        ids=["axis-aligned", "sheared", "sheared-utm"],
+    )
+    def test_only_the_origin_moves(self, geotransform, offsets, expected):
+        """A sub-window keeps all four cell terms and re-origins on its own corner.
+
+        Args:
+            geotransform: The parent grid's six-tuple.
+            offsets: The window's `(col_off, row_off)`.
+            expected: The six-tuple the window must carry.
+
+        Test scenario:
+            Issue #2009. `merge._restrict_grid` built this by hand and wrote literal
+            zeros into gt[2] and gt[4], which converts a rotated grid into an
+            axis-aligned one of the same cell size and mis-georeferences every pixel but
+            the origin. Both skew terms must survive, and each contributes to the new
+            origin on the axis it shears -- which is the part a hand-rolled copy gets
+            wrong even when it remembers to carry them.
+        """
+        moved = GeoTransform(*geotransform).translated(*offsets)
+        assert tuple(moved) == pytest.approx(expected), (
+            f"{geotransform} windowed at {offsets} must give {expected}, got "
+            f"{tuple(moved)}"
+        )
+        assert moved.row_rotation == geotransform[2], "the row skew must survive"
+        assert moved.column_rotation == geotransform[4], "the column skew must survive"
+
+    def test_merge_still_refuses_a_rotated_mosaic(self):
+        """`_restrict_grid` keeps refusing rotation; only the derivation changed.
+
+        Test scenario:
+            Issue #2009. The hand-rolled clip wrote literal zeros into gt[2] / gt[4],
+            and the guard exists BECAUSE of that -- the window could not have carried a
+            rotation even if one were supplied. `GeoTransform.translated` now carries
+            both terms, so the implementation reason for the refusal is gone; whether
+            the refusal itself should be lifted is a behaviour change and the
+            maintainer's decision, so this pins the current contract rather than
+            changing it. The derivation is proved on its own above, where the guard
+            cannot mask it.
+        """
+        sheared = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+        with pytest.raises(ValueError, match="rotated or sheared mosaic") as excinfo:
+            _restrict_grid(
+                geotransform=sheared,
+                x_size=10,
+                y_size=10,
+                projection="EPSG:3857",
+                bbox=(2.0, 2.0, 6.0, 6.0),
+                bbox_crs=None,
+            )
+        assert "0.3" in str(excinfo.value), (
+            f"the message must name the skew terms it refused, got {excinfo.value}"
+        )
+        # The axis-aligned path is what every caller actually reaches, and it is
+        # unchanged by routing the derivation through the value object.
+        clipped, cols, rows = _restrict_grid(
+            geotransform=(0.0, 1.0, 0.0, 10.0, 0.0, -1.0),
+            x_size=10,
+            y_size=10,
+            projection="EPSG:3857",
+            bbox=(2.0, 2.0, 6.0, 6.0),
+            bbox_crs=None,
+        )
+        assert clipped == pytest.approx((2.0, 1.0, 0.0, 6.0, 0.0, -1.0)), (
+            f"the axis-aligned clip must not move, got {clipped}"
+        )
+        assert (cols, rows) == (4, 4), f"the clip must select 4x4, got {cols}x{rows}"

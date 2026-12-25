@@ -386,13 +386,21 @@ def _restrict_grid(
             "extent; nothing would be written."
         )
 
+    # `GeoTransform.translated` owns this derivation and carries the skew terms
+    # through. Writing literal zeros into gt[2] / gt[4], as this did, silently turns a
+    # rotated grid into an axis-aligned one of the same cell size -- which is why the
+    # guard above has to refuse a rotated mosaic: the window could not have carried the
+    # rotation even if the caller supplied one. The terms now survive the derivation;
+    # whether that guard should therefore be lifted is a behaviour decision and is left
+    # to the maintainer (see #2009), so it stays exactly as it was.
+    moved = GeoTransform(*geotransform).translated(col_start, row_start)
     clipped = (
-        origin_x + col_start * pixel_w,
-        pixel_w,
-        0.0,
-        origin_y + row_start * pixel_h,
-        0.0,
-        pixel_h,
+        moved.x_origin,
+        moved.pixel_width,
+        moved.row_rotation,
+        moved.y_origin,
+        moved.column_rotation,
+        moved.pixel_height,
     )
     return clipped, col_stop - col_start, row_stop - row_start
 
