@@ -2592,7 +2592,7 @@ class _IO(_Engine["Dataset"]):
         path: str | Path,
         band: int = 0,
         tile_length: int | None = None,
-        creation_options: list[str] | None = None,
+        creation_options: dict[str, Any] | list[str] | None = None,
         driver: str | None = None,
         *,
         compute: bool = True,
@@ -2620,7 +2620,11 @@ class _IO(_Engine["Dataset"]):
                 Band index, needed only in case of ascii drivers. Default is 0.
             tile_length (int, optional):
                 Length of the tiles in the driver. Default is 256.
-            creation_options: List[str], Default is None
+            creation_options: GDAL creation options, either as a mapping
+                `{'COMPRESS': 'LZW'}` or as a `['COMPRESS=LZW']` list. These
+                override the driver defaults this method applies, so a
+                `COMPRESS=` of your own replaces the GeoTIFF default rather than
+                losing to it. Default is None.
                 List of strings that will be passed to the GDAL driver during the creation of the dataset.
                 i.e., ['PREDICTOR=2']
             driver (str, optional):

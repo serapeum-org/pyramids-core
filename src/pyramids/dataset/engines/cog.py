@@ -833,7 +833,8 @@ class _COG(_Engine["Dataset"]):
         below).
 
         Args:
-            bbox: `(min_x, min_y, max_x, max_y)` window in `bbox_crs`.
+            bbox: `(min_x, min_y, max_x, max_y)` window in `bbox_crs`. The ordering
+                is required: an inverted box raises rather than being normalised.
             dst_width: Output width in pixels. Defaults to the source window
                 width (no decimation).
             dst_height: Output height in pixels. Defaults to the source window
@@ -902,6 +903,8 @@ class _COG(_Engine["Dataset"]):
                 `dst_width`/`dst_height`; or `gsd` is not a positive finite
                 number (0, negative, NaN, or infinite).
             OutOfBoundsError: The window does not intersect the raster at all.
+            ValueError: If `bbox` is inverted -- `min_x >= max_x` or
+                `min_y >= max_y` on the dataset's axes.
 
         Note:
             A window that only **partially** overlaps the raster is **not**
@@ -1030,11 +1033,6 @@ class _COG(_Engine["Dataset"]):
             if min_y == max_y:
                 max_y = max_y + abs(geotransform[5] or 1.0)
             requested = Window.from_bounds((min_x, min_y, max_x, max_y), geotransform)
-        if requested.cols <= 0 or requested.rows <= 0:
-            raise OutOfBoundsError(
-                f"bbox {bbox} (crs {bbox_crs}) has zero pixel extent"
-            )
-
         req_xoff, req_yoff = requested.col_off, requested.row_off
         req_xsize, req_ysize = requested.cols, requested.rows
 

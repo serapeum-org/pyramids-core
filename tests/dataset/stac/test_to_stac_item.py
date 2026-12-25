@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import inspect
+import json
 import warnings
 
 import numpy as np
@@ -1592,6 +1593,25 @@ class TestStacItemDatetimeCarriesAnOffset:
         assert _to_iso(given) == given, (
             f"{given!r} must pass through, got {_to_iso(given)!r}"
         )
+
+    def test_a_date_still_serialises(self, wgs84_dataset):
+        """A `datetime.date` is written as its ISO day, not left as an object.
+
+        Test scenario:
+            Review round 1, L1. Narrowing `_to_iso`'s guard from the duck-typed
+            `hasattr(value, "isoformat")` to `isinstance` left a `date` in the item, where
+            `json.dumps` raised "Object of type date is not JSON serializable" -- a failure
+            at write time rather than at the call. A `date` carries no time of day, so it
+            is emitted as the ISO day the old duck-typed path produced rather than being
+            promoted to midnight UTC.
+        """
+        item = wgs84_dataset.io.to_stac_item(
+            "x", asset_href="s.tif", datetime=dt.date(2023, 6, 1)
+        )
+        assert item["properties"]["datetime"] == "2023-06-01", (
+            f"a date must serialise, got {item['properties']['datetime']!r}"
+        )
+        assert json.dumps(item), "the item must be JSON-serialisable"
 
     def test_a_datetime_range_carries_offsets_too(self, wgs84_dataset):
         """`start_datetime` and `end_datetime` are RFC 3339 as well.

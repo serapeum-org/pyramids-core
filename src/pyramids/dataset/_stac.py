@@ -3997,8 +3997,9 @@ def to_stac_item(
             `band_count`, `no_data_value`, `dtype`).
         item_id: The STAC Item id.
         asset_href: The href to record for the single data asset.
-        datetime: The item datetime — a `datetime.datetime` (serialised via
-            `isoformat()`) or an RFC 3339 string. When `None` **and** a
+        datetime: The item datetime — a `datetime.datetime` or an RFC 3339
+            string, emitted as `YYYY-MM-DDTHH:MM:SSZ`; a naive value is read as
+            UTC and an aware one is normalised to it. When `None` **and** a
             `start_datetime`/`end_datetime` range is given, the `datetime`
             property is null and the range is written (the only STAC-valid way
             to have a null `datetime`). When `None` with no range, it defaults

@@ -80,7 +80,13 @@ class Grid:
     anchor: str = "edge"
 
     def __post_init__(self) -> None:
-        """Validate the mutually-exclusive modes and the anchor."""
+        """Validate the mutually-exclusive modes, the anchor and the resolution.
+
+        Raises:
+            ValueError: If `like` is combined with `crs`/`resolution`/`bounds`, if those
+                three are not all given together, if `anchor` is not ``"edge"``, or if
+                `resolution` is not a positive, finite number.
+        """
         given = [v is not None for v in (self.crs, self.resolution, self.bounds)]
         if self.like is not None and any(given):
             raise ValueError(

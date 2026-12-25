@@ -329,6 +329,11 @@ def _align_to_sizes(
 ) -> list[list[float]]:
     """Trim each window to the whole number of pixels it will actually be read at.
 
+    The lattice comes from :func:`_grid_resolution`, the same source
+    :func:`_window_sizes` sizes from; re-deriving it here from the west half alone is
+    what made a thin sliver's cell size govern both windows. The west half is anchored at
+    the seam and grown westward so its column cannot overhang the coverage.
+
     :func:`_window_sizes` gives the two halves of a seam read one cell size and
     splits the combined width between them, which means neither half's requested
     span is any longer an exact multiple of that cell size. `gdal.Translate` honours
@@ -343,6 +348,9 @@ def _align_to_sizes(
     Args:
         projwins: One or two ``[ulx, uly, lrx, lry]`` windows.
         sizes: The ``(width, height)`` chosen for each, in the same order.
+        res: The requested cell size, passed through to :func:`_grid_resolution` so the
+            snap lands on the same lattice :func:`_window_sizes` sized the windows from.
+            ``None`` derives it, as that function does.
 
     Returns:
         list[list[float]]: The windows, with the far x edge snapped for a split
