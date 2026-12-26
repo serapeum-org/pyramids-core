@@ -30,6 +30,23 @@ This catches the deprecations; the hard behavior changes do **not** warn — sea
 
 ### unreleased
 
+**`pyramids.base._utils` is removed.** It is split into one module per concept, and the old path raises
+`ModuleNotFoundError`. It was a private module, but this guide used to point at it for `apply_unpack`, so update
+any import you have. No name or signature changed.
+
+| Import | New module |
+|--------|------------|
+| `apply_unpack`, `carry_packing`, `carry_band_packing`, `write_packing` | `pyramids.base._packing` |
+| `numpy_to_gdal_dtype`, `gdal_to_numpy_dtype`, `gdal_dtype_name`, `DTYPE_CONVERSION_DF` and the other type tables | `pyramids.base._dtypes` |
+| `resolve_resampling`, `INTERPOLATION_METHODS`, `DEFAULT_RESAMPLING`, `resolve_cog_predictor` | `pyramids.base._resampling` |
+| `Catalog`, `get_catalog` | `pyramids.base._catalog` |
+| `require_optional`, `extra_hint` and the `import_*` helpers | `pyramids.base._optional_deps` |
+| `color_name_to_gdal_constant`, `gdal_constant_to_color_name` | `pyramids.base._color_interp` |
+| `reshape_as_image`, `reshape_as_raster` | import them from `pyramids` |
+| `ogr_ds_to_gdal_dataset` | `pyramids.base._io` |
+
+A lazy backend should import `apply_unpack` from `pyramids.lazy_support`, which is unchanged.
+
 **`RasterLike` and `SpatialObject` no longer require the raster operations.** The structural types in
 `pyramids.base.protocols` declared twelve members that moved to the engines — `crop`, `to_crs`, `overlay`,
 `extract`, `read_array`, `to_file`, `change_no_data_value` and the overview family — so `Dataset` had

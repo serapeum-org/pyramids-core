@@ -69,7 +69,7 @@ _LAZY_RESOURCE_EXPORTS = frozenset({"read_resource", "sniff_kind", "ResourceKind
 # `register_dataset_accessor` lives in the heavy Dataset stack; expose it lazily too
 # so a bare `import pyramids` does not pull that stack in just to reach the hook.
 _LAZY_DATASET_EXPORTS = frozenset({"register_dataset_accessor"})
-# `reshape_as_image` / `reshape_as_raster` live in `pyramids.base._utils`; `MemoryFile`
+# `reshape_as_image` / `reshape_as_raster` live in `pyramids.base._band_layout`; `MemoryFile`
 # lives in `pyramids._io`. Both modules pull numpy / the IO stack, so expose them lazily
 # too — a bare `import pyramids` should not drag those in just to reach these helpers.
 _LAZY_UTIL_EXPORTS = frozenset({"reshape_as_image", "reshape_as_raster"})

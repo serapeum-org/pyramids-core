@@ -83,7 +83,7 @@ exclusions** (with the audit finding ID where the boundary was drawn — see §5
 GDAL/OGR initialisation and the cross-cutting primitives every other module builds on.
 
 - **In scope:** GDAL/OGR/config bootstrap (`config.py`); dtype and driver catalogs and conversions
-  (`_utils.py`); the custom exception hierarchy (`_errors.py`); CRS helpers (`crs.py`); typing
+  (`_dtypes.py`, `_catalog.py`, `_packing.py`, `_resampling.py`); the custom exception hierarchy (`_errors.py`); CRS helpers (`crs.py`); typing
   protocols (`protocols.py`); raster-metadata value objects (`_raster_meta.py`); file/lock/artifact
   management; and the **generic cloud I/O primitives** in `remote.py` — the `s3://`/`gs://`/`az://` →
   GDAL `/vsi*/` rewriter and the `CloudConfig` credential context manager for AWS/GS/Azure.

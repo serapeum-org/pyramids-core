@@ -28,11 +28,11 @@ from pyramids.base._dtypes import (
     ogr_to_numpy_dtype,
 )
 from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
+from pyramids.base._io import (
+    ogr_ds_to_gdal_dataset,
+)
 from pyramids.base._optional_deps import (
     require_optional,
-)
-from pyramids.base._utils import (
-    ogr_ds_to_gdal_dataset,
 )
 
 pytestmark = pytest.mark.core
