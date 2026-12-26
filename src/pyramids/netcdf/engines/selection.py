@@ -9829,11 +9829,7 @@ def _relabelled(
     result._band_dim_names = tuple(names)
     result._band_dim_sizes = tuple(sizes)
     result._band_dim_values_map = dict(values_map)
-    result._band_dim_time_attrs = {
-        name: attrs
-        for name, attrs in result._resolved_band_dim_time_attrs().items()
-        if name in names
-    }
+    result._band_dim_time_attrs = result._kept_time_attrs(names)
     result._band_dim_name, result._band_dim_values = nc._derive_primary_band_view(
         result._band_dim_names,
         result._band_dim_values_map,
@@ -10081,7 +10077,7 @@ def _relabel_per_variable(
         # than carried under the new key, so the single-variable and container paths agree (N1).
         result._band_dim_time_attrs = {
             rename_map.get(name, name): attrs
-            for name, attrs in nc._resolved_band_dim_time_attrs().items()
+            for name, attrs in nc._kept_time_attrs(nc._band_dim_names).items()
         }
         result._band_dim_name, result._band_dim_values = nc._derive_primary_band_view(
             result._band_dim_names,

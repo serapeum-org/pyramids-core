@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 from osgeo import gdal, osr
 
+from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
 from pyramids.base.crs import sr_from_wkt
 from pyramids.netcdf.utils import is_cf_time_units
 
@@ -255,6 +256,9 @@ _GDAL_PROJ_TO_CF: dict[str, str] = {
     "Azimuthal_Equidistant": "azimuthal_equidistant",
     "Orthographic": "orthographic",
     "Geostationary_Satellite": "geostationary",
+    "Sinusoidal": "sinusoidal",
+    "Cylindrical_Equal_Area": "lambert_cylindrical_equal_area",
+    "Vertical Perspective": "vertical_perspective",
 }
 
 _FALSE_ORIGIN = (("false_easting", 0.0), ("false_northing", 0.0))
@@ -266,9 +270,10 @@ _CENTRAL_MERIDIAN = ("longitude_of_central_meridian", 0.0)
 _SCALE_AT_ORIGIN = ("scale_factor_at_projection_origin", 1.0)
 
 #: For each CF grid mapping, the `osr.SpatialReference` setter that builds it and the CF parameters
-#: the setter takes, in its order, each with its default. `standard_parallel_1`,
+#: the setter takes, in its order, each with its default. Both directions use it: the reader calls
+#: the setter, and the writer asks the CRS for the same parameters. `standard_parallel_1`,
 #: `standard_parallel_2` and `latitude_of_true_scale` are not CF names: `_projection_values` derives
-#: them.
+#: them on read, `_extract_proj_params` turns them back on write.
 _CF_GRID_MAPPINGS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
     "transverse_mercator": (
         "SetTM",
@@ -352,6 +357,41 @@ _CF_GRID_MAPPINGS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
 }
 
 
+#: What GDAL calls each parameter of `_CF_GRID_MAPPINGS`. `GetProjParm` resolves its own aliases,
+#: such as `latitude_of_center` for `latitude_of_origin`.
+_GDAL_PARAMETERS: dict[str, str] = {
+    "false_easting": osr.SRS_PP_FALSE_EASTING,
+    "false_northing": osr.SRS_PP_FALSE_NORTHING,
+    "latitude_of_projection_origin": osr.SRS_PP_LATITUDE_OF_ORIGIN,
+    "latitude_of_true_scale": osr.SRS_PP_LATITUDE_OF_ORIGIN,
+    "longitude_of_central_meridian": osr.SRS_PP_CENTRAL_MERIDIAN,
+    "longitude_of_projection_origin": osr.SRS_PP_CENTRAL_MERIDIAN,
+    "perspective_point_height": osr.SRS_PP_SATELLITE_HEIGHT,
+    "scale_factor_at_central_meridian": osr.SRS_PP_SCALE_FACTOR,
+    "scale_factor_at_projection_origin": osr.SRS_PP_SCALE_FACTOR,
+    "standard_parallel_1": osr.SRS_PP_STANDARD_PARALLEL_1,
+    "standard_parallel_2": osr.SRS_PP_STANDARD_PARALLEL_2,
+    "straight_vertical_longitude_from_pole": osr.SRS_PP_CENTRAL_MERIDIAN,
+}
+
+#: GDAL names the parameters of a vertical perspective CRS after EPSG, and no alias helps. CF has no
+#: name for the height of the origin, so the writer leaves it out.
+_GDAL_PERSPECTIVE_PARAMETERS: dict[str, str] = {
+    "false_easting": "False easting",
+    "false_northing": "False northing",
+    "latitude_of_projection_origin": "Latitude of topocentric origin",
+    "longitude_of_projection_origin": "Longitude of topocentric origin",
+    "perspective_point_height": "Viewpoint height",
+}
+
+#: Parameters written only when the CRS sets them to something other than zero. A CRS without one
+#: must not gain it from the table's default.
+_OPTIONAL_PARAMETERS: dict[str, frozenset[str]] = {
+    "mercator": frozenset({"standard_parallel_1", "scale_factor_at_projection_origin"}),
+    "polar_stereographic": frozenset({"scale_factor_at_projection_origin"}),
+}
+
+
 def srs_from_wkt(crs_wkt: str | None) -> osr.SpatialReference | None:
     """Parse a WKT string into an OGR SpatialReference, or None when absent/malformed.
 
@@ -409,7 +449,7 @@ def srs_to_grid_mapping(
         grid_mapping_name = "latitude_longitude"
     elif proj_name in _GDAL_PROJ_TO_CF:
         grid_mapping_name = _GDAL_PROJ_TO_CF[proj_name]
-        params.update(_extract_proj_params(srs, proj_name))
+        params.update(_extract_proj_params(srs, grid_mapping_name))
     else:
         logger.warning(
             f"Projection '{proj_name}' is not in the CF grid mapping table. "
@@ -444,154 +484,78 @@ def grid_mapping_var_attrs(srs: osr.SpatialReference) -> dict[str, Any]:
     return {"grid_mapping_name": gm_name, **gm_params}
 
 
-def _extract_proj_params(srs: osr.SpatialReference, proj_name: str) -> dict[str, Any]:
-    """Extract CF projection parameters from an OGR SpatialReference.
+def _extract_proj_params(
+    srs: osr.SpatialReference, grid_mapping_name: str
+) -> dict[str, Any]:
+    """The CF projection parameters of a CRS, by the table the reader builds one from.
 
     Args:
-        srs: OGR SpatialReference with a defined projection.
-        proj_name: GDAL projection name string.
+        srs: A projected CRS.
+        grid_mapping_name: Its CF name, a key of `_CF_GRID_MAPPINGS`.
 
     Returns:
-        Dict of CF projection parameter names to values.
+        dict[str, Any]: The CF parameter names and their values.
     """
-    p: dict[str, Any] = {}
-    fe = srs.GetProjParm(osr.SRS_PP_FALSE_EASTING, 0.0)
-    fn = srs.GetProjParm(osr.SRS_PP_FALSE_NORTHING, 0.0)
-    if not math.isclose(fe, 0.0):
-        p["false_easting"] = fe
-    if not math.isclose(fn, 0.0):
-        p["false_northing"] = fn
-
-    if "Transverse_Mercator" in proj_name:
-        p["latitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        )
-        p["longitude_of_central_meridian"] = srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        )
-        p["scale_factor_at_central_meridian"] = srs.GetProjParm(
-            osr.SRS_PP_SCALE_FACTOR, 1.0
-        )
-    elif "Lambert_Conformal_Conic" in proj_name:
-        p.update(_lcc_params(srs))
-    elif "Mercator" in proj_name:
-        p.update(_mercator_params(srs))
-    elif "Polar_Stereographic" in proj_name:
-        p.update(_polar_stereographic_params(srs))
-    elif "Albers" in proj_name:
-        p["latitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        )
-        p["longitude_of_central_meridian"] = srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        )
-        p["standard_parallel"] = [
-            srs.GetProjParm(osr.SRS_PP_STANDARD_PARALLEL_1, 0.0),
-            srs.GetProjParm(osr.SRS_PP_STANDARD_PARALLEL_2, 0.0),
-        ]
-    elif any(
-        k in proj_name
-        for k in (
-            "Lambert_Azimuthal_Equal_Area",
-            "Azimuthal_Equidistant",
-            "Orthographic",
-        )
-    ):
-        # These three projections carry the same CF params: the projection
-        # origin latitude/longitude. (Merged to avoid three identical branches.)
-        p["latitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        )
-        p["longitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        )
-    elif proj_name == "Stereographic":
-        p["latitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        )
-        p["longitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        )
-        p["scale_factor_at_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_SCALE_FACTOR, 1.0
-        )
-    elif "Geostationary" in proj_name:
-        p["latitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        )
-        p["longitude_of_projection_origin"] = srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        )
-        p["perspective_point_height"] = srs.GetProjParm("satellite_height", 35785831.0)
-        p["sweep_angle_axis"] = "x" if "+sweep=x" in srs.ExportToProj4() else "y"
-
-    return p
-
-
-def _lcc_params(srs: osr.SpatialReference) -> dict[str, Any]:
-    """CF params for a Lambert Conformal Conic projection.
-
-    Collapses the two standard parallels to a single value when they are
-    equal, else emits them as a ``[sp1, sp2]`` pair.
-    """
-    sp1 = srs.GetProjParm(osr.SRS_PP_STANDARD_PARALLEL_1, 0.0)
-    sp2 = srs.GetProjParm(osr.SRS_PP_STANDARD_PARALLEL_2, 0.0)
-    return {
-        "latitude_of_projection_origin": srs.GetProjParm(
-            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
-        ),
-        "longitude_of_central_meridian": srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        ),
-        "standard_parallel": sp1 if sp1 == sp2 else [sp1, sp2],
+    names = (
+        _GDAL_PERSPECTIVE_PARAMETERS
+        if grid_mapping_name == "vertical_perspective"
+        else _GDAL_PARAMETERS
+    )
+    optional = _OPTIONAL_PARAMETERS.get(grid_mapping_name, frozenset()) | {
+        name for name, _ in _FALSE_ORIGIN
     }
+    _, arguments = _CF_GRID_MAPPINGS[grid_mapping_name]
+    values: dict[str, Any] = {}
+    for key, default in arguments:
+        if key in names:
+            value = srs.GetProjParm(names[key], 0.0 if key in optional else default)
+            if key not in optional or not math.isclose(value, 0.0):
+                values[key] = value
+
+    if grid_mapping_name == "polar_stereographic":
+        _name_the_pole(values)
+    elif grid_mapping_name == "geostationary":
+        values["latitude_of_projection_origin"] = srs.GetProjParm(
+            osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0
+        )
+        values["sweep_angle_axis"] = "x" if "+sweep=x" in srs.ExportToProj4() else "y"
+    _join_parallels(values, grid_mapping_name)
+    return values
 
 
-def _add_scale_and_parallel(srs: osr.SpatialReference, p: dict[str, Any]) -> None:
-    """Add the CF scale-factor / standard-parallel params when they are non-zero.
+def _join_parallels(values: dict[str, Any], grid_mapping_name: str) -> None:
+    """Replace the table's two parallels by CF's one `standard_parallel`, in place.
 
-    Shared by the Mercator and Polar Stereographic projections, which both emit
-    `scale_factor_at_projection_origin` / `standard_parallel` only when the GDAL
-    projection parameter is set (non-zero).
+    Args:
+        values: The parameters read from the CRS.
+        grid_mapping_name: The CF name. A Lambert conformal conic CRS with two equal parallels has
+            one, where Albers always gives the pair.
     """
-    sf = srs.GetProjParm(osr.SRS_PP_SCALE_FACTOR, 0.0)
-    sp = srs.GetProjParm(osr.SRS_PP_STANDARD_PARALLEL_1, 0.0)
-    if not math.isclose(sf, 0.0):
-        p["scale_factor_at_projection_origin"] = sf
-    if not math.isclose(sp, 0.0):
-        p["standard_parallel"] = sp
+    parallels = [
+        values.pop(key)
+        for key in ("standard_parallel_1", "standard_parallel_2")
+        if key in values
+    ]
+    if grid_mapping_name == "lambert_conformal_conic" and parallels[0] == parallels[1]:
+        parallels = parallels[:1]
+    if parallels:
+        values["standard_parallel"] = parallels if len(parallels) > 1 else parallels[0]
 
 
-def _mercator_params(srs: osr.SpatialReference) -> dict[str, Any]:
-    """CF params for a Mercator projection (scale factor / standard parallel
-    are emitted only when non-zero)."""
-    p: dict[str, Any] = {
-        "longitude_of_projection_origin": srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        ),
-    }
-    _add_scale_and_parallel(srs, p)
-    return p
-
-
-def _polar_stereographic_params(srs: osr.SpatialReference) -> dict[str, Any]:
-    """CF params for a Polar Stereographic projection.
+def _name_the_pole(values: dict[str, Any]) -> None:
+    """Give a polar stereographic CRS its pole and its latitude of true scale, in place.
 
     GDAL keeps the latitude of true scale in `latitude_of_origin`. CF wants the pole there, and a
     true-scale latitude other than the pole in `standard_parallel` (#1964).
+
+    Args:
+        values: The parameters read from the CRS.
     """
-    true_scale = srs.GetProjParm(osr.SRS_PP_LATITUDE_OF_ORIGIN, 0.0)
-    p: dict[str, Any] = {
-        "straight_vertical_longitude_from_pole": srs.GetProjParm(
-            osr.SRS_PP_CENTRAL_MERIDIAN, 0.0
-        ),
-        "latitude_of_projection_origin": math.copysign(90.0, true_scale),
-    }
-    if math.isclose(abs(true_scale), 90.0):
-        _add_scale_and_parallel(srs, p)
-    else:
-        p["standard_parallel"] = true_scale
-    return p
+    true_scale = values.pop("latitude_of_true_scale")
+    values["latitude_of_projection_origin"] = math.copysign(90.0, true_scale)
+    if not math.isclose(abs(true_scale), 90.0):
+        values.pop("scale_factor_at_projection_origin", None)
+        values["standard_parallel"] = true_scale
 
 
 def grid_mapping_to_srs(
@@ -802,13 +766,8 @@ _STDNAME_TO_AXIS: dict[str, str] = {
     "air_pressure": "Z",
 }
 
-_NAME_PATTERNS: dict[str, str] = {
-    "lat": "Y",
-    "latitude": "Y",
-    "y": "Y",
-    "lon": "X",
-    "longitude": "X",
-    "x": "X",
+#: The names of the axes `pyramids.base._axes` does not cover: it holds the horizontal ones.
+_OTHER_AXIS_NAMES: dict[str, str] = {
     "time": "T",
     "lev": "Z",
     "level": "Z",
@@ -850,12 +809,13 @@ def detect_axis(
     1. Explicit `axis` attribute (`"X"`, `"Y"`, `"Z"`, `"T"`)
     2. `standard_name` lookup against CF conventions
     3. Unit string matching (`degrees_north` -> Y, etc.)
-    4. Variable name pattern matching (`lat` -> Y, `lon` -> X)
+    4. The variable's name (`lat` -> Y, `rlon` -> X). The horizontal names are those of
+       `pyramids.base._axes`, which every reader shares.
 
     Args:
         name: Variable or dimension short name.
         attrs: Variable attribute dictionary. Attribute *names* are matched
-            case-insensitively (``Axis``/``AXIS`` are treated as ``axis``), since
+            case-insensitively (`Axis`/`AXIS` are treated as `axis`), since
             GDAL preserves the on-disk key casing and some writers capitalize them.
         units: Unit string (separate from attrs for flexibility).
 
@@ -863,20 +823,20 @@ def detect_axis(
         One of `"X"`, `"Y"`, `"Z"`, `"T"`, or None.
 
     Examples:
-        - An explicit ``axis`` attribute wins over everything else:
+        - An explicit `axis` attribute wins over everything else:
             ```python
             >>> from pyramids.netcdf.cf import detect_axis
             >>> detect_axis("foo", {"axis": "X"})
             'X'
 
             ```
-        - A ``standard_name`` is matched against the CF table:
+        - A `standard_name` is matched against the CF table:
             ```python
             >>> detect_axis("foo", {"standard_name": "latitude"})
             'Y'
 
             ```
-        - A ``units`` string of the form ``<period> since <epoch>`` marks a time axis:
+        - A `units` string of the form `<period> since <epoch>` marks a time axis:
             ```python
             >>> detect_axis("foo", {"units": "days since 1970-01-01"})
             'T'
@@ -889,13 +849,13 @@ def detect_axis(
 
             ```
         - Attribute *names* are matched case-insensitively, so capitalized keys
-            (e.g. ``Axis``) still classify the coordinate:
+            (e.g. `Axis`) still classify the coordinate:
             ```python
             >>> detect_axis("foo", {"Axis": "Y"})
             'Y'
 
             ```
-        - An unrecognized name with no usable attributes returns ``None``:
+        - An unrecognized name with no usable attributes returns `None`:
             ```python
             >>> detect_axis("ensemble", {}) is None
             True
@@ -966,8 +926,28 @@ def _detect_axis_from_metadata(
     if result is None:
         result = _axis_from_units(units or attrs.get("units"))
     if result is None:
-        result = _NAME_PATTERNS.get(name.lower().strip())
+        result = _axis_from_name(name)
     return result
+
+
+def _axis_from_name(name: str) -> str | None:
+    """The axis a variable's or dimension's name stands for, or `None`.
+
+    Args:
+        name: The name, in any case.
+
+    Returns:
+        str | None: `"X"`, `"Y"`, `"Z"`, `"T"` or `None`.
+    """
+    lowered = name.lower().strip()
+    axis: str | None
+    if lowered in X_AXIS_NAMES:
+        axis = "X"
+    elif lowered in Y_AXIS_NAMES:
+        axis = "Y"
+    else:
+        axis = _OTHER_AXIS_NAMES.get(lowered)
+    return axis
 
 
 def classify_variables(
@@ -1138,6 +1118,12 @@ def _is_connectivity(attrs: dict[str, Any]) -> bool:
     return isinstance(cf_role, str) and "connectivity" in cf_role
 
 
+#: The CF version every file this package writes claims to conform to. Lower than the newest
+#: version the reader takes, below: reading a version needs only that its files open, while
+#: claiming one says every rule of it is met.
+CF_CONVENTIONS_WRITTEN = "CF-1.8"
+
+#: The newest CF version the reader has been tested against; a newer one is read with a warning.
 _MAX_TESTED_CF_VERSION = "1.11"
 
 

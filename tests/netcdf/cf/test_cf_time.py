@@ -10,8 +10,10 @@ falling back to a proleptic-Gregorian ``datetime64``.
 
 from __future__ import annotations
 
+import re
 import warnings
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import cftime
 import numpy as np
@@ -792,6 +794,25 @@ class TestFitsDatetime64Ns:
         low, high = _DT64_NS_BOUNDS
         edges = np.array([datetime(*low), datetime(*high)], dtype=object)
         assert _fits_datetime64_ns(edges), "the bounds themselves must be admitted"
+
+    def test_every_text_that_spells_the_range_agrees_with_it(self):
+        """Messages, docstrings and guides write the two dates out, and must all write the same ones.
+
+        Test scenario:
+            Every full date of the bounds' two years, in the package and in the guides.
+        """
+        root = Path(__file__).parents[3]
+        spelled = [
+            (f"{path.relative_to(root)}:{number}", date)
+            for path in [*(root / "src").rglob("*.py"), root / "docs/migration.md"]
+            for number, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), start=1
+            )
+            for date in re.findall(r"\b(?:1677|2262)-\d\d-\d\d\b", line)
+        ]
+        allowed = {str(datetime(*bound).date()) for bound in _DT64_NS_BOUNDS}
+        assert [one for one in spelled if one[1] not in allowed] == []
+        assert {date for _, date in spelled} == allowed
 
     @pytest.mark.parametrize("end", [0, 1], ids=["floor", "ceiling"])
     def test_one_microsecond_past_a_bound_is_refused(self, end):

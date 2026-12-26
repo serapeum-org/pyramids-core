@@ -26,6 +26,7 @@ from pyramids.base._domain import is_stored_no_data
 from pyramids.base._errors import AlignmentError
 from pyramids.base._utils import _is_identity_packing, apply_unpack
 from pyramids.dataset._cube_time import TimeAxis
+from pyramids.netcdf.cf import CF_CONVENTIONS_WRITTEN
 from pyramids.netcdf.engines.interop import open_streaming_multidim_netcdf
 
 if TYPE_CHECKING:
@@ -338,7 +339,7 @@ class CubeNetCDFWriter:
         coords["y"] = (y_coord, {})
         coords["x"] = (x_coord, {})
 
-        root_attrs: dict[str, Any] = {"Conventions": "CF-1.8"}
+        root_attrs: dict[str, Any] = {"Conventions": CF_CONVENTIONS_WRITTEN}
         # CF `history` provenance chain (#1706): the mutating ops that produced this
         # collection accumulated a newest-last, timestamped step log; stamp it so a CF
         # reader can trace the processing from the file alone. Empty on a pristine cube,

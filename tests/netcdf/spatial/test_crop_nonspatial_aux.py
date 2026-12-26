@@ -451,18 +451,26 @@ class TestSpatialVariableNames:
 
 
 class TestCarryAuxVariablesWarn:
-    """``_carry_aux_variables`` warns (not raises) when a copy fails."""
+    """`_carry_aux_variables` warns (not raises) when a copy fails."""
+
+    @staticmethod
+    def _refusing() -> Mock:
+        """An empty result container whose every copy fails."""
+        result = Mock()
+        result._working_group.return_value.GetDimensions.return_value = []
+        result._working_group.return_value.GetMDArrayNames.return_value = []
+        result._varops._copy_variables.side_effect = RuntimeError("boom")
+        return result
 
     def test_warns_when_add_variable_fails(self):
-        """A failed ``add_variable`` warns and does not abort the operation.
+        """A failed copy warns and does not abort the operation.
 
         Test scenario:
-            ``result.add_variable`` raises ``RuntimeError`` -> a ``UserWarning``
+            The copy raises `RuntimeError` -> a `UserWarning`
             naming the variable, no exception propagated.
         """
         cube = _era5_like_cube()
-        result = Mock()
-        result.variables.add.side_effect = RuntimeError("boom")
+        result = self._refusing()
         with pytest.warns(UserWarning, match="could not carry"):
             cube._carry_aux_variables(result, ["number"], "crop")
 
@@ -470,13 +478,12 @@ class TestCarryAuxVariablesWarn:
         """Several failed carries produce one warning naming all of them (M4).
 
         Test scenario:
-            Two aux variables fail to copy; a single aggregated ``UserWarning``
+            Two aux variables fail to copy; a single aggregated `UserWarning`
             must name both rather than emitting one warning per variable, so the
             data loss is visible at a glance.
         """
         cube = _era5_like_cube()
-        result = Mock()
-        result.variables.add.side_effect = RuntimeError("boom")
+        result = self._refusing()
         with pytest.warns(UserWarning, match="could not carry 2 non-spatial") as record:
             cube._carry_aux_variables(result, ["number", "expver"], "crop")
         assert len(record) == 1, f"must emit exactly one warning, got {len(record)}"

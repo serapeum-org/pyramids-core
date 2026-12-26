@@ -2177,11 +2177,9 @@ def _variable_from_applied(
         )
     # The rebuilt container has no store to read time units from, so carry the operand's for
     # the dimensions that kept their stamps.
-    variable._band_dim_time_attrs = {
-        dim_name: attrs
-        for dim_name, attrs in nc._resolved_band_dim_time_attrs().items()
-        if dim_name in variable._band_dim_names and dim_name not in unlabelled
-    }
+    variable._band_dim_time_attrs = nc._kept_time_attrs(
+        set(variable._band_dim_names) - set(unlabelled)
+    )
     return variable
 
 
@@ -2245,12 +2243,7 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
         # What the source said, then what the operation says instead. An operation only
         # declares units when it changed what the stamps *mean* (a calendar conversion); every
         # other one leaves this `None` and the source's units travel unchanged.
-        carried = {
-            name: attrs
-            for name, attrs in var._resolved_band_dim_time_attrs().items()
-            if name in band_names
-        }
-        carried.update(op.declares or {})
+        carried = {**var._kept_time_attrs(band_names), **(op.declares or {})}
         grid = var.geotransform if grid is None else grid
         result = nc._stack_reduced_variable(
             result,
@@ -2268,8 +2261,9 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
             time_attrs=carried or None,
         )
         # The rebuilt container has no store to read time units from; carry the source
-        # variables' so a variable taken from it still decodes its stamps.
-        time_attrs.update(carried)
+        # variables' so a variable taken from it still decodes its stamps. The first variable's
+        # stand: it made the dimension, and one that disagrees was given its own (#2030).
+        time_attrs = {**carried, **time_attrs}
 
     if not found:
         raise ValueError(
@@ -2363,13 +2357,7 @@ def _apply_per_variable(
                 values_map,
                 source=var,
             )
-            time_attrs.update(
-                {
-                    name: attrs
-                    for name, attrs in var._resolved_band_dim_time_attrs().items()
-                    if name in band_names
-                }
-            )
+            time_attrs = {**var._kept_time_attrs(band_names), **time_attrs}
         _stamped(cast("NetCDFBase", result), cast(tuple, grid))
         cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
         _carry_auxiliaries(

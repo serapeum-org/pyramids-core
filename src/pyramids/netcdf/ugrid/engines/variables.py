@@ -337,11 +337,8 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         """Attach a results-only file's variables to this mesh.
 
         Some formats carry values but no topology — an SMS ``.dat``, an XMDF, an XDMF — and must
-        be paired with a mesh read from elsewhere. Those drivers declare ``needs_mesh``, and
-        :meth:`read_file` refuses them, pointing here.
-
-            >>> mesh = MeshDataset.read_file("domain.2dm")       # doctest: +SKIP
-            >>> result = mesh.variables.attach_data("velocity.dat")  # doctest: +SKIP
+        be paired with a mesh read from elsewhere. Those drivers declare `needs_mesh`, and
+        `MeshDataset.read_file` refuses them, pointing here.
 
         The driver returns **only the variables it read**; this method merges them onto the
         dataset. That division is deliberate — it makes a name the dataset already defines an
@@ -353,28 +350,32 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         belongs to, so attaching it to the wrong one would otherwise produce a plausible and
         entirely wrong dataset.
 
-        Delegates to :meth:`~pyramids.netcdf.ugrid.dataset.MeshDataset._attach_data_impl`: the
-        body reads the file through module-level helpers in ``dataset.py`` that this engine
-        cannot import without a cycle.
-
         Args:
             path: The results file to read.
-            driver: Name of a registered driver to use, bypassing detection. ``None`` (the
-                default) picks the ``needs_mesh`` driver claiming the file's suffix.
+            driver: Name of a registered driver to use, bypassing detection. `None` (the
+                default) picks the `needs_mesh` driver claiming the file's suffix.
             lazy: Defer reading variable values until first access. Defaults to True.
 
         Returns:
-            A new dataset carrying this mesh plus the attached variables. This dataset is
-            unchanged.
+            MeshDataset: A new dataset carrying this mesh plus the attached variables. This
+            dataset is unchanged.
 
         Raises:
             FileNotFoundError: If the results file does not exist.
-            DriverNotExistError: If ``driver`` names a driver that is not installed.
+            DriverNotExistError: If `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: If no installed driver can attach this file, the
-                named driver does not declare ``needs_mesh``, or the driver returned
-                something other than a mapping of name to :class:`MeshVariable`.
+                named driver does not declare `needs_mesh`, or the driver returned
+                something other than a mapping of name to `MeshVariable`.
             ValueError: If the driver returns a variable whose name this dataset already
                 uses, or reports an element-count mismatch against this mesh.
+
+        Examples:
+            - Pair a results file with the mesh it was computed on:
+                ```python
+                >>> mesh = MeshDataset.read_file("domain.2dm")  # doctest: +SKIP
+                >>> result = mesh.variables.attach_data("velocity.dat")  # doctest: +SKIP
+
+                ```
         """
         return self._ds._attach_data_impl(path, driver, lazy)
 
