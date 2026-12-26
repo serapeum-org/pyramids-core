@@ -27,6 +27,9 @@ from osgeo_utils import gdal2xyz
 from pandas import DataFrame
 
 from pyramids._io import new_vsimem_path, read_vsi_bytes
+from pyramids.base._band_layout import (
+    normalize_band_selection,
+)
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
 from pyramids.base._errors import (
@@ -45,7 +48,6 @@ from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     _is_identity_packing,
     apply_unpack,
-    normalize_band_selection,
     numpy_to_gdal_dtype,
     resolve_resampling,
 )

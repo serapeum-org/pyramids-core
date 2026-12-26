@@ -93,7 +93,10 @@ def __getattr__(name: str):
         globals()["register_dataset_accessor"] = register_dataset_accessor
         return globals()[name]
     if name in _LAZY_UTIL_EXPORTS:
-        from pyramids.base._utils import reshape_as_image, reshape_as_raster
+        from pyramids.base._band_layout import (
+            reshape_as_image,
+            reshape_as_raster,
+        )
 
         globals().update(
             reshape_as_image=reshape_as_image,
