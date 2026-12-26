@@ -311,18 +311,22 @@ class TestFacadeCompleteness:
     """
 
     @staticmethod
-    def _declared_error_classes() -> dict[str, list[str]]:
+    def _declared_error_classes(package_root: Path) -> dict[str, list[str]]:
         """Every public `*Error` / `*Warning` class defined under `src/pyramids`.
 
         Parsed with `ast` rather than imported, so the scan does not depend on
         optional extras being installed.
 
+        Args:
+            package_root: The package directory to scan.
+
         Returns:
             dict[str, list[str]]: Class name mapped to the modules declaring it.
         """
-        package_root = Path(pyramids.__file__).parent
         declared: dict[str, list[str]] = {}
         for module in package_root.rglob("*.py"):
+            if "_vendor" in module.relative_to(package_root).parts:
+                continue
             tree = ast.parse(module.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 is_error_class = isinstance(node, ast.ClassDef) and (
@@ -343,7 +347,7 @@ class TestFacadeCompleteness:
             attribute of the public facade. This is what caught three classes
             the audit itself missed.
         """
-        declared = self._declared_error_classes()
+        declared = self._declared_error_classes(Path(pyramids.__file__).parent)
         unreachable = {
             name: modules
             for name, modules in declared.items()
@@ -353,6 +357,22 @@ class TestFacadeCompleteness:
             "these classes are not reachable from pyramids.errors: "
             + ", ".join(f"{n} ({'; '.join(m)})" for n, m in sorted(unreachable.items()))
         )
+
+    def test_vendored_error_classes_are_not_pyramids_own(self, tmp_path):
+        """Third-party code bundled in a wheel under `_vendor` is left out of the scan.
+
+        Test scenario:
+            Only a built wheel has `_vendor`, so a checkout cannot show the
+            difference. GDAL's `Gdal2TilesError` in there is not ours to export.
+        """
+        vendored = tmp_path / "_vendor" / "osgeo_utils"
+        vendored.mkdir(parents=True)
+        (vendored / "gdal2tiles.py").write_text(
+            "class Gdal2TilesError(Exception): ...\n"
+        )
+        (tmp_path / "own.py").write_text("class OwnError(Exception): ...\n")
+        declared = self._declared_error_classes(tmp_path)
+        assert declared == {"OwnError": ["own.py"]}, declared
 
     def test_mesh_topology_error_is_catchable_as_a_pyramids_error(self):
         """`NoMeshTopologyError` must be caught by `except PyramidsError`.
