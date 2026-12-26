@@ -217,12 +217,13 @@ class TestToTerrainRgbErrors:
         with pytest.raises(ValueError, match="min_zoom must be >= 0"):
             dem.io.to_terrain_rgb(out, tiles=True, min_zoom=-1)
 
-    def test_out_of_range_band_raises(self, tmp_path):
+    @pytest.mark.parametrize("tiles", [False, True])
+    def test_out_of_range_band_raises(self, tmp_path, tiles):
         """A band index past the source band count raises a clear ValueError."""
         dem = _dem_3857()
         out = tmp_path / "x.png"
         with pytest.raises(ValueError, match="is out of range for a"):
-            dem.io.to_terrain_rgb(out, tiles=False, band=5)
+            dem.io.to_terrain_rgb(out, tiles=tiles, band=5)
 
 
 class TestEncodeTerrainRgb:
@@ -687,6 +688,63 @@ class TestDerivedZoom:
         """A 30 m raster tops out at zoom 12, so starting there writes one level."""
         root = _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
         assert [p.name for p in root.iterdir()] == ["12"]
+
+    @pytest.mark.parametrize(
+        "tile_size, min_zoom", [(512, 11), (256, 13)], ids=["tile size", "floor"]
+    )
+    def test_the_tile_size_and_the_floor_move_the_top_level(
+        self, tmp_path, tile_size, min_zoom
+    ):
+        """Doubling the tile edge lowers the top level by one, and `min_zoom` is never above it."""
+        root = _dem_3857().io.to_terrain_rgb(
+            tmp_path / "tiles", tile_size=tile_size, min_zoom=min_zoom
+        )
+        assert [p.name for p in root.iterdir()] == [str(min_zoom)]
+
+
+class TestResamplingReachesBothWarps:
+    """`resampling` governs the reprojection to EPSG:3857 and the warp of each tile."""
+
+    @staticmethod
+    def _heights(out):
+        """Every height encoded in one raster, or in all the tiles under a root."""
+        found = set()
+        for file in [out] if out.is_file() else out.rglob("*.png"):
+            r, g, b = (band.astype("int64") for band in _read_bands(file)[1][:3])
+            found |= set(np.round(_decode_mapbox(r, g, b), 1).ravel().tolist())
+        return found
+
+    @pytest.mark.parametrize(
+        "geo_ref, kwargs",
+        [
+            (
+                GeoReference(top_left_corner=(5.0, 48.0), cell_size=0.01, epsg=4326),
+                {"tiles": False},
+            ),
+            (
+                GeoReference(geo=_GEO_3857, epsg=3857),
+                {"tile_size": 64, "min_zoom": 14, "max_zoom": 14},
+            ),
+        ],
+        ids=["reprojection", "tile"],
+    )
+    def test_nearest_keeps_the_heights_that_bilinear_blends(
+        self, tmp_path, geo_ref, kwargs
+    ):
+        """Only `"nearest"` writes nothing but the source's own heights and its no-data value."""
+        heights = np.array([[0.0, 100.0], [2000.0, 8848.0]], dtype="float32")
+        dem = Dataset.from_array(heights, geo_ref=geo_ref)
+        own = {*heights.ravel().tolist(), *dem.no_data_value}
+        nearest, bilinear = (
+            self._heights(
+                dem.io.to_terrain_rgb(
+                    tmp_path / f"{method}.png", resampling=method, **kwargs
+                )
+            )
+            for method in ("nearest", "bilinear")
+        )
+        assert nearest <= own, f"nearest invented {nearest - own}"
+        assert bilinear - own, "bilinear must blend neighbouring heights"
 
 
 class TestGdalRefusals:

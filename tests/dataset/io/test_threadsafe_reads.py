@@ -526,6 +526,52 @@ class TestReopenProbeFallsBackSafely:
             "a MEM dataset cannot be reopened and must say so"
         )
 
+    @pytest.mark.parametrize(
+        "size, x_origin",
+        [
+            ((9, 8, 1), 500000.0),
+            ((8, 9, 1), 500000.0),
+            ((8, 8, 2), 500000.0),
+            ((8, 8, 1), 500001.0),
+        ],
+        ids=["columns", "rows", "bands", "one cell east"],
+    )
+    def test_one_difference_in_the_grid_is_enough_to_refuse(self, size, x_origin):
+        """A file replaced by one that differs only in shape, bands or position is not trusted (#2003)."""
+        path = "/vsimem/reopen_one_difference.tif"
+
+        def write(size, x_origin):
+            raster = gdal.GetDriverByName("GTiff").Create(path, *size, gdal.GDT_Float32)
+            raster.SetGeoTransform((x_origin, 1.0, 0.0, 5400000.0, 0.0, -1.0))
+            raster.FlushCache()
+            return raster
+
+        dataset = Dataset(write((8, 8, 1), 500000.0))
+        try:
+            assert dataset._reopenable_name() == path, "the untouched file is trusted"
+            gdal.Unlink(path)
+            write(size, x_origin)
+            assert dataset._reopenable_name() is None
+        finally:
+            dataset.close()
+            gdal.Unlink(path)
+
+    def test_the_probe_opens_with_the_captured_credentials(self, tmp_path, monkeypatch):
+        """A source that opens only under the dataset's own GDAL config still proves reopenable (#2003)."""
+        path = TestReopenUsesTheProvedSource._write(str(tmp_path / "signed.tif"), 1.0)
+        dataset = Dataset.read_file(path)
+        open_ex = gdal.OpenEx
+
+        def signed_only(*args, **kwargs):
+            if gdal.GetConfigOption("AWS_REQUEST_PAYER") != "requester":
+                raise RuntimeError("403 Forbidden")
+            return open_ex(*args, **kwargs)
+
+        monkeypatch.setattr(gdal, "OpenEx", signed_only)
+        assert dataset._reopenable_name() is None, "unsigned, the source is refused"
+        dataset.attach_gdal_env({"AWS_REQUEST_PAYER": "requester"})
+        assert dataset._reopenable_name() == dataset.raster.GetDescription()
+
 
 class TestReopenRefusalMessage:
     """The refusal names the reads that need a second handle, and why this one cannot."""
@@ -544,6 +590,15 @@ class TestReopenRefusalMessage:
         assert "chunks=" in message and "threadsafe=True" in message
         assert "it has no path of its own" in message
         assert "in-memory" not in message
+
+    def test_a_memory_raster_named_after_a_file_has_no_path(self, tmp_path):
+        """A `MEM` raster whose description names a file with the same grid is never read from that file."""
+        path = TestReopenUsesTheProvedSource._write(str(tmp_path / "dem.tif"), 111.0)
+        raster = gdal.GetDriverByName("MEM").CreateCopy(path, gdal.Open(path))
+        raster.GetRasterBand(1).Fill(999.0)
+        assert raster.GetDescription() == path, "the raster must carry the file's name"
+        with pytest.raises(ValueError, match="it has no path of its own"):
+            Dataset(raster).io.read_array(threadsafe=True)
 
     def test_a_path_that_changed_is_quoted(self):
         """A file replaced by a different grid is named, so the caller knows which one."""
