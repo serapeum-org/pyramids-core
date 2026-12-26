@@ -568,7 +568,8 @@ class _IO(_Engine["Dataset"]):
                 without a pixel window, or `fill_value` is given
                 without `boundless=True` or cannot be represented
                 in the band dtype, or `bbox_rounding` is neither
-                `"cover"` nor `"nearest"`.
+                `"cover"` nor `"nearest"`, or `chunks` or `threadsafe=True`
+                is given for a raster with no path to reopen it from.
             OptionalPackageDoesNotExist: If `chunks` is non-None and no
                 pyramids-lazy backend is installed to build the lazy read (or it
                 is too old to provide the raster reader).
@@ -1239,7 +1240,8 @@ class _IO(_Engine["Dataset"]):
         Raises:
             OptionalPackageDoesNotExist: When no pyramids-lazy backend is installed to assemble the
                 lazy read (or it is too old to provide the raster reader).
-            ValueError: If `band` is out of range.
+            ValueError: If `band` is out of range, or the dataset has no path to
+                reopen it from.
         """
         validate_band_index(band, self._ds.band_count)
         single_band = band is not None or self._ds.band_count == 1
@@ -4499,9 +4501,8 @@ class _IO(_Engine["Dataset"]):
         the parent handle and carries its own GDAL handle, which the caller owns and
         should `close()` — until it is closed it keeps the parent file open, so on
         Windows the file cannot be deleted. Neither form carries a path of its own, so
-        `read_array(threadsafe=True)` and pickling it raise, and `read_array(chunks=...)`
-        returns a graph that raises when it is computed; call `to_file()` first if you
-        need any of those. `create_overviews()` on the lazily described form raises
+        `read_array(threadsafe=True)`, `read_array(chunks=...)` and pickling it raise;
+        call `to_file()` first if you need any of those. `create_overviews()` on the lazily described form raises
         `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the
         external sidecar it would need — while the materialised form builds its levels in
         RAM and works. The `read_only` label stops pixel writes; metadata setters still work,
@@ -4738,10 +4739,10 @@ class _IO(_Engine["Dataset"]):
         """Materialise one overview level of a nameless raster into a new `Dataset`.
 
         Only a handle GDAL cannot reopen by name reaches this path — a nameless `MEM`
-        raster, or a NetCDF variable view — so it cannot be described by a VRT. Reads
-        each selected band's overview directly rather than through
-        `read_overview_array`, whose all-bands branch sizes its buffer from overview 0
-        and so cannot serve a higher `overview_index`.
+        raster, or a NetCDF variable view, or one whose georeferencing is not GDAL's —
+        so it cannot be described by a VRT. Reads each selected band's overview directly
+        rather than through `read_overview_array`, which unpacks a CF-packed band; the
+        copy holds the stored values, as the VRT form does.
 
         Args:
             selection: The 0-based band indices to read.

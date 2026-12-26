@@ -71,28 +71,29 @@ _MERGE_STRIP_ROWS = 512
 # Note this is not what keeps the two merge paths consistent: both consume the one
 # window `_restrict_grid` resolves, so they agree for any tolerance, zero included.
 _GRID_SNAP_TOLERANCE = 1e-6
-"""Mosaic-specific snap tolerance, a thousand times looser than the shared one.
+"""Snap tolerance for a mosaic window, a thousand times looser than the shared one.
 
-`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is the home and holds `1e-9`; the three
-other sites that had their own copy now read it. This one does NOT, deliberately, and the
-divergence is left standing rather than collapsed because changing it moves window sizes
-by a whole pixel for any bbox whose edge falls in the `1e-9`..`1e-6` band -- a behaviour
-change, and the maintainer's call.
+`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is `1e-9`. When an edge falls between the
+two, they select windows one pixel apart (same bbox, far edge nudged, columns selected):
 
-What is measured, so the decision can be made on evidence rather than on the shape of the
-number (same bbox, far edge nudged, columns selected):
+    offset      tol=1e-9   tol=1e-6
+    0e+00       4          4
+    1e-09       4          4
+    1e-07       5          4
+    1e-06       5          4
+    1e-05       5          5
 
-    offset      tol=1e-9   tol=1e-6   agree
-    0e+00       4          4          True
-    1e-09       4          4          True
-    1e-07       5          4          False
-    1e-06       5          4          False
-    1e-05       5          5          True
+The looser value is the safer one on fine grids. Of 41 grid-aligned boxes of 20 x 20
+cells, with corners sent from EPSG:32633 to EPSG:4326 and back, this many selected some
+other size:
 
-and the noise a mosaic actually accumulates: a degrees-to-metres-and-back round trip
-leaves exactly `0.0`; at UTM magnitudes one ulp is `5.8e-11`, so a hundred source
-geotransforms reach `5.8e-09`. That is ~170x below `1e-6`, so the looser value is not
-explained by reprojection noise -- see #2010.
+    cell      tol=1e-9   tol=1e-6
+    0.1 m     34         0
+    0.5 m     11         0
+    1 m       1          0
+    10 m      0          0
+
+Whether every site should use one value is open, see #2010.
 """
 
 # Value a strip accumulator starts at, per reduction, so the first real sample wins:

@@ -18,7 +18,6 @@ from shapely.geometry import MultiPoint, Point, Polygon
 import pyramids.dataset
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, GeoTransform
-from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
