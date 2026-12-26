@@ -29,11 +29,11 @@ import numpy as np
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
 
-from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
-from pyramids.base._errors import ReadOnlyError
-from pyramids.base._utils import (
+from pyramids.base._catalog import (
     get_catalog,
 )
+from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
+from pyramids.base._errors import ReadOnlyError
 from pyramids.base.crs import epsg_of_crs, sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import (

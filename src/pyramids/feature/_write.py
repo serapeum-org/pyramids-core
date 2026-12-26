@@ -19,7 +19,13 @@ from typing import Any
 
 import geopandas as gpd
 
-from pyramids.base._utils import extra_hint, get_catalog, import_pyarrow
+from pyramids.base._catalog import (
+    get_catalog,
+)
+from pyramids.base._utils import (
+    extra_hint,
+    import_pyarrow,
+)
 
 _CATALOG = get_catalog(raster_driver=False)
 
