@@ -14,10 +14,16 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from osgeo import gdal, osr
 
+from pyramids.base._grid import grid_size
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.abstract_dataset import RasterBase
+from pyramids.dataset.engines.cog import _COG
+from pyramids.dataset.merge import _restrict_grid
 from pyramids.dataset.transform import GeoTransform
+from pyramids.dataset.window import Window
+from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -222,3 +228,209 @@ class TestAxisSign:
             expected,
             atol=1e-6,
         )
+
+
+class TestExtentDerivationHasOneHome:
+    """Tests that the raster-level extent agrees with the value object's own."""
+
+    @pytest.mark.parametrize(
+        "geotransform",
+        [
+            (0.0, 1.0, 0.0, 10.0, 0.0, -1.0),
+            (0.0, 1.0, 0.3, 10.0, 0.3, -1.0),
+            (500000.0, 10.0, 3.0, 4500000.0, 2.0, -10.0),
+        ],
+        ids=["axis-aligned", "sheared", "sheared-utm"],
+    )
+    def test_own_extent_agrees_with_the_shared_home(self, geotransform):
+        """`Dataset._own_extent` returns what `GeoTransform.extent` returns.
+
+        Args:
+            geotransform: The GDAL six-tuple to build the raster on.
+
+        Test scenario:
+            Issue #2007. `_own_extent` was a second implementation of a projection
+            `GeoTransform.extent` owns, and it had already had to learn the four-corner
+            rotation rule separately -- the thing one home exists to prevent. Both are
+            exercised here on a sheared grid, where two diagonal corners do not bound the
+            other two, so a regression to two-corner arithmetic shows up as an extent
+            that is 23% short per axis.
+        """
+        raster = gdal.GetDriverByName("MEM").Create("", 10, 10, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform(geotransform)
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(3857)
+        raster.SetProjection(srs.ExportToWkt())
+        dataset = Dataset(raster)
+        expected = GeoTransform(*geotransform).extent(10, 10)
+        assert dataset._own_extent() == pytest.approx(expected), (
+            f"the site and the home must agree on {geotransform}: home says {expected}, "
+            f"site says {dataset._own_extent()}"
+        )
+
+    def test_the_identity_default_still_says_nothing(self):
+        """GDAL's identity transform keeps yielding `None`, not pixel indices.
+
+        Test scenario:
+            Issue #2007's `None`-semantics hazard. `GeoTransform.extent` has no such
+            sentinel, so the identity-default check has to stay at the call site -- and
+            `dataset.py` depends on it: `if crs and not within_lonlat_range(
+            self._own_extent())` would otherwise veto a perfectly good CRS using pixel
+            indices as if they were degrees.
+        """
+        raster = gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Float32)
+        assert Dataset(raster)._own_extent() is None, (
+            "a raster with GDAL's identity geotransform must report no extent"
+        )
+
+
+class TestGridSizeHasOneHome:
+    """Tests that every extent+resolution consumer inherits `grid_size`'s guards."""
+
+    @pytest.mark.parametrize(
+        "resolution",
+        [-10.0, 0.0, float("nan"), float("inf")],
+        ids=["negative", "zero", "nan", "inf"],
+    )
+    def test_a_degenerate_resolution_is_refused_by_name(self, resolution):
+        """`grid_size` refuses each degenerate resolution rather than sizing a grid.
+
+        Args:
+            resolution: The degenerate resolution to size with.
+
+        Test scenario:
+            Issue #2008. The home owns the rounding policy, the `max_px` ceiling and
+            these guards; an inline `int(span / res)` accepts all four and produces a
+            plausible, wrong grid. Re-enumerated against HEAD, every genuine
+            extent+resolution site already routes here, so this pins the guards the
+            adoption buys rather than converting anything.
+        """
+        with pytest.raises(ValueError, match="resolution"):
+            grid_size(1000.0, 1000.0, (resolution, resolution), max_px=None)
+
+    def test_max_px_has_no_default_so_each_caller_states_its_ceiling(self):
+        """`grid_size` cannot be called without naming a ceiling.
+
+        Test scenario:
+            Issue #2008 asks that callers pass `max_px` explicitly rather than letting it
+            default, because the ceiling is a per-site policy -- `base/_coverage.py` and
+            `dataset/_wms.py` deliberately disagree about it. The signature already
+            enforces that: `max_px` is keyword-only with no default, so a bypass cannot
+            be written by forgetting it.
+        """
+        with pytest.raises(TypeError):
+            grid_size(10.0, 10.0, (1.0, 1.0))
+
+
+class TestSubWindowTransformKeepsTheSkew:
+    """Tests the window-to-geotransform derivation on a rotated grid."""
+
+    @pytest.mark.parametrize(
+        "geotransform, offsets, expected",
+        [
+            ((0.0, 1.0, 0.0, 10.0, 0.0, -1.0), (2, 3), (2.0, 1.0, 0.0, 7.0, 0.0, -1.0)),
+            ((0.0, 1.0, 0.3, 10.0, 0.3, -1.0), (2, 3), (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)),
+            (
+                (500000.0, 10.0, 3.0, 4500000.0, 2.0, -10.0),
+                (4, 5),
+                (500055.0, 10.0, 3.0, 4499958.0, 2.0, -10.0),
+            ),
+        ],
+        ids=["axis-aligned", "sheared", "sheared-utm"],
+    )
+    def test_only_the_origin_moves(self, geotransform, offsets, expected):
+        """A sub-window keeps all four cell terms and re-origins on its own corner.
+
+        Args:
+            geotransform: The parent grid's six-tuple.
+            offsets: The window's `(col_off, row_off)`.
+            expected: The six-tuple the window must carry.
+
+        Test scenario:
+            Issue #2009. `merge._restrict_grid` built this by hand and wrote literal
+            zeros into gt[2] and gt[4], which converts a rotated grid into an
+            axis-aligned one of the same cell size and mis-georeferences every pixel but
+            the origin. Both skew terms must survive, and each contributes to the new
+            origin on the axis it shears -- which is the part a hand-rolled copy gets
+            wrong even when it remembers to carry them.
+        """
+        moved = GeoTransform(*geotransform).translated(*offsets)
+        assert tuple(moved) == pytest.approx(expected), (
+            f"{geotransform} windowed at {offsets} must give {expected}, got "
+            f"{tuple(moved)}"
+        )
+        assert moved.row_rotation == geotransform[2], "the row skew must survive"
+        assert moved.column_rotation == geotransform[4], "the column skew must survive"
+
+    def test_every_sub_window_site_agrees_on_a_rotated_grid(self):
+        """The sites that place a window inside a grid all give the same six numbers.
+
+        Test scenario:
+            Issue #2009 asks for the derivation to live in one place. Each caller is run on
+            the same rotated grid and the same offset. The netCDF one shifted the origin by
+            whole cells only and ignored both rotation terms.
+        """
+        rotated = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+        expected = (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)
+        cells = np.zeros((10, 10), dtype="float32")
+        cells[3:7, 2:6] = 1.0
+        dataset = Dataset.from_array(
+            cells, geo_ref=GeoReference(geo=rotated, epsg=3857)
+        )
+        kept = dataset.analysis.where(cells > 0, drop=True)
+        variable = NetCDF.from_array(
+            cells, geo_ref=GeoReference(geo=rotated, epsg=3857), variable_name="v"
+        ).get_variable("v")
+        # A variable's own grid is built from 1-D axes, so the rotation is put on it here.
+        variable._geotransform = rotated
+        stamped = gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Float32)
+        variable._stamp_window_georeference(stamped, 2, 3)
+        placed = {
+            "Window.transform": Window(2, 3, 4, 4).transform(rotated),
+            "where(drop=True)": tuple(kept.geotransform),
+            "read_part": _COG._output_geotransform(rotated, 2, 3, 4, 4, 4, 4),
+            "netCDF window": stamped.GetGeoTransform(),
+        }
+        for site, geotransform in placed.items():
+            assert geotransform == pytest.approx(expected), site
+
+    def test_merge_still_refuses_a_rotated_mosaic(self):
+        """`_restrict_grid` keeps refusing rotation; only the derivation changed.
+
+        Test scenario:
+            Issue #2009. The hand-rolled clip wrote literal zeros into gt[2] / gt[4],
+            and the guard exists BECAUSE of that -- the window could not have carried a
+            rotation even if one were supplied. `GeoTransform.translated` now carries
+            both terms, so the implementation reason for the refusal is gone; whether
+            the refusal itself should be lifted is a behaviour change and the
+            maintainer's decision, so this pins the current contract rather than
+            changing it. The derivation is proved on its own above, where the guard
+            cannot mask it.
+        """
+        sheared = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+        with pytest.raises(ValueError, match="rotated or sheared mosaic") as excinfo:
+            _restrict_grid(
+                geotransform=sheared,
+                x_size=10,
+                y_size=10,
+                projection="EPSG:3857",
+                bbox=(2.0, 2.0, 6.0, 6.0),
+                bbox_crs=None,
+            )
+        assert "0.3" in str(excinfo.value), (
+            f"the message must name the skew terms it refused, got {excinfo.value}"
+        )
+        # The axis-aligned path is what every caller actually reaches, and it is
+        # unchanged by routing the derivation through the value object.
+        clipped, cols, rows = _restrict_grid(
+            geotransform=(0.0, 1.0, 0.0, 10.0, 0.0, -1.0),
+            x_size=10,
+            y_size=10,
+            projection="EPSG:3857",
+            bbox=(2.0, 2.0, 6.0, 6.0),
+            bbox_crs=None,
+        )
+        assert clipped == pytest.approx((2.0, 1.0, 0.0, 6.0, 0.0, -1.0)), (
+            f"the axis-aligned clip must not move, got {clipped}"
+        )
+        assert (cols, rows) == (4, 4), f"the clip must select 4x4, got {cols}x{rows}"

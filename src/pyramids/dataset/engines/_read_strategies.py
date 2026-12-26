@@ -24,7 +24,6 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
 from geopandas.geodataframe import GeoDataFrame
 
 from pyramids.dataset.engines._read_request import ReadRequest
@@ -207,36 +206,31 @@ class EagerRead(ReadStrategy):
 
     def read(self, io: _IO, req: ReadRequest, window: Any) -> Any:
         """Read all bands or a single band directly, optionally masking the result."""
+        # Function-scoped to break the io -> _read_strategies -> io cycle: `io.py`
+        # imports `READ_STRATEGIES` from this module at import time.
+        from pyramids.dataset.engines.io import _stack_bands
+
         band = req.band
-        arr: Any
         # The shared handle is used directly here; the captured cloud config is
         # already installed by read_array's @under_gdal_env decorator.
-        if band is None and io._ds.band_count > 1:
-            if window is None:
-                arr = np.ones(
-                    (io._ds.band_count, io._ds.rows, io._ds.columns),
-                    dtype=io._ds.numpy_dtype[0],
-                )
-                for i in range(io._ds.band_count):
-                    arr[i, :, :] = io._ds._raster.GetRasterBand(i + 1).ReadAsArray()
-            else:
-                # ``window`` here is a resolved pixel window (``Window`` or a
-                # ``[col_off, row_off, cols, rows]`` list — any geometry window was
-                # converted to one before dispatch). Stack per-band block reads so
-                # ``_read_block`` applies the identical window to every band without
-                # re-parsing its dimensions here.
-                arr = np.stack(
-                    [io._read_block(i, window) for i in range(io._ds.band_count)],
-                    axis=0,
-                )
-        else:
+        if not (band is None and io._ds.band_count > 1):
             validate_band_index(band, io._ds.band_count)
-            if band is None:
-                band = 0
+
+        def read_one(index: int) -> Any:
+            """Read band `index` whole, or through the already-resolved window.
+
+            `window` is a resolved pixel window (a `Window` or a
+            `[col_off, row_off, cols, rows]` list -- any geometry window was converted
+            to one before dispatch), so `_read_block` applies the identical window to
+            every band without re-parsing its dimensions here.
+            """
             if window is None:
-                arr = io._ds._iloc(band).ReadAsArray()
-            else:
-                arr = io._read_block(band, window)
+                return io._ds._iloc(index).ReadAsArray()
+            return io._read_block(index, window)
+
+        # `_stack_bands` owns what `band=None` means: every band stacked on a leading
+        # axis, or band 0 read flat on a single-band raster.
+        arr: Any = _stack_bands(read_one, band, io._ds.band_count)
         if req.masked:
             arr = io._to_masked(arr, band, window=window)
         return arr

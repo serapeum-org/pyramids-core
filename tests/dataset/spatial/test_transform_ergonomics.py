@@ -571,3 +571,59 @@ class TestRowColPointTable:
         located = rect_dataset.cell.rowcol(DataFrame({"x": [x], "y": [y]}))
         assert located.tolist() == [[2, 1]], f"table path wrong: {located.tolist()}"
         assert rect_dataset.cell.rowcol(x, y) == (2, 1), "coordinate path wrong"
+
+
+class TestDeterminantAndPixelArea:
+    """Tests the signed and unsigned pixel area the value object now exposes."""
+
+    @pytest.mark.parametrize(
+        "geotransform, determinant, area",
+        [
+            ((0.0, 2.0, 0.0, 4.0, 0.0, -3.0), -6.0, 6.0),
+            ((0.0, 2.0, 0.0, 0.0, 0.0, 3.0), 6.0, 6.0),
+            ((0.0, 1.0, 0.5, 4.0, 0.25, -1.0), -1.125, 1.125),
+            ((0.0, 1.0, 1.0, 0.0, 1.0, 1.0), 0.0, 0.0),
+        ],
+        ids=["north-up", "south-up", "sheared", "singular"],
+    )
+    def test_the_determinant_is_the_signed_pixel_area(
+        self, geotransform, determinant, area
+    ):
+        """Each grid orientation reports the area and the sign it should.
+
+        Args:
+            geotransform: The GDAL six-tuple under test.
+            determinant: The signed area expected.
+            area: Its magnitude.
+
+        Test scenario:
+            Issue #2006. `GeoTransform` exposed `cell_size` and `is_axis_aligned` and
+            neither the determinant nor the pixel area, so two sites reached past it into
+            the raw six-tuple to compute `gt[1]*gt[5] - gt[2]*gt[4]` themselves. The sign
+            distinguishes north-up from south-up, the magnitude is what one pixel covers,
+            and zero is the invertibility test -- which `is_axis_aligned` cannot answer: a
+            sheared grid is invertible and an axis-aligned one can be singular.
+        """
+        transform = GeoTransform(*geotransform)
+        assert transform.determinant == pytest.approx(determinant), (
+            f"{geotransform} must have determinant {determinant}, got "
+            f"{transform.determinant}"
+        )
+        assert transform.pixel_area == pytest.approx(area), (
+            f"{geotransform} must cover {area} per pixel, got {transform.pixel_area}"
+        )
+
+    def test_a_sheared_cell_covers_more_than_its_edges_suggest(self):
+        """`pixel_area` is exact on a sheared grid where `cell_size` is ambiguous.
+
+        Test scenario:
+            Issue #2006's reason for preferring the area over `cell_size` squared: on a
+            sheared grid `cell_size` describes one edge and does not determine the area,
+            while the determinant does.
+        """
+        sheared = GeoTransform(0.0, 1.0, 0.5, 4.0, 0.25, -1.0)
+        assert sheared.pixel_area == pytest.approx(1.125), (
+            f"the sheared cell covers 1.125, got {sheared.pixel_area}"
+        )
+        assert not sheared.is_axis_aligned, "the fixture must actually be sheared"
+        assert sheared.determinant != 0.0, "a sheared grid is still invertible"

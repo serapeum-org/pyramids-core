@@ -9757,17 +9757,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             x_off: Column offset of the window in raster space.
             y_off: Row offset of the window in raster space.
         """
-        gt = self._geotransform
-        target.SetGeoTransform(
-            (
-                gt[0] + x_off * gt[1],
-                gt[1],
-                gt[2],
-                gt[3] + y_off * gt[5],
-                gt[4],
-                gt[5],
-            )
-        )
+        parent = GeoTransform(*self._geotransform)
+        target.SetGeoTransform(tuple(parent.translated(x_off, y_off)))
         source = self._raster
         if source is None:
             return

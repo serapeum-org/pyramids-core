@@ -17,6 +17,7 @@ from osgeo import gdal
 from pyramids.base._domain import is_nan_sentinel
 from pyramids.base._errors import CRSError
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset.window import _GRID_SNAP_TOLERANCE
 from pyramids.feature import _ogr as _feature_ogr
 
 if TYPE_CHECKING:
@@ -249,7 +250,7 @@ def _resolve_raster_geometry(
     return xmin, ymax, rows, columns, cell_size, no_data_value
 
 
-_SNAP_EPS = 1e-9
+_SNAP_EPS = _GRID_SNAP_TOLERANCE
 """Cell-unit nudge so floor/ceil snapping is stable for grid-aligned bounds (issue #46)."""
 
 _ROTATION_REL_TOL = 1e-6

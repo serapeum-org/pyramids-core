@@ -536,6 +536,60 @@ class RasterBase(ABC):
                 f"read_only=False to {action}."
             )
 
+    def _reopenable_name(self) -> str | None:
+        """A name GDAL reopens to this same grid, or `None` when there is none.
+
+        `file_name` is **not** an identity. `from_bytes(data, name="dem.tif")` stamps a
+        cosmetic label, so trusting it hands back whatever `dem.tif` happens to sit in
+        the process's working directory -- silently, with no error. Opening
+        `NETCDF:"/data/x.nc":tos` as a classic-mode `NetCDF` keeps the container's path
+        alone. GDAL's own description survives both, so start there, then check it by
+        reopening and comparing the size, the band count and the geotransform.
+
+        Only the grid is compared: a file rewritten in place with other values on the
+        same grid still passes.
+
+        The caller decides what `None` means. The thread-safe and lazy reads raise;
+        `get_overview_dataset` copies the level into memory instead.
+
+        Returns:
+            str | None: A name that reopens to the same grid, or `None`.
+        """
+        description = self.raster.GetDescription()
+        source = None
+        if description and self.driver_type != "memory":
+            # The probe must reopen the way the real reopen will, options and all.
+            # A bare `OpenEx(description)` on a dataset opened with, say,
+            # `GEOREF_SOURCES=NONE` reads a DIFFERENT geotransform, so the grid
+            # comparison below fails and a perfectly reopenable raster is declared
+            # unprovable (`tests/dataset/io/test_open_options.py` pins this).
+            options = list(self._open_options or ())
+            try:
+                # The probe stays inside the dataset's own cloud scope: without it a
+                # remote raster's reopen fails for lack of credentials and a perfectly
+                # reopenable source is reported as `None`.
+                with self._cloud_config():
+                    candidate = gdal.OpenEx(description, open_options=options)
+            except RuntimeError:
+                candidate = None
+            if candidate is not None:
+                same_grid = (
+                    candidate.RasterXSize == self.columns
+                    and candidate.RasterYSize == self.rows
+                    and candidate.RasterCount == self.band_count
+                    # Handle against handle. `self.geotransform` is not GDAL's: `NetCDFBase`
+                    # derives it from the coordinate arrays, so the same file can disagree
+                    # with itself and a readable raster would be refused.
+                    and np.allclose(
+                        candidate.GetGeoTransform(),
+                        self.raster.GetGeoTransform(),
+                        rtol=0,
+                        atol=1e-9,
+                    )
+                )
+                source = description if same_grid else None
+        return source
+
     def _require_open(self) -> None:
         """Guard a state read against a closed dataset.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import glob
+import inspect
 import os
 import tempfile
 from pathlib import Path
@@ -11,14 +12,16 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+from pyramids.base._errors import FailedToSaveError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.dataset.engines.io import (
-    _IO,
+from pyramids.dataset.engines.terrain import (
     _encode_terrain_rgb,
     _overview_levels_for_tiling,
+    _Terrain,
     _terrain_rgba_stack,
 )
+from pyramids.dataset.terrain_options import TerrainEncoding, TilePyramidSpec
 
 pytestmark = pytest.mark.core
 
@@ -214,12 +217,13 @@ class TestToTerrainRgbErrors:
         with pytest.raises(ValueError, match="min_zoom must be >= 0"):
             dem.io.to_terrain_rgb(out, tiles=True, min_zoom=-1)
 
-    def test_out_of_range_band_raises(self, tmp_path):
+    @pytest.mark.parametrize("tiles", [False, True])
+    def test_out_of_range_band_raises(self, tmp_path, tiles):
         """A band index past the source band count raises a clear ValueError."""
         dem = _dem_3857()
         out = tmp_path / "x.png"
         with pytest.raises(ValueError, match="is out of range for a"):
-            dem.io.to_terrain_rgb(out, tiles=False, band=5)
+            dem.io.to_terrain_rgb(out, tiles=tiles, band=5)
 
 
 class TestEncodeTerrainRgb:
@@ -302,12 +306,14 @@ class TestTerrainTileMath:
     def test_zoom_zero_is_single_tile(self):
         """At zoom 0 the whole world is a single tile (0, 0)."""
         r = 20037508.34
-        tiles = list(_IO._terrain_tile_indices(0, -r, -r, r, r))
+        tiles = list(_Terrain._terrain_tile_indices(0, -r, -r, r, r))
         assert tiles == [(0, 0)], f"zoom 0 must be one tile (0,0), got {tiles}"
 
     def test_indices_stay_in_range(self):
         """Every emitted tile index is within ``[0, 2**zoom)``."""
-        tiles = list(_IO._terrain_tile_indices(5, 0.0, 0.0, 1_000_000.0, 1_000_000.0))
+        tiles = list(
+            _Terrain._terrain_tile_indices(5, 0.0, 0.0, 1_000_000.0, 1_000_000.0)
+        )
         assert tiles, "a covered region must yield at least one tile"
         assert all(0 <= x < 32 and 0 <= y < 32 for x, y in tiles), (
             f"indices out of [0, 32) at zoom 5: {tiles}"
@@ -316,14 +322,14 @@ class TestTerrainTileMath:
     def test_native_zoom_floored_at_min_zoom(self):
         """A coarse pixel size would give a low zoom; ``min_zoom`` is the floor."""
         # huge pixel size -> computed zoom is small/negative -> min_zoom wins
-        assert _IO._native_terrain_zoom(1e7, 256, min_zoom=3) == 3, (
+        assert _Terrain._native_terrain_zoom(1e7, 256, min_zoom=3) == 3, (
             "min_zoom must floor"
         )
 
     def test_native_zoom_matches_resolution(self):
         """A finer pixel size yields a higher zoom than a coarser one."""
-        fine = _IO._native_terrain_zoom(30.0, 256, 0)
-        coarse = _IO._native_terrain_zoom(1000.0, 256, 0)
+        fine = _Terrain._native_terrain_zoom(30.0, 256, 0)
+        coarse = _Terrain._native_terrain_zoom(1000.0, 256, 0)
         assert fine > coarse, f"finer pixels need a higher zoom: {fine} <= {coarse}"
 
 
@@ -373,7 +379,7 @@ class TestTilingSourcePreparation:
             )
             return path
 
-        monkeypatch.setattr(_IO, "_terrain_rgb_tiles", spy)
+        monkeypatch.setattr(_Terrain, "_terrain_rgb_tiles", spy)
         return seen
 
     def test_a_reprojected_source_is_staged_with_overviews(self, tmp_path, monkeypatch):
@@ -432,7 +438,7 @@ class TestTilingSourcePreparation:
             seen.append(source)
             return path
 
-        monkeypatch.setattr(_IO, "_terrain_rgb_single", spy)
+        monkeypatch.setattr(_Terrain, "_terrain_rgb_single", spy)
         dem = _dem_3857()
         dem.io.to_terrain_rgb(tmp_path / "dem.png", tiles=False)
         assert len(seen) == 1, f"expected one encode call, got {len(seen)}"
@@ -560,7 +566,7 @@ class TestTilingScratchCleanup:
             seen.append(source.raster.GetDescription())
             return path
 
-        monkeypatch.setattr(_IO, "_terrain_rgb_tiles", spy)
+        monkeypatch.setattr(_Terrain, "_terrain_rgb_tiles", spy)
         dem.io.to_terrain_rgb(tmp_path / "tiles", tiles=True, min_zoom=3, max_zoom=4)
         assert len(seen) == 1, f"expected one tiling call, got {len(seen)}"
         assert not seen[0].startswith("/vsimem"), (
@@ -569,3 +575,223 @@ class TestTilingScratchCleanup:
         assert "pyramids_terrain_rgb_" in seen[0], (
             f"expected an on-disk staging path, got {seen[0]!r}"
         )
+
+
+class TestTerrainEncoding:
+    """The encoding settings travel as one validated object."""
+
+    def test_the_name_is_normalised(self):
+        """Case and surrounding spaces do not matter, as `to_terrain_rgb` always allowed."""
+        assert TerrainEncoding(" Terrarium ").encoding == "terrarium"
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"encoding": "rainbow"}, "encoding must be one of"),
+            ({"interval": 0.0}, "interval must be positive"),
+            ({"interval": -0.1}, "interval must be positive"),
+        ],
+    )
+    def test_unusable_settings_are_refused(self, kwargs, message):
+        """An unknown encoding, or a mapbox interval that cannot divide, raises on construction."""
+        with pytest.raises(ValueError, match=message):
+            TerrainEncoding(**kwargs)
+
+    def test_terrarium_ignores_the_interval(self):
+        """Terrarium has no interval, so a value mapbox would refuse is accepted."""
+        assert TerrainEncoding("terrarium", interval=0.0).interval == 0.0
+
+
+class TestTilePyramidSpec:
+    """The tile pyramid settings travel as one validated object."""
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"min_zoom": -1}, "min_zoom must be >= 0"),
+            (
+                {"min_zoom": 8, "max_zoom": 4},
+                r"max_zoom \(4\) must be >= min_zoom \(8\)",
+            ),
+        ],
+    )
+    def test_an_impossible_zoom_range_is_refused(self, kwargs, message):
+        """A range that cannot produce a tile raises on construction."""
+        with pytest.raises(ValueError, match=message):
+            TilePyramidSpec(**kwargs)
+
+    def test_a_single_zoom_level_is_allowed(self):
+        """Equal bounds describe one level, not an empty range."""
+        spec = TilePyramidSpec(min_zoom=5, max_zoom=5)
+        assert (spec.min_zoom, spec.max_zoom) == (5, 5)
+
+
+class TestIoAndTerrainSpellingsAgree:
+    """`ds.io` keeps its keyword methods; `ds.terrain` owns the implementation."""
+
+    def test_the_io_keyword_defaults_match_the_option_objects(self):
+        """A default changed on one side only would change what a bare call writes."""
+        keywords = inspect.signature(_dem_3857().io.to_terrain_rgb)
+        defaults = {name: p.default for name, p in keywords.parameters.items()}
+        encoding, pyramid = TerrainEncoding(), TilePyramidSpec()
+        for name in ("encoding", "base_val", "interval"):
+            assert defaults[name] == getattr(encoding, name), name
+        for name in ("tile_size", "min_zoom", "max_zoom"):
+            assert defaults[name] == getattr(pyramid, name), name
+
+    def test_a_single_raster_is_byte_identical(self, tmp_path):
+        """`pyramid=None` writes the same file as `tiles=False`."""
+        dem = _dem_3857(no_data_value=2000.0)
+        by_io = dem.io.to_terrain_rgb(
+            tmp_path / "io.png", tiles=False, base_val=-500.0, interval=0.5
+        )
+        by_terrain = dem.terrain.to_terrain_rgb(
+            tmp_path / "terrain.png",
+            encoding=TerrainEncoding(base_val=-500.0, interval=0.5),
+            pyramid=None,
+        )
+        assert by_io.read_bytes() == by_terrain.read_bytes()
+
+    def test_a_tile_pyramid_is_byte_identical(self, tmp_path):
+        """Both spellings write the same tiles with the same bytes."""
+        dem = _dem_3857()
+        by_io = dem.io.to_terrain_rgb(
+            tmp_path / "io", encoding="terrarium", min_zoom=9, max_zoom=10, tile_size=64
+        )
+        by_terrain = dem.terrain.to_terrain_rgb(
+            tmp_path / "terrain",
+            encoding=TerrainEncoding("terrarium"),
+            pyramid=TilePyramidSpec(tile_size=64, min_zoom=9, max_zoom=10),
+        )
+        written = [
+            {
+                f.relative_to(root).as_posix(): f.read_bytes()
+                for f in root.rglob("*.png")
+            }
+            for root in (by_io, by_terrain)
+        ]
+        assert written[0], "the pyramid must hold at least one tile"
+        assert written[0] == written[1]
+
+    def test_the_xyz_table_is_identical(self):
+        """`ds.terrain.to_xyz` returns the table `ds.io.to_xyz` does."""
+        dem = _dem_3857(no_data_value=100.0)
+        table = dem.terrain.to_xyz()
+        assert len(table) == 3, "the no-data cell is dropped"
+        assert table.equals(dem.io.to_xyz())
+
+
+class TestDerivedZoom:
+    """`max_zoom=None` takes the top level from the source's pixel size."""
+
+    def test_the_top_level_matches_the_pixel_size(self, tmp_path):
+        """A 30 m raster tops out at zoom 12, so starting there writes one level."""
+        root = _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
+        assert [p.name for p in root.iterdir()] == ["12"]
+
+    @pytest.mark.parametrize(
+        "tile_size, min_zoom", [(512, 11), (256, 13)], ids=["tile size", "floor"]
+    )
+    def test_the_tile_size_and_the_floor_move_the_top_level(
+        self, tmp_path, tile_size, min_zoom
+    ):
+        """Doubling the tile edge lowers the top level by one, and `min_zoom` is never above it."""
+        root = _dem_3857().io.to_terrain_rgb(
+            tmp_path / "tiles", tile_size=tile_size, min_zoom=min_zoom
+        )
+        assert [p.name for p in root.iterdir()] == [str(min_zoom)]
+
+
+class TestResamplingReachesBothWarps:
+    """`resampling` governs the reprojection to EPSG:3857 and the warp of each tile."""
+
+    @staticmethod
+    def _heights(out):
+        """Every height encoded in one raster, or in all the tiles under a root."""
+        found = set()
+        for file in [out] if out.is_file() else out.rglob("*.png"):
+            r, g, b = (band.astype("int64") for band in _read_bands(file)[1][:3])
+            found |= set(np.round(_decode_mapbox(r, g, b), 1).ravel().tolist())
+        return found
+
+    @pytest.mark.parametrize(
+        "geo_ref, kwargs",
+        [
+            (
+                GeoReference(top_left_corner=(5.0, 48.0), cell_size=0.01, epsg=4326),
+                {"tiles": False},
+            ),
+            (
+                GeoReference(geo=_GEO_3857, epsg=3857),
+                {"tile_size": 64, "min_zoom": 14, "max_zoom": 14},
+            ),
+        ],
+        ids=["reprojection", "tile"],
+    )
+    def test_nearest_keeps_the_heights_that_bilinear_blends(
+        self, tmp_path, geo_ref, kwargs
+    ):
+        """Only `"nearest"` writes nothing but the source's own heights and its no-data value."""
+        heights = np.array([[0.0, 100.0], [2000.0, 8848.0]], dtype="float32")
+        dem = Dataset.from_array(heights, geo_ref=geo_ref)
+        own = {*heights.ravel().tolist(), *dem.no_data_value}
+        nearest, bilinear = (
+            self._heights(
+                dem.io.to_terrain_rgb(
+                    tmp_path / f"{method}.png", resampling=method, **kwargs
+                )
+            )
+            for method in ("nearest", "bilinear")
+        )
+        assert nearest <= own, f"nearest invented {nearest - own}"
+        assert bilinear - own, "bilinear must blend neighbouring heights"
+
+
+class TestGdalRefusals:
+    """GDAL answering with nothing is an error, never a silently missing file."""
+
+    @staticmethod
+    def _refuse_png(monkeypatch):
+        """Make every PNG write return `None`, leaving the staging copy alone."""
+        create_copy = gdal.Driver.CreateCopy
+
+        def refuse(self, path, *args, **kwargs):
+            if str(path).endswith(".png"):
+                return None
+            return create_copy(self, path, *args, **kwargs)
+
+        monkeypatch.setattr(gdal.Driver, "CreateCopy", refuse)
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"tiles": False}, "could not write the terrain-RGB raster"),
+            ({"min_zoom": 12}, "could not write terrain-RGB tile 12/"),
+        ],
+    )
+    def test_a_refused_write_raises(self, tmp_path, monkeypatch, kwargs, message):
+        """Both the single raster and a tile report the file GDAL did not write."""
+        self._refuse_png(monkeypatch)
+        with pytest.raises(FailedToSaveError, match=message):
+            _dem_3857().io.to_terrain_rgb(tmp_path / "out.png", **kwargs)
+
+    def test_a_refused_warp_raises(self, tmp_path, monkeypatch):
+        """A tile GDAL cannot warp is reported by its zoom, column and row."""
+        monkeypatch.setattr(gdal, "Warp", lambda *args, **kwargs: None)
+        with pytest.raises(FailedToSaveError, match="could not warp .* tile 12/"):
+            _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
+
+    def test_a_failed_staging_copy_leaves_nothing_behind(self, tmp_path, monkeypatch):
+        """The scratch directory goes even when the copy into it never happened."""
+        scratch = tmp_path / "scratch"
+        monkeypatch.setattr(
+            tempfile, "mkdtemp", lambda prefix: str(scratch.mkdir() or scratch)
+        )
+
+        def explode(self, *args, **kwargs):
+            raise RuntimeError("synthetic CreateCopy failure")
+
+        monkeypatch.setattr(gdal.Driver, "CreateCopy", explode)
+        with pytest.raises(RuntimeError, match="synthetic CreateCopy failure"):
+            _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
+        assert not scratch.exists()

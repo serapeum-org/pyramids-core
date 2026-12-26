@@ -1211,7 +1211,7 @@ class Dataset(RasterBase):
 
     @property
     def terrain(self) -> _Terrain:
-        """Terrain engine: DEM derivatives -- slope, aspect, hillshade (``ds.terrain``)."""
+        """Terrain engine: slope, aspect, hillshade, terrain-RGB and XYZ export (`ds.terrain`)."""
         return _Terrain(self)
 
     @property
@@ -2241,20 +2241,11 @@ class Dataset(RasterBase):
         # GDAL hands back the identity transform for a raster that has none; its
         # "extent" is then pixel indices, which must not veto anything.
         if geotransform and tuple(geotransform) != (0.0, 1.0, 0.0, 0.0, 0.0, 1.0):
-            # All four corners: with a rotated geotransform (non-zero gt[2] /
-            # gt[4]) the two diagonal corners do not bound the other two, and
-            # under a symmetric rotation they coincide -- collapsing the extent
-            # to a point, which silently disables the range check.
-            corners = [(0, 0), (columns, 0), (0, rows), (columns, rows)]
-            xs = [
-                geotransform[0] + col * geotransform[1] + row * geotransform[2]
-                for col, row in corners
-            ]
-            ys = [
-                geotransform[3] + col * geotransform[4] + row * geotransform[5]
-                for col, row in corners
-            ]
-            result = (min(xs), min(ys), max(xs), max(ys))
+            # `extent` takes all four corners, which matters on a rotated geotransform:
+            # the two diagonal corners do not bound the other two there. `GeoTransform`
+            # is a plain value object needing no collaborator, so it is safe to use from
+            # `_get_crs` during `RasterBase.__init__`.
+            result = GeoTransform(*geotransform).extent(columns, rows)
         return result
 
     def _get_epsg(self) -> int | None:

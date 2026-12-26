@@ -14,15 +14,17 @@ import os
 import pickle
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pytest
-from osgeo import gdal
+from osgeo import gdal, osr
 
 from pyramids.base._errors import OutOfBoundsError
 from pyramids.base._file_manager import ThreadLocalFileManager, gdal_raster_open
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.engines import io as io_engine
 from pyramids.dataset.window import Window
 
 pytestmark = pytest.mark.core
@@ -396,3 +398,219 @@ class TestThreadsafeLazyReads:
         )
         with pytest.raises(ValueError, match="reopenable path"):
             mem.io.read_array(chunks=4, lock=False, threadsafe=True)
+
+
+class TestReopenUsesTheProvedSource:
+    """Tests that a reopen resolves the real source, not the cosmetic label."""
+
+    @staticmethod
+    def _write(path: str, value: float, size: int = 8) -> str:
+        """A small georeferenced single-band raster filled with `value`."""
+        raster = gdal.GetDriverByName("GTiff").Create(
+            path, size, size, 1, gdal.GDT_Float32
+        )
+        raster.SetGeoTransform((0.0, 1.0, 0.0, float(size), 0.0, -1.0))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        raster.SetProjection(srs.ExportToWkt())
+        raster.GetRasterBand(1).WriteArray(
+            np.full((size, size), float(value), dtype="float32")
+        )
+        raster = None
+        return path
+
+    def test_a_cosmetic_name_does_not_reopen_a_file_from_the_cwd(
+        self, tmp_path, monkeypatch
+    ):
+        """A threadsafe read never returns an unrelated raster's pixels.
+
+        Test scenario:
+            Issue #2003. `from_bytes(data, name="dem.tif")` stamps a cosmetic label, and
+            the threadsafe path handed that label straight to GDAL -- so with a `dem.tif`
+            sitting in the working directory it reopened THAT file and returned its
+            pixels. Measured before the fix: the ordinary read gave 999.0 (the real data)
+            while the threadsafe read gave 111.0 (the decoy). `_reopenable_source`
+            already resolved the correct `/vsimem/` path; it simply was not consulted.
+        """
+        decoy = self._write(str(tmp_path / "dem.tif"), 111.0)
+        payload = Path(self._write(str(tmp_path / "other.tif"), 999.0)).read_bytes()
+        monkeypatch.chdir(tmp_path)
+        assert Path(decoy).exists(), "the decoy must sit in the working directory"
+
+        dataset = Dataset.from_bytes(payload, name="dem.tif")
+        plain = np.unique(dataset.io.read_array()).tolist()
+        assert plain == [999.0], (
+            f"the ordinary read must see the real data, got {plain}"
+        )
+        threadsafe = np.unique(dataset.io.read_array(threadsafe=True)).tolist()
+        assert threadsafe == [999.0], (
+            f"the threadsafe read must return the same raster, got {threadsafe} -- "
+            f"111.0 means it reopened the decoy from the working directory"
+        )
+
+    def test_a_lazy_read_opens_the_real_raster(self, tmp_path, monkeypatch):
+        """The lazy reader's file handle reads the raster, not a file sharing its label.
+
+        Test scenario:
+            Issue #2003 for `read_array(chunks=...)`. The lazy backend is not installed
+            here, so a stand-in keeps what it is handed, and the pixels are read through
+            the handle that a chunk task would open.
+        """
+        self._write(str(tmp_path / "dem.tif"), 111.0)
+        payload = Path(self._write(str(tmp_path / "other.tif"), 999.0)).read_bytes()
+        monkeypatch.chdir(tmp_path)
+        handed_over = {}
+
+        def backend(reader, **kwargs):
+            handed_over.update(kwargs)
+            return np.zeros(kwargs["shape"])
+
+        monkeypatch.setattr(io_engine, "require_backend_method", lambda *names: backend)
+        # Kept in a name: the in-memory file goes when the dataset does.
+        dataset = Dataset.from_bytes(payload, name="dem.tif")
+        dataset.io.read_array(chunks=4)
+        with handed_over["manager"].acquire_context() as handle:
+            assert handle.GetRasterBand(1).ReadAsArray()[0, 0] == 999.0
+
+
+class TestReopenProbeFallsBackSafely:
+    """Tests the probe's failure arm: an unopenable or mismatched description."""
+
+    def test_a_description_that_no_longer_opens_yields_none(self):
+        """When the reopen raises, the resolver answers `None` rather than propagating.
+
+        Test scenario:
+            Issue #2003's fallback. `_reopenable_name` proves a description by reopening
+            it, and the whole point of the proof is that a description which does NOT
+            reopen must be treated as unprovable -- materialise instead -- rather than
+            handed to a caller or allowed to raise out of a state read. Exercised with a
+            real GDAL failure: the `/vsimem/` file the description names is replaced with
+            non-raster bytes, so `gdal.OpenEx` raises
+            `RuntimeError: not recognized as being in a supported file format`.
+        """
+        path = "/vsimem/reopen_probe_live.tif"
+        raster = gdal.GetDriverByName("GTiff").Create(path, 8, 8, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform((0.0, 1.0, 0.0, 8.0, 0.0, -1.0))
+        raster.GetRasterBand(1).WriteArray(np.ones((8, 8), dtype="float32"))
+        raster.FlushCache()
+        dataset = Dataset(raster)
+        try:
+            assert dataset._reopenable_name() == path, (
+                f"a live /vsimem/ raster must prove reopenable, got "
+                f"{dataset._reopenable_name()!r}"
+            )
+            gdal.FileFromMemBuffer(path, b"this is not a raster")
+            assert dataset._reopenable_name() is None, (
+                "a description that no longer opens must resolve to None"
+            )
+        finally:
+            gdal.Unlink(path)
+
+    def test_a_mem_dataset_has_no_reopenable_name(self):
+        """A pure in-memory raster reports `None`, since nothing can reopen it.
+
+        Test scenario:
+            Issue #2003. `from_array` yields a `memory` driver with an empty description,
+            which is the other way the resolver answers `None` -- and the case
+            `_require_reopenable_path`'s message has always described.
+        """
+        dataset = Dataset.from_array(
+            np.ones((1, 8, 8), dtype="float32"),
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        )
+        assert dataset.driver_type == "memory", (
+            f"the fixture must be a MEM dataset, got {dataset.driver_type}"
+        )
+        assert dataset._reopenable_name() is None, (
+            "a MEM dataset cannot be reopened and must say so"
+        )
+
+    @pytest.mark.parametrize(
+        "size, x_origin",
+        [
+            ((9, 8, 1), 500000.0),
+            ((8, 9, 1), 500000.0),
+            ((8, 8, 2), 500000.0),
+            ((8, 8, 1), 500001.0),
+        ],
+        ids=["columns", "rows", "bands", "one cell east"],
+    )
+    def test_one_difference_in_the_grid_is_enough_to_refuse(self, size, x_origin):
+        """A file replaced by one that differs only in shape, bands or position is not trusted (#2003)."""
+        path = "/vsimem/reopen_one_difference.tif"
+
+        def write(size, x_origin):
+            raster = gdal.GetDriverByName("GTiff").Create(path, *size, gdal.GDT_Float32)
+            raster.SetGeoTransform((x_origin, 1.0, 0.0, 5400000.0, 0.0, -1.0))
+            raster.FlushCache()
+            return raster
+
+        dataset = Dataset(write((8, 8, 1), 500000.0))
+        try:
+            assert dataset._reopenable_name() == path, "the untouched file is trusted"
+            gdal.Unlink(path)
+            write(size, x_origin)
+            assert dataset._reopenable_name() is None
+        finally:
+            dataset.close()
+            gdal.Unlink(path)
+
+    def test_the_probe_opens_with_the_captured_credentials(self, tmp_path, monkeypatch):
+        """A source that opens only under the dataset's own GDAL config still proves reopenable (#2003)."""
+        path = TestReopenUsesTheProvedSource._write(str(tmp_path / "signed.tif"), 1.0)
+        dataset = Dataset.read_file(path)
+        open_ex = gdal.OpenEx
+
+        def signed_only(*args, **kwargs):
+            if gdal.GetConfigOption("AWS_REQUEST_PAYER") != "requester":
+                raise RuntimeError("403 Forbidden")
+            return open_ex(*args, **kwargs)
+
+        monkeypatch.setattr(gdal, "OpenEx", signed_only)
+        assert dataset._reopenable_name() is None, "unsigned, the source is refused"
+        dataset.attach_gdal_env({"AWS_REQUEST_PAYER": "requester"})
+        assert dataset._reopenable_name() == dataset.raster.GetDescription()
+
+
+class TestReopenRefusalMessage:
+    """The refusal names the reads that need a second handle, and why this one cannot."""
+
+    @pytest.mark.parametrize("kwargs", [{"threadsafe": True}, {"chunks": 4}])
+    def test_a_raster_with_no_path_says_so(self, kwargs):
+        """A warped view is not an in-memory dataset, and the message does not call it one."""
+        source = Dataset.from_array(
+            np.ones((8, 8), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(5, 48), cell_size=0.01, epsg=4326),
+        )
+        view = source.spatial.to_crs(3857)
+        with pytest.raises(ValueError, match="reopenable path") as refusal:
+            view.io.read_array(**kwargs)
+        message = str(refusal.value)
+        assert "chunks=" in message and "threadsafe=True" in message
+        assert "it has no path of its own" in message
+        assert "in-memory" not in message
+
+    def test_a_memory_raster_named_after_a_file_has_no_path(self, tmp_path):
+        """A `MEM` raster whose description names a file with the same grid is never read from that file."""
+        path = TestReopenUsesTheProvedSource._write(str(tmp_path / "dem.tif"), 111.0)
+        raster = gdal.GetDriverByName("MEM").CreateCopy(path, gdal.Open(path))
+        raster.GetRasterBand(1).Fill(999.0)
+        assert raster.GetDescription() == path, "the raster must carry the file's name"
+        with pytest.raises(ValueError, match="it has no path of its own"):
+            Dataset(raster).io.read_array(threadsafe=True)
+
+    def test_a_path_that_changed_is_quoted(self):
+        """A file replaced by a different grid is named, so the caller knows which one."""
+        path = "/vsimem/reopen_refusal_changed.tif"
+        driver = gdal.GetDriverByName("GTiff")
+        dataset = Dataset(driver.Create(path, 8, 8, 1, gdal.GDT_Float32))
+        try:
+            gdal.Unlink(path)
+            driver.Create(path, 4, 4, 1, gdal.GDT_Float32).FlushCache()
+            with pytest.raises(ValueError, match="no longer opens") as refusal:
+                dataset.io.read_array(threadsafe=True)
+            assert path in str(refusal.value)
+        finally:
+            dataset.close()
+            gdal.Unlink(path)

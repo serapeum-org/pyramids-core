@@ -71,6 +71,32 @@ _MERGE_STRIP_ROWS = 512
 # Note this is not what keeps the two merge paths consistent: both consume the one
 # window `_restrict_grid` resolves, so they agree for any tolerance, zero included.
 _GRID_SNAP_TOLERANCE = 1e-6
+"""Snap tolerance for a mosaic window, a thousand times looser than the shared one.
+
+`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is `1e-9`. When an edge passes a grid line
+by an amount between the two, they select windows one pixel apart (same bbox, far edge
+nudged outward by `offset` pixels, columns selected):
+
+    offset      tol=1e-9   tol=1e-6
+    0e+00       4          4
+    1e-09       4          4
+    1e-07       5          4
+    1e-06       5          4
+    1e-05       5          5
+
+The looser value is the safer one on fine grids. Take 41 grid-aligned boxes of 20 x 20
+cells, one every 9 cells down the diagonal from cell 3 of a grid whose top left is
+(500000, 5400000), and send their corners from EPSG:32633 to EPSG:4326 and back. This
+many then select some other size:
+
+    cell      tol=1e-9   tol=1e-6
+    0.1 m     34         0
+    0.5 m     11         0
+    1 m       1          0
+    10 m      0          0
+
+Whether every site should use one value is open, see #2010.
+"""
 
 # Value a strip accumulator starts at, per reduction, so the first real sample wins:
 # +inf loses every fmin, -inf loses every fmax, 0 is the additive identity -- for
@@ -386,13 +412,16 @@ def _restrict_grid(
             "extent; nothing would be written."
         )
 
+    # `translated` carries the skew terms through. They are zero here, because the guard
+    # above refuses a rotated mosaic; whether it should keep doing so is open, see #2009.
+    moved = GeoTransform(*geotransform).translated(col_start, row_start)
     clipped = (
-        origin_x + col_start * pixel_w,
-        pixel_w,
-        0.0,
-        origin_y + row_start * pixel_h,
-        0.0,
-        pixel_h,
+        moved.x_origin,
+        moved.pixel_width,
+        moved.row_rotation,
+        moved.y_origin,
+        moved.column_rotation,
+        moved.pixel_height,
     )
     return clipped, col_stop - col_start, row_stop - row_start
 

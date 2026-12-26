@@ -3892,17 +3892,8 @@ class _Analysis(_Engine["Dataset"]):
             if cells.ndim == 2
             else cells[np.ix_(bands, range(top, bottom), range(left, right))]
         )
-        geo = result.geotransform
-        # The two skews carry a rotated grid's corner across as well, so this is the same
-        # arithmetic for a north-up, a south-up and a rotated geotransform.
-        shifted = (
-            geo[0] + left * geo[1] + top * geo[2],
-            geo[1],
-            geo[2],
-            geo[3] + left * geo[4] + top * geo[5],
-            geo[4],
-            geo[5],
-        )
+        kept = Window(left, top, right - left, bottom - top)
+        shifted = kept.transform(result.geotransform)
         trimmed = result.__class__._build_dataset(
             right - left,
             bottom - top,
