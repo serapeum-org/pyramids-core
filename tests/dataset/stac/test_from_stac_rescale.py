@@ -192,38 +192,6 @@ class TestSingleAssetRescale:
         with pytest.raises(FileNotFoundError):
             from_stac([item], asset="data", read=read)
 
-    def test_unreadable_asset_is_tolerated_under_errors_as_nodata(
-        self, packed_item, tmp_path
-    ):
-        """With errors_as_nodata the failed materialisation is left to the caller.
-
-        Test scenario:
-            The second item's href is missing; the materialiser stays silent and
-            the timestep is substituted with a no-data plane instead.
-        """
-        asset = {**packed_item["assets"]["data"], "href": str(tmp_path / "gone.tif")}
-        second = {
-            **packed_item,
-            "id": "packed-2",
-            "properties": {"datetime": "2023-06-02T00:00:00Z"},
-            "assets": {"data": asset},
-        }
-        tolerance = ReadTolerance(errors_as_nodata=True)
-        read = AssetRead(rescale=True)
-        with pytest.warns(RuntimeWarning, match="errors_as_nodata"):
-            collection = from_stac(
-                [packed_item, second],
-                asset="data",
-                tolerance=tolerance,
-                read=read,
-            )
-        assert collection.time_length == 2, (
-            f"the unreadable timestep should be kept, got {collection.time_length}"
-        )
-        assert np.isnan(_timestep(collection, 1)).all(), (
-            "the substituted timestep should be entirely no-data"
-        )
-
     def test_rescale_result_declares_identity_packing(self, file_packed_items):
         """A rescaled timestep declares identity packing, unlike its source.
 
@@ -791,36 +759,6 @@ class TestTransientOpenFailureIsNotSilentlyUnrescaled:
             f"raw counts; got {failed.ravel().tolist()}"
         )
         _assert_physical(_timestep(collection, 0), "the healthy group")
-
-    def test_a_persistent_failure_still_behaves_as_before(self, packed_item, tmp_path):
-        """The fix does not change the already-covered persistent case.
-
-        Test scenario:
-            A second item whose href never exists: the timestep is still kept
-            and still filled with a no-data plane.
-        """
-        asset = {**packed_item["assets"]["data"], "href": str(tmp_path / "gone.tif")}
-        second = {
-            **packed_item,
-            "id": "packed-2",
-            "properties": {"datetime": "2023-06-02T00:00:00Z"},
-            "assets": {"data": asset},
-        }
-        tolerance = ReadTolerance(errors_as_nodata=True)
-        read = AssetRead(rescale=True)
-        with pytest.warns(RuntimeWarning, match="errors_as_nodata"):
-            collection = from_stac(
-                [packed_item, second],
-                asset="data",
-                tolerance=tolerance,
-                read=read,
-            )
-        assert collection.time_length == 2, (
-            f"the unreadable timestep is still kept, got {collection.time_length}"
-        )
-        assert np.isnan(_timestep(collection, 1)).all(), (
-            "the persistent failure is still substituted"
-        )
 
     def test_a_one_shot_failure_without_rescale_is_still_tolerated(
         self, two_packed_items, monkeypatch

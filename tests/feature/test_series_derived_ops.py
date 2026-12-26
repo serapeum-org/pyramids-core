@@ -22,15 +22,7 @@ from pyramids.feature.series import (
     SeriesAxis,
     _runs_for,
 )
-
-
-def _gauges(n: int = 3, crs: int = 4326) -> FeatureCollection:
-    """``n`` named gauges, at distinct coordinates."""
-    collection = FeatureCollection.from_xyz(
-        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=crs
-    )
-    collection["name"] = [f"g{i}" for i in range(n)]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 class TestEveryFieldSurvivesADerivedOperation:
@@ -45,12 +37,12 @@ class TestEveryFieldSurvivesADerivedOperation:
             name="sal", location="station", shape=(4, 3, 2), _data=np.zeros((4, 3, 2))
         )
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         moved = dataset.to_crs(3857)
         assert moved.n_layer == 2, moved.n_layer
@@ -63,12 +55,12 @@ class TestEveryFieldSurvivesADerivedOperation:
             name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
         )
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
             ragged_layers=layers,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         moved = dataset.to_crs(3857)
         assert moved.ragged_layers is not None, "to_crs dropped the ragged layering"
@@ -80,13 +72,13 @@ class TestEveryFieldSurvivesADerivedOperation:
             name="wl", location="station", shape=(4, 3), _data=np.zeros((4, 3))
         )
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"wl": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
             global_attributes={"title": "network"},
             file_name="gauges.nc",
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         moved = dataset.to_crs(3857)
         assert moved.global_attributes == {"title": "network"}, moved.global_attributes
@@ -99,7 +91,7 @@ class TestEveryFieldSurvivesADerivedOperation:
             name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
         )
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
@@ -122,11 +114,11 @@ class TestRaggedReduce:
             name="wl", location="station", shape=(6,), units="m", _data=data
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"wl": variable},
             axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_the_mean_is_per_station(self):
@@ -150,7 +142,7 @@ class TestRaggedReduce:
             name="wl", location="station", shape=(3,), _data=data
         )
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"wl": variable},
             axis=SeriesAxis(values=np.arange(3.0), counts=np.array([2, 0, 1])),
@@ -176,12 +168,12 @@ class TestRaggedDepthSelection:
             _data=np.array([[10.0, 20.0, 21.0, 30.0, 31.0, 32.0]] * 4),
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
             ragged_layers=layers,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_selecting_a_middle_station_takes_its_own_layer_run(self):
@@ -240,11 +232,11 @@ class TestTheIncompleteLayoutCanBeSelected:
             _data=np.array([[0.0, 10.0, 20.0]] * 4),
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"wl": variable},
             axis=axis,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_an_axis_slice_works(self):
@@ -287,11 +279,11 @@ class TestRaggedAxisSelection:
             name="wl", location="station", shape=(6,), _data=data
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"wl": variable},
             axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_selecting_a_station_keeps_only_its_run(self):
@@ -338,7 +330,7 @@ class TestRaggedReduceEdges:
         )
         data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -346,7 +338,7 @@ class TestRaggedReduceEdges:
                 )
             },
             axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
             global_attributes={"sections": str(frame.shape)},
         )
 
@@ -375,7 +367,7 @@ class TestRaggedReduceEdges:
         is the vertical refusal, so that is what this tests.
         """
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -387,7 +379,7 @@ class TestRaggedReduceEdges:
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         with pytest.raises(ValueError, match="still have a vertical dimension"):
             dataset.reduce()
@@ -395,7 +387,7 @@ class TestRaggedReduceEdges:
     def test_the_vertical_refusal_names_the_variable_and_a_way_forward(self):
         """A caller needs to know which variable and what to do, not just that it failed."""
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "salinity": SamplingVariable(
@@ -407,7 +399,7 @@ class TestRaggedReduceEdges:
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         with pytest.raises(ValueError, match="salinity"):
             dataset.reduce()
@@ -417,7 +409,7 @@ class TestRaggedReduceEdges:
     def test_choosing_a_level_makes_it_reducible(self):
         """The prescribed remedy has to actually work -- that is the whole of R2-M3."""
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -431,7 +423,7 @@ class TestRaggedReduceEdges:
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         collection = dataset.isel(layer=[0]).reduce()
         np.testing.assert_allclose(np.asarray(collection["sal"]), [1.0, 1.0, 1.0])
@@ -440,7 +432,7 @@ class TestRaggedReduceEdges:
         """Ragged depth cannot pick a level, so it gets different advice (R2-M3)."""
         layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(
@@ -449,7 +441,7 @@ class TestRaggedReduceEdges:
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             ragged_layers=layers,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         with pytest.raises(ValueError, match=r"\[1, 2, 3\] layers"):
             dataset.reduce()
@@ -473,7 +465,7 @@ class TestTheIncompleteAxisRefusesByValue:
             )
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -484,7 +476,7 @@ class TestTheIncompleteAxisRefusesByValue:
                 )
             },
             axis=axis,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_a_by_value_selection_is_refused(self):
@@ -520,7 +512,7 @@ class TestTheIncompleteAxisRefusesByValue:
     def test_a_shared_axis_still_selects_by_value(self):
         """An orthogonal axis has one value per step, so by-value remains well defined."""
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -531,7 +523,7 @@ class TestTheIncompleteAxisRefusesByValue:
                 )
             },
             axis=SeriesAxis(values=np.array([0.0, 11.0, 22.0, 33.0])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.sel(axis=[11.0])
         np.testing.assert_allclose(np.asarray(picked.series_axis.values), [11.0])
@@ -555,7 +547,7 @@ class TestKindIsTiedToNames:
             crs=4326,
         )
         return SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=FeatureCollection(sections),
             variables={
                 "wl": SamplingVariable(
@@ -569,7 +561,7 @@ class TestKindIsTiedToNames:
                 ),
             },
             axis=SeriesAxis(values=np.arange(4.0)),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
 
     def test_a_kind_without_names_leaves_both_groups_alone(self):
@@ -617,13 +609,13 @@ class TestAMetadataOnlyVariableSurvivesARaggedSelection:
     def test_a_ragged_axis_selection_updates_a_declared_shape(self):
         """Station g1 owns 3 of the 6 observations, so the shape must become (3,)."""
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "flag": SamplingVariable(name="flag", location="station", shape=(6,)),
             },
             axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.sel(names=["g1"])
         assert picked["flag"].shape == (3,), picked["flag"].shape
@@ -635,14 +627,14 @@ class TestAMetadataOnlyVariableSurvivesARaggedSelection:
         """Station g2 owns 3 of the 6 layers, so the last extent must become 3."""
         layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "flag": SamplingVariable(name="flag", location="station", shape=(4, 6)),
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             ragged_layers=layers,
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.sel(names=["g2"])
         assert picked["flag"].shape == (4, 3), picked["flag"].shape
@@ -656,7 +648,7 @@ class TestAMetadataOnlyVariableSurvivesARaggedSelection:
         data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
         mask = np.array([True, False, True, True, False, True])
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
@@ -664,7 +656,7 @@ class TestAMetadataOnlyVariableSurvivesARaggedSelection:
                 )
             },
             axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.sel(names=["g1"])
         np.testing.assert_array_equal(picked["wl"].active, [True, True, False])
@@ -703,7 +695,7 @@ class TestAMetadataOnlyVariableSurvivesALayerSelection:
         arithmetic has to agree with what a real slice would have produced.
         """
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={
                 "flag": SamplingVariable(
@@ -712,7 +704,7 @@ class TestAMetadataOnlyVariableSurvivesALayerSelection:
             },
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.isel(layer=[0])
         assert picked["flag"].shape == (4, 3, 1), picked["flag"].shape
@@ -729,12 +721,12 @@ class TestAMetadataOnlyVariableSurvivesALayerSelection:
         )
         declared = SamplingVariable(name="flag", location="station", shape=(4, 3, 2))
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": eager, "flag": declared},
             axis=SeriesAxis(values=np.arange(4.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(3).crs.to_wkt(),
         )
         picked = dataset.isel(layer=[1])
         assert picked["sal"].shape == picked["flag"].shape, (

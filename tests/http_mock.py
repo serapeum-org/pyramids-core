@@ -42,5 +42,9 @@ def make_fixed_body_server(body: str, content_type: str, path: str = ""):
             return
 
     httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+    # ThreadingTCPServer defaults daemon_threads=False with block_on_close=True, so
+    # server_close() joins in-flight request threads. The stdlib's own
+    # http.server.ThreadingHTTPServer sets this for the same reason.
+    httpd.daemon_threads = True
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{httpd.server_address[1]}{path}", counter, httpd

@@ -17,6 +17,32 @@ from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
 
+def assert_one_line_error(rc: int, err: str) -> None:
+    """Assert a handler exited 1 with a clean one-line `error: ` message.
+
+    The load-bearing assertion is the last one. `src/pyramids/cli.py:220-227` catches a tuple of
+    expected user-error types and prints `error: {exc}` (`:231`); anything else falls to the bare
+    `except Exception` at `:233` and prints `error: unexpected failure: {exc}` (`:239`). So a verb
+    that raises a type outside that tuple still exits 1 with a prefixed one-line message, and the
+    only thing that distinguishes "handled user error" from "internal bug leaked to the user" is
+    the absence of `unexpected failure`.
+
+    The `Traceback` check is near-tautological for the same reason -- `cli.py:233` catches
+    `Exception` unconditionally unless `PYRAMIDS_DEBUG` is set -- and is kept only so a future
+    narrowing of that handler cannot pass silently.
+
+    Args:
+        rc: The return code from `pyramids.cli.main`.
+        err: The captured stderr text.
+    """
+    assert rc == 1, f"expected exit 1, got {rc}"
+    assert err.startswith("error: "), f"stderr not a clean error line: {err!r}"
+    assert "Traceback" not in err, "a traceback leaked to the user"
+    assert "unexpected failure" not in err, (
+        f"expected-error path leaked into the internal-bug branch: {err!r}"
+    )
+
+
 @pytest.fixture
 def cli_raster(tmp_path) -> str:
     """An 8x8 float32 ramp GeoTIFF on EPSG:4326 with nodata -9999.
