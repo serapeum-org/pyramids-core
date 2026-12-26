@@ -633,8 +633,8 @@ class RasterBase(ABC):
 
     @property
     @abstractmethod
-    def shape(self):
-        """Shape (bands, rows, columns)."""
+    def shape(self) -> tuple[int, int, int]:
+        """Shape `(band_count, rows, columns)`."""
         pass
 
     @property

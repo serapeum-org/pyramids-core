@@ -42,6 +42,21 @@ _ALLOWED_ROOT_FILES = {
 }
 
 
+# tests/ directories that deliberately mirror no src/pyramids package, each with the reason it
+# exists. The reverse assertion below is an allow-list rather than a loosened rule so a NEW
+# non-mirroring directory has to be justified here instead of appearing unnoticed -- which is how
+# tests/old/, tests/bug/, tests/binaries/ and tests/netcdf_samples/ survived the #1456 cleanup that
+# reported them gone.
+_TESTS_ONLY_DIRS: dict[str, str] = {
+    "benchmarks": "pytest-benchmark suite, gated by its own marker (test_benchmark_suite_is_gated)",
+    "cli": "covers src/pyramids/cli*.py, which are modules at the package root, not a subpackage",
+    "config": "covers the shipped YAML config, which is data rather than a source package",
+    "data": "fixture tree (rasters, vectors, NetCDFs), not test modules",
+    "e2e": "cross-package end-to-end tests, selected by the e2e marker",
+    "guards": "structural meta-tests like this one, which mirror no single source package",
+}
+
+
 def _source_packages() -> list[str]:
     """Immediate ``src/pyramids`` subpackages (a directory carrying ``__init__.py``)."""
     return sorted(
@@ -113,4 +128,35 @@ def test_ugrid_tests_mirror_the_nested_source_package():
     assert not (_TESTS / "ugrid").is_dir(), (
         "tests/ugrid/ exists again — the UGRID tests belong under tests/netcdf/ugrid/ to mirror "
         "src/pyramids/netcdf/ugrid/, not at the top level."
+    )
+
+
+def test_no_tests_directory_mirrors_nothing():
+    """Every `tests/<dir>/` must mirror a source package or be a listed tests-only directory.
+
+    The forward assertion above (src -> tests) cannot see an orphan in the other direction, so a
+    directory left behind by a cleanup stays invisible -- to this guard *and* to `git status`,
+    because an empty directory is untracked by definition and `.gitignore`'s blanket `*.xml`
+    hides stale GDAL sidecars. #1456 ticked "tests/bug/ gone" in its Definition of Done while
+    `tests/bug/` survived with five ignored `.aux.xml` orphans in it; PR #1443 had removed only
+    its *tracked* content.
+
+    This fires in a long-lived working copy rather than in CI, which is the point: CI clones fresh,
+    so CI is exactly where the cruft is invisible. Nothing here is tracked, so the fix is a plain
+    `rm -r`, not a `git rm`.
+    """
+    mirrored = set(_source_packages())
+    orphans = sorted(
+        child.name
+        for child in _TESTS.iterdir()
+        if child.is_dir()
+        and child.name != "__pycache__"
+        and child.name not in mirrored
+        and child.name not in _TESTS_ONLY_DIRS
+    )
+    assert not orphans, (
+        f"these tests/ directories mirror no src/pyramids package and are not listed in "
+        f"_TESTS_ONLY_DIRS: {orphans}. If one is leftover cruft, delete it "
+        f"(`rm -r {' '.join('tests/' + name for name in orphans)}`); if it is a deliberate "
+        f"tests-only directory, add it to _TESTS_ONLY_DIRS with the reason it exists."
     )

@@ -20,6 +20,7 @@ from osgeo import osr
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.dataset import Dataset
+from tests.cli.conftest import assert_one_line_error
 
 pytestmark = pytest.mark.core
 
@@ -39,16 +40,6 @@ _RPC_KEYS = (
     "SAMP_NUM_COEFF",
     "SAMP_DEN_COEFF",
 )
-
-
-def _assert_clean_error(rc: int, err: str) -> None:
-    """Assert a non-zero exit carried a one-line ``error:`` message, no traceback."""
-    assert rc == 1, "expected a non-zero exit"
-    assert err.startswith("error: "), f"unexpected stderr: {err}"
-    assert "Traceback" not in err, "tracebacks must not leak to users"
-    assert "unexpected failure" not in err, (
-        f"expected-error path leaked into the internal-bug branch: {err!r}"
-    )
 
 
 @pytest.fixture
@@ -154,7 +145,7 @@ class TestAddBand:
         """A source band of different dimensions exits 1 with a clean error."""
         out = str(single_band).replace("single", "mismatch")
         rc = main(["raster", "add-band", single_band, out, "--source", geoloc_raster])
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestSelectBands:
@@ -171,7 +162,7 @@ class TestSelectBands:
         """An out-of-range band index exits 1 with a clean error."""
         out = str(tmp_path / "bad.tif")
         rc = main(["raster", "select-bands", three_band, out, "--bands", "9"])
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestGetBandByColor:
@@ -235,7 +226,7 @@ class TestGetBandByColor:
                 "red",
             ]
         )
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestCreateMaskBand:
@@ -253,7 +244,7 @@ class TestCreateMaskBand:
     def test_overwrite_without_flag_error(self, single_band, three_band, capsys):
         """Writing over an existing output without --overwrite exits 1."""
         rc = main(["raster", "advanced", "create-mask-band", single_band, three_band])
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestReadMasks:
@@ -276,7 +267,7 @@ class TestReadMasks:
         rc = main(
             ["raster", "advanced", "read-masks", nodata_raster, out, "--band", "5"]
         )
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestGetMask:
@@ -302,7 +293,7 @@ class TestGetMask:
                 "0",
             ]
         )
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestSetColorRamp:
@@ -357,7 +348,7 @@ class TestSetColorRamp:
                 "viridis",
             ]
         )
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
 
 class TestSetRpcs:
@@ -384,7 +375,7 @@ class TestSetRpcs:
         rc = main(
             ["raster", "advanced", "set-rpcs", single_band, out, "--rpc-json", rpc_path]
         )
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)
 
     def test_non_object_json_error(self, single_band, tmp_path, capsys):
         """A ``--rpc-json`` holding a JSON array (not an object) exits 1 cleanly."""
@@ -396,7 +387,7 @@ class TestSetRpcs:
             ["raster", "advanced", "set-rpcs", single_band, out, "--rpc-json", rpc_path]
         )
         err = capsys.readouterr().err
-        _assert_clean_error(rc, err)
+        assert_one_line_error(rc, err)
         assert "JSON object" in err, (
             f"error should name the JSON-object requirement, got: {err}"
         )
@@ -428,4 +419,4 @@ class TestGeolocate:
         """A plain raster (no GEOLOCATION domain) exits 1 with a clean error."""
         out = str(tmp_path / "geo_bad.tif")
         rc = main(["raster", "advanced", "geolocate", single_band, out])
-        _assert_clean_error(rc, capsys.readouterr().err)
+        assert_one_line_error(rc, capsys.readouterr().err)

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import threading
 import warnings
-from importlib.metadata import EntryPoint
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +24,6 @@ from pyramids.base._errors import DriverNotExistError, FileFormatNotSupportedErr
 from pyramids.netcdf.ugrid import _drivers
 from pyramids.netcdf.ugrid._drivers import (
     CAPABILITIES,
-    ENTRY_POINT_GROUP,
     MESH_DRIVER_API_VERSION,
     NoMeshTopologyError,
     UnsupportedMeshFormatError,
@@ -39,6 +37,7 @@ from pyramids.netcdf.ugrid.dataset import MeshDataset, _netcdf_fallback_driver
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from pyramids.netcdf.ugrid.models import MeshVariable
+from tests._driver_discovery_fixtures import make_publish_entry_points
 
 
 @pytest.fixture(autouse=True)
@@ -264,54 +263,18 @@ class ReadOnlyDriver(FakeDriver):
 
 
 @pytest.fixture
-def registered(monkeypatch):
-    """Inject drivers directly into the registry cache.
-
-    Returns:
-        A callable taking driver instances and returning them, so a test can keep a handle on
-        the instance the registry will hand to pyramids.
-    """
-
-    def _register(*drivers):
-        monkeypatch.setattr(
-            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
-        )
-        return drivers[0] if len(drivers) == 1 else drivers
-
-    return _register
-
-
-@pytest.fixture
 def fake_entry_points(monkeypatch):
     """Monkeypatch `entry_points` so real discovery runs over in-memory entry points.
 
     Returns:
         A callable taking ``(name, factory)`` pairs. Each factory is published under a module
         attribute that the EntryPoint's ``value`` resolves to, so ``EntryPoint.load`` follows its
-        normal path rather than being stubbed.
+        normal path rather than being stubbed (shared helper).
     """
-    published: dict[str, object] = {}
-
-    def _publish(*pairs):
-        entries = []
-        for index, (name, factory) in enumerate(pairs):
-            attribute = f"_fake_driver_{index}"
-            published[attribute] = factory
-            setattr(_drivers, attribute, factory)
-            entries.append(
-                EntryPoint(
-                    name=name,
-                    value=f"pyramids.netcdf.ugrid._drivers:{attribute}",
-                    group=ENTRY_POINT_GROUP,
-                )
-            )
-
-        def _entry_points(*, group=None):
-            return tuple(entries) if group == ENTRY_POINT_GROUP else ()
-
-        monkeypatch.setattr(_drivers, "entry_points", _entry_points)
-
-    yield _publish
+    publish, published = make_publish_entry_points(
+        monkeypatch, _drivers, "_fake_mesh_driver_"
+    )
+    yield publish
     for attribute in published:
         monkeypatch.delattr(_drivers, attribute, raising=False)
 
@@ -354,6 +317,32 @@ class TestValidation:
         fake_entry_points(("broken", Broken))
         with pytest.warns(RuntimeWarning, match=expected):
             assert mesh_drivers() == {}
+
+    def test_two_publish_calls_keep_separate_module_attributes(self, fake_entry_points):
+        """A second publish in one test must not overwrite the first call's published class.
+
+        The hand-rolled publisher this fixture replaced keyed every factory on
+        `_fake_driver_{index}` with `index` from `enumerate(pairs)`, so it reset to 0 on every
+        call and a second `fake_entry_points(...)` rebound the first call's module attribute.
+        Any `EntryPoint` retained from the first call then resolved to the *second* call's class.
+        The shared helper indexes off the running total instead.
+        """
+
+        class First(FakeDriver):
+            name = "first"
+
+        class Second(FakeDriver):
+            name = "second"
+
+        fake_entry_points(("first", First))
+        retained = _drivers.entry_points(group=_drivers.ENTRY_POINT_GROUP)[0]
+        fake_entry_points(("second", Second))
+
+        assert retained.load() is First, (
+            f"the EntryPoint retained from the first publish resolved to "
+            f"{retained.load().__name__}, not First -- the second publish overwrote its "
+            f"module attribute"
+        )
 
     def test_a_driver_with_a_missing_extra_is_skipped_silently(self, fake_entry_points):
         """D9: a driver whose optional backend is absent is skipped, not reported broken.

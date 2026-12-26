@@ -18,6 +18,7 @@ import warnings
 import weakref
 from collections.abc import Mapping
 from contextlib import contextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -49,6 +50,7 @@ from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
 from pyramids.netcdf.engines._along_dim import _read_no_data
 from pyramids.netcdf.engines._weighted import _spatial_names
 from pyramids.netcdf.utils import (
+    _DT64_NS_BOUNDS,
     CF_EPOCH_CALENDAR,
     _gregorian_scale_and_origin,
     _is_standard_calendar,
@@ -59,19 +61,13 @@ from pyramids.netcdf.utils import (
     read_cf_attributes,
 )
 
-# The window `datetime64[ns]` can represent, in microseconds: 1677-09-21T00:12:43.145225
-# to 2262-04-11T23:47:16.854775. Numpy wraps silently outside it. Derived from the int64
-# tick count rather than written out, because a hand-picked bound that is even a day too
-# narrow refuses representable instants while telling the user the type cannot hold them.
-# The nanosecond ends are rounded inward to whole microseconds (ceil the floor, floor the
-# ceiling) so a value inside these bounds always survives the cast up to nanoseconds.
 # The dtype the decoder targets. Named once: three code paths cast to it, and a typo
 # in any of them would produce a differently-resolved axis rather than an error.
 _NS_DTYPE = "datetime64[ns]"
 _US_DTYPE = "datetime64[us]"
-_NS_TICKS = np.iinfo("int64")
-_NS_MIN = np.datetime64((_NS_TICKS.min + 1 + 999) // 1000, "us")
-_NS_MAX = np.datetime64(_NS_TICKS.max // 1000, "us")
+# The window `datetime64[ns]` can represent, as the decoder's own bounds. Numpy wraps silently
+# outside it.
+_NS_MIN, _NS_MAX = (np.datetime64(datetime(*bound), "us") for bound in _DT64_NS_BOUNDS)
 
 # A coordinate as the writers take it: `(values, attrs)`, or `(values, attrs, encoding)`
 # when the caller knows the CF units a decoded time axis has to go back out in.

@@ -1757,49 +1757,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _attach_data_impl(
         self, path: str | Path, driver: str | None = None, lazy: bool = True
     ) -> MeshDataset:
-        """Implementation of :meth:`_MeshVariables.attach_data`.
+        """Implementation of `_MeshVariables.attach_data`, which documents what it does.
 
-        Kept on ``MeshDataset`` rather than moved onto the variables engine: the body reads the
-        results file through the module-level ``_require_existing_file`` /
-        ``_resolve_attach_driver`` / ``_read_data_through_driver`` helpers in this module, which
-        the engine cannot import without a cycle (``dataset`` imports the engine for its
-        ``variables`` accessor).
-
-        Some formats carry values but no topology — an SMS ``.dat``, an XMDF, an XDMF — and must
-        be paired with a mesh read from elsewhere. Those drivers declare ``needs_mesh``, and
-        :meth:`read_file` refuses them, pointing here.
-
-            >>> mesh = MeshDataset.read_file("domain.2dm")       # doctest: +SKIP
-            >>> result = mesh.variables.attach_data("velocity.dat")  # doctest: +SKIP
-
-        The driver returns **only the variables it read**; this method merges them onto the
-        dataset. That division is deliberate — it makes a name the dataset already defines an
-        unambiguous collision, and means a driver cannot drop the dataset's own variables by
-        rebuilding the mapping.
-
-        The driver checks the file's declared element count against this mesh. That check is the
-        only safeguard there is: a bare results file carries nothing identifying the mesh it
-        belongs to, so attaching it to the wrong one would otherwise produce a plausible and
-        entirely wrong dataset.
-
-        Args:
-            path: The results file to read.
-            driver: Name of a registered driver to use, bypassing detection. ``None`` (the
-                default) picks the ``needs_mesh`` driver claiming the file's suffix.
-            lazy: Defer reading variable values until first access. Defaults to True.
-
-        Returns:
-            A new dataset carrying this mesh plus the attached variables. This dataset is
-            unchanged.
-
-        Raises:
-            FileNotFoundError: If the results file does not exist.
-            DriverNotExistError: If ``driver`` names a driver that is not installed.
-            UnsupportedMeshFormatError: If no installed driver can attach this file, the
-                named driver does not declare ``needs_mesh``, or the driver returned
-                something other than a mapping of name to :class:`MeshVariable`.
-            ValueError: If the driver returns a variable whose name this dataset already
-                uses, or reports an element-count mismatch against this mesh.
+        Kept on `MeshDataset` rather than moved onto the variables engine: the body reads the
+        results file through the module-level `_require_existing_file` / `_resolve_attach_driver`
+        / `_read_data_through_driver` helpers in this module, which the engine cannot import
+        without a cycle (`dataset` imports the engine for its `variables` accessor).
         """
         _require_existing_file(path)
         selected = _resolve_attach_driver(path, driver)
@@ -4889,7 +4852,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         if boundary not in _BOUNDARIES:
             raise ValueError(
-                f"coarsen: boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
+                f"boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
             )
         self._require_variable_name("coarsen", variable_name)
         self._alongtime_coord("coarsen")

@@ -1586,8 +1586,11 @@ class DatasetCollection(CFHistoryMixin):
         return self._base.rows
 
     @property
-    def shape(self):
-        """Number of rows."""
+    def shape(self) -> tuple[int, int, int]:
+        """Shape `(time_length, rows, columns)`.
+
+        The first element counts timesteps. On a `Dataset` the same place counts bands.
+        """
         return self.time_length, self.rows, self.columns
 
     @property

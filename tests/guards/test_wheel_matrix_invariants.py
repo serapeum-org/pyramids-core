@@ -315,3 +315,69 @@ def test_the_excluded_versions_are_actually_in_the_matrix():
             f"_COMPANION_UNSUPPORTED_MINORS excludes Python {minor}, but test-wheels no longer "
             f"tests it (matrix: {tested}); drop the stale exclusion"
         )
+
+
+_CORE_SELECTOR = '-m "core and not vfs and not slow and not live"'
+
+
+def _core_suite_steps() -> dict[str, str]:
+    """Map each job that runs the bundled wheel's `core` suite to that step's normalised `run` text.
+
+    Whitespace is collapsed so a folded (`>-`), literal (`|`) and plain scalar all compare alike --
+    the seven jobs use all three spellings, and the continuation backslashes a literal block keeps
+    are irrelevant to what is being asserted.
+    """
+    found = {}
+    for name, job in _workflow()["jobs"].items():
+        for step in job.get("steps", []):
+            run = " ".join(str(step.get("run", "")).split())
+            if "pytest" in run and '-m "core' in run:
+                found[name] = run
+    return found
+
+
+def test_every_bundled_core_suite_runs_in_parallel():
+    """Every job running the wheel's `core` suite must do so under `pytest-xdist`, and install it.
+
+    #1154 showed the serial suite outgrowing a step budget and being cut off at ~93%; #1153
+    parallelised the three jobs that hit the wall, and #1155 the four Linux verify jobs that were
+    trending the same way. The invariant is written over *every* job rather than the seven known
+    ones so a verify job added later cannot reintroduce the serial form unnoticed.
+
+    `--dist loadfile` (not plain `-n auto`) is required: the suite's fixtures are module-scoped in
+    places, so file-level distribution is what keeps the workers independent.
+    """
+    steps = _core_suite_steps()
+    assert len(steps) >= 7, (
+        f"expected at least 7 jobs running the bundled `core` suite, found {sorted(steps)}; "
+        "if a job was renamed or removed, update this guard deliberately"
+    )
+    for job, run in steps.items():
+        assert "-n auto --dist loadfile" in run, (
+            f"job {job!r} runs the `core` suite serially: {run!r}. It must pass "
+            "`-n auto --dist loadfile` -- the serial suite has already overrun a step budget once "
+            "(#1154) and these jobs gate the release."
+        )
+        job_text = " ".join(
+            str(step.get("run", ""))
+            for step in _workflow()["jobs"][job].get("steps", [])
+        )
+        assert "pytest-xdist" in job_text, (
+            f"job {job!r} passes `-n auto` but never installs pytest-xdist, so the step would fail "
+            "on an unrecognised argument"
+        )
+
+
+def test_every_bundled_core_suite_keeps_the_live_network_exclusion():
+    """The `core` selector must stay spelled exactly, including `and not live`.
+
+    #1791 added `and not live` to close a live-network gap across every release gate. The term is
+    easy to drop when copying the invocation between jobs -- the issue that asked for #1155 quoted
+    the pre-#1791 selector -- and dropping it makes these hermetic jobs reach the network, where
+    they flake on runner connection resets rather than failing on the wheel.
+    """
+    for job, run in _core_suite_steps().items():
+        assert _CORE_SELECTOR in run, (
+            f"job {job!r} does not carry the exact selector {_CORE_SELECTOR!r}: {run!r}. "
+            "These jobs install a built wheel and must stay hermetic (#1791)."
+        )

@@ -2228,7 +2228,7 @@ class _MeshSelection(_MeshEngine):
             )
         if how not in _ROLLING_EXP_HOWS:
             raise ValueError(
-                f"rolling_exp: how must be one of {list(_ROLLING_EXP_HOWS)}, got {how!r}."
+                f"how must be one of {sorted(_ROLLING_EXP_HOWS)}; got {how!r}"
             )
         return self._ds._transform_time(
             "rolling_exp",

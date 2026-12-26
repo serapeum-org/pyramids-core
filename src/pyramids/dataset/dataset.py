@@ -3318,7 +3318,7 @@ class Dataset(RasterBase):
 
     @property
     def shape(self) -> tuple[int, int, int]:
-        """Shape (bands, rows, columns)."""
+        """Shape `(band_count, rows, columns)`, the band count included when there is one band."""
         return self.band_count, self.rows, self.columns
 
     @property
