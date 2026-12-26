@@ -20,7 +20,7 @@ test suite. Pick the one that matches what you are adding:
 |------------------|-------------------|---------------|-----------------|-------|
 | A raster source GDAL can't open (an asset id, a scene directory, a scheme) | `pyramids.raster_drivers` | `RasterDriver` protocol | `pyramids.dataset.driver_conformance.assert_raster_driver_conforms` | [Writing a raster driver](reference/dataset/writing-a-raster-driver.md) |
 | A vector format | `pyramids.vector_drivers` | `VectorDriver` protocol | `pyramids.feature.driver_conformance.assert_vector_driver_conforms` | [Writing a vector driver](reference/feature/writing-a-vector-driver.md) |
-| A station / cross-section sampling format | `pyramids.sampling_drivers` | `SamplingDriver` protocol | `pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms` | read the `SamplingDriver` protocol in `pyramids.feature` |
+| A station / cross-section sampling format | `pyramids.sampling_drivers` | `SamplingDriver` protocol | `pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms` | read the `SamplingDriver` protocol in `pyramids.feature._sampling_drivers` |
 | An unstructured-mesh format | `pyramids.mesh_drivers` | `MeshDriver` protocol | `pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms` | [Writing a mesh driver](reference/netcdf/ugrid/writing-a-mesh-driver.md) |
 | A non-matplotlib renderer for `plot(backend=...)` | `pyramids.plot_backends` | plot-backend protocol | `pyramids.base.plot_backend_conformance.assert_plot_backend_conforms` | [Writing a plot backend](reference/writing-a-plot-backend.md) |
 
@@ -50,7 +50,7 @@ A ninth seam, `pyramids.cli_commands`, adds **subcommands to the `pyramids` CLI*
 `add_<domain>_commands(sub)` callable that receives the top-level argparse subparsers action and registers its own
 verbs, so an installed plugin's commands appear under `pyramids` automatically. Discovery is failure-isolated — a
 plugin that fails to import or raises while registering is recorded and skipped rather than crashing the CLI — and
-`pyramids plugins list` reports what is installed and whether each plugin loaded. See the module docstring of
+`pyramids plugins list` reports every installed plugin and whether it could be imported. See the module docstring of
 `pyramids.cli_plugins` for the contract and a worked example.
 
 ### The rules of each seam

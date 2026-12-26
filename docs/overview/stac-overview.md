@@ -274,8 +274,8 @@ explicit about it:
     be carried in — the build **warns** and those assets should be read one at a
     time with `load_asset` or fetched with `download_item`.
 - **Redaction everywhere**: a pushed GDAL error handler scrubs the token out of
-  GDAL's `Can't open … Skipping it` stderr messages; `redact()` strips query
-  strings from pyramids' own exceptions/warnings; even `repr(ds)` is redacted.
+  GDAL's `Can't open … Skipping it` stderr messages; `redact_credentials()` masks the
+  credentials in a URL from pyramids' own exceptions/warnings; even `repr(ds)` is redacted.
 - **Exposure is called out**: a returned mosaic Dataset carries live
   credentials — `to_file("m.vrt")` writes them into the VRT XML in cleartext,
   and pickling ships them. The docs say to treat such a mosaic as a secret and

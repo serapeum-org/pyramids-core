@@ -86,22 +86,25 @@ no confusing `AttributeError` deep in a call chain.
 ## `pyramids.configure` — GDAL options in one call
 
 The single biggest speedup for cloud COG / NetCDF workloads comes
-from setting five GDAL config options that default to values
+from setting a few GDAL config options that default to values
 unsuitable for range-request readers. odc-stac's Pangeo benchmark
 measured an 18× speedup — 68 s → 3.75 s — from a single
 `configure_rio(...)` call.
 
-Pyramids ships the same preset:
+Pyramids ships a similar preset:
 
 ```python
 from pyramids import configure
 
 applied = configure(cloud_defaults=True)
-# {'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR',
+# {'GDAL_HTTP_MULTIPLEX': 'YES',
+#  'GDAL_HTTP_VERSION': '2',
+#  'GDAL_HTTP_MULTIRANGE': 'YES',
+#  'GDAL_HTTP_MERGE_CONSECUTIVE_RANGES': 'YES',
 #  'GDAL_HTTP_MAX_RETRY': '10',
 #  'GDAL_HTTP_RETRY_DELAY': '0.5',
-#  'GDAL_HTTP_MULTIRANGE': 'YES',
-#  'VSI_CACHE': 'TRUE'}
+#  'VSI_CACHE': 'TRUE',
+#  'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR'}
 ```
 
 Pass credentials through the same call:
