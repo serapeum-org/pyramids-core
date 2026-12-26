@@ -872,7 +872,11 @@ _CREDENTIAL_OPTION_NAMES = (
     "sas",
     "x-amz-security-token",
     "x-amz-signature",
+    "x-amz-credential",
+    "awsaccesskeyid",
     "x-goog-signature",
+    "x-goog-credential",
+    "googleaccessid",
     "access_token",
     "id_token",
     "refresh_token",
@@ -908,10 +912,13 @@ unrelated name (`my_token=`, `bucket-key=`) and gained nothing in exchange, sinc
 a real option always follows a delimiter."""
 
 # An S3 `versionId` (any `version_id` / `versionid` spelling) is not a secret, but it is noise in a
-# shortened href or error message, so it is dropped rather than preserved (#2015). The lookbehind
-# keeps the leading delimiter; the alternation eats a trailing `&` so the query stays well-formed.
-_VERSION_ID_RE = re.compile(r"(?i)(?<=[?&])version[_-]?id=[^&]*(?:&|$)")
-_DANGLING_QUERY_RE = re.compile(r"[?&]+$")
+# shortened href or error message, so it is dropped rather than preserved (#2015). The value stops at
+# the first character an id cannot hold, and at a full stop that ends a sentence, because the redactor
+# is given whole messages and must leave the rest of the text alone. One pattern takes an option that
+# others follow, with its `&`; the other takes the last option, with the delimiter before it.
+_VERSION_ID = r"version[_-]?id=(?:[\w.~%-]*[\w~%-])?"
+_LEADING_VERSION_ID_RE = re.compile(rf"(?i)(?<=[?&]){_VERSION_ID}&")
+_LAST_VERSION_ID_RE = re.compile(rf"(?i)[?&]{_VERSION_ID}")
 
 
 def redact_credentials(text: str) -> str:
@@ -973,8 +980,8 @@ def redact_credentials(text: str) -> str:
         # into a crash inside the handler (#2015). A non-string (None, a path object) passes through.
         return text
     masked = _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
-    masked = _VERSION_ID_RE.sub("", masked)
-    return _DANGLING_QUERY_RE.sub("", masked)
+    masked = _LEADING_VERSION_ID_RE.sub("", masked)
+    return _LAST_VERSION_ID_RE.sub("", masked)
 
 
 # The one remote-read preset: the GDAL config every `/vsicurl` read wants, composed rather than
