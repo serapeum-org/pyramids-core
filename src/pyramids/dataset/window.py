@@ -17,8 +17,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from osgeo import gdal
-
 from pyramids.dataset.transform import GeoTransform
 
 _GRID_SNAP_TOLERANCE = 1e-9
@@ -531,14 +529,12 @@ class Window:
 
                 ```
         """
-        origin_x, origin_y = gdal.ApplyGeoTransform(
-            list(geotransform), float(self.col_off), float(self.row_off)
-        )
+        moved = GeoTransform(*geotransform).translated(self.col_off, self.row_off)
         return (
-            origin_x,
-            geotransform[1],
-            geotransform[2],
-            origin_y,
-            geotransform[4],
-            geotransform[5],
+            float(moved.x_origin),
+            moved.pixel_width,
+            moved.row_rotation,
+            float(moved.y_origin),
+            moved.column_rotation,
+            moved.pixel_height,
         )

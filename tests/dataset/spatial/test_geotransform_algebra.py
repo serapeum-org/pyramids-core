@@ -19,8 +19,11 @@ from osgeo import gdal, osr
 from pyramids.base._grid import grid_size
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.abstract_dataset import RasterBase
+from pyramids.dataset.engines.cog import _COG
 from pyramids.dataset.merge import _restrict_grid
 from pyramids.dataset.transform import GeoTransform
+from pyramids.dataset.window import Window
+from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -358,6 +361,38 @@ class TestSubWindowTransformKeepsTheSkew:
         )
         assert moved.row_rotation == geotransform[2], "the row skew must survive"
         assert moved.column_rotation == geotransform[4], "the column skew must survive"
+
+    def test_every_sub_window_site_agrees_on_a_rotated_grid(self):
+        """The sites that place a window inside a grid all give the same six numbers.
+
+        Test scenario:
+            Issue #2009 asks for the derivation to live in one place. Each caller is run on
+            the same rotated grid and the same offset. The netCDF one shifted the origin by
+            whole cells only and ignored both rotation terms.
+        """
+        rotated = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+        expected = (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)
+        cells = np.zeros((10, 10), dtype="float32")
+        cells[3:7, 2:6] = 1.0
+        dataset = Dataset.from_array(
+            cells, geo_ref=GeoReference(geo=rotated, epsg=3857)
+        )
+        kept = dataset.analysis.where(cells > 0, drop=True)
+        variable = NetCDF.from_array(
+            cells, geo_ref=GeoReference(geo=rotated, epsg=3857), variable_name="v"
+        ).get_variable("v")
+        # A variable's own grid is built from 1-D axes, so the rotation is put on it here.
+        variable._geotransform = rotated
+        stamped = gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Float32)
+        variable._stamp_window_georeference(stamped, 2, 3)
+        placed = {
+            "Window.transform": Window(2, 3, 4, 4).transform(rotated),
+            "where(drop=True)": tuple(kept.geotransform),
+            "read_part": _COG._output_geotransform(rotated, 2, 3, 4, 4, 4, 4),
+            "netCDF window": stamped.GetGeoTransform(),
+        }
+        for site, geotransform in placed.items():
+            assert geotransform == pytest.approx(expected), site
 
     def test_merge_still_refuses_a_rotated_mosaic(self):
         """`_restrict_grid` keeps refusing rotation; only the derivation changed.

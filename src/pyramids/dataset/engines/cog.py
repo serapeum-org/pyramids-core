@@ -1263,12 +1263,13 @@ class _COG(_Engine["Dataset"]):
 
                 ```
         """
-        gt0, gt1, gt2, gt3, gt4, gt5 = source_gt
+        window = Window(req_xoff, req_yoff, req_xsize, req_ysize)
+        gt0, gt1, gt2, gt3, gt4, gt5 = window.transform(source_gt)
         return (
-            gt0 + req_xoff * gt1 + req_yoff * gt2,
+            gt0,
             gt1 * req_xsize / out_w,
             gt2 * req_ysize / out_h,
-            gt3 + req_xoff * gt4 + req_yoff * gt5,
+            gt3,
             gt4 * req_xsize / out_w,
             gt5 * req_ysize / out_h,
         )
