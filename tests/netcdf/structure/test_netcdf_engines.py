@@ -17,6 +17,7 @@ engine methods.
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 from unittest import mock
@@ -657,3 +658,23 @@ class TestClassicModeReopen:
         np.testing.assert_array_equal(
             nc.io.read_array(threadsafe=True), nc.io.read_array()
         )
+
+    @pytest.mark.parametrize(
+        "name",
+        ["coards__4v__1d3-3d1__y-desc.nc", "none__4v__1d1-2d2-3d1__curv.nc"],
+    )
+    def test_an_overview_keeps_the_parent_georeferencing(self, name, tmp_path):
+        """An overview is placed where its parent is, not where GDAL alone would put it.
+
+        Test scenario:
+            A level described by file name takes GDAL's geotransform. For these files that
+            is not the parent's, so the level has to be copied out and stamped instead.
+        """
+        path = tmp_path / name
+        shutil.copy(Path("tests/data/netcdf") / name, path)
+        nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
+        nc.io.create_overviews(overview_levels=[2])
+        overview = nc.io.get_overview_dataset(0)
+        parent_corner = (nc.geotransform[0], nc.geotransform[3])
+        assert (overview.geotransform[0], overview.geotransform[3]) == parent_corner
+        assert overview.bounds.total_bounds == pytest.approx(nc.bounds.total_bounds)

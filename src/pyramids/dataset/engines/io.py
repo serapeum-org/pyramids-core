@@ -4590,10 +4590,22 @@ class _IO(_Engine["Dataset"]):
         reopening and comparing the grid; anything that fails falls back to being
         materialised, which is always correct.
 
+        A level described by name takes its georeferencing from GDAL, so the name is
+        only usable when GDAL's geotransform is also this dataset's. `NetCDFBase` derives
+        its own from the coordinate arrays, and the two can differ.
+
         Returns:
             str | None: A name that reopens to the same grid, or `None` to materialise.
         """
-        return self._ds._reopenable_name()
+        name = self._ds._reopenable_name()
+        if name is not None and not np.allclose(
+            self._ds.raster.GetGeoTransform(),
+            tuple(self._ds.geotransform),
+            rtol=0,
+            atol=1e-9,
+        ):
+            name = None
+        return name
 
     def _carry_overview_metadata(self, overview: Dataset, selection: list[int]) -> None:
         """Copy the parent's per-band properties and dataset metadata onto a level.
