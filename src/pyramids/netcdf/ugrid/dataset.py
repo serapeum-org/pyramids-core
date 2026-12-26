@@ -30,6 +30,8 @@ import numpy as np
 import pandas as pd
 import shapely
 
+from pyramids.base._deprecation import renamed_module_attributes
+
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
@@ -8238,32 +8240,6 @@ def _detected_attach_driver(target: str) -> MeshDriver:
     raise UnsupportedMeshFormatError(unsupported_format_message(target, suffix))
 
 
-def __getattr__(name: str):
-    """Resolve the renamed `UgridDataset` / `UgridMetadata` names, warning once.
-
-    Args:
-        name: The attribute requested from this module.
-
-    Returns:
-        The replacement object for a deprecated name.
-
-    Raises:
-        AttributeError: Any name that is neither current nor a known old name.
-    """
-    import warnings
-
-    renamed = {
-        "UgridDataset": ("MeshDataset", MeshDataset),
-        "UgridMetadata": ("MeshMetadata", MeshMetadata),
-    }
-    entry = renamed.get(name)
-    if entry is not None:
-        new_name, obj = entry
-        warnings.warn(
-            f"{name} is renamed to {new_name}; import {new_name} instead. "
-            f"{name} will be removed in a future release (see the migration guide).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return obj
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__getattr__ = renamed_module_attributes(
+    __name__, "0.100.0", UgridDataset="MeshDataset", UgridMetadata="MeshMetadata"
+)

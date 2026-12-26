@@ -6,7 +6,7 @@ suggestion.
 
 ## Command tree
 
-- `list` — list installed CLI plugins and their load status
+- `list` — list installed pyramids plugins and their load status
 
 ## Core verbs
 
@@ -14,7 +14,7 @@ Reached directly as `pyramids plugins <verb>`.
 
 #### `pyramids plugins list`
 
-list installed CLI plugins and their load status
+list installed pyramids plugins and their load status
 
 ```text
 pyramids plugins list [-h] [--json]

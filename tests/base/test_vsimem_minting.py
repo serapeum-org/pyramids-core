@@ -18,16 +18,27 @@ request forever, and the exit sweep walks the whole list.
 
 from __future__ import annotations
 
+import gc
+
+import geopandas as gpd
 import numpy as np
 import pytest
 from osgeo import gdal
+from shapely.geometry import Point
 
 from pyramids.base import _artifacts
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
+from pyramids.base._io import MemoryFile, new_vsimem_path
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset._wcs import _open_getcoverage_bytes
 from pyramids.dataset.ops.io import _driver_preserves_dtype
+from pyramids.feature._ogr import (
+    _new_vsimem_path,
+    as_datasource,
+    as_vsimem_path,
+    datasource_to_gdf,
+)
 
 pytestmark = pytest.mark.core
 
@@ -160,6 +171,31 @@ class TestTheMintedPathIsTracked:
 
         assert path in _artifacts._VSIMEM_PATHS
 
+    @pytest.mark.parametrize(
+        "mint, suffix",
+        [(lambda: new_vsimem_path(".nc"), ".nc"), (_new_vsimem_path, ".geojson")],
+    )
+    def test_the_shared_minters_register_too(self, tracked, mint, suffix):
+        """`new_vsimem_path` and the vector bridge used to mint without registering (#2016)."""
+        path = mint()
+        tracked.append(path)
+
+        assert path.endswith(suffix), path
+        assert path in _artifacts._VSIMEM_PATHS
+
+    def test_the_lock_can_be_taken_again_by_the_same_thread(self):
+        """A finalizer may unregister a path while this thread is inside the registry.
+
+        Garbage collection can run at any allocation, so a finalizer that waited for a lock its own
+        thread holds would hang the process.
+        """
+        with _artifacts._LOCK:
+            taken = _artifacts._LOCK.acquire(blocking=False)
+            if taken:
+                _artifacts._LOCK.release()
+
+        assert taken
+
     def test_unregistering_removes_it_again(self):
         """A caller that unlinks early can say so.
 
@@ -251,3 +287,55 @@ class TestASiteThatUnlinksAlsoUnregisters:
         assert len(_artifacts._VSIMEM_PATHS) == before, (
             f"entries left behind: {_artifacts._VSIMEM_PATHS[before:]}"
         )
+
+    @pytest.mark.parametrize("name", ["to_bytes", "from_bytes", "memory_file"])
+    def test_a_raster_round_trip_leaves_no_entry_behind(self, name):
+        """The bytes conversions free their file, so they must drop its entry as well."""
+        ds = _small_raster()
+        payload = ds.io.to_bytes()
+        calls = {
+            "to_bytes": ds.io.to_bytes,
+            "from_bytes": lambda: Dataset.from_bytes(payload),
+            "memory_file": lambda: MemoryFile(payload).close(),
+        }
+        gc.collect()
+        before = len(_artifacts._VSIMEM_PATHS)
+
+        for _ in range(5):
+            calls[name]()
+        gc.collect()
+
+        assert len(_artifacts._VSIMEM_PATHS) == before
+
+    @pytest.mark.parametrize("name", ["as_datasource", "as_vsimem_path", "to_gdf"])
+    def test_the_vector_bridge_leaves_no_entry_behind(self, name):
+        """The GeoJSON file behind each OGR handle is freed when its block ends."""
+        gdf = gpd.GeoDataFrame({"a": [1]}, geometry=[Point(0, 0)], crs=4326)
+        before = len(_artifacts._VSIMEM_PATHS)
+
+        for _ in range(5):
+            if name == "as_vsimem_path":
+                with as_vsimem_path(gdf):
+                    pass
+            else:
+                with as_datasource(gdf) as source:
+                    if name == "to_gdf":
+                        datasource_to_gdf(source)
+
+        assert len(_artifacts._VSIMEM_PATHS) == before
+
+    def test_a_failed_serialization_leaves_no_entry_behind(self, monkeypatch):
+        """No file is written when serializing fails, but the path must not stay registered."""
+        gdf = gpd.GeoDataFrame({"a": [1]}, geometry=[Point(0, 0)], crs=4326)
+        monkeypatch.setattr(
+            gpd.GeoDataFrame,
+            "to_json",
+            lambda self: (_ for _ in ()).throw(TypeError("x")),
+        )
+        before = len(_artifacts._VSIMEM_PATHS)
+
+        for block in (as_datasource, as_vsimem_path):
+            with pytest.raises(TypeError), block(gdf):
+                pass
+
+        assert len(_artifacts._VSIMEM_PATHS) == before

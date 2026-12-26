@@ -34,12 +34,15 @@ from typing import Any
 
 from osgeo import gdal
 
-from pyramids.base._errors import FailedToSaveError
-from pyramids.base._utils import (
-    default_cog_overview_resampling,
+from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
+)
+from pyramids.base._errors import FailedToSaveError
+from pyramids.base._resampling import (
+    default_cog_overview_resampling,
     resolve_cog_predictor,
 )
+from pyramids.base.remote import remote_read_preset
 
 CreationOptions = Mapping[str, Any]
 """Alias for a mapping of GDAL creation-option names to Python values.
@@ -263,14 +266,7 @@ _PALETTE_GDAL_DTYPES: frozenset[int] = frozenset({gdal.GDT_Byte, gdal.GDT_UInt16
 """GDAL dtypes for which a colour table (palette) is meaningful."""
 
 
-COG_READ_DEFAULTS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
-    "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
-    "GDAL_HTTP_MULTIRANGE": "YES",
-    "GDAL_HTTP_MAX_RETRY": "3",
-    "GDAL_HTTP_RETRY_DELAY": "0.5",
-    "VSI_CACHE": "TRUE",
-}
+COG_READ_DEFAULTS: dict[str, str] = remote_read_preset()
 """GDAL config options that make remote ``/vsicurl/`` COG reads efficient.
 
 Without ``GDAL_DISABLE_READDIR_ON_OPEN`` a remote open issues a directory
@@ -293,7 +289,11 @@ instead made them impossible. The readdir-skip above already delivers the
 latency win on its own. Applied by
 :func:`pyramids.dataset.cog.validate.validate` and
 :func:`pyramids.dataset.cog.inspect.cog_info` for remote paths when the caller
-passes no explicit ``config``. Pure strings (no GDAL dependency here)."""
+passes no explicit ``config``. Composed from the shared
+:func:`pyramids.base.remote.remote_read_preset` (#2012) so a COG read, a
+``configure()`` cloud default and the fast-read path share one answer rather
+than four drifted copies; the retry budget is now that shared base's (10),
+still larger than the OGC discovery one."""
 
 
 PROFILES: dict[str, dict[str, Any]] = {

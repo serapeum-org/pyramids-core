@@ -27,8 +27,10 @@ import pytest
 from osgeo import gdal
 
 from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+)
 from pyramids.base._errors import NoDataValueError
-from pyramids.base._utils import gdal_to_numpy_dtype
 from pyramids.dataset import Dataset, GeoReference
 
 pytestmark = pytest.mark.core

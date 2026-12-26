@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import re
-import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+from pyramids.base._deprecation import renamed_module_attributes
 
 Number = int | float
 
@@ -1148,24 +1149,11 @@ class ClassicDimMetadata:
         return "\n".join(lines)
 
 
-# Deprecated names (API-6): the classic-driver dimension models were renamed to disambiguate
-# them from `models.NetCDFMetadata` / `models.DimensionInfo`. The old names remain importable
-# (as a module-level lookup that emits a DeprecationWarning) for one minor release.
-_DEPRECATED_NAMES = {
-    "DimMetaData": ("ClassicDimensionInfo", ClassicDimensionInfo),
-    "MetaData": ("ClassicDimMetadata", ClassicDimMetadata),
-}
-
-
-def __getattr__(name: str) -> Any:
-    """Resolve deprecated class names to their renamed targets with a warning (PEP 562)."""
-    entry = _DEPRECATED_NAMES.get(name)
-    if entry is not None:
-        new_name, target = entry
-        warnings.warn(
-            f"pyramids.netcdf.dimensions.{name} is deprecated; use {new_name} instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return target
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# The classic-driver dimension models were renamed to tell them apart from
+# `models.NetCDFMetadata` and `models.DimensionInfo`.
+__getattr__ = renamed_module_attributes(
+    __name__,
+    "0.100.0",
+    DimMetaData="ClassicDimensionInfo",
+    MetaData="ClassicDimMetadata",
+)

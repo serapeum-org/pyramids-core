@@ -4,8 +4,14 @@ import numpy as np
 import pytest
 from osgeo import gdal, gdalconst, ogr
 
-from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
-from pyramids.base._utils import (
+from pyramids.base._catalog import (
+    Catalog,
+)
+from pyramids.base._color_interp import (
+    color_name_to_gdal_constant,
+    gdal_constant_to_color_name,
+)
+from pyramids.base._dtypes import (
     _GDAL_TO_NUMPY,
     _GDAL_TO_OGR,
     _HALF_GDAL,
@@ -14,16 +20,18 @@ from pyramids.base._utils import (
     GDAL_DTYPE,
     NUMPY_DTYPE,
     OGR_DTYPE,
-    Catalog,
     _first_wins,
     _half_precision_columns,
-    color_name_to_gdal_constant,
-    gdal_constant_to_color_name,
     gdal_to_numpy_dtype,
     gdal_to_ogr_dtype,
     numpy_to_gdal_dtype,
-    ogr_ds_to_gdal_dataset,
     ogr_to_numpy_dtype,
+)
+from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
+from pyramids.base._io import (
+    ogr_ds_to_gdal_dataset,
+)
+from pyramids.base._optional_deps import (
     require_optional,
 )
 
@@ -194,7 +202,9 @@ class TestImportCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import import_cleopatra
+        from pyramids.base._optional_deps import (
+            import_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist):
             import_cleopatra("cleopatra is required")
@@ -214,7 +224,9 @@ class TestRequireCleopatra:
             `[viz]` extra is not installed (bare-wheel CI job, etc.).
         """
         pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         result = require_cleopatra()
         assert result is None, (
@@ -232,7 +244,9 @@ class TestRequireCleopatra:
             installed.
         """
         pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         result = require_cleopatra("custom override")
         assert result is None, (
@@ -260,7 +274,9 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra()
@@ -290,7 +306,9 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra(msg="custom-from-test")
@@ -319,7 +337,10 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import _DEFAULT_CLEOPATRA_MSG, require_cleopatra
+        from pyramids.base._optional_deps import (
+            _DEFAULT_CLEOPATRA_MSG,
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra(msg=None)
@@ -484,7 +505,7 @@ def _tables_without_half_precision() -> tuple[dict, dict]:
 
     The half-precision tail this build produced is sliced off and replaced with whatever
     `_half_precision_columns` yields for a GDAL that defines neither constant, then the pair of
-    lookups is composed exactly as `pyramids.base._utils` composes them at import. So the
+    lookups is composed exactly as `pyramids.base._dtypes` composes them at import. So the
     reconstruction disagrees with the real construction about nothing but the running GDAL — if
     the fallback ever went back to contributing placeholder rows, they would land here too.
 
@@ -540,7 +561,7 @@ class TestAGdalWithoutTheHalfPrecisionCodes:
             message's "available types" listing is not what is under test here.
         """
         numpy_to_gdal, _ = _tables_without_half_precision()
-        monkeypatch.setattr("pyramids.base._utils._NUMPY_TO_GDAL", numpy_to_gdal)
+        monkeypatch.setattr("pyramids.base._dtypes._NUMPY_TO_GDAL", numpy_to_gdal)
 
         with pytest.raises(ValueError, match="not supported"):
             numpy_to_gdal_dtype(np.dtype("float16"))

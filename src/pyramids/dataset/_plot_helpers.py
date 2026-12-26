@@ -72,7 +72,9 @@ from pyproj.exceptions import CRSError
 from scipy.ndimage import distance_transform_edt
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import require_cleopatra
+from pyramids.base._optional_deps import (
+    require_cleopatra,
+)
 from pyramids.base.crs import crs_from_user_input, crs_spec
 
 # `add_basemap` is imported at top-level so existing test patches that

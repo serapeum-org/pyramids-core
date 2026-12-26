@@ -59,8 +59,11 @@ from pyramids.base._errors import (
     UnsupportedAssetError,
 )
 from pyramids.base._ogc_api import USER_AGENT, http_error_detail, http_get_with_retry
-from pyramids.base._utils import import_zarr, lazy_backend_hint
-from pyramids.base.remote import CloudConfig, cloud_config_from_env, is_remote
+from pyramids.base._optional_deps import (
+    import_zarr,
+    lazy_backend_hint,
+)
+from pyramids.base.remote import asset_read_config, redact_credentials
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.grib import open_grib
 from pyramids.netcdf import NetCDFBase
@@ -305,7 +308,7 @@ def verify_asset(
     credentials this check does not hold, so a probe here would report a
     permission failure that the real read does not have.
 
-    Hrefs are redacted (:func:`pyramids.stac._vrt.redact`) before they reach a
+    Hrefs are redacted (:func:`pyramids.base.remote.redact_credentials`) before they reach a
     message, so a signed URL's token cannot leak into a log handler.
 
     Args:
@@ -365,7 +368,7 @@ def verify_asset(
             ...     )
             ... except StacError as exc:
             ...     print(exc)
-            STAC asset 'https://h/a.tif?<redacted>' is declared 'image/tiff' but the server served 'text/html'
+            STAC asset 'https://h/a.tif?sig=<redacted>' is declared 'image/tiff' but the server served 'text/html'
 
             ```
         - A non-HTTP href is skipped rather than probed:
@@ -375,14 +378,10 @@ def verify_asset(
 
             ```
     """
-    # Local import: `pyramids.stac._vrt` imports this module, so importing it at
-    # module scope would close the `_loader` -> `_vrt` -> `_loader` cycle.
-    from pyramids.stac._vrt import redact
-
     served: str | None = None
     scheme, separator, _rest = href.partition(_SCHEME_SEPARATOR)
     if separator and scheme.lower() in _HTTP_SCHEMES:
-        safe = redact(href)
+        safe = redact_credentials(href)
         try:
             served = _probe_content_type(href, timeout, opener)
         except urllib.error.HTTPError as exc:
@@ -544,12 +543,10 @@ def _open_config(
 
             ```
     """
-    config: AbstractContextManager[Any]
-    if engine == "gdal" and is_remote(href):
-        config = CloudConfig(vsicurl_tuning=True, extra=dict(gdal_env or {}), path=href)
-    else:
-        config = cloud_config_from_env(gdal_env, path=href)
-    return config
+    # Both asset-open paths (here and dataset._stac._materialise_asset) install the one config
+    # asset_read_config renders, so the same href+signer opens identically (#2013). The engine gate
+    # stays here, where the reader is known: only a GDAL raster takes the readdir-skip preset.
+    return asset_read_config(href, gdal_env, fast_read=(engine == "gdal"))
 
 
 def which_engine(

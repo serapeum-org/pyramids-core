@@ -36,6 +36,7 @@ import shutil
 import warnings
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 from datetime import datetime as _datetime_cls
@@ -52,7 +53,11 @@ from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
-from pyramids.base.remote import cloud_config_from_env, redact_credentials
+from pyramids.base.remote import (
+    asset_read_env,
+    cloud_config_from_env,
+    redact_credentials,
+)
 from pyramids.dataset.grid import Grid
 from pyramids.dataset.stac_options import (
     Alignment,
@@ -157,6 +162,35 @@ def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None
         collection_id = item_collection_id(item)
         resolved = resolve_alias(cfg, collection_id, asset_key)
     return resolved, collection_id
+
+
+def _read_env(
+    hrefs: str | Sequence[str], gdal_env: dict[str, str] | None = None
+) -> dict[str, str]:
+    """Return the GDAL options `load_asset` would read these hrefs with.
+
+    Args:
+        hrefs: The resolved, already signed href or hrefs read together.
+        gdal_env: The signer's GDAL options.
+
+    Returns:
+        dict[str, str]: The options to install around the read, or to store on a collection that
+        reads the hrefs later. NetCDF, GRIB and Zarr hrefs get the signer's options alone.
+    """
+    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
+    # pyramids.dataset import cycle (see _resolve_asset_href above).
+    from pyramids.stac._loader import _engine_for
+
+    paths = [hrefs] if isinstance(hrefs, str) else hrefs
+    fast_read = all(_engine_for(None, path) == "gdal" for path in paths)
+    return asset_read_env(hrefs, gdal_env, fast_read=fast_read)
+
+
+def _read_config(
+    hrefs: str | Sequence[str], gdal_env: dict[str, str] | None = None
+) -> AbstractContextManager[Any]:
+    """Return the context that installs `_read_env` around one read of these hrefs."""
+    return cloud_config_from_env(_read_env(hrefs, gdal_env), path=hrefs)
 
 
 @dataclass(frozen=True)
@@ -264,7 +298,7 @@ def _materialise_asset(
         item, asset_key, rescale=rescale, cfg=cfg, collection_id=collection_id
     )
     if not overrides.is_empty:
-        with cloud_config_from_env(gdal_env, path=[href]):
+        with _read_config(href, gdal_env):
             try:
                 dataset = Dataset.read_file(href)
             except (OSError, RuntimeError) as exc:
@@ -630,7 +664,9 @@ def _from_stac_single_asset(
     else:
         collection = cast(
             "DatasetCollection",
-            collection_cls.from_files(hrefs, gdal_env=rewriter.gdal_env),
+            collection_cls.from_files(
+                hrefs, gdal_env=_read_env(hrefs, rewriter.gdal_env)
+            ),
         )
     return collection, timestep_items
 
@@ -1646,7 +1682,7 @@ def _fuse_group(
     # pyramids.dataset import cycle (see _resolve_asset_href above).
     from pyramids.dataset.dataset import Dataset
 
-    with cloud_config_from_env(gdal_env, path=hrefs):
+    with _read_config(hrefs, gdal_env):
         reference = Dataset.read_file(hrefs[0])
         accumulator = _nan_array(reference)
         for href in hrefs[1:]:
@@ -1696,7 +1732,7 @@ def _readable_hrefs(
     for href in hrefs:
         signed = _sign_href(href, signer)
         try:
-            with cloud_config_from_env(gdal_env, path=[signed]):
+            with _read_config(signed, gdal_env):
                 dataset = Dataset.read_file(signed)
         except (OSError, RuntimeError) as exc:
             _warn_unreadable(signed, exc)
@@ -1752,7 +1788,7 @@ def _single_asset_tolerant(
             opened.append(None)
             continue
         try:
-            with cloud_config_from_env(gdal_env, path=[href]):
+            with _read_config(href, gdal_env):
                 dataset = Dataset.read_file(href)
         except (OSError, RuntimeError) as exc:
             _warn_unreadable(href, exc)
@@ -1774,7 +1810,8 @@ def _single_asset_tolerant(
     # collection_cls is always the real DatasetCollection class (passed by every
     # caller); typed Any here only to dodge the import cycle noted above.
     return cast(
-        "DatasetCollection", collection_cls.from_files(paths, gdal_env=gdal_env)
+        "DatasetCollection",
+        collection_cls.from_files(paths, gdal_env=_read_env(paths, gdal_env)),
     )
 
 
@@ -2092,7 +2129,8 @@ class _GroupMosaicWriter:
                 self.gdal_env,
             )
         else:
-            merge_rasters(sources, out_path, method=self.method, signer=self.signer)
+            with _read_config(sources):
+                merge_rasters(sources, out_path, method=self.method, signer=self.signer)
         return out_path
 
 
@@ -2296,7 +2334,7 @@ def _unreadable_source(
     failure: tuple[str, Exception] | None = None
     for href in hrefs:
         try:
-            with cloud_config_from_env(gdal_env, path=[href]):
+            with _read_config(href, gdal_env):
                 Dataset.read_file(href)
         except (OSError, RuntimeError) as exc:
             failure = (href, exc)
@@ -2550,7 +2588,7 @@ class _MultiAssetTimesteps:
 
         out_path = os.path.join(self.out_dir, f"stac_item_{index}.tif")
         band_names = axis.names_for(item)
-        with cloud_config_from_env(gdal_env, path=hrefs):
+        with _read_config(hrefs, gdal_env):
             Dataset.from_band_files(
                 hrefs,
                 band_names=band_names,
@@ -3700,7 +3738,7 @@ def _packing_field(value: Any, identities: tuple[float, ...]) -> float | None:
     A band's `scale` / `offset` is only meaningful `raster:bands` metadata when
     it is finite and not an identity. A **zero scale** is refused along with
     `1.0`: the reader's identity check
-    (:func:`pyramids.base._utils._is_identity_packing`) deliberately declines to
+    (:func:`pyramids.base._packing._is_identity_packing`) deliberately declines to
     apply one, so publishing it would advertise packing nothing reads back.
 
     Args:

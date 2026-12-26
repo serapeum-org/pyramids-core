@@ -31,8 +31,10 @@ from importlib.metadata import entry_points
 from typing import Any
 
 from pyramids._cli_shared import emit, mark_format_support
+from pyramids.base._driver_discovery import PLUGIN_CONTRACTS
+from pyramids.base.gdal_plugin_conformance import assert_gdal_plugin_path_conforms
 
-PLUGIN_GROUP = "pyramids.cli_commands"
+PLUGIN_GROUP = PLUGIN_CONTRACTS["cli_commands"].group
 
 # Registration failures captured by the last `load_plugin_commands` call, keyed by plugin
 # name. `discover_plugins` only *imports* each plugin (so `plugins list` can report import
@@ -53,6 +55,7 @@ class PluginRecord:
         distribution: The installed distribution that provides it, or ``"?"`` if unknown.
         version: The distribution version, or ``"?"`` if unknown.
         error: ``None`` if the callable imported cleanly, else the error message.
+        group: The entry-point group it is registered under; the CLI-command group by default.
 
     Examples:
         - A record for a plugin that loaded cleanly reports no error:
@@ -81,11 +84,37 @@ class PluginRecord:
     distribution: str
     version: str
     error: str | None
+    group: str = PLUGIN_GROUP
 
 
 def _entry_points() -> list[Any]:
     """Return the entry points registered under :data:`PLUGIN_GROUP` (possibly empty)."""
     return list(entry_points(group=PLUGIN_GROUP))
+
+
+def _installed_plugins() -> list[Any]:
+    """Return the entry points registered under any pyramids plugin seam (possibly empty)."""
+    return [
+        ep
+        for contract in PLUGIN_CONTRACTS.values()
+        for ep in entry_points(group=contract.group)
+        if getattr(ep, "group", PLUGIN_GROUP) == contract.group
+    ]
+
+
+def _load_for_status(ep: Any) -> None:
+    """Resolve one entry point the way its seam does, raising when it is unusable.
+
+    Every seam loads an object except `gdal_plugin_path`, whose value names a directory and is
+    resolved without importing the companion package.
+
+    Args:
+        ep: The entry point to resolve.
+    """
+    if getattr(ep, "group", PLUGIN_GROUP) == PLUGIN_CONTRACTS["gdal_plugin_path"].group:
+        assert_gdal_plugin_path_conforms(ep.value)
+    else:
+        ep.load()
 
 
 def discover_plugins(eps: list[Any] | None = None) -> list[PluginRecord]:
@@ -95,18 +124,18 @@ def discover_plugins(eps: list[Any] | None = None) -> list[PluginRecord]:
     commands. Use :func:`load_plugin_commands` to actually register them.
 
     Args:
-        eps: Entry points to inspect; defaults to the installed ones in :data:`PLUGIN_GROUP`
+        eps: Entry points to inspect; defaults to the installed ones across every plugin seam
             (injectable for testing).
 
     Returns:
-        list[PluginRecord]: One record per entry point, sorted by name.
+        list[PluginRecord]: One record per entry point, sorted by group and then name.
     """
     records: list[PluginRecord] = []
-    for ep in _entry_points() if eps is None else eps:
+    for ep in _installed_plugins() if eps is None else eps:
         dist = getattr(ep, "dist", None)
         error: str | None = None
         try:
-            ep.load()
+            _load_for_status(ep)
         except Exception as exc:  # noqa: BLE001 - a broken plugin must not break discovery
             error = f"{type(exc).__name__}: {exc}"
         records.append(
@@ -116,9 +145,10 @@ def discover_plugins(eps: list[Any] | None = None) -> list[PluginRecord]:
                 distribution=getattr(dist, "name", "?") if dist is not None else "?",
                 version=getattr(dist, "version", "?") if dist is not None else "?",
                 error=error,
+                group=getattr(ep, "group", PLUGIN_GROUP),
             )
         )
-    return sorted(records, key=lambda record: record.name)
+    return sorted(records, key=lambda record: (record.group, record.name))
 
 
 def load_plugin_commands(
@@ -153,7 +183,7 @@ def load_plugin_commands(
 
 
 def _cmd_plugins_list(args: argparse.Namespace) -> int:
-    """Handle ``pyramids plugins list`` — report installed CLI plugins and their status.
+    """Handle ``pyramids plugins list`` — report every installed plugin and its status.
 
     Args:
         args: Parsed args (carries the global ``format`` / ``json`` for output).
@@ -166,12 +196,21 @@ def _cmd_plugins_list(args: argparse.Namespace) -> int:
     # stash `load_plugin_commands` filled when the parser was built (#1963). Fold it in so a
     # plugin that imported cleanly but raised while registering is reported, not shown as ok.
     resolved = [
-        (record, record.error or _REGISTRATION_ERRORS.get(record.name))
+        (
+            record,
+            record.error
+            or (
+                _REGISTRATION_ERRORS.get(record.name)
+                if record.group == PLUGIN_GROUP
+                else None
+            ),
+        )
         for record in records
     ]
     payload = [
         {
             "name": record.name,
+            "group": record.group,
             "distribution": record.distribution,
             "version": record.version,
             "status": "ok" if error is None else "error",
@@ -181,10 +220,10 @@ def _cmd_plugins_list(args: argparse.Namespace) -> int:
         for record, error in resolved
     ]
     if not records:
-        text = "no pyramids CLI plugins installed"
+        text = "no pyramids CLI plugins, drivers or backends installed"
     else:
         text = "\n".join(
-            f"{record.name}  {record.version}  "
+            f"{record.group}  {record.name}  {record.version}  "
             f"{'ok' if error is None else 'ERROR: ' + error}"
             for record, error in resolved
         )
@@ -198,10 +237,10 @@ def add_plugins_commands(sub: argparse._SubParsersAction) -> None:
     Args:
         sub: The top-level ``add_subparsers`` action to register onto.
     """
-    plugins = sub.add_parser("plugins", help="inspect installed pyramids CLI plugins")
+    plugins = sub.add_parser("plugins", help="inspect installed pyramids plugins")
     plugins_sub = plugins.add_subparsers(dest="plugins_command", required=True)
     listing = plugins_sub.add_parser(
-        "list", help="list installed CLI plugins and their load status"
+        "list", help="list installed pyramids plugins and their load status"
     )
     listing.add_argument("--json", action="store_true", help="emit JSON")
     listing.set_defaults(func=_cmd_plugins_list)

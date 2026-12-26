@@ -29,17 +29,15 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base.remote import CloudConfig
+from pyramids.base.remote import CloudConfig, remote_read_preset
 
 logger = logging.getLogger(__name__)
 
 
+# Ten retries can take 20 minutes against a dead server. The caller opts in to that here.
 GDAL_CLOUD_DEFAULTS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    **remote_read_preset(),
     "GDAL_HTTP_MAX_RETRY": "10",
-    "GDAL_HTTP_RETRY_DELAY": "0.5",
-    "GDAL_HTTP_MULTIRANGE": "YES",
-    "VSI_CACHE": "TRUE",
 }
 """Default GDAL config options for cloud-hosted COG / NetCDFBase reads.
 

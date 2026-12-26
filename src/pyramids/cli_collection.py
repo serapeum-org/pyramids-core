@@ -47,7 +47,9 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
-from pyramids.base._utils import DEFAULT_RESAMPLING
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+)
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset

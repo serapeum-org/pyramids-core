@@ -34,27 +34,31 @@ question that should be answered when there is a driver to answer it for, not gu
 
 from __future__ import annotations
 
-import threading
 from importlib.metadata import entry_points
 from typing import Any, Protocol
 
-from pyramids.base._driver_discovery import fill_registry, validate_driver
+from pyramids.base._driver_discovery import (
+    PLUGIN_CONTRACTS,
+    EntryPointRegistry,
+)
 from pyramids.base._errors import DriverNotExistError
+
+_HOOK = EntryPointRegistry(PLUGIN_CONTRACTS["sampling_drivers"])
 
 #: Contract version. A driver must declare the same value or it is skipped at discovery, so an
 #: API change stops an old plugin loading rather than letting it half-work.
-SAMPLING_DRIVER_API_VERSION = 1
+SAMPLING_DRIVER_API_VERSION = _HOOK.contract.required_api_version
 
 #: The entry-point group a sampling reader registers under. Renaming it would break every
 #: installed plugin, so it is not changed speculatively.
-ENTRY_POINT_GROUP = "pyramids.sampling_drivers"
+ENTRY_POINT_GROUP = _HOOK.contract.group
 
 #: Names no plugin may take, because pyramids itself means something by them.
-RESERVED_NAMES: frozenset[str] = frozenset()
+RESERVED_NAMES = _HOOK.contract.reserved_names
 
 #: Capability tokens a driver may claim. ``"read"`` is required -- a sampling driver that cannot
 #: read has nothing to contribute.
-CAPABILITIES = frozenset({"read", "needs_auth"})
+CAPABILITIES = _HOOK.contract.capabilities
 
 
 class SamplingDriver(Protocol):
@@ -113,8 +117,8 @@ class SamplingDriver(Protocol):
 
 
 _REGISTRY: dict[str, type[SamplingDriver]] | None = None
-_PUBLISH_LOCK = threading.Lock()
-_IN_PROGRESS = threading.local()
+_PUBLISH_LOCK = _HOOK.publish_lock
+_IN_PROGRESS = _HOOK.in_progress
 
 
 def _validate(driver: Any) -> str | None:
@@ -130,28 +134,7 @@ def _validate(driver: Any) -> str | None:
     Returns:
         str | None: A message naming the first problem found, or ``None`` when usable.
     """
-    return validate_driver(
-        driver,
-        api_version=SAMPLING_DRIVER_API_VERSION,
-        reserved_names=RESERVED_NAMES,
-        reserved_blurb="built-in sampling reader",
-        capabilities=CAPABILITIES,
-    )
-
-
-def _fill(resolved: dict[str, type[SamplingDriver]]) -> None:
-    """Load every entry point in the group into ``resolved`` via the shared fill loop.
-
-    Args:
-        resolved: The mapping to fill, keyed by driver name in discovery order.
-    """
-    fill_registry(
-        resolved,
-        entry_points(group=ENTRY_POINT_GROUP),
-        kind="Sampling",
-        validate=_validate,
-        construct=False,
-    )
+    return _HOOK.validate(driver)
 
 
 def _discover() -> dict[str, type[SamplingDriver]]:
@@ -164,13 +147,7 @@ def _discover() -> dict[str, type[SamplingDriver]]:
     Returns:
         dict[str, type[SamplingDriver]]: The usable driver classes.
     """
-    resolved: dict[str, type[SamplingDriver]] = {}
-    _IN_PROGRESS.resolved = resolved
-    try:
-        _fill(resolved)
-    finally:
-        _IN_PROGRESS.resolved = None
-    return resolved
+    return _HOOK.discover(entry_points(group=ENTRY_POINT_GROUP))
 
 
 def sampling_drivers() -> dict[str, type[SamplingDriver]]:

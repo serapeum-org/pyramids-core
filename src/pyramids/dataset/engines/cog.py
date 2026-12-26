@@ -22,7 +22,9 @@ from pyproj import Transformer
 from pyramids._io import read_vsi_bytes, silent_unlink
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._errors import FailedToSaveError, OutOfBoundsError
-from pyramids.base._utils import is_integer_gdal_dtype
+from pyramids.base._resampling import (
+    is_integer_gdal_dtype,
+)
 from pyramids.base.crs import crs_equal, crs_from_user_input, require_crs_spec
 from pyramids.dataset.abstract_dataset import under_gdal_env
 from pyramids.dataset.cog import (
@@ -71,7 +73,7 @@ _RESAMPLING_ALG: dict[str, int] = {
 }
 """Map a resampling name to its GDAL ``GRIORA_*`` decimated-read algorithm.
 
-The names mirror :data:`pyramids.base._utils.INTERPOLATION_METHODS` where the
+The names mirror :data:`pyramids.base._resampling.INTERPOLATION_METHODS` where the
 two algorithm families overlap (``cubic_spline`` is accepted alongside the
 historical ``cubicspline``); ``gauss`` / ``rms`` are guarded for older GDAL.
 """
@@ -81,7 +83,7 @@ def _resolve_read_resampling(resampling: str) -> int:
     """Resolve a decimated-read resampling name to its ``GRIORA_*`` constant.
 
     Normalises case and surrounding whitespace before the lookup, mirroring
-    :func:`pyramids.base._utils.resolve_resampling` for the warp family.
+    :func:`pyramids.base._resampling.resolve_resampling` for the warp family.
 
     Args:
         resampling: Method name, case-insensitive (a key of

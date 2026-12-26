@@ -30,7 +30,12 @@ from pyramids._cli_shared import (
 from pyramids._cli_shared import json_safe as _json_safe
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.base._errors import AlignmentError
-from pyramids.base._utils import DEFAULT_RESAMPLING, carry_packing
+from pyramids.base._packing import (
+    carry_packing,
+)
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+)
 from pyramids.base.crs import crs_spec, sr_from_user_input, sr_from_wkt
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset

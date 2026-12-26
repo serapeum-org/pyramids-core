@@ -56,7 +56,6 @@ from at source-open time. Consequences to plan for:
 from __future__ import annotations
 
 import logging
-import uuid
 import warnings
 import weakref
 from collections.abc import Iterable, Sequence
@@ -67,12 +66,11 @@ from urllib.parse import quote
 
 from osgeo import gdal
 
-from pyramids.base._artifacts import register_vsimem, unregister_vsimem
+from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._coverage import run_gdal_op
 from pyramids.base.remote import (
-    CloudConfig,
     _to_vsi,
-    cloud_config_from_env,
+    asset_read_config,
     is_remote,
     redact_credentials,
 )
@@ -293,7 +291,7 @@ def _dropped_sources(
             ```python
             >>> pairs = [("https://h/b.tif?sig=SECRET", "/vsicurl?header.X=SECRET")]
             >>> _dropped_sources(pairs, [])
-            ['https://h/b.tif?<redacted>']
+            ['https://h/b.tif?sig=<redacted>']
 
             ```
         - Nothing is reported when every source was kept:
@@ -304,7 +302,9 @@ def _dropped_sources(
             ```
     """
     kept = set(retained)
-    return [redact(href) for href, vsi_path in sources if vsi_path not in kept]
+    return [
+        redact_credentials(href) for href, vsi_path in sources if vsi_path not in kept
+    ]
 
 
 def _source_config(
@@ -356,52 +356,7 @@ def _source_config(
 
             ```
     """
-    config: AbstractContextManager[Any]
-    if any(is_remote(path) for path in hrefs):
-        config = CloudConfig(
-            vsicurl_tuning=True, extra=dict(gdal_env or {}), path=hrefs
-        )
-    else:
-        config = cloud_config_from_env(gdal_env, path=hrefs)
-    return config
-
-
-def redact(href: str) -> str:
-    """Return `href` with its query string replaced by a placeholder.
-
-    Internal, like the rest of this module — unprefixed only because the
-    docstrings elsewhere in the package point at it by name.
-
-    A signed href carries its credential in the query string — a SAS token from
-    a URL-signing signer, or the `header.Authorization` this module embeds for a
-    bearer signer. Anything that reaches an exception message, a warning or a log
-    has to go through here first: those strings routinely end up in application
-    logs, CI output and error trackers.
-
-    Args:
-        href: The href or VSI path to redact.
-
-    Returns:
-        The href up to its `?`, with `?<redacted>` appended when it carried a
-        query string; unchanged when it carried none.
-
-    Examples:
-        - A SAS-signed href keeps its identity but loses the token:
-            ```python
-            >>> from pyramids.stac._vrt import redact
-            >>> redact("https://host/B04.tif?sv=2021&sig=SECRET")
-            'https://host/B04.tif?<redacted>'
-
-            ```
-        - An unsigned href passes through untouched:
-            ```python
-            >>> redact("https://host/B04.tif")
-            'https://host/B04.tif'
-
-            ```
-    """
-    base, sep, _query = href.partition("?")
-    return f"{base}?<redacted>" if sep else base
+    return asset_read_config(hrefs, gdal_env)
 
 
 def _reclaim_vsimem(vrt_path: str) -> None:
@@ -636,7 +591,10 @@ def build_vrt_from_stac(
     sources = [(href, _embed_source_options(href, gdal_env)) for href in hrefs]
     vsi_paths = [vsi_path for _href, vsi_path in sources]
     _warn_unembeddable_credentials(gdal_env, hrefs)
-    vrt_path = f"/vsimem/pyramids_scratch_{uuid.uuid4().hex}.vrt"
+    # Mint through the shared helper, which registers the path for the exit sweep at mint time, so
+    # a failure in `_build_vrt` below (which runs before anything else could register it) cannot
+    # orphan the artefact (#2016).
+    vrt_path = mint_vsimem("stac_vrt", ".vrt")
 
     # BuildVRT opens every source. Over `/vsicurl/` that costs a directory
     # listing plus a fan of sidecar probes per source unless the fast-read
@@ -651,9 +609,8 @@ def build_vrt_from_stac(
         dropped = _dropped_sources(sources, vrt_ds.GetFileList() or ())
         vrt_ds.FlushCache()
         vrt_ds = None
-        # Track the in-memory VRT *before* anything else can raise, so a failure
-        # below cannot orphan it beyond the process-exit sweep (M1).
-        register_vsimem(vrt_path)
+        # Already registered for the exit sweep by `mint_vsimem` at mint time (#2016); the
+        # weakref.finalize below reclaims it eagerly once the Dataset is collected.
         try:
             _check_dropped_sources(dropped, len(vsi_paths), asset, strict)
             # Persist the signer env on the returned Dataset: the VRT opens its
@@ -670,6 +627,6 @@ def build_vrt_from_stac(
     # Reclaim the VRT when the Dataset that needs it is collected, mirroring
     # `Dataset.from_bytes`. Without this a service building one mosaic per
     # request accumulates a /vsimem VRT per request for the life of the process;
-    # the `register_vsimem` above is only the process-exit backstop.
+    # `mint_vsimem`'s registration at mint time is only the process-exit backstop.
     weakref.finalize(dataset, _reclaim_vsimem, vrt_path)
     return dataset

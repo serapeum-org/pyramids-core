@@ -24,7 +24,10 @@ import numpy as np
 
 from pyramids.base._domain import is_stored_no_data
 from pyramids.base._errors import AlignmentError
-from pyramids.base._utils import _is_identity_packing, apply_unpack
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.dataset._cube_time import TimeAxis
 from pyramids.netcdf.cf import CF_CONVENTIONS_WRITTEN
 from pyramids.netcdf.engines.interop import open_streaming_multidim_netcdf

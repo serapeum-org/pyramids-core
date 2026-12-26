@@ -32,7 +32,10 @@ import pandas as pd
 from osgeo import gdal
 
 from pyramids.base._errors import FailedToSaveError
-from pyramids.base._utils import extra_hint, import_pyarrow
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_pyarrow,
+)
 from pyramids.base.remote import (
     _DODS_SCHEME,
     URL_SCHEMES,

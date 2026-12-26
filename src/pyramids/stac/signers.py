@@ -156,8 +156,10 @@ class AWSRequesterPaysSigner(_BaseSigner):
             >>> sorted(AWSRequesterPaysSigner().gdal_env())
             ... # doctest: +NORMALIZE_WHITESPACE
             ['AWS_REQUEST_PAYER', 'CPL_VSIL_CURL_USE_HEAD',
-             'GDAL_DISABLE_READDIR_ON_OPEN', 'GDAL_HTTP_MULTIPLEX',
-             'GDAL_HTTP_VERSION']
+             'GDAL_DISABLE_READDIR_ON_OPEN', 'GDAL_HTTP_MAX_RETRY',
+             'GDAL_HTTP_MERGE_CONSECUTIVE_RANGES', 'GDAL_HTTP_MULTIPLEX',
+             'GDAL_HTTP_MULTIRANGE', 'GDAL_HTTP_RETRY_DELAY',
+             'GDAL_HTTP_VERSION', 'VSI_CACHE']
 
             ```
     """
@@ -179,7 +181,7 @@ class AWSRequesterPaysSigner(_BaseSigner):
             A mapping setting `AWS_REQUEST_PAYER=requester`, the shared
             cloud-read knobs that avoid extra billable HEAD/list calls
             (`GDAL_DISABLE_READDIR_ON_OPEN`, `CPL_VSIL_CURL_USE_HEAD`) and
-            enable HTTP/2 multiplexing, plus `AWS_REGION` /
+            enable HTTP/2 multiplexing, range merging and retries, plus `AWS_REGION` /
             `AWS_DEFAULT_REGION` when a `region` was pinned.
 
         Examples:
@@ -199,8 +201,8 @@ class AWSRequesterPaysSigner(_BaseSigner):
                 >>> env = AWSRequesterPaysSigner(region="us-west-2").gdal_env()
                 >>> env["AWS_REGION"]
                 'us-west-2'
-                >>> len(env)
-                7
+                >>> env["GDAL_HTTP_MAX_RETRY"]
+                '5'
 
                 ```
 

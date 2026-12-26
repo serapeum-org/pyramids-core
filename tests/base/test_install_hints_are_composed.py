@@ -17,7 +17,9 @@ import pathlib
 import pytest
 
 import pyramids
-from pyramids.base._utils import extra_hint
+from pyramids.base._optional_deps import (
+    extra_hint,
+)
 
 pytestmark = pytest.mark.core
 
@@ -25,7 +27,7 @@ SRC = pathlib.Path(pyramids.__file__).parent
 
 # `extra_hint` itself, and the one guard whose PyPI line carries an annotation
 # ("… (which pins `cleopatra[tiles]`)") the composer cannot produce.
-EXEMPT = {"base/_utils.py", "basemap/basemap.py"}
+EXEMPT = {"base/_optional_deps.py", "basemap/basemap.py"}
 
 
 def _runtime_strings(source: str) -> list[str]:

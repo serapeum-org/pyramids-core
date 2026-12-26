@@ -16,7 +16,9 @@ import geopandas as gpd
 import numpy as np
 
 from pyramids.base._errors import CRSError, GeometryWarning
-from pyramids.base._utils import require_cleopatra
+from pyramids.base._optional_deps import (
+    require_cleopatra,
+)
 from pyramids.base.crs import crs_spec
 from pyramids.basemap.basemap import add_basemap
 

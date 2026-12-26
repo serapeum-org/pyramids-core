@@ -25,7 +25,9 @@ import numpy as np
 
 from pyramids._cli_shared import info_print, json_sanitize, map_lookup_errors
 from pyramids._cli_shared import refuse_existing as _refuse_existing
-from pyramids.base._utils import DEFAULT_RESAMPLING
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+)
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.cli_dataset import (

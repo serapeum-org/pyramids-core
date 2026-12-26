@@ -19,7 +19,10 @@ from osgeo import gdal
 from pyramids._io import silent_unlink
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._errors import GeolocationArrayError, ReadOnlyError
-from pyramids.base._utils import DEFAULT_RESAMPLING, resolve_resampling
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+    resolve_resampling,
+)
 from pyramids.base.crs import sr_from_user_input
 from pyramids.dataset._gcp import GroundControlPoint
 from pyramids.dataset.engines._base import _Engine

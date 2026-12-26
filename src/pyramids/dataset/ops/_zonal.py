@@ -35,8 +35,10 @@ import pandas as pd
 from osgeo import gdal
 
 from pyramids.base._domain import is_no_data
+from pyramids.base._packing import (
+    apply_unpack,
+)
 from pyramids.base._reductions import reduce_by_label
-from pyramids.base._utils import apply_unpack
 from pyramids.feature._ogr import as_datasource
 
 if TYPE_CHECKING:

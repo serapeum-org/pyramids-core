@@ -27,8 +27,15 @@ from osgeo_utils import gdal2xyz
 from pandas import DataFrame
 
 from pyramids._io import new_vsimem_path, read_vsi_bytes
+from pyramids.base._artifacts import unregister_vsimem
+from pyramids.base._band_layout import (
+    normalize_band_selection,
+)
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     FailedToSaveError,
     OutOfBoundsError,
@@ -41,14 +48,14 @@ from pyramids.base._file_manager import (
     gdal_raster_open,
 )
 from pyramids.base._locks import DummyLock, default_lock
-from pyramids.base._stacklevel import _caller_stacklevel
-from pyramids.base._utils import (
+from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
-    normalize_band_selection,
-    numpy_to_gdal_dtype,
+)
+from pyramids.base._resampling import (
     resolve_resampling,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
 from pyramids.base.protocols import ArrayLike, is_lazy
 from pyramids.base.remote import ambient_store_config, is_network_backed
@@ -977,7 +984,7 @@ class _IO(_Engine["Dataset"]):
         plain raster (`None` when unset, unlike the normalising `Bands.scale` /
         `Bands.offset`), and a `NetCDFBase` variable's own `_scale` / `_offset` ahead of
         its band. The arithmetic goes through the shared
-        :func:`~pyramids.base._utils.apply_unpack` primitive, broadcasting a per-band
+        :func:`~pyramids.base._packing.apply_unpack` primitive, broadcasting a per-band
         `(bands, 1, 1)` scale/offset for an all-bands (3-D) read, so it works the same
         on eager numpy, masked and lazy dask arrays.
 
@@ -2912,6 +2919,7 @@ class _IO(_Engine["Dataset"]):
                 gdal.RmdirRecursive(vsi_dir)
             except RuntimeError:
                 pass
+            unregister_vsimem(vsi_dir)
         return payload
 
     def _tile_offsets(self, size: int = 256) -> Generator:

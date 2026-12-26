@@ -8,7 +8,9 @@ rejected identically everywhere. These tests pin that shared contract directly.
 import numpy as np
 import pytest
 
-from pyramids.base._utils import normalize_band_selection
+from pyramids.base._band_layout import (
+    normalize_band_selection,
+)
 
 
 class TestNormalizeBandSelection:

@@ -16,9 +16,7 @@ Do not import this module from user code; its signatures are unstable.
 from __future__ import annotations
 
 import io
-import itertools
 import json
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -27,49 +25,40 @@ from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
 from pyproj.exceptions import CRSError as _PyprojCRSError
 
+from pyramids.base._artifacts import mint_vsimem
 from pyramids.base._errors import VectorDriverError
+from pyramids.base._io import silent_unlink
 from pyramids.base.crs import crs_from_user_input
-
-# Process-wide monotonic counter guaranteeing `/vsimem/` path uniqueness;
-# see the note in `pyramids._io`. `next()` on an itertools.count is atomic
-# under the GIL.
-_VSIMEM_COUNTER = itertools.count()
 
 
 def _new_vsimem_path() -> str:
-    """Return a fresh unique `/vsimem/` path for a GeoJSON serialization.
+    """Return a fresh, registered `/vsimem/` path for a GeoJSON serialization.
 
-    The suffix is `<time_ns>_<counter>` — shorter than a UUID4 and
-    collision-proof within a single process run: the strictly increasing
-    counter guarantees uniqueness even when `time.time_ns` repeats within
-    a clock tick.
+    Delegates to `pyramids.base._artifacts.mint_vsimem`, the one home for minting a `/vsimem` path
+    and registering it for the exit sweep in a single call (#2016), so a serialization that fails
+    to unlink its own scratch path does not leak it for the life of the process. The hand-rolled
+    counter this replaced minted an unregistered `<time>_<counter>.geojson` name.
 
     Returns:
-        str: A `/vsimem/<time>_<counter>.geojson` path.
+        str: A registered `/vsimem/geojson_<uuid>.geojson` path.
 
     Examples:
-        - Check the shape of a freshly generated path:
+        - A freshly minted path lives under `/vsimem/` and ends in `.geojson`:
             ```python
             >>> from pyramids.feature._ogr import _new_vsimem_path
             >>> path = _new_vsimem_path()
-            >>> path.startswith("/vsimem/")
-            True
-            >>> path.endswith(".geojson")
+            >>> path.startswith("/vsimem/") and path.endswith(".geojson")
             True
 
             ```
-        - Two successive calls return distinct paths so concurrent
-          conversions cannot clobber each other:
+        - Two successive calls return distinct paths:
             ```python
-            >>> from pyramids.feature._ogr import _new_vsimem_path
-            >>> p1 = _new_vsimem_path()
-            >>> p2 = _new_vsimem_path()
-            >>> p1 != p2
+            >>> _new_vsimem_path() != _new_vsimem_path()
             True
 
             ```
     """
-    return f"/vsimem/{time.time_ns()}_{next(_VSIMEM_COUNTER)}.geojson"
+    return mint_vsimem("geojson", ".geojson")
 
 
 @contextmanager
@@ -153,6 +142,8 @@ def as_datasource(
 
             ```
     """
+    # Serialized first: if this raises there is no path to release.
+    geojson_bytes = gdf.to_json().encode("utf-8")
     mem_path = _new_vsimem_path()
     # We must write into osgeo.gdal's own /vsimem/ — geopandas' default
     # pyogrio engine uses its own bundled GDAL with a separate VFS, so a
@@ -160,16 +151,8 @@ def as_datasource(
     # store and `osgeo.gdal` would never see it. Round-tripping through
     # the GeoJSON serialization + `gdal.FileFromMemBuffer` guarantees
     # the file lands in the GDAL VFS we can open.
-    # track whether the vsimem file was actually written so the
-    # finally block only unlinks when there is something to unlink.
-    # If `gdf.to_json()` or `FileFromMemBuffer` raises, no file
-    # exists on /vsimem/ and `gdal.Unlink` would log a spurious
-    # warning about a missing path.
-    geojson_bytes = gdf.to_json().encode("utf-8")
-    file_written = False
     try:
         gdal.FileFromMemBuffer(mem_path, geojson_bytes)
-        file_written = True
         ds: ogr.DataSource | gdal.Dataset | None = (
             gdal.OpenEx(mem_path) if gdal_dataset else ogr.Open(mem_path)
         )
@@ -189,8 +172,7 @@ def as_datasource(
         finally:
             ds = None
     finally:
-        if file_written:
-            gdal.Unlink(mem_path)
+        silent_unlink(mem_path)
 
 
 @contextmanager
@@ -231,15 +213,16 @@ def as_vsimem_path(gdf: GeoDataFrame) -> Iterator[str]:
 
             ```
     """
+    # Serialized first: if this raises there is no path to release.
+    geojson_bytes = gdf.to_json().encode("utf-8")
     mem_path = _new_vsimem_path()
     # See the note in `as_datasource` for why we use
     # `gdal.FileFromMemBuffer` instead of `gdf.to_file`.
-    geojson_bytes = gdf.to_json().encode("utf-8")
-    gdal.FileFromMemBuffer(mem_path, geojson_bytes)
     try:
+        gdal.FileFromMemBuffer(mem_path, geojson_bytes)
         yield mem_path
     finally:
-        gdal.Unlink(mem_path)
+        silent_unlink(mem_path)
 
 
 def _source_layer_wkt(ds: ogr.DataSource | gdal.Dataset) -> str:
@@ -504,14 +487,12 @@ def datasource_to_gdf(ds: ogr.DataSource | gdal.Dataset) -> GeoDataFrame:
     # APIs, and hand a `BytesIO` to `geopandas.read_file` — which
     # pyogrio accepts and parses from memory.
     mem_path = _new_vsimem_path()
-    file_written = False
     try:
         result = gdal.VectorTranslate(mem_path, ds, format="GeoJSON")
         if result is None:
             raise VectorDriverError(
                 "gdal.VectorTranslate failed to materialize the DataSource to GeoJSON."
             )
-        file_written = True
         # Drop the translation handle before reading the /vsimem/ file
         # so GDAL flushes buffered output.
         result = None
@@ -534,9 +515,6 @@ def datasource_to_gdf(ds: ogr.DataSource | gdal.Dataset) -> GeoDataFrame:
             gdal.VSIFCloseL(vsi_file)
         gdf = _read_geojson_bytes(data, ds)
     finally:
-        # Under gdal.UseExceptions(), Unlink on a non-existent path
-        # raises RuntimeError and would mask whatever exception we
-        # raised above. Gate the cleanup on the write succeeding.
-        if file_written:
-            gdal.Unlink(mem_path)
+        # `silent_unlink` cannot mask an exception raised above, even when no file was written.
+        silent_unlink(mem_path)
     return gdf

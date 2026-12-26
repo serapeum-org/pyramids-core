@@ -7,7 +7,7 @@ tricontourf) and wireframe rendering via LineCollection.
 `pyramids.dataset._plot_helpers.mesh_render` — the same "resolve the data, hand it to one
 helper (which also applies the optional web-tile basemap)" contract used by the raster path
 (`Dataset.plot` / `NetCDF.plot`). The functions below are the low-level entry points it builds
-on; the cleopatra optional dependency is checked via `pyramids.base._utils.require_cleopatra`.
+on; the cleopatra optional dependency is checked via `pyramids.base._optional_deps.require_cleopatra`.
 
 ```mermaid
 flowchart LR

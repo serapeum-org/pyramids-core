@@ -13,7 +13,10 @@ from typing import Any
 
 import numpy as np
 
-from pyramids.base._utils import import_dask, lazy_backend_hint
+from pyramids.base._optional_deps import (
+    import_dask,
+    lazy_backend_hint,
+)
 
 _DASK_MISSING_MESSAGE = lazy_backend_hint("dask is required for lazy NetCDFBase reads.")
 

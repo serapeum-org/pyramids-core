@@ -28,9 +28,11 @@ from pyramids.base._domain import (
     inherit_no_data,
     no_data_candidates,
 )
-from pyramids.base._utils import (
-    DEFAULT_RESAMPLING,
+from pyramids.base._dtypes import (
     gdal_to_numpy_type,
+)
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
     resolve_resampling,
 )
 from pyramids.base.remote import (
@@ -1408,7 +1410,7 @@ def merge_rasters(
         resampling (str):
             Resampling method used when a source is reprojected to ``dst_crs``
             (or to the common CRS on auto-detect). Case-insensitive; any key
-            of :data:`pyramids.base._utils.INTERPOLATION_METHODS`: ``"nearest"``
+            of :data:`pyramids.base._resampling.INTERPOLATION_METHODS`: ``"nearest"``
             (alias ``"nearest neighbor"``, the default), ``"bilinear"``,
             ``"cubic"``, ``"cubic_spline"``, ``"lanczos"``, ``"average"``,
             ``"mode"``, ``"max"``, ``"min"``, ``"med"``, ``"q1"``, ``"q3"``,
@@ -1878,7 +1880,7 @@ def _prepare_sources(
             they are found to disagree.
         resampling: Resampling method used when reprojecting a mismatched-CRS
             source — any key of
-            :data:`pyramids.base._utils.INTERPOLATION_METHODS`,
+            :data:`pyramids.base._resampling.INTERPOLATION_METHODS`,
             case-insensitive (e.g. ``"nearest neighbor"`` (default),
             ``"bilinear"``, ``"average"``). Unused when no source is
             reprojected.

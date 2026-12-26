@@ -63,7 +63,10 @@ from typing import Any
 import numpy as np
 
 from pyramids.base._errors import AssetMetadataWarning
-from pyramids.base._utils import _is_identity_packing, apply_unpack
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.dataset import Dataset
 from pyramids.stac._extensions import parse_number, read_extension_metadata

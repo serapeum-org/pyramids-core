@@ -1,8 +1,9 @@
-"""One way to rename a method's argument without breaking the calls that use the old name."""
+"""Rename a method's argument or a module's attribute without breaking code that uses the old name."""
 
 from __future__ import annotations
 
 import functools
+import sys
 import warnings
 from collections.abc import Callable
 from typing import Any, TypeVar, cast
@@ -60,3 +61,60 @@ def renamed_arguments(removed_in: str, **renames: str) -> Callable[[_Method], _M
         return cast(_Method, wrapper)
 
     return decorator
+
+
+def renamed_module_attributes(
+    module: str,
+    removed_in: str,
+    fallback: Callable[[str], Any] | None = None,
+    **renames: str,
+) -> Callable[[str], Any]:
+    """Build a module `__getattr__` that serves renamed attributes, with a warning.
+
+    Assign the result to the module's `__getattr__`. It has to be that function rather than be called
+    by one: Python then calls it straight from the line that used the old name, so that line is the
+    one blamed. That holds for pyramids' own modules too, which is how the test suite catches a
+    first-party use of a deprecated name.
+
+    Args:
+        module: The module's `__name__`.
+        removed_in: The version that drops the old names, for the message.
+        fallback: Resolves any other name the module forwards. It must raise `AttributeError` for a
+            name it does not know.
+        **renames: Each old name, mapped to the new one. The new name must be reachable in `module`;
+            give its dotted path when users should import it from somewhere else.
+
+    Returns:
+        Callable: The function to assign to `__getattr__`.
+
+    Examples:
+        >>> import sys, types, warnings
+        >>> from pyramids.base._deprecation import renamed_module_attributes
+        >>> demo = types.ModuleType("demo")
+        >>> demo.New = int
+        >>> demo.__getattr__ = renamed_module_attributes("demo", "1.0.0", Old="New")
+        >>> sys.modules["demo"] = demo
+        >>> with warnings.catch_warnings(record=True) as caught:
+        ...     warnings.simplefilter("always")
+        ...     demo.Old("3")
+        3
+        >>> print(caught[0].message)
+        demo.Old is renamed to New; import New instead. Old will be removed in 1.0.0 (see the migration guide).
+        >>> del sys.modules["demo"]
+    """
+
+    def __getattr__(name: str) -> Any:
+        new = renames.get(name)
+        if new is None:
+            if fallback is not None:
+                return fallback(name)
+            raise AttributeError(f"module {module!r} has no attribute {name!r}")
+        warnings.warn(
+            f"{module}.{name} is renamed to {new}; import {new} instead. {name} will be removed in "
+            f"{removed_in} (see the migration guide).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return getattr(sys.modules[module], new.rpartition(".")[2])
+
+    return __getattr__

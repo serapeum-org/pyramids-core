@@ -50,20 +50,24 @@ from pyramids.base._domain import (
     is_stored_no_data,
     occurs_in,
 )
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     AlignmentError,
     NoDataCollisionWarning,
     OutOfBoundsError,
     ReadOnlyError,
 )
-from pyramids.base._stacklevel import _caller_stacklevel
-from pyramids.base._utils import (
-    _is_identity_packing,
-    apply_unpack,
-    gdal_to_numpy_dtype,
-    numpy_to_gdal_dtype,
+from pyramids.base._optional_deps import (
     require_cleopatra,
 )
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.protocols import as_numpy, is_lazy
 from pyramids.dataset._exclude import build_exclude_list, require_one_label_per_frame
 from pyramids.dataset._mask import MaskFlags

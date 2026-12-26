@@ -42,7 +42,10 @@ from pyramids._resource import (
     sniff_magic,
 )
 from pyramids.base._artifacts import artifact_dir
-from pyramids.base._utils import extra_hint, import_pyarrow
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_pyarrow,
+)
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDF

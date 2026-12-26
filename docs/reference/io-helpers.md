@@ -20,12 +20,12 @@ unlinked on exit.
 Convert between the band-first `(bands, rows, cols)` layout GDAL and pyramids use and the band-last
 `(rows, cols, bands)` layout image tooling expects. Both return a view (no copy).
 
-::: pyramids.base._utils.reshape_as_image
+::: pyramids.base._band_layout.reshape_as_image
     options:
         show_root_heading: true
         heading_level: 3
 
-::: pyramids.base._utils.reshape_as_raster
+::: pyramids.base._band_layout.reshape_as_raster
     options:
         show_root_heading: true
         heading_level: 3

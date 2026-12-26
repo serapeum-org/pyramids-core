@@ -9,13 +9,13 @@ decision — so each hook configures the few things that differ (its API version
 capability tokens, which capabilities promise a method, and whether it validates a ``preempts``
 attribute) instead of copying the logic.
 
-All three hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
-(:mod:`pyramids.feature._drivers`) and **mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it.
-Besides the validation decision, it also owns the two discovery steps that were copied across the
-three hooks: :func:`load_driver` (load one entry point, skip-and-warn on any failure, optionally
-construct) and :func:`fill_registry` (walk a hook's discovered entry points, first-name-wins, warn on a
-collision). Each hook
-keeps only its own cache, its re-entrancy marker and its thin routing helpers.
+All four driver hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
+(:mod:`pyramids.feature._drivers`), **sampling** (:mod:`pyramids.feature._sampling_drivers`) and
+**mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it. Besides the validation decision, it
+also owns the two discovery steps that were copied across those hooks: :func:`load_driver` (load one
+entry point, skip-and-warn on any failure, optionally construct) and :func:`fill_registry` (walk a
+hook's discovered entry points, first-name-wins, warn on a collision). Each hook keeps only its own
+cache, its re-entrancy marker and its thin routing helpers.
 
 Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
 Validation normally reports a problem as a message string rather than raising, and the token helpers
@@ -27,8 +27,10 @@ driver is skipped with a warning rather than crashing discovery.
 
 from __future__ import annotations
 
+import threading
 import warnings
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from typing import Any
@@ -45,7 +47,323 @@ __all__ = [
     "load_driver",
     "lower_string_tokens",
     "validate_driver",
+    "EntryPointRegistry",
+    "PluginContract",
+    "PLUGIN_CONTRACTS",
 ]
+
+
+@dataclass(frozen=True)
+class PluginContract:
+    """The contract one pyramids plugin seam publishes, recorded as data.
+
+    One descriptor per entry-point group. The four driver hooks run from theirs through
+    `EntryPointRegistry`, so their constants, validation and discovery cannot disagree with it. The
+    backend, renderer, path and command seams keep their own loaders, whose policies differ on
+    purpose; their descriptors record those policies and never normalise them, because making them
+    uniform would break `pyramids-lazy` and `pyramids-cuda`.
+
+    Attributes:
+        group: The published entry-point group. External contract: it never changes spelling.
+        label: How the seam names itself in a warning, e.g. `Raster`.
+        kind: `driver`, `backend`, `renderer`, `module_path` or `command`.
+        object_kind: What discovery keeps: a `class`, an `instance`, a `callable`, or a
+            `module_path` that is resolved without being imported.
+        api_version: The contract version core speaks, or `None` where the seam has none.
+        version_policy: `exact` (a plugin declares exactly it), `at_least`, or `none`.
+        absence_policy: What core does when no plugin is installed: `builtin` (the built-in reader
+            carries on), `raise`, `return_none` (silently, for the CPU path) or `ignore`.
+        capability_policy: How optional abilities are found: `declared` (a validated `capabilities`
+            set), `method_presence` (looked up by name when needed) or `none`.
+        failure_policy: What core does with a plugin that is installed but unusable: `warn_skip`,
+            `record` (reported by `pyramids plugins list`) or `skip` (without a warning).
+        unknown_name_error: The exception raised for a name nothing is registered under, or `None`
+            where a plugin is never requested by name.
+        conformance_kit: Dotted path of the `assert_*_conforms` function plugin authors run.
+        registry_discovery: `False` only for `gdal_plugin_path`, which resolves module names while
+            pyramids is being imported, before GDAL registers its drivers.
+        capabilities: Every capability token a driver may declare.
+        reserved_names: Lowercased names a plugin may not claim.
+        reserved_blurb: What the reserved names identify, for the message.
+        base_methods: Methods a driver must have whatever it declares.
+        method_capabilities: Maps a capability token to the method it promises.
+        required_capability: The one token every driver must declare, or `None`.
+        exclusive_capabilities: Tokens of which a driver must declare exactly one, or `None`.
+        require_schemes: Whether a driver must carry a `schemes` attribute.
+        validate_preempts: Whether an optional `preempts` attribute is checked.
+    """
+
+    group: str
+    label: str
+    kind: str
+    object_kind: str
+    api_version: int | None
+    version_policy: str
+    capability_policy: str
+    absence_policy: str
+    failure_policy: str
+    unknown_name_error: str | None
+    conformance_kit: str
+    registry_discovery: bool = True
+    capabilities: frozenset[str] = frozenset()
+    reserved_names: frozenset[str] = frozenset()
+    reserved_blurb: str = ""
+    base_methods: tuple[str, ...] = ()
+    method_capabilities: Mapping[str, str] = field(default_factory=dict)
+    required_capability: str | None = None
+    exclusive_capabilities: frozenset[str] | None = None
+    require_schemes: bool = True
+    validate_preempts: bool = False
+
+    @property
+    def required_api_version(self) -> int:
+        """The contract version, for a seam that has one.
+
+        Raises:
+            ValueError: The seam publishes no contract version.
+        """
+        if self.api_version is None:
+            raise ValueError(f"{self.group} publishes no api_version")
+        return self.api_version
+
+
+PLUGIN_CONTRACTS: dict[str, PluginContract] = {
+    "raster_drivers": PluginContract(
+        group="pyramids.raster_drivers",
+        label="Raster",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        capability_policy="declared",
+        absence_policy="builtin",
+        failure_policy="warn_skip",
+        unknown_name_error="DriverNotExistError",
+        conformance_kit="pyramids.dataset.driver_conformance.assert_raster_driver_conforms",
+        capabilities=frozenset({"read", "read_collection", "needs_auth"}),
+        reserved_names=frozenset({"gdal"}),
+        reserved_blurb="GDAL reader",
+        base_methods=("can_open", "read"),
+        method_capabilities={"read_collection": "read_collection"},
+        required_capability="read",
+        validate_preempts=True,
+    ),
+    "vector_drivers": PluginContract(
+        group="pyramids.vector_drivers",
+        label="Vector",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        capability_policy="declared",
+        absence_policy="builtin",
+        failure_policy="warn_skip",
+        unknown_name_error="DriverNotExistError",
+        conformance_kit="pyramids.feature.driver_conformance.assert_vector_driver_conforms",
+        capabilities=frozenset({"read", "needs_auth"}),
+        reserved_names=frozenset({"ogr"}),
+        reserved_blurb="OGR reader",
+        base_methods=("can_open", "read"),
+        required_capability="read",
+    ),
+    "sampling_drivers": PluginContract(
+        group="pyramids.sampling_drivers",
+        label="Sampling",
+        kind="driver",
+        object_kind="class",
+        api_version=1,
+        version_policy="exact",
+        capability_policy="declared",
+        absence_policy="raise",
+        failure_policy="warn_skip",
+        unknown_name_error="DriverNotExistError",
+        conformance_kit=(
+            "pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms"
+        ),
+        capabilities=frozenset({"read", "needs_auth"}),
+        reserved_blurb="built-in sampling reader",
+        base_methods=("can_open", "read"),
+        required_capability="read",
+    ),
+    "mesh_drivers": PluginContract(
+        group="pyramids.mesh_drivers",
+        label="Mesh",
+        kind="driver",
+        object_kind="instance",
+        api_version=1,
+        version_policy="exact",
+        capability_policy="declared",
+        absence_policy="builtin",
+        failure_policy="warn_skip",
+        unknown_name_error="UnsupportedMeshFormatError",
+        conformance_kit=(
+            "pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms"
+        ),
+        capabilities=frozenset(
+            {
+                "read_mesh",
+                "read_data",
+                "needs_mesh",
+                "write_mesh",
+                "write_data",
+                "lazy_data",
+                "multi_mesh",
+            }
+        ),
+        reserved_names=frozenset({"ugrid", "netcdf"}),
+        reserved_blurb="reader",
+        base_methods=("can_open", "mesh_names"),
+        method_capabilities={
+            "read_mesh": "read",
+            "needs_mesh": "read_data",
+            "write_mesh": "write",
+        },
+        exclusive_capabilities=frozenset({"read_mesh", "needs_mesh"}),
+        require_schemes=False,
+    ),
+    "compute_backend": PluginContract(
+        group="pyramids.compute_backend",
+        label="Compute backend",
+        kind="backend",
+        object_kind="instance",
+        api_version=2,
+        version_policy="at_least",
+        capability_policy="method_presence",
+        absence_policy="raise",
+        failure_policy="warn_skip",
+        unknown_name_error=None,
+        conformance_kit="pyramids.base.backend_conformance.assert_compute_backend_conforms",
+    ),
+    "plot_backends": PluginContract(
+        group="pyramids.plot_backends",
+        label="Plot backend",
+        kind="renderer",
+        object_kind="callable",
+        api_version=None,
+        version_policy="none",
+        capability_policy="none",
+        absence_policy="raise",
+        failure_policy="warn_skip",
+        unknown_name_error="OptionalPackageDoesNotExist",
+        conformance_kit="pyramids.base.plot_backend_conformance.assert_plot_backend_conforms",
+    ),
+    "gpu_backend": PluginContract(
+        group="pyramids.gpu_backend",
+        label="GPU backend",
+        kind="backend",
+        object_kind="instance",
+        api_version=1,
+        version_policy="at_least",
+        capability_policy="method_presence",
+        absence_policy="return_none",
+        failure_policy="warn_skip",
+        unknown_name_error=None,
+        conformance_kit="pyramids.base.backend_conformance.assert_gpu_backend_conforms",
+    ),
+    "gdal_plugin_path": PluginContract(
+        group="pyramids.gdal_plugin_path",
+        label="GDAL plugin path",
+        kind="module_path",
+        object_kind="module_path",
+        api_version=None,
+        version_policy="none",
+        capability_policy="none",
+        absence_policy="ignore",
+        failure_policy="skip",
+        unknown_name_error=None,
+        conformance_kit="pyramids.base.gdal_plugin_conformance.assert_gdal_plugin_path_conforms",
+        registry_discovery=False,
+    ),
+    "cli_commands": PluginContract(
+        group="pyramids.cli_commands",
+        label="CLI command",
+        kind="command",
+        object_kind="callable",
+        api_version=None,
+        version_policy="none",
+        capability_policy="none",
+        absence_policy="ignore",
+        failure_policy="record",
+        unknown_name_error=None,
+        conformance_kit="pyramids.cli_plugin_conformance.assert_cli_plugin_conforms",
+    ),
+}
+"""Every pyramids plugin seam, keyed by a short name."""
+
+
+class EntryPointRegistry:
+    """Validation and discovery for one driver hook, parameterised by its `PluginContract`.
+
+    Holds what the four driver hooks used to repeat: the contract check, the thread-local marker
+    that lets a plugin re-enter discovery from its own import, and the lock that publishes a result.
+    The hook keeps its cache and its own `entry_points` reference, which are the two places a test
+    or a doctest injects drivers.
+
+    Args:
+        contract: The seam's descriptor. It must be a `driver` seam.
+
+    Raises:
+        ValueError: The contract is not a driver seam, so it has no driver contract to enforce.
+    """
+
+    def __init__(self, contract: PluginContract) -> None:
+        if contract.kind != "driver":
+            raise ValueError(
+                f"{contract.group} is a {contract.kind} seam; EntryPointRegistry serves drivers"
+            )
+        self.contract = contract
+        self.in_progress = threading.local()
+        self.publish_lock = threading.Lock()
+
+    def validate(self, driver: Any) -> str | None:
+        """Check a driver against the contract.
+
+        Args:
+            driver: The driver class, or the constructed driver for a hook that keeps instances.
+
+        Returns:
+            A message naming the first problem, or `None` when the driver is usable.
+        """
+        contract = self.contract
+        return validate_driver(
+            driver,
+            api_version=contract.required_api_version,
+            reserved_names=contract.reserved_names,
+            reserved_blurb=contract.reserved_blurb,
+            capabilities=contract.capabilities,
+            method_capabilities=contract.method_capabilities,
+            validate_preempts=contract.validate_preempts,
+            require_schemes=contract.require_schemes,
+            required_capability=contract.required_capability,
+            exclusive_capabilities=contract.exclusive_capabilities,
+            base_methods=contract.base_methods,
+        )
+
+    def discover(self, discovered: Iterable[EntryPoint]) -> dict[str, Any]:
+        """Load the hook's entry points into drivers, keyed by name, in discovery order.
+
+        Runs with no lock held, because it imports third-party code. While it runs, a plugin that
+        re-enters the hook on this thread sees the partly built mapping instead of recursing.
+
+        Args:
+            discovered: The hook's own `entry_points(group=...)` result.
+
+        Returns:
+            The usable drivers. A name collision keeps the first and warns.
+        """
+        resolved: dict[str, Any] = {}
+        self.in_progress.resolved = resolved
+        try:
+            fill_registry(
+                resolved,
+                discovered,
+                kind=self.contract.label,
+                validate=self.validate,
+                construct=self.contract.object_kind == "instance",
+            )
+        finally:
+            self.in_progress.resolved = None
+        return resolved
 
 
 def extra_missing(extra: Any) -> bool:
@@ -205,15 +523,16 @@ def validate_driver(
 ) -> str | None:
     """Check a driver against a hook's contract, returning the first problem or ``None``.
 
-    Shared by every driver hook; the hook supplies the parts that differ between raster, vector and
-    mesh via the keyword arguments below, so what is "always required" is per hook, not universal.
+    Shared by every driver hook; the hook supplies the parts that differ between raster, vector,
+    sampling and mesh via the keyword arguments below, so what is "always required" is per hook, not
+    universal.
     The checks run in a fixed order so the message a caller warns with always names the first thing
     wrong.
 
     Args:
-        driver: The driver to check. The raster and vector hooks pass the loaded class (never
-            constructed); the mesh hook caches instances and passes a constructed driver. Only
-            attributes and methods are read, so either works.
+        driver: The driver to check. The raster, vector and sampling hooks pass the loaded class
+            (never constructed); the mesh hook caches instances and passes a constructed driver.
+            Only attributes and methods are read, so either works.
         api_version: The contract version this hook speaks; a driver must declare exactly it.
         reserved_names: Lowercased names a plugin may not claim (they name the built-in reader).
         reserved_blurb: What the reserved names identify, for the message (e.g. ``"GDAL reader"``).
@@ -225,17 +544,17 @@ def validate_driver(
             required regardless of capabilities are ``base_methods`` below, not fixed to
             ``can_open`` / ``read``.
         validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
-            tokens (the raster hook); vector/mesh leave it False.
-        require_schemes: When True (raster/vector) a ``schemes`` attribute is required and routes
-            alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes`` alone
-            must be non-empty.
+            tokens (the raster hook); vector/sampling/mesh leave it False.
+        require_schemes: When True (raster/vector/sampling) a ``schemes`` attribute is required and
+            routes alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes``
+            alone must be non-empty.
         required_capability: A single capability token every driver must declare (``"read"`` for
-            raster/vector); ``None`` when the requirement is expressed by ``exclusive_capabilities``
-            instead (mesh).
+            raster/vector/sampling); ``None`` when the requirement is expressed by
+            ``exclusive_capabilities`` instead (mesh).
         exclusive_capabilities: When given, the driver must declare exactly one of these tokens
             (mesh's ``read_mesh`` / ``needs_mesh``); ``None`` to skip this rule.
         base_methods: The methods required regardless of capabilities (``("can_open", "read")`` for
-            raster/vector, ``("can_open", "mesh_names")`` for mesh).
+            raster/vector/sampling, ``("can_open", "mesh_names")`` for mesh).
 
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
@@ -572,19 +891,26 @@ def declared_route_tokens(*values: Any) -> set[str]:
 _CAN_OPEN_PROBES: tuple[Any, ...] = ("", "no-such-source-xyz", 123, None)
 
 
-def check_driver(driver: Any, *, validate: Callable[[Any], str | None]) -> list[str]:
-    """Return every way a driver class departs from a hook's contract.
+def check_driver(
+    driver: Any, *, validate: Callable[[Any], str | None], construct: bool = True
+) -> list[str]:
+    """Return every way a driver departs from a hook's contract.
 
-    The reusable core of each hook's conformance kit (raster, vector). The caller passes its hook's
-    static ``validate`` (which pins that hook's ``api_version``, reserved names and capability
-    tokens); this runs it first, then the behavioural probes static validation cannot see:
-    ``can_open`` is callable on the *class*, returns a ``bool``, and never raises on a hostile input;
-    and the driver builds with no arguments (as ``read_file`` dispatches it) and exposes a callable
-    ``read``.
+    The reusable core of each hook's conformance kit (raster, vector, sampling, mesh). The caller
+    passes its hook's static `validate` (which pins that hook's `api_version`, reserved names and
+    capability tokens); this runs it first, then the behavioural probes static validation cannot
+    see: `can_open` is callable, returns a `bool`, and never raises on a hostile input; and -- for
+    a class-caching hook -- the driver builds with no arguments (as `read_file` dispatches it) and
+    exposes a callable `read`.
 
     Args:
-        driver: The driver class to check (the class itself, not an instance).
-        validate: The hook's static validator (e.g. ``pyramids.feature._drivers._validate``).
+        driver: The driver to check. A class for the class-caching hooks (raster/vector/sampling);
+            the constructed instance (or its class) for the mesh hook, which caches instances.
+        validate: The hook's static validator (e.g. `pyramids.feature._drivers._validate`). The
+            shared validator reads attributes and methods the same way on a class or an instance.
+        construct: Whether the hook caches classes (`True`, the default) and so must build with no
+            arguments and expose a callable `read`, or caches already-constructed instances
+            (`False`, the mesh hook), for which that class-construction probe does not apply.
 
     Returns:
         A list of human-readable problems; empty when the driver conforms. The first entry, if any,
@@ -597,7 +923,8 @@ def check_driver(driver: Any, *, validate: Callable[[Any], str | None]) -> list[
     can_open = getattr(driver, "can_open", None)
     if callable(can_open):
         problems.extend(_check_can_open(can_open))
-    problems.extend(_check_constructible(driver))
+    if construct:
+        problems.extend(_check_constructible(driver))
     return problems
 
 
@@ -655,14 +982,18 @@ def _check_can_open(can_open: Any) -> list[str]:
 
 
 def assert_driver_conforms(
-    driver: Any, *, validate: Callable[[Any], str | None], kind: str
+    driver: Any,
+    *,
+    validate: Callable[[Any], str | None],
+    kind: str,
 ) -> None:
-    """Raise :class:`AssertionError` when a driver class violates its hook's contract.
+    """Raise `AssertionError` when a driver violates its hook's contract.
 
     Args:
         driver: The driver class to check.
         validate: The hook's static validator.
-        kind: The hook family, e.g. ``"raster"`` / ``"vector"``; names the group in the message.
+        kind: The hook family, e.g. `raster` / `vector` / `sampling`; names the group in
+            the message.
 
     Raises:
         AssertionError: The driver departs from the contract; the message lists every problem.

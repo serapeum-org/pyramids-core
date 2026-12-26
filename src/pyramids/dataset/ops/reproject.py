@@ -23,7 +23,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pyramids.base._compute_backend import require_backend_method
-from pyramids.base._utils import DEFAULT_RESAMPLING
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+)
 
 if TYPE_CHECKING:
     from pyramids.dataset import Dataset

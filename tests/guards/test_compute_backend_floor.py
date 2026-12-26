@@ -153,7 +153,7 @@ def test_the_deprecated_hint_shim_tracks_the_floor():
         )
         assert not exported, (
             "the floor now excludes every plugin that imports lazy_extra_hint, so the "
-            "deprecated shim should be deleted from pyramids.base._utils and dropped "
+            "deprecated shim should be deleted from pyramids.base._optional_deps and dropped "
             "from pyramids.lazy_support"
         )
 

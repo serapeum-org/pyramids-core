@@ -29,11 +29,11 @@ import numpy as np
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
 
-from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
-from pyramids.base._errors import ReadOnlyError
-from pyramids.base._utils import (
+from pyramids.base._catalog import (
     get_catalog,
 )
+from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
+from pyramids.base._errors import ReadOnlyError
 from pyramids.base.crs import epsg_of_crs, sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import (
@@ -59,7 +59,7 @@ CATALOG = get_catalog()
 OVERVIEW_LEVELS = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]
 # Overview-build resampling names (gdal.Dataset.BuildOverviews family). This is a
 # different GDAL name-space from the warp algorithms in
-# pyramids.base._utils.INTERPOLATION_METHODS (gdal.GRA_*) used by to_crs/resample.
+# pyramids.base._resampling.INTERPOLATION_METHODS (gdal.GRA_*) used by to_crs/resample.
 RESAMPLING_METHODS = [
     "NEAREST",
     "CUBIC",

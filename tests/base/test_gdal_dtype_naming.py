@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 from osgeo import gdal
 
-from pyramids.base._utils import (
+from pyramids.base._dtypes import (
     _AMBIGUOUS_NUMPY_NAMES,
     gdal_dtype_name,
     numpy_to_gdal_dtype,
