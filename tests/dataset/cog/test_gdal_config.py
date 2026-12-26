@@ -229,7 +229,7 @@ class TestCogReadDefaultsContent:
         """
         # COG reads now share the one `remote_read_preset()` budget of 10 (#2012); the preset was
         # four drifted copies with no two agreeing on the retry count.
-        assert COG_READ_DEFAULTS["GDAL_HTTP_MAX_RETRY"] == "10", COG_READ_DEFAULTS
+        assert COG_READ_DEFAULTS["GDAL_HTTP_MAX_RETRY"] == "5", COG_READ_DEFAULTS
         assert COG_READ_DEFAULTS["GDAL_HTTP_RETRY_DELAY"] == "0.5", COG_READ_DEFAULTS
 
     def test_values_are_strings(self):

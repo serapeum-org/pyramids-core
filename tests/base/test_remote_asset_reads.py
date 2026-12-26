@@ -8,9 +8,13 @@ import threading
 import numpy as np
 import pytest
 
+from pyramids.base._configure import GDAL_CLOUD_DEFAULTS
 from pyramids.base.georeference import GeoReference
+from pyramids.base.remote import remote_read_preset
 from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset.cog.validate import validate
 from pyramids.dataset.stac_options import GroupFusion, ReadTolerance
+from pyramids.stac import load_asset
 from pyramids.stac._vrt import _source_config
 from pyramids.stac.signers import AWSRequesterPaysSigner
 
@@ -95,6 +99,35 @@ def serve(cog):
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+class TestTransientFailures:
+    """One 503 is retried, and a dead server is given up on in seconds."""
+
+    @pytest.mark.parametrize("api", ["validate", "load_asset", "from_stac"])
+    def test_one_503_does_not_fail_the_read(self, serve, api):
+        server = serve(failures=1)
+        item = server.item("a")
+        if api == "validate":
+            assert validate("/vsicurl/" + item["assets"]["a"]["href"]).is_valid
+        elif api == "load_asset":
+            assert load_asset(item, "a").shape == (1, 4, 4)
+        else:
+            assert DatasetCollection.from_stac([item], asset="a").time_length == 1
+
+    def test_the_retry_budget_ends_within_a_minute(self):
+        """GDAL multiplies the wait by up to 2.5 after each attempt, so the count is what matters."""
+        preset = remote_read_preset()
+        first = float(preset["GDAL_HTTP_RETRY_DELAY"])
+        longest = sum(first * 2.5**i for i in range(int(preset["GDAL_HTTP_MAX_RETRY"])))
+        assert longest < 60, f"a dead server would block for up to {longest:.0f} s"
+
+    def test_configure_keeps_its_longer_budget(self):
+        """`configure(cloud_defaults=True)` is opt-in, and had ten retries already."""
+        assert GDAL_CLOUD_DEFAULTS == {
+            **remote_read_preset(),
+            "GDAL_HTTP_MAX_RETRY": "10",
+        }
 
 
 @pytest.mark.parametrize(

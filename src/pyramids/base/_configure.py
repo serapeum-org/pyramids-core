@@ -34,7 +34,11 @@ from pyramids.base.remote import CloudConfig, remote_read_preset
 logger = logging.getLogger(__name__)
 
 
-GDAL_CLOUD_DEFAULTS: dict[str, str] = remote_read_preset()
+# Ten retries can take 20 minutes against a dead server. The caller opts in to that here.
+GDAL_CLOUD_DEFAULTS: dict[str, str] = {
+    **remote_read_preset(),
+    "GDAL_HTTP_MAX_RETRY": "10",
+}
 """Default GDAL config options for cloud-hosted COG / NetCDFBase reads.
 
 A curated set of cloud-read GDAL options, including `GDAL_HTTP_MULTIRANGE`

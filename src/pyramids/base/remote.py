@@ -996,7 +996,8 @@ _REMOTE_READ_BASE: dict[str, str] = {
     "GDAL_HTTP_VERSION": "2",
     "GDAL_HTTP_MULTIRANGE": "YES",
     "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
-    "GDAL_HTTP_MAX_RETRY": "10",
+    # GDAL at least doubles the wait each time: 5 retries give up after about 20 s, 10 after 20 min.
+    "GDAL_HTTP_MAX_RETRY": "5",
     "GDAL_HTTP_RETRY_DELAY": "0.5",
     "VSI_CACHE": "TRUE",
 }
@@ -1023,7 +1024,7 @@ def remote_read_preset(readdir: bool = True) -> dict[str, str]:
             ```python
             >>> preset = remote_read_preset()
             >>> preset["GDAL_HTTP_MAX_RETRY"], preset["GDAL_DISABLE_READDIR_ON_OPEN"]
-            ('10', 'EMPTY_DIR')
+            ('5', 'EMPTY_DIR')
 
             ```
         - With `readdir=False` the skip is absent, so a local sidecar is still read:
@@ -2239,7 +2240,7 @@ class CloudConfig:
             ...     vsi_cache=True,
             ... ).as_gdal_config()
             >>> sorted(cfg.items())
-            [('GDAL_HTTP_MAX_RETRY', '10'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60'), ('VSI_CACHE', 'TRUE')]
+            [('GDAL_HTTP_MAX_RETRY', '5'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60'), ('VSI_CACHE', 'TRUE')]
 
             ```
 
@@ -2388,7 +2389,7 @@ class CloudConfig:
                 ...     http_timeout=60,
                 ... ).as_gdal_config()
                 >>> sorted(cfg.items())
-                [('GDAL_HTTP_MAX_RETRY', '10'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60')]
+                [('GDAL_HTTP_MAX_RETRY', '5'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60')]
 
                 ```
             - ``vsi_cache=True`` / ``False`` maps to ``VSI_CACHE=TRUE`` / ``FALSE``:
@@ -2410,7 +2411,7 @@ class CloudConfig:
                 >>> cfg = CloudConfig(vsicurl_tuning=True).as_gdal_config()
                 >>> sorted(cfg.items())  # doctest: +NORMALIZE_WHITESPACE
                 [('GDAL_DISABLE_READDIR_ON_OPEN', 'EMPTY_DIR'),
-                 ('GDAL_HTTP_MAX_RETRY', '10'),
+                 ('GDAL_HTTP_MAX_RETRY', '5'),
                  ('GDAL_HTTP_MERGE_CONSECUTIVE_RANGES', 'YES'),
                  ('GDAL_HTTP_MULTIPLEX', 'YES'),
                  ('GDAL_HTTP_MULTIRANGE', 'YES'),

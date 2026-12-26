@@ -202,7 +202,7 @@ class AWSRequesterPaysSigner(_BaseSigner):
                 >>> env["AWS_REGION"]
                 'us-west-2'
                 >>> env["GDAL_HTTP_MAX_RETRY"]
-                '10'
+                '5'
 
                 ```
 

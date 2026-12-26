@@ -24,7 +24,7 @@ class TestRemoteReadPreset:
 
     def test_base_has_retries_and_multiplexing(self):
         preset = remote_read_preset()
-        assert preset["GDAL_HTTP_MAX_RETRY"] == "10", preset
+        assert preset["GDAL_HTTP_MAX_RETRY"] == "5", preset
         assert preset["GDAL_HTTP_MULTIPLEX"] == "YES", preset
         assert preset["GDAL_DISABLE_READDIR_ON_OPEN"] == "EMPTY_DIR", preset
 
@@ -34,7 +34,7 @@ class TestRemoteReadPreset:
     def test_returns_a_fresh_dict(self):
         a = remote_read_preset()
         a["GDAL_HTTP_MAX_RETRY"] = "0"
-        assert remote_read_preset()["GDAL_HTTP_MAX_RETRY"] == "10", (
+        assert remote_read_preset()["GDAL_HTTP_MAX_RETRY"] == "5", (
             "preset must not share state"
         )
 
@@ -55,12 +55,13 @@ class TestPresetsAgree:
     @pytest.mark.parametrize("name", ["fast_read", "cloud_defaults", "cog_read"])
     def test_every_preset_retries_and_multiplexes(self, name):
         preset = self._presets()[name]
-        assert preset.get("GDAL_HTTP_MAX_RETRY") == "10", f"{name}: {preset}"
+        retries = "10" if name == "cloud_defaults" else "5"
+        assert preset.get("GDAL_HTTP_MAX_RETRY") == retries, f"{name}: {preset}"
         assert preset.get("GDAL_HTTP_MULTIPLEX") == "YES", f"{name}: {preset}"
 
     def test_requester_pays_is_the_base_plus_its_opt_in_delta(self):
         assert _REQUESTER_PAYS_GDAL_KNOBS["CPL_VSIL_CURL_USE_HEAD"] == "NO"
-        assert _REQUESTER_PAYS_GDAL_KNOBS["GDAL_HTTP_MAX_RETRY"] == "10"
+        assert _REQUESTER_PAYS_GDAL_KNOBS["GDAL_HTTP_MAX_RETRY"] == "5"
         # The payer flag is NOT folded into the base preset (it would bill every read).
         assert "AWS_REQUEST_PAYER" not in remote_read_preset()
 

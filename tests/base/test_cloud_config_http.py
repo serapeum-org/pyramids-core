@@ -231,7 +231,7 @@ class TestCloudConfigVsicurlTuning:
         "GDAL_HTTP_VERSION": "2",
         "GDAL_HTTP_MULTIRANGE": "YES",
         "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
-        "GDAL_HTTP_MAX_RETRY": "10",
+        "GDAL_HTTP_MAX_RETRY": "5",
         "GDAL_HTTP_RETRY_DELAY": "0.5",
         "VSI_CACHE": "TRUE",
     }
