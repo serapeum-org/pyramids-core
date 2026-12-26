@@ -46,7 +46,10 @@ from typing import TYPE_CHECKING, Any
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._module_dir import lazy_dir
-from pyramids.base._utils import extra_hint, require_optional
+from pyramids.base._optional_deps import (
+    extra_hint,
+    require_optional,
+)
 
 if TYPE_CHECKING:  # names for static type checkers / IDEs; resolved lazily at runtime
     # Re-exported for typing only (runtime resolution is via ``__getattr__``), so

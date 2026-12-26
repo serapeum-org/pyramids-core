@@ -30,7 +30,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from pyramids.base._utils import import_basemap
+from pyramids.base._optional_deps import (
+    import_basemap,
+)
 
 logger = logging.getLogger(__name__)
 

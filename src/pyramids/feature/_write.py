@@ -22,7 +22,7 @@ import geopandas as gpd
 from pyramids.base._catalog import (
     get_catalog,
 )
-from pyramids.base._utils import (
+from pyramids.base._optional_deps import (
     extra_hint,
     import_pyarrow,
 )

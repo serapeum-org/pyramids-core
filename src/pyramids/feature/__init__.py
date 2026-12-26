@@ -16,7 +16,10 @@ CRS / EPSG / reprojection helpers live in :mod:`pyramids.base.crs`.
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._module_dir import lazy_dir
-from pyramids.base._utils import import_dask_geopandas, lazy_vector_extra_hint
+from pyramids.base._optional_deps import (
+    import_dask_geopandas,
+    lazy_vector_extra_hint,
+)
 from pyramids.feature._read import VectorInfo
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.geometry import (

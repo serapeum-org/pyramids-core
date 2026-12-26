@@ -9,8 +9,8 @@ wraps the results.
 
 ``xarray``, ``zarr`` and ``dask`` are **optional** dependencies. None of them is imported at module
 scope: every guarded import happens inside the function that needs it, through
-:func:`pyramids.base._utils.import_xarray` / :func:`~pyramids.base._utils.require_optional` /
-:func:`~pyramids.base._utils.import_dask`, mirroring ``NetCDFBase.to_xarray``. A missing package raises
+:func:`pyramids.base._optional_deps.import_xarray` / :func:`~pyramids.base._optional_deps.require_optional` /
+:func:`~pyramids.base._optional_deps.import_dask`, mirroring ``NetCDFBase.to_xarray``. A missing package raises
 :class:`pyramids.errors.OptionalPackageDoesNotExist`.
 
 The one encoding trap -- the connectivity ``start_index`` / ``_FillValue`` round-trip -- is handled
@@ -28,8 +28,8 @@ import numpy as np
 from pyproj import CRS as PyProjCRS
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base._optional_deps import _XARRAY_HINT
-from pyramids.base._utils import (
+from pyramids.base._optional_deps import (
+    _XARRAY_HINT,
     import_dask,
     import_xarray,
     lazy_backend_hint,
@@ -273,7 +273,7 @@ def to_xarray(
     :func:`from_xarray`.
 
     ``xarray`` is optional; it is imported through
-    :func:`pyramids.base._utils.import_xarray` inside this function -- never at module scope.
+    :func:`pyramids.base._optional_deps.import_xarray` inside this function -- never at module scope.
 
     Args:
         mesh: The mesh topology to export.

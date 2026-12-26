@@ -29,7 +29,7 @@ from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
 )
 from pyramids.base._errors import NoDataValueError, ReadOnlyError
-from pyramids.base._utils import (
+from pyramids.base._optional_deps import (
     require_cleopatra,
 )
 from pyramids.base.crs import crs_spec

@@ -59,7 +59,10 @@ from pyramids.base._errors import (
     UnsupportedAssetError,
 )
 from pyramids.base._ogc_api import USER_AGENT, http_error_detail, http_get_with_retry
-from pyramids.base._utils import import_zarr, lazy_backend_hint
+from pyramids.base._optional_deps import (
+    import_zarr,
+    lazy_backend_hint,
+)
 from pyramids.base.remote import asset_read_config, redact_credentials
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.grib import open_grib

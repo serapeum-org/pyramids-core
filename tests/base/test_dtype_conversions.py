@@ -28,9 +28,11 @@ from pyramids.base._dtypes import (
     ogr_to_numpy_dtype,
 )
 from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
+from pyramids.base._optional_deps import (
+    require_optional,
+)
 from pyramids.base._utils import (
     ogr_ds_to_gdal_dataset,
-    require_optional,
 )
 
 pytestmark = pytest.mark.core
@@ -200,7 +202,9 @@ class TestImportCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import import_cleopatra
+        from pyramids.base._optional_deps import (
+            import_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist):
             import_cleopatra("cleopatra is required")
@@ -220,7 +224,9 @@ class TestRequireCleopatra:
             `[viz]` extra is not installed (bare-wheel CI job, etc.).
         """
         pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         result = require_cleopatra()
         assert result is None, (
@@ -238,7 +244,9 @@ class TestRequireCleopatra:
             installed.
         """
         pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         result = require_cleopatra("custom override")
         assert result is None, (
@@ -266,7 +274,9 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra()
@@ -296,7 +306,9 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra(msg="custom-from-test")
@@ -325,7 +337,10 @@ class TestRequireCleopatra:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
-        from pyramids.base._utils import _DEFAULT_CLEOPATRA_MSG, require_cleopatra
+        from pyramids.base._optional_deps import (
+            _DEFAULT_CLEOPATRA_MSG,
+            require_cleopatra,
+        )
 
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
             require_cleopatra(msg=None)

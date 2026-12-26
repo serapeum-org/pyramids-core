@@ -24,7 +24,10 @@ from pathlib import Path
 from typing import Any
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base._utils import lazy_backend_hint, require_optional
+from pyramids.base._optional_deps import (
+    lazy_backend_hint,
+    require_optional,
+)
 
 logger = logging.getLogger(__name__)
 

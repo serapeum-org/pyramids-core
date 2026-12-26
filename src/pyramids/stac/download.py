@@ -31,7 +31,10 @@ import numbers
 from pathlib import Path
 from typing import Any
 
-from pyramids.base._utils import extra_hint, import_stac_asset
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_stac_asset,
+)
 
 # The caveat is this guard's alone: `[stac]` carries stac-asset on PyPI but the
 # conda-forge package cannot, so the composed block needs a line after it.

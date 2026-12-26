@@ -13,7 +13,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import extra_hint, require_cleopatra
+from pyramids.base._optional_deps import (
+    extra_hint,
+    require_cleopatra,
+)
 from pyramids.base.crs import crs_spec
 from pyramids.basemap import basemap as _basemap_module
 from pyramids.dataset._plot_helpers import _reject_replaced_cbar_kwargs
