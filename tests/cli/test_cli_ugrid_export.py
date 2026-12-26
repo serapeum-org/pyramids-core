@@ -342,6 +342,8 @@ class TestToDataset:
 class TestToZarr:
     """`pyramids mesh export zarr`."""
 
+    @pytest.mark.zarr  # + zarr: to_zarr/from_zarr call require_optional("zarr") before xarray
+    @pytest.mark.interop  # to-zarr needs the interop peer
     def test_writes_store(self, tmp_path):
         """export zarr writes a Zarr store directory."""
         out = str(tmp_path / "m.zarr")
@@ -352,6 +354,7 @@ class TestToZarr:
 class TestToImage:
     """`pyramids mesh export image`."""
 
+    @pytest.mark.plot  # to-image goes through require_cleopatra
     def test_writes_png(self, tmp_path):
         """export image writes a readable colour-mapped image."""
         # Pillow — and the cleopatra/matplotlib viz stack the `export image` command renders

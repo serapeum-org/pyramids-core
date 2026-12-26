@@ -176,6 +176,7 @@ class TestOgrToNumpyDtypeCoverage:
             ogr_to_numpy_dtype(99)
 
 
+@pytest.mark.core_only  # asserts the absence error; must run where cleopatra is missing
 class TestImportCleopatra:
     """Tests for import_cleopatra utility function."""
 
@@ -200,6 +201,7 @@ class TestImportCleopatra:
             import_cleopatra("cleopatra is required")
 
 
+@pytest.mark.core_only  # exercises require_cleopatra itself, both present and absent
 class TestRequireCleopatra:
     """Tests for the D-5 ``require_cleopatra`` consolidation helper."""
 
