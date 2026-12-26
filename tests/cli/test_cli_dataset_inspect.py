@@ -677,7 +677,9 @@ class TestCellAndBandMetadata:
         """
         import re
 
-        from pyramids.base._utils import color_name_to_gdal_constant
+        from pyramids.base._color_interp import (
+            color_name_to_gdal_constant,
+        )
 
         with pytest.raises(SystemExit):
             main(["raster", "advanced", "band-color", "--help"])

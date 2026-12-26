@@ -24,6 +24,9 @@ from osgeo import gdal
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES, X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._color_interp import (
+    RGB_CHANNEL_INTERPS,
+)
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
     column_array,
@@ -52,7 +55,6 @@ from pyramids.base._utils import (
     # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
     # has to keep resolving for callers that already do it.
     DTYPE_CONVERSION_DF,  # noqa: F401
-    RGB_CHANNEL_INTERPS,
     carry_band_packing,
     gdal_dtype_name,
     gdal_to_numpy_type,

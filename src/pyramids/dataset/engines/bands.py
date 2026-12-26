@@ -19,11 +19,13 @@ import pandas as pd
 from osgeo import gdal
 from pandas import DataFrame
 
+from pyramids.base._color_interp import (
+    color_name_to_gdal_constant,
+    gdal_constant_to_color_name,
+)
 from pyramids.base._domain import is_no_data
 from pyramids.base._errors import NoDataValueError, ReadOnlyError
 from pyramids.base._utils import (
-    color_name_to_gdal_constant,
-    gdal_constant_to_color_name,
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
     require_cleopatra,

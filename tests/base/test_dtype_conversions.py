@@ -4,6 +4,10 @@ import numpy as np
 import pytest
 from osgeo import gdal, gdalconst, ogr
 
+from pyramids.base._color_interp import (
+    color_name_to_gdal_constant,
+    gdal_constant_to_color_name,
+)
 from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
 from pyramids.base._utils import (
     _GDAL_TO_NUMPY,
@@ -17,8 +21,6 @@ from pyramids.base._utils import (
     Catalog,
     _first_wins,
     _half_precision_columns,
-    color_name_to_gdal_constant,
-    gdal_constant_to_color_name,
     gdal_to_numpy_dtype,
     gdal_to_ogr_dtype,
     numpy_to_gdal_dtype,
