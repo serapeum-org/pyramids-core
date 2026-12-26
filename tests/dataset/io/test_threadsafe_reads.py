@@ -466,7 +466,9 @@ class TestReopenUsesTheProvedSource:
             return np.zeros(kwargs["shape"])
 
         monkeypatch.setattr(io_engine, "require_backend_method", lambda *names: backend)
-        Dataset.from_bytes(payload, name="dem.tif").io.read_array(chunks=4)
+        # Kept in a name: the in-memory file goes when the dataset does.
+        dataset = Dataset.from_bytes(payload, name="dem.tif")
+        dataset.io.read_array(chunks=4)
         with handed_over["manager"].acquire_context() as handle:
             assert handle.GetRasterBand(1).ReadAsArray()[0, 0] == 999.0
 
