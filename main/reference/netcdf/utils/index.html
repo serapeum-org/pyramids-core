@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5745,6 +5745,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids.netcdf.utils.same_time_axis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        same_time_axis
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids.netcdf.utils.encode_cf_time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8011,6 +8022,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids.netcdf.utils.same_time_axis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        same_time_axis
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids.netcdf.utils.encode_cf_time" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10074,6 +10096,223 @@ because <code>cftime</code>'s own message identifies none of them (#1117).</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="pyramids.netcdf.utils.same_time_axis" class="doc doc-heading"><a href="#pyramids.netcdf.utils.same_time_axis" class="toclink">
+            <code class="highlight language-python"><span class="n">same_time_axis</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span><span class="p">)</span></code>
+
+</a><a href="#pyramids.netcdf.utils.same_time_axis" class="headerlink" title="Permanent link">#</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Whether two <code>(units, calendar)</code> pairs give the same numbers the same dates.</p>
+<p>What decides whether two variables can share one time dimension: the dimension holds one row
+of numbers under one pair, so a variable whose own pair reads those numbers differently
+needs a dimension of its own.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>values</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The numbers both axes hold.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>left</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, <span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One axis' CF time units and calendar.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>right</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, <span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The other's.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>bool</code></td>            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>True</code> when the pairs are equal, or both decode <code>values</code> to the same instants in</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>the same family of calendars. <code>False</code> when either cannot decode them.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <ul>
+<li>One origin spelled two ways is one axis, and days are not hours:
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">same_time_axis</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">hours</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hours since 2000-01-01"</span><span class="p">,</span> <span class="s2">"standard"</span><span class="p">)</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">same_time_axis</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">24</span><span class="p">],</span> <span class="n">hours</span><span class="p">,</span> <span class="p">(</span><span class="s2">"hours since 2000-01-01 00:00"</span><span class="p">,</span> <span class="s2">"gregorian"</span><span class="p">))</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kc">True</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">same_time_axis</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">24</span><span class="p">],</span> <span class="n">hours</span><span class="p">,</span> <span class="p">(</span><span class="s2">"days since 2000-01-01"</span><span class="p">,</span> <span class="s2">"standard"</span><span class="p">))</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="kc">False</span>
+</code></pre></div></li>
+</ul>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/pyramids/netcdf/utils.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1499">1499</a></span>
+<span class="normal"><a href="#__codelineno-0-1500">1500</a></span>
+<span class="normal"><a href="#__codelineno-0-1501">1501</a></span>
+<span class="normal"><a href="#__codelineno-0-1502">1502</a></span>
+<span class="normal"><a href="#__codelineno-0-1503">1503</a></span>
+<span class="normal"><a href="#__codelineno-0-1504">1504</a></span>
+<span class="normal"><a href="#__codelineno-0-1505">1505</a></span>
+<span class="normal"><a href="#__codelineno-0-1506">1506</a></span>
+<span class="normal"><a href="#__codelineno-0-1507">1507</a></span>
+<span class="normal"><a href="#__codelineno-0-1508">1508</a></span>
+<span class="normal"><a href="#__codelineno-0-1509">1509</a></span>
+<span class="normal"><a href="#__codelineno-0-1510">1510</a></span>
+<span class="normal"><a href="#__codelineno-0-1511">1511</a></span>
+<span class="normal"><a href="#__codelineno-0-1512">1512</a></span>
+<span class="normal"><a href="#__codelineno-0-1513">1513</a></span>
+<span class="normal"><a href="#__codelineno-0-1514">1514</a></span>
+<span class="normal"><a href="#__codelineno-0-1515">1515</a></span>
+<span class="normal"><a href="#__codelineno-0-1516">1516</a></span>
+<span class="normal"><a href="#__codelineno-0-1517">1517</a></span>
+<span class="normal"><a href="#__codelineno-0-1518">1518</a></span>
+<span class="normal"><a href="#__codelineno-0-1519">1519</a></span>
+<span class="normal"><a href="#__codelineno-0-1520">1520</a></span>
+<span class="normal"><a href="#__codelineno-0-1521">1521</a></span>
+<span class="normal"><a href="#__codelineno-0-1522">1522</a></span>
+<span class="normal"><a href="#__codelineno-0-1523">1523</a></span>
+<span class="normal"><a href="#__codelineno-0-1524">1524</a></span>
+<span class="normal"><a href="#__codelineno-0-1525">1525</a></span>
+<span class="normal"><a href="#__codelineno-0-1526">1526</a></span>
+<span class="normal"><a href="#__codelineno-0-1527">1527</a></span>
+<span class="normal"><a href="#__codelineno-0-1528">1528</a></span>
+<span class="normal"><a href="#__codelineno-0-1529">1529</a></span>
+<span class="normal"><a href="#__codelineno-0-1530">1530</a></span>
+<span class="normal"><a href="#__codelineno-0-1531">1531</a></span>
+<span class="normal"><a href="#__codelineno-0-1532">1532</a></span>
+<span class="normal"><a href="#__codelineno-0-1533">1533</a></span>
+<span class="normal"><a href="#__codelineno-0-1534">1534</a></span>
+<span class="normal"><a href="#__codelineno-0-1535">1535</a></span>
+<span class="normal"><a href="#__codelineno-0-1536">1536</a></span>
+<span class="normal"><a href="#__codelineno-0-1537">1537</a></span>
+<span class="normal"><a href="#__codelineno-0-1538">1538</a></span>
+<span class="normal"><a href="#__codelineno-0-1539">1539</a></span>
+<span class="normal"><a href="#__codelineno-0-1540">1540</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1499" name="__codelineno-0-1499"></a><span class="k">def</span><span class="w"> </span><span class="nf">same_time_axis</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">left</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">right</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a><span class="w">    </span><span class="sd">"""Whether two `(units, calendar)` pairs give the same numbers the same dates.</span>
+<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a>
+<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a><span class="sd">    What decides whether two variables can share one time dimension: the dimension holds one row</span>
+<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a><span class="sd">    of numbers under one pair, so a variable whose own pair reads those numbers differently</span>
+<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a><span class="sd">    needs a dimension of its own.</span>
+<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a>
+<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a><span class="sd">        values: The numbers both axes hold.</span>
+<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a><span class="sd">        left: One axis' CF time units and calendar.</span>
+<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a><span class="sd">        right: The other's.</span>
+<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>
+<a id="__codelineno-0-1511" name="__codelineno-0-1511"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1512" name="__codelineno-0-1512"></a><span class="sd">        bool: `True` when the pairs are equal, or both decode `values` to the same instants in</span>
+<a id="__codelineno-0-1513" name="__codelineno-0-1513"></a><span class="sd">        the same family of calendars. `False` when either cannot decode them.</span>
+<a id="__codelineno-0-1514" name="__codelineno-0-1514"></a>
+<a id="__codelineno-0-1515" name="__codelineno-0-1515"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1516" name="__codelineno-0-1516"></a><span class="sd">        - One origin spelled two ways is one axis, and days are not hours:</span>
+<a id="__codelineno-0-1517" name="__codelineno-0-1517"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1518" name="__codelineno-0-1518"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.utils import same_time_axis</span>
+<a id="__codelineno-0-1519" name="__codelineno-0-1519"></a><span class="sd">            &gt;&gt;&gt; hours = ("hours since 2000-01-01", "standard")</span>
+<a id="__codelineno-0-1520" name="__codelineno-0-1520"></a><span class="sd">            &gt;&gt;&gt; same_time_axis([0, 24], hours, ("hours since 2000-01-01 00:00", "gregorian"))</span>
+<a id="__codelineno-0-1521" name="__codelineno-0-1521"></a><span class="sd">            True</span>
+<a id="__codelineno-0-1522" name="__codelineno-0-1522"></a><span class="sd">            &gt;&gt;&gt; same_time_axis([0, 24], hours, ("days since 2000-01-01", "standard"))</span>
+<a id="__codelineno-0-1523" name="__codelineno-0-1523"></a><span class="sd">            False</span>
+<a id="__codelineno-0-1524" name="__codelineno-0-1524"></a>
+<a id="__codelineno-0-1525" name="__codelineno-0-1525"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1526" name="__codelineno-0-1526"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1527" name="__codelineno-0-1527"></a>    <span class="n">same</span> <span class="o">=</span> <span class="n">left</span> <span class="o">==</span> <span class="n">right</span>
+<a id="__codelineno-0-1528" name="__codelineno-0-1528"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">same</span> <span class="ow">and</span> <span class="n">_is_standard_calendar</span><span class="p">(</span><span class="n">left</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">==</span> <span class="n">_is_standard_calendar</span><span class="p">(</span><span class="n">right</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+<a id="__codelineno-0-1529" name="__codelineno-0-1529"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-0-1530" name="__codelineno-0-1530"></a>            <span class="n">numbers</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+<a id="__codelineno-0-1531" name="__codelineno-0-1531"></a>            <span class="n">same</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span>
+<a id="__codelineno-0-1532" name="__codelineno-0-1532"></a>                <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span>
+<a id="__codelineno-0-1533" name="__codelineno-0-1533"></a>                    <span class="n">decode_cf_time</span><span class="p">(</span><span class="n">numbers</span><span class="p">,</span> <span class="o">*</span><span class="n">left</span><span class="p">),</span> <span class="n">decode_cf_time</span><span class="p">(</span><span class="n">numbers</span><span class="p">,</span> <span class="o">*</span><span class="n">right</span><span class="p">)</span>
+<a id="__codelineno-0-1534" name="__codelineno-0-1534"></a>                <span class="p">)</span>
+<a id="__codelineno-0-1535" name="__codelineno-0-1535"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1536" name="__codelineno-0-1536"></a>        <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OverflowError</span><span class="p">):</span>
+<a id="__codelineno-0-1537" name="__codelineno-0-1537"></a>            <span class="c1"># Units, a calendar or stamps that will not decode, or instants of two calendars</span>
+<a id="__codelineno-0-1538" name="__codelineno-0-1538"></a>            <span class="c1"># that cannot be compared: nothing says the two axes agree.</span>
+<a id="__codelineno-0-1539" name="__codelineno-0-1539"></a>            <span class="n">same</span> <span class="o">=</span> <span class="kc">False</span>
+<a id="__codelineno-0-1540" name="__codelineno-0-1540"></a>    <span class="k">return</span> <span class="n">same</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="pyramids.netcdf.utils.encode_cf_time" class="doc doc-heading"><a href="#pyramids.netcdf.utils.encode_cf_time" class="toclink">
             <code class="highlight language-python"><span class="n">encode_cf_time</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">unit</span><span class="p">,</span> <span class="n">calendar</span><span class="o">=</span><span class="s1">'standard'</span><span class="p">)</span></code>
 
@@ -10191,93 +10430,93 @@ accepts.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1499">1499</a></span>
-<span class="normal"><a href="#__codelineno-0-1500">1500</a></span>
-<span class="normal"><a href="#__codelineno-0-1501">1501</a></span>
-<span class="normal"><a href="#__codelineno-0-1502">1502</a></span>
-<span class="normal"><a href="#__codelineno-0-1503">1503</a></span>
-<span class="normal"><a href="#__codelineno-0-1504">1504</a></span>
-<span class="normal"><a href="#__codelineno-0-1505">1505</a></span>
-<span class="normal"><a href="#__codelineno-0-1506">1506</a></span>
-<span class="normal"><a href="#__codelineno-0-1507">1507</a></span>
-<span class="normal"><a href="#__codelineno-0-1508">1508</a></span>
-<span class="normal"><a href="#__codelineno-0-1509">1509</a></span>
-<span class="normal"><a href="#__codelineno-0-1510">1510</a></span>
-<span class="normal"><a href="#__codelineno-0-1511">1511</a></span>
-<span class="normal"><a href="#__codelineno-0-1512">1512</a></span>
-<span class="normal"><a href="#__codelineno-0-1513">1513</a></span>
-<span class="normal"><a href="#__codelineno-0-1514">1514</a></span>
-<span class="normal"><a href="#__codelineno-0-1515">1515</a></span>
-<span class="normal"><a href="#__codelineno-0-1516">1516</a></span>
-<span class="normal"><a href="#__codelineno-0-1517">1517</a></span>
-<span class="normal"><a href="#__codelineno-0-1518">1518</a></span>
-<span class="normal"><a href="#__codelineno-0-1519">1519</a></span>
-<span class="normal"><a href="#__codelineno-0-1520">1520</a></span>
-<span class="normal"><a href="#__codelineno-0-1521">1521</a></span>
-<span class="normal"><a href="#__codelineno-0-1522">1522</a></span>
-<span class="normal"><a href="#__codelineno-0-1523">1523</a></span>
-<span class="normal"><a href="#__codelineno-0-1524">1524</a></span>
-<span class="normal"><a href="#__codelineno-0-1525">1525</a></span>
-<span class="normal"><a href="#__codelineno-0-1526">1526</a></span>
-<span class="normal"><a href="#__codelineno-0-1527">1527</a></span>
-<span class="normal"><a href="#__codelineno-0-1528">1528</a></span>
-<span class="normal"><a href="#__codelineno-0-1529">1529</a></span>
-<span class="normal"><a href="#__codelineno-0-1530">1530</a></span>
-<span class="normal"><a href="#__codelineno-0-1531">1531</a></span>
-<span class="normal"><a href="#__codelineno-0-1532">1532</a></span>
-<span class="normal"><a href="#__codelineno-0-1533">1533</a></span>
-<span class="normal"><a href="#__codelineno-0-1534">1534</a></span>
-<span class="normal"><a href="#__codelineno-0-1535">1535</a></span>
-<span class="normal"><a href="#__codelineno-0-1536">1536</a></span>
-<span class="normal"><a href="#__codelineno-0-1537">1537</a></span>
-<span class="normal"><a href="#__codelineno-0-1538">1538</a></span>
-<span class="normal"><a href="#__codelineno-0-1539">1539</a></span>
-<span class="normal"><a href="#__codelineno-0-1540">1540</a></span>
-<span class="normal"><a href="#__codelineno-0-1541">1541</a></span>
-<span class="normal"><a href="#__codelineno-0-1542">1542</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1499" name="__codelineno-0-1499"></a><span class="k">def</span><span class="w"> </span><span class="nf">encode_cf_time</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">unit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">calendar</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"standard"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a><span class="w">    </span><span class="sd">"""Convert a date string / datetime to a coordinate's numeric CF scale.</span>
-<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a>
-<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a><span class="sd">    The inverse of :func:`decode_cf_time` for a single value: used to translate a</span>
-<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a><span class="sd">    user-supplied selection bound back to the time axis's stored numbers.</span>
-<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a>
-<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a><span class="sd">        value: A date string, :class:`datetime`, or anything :class:`pandas.Timestamp`</span>
-<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a><span class="sd">            accepts.</span>
-<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a><span class="sd">        unit: The CF unit string the numeric scale is expressed in.</span>
-<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a><span class="sd">        calendar: The CF calendar name.</span>
-<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>
-<a id="__codelineno-0-1511" name="__codelineno-0-1511"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1512" name="__codelineno-0-1512"></a><span class="sd">        float: ``value`` expressed in ``unit`` on the given ``calendar``, to the microsecond.</span>
-<a id="__codelineno-0-1513" name="__codelineno-0-1513"></a>
-<a id="__codelineno-0-1514" name="__codelineno-0-1514"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1515" name="__codelineno-0-1515"></a><span class="sd">        - A date as an offset:</span>
-<a id="__codelineno-0-1516" name="__codelineno-0-1516"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1517" name="__codelineno-0-1517"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.utils import encode_cf_time</span>
-<a id="__codelineno-0-1518" name="__codelineno-0-1518"></a><span class="sd">            &gt;&gt;&gt; encode_cf_time("2024-01-02", "hours since 2024-01-01")</span>
-<a id="__codelineno-0-1519" name="__codelineno-0-1519"></a><span class="sd">            24.0</span>
-<a id="__codelineno-0-1520" name="__codelineno-0-1520"></a>
-<a id="__codelineno-0-1521" name="__codelineno-0-1521"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1522" name="__codelineno-0-1522"></a><span class="sd">        - The nanosecond axis ``DatasetCollection.to_netcdf`` writes:</span>
-<a id="__codelineno-0-1523" name="__codelineno-0-1523"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1524" name="__codelineno-0-1524"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.utils import encode_cf_time</span>
-<a id="__codelineno-0-1525" name="__codelineno-0-1525"></a><span class="sd">            &gt;&gt;&gt; encode_cf_time("1970-01-01T00:00:01", "nanoseconds since 1970-01-01")</span>
-<a id="__codelineno-0-1526" name="__codelineno-0-1526"></a><span class="sd">            1000000000.0</span>
-<a id="__codelineno-0-1527" name="__codelineno-0-1527"></a>
-<a id="__codelineno-0-1528" name="__codelineno-0-1528"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1529" name="__codelineno-0-1529"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1530" name="__codelineno-0-1530"></a>    <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span><span class="p">,</span> <span class="n">hour</span><span class="p">,</span> <span class="n">minute</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">microsecond</span> <span class="o">=</span> <span class="n">_datetime_components</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
-<a id="__codelineno-0-1531" name="__codelineno-0-1531"></a>    <span class="n">dt</span> <span class="o">=</span> <span class="n">cftime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span>
-<a id="__codelineno-0-1532" name="__codelineno-0-1532"></a>        <span class="n">year</span><span class="p">,</span>
-<a id="__codelineno-0-1533" name="__codelineno-0-1533"></a>        <span class="n">month</span><span class="p">,</span>
-<a id="__codelineno-0-1534" name="__codelineno-0-1534"></a>        <span class="n">day</span><span class="p">,</span>
-<a id="__codelineno-0-1535" name="__codelineno-0-1535"></a>        <span class="n">hour</span><span class="p">,</span>
-<a id="__codelineno-0-1536" name="__codelineno-0-1536"></a>        <span class="n">minute</span><span class="p">,</span>
-<a id="__codelineno-0-1537" name="__codelineno-0-1537"></a>        <span class="n">second</span><span class="p">,</span>
-<a id="__codelineno-0-1538" name="__codelineno-0-1538"></a>        <span class="n">microsecond</span><span class="p">,</span>
-<a id="__codelineno-0-1539" name="__codelineno-0-1539"></a>        <span class="n">calendar</span><span class="o">=</span><span class="n">calendar</span><span class="p">,</span>
-<a id="__codelineno-0-1540" name="__codelineno-0-1540"></a>    <span class="p">)</span>
-<a id="__codelineno-0-1541" name="__codelineno-0-1541"></a>    <span class="n">countable</span><span class="p">,</span> <span class="n">scale</span> <span class="o">=</span> <span class="n">_cftime_units</span><span class="p">(</span><span class="n">unit</span><span class="p">)</span>
-<a id="__codelineno-0-1542" name="__codelineno-0-1542"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">cftime</span><span class="o">.</span><span class="n">date2num</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span> <span class="n">countable</span><span class="p">,</span> <span class="n">calendar</span><span class="p">))</span> <span class="o">*</span> <span class="n">scale</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1543">1543</a></span>
+<span class="normal"><a href="#__codelineno-0-1544">1544</a></span>
+<span class="normal"><a href="#__codelineno-0-1545">1545</a></span>
+<span class="normal"><a href="#__codelineno-0-1546">1546</a></span>
+<span class="normal"><a href="#__codelineno-0-1547">1547</a></span>
+<span class="normal"><a href="#__codelineno-0-1548">1548</a></span>
+<span class="normal"><a href="#__codelineno-0-1549">1549</a></span>
+<span class="normal"><a href="#__codelineno-0-1550">1550</a></span>
+<span class="normal"><a href="#__codelineno-0-1551">1551</a></span>
+<span class="normal"><a href="#__codelineno-0-1552">1552</a></span>
+<span class="normal"><a href="#__codelineno-0-1553">1553</a></span>
+<span class="normal"><a href="#__codelineno-0-1554">1554</a></span>
+<span class="normal"><a href="#__codelineno-0-1555">1555</a></span>
+<span class="normal"><a href="#__codelineno-0-1556">1556</a></span>
+<span class="normal"><a href="#__codelineno-0-1557">1557</a></span>
+<span class="normal"><a href="#__codelineno-0-1558">1558</a></span>
+<span class="normal"><a href="#__codelineno-0-1559">1559</a></span>
+<span class="normal"><a href="#__codelineno-0-1560">1560</a></span>
+<span class="normal"><a href="#__codelineno-0-1561">1561</a></span>
+<span class="normal"><a href="#__codelineno-0-1562">1562</a></span>
+<span class="normal"><a href="#__codelineno-0-1563">1563</a></span>
+<span class="normal"><a href="#__codelineno-0-1564">1564</a></span>
+<span class="normal"><a href="#__codelineno-0-1565">1565</a></span>
+<span class="normal"><a href="#__codelineno-0-1566">1566</a></span>
+<span class="normal"><a href="#__codelineno-0-1567">1567</a></span>
+<span class="normal"><a href="#__codelineno-0-1568">1568</a></span>
+<span class="normal"><a href="#__codelineno-0-1569">1569</a></span>
+<span class="normal"><a href="#__codelineno-0-1570">1570</a></span>
+<span class="normal"><a href="#__codelineno-0-1571">1571</a></span>
+<span class="normal"><a href="#__codelineno-0-1572">1572</a></span>
+<span class="normal"><a href="#__codelineno-0-1573">1573</a></span>
+<span class="normal"><a href="#__codelineno-0-1574">1574</a></span>
+<span class="normal"><a href="#__codelineno-0-1575">1575</a></span>
+<span class="normal"><a href="#__codelineno-0-1576">1576</a></span>
+<span class="normal"><a href="#__codelineno-0-1577">1577</a></span>
+<span class="normal"><a href="#__codelineno-0-1578">1578</a></span>
+<span class="normal"><a href="#__codelineno-0-1579">1579</a></span>
+<span class="normal"><a href="#__codelineno-0-1580">1580</a></span>
+<span class="normal"><a href="#__codelineno-0-1581">1581</a></span>
+<span class="normal"><a href="#__codelineno-0-1582">1582</a></span>
+<span class="normal"><a href="#__codelineno-0-1583">1583</a></span>
+<span class="normal"><a href="#__codelineno-0-1584">1584</a></span>
+<span class="normal"><a href="#__codelineno-0-1585">1585</a></span>
+<span class="normal"><a href="#__codelineno-0-1586">1586</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1543" name="__codelineno-0-1543"></a><span class="k">def</span><span class="w"> </span><span class="nf">encode_cf_time</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">unit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">calendar</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"standard"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<a id="__codelineno-0-1544" name="__codelineno-0-1544"></a><span class="w">    </span><span class="sd">"""Convert a date string / datetime to a coordinate's numeric CF scale.</span>
+<a id="__codelineno-0-1545" name="__codelineno-0-1545"></a>
+<a id="__codelineno-0-1546" name="__codelineno-0-1546"></a><span class="sd">    The inverse of :func:`decode_cf_time` for a single value: used to translate a</span>
+<a id="__codelineno-0-1547" name="__codelineno-0-1547"></a><span class="sd">    user-supplied selection bound back to the time axis's stored numbers.</span>
+<a id="__codelineno-0-1548" name="__codelineno-0-1548"></a>
+<a id="__codelineno-0-1549" name="__codelineno-0-1549"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1550" name="__codelineno-0-1550"></a><span class="sd">        value: A date string, :class:`datetime`, or anything :class:`pandas.Timestamp`</span>
+<a id="__codelineno-0-1551" name="__codelineno-0-1551"></a><span class="sd">            accepts.</span>
+<a id="__codelineno-0-1552" name="__codelineno-0-1552"></a><span class="sd">        unit: The CF unit string the numeric scale is expressed in.</span>
+<a id="__codelineno-0-1553" name="__codelineno-0-1553"></a><span class="sd">        calendar: The CF calendar name.</span>
+<a id="__codelineno-0-1554" name="__codelineno-0-1554"></a>
+<a id="__codelineno-0-1555" name="__codelineno-0-1555"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1556" name="__codelineno-0-1556"></a><span class="sd">        float: ``value`` expressed in ``unit`` on the given ``calendar``, to the microsecond.</span>
+<a id="__codelineno-0-1557" name="__codelineno-0-1557"></a>
+<a id="__codelineno-0-1558" name="__codelineno-0-1558"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1559" name="__codelineno-0-1559"></a><span class="sd">        - A date as an offset:</span>
+<a id="__codelineno-0-1560" name="__codelineno-0-1560"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1561" name="__codelineno-0-1561"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.utils import encode_cf_time</span>
+<a id="__codelineno-0-1562" name="__codelineno-0-1562"></a><span class="sd">            &gt;&gt;&gt; encode_cf_time("2024-01-02", "hours since 2024-01-01")</span>
+<a id="__codelineno-0-1563" name="__codelineno-0-1563"></a><span class="sd">            24.0</span>
+<a id="__codelineno-0-1564" name="__codelineno-0-1564"></a>
+<a id="__codelineno-0-1565" name="__codelineno-0-1565"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1566" name="__codelineno-0-1566"></a><span class="sd">        - The nanosecond axis ``DatasetCollection.to_netcdf`` writes:</span>
+<a id="__codelineno-0-1567" name="__codelineno-0-1567"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1568" name="__codelineno-0-1568"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.utils import encode_cf_time</span>
+<a id="__codelineno-0-1569" name="__codelineno-0-1569"></a><span class="sd">            &gt;&gt;&gt; encode_cf_time("1970-01-01T00:00:01", "nanoseconds since 1970-01-01")</span>
+<a id="__codelineno-0-1570" name="__codelineno-0-1570"></a><span class="sd">            1000000000.0</span>
+<a id="__codelineno-0-1571" name="__codelineno-0-1571"></a>
+<a id="__codelineno-0-1572" name="__codelineno-0-1572"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1573" name="__codelineno-0-1573"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1574" name="__codelineno-0-1574"></a>    <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span><span class="p">,</span> <span class="n">hour</span><span class="p">,</span> <span class="n">minute</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">microsecond</span> <span class="o">=</span> <span class="n">_datetime_components</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+<a id="__codelineno-0-1575" name="__codelineno-0-1575"></a>    <span class="n">dt</span> <span class="o">=</span> <span class="n">cftime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span>
+<a id="__codelineno-0-1576" name="__codelineno-0-1576"></a>        <span class="n">year</span><span class="p">,</span>
+<a id="__codelineno-0-1577" name="__codelineno-0-1577"></a>        <span class="n">month</span><span class="p">,</span>
+<a id="__codelineno-0-1578" name="__codelineno-0-1578"></a>        <span class="n">day</span><span class="p">,</span>
+<a id="__codelineno-0-1579" name="__codelineno-0-1579"></a>        <span class="n">hour</span><span class="p">,</span>
+<a id="__codelineno-0-1580" name="__codelineno-0-1580"></a>        <span class="n">minute</span><span class="p">,</span>
+<a id="__codelineno-0-1581" name="__codelineno-0-1581"></a>        <span class="n">second</span><span class="p">,</span>
+<a id="__codelineno-0-1582" name="__codelineno-0-1582"></a>        <span class="n">microsecond</span><span class="p">,</span>
+<a id="__codelineno-0-1583" name="__codelineno-0-1583"></a>        <span class="n">calendar</span><span class="o">=</span><span class="n">calendar</span><span class="p">,</span>
+<a id="__codelineno-0-1584" name="__codelineno-0-1584"></a>    <span class="p">)</span>
+<a id="__codelineno-0-1585" name="__codelineno-0-1585"></a>    <span class="n">countable</span><span class="p">,</span> <span class="n">scale</span> <span class="o">=</span> <span class="n">_cftime_units</span><span class="p">(</span><span class="n">unit</span><span class="p">)</span>
+<a id="__codelineno-0-1586" name="__codelineno-0-1586"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">cftime</span><span class="o">.</span><span class="n">date2num</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span> <span class="n">countable</span><span class="p">,</span> <span class="n">calendar</span><span class="p">))</span> <span class="o">*</span> <span class="n">scale</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -10367,57 +10606,57 @@ file say", not "what does this axis mean".</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1797">1797</a></span>
-<span class="normal"><a href="#__codelineno-0-1798">1798</a></span>
-<span class="normal"><a href="#__codelineno-0-1799">1799</a></span>
-<span class="normal"><a href="#__codelineno-0-1800">1800</a></span>
-<span class="normal"><a href="#__codelineno-0-1801">1801</a></span>
-<span class="normal"><a href="#__codelineno-0-1802">1802</a></span>
-<span class="normal"><a href="#__codelineno-0-1803">1803</a></span>
-<span class="normal"><a href="#__codelineno-0-1804">1804</a></span>
-<span class="normal"><a href="#__codelineno-0-1805">1805</a></span>
-<span class="normal"><a href="#__codelineno-0-1806">1806</a></span>
-<span class="normal"><a href="#__codelineno-0-1807">1807</a></span>
-<span class="normal"><a href="#__codelineno-0-1808">1808</a></span>
-<span class="normal"><a href="#__codelineno-0-1809">1809</a></span>
-<span class="normal"><a href="#__codelineno-0-1810">1810</a></span>
-<span class="normal"><a href="#__codelineno-0-1811">1811</a></span>
-<span class="normal"><a href="#__codelineno-0-1812">1812</a></span>
-<span class="normal"><a href="#__codelineno-0-1813">1813</a></span>
-<span class="normal"><a href="#__codelineno-0-1814">1814</a></span>
-<span class="normal"><a href="#__codelineno-0-1815">1815</a></span>
-<span class="normal"><a href="#__codelineno-0-1816">1816</a></span>
-<span class="normal"><a href="#__codelineno-0-1817">1817</a></span>
-<span class="normal"><a href="#__codelineno-0-1818">1818</a></span>
-<span class="normal"><a href="#__codelineno-0-1819">1819</a></span>
-<span class="normal"><a href="#__codelineno-0-1820">1820</a></span>
-<span class="normal"><a href="#__codelineno-0-1821">1821</a></span>
-<span class="normal"><a href="#__codelineno-0-1822">1822</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1797" name="__codelineno-0-1797"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_cf_attributes</span><span class="p">(</span><span class="n">obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AttributeValue</span><span class="p">]:</span>
-<a id="__codelineno-0-1798" name="__codelineno-0-1798"></a><span class="w">    </span><span class="sd">"""Read a GDAL object's attributes the way a CF consumer needs them.</span>
-<a id="__codelineno-0-1799" name="__codelineno-0-1799"></a>
-<a id="__codelineno-0-1800" name="__codelineno-0-1800"></a><span class="sd">    The CF reader for every consumer of ``units`` / ``calendar`` / ``standard_name`` /</span>
-<a id="__codelineno-0-1801" name="__codelineno-0-1801"></a><span class="sd">    ``axis``. Use this rather than :func:`_read_attributes` wherever the attributes are</span>
-<a id="__codelineno-0-1802" name="__codelineno-0-1802"></a><span class="sd">    interpreted as CF: attributes alone omit ``units``, because GDAL moves it to the object's</span>
-<a id="__codelineno-0-1803" name="__codelineno-0-1803"></a><span class="sd">    unit slot, so a site that reads them raw silently loses it — which is how a time axis came</span>
-<a id="__codelineno-0-1804" name="__codelineno-0-1804"></a><span class="sd">    back undecodable, CF axis detection by units never fired, and a UGRID variable's unit</span>
-<a id="__codelineno-0-1805" name="__codelineno-0-1805"></a><span class="sd">    vanished on a round trip (#1078).</span>
-<a id="__codelineno-0-1806" name="__codelineno-0-1806"></a>
-<a id="__codelineno-0-1807" name="__codelineno-0-1807"></a><span class="sd">    :func:`_read_attributes` remains the right call for a verbatim view of what the file</span>
-<a id="__codelineno-0-1808" name="__codelineno-0-1808"></a><span class="sd">    declares (serialisation, round-trip writers); this one is for interpreting CF.</span>
-<a id="__codelineno-0-1809" name="__codelineno-0-1809"></a>
-<a id="__codelineno-0-1810" name="__codelineno-0-1810"></a><span class="sd">    The slot is the CF ``units`` for the netCDF and HDF5 drivers, which is where this matters.</span>
-<a id="__codelineno-0-1811" name="__codelineno-0-1811"></a><span class="sd">    Another multidim driver (Zarr, HDF-EOS) may fill it from a format-specific field, in which</span>
-<a id="__codelineno-0-1812" name="__codelineno-0-1812"></a><span class="sd">    case the reported ``units`` is that driver's unit rather than a CF attribute the file</span>
-<a id="__codelineno-0-1813" name="__codelineno-0-1813"></a><span class="sd">    literally declares — a reason to read attributes raw when the question is "what does this</span>
-<a id="__codelineno-0-1814" name="__codelineno-0-1814"></a><span class="sd">    file say", not "what does this axis mean".</span>
-<a id="__codelineno-0-1815" name="__codelineno-0-1815"></a>
-<a id="__codelineno-0-1816" name="__codelineno-0-1816"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1817" name="__codelineno-0-1817"></a><span class="sd">        obj: Any GDAL object exposing ``GetAttributes()`` and ``GetUnit()``.</span>
-<a id="__codelineno-0-1818" name="__codelineno-0-1818"></a>
-<a id="__codelineno-0-1819" name="__codelineno-0-1819"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1820" name="__codelineno-0-1820"></a><span class="sd">        dict[str, AttributeValue]: The object's attributes, including ``units``.</span>
-<a id="__codelineno-0-1821" name="__codelineno-0-1821"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1822" name="__codelineno-0-1822"></a>    <span class="k">return</span> <span class="n">_merge_unit</span><span class="p">(</span><span class="n">_read_attributes</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">obj</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1841">1841</a></span>
+<span class="normal"><a href="#__codelineno-0-1842">1842</a></span>
+<span class="normal"><a href="#__codelineno-0-1843">1843</a></span>
+<span class="normal"><a href="#__codelineno-0-1844">1844</a></span>
+<span class="normal"><a href="#__codelineno-0-1845">1845</a></span>
+<span class="normal"><a href="#__codelineno-0-1846">1846</a></span>
+<span class="normal"><a href="#__codelineno-0-1847">1847</a></span>
+<span class="normal"><a href="#__codelineno-0-1848">1848</a></span>
+<span class="normal"><a href="#__codelineno-0-1849">1849</a></span>
+<span class="normal"><a href="#__codelineno-0-1850">1850</a></span>
+<span class="normal"><a href="#__codelineno-0-1851">1851</a></span>
+<span class="normal"><a href="#__codelineno-0-1852">1852</a></span>
+<span class="normal"><a href="#__codelineno-0-1853">1853</a></span>
+<span class="normal"><a href="#__codelineno-0-1854">1854</a></span>
+<span class="normal"><a href="#__codelineno-0-1855">1855</a></span>
+<span class="normal"><a href="#__codelineno-0-1856">1856</a></span>
+<span class="normal"><a href="#__codelineno-0-1857">1857</a></span>
+<span class="normal"><a href="#__codelineno-0-1858">1858</a></span>
+<span class="normal"><a href="#__codelineno-0-1859">1859</a></span>
+<span class="normal"><a href="#__codelineno-0-1860">1860</a></span>
+<span class="normal"><a href="#__codelineno-0-1861">1861</a></span>
+<span class="normal"><a href="#__codelineno-0-1862">1862</a></span>
+<span class="normal"><a href="#__codelineno-0-1863">1863</a></span>
+<span class="normal"><a href="#__codelineno-0-1864">1864</a></span>
+<span class="normal"><a href="#__codelineno-0-1865">1865</a></span>
+<span class="normal"><a href="#__codelineno-0-1866">1866</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1841" name="__codelineno-0-1841"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_cf_attributes</span><span class="p">(</span><span class="n">obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AttributeValue</span><span class="p">]:</span>
+<a id="__codelineno-0-1842" name="__codelineno-0-1842"></a><span class="w">    </span><span class="sd">"""Read a GDAL object's attributes the way a CF consumer needs them.</span>
+<a id="__codelineno-0-1843" name="__codelineno-0-1843"></a>
+<a id="__codelineno-0-1844" name="__codelineno-0-1844"></a><span class="sd">    The CF reader for every consumer of ``units`` / ``calendar`` / ``standard_name`` /</span>
+<a id="__codelineno-0-1845" name="__codelineno-0-1845"></a><span class="sd">    ``axis``. Use this rather than :func:`_read_attributes` wherever the attributes are</span>
+<a id="__codelineno-0-1846" name="__codelineno-0-1846"></a><span class="sd">    interpreted as CF: attributes alone omit ``units``, because GDAL moves it to the object's</span>
+<a id="__codelineno-0-1847" name="__codelineno-0-1847"></a><span class="sd">    unit slot, so a site that reads them raw silently loses it — which is how a time axis came</span>
+<a id="__codelineno-0-1848" name="__codelineno-0-1848"></a><span class="sd">    back undecodable, CF axis detection by units never fired, and a UGRID variable's unit</span>
+<a id="__codelineno-0-1849" name="__codelineno-0-1849"></a><span class="sd">    vanished on a round trip (#1078).</span>
+<a id="__codelineno-0-1850" name="__codelineno-0-1850"></a>
+<a id="__codelineno-0-1851" name="__codelineno-0-1851"></a><span class="sd">    :func:`_read_attributes` remains the right call for a verbatim view of what the file</span>
+<a id="__codelineno-0-1852" name="__codelineno-0-1852"></a><span class="sd">    declares (serialisation, round-trip writers); this one is for interpreting CF.</span>
+<a id="__codelineno-0-1853" name="__codelineno-0-1853"></a>
+<a id="__codelineno-0-1854" name="__codelineno-0-1854"></a><span class="sd">    The slot is the CF ``units`` for the netCDF and HDF5 drivers, which is where this matters.</span>
+<a id="__codelineno-0-1855" name="__codelineno-0-1855"></a><span class="sd">    Another multidim driver (Zarr, HDF-EOS) may fill it from a format-specific field, in which</span>
+<a id="__codelineno-0-1856" name="__codelineno-0-1856"></a><span class="sd">    case the reported ``units`` is that driver's unit rather than a CF attribute the file</span>
+<a id="__codelineno-0-1857" name="__codelineno-0-1857"></a><span class="sd">    literally declares — a reason to read attributes raw when the question is "what does this</span>
+<a id="__codelineno-0-1858" name="__codelineno-0-1858"></a><span class="sd">    file say", not "what does this axis mean".</span>
+<a id="__codelineno-0-1859" name="__codelineno-0-1859"></a>
+<a id="__codelineno-0-1860" name="__codelineno-0-1860"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1861" name="__codelineno-0-1861"></a><span class="sd">        obj: Any GDAL object exposing ``GetAttributes()`` and ``GetUnit()``.</span>
+<a id="__codelineno-0-1862" name="__codelineno-0-1862"></a>
+<a id="__codelineno-0-1863" name="__codelineno-0-1863"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1864" name="__codelineno-0-1864"></a><span class="sd">        dict[str, AttributeValue]: The object's attributes, including ``units``.</span>
+<a id="__codelineno-0-1865" name="__codelineno-0-1865"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1866" name="__codelineno-0-1866"></a>    <span class="k">return</span> <span class="n">_merge_unit</span><span class="p">(</span><span class="n">_read_attributes</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">obj</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

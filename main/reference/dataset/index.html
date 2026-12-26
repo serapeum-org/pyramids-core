@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9729,8 +9729,9 @@ Hold "Ctrl" to enable pan &amp; zoom
     
 </div>
 <h2 id="architecture-the-engine-layer"><a class="toclink" href="#architecture-the-engine-layer">Architecture — the engine layer</a><a class="headerlink" href="#architecture-the-engine-layer" title="Permanent link">#</a></h2>
-<p><code>Dataset</code> is a thin <strong>facade</strong>: each family of operations lives in its own engine
-(<code>ds.io</code>, <code>ds.spatial</code>, …) and <code>ds.&lt;method&gt;(...)</code> forwards to <code>ds.&lt;engine&gt;.&lt;method&gt;(...)</code>.
+<p>Each family of operations lives in its own engine (<code>ds.io</code>, <code>ds.spatial</code>, …) and is called there:
+<code>ds.&lt;engine&gt;.&lt;method&gt;(...)</code>. <code>Dataset</code> itself has no forwarding methods; <code>NetCDF</code> does, for the reason given in
+<a href="../netcdf/public-api/#where-an-operation-lives-class-by-class">Where an operation lives</a>.
 The reference pages below are one per engine (COG's page lives in its own <strong>COG</strong> section).</p>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
     <div class="panzoom-info-box panzoom-info-box-top panzoom-hidden">
@@ -9756,14 +9757,14 @@ Hold "Ctrl" to enable pan &amp; zoom
 </button>
     </nav>
     <pre class="mermaid"><code>flowchart TB
-    DS(("Dataset&lt;br/&gt;facade"))
+    DS(("Dataset"))
     DS --&gt;|ds.io| IO["&lt;b&gt;IO&lt;/b&gt; · io.md&lt;br/&gt;read_array · write_array · to_file&lt;br/&gt;to_bytes · get_tile · to_xyz&lt;br/&gt;to_terrain_rgb · create_overviews"]
     DS --&gt;|ds.spatial| SP["&lt;b&gt;Spatial&lt;/b&gt; · spatial.md&lt;br/&gt;crop · to_crs · warped_view&lt;br/&gt;resample · align · wrap_longitude"]
     DS --&gt;|ds.analysis| AN["&lt;b&gt;Analysis&lt;/b&gt; · analysis.md&lt;br/&gt;stats · extract · sample · overlay&lt;br/&gt;proximity · masks · footprint · plot"]
     DS --&gt;|ds.bands| BA["&lt;b&gt;Bands&lt;/b&gt; · band_metadata.md&lt;br/&gt;attribute tables · colours&lt;br/&gt;add_band · change_no_data_value"]
     DS --&gt;|ds.cell| CE["&lt;b&gt;Cell&lt;/b&gt; · cell.md&lt;br/&gt;get_cell_coords · to_geodataframe&lt;br/&gt;cell_area · map ↔ array"]
     DS --&gt;|ds.georef| GE["&lt;b&gt;Georef&lt;/b&gt; · georef.md&lt;br/&gt;GCPs · RPCs · orthorectify&lt;br/&gt;set_gcps · georeference"]
-    DS --&gt;|ds.vectorize| VE["&lt;b&gt;Vectorize&lt;/b&gt; · vectorize.md&lt;br/&gt;contour · to_geodataframe&lt;br/&gt;cluster · translate"]
+    DS --&gt;|ds.vector| VE["&lt;b&gt;Vectorize&lt;/b&gt; · vectorize.md&lt;br/&gt;contour · to_geodataframe&lt;br/&gt;cluster · translate"]
     DS --&gt;|ds.cog| CG["&lt;b&gt;COG&lt;/b&gt; · cog/ section&lt;br/&gt;to_cog · validate_cog · info&lt;br/&gt;read_part · preview · read_tile"]</code></pre> 
     
 </div>
@@ -18003,7 +18004,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3327" name="__codelineno-0-3327"></a>
 <a id="__codelineno-0-3328" name="__codelineno-0-3328"></a>    <span class="nd">@property</span>
 <a id="__codelineno-0-3329" name="__codelineno-0-3329"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
-<a id="__codelineno-0-3330" name="__codelineno-0-3330"></a><span class="w">        </span><span class="sd">"""Shape (bands, rows, columns)."""</span>
+<a id="__codelineno-0-3330" name="__codelineno-0-3330"></a><span class="w">        </span><span class="sd">"""Shape `(band_count, rows, columns)`, the band count included when there is one band."""</span>
 <a id="__codelineno-0-3331" name="__codelineno-0-3331"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">columns</span>
 <a id="__codelineno-0-3332" name="__codelineno-0-3332"></a>
 <a id="__codelineno-0-3333" name="__codelineno-0-3333"></a>    <span class="nd">@property</span>
@@ -21523,7 +21524,7 @@ release deterministic on Windows.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Shape (bands, rows, columns).</p>
+        <p>Shape <code>(band_count, rows, columns)</code>, the band count included when there is one band.</p>
 
     </div>
 

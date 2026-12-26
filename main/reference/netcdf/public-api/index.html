@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5527,10 +5527,43 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#where-an-operation-lives-class-by-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where an operation lives, class by class
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-shapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two shapes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#opening-construction-and-lifetime" class="md-nav__link">
     <span class="md-ellipsis">
       
         Opening, construction and lifetime
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine-accessors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine accessors
       
     </span>
   </a>
@@ -7949,10 +7982,43 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#where-an-operation-lives-class-by-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where an operation lives, class by class
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-shapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two shapes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#opening-construction-and-lifetime" class="md-nav__link">
     <span class="md-ellipsis">
       
         Opening, construction and lifetime
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engine-accessors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engine accessors
       
     </span>
   </a>
@@ -8110,22 +8176,36 @@ concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> �
 (<code>NetCDF.concat([a, b], dim)</code>) and on a cube (<code>a.concat([b], dim)</code>, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 <a href="../">NetCDF Class</a> reference; this page is the index you scan to find the member you want.</p>
-<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 52 public members it does not redefine — 39 of those are declared in <code>Dataset</code>'s own
-body and the remaining 12 come from <code>RasterBase</code>. The rest of the raster API is reached through the
-engine accessors rather than inherited flat: the missing-data members (<code>where</code>, <code>fillna</code>, <code>isnull</code>,
-<code>notnull</code>) and the cell-wise members (<code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code>) live on <code>.analysis</code>, band handling
-on <code>.bands</code>, and the COG surface on <code>.cog</code>.
-147 of those are declared in <code>Dataset</code>'s own body and the
-remaining 15 come from <code>RasterBase</code> above it; the last one, <code>cf_history</code>, is the CF <code>history</code> provenance
-chain contributed by the <code>CFHistoryMixin</code> (shared with <code>DatasetCollection</code>). They live in the
+<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 52 public members it does not redefine: 39 of those are
+declared in <code>Dataset</code>'s own body, the remaining 12 come from <code>RasterBase</code>, and the last one, <code>cf_history</code>, is the CF
+<code>history</code> provenance chain contributed by the <code>CFHistoryMixin</code> (shared with <code>DatasetCollection</code>).</p>
+<p>The rest of the raster API is reached through the engine accessors rather than inherited flat: the missing-data
+members (<code>where</code>, <code>fillna</code>, <code>isnull</code>, <code>notnull</code>) and the cell-wise members (<code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code>) live
+on <code>.analysis</code>, band handling on <code>.bands</code>, and the COG surface on <code>.cog</code>. They are documented in the
 <a href="../../dataset/">Dataset reference</a> — the missing-data six under
 <a href="../../dataset/analysis/#missing-data-and-comparison">Missing data and comparison</a> and the four cell-wise
 members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise transforms</a>.</p>
+<h2 id="where-an-operation-lives-class-by-class"><a class="toclink" href="#where-an-operation-lives-class-by-class">Where an operation lives, class by class</a><a class="headerlink" href="#where-an-operation-lives-class-by-class" title="Permanent link">#</a></h2>
+<p>The classes do not follow one rule, and that is deliberate:</p>
+<ul>
+<li><strong><code>Dataset</code></strong> has no forwarding method. An operation is reached through its engine only, <code>ds.spatial.crop(...)</code>,
+  and the class itself keeps construction, properties and <code>plot</code>.</li>
+<li><strong><code>NetCDFBase</code></strong> also offers some engine operations directly, so <code>nc.sel(...)</code> is <code>nc.selection.sel(...)</code>. Of its
+  members, 62 only forward: 54 to <code>selection</code>, 4 to <code>variables</code>, 3 to <code>interop</code> and 1 to <code>analysis</code>. They keep the
+  spelling xarray users know, they are supported, and they are not deprecated.</li>
+<li><strong><code>MeshDataset</code></strong> follows <code>Dataset</code>: operations are on its engines, <code>mesh.spatial.crop(...)</code>. <code>plot</code> forwards, and
+  the few operations the class does itself, such as <code>drop_sel</code> and <code>concat</code>, are not on an engine.</li>
+<li><strong><code>DatasetCollection</code></strong> is the other way round: its operations are its own methods, <code>collection.crop(...)</code>, and
+  accessors such as <code>collection.spatial</code> group those same methods.</li>
+</ul>
+<p>A new operation goes on an engine. It gets a forwarding method on <code>NetCDFBase</code> only when it belongs with the ones
+there now, and it is then added to the list in <code>tests/guards/test_netcdf_forwarders_census.py</code>.</p>
+<h2 id="the-two-shapes"><a class="toclink" href="#the-two-shapes">The two shapes</a><a class="headerlink" href="#the-two-shapes" title="Permanent link">#</a></h2>
 <p>Two concrete shapes share this base, and several members behave differently across them:</p>
 <ul>
 <li>a <strong><code>NetCDF</code></strong> (the container) — what <code>read_file</code> / <code>from_bytes</code> / <code>from_array</code> return; <code>band_count == 0</code>;
   describes the file.</li>
-<li>a <strong>Variable</strong> — what <code>get_variable</code> / <code>variables[name]</code> / <code>sel</code> / <code>subset</code> return; <code>band_count &gt;= 1</code>;
+<li>a <strong>Variable</strong> — what <code>get_variable</code> / <code>variables[name]</code> / <code>sel</code> / <code>selection.subset</code> return; <code>band_count &gt;= 1</code>;
   behaves as a single raster.</li>
 </ul>
 <hr />
@@ -8169,6 +8249,35 @@ members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise t
 <tr>
 <td><code>close()</code></td>
 <td>Releases every GDAL handle this container holds, then closes the base.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="engine-accessors"><a class="toclink" href="#engine-accessors">Engine accessors</a><a class="headerlink" href="#engine-accessors" title="Permanent link">#</a></h2>
+<p>The four engines <code>NetCDFBase</code> defines itself. <code>spatial</code>, <code>vector</code>, <code>cell</code>, <code>bands</code>, <code>cog</code>, <code>glyph</code>, <code>georef</code> and
+<code>terrain</code> are inherited from <code>Dataset</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>analysis</code></td>
+<td>Statistics, missing data and cell-wise operations.</td>
+</tr>
+<tr>
+<td><code>interop</code></td>
+<td>Conversion to and from xarray, dask, kerchunk and a plain dict.</td>
+</tr>
+<tr>
+<td><code>io</code></td>
+<td>Reading and writing, including lazy reads of a variable.</td>
+</tr>
+<tr>
+<td><code>selection</code></td>
+<td>Selection by label or index, windowed reads (<code>subset</code>) and every operation along a dimension.</td>
 </tr>
 </tbody>
 </table>
@@ -8261,7 +8370,8 @@ members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise t
 </table>
 <h2 id="xarray-compatible-spellings"><a class="toclink" href="#xarray-compatible-spellings">xarray-compatible spellings</a><a class="headerlink" href="#xarray-compatible-spellings" title="Permanent link">#</a></h2>
 <p>Aliases so habits from xarray transfer without renaming anything. Each names its canonical member, and each
-docstring states where it diverges from the xarray member it echoes.</p>
+docstring states where it diverges from the xarray member it echoes. xarray's <code>dims</code> and <code>sizes</code> are
+<code>dimension_sizes</code> here, and its <code>attrs</code> is <code>global_attributes</code>.</p>
 <table>
 <thead>
 <tr>
@@ -8270,18 +8380,6 @@ docstring states where it diverges from the xarray member it echoes.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>dims</code></td>
-<td><code>{name: length}</code> — <strong>not</strong> <code>dimension_names</code>, a list. <code>sizes</code> is the durable spelling.</td>
-</tr>
-<tr>
-<td><code>sizes</code></td>
-<td>The same mapping as <code>dims</code>; xarray is turning its own <code>dims</code> into a set of names.</td>
-</tr>
-<tr>
-<td><code>attrs</code></td>
-<td><code>global_attributes</code> under xarray's name.</td>
-</tr>
 <tr>
 <td><code>coords</code></td>
 <td><code>{name: stored coordinate}</code> for every indexed dimension, from <code>get_dimension_values</code>.</td>
@@ -8388,10 +8486,6 @@ A variable with no raster plane is the exception — see each member's docstring
 <tr>
 <td><code>chunk()</code></td>
 <td>A lazy, dask-backed <code>LazyNetCDF</code> view of the cube — <code>compute</code>/<code>chunks</code>/<code>persist</code>.</td>
-</tr>
-<tr>
-<td><code>subset()</code></td>
-<td>Reads a windowed <code>(variable, time, bbox)</code> slice without materialising the cube.</td>
 </tr>
 <tr>
 <td><code>sel()</code></td>
@@ -8640,13 +8734,10 @@ A variable with no raster plane is the exception — see each member's docstring
 <td><code>resample()</code></td>
 <td>Resamples to a different cell size.</td>
 </tr>
-<tr>
-<td><code>warped_view()</code></td>
-<td>A lazy, reprojected view of a Variable — no data is read until used. Variable only.</td>
-</tr>
 </tbody>
 </table>
 <h2 id="editing-variables-in-place"><a class="toclink" href="#editing-variables-in-place">Editing variables in place</a><a class="headerlink" href="#editing-variables-in-place" title="Permanent link">#</a></h2>
+<p>Adding, replacing, removing and renaming a variable go through the <code>variables</code> mapping.</p>
 <table>
 <thead>
 <tr>
@@ -8656,19 +8747,19 @@ A variable with no raster plane is the exception — see each member's docstring
 </thead>
 <tbody>
 <tr>
-<td><code>set_variable()</code></td>
+<td><code>nc.variables.set()</code></td>
 <td>Writes a classic <code>Dataset</code> back into this container as an MDArray variable.</td>
 </tr>
 <tr>
-<td><code>add_variable()</code></td>
+<td><code>nc.variables.add()</code></td>
 <td>Copies MDArray variables in from another <code>NetCDF</code>.</td>
 </tr>
 <tr>
-<td><code>remove_variable()</code></td>
+<td><code>nc.variables.remove()</code></td>
 <td>Deletes a variable from this container.</td>
 </tr>
 <tr>
-<td><code>rename_variable()</code></td>
+<td><code>nc.variables.rename()</code></td>
 <td>Renames a variable in this container.</td>
 </tr>
 <tr>
@@ -8701,10 +8792,6 @@ A variable with no raster plane is the exception — see each member's docstring
 <tr>
 <td><code>metadata</code></td>
 <td>Structured metadata for this NetCDF (cached).</td>
-</tr>
-<tr>
-<td><code>meta_data</code></td>
-<td>Deprecated alias for <code>metadata</code>.</td>
 </tr>
 <tr>
 <td><code>refresh_metadata()</code></td>
