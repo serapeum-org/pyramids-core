@@ -33,6 +33,11 @@ from pyramids.base._cf_history import (
     stamps_history,
 )
 from pyramids.base._file_manager import discard_path_handles
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+    carry_packing,
+)
 from pyramids.base._plot_backends import (
     forward_kwargs,
     is_colorbar_spec,
@@ -43,9 +48,6 @@ from pyramids.base._reductions import gaps_as_nan
 from pyramids.base._summary import DEFAULT_METRICS, variable_summary
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
-    _is_identity_packing,
-    apply_unpack,
-    carry_packing,
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
 )

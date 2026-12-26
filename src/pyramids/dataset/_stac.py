@@ -3707,7 +3707,7 @@ def _packing_field(value: Any, identities: tuple[float, ...]) -> float | None:
     A band's `scale` / `offset` is only meaningful `raster:bands` metadata when
     it is finite and not an identity. A **zero scale** is refused along with
     `1.0`: the reader's identity check
-    (:func:`pyramids.base._utils._is_identity_packing`) deliberately declines to
+    (:func:`pyramids.base._packing._is_identity_packing`) deliberately declines to
     apply one, so publishing it would advertise packing nothing reads back.
 
     Args:

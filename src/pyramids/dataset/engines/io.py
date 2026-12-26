@@ -44,10 +44,12 @@ from pyramids.base._file_manager import (
     gdal_raster_open,
 )
 from pyramids.base._locks import DummyLock, default_lock
-from pyramids.base._stacklevel import _caller_stacklevel
-from pyramids.base._utils import (
+from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
+)
+from pyramids.base._stacklevel import _caller_stacklevel
+from pyramids.base._utils import (
     numpy_to_gdal_dtype,
     resolve_resampling,
 )
@@ -979,7 +981,7 @@ class _IO(_Engine["Dataset"]):
         plain raster (`None` when unset, unlike the normalising `Bands.scale` /
         `Bands.offset`), and a `NetCDFBase` variable's own `_scale` / `_offset` ahead of
         its band. The arithmetic goes through the shared
-        :func:`~pyramids.base._utils.apply_unpack` primitive, broadcasting a per-band
+        :func:`~pyramids.base._packing.apply_unpack` primitive, broadcasting a per-band
         `(bands, 1, 1)` scale/offset for an all-bands (3-D) read, so it works the same
         on eager numpy, masked and lazy dask arrays.
 

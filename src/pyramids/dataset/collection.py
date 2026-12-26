@@ -31,6 +31,10 @@ from pyramids.base._errors import (
 )
 from pyramids.base._file_manager import CachingFileManager, gdal_raster_open
 from pyramids.base._locks import default_lock
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.base._plot_backends import (
     forward_kwargs,
     is_colorbar_spec,
@@ -68,8 +72,6 @@ from pyramids.base._timeseries import (
 )
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
-    _is_identity_packing,
-    apply_unpack,
     resolve_resampling,
 )
 from pyramids.base.crs import crs_spec, epsg_from_user_input

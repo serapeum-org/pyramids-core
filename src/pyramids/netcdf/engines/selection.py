@@ -35,6 +35,10 @@ from shapely import box, contains_xy
 from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import AlignmentError
+from pyramids.base._packing import (
+    apply_unpack,
+    carry_band_packing,
+)
 from pyramids.base._reductions import (
     _check_min_periods,
     _check_window,
@@ -43,7 +47,6 @@ from pyramids.base._reductions import (
     window_positions,
 )
 from pyramids.base._timeseries import fit_bounds
-from pyramids.base._utils import apply_unpack, carry_band_packing
 from pyramids.base.crs import crs_equal, crs_spec, sr_from_epsg, sr_from_user_input
 from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
 from pyramids.dataset.engines._base import _Engine

@@ -2247,11 +2247,11 @@ from pyramids.netcdf.labeled import _LabeledArray
 from pyramids.netcdf._lazy import _apply_unpack
 # After
 from pyramids.netcdf import LabeledArray
-from pyramids.base._utils import apply_unpack  # canonical home
+from pyramids.base._packing import apply_unpack  # canonical home
 ```
 
 The `pyramids.netcdf._lazy.apply_unpack` / `_apply_unpack` re-export still resolves but is **deprecated** — import
-`apply_unpack` from `pyramids.base._utils`. The `_lazy` alias ships with the lazy layer and will leave core when that
+`apply_unpack` from `pyramids.base._packing`. The `_lazy` alias ships with the lazy layer and will leave core when that
 layer is extracted (see the lazy-plugin extraction plan, issue #1455).
 
 Also: the private modules `_kerchunk.py` -> `_kerchunk_facade.py` and `_kerchunk_native.py` -> `_kerchunk_builder.py`

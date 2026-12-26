@@ -10,7 +10,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.base._utils import apply_unpack
+from pyramids.base._packing import (
+    apply_unpack,
+)
 
 pytestmark = pytest.mark.core
 

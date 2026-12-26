@@ -28,9 +28,11 @@ from pyramids.base._domain import (
     no_data_candidates,
 )
 from pyramids.base._errors import NoDataValueError
+from pyramids.base._packing import (
+    carry_packing,
+)
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
-    carry_packing,
     resolve_resampling,
 )
 from pyramids.base.crs import (

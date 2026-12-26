@@ -42,6 +42,9 @@ from pyramids.base._errors import (
     FileFormatNotSupportedError,
     NoDataSentinelWarning,
 )
+from pyramids.base._packing import (
+    carry_band_packing,
+)
 from pyramids.base._plot_backends import (
     forward_kwargs,
     is_colorbar_spec,
@@ -55,7 +58,6 @@ from pyramids.base._utils import (
     # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
     # has to keep resolving for callers that already do it.
     DTYPE_CONVERSION_DF,  # noqa: F401
-    carry_band_packing,
     gdal_dtype_name,
     gdal_to_numpy_type,
     numpy_to_gdal_dtype,

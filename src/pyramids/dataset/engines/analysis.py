@@ -56,10 +56,12 @@ from pyramids.base._errors import (
     OutOfBoundsError,
     ReadOnlyError,
 )
-from pyramids.base._stacklevel import _caller_stacklevel
-from pyramids.base._utils import (
+from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
+)
+from pyramids.base._stacklevel import _caller_stacklevel
+from pyramids.base._utils import (
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
     require_cleopatra,

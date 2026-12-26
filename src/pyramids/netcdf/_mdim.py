@@ -28,7 +28,10 @@ from typing import Any
 import numpy as np
 from osgeo import gdal, osr
 
-from pyramids.base._utils import _is_identity_packing, apply_unpack
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
 
 #: PROJECTION attribute of the CF geostationary (GOES / Himawari / MTG) fixed-grid CRS.
 GEOSTATIONARY_PROJECTION = "Geostationary_Satellite"

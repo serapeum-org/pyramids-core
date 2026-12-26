@@ -34,7 +34,7 @@ Examples:
         >>> import pyramids.lazy_support as ls
         >>> ls.LAZY_SUPPORT_API_VERSION >= 1
         True
-        >>> from pyramids.base._utils import apply_unpack
+        >>> from pyramids.base._packing import apply_unpack
         >>> ls.apply_unpack is apply_unpack
         True
 
@@ -46,11 +46,13 @@ from pyramids.base._bootstrap import promote_gdal_symbols
 from pyramids.base._errors import OptionalPackageDoesNotExist, OverviewTargetError
 from pyramids.base._file_manager import CachingFileManager, gdal_mdarray_open
 from pyramids.base._locks import DummyLock, default_lock
+from pyramids.base._packing import (
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS, reduce_axis
 from pyramids.base._utils import (
-    _is_identity_packing,
-    apply_unpack,
     extra_hint,
     import_dask,
     import_dask_geopandas,
