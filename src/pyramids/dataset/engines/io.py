@@ -27,6 +27,7 @@ from osgeo_utils import gdal2xyz
 from pandas import DataFrame
 
 from pyramids._io import new_vsimem_path, read_vsi_bytes
+from pyramids.base._artifacts import unregister_vsimem
 from pyramids.base._band_layout import (
     normalize_band_selection,
 )
@@ -2918,6 +2919,7 @@ class _IO(_Engine["Dataset"]):
                 gdal.RmdirRecursive(vsi_dir)
             except RuntimeError:
                 pass
+            unregister_vsimem(vsi_dir)
         return payload
 
     def _tile_offsets(self, size: int = 256) -> Generator:

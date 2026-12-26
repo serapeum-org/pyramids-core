@@ -27,6 +27,7 @@ from pyproj.exceptions import CRSError as _PyprojCRSError
 
 from pyramids.base._artifacts import mint_vsimem
 from pyramids.base._errors import VectorDriverError
+from pyramids.base._io import silent_unlink
 from pyramids.base.crs import crs_from_user_input
 
 
@@ -141,6 +142,8 @@ def as_datasource(
 
             ```
     """
+    # Serialized first: if this raises there is no path to release.
+    geojson_bytes = gdf.to_json().encode("utf-8")
     mem_path = _new_vsimem_path()
     # We must write into osgeo.gdal's own /vsimem/ — geopandas' default
     # pyogrio engine uses its own bundled GDAL with a separate VFS, so a
@@ -148,16 +151,8 @@ def as_datasource(
     # store and `osgeo.gdal` would never see it. Round-tripping through
     # the GeoJSON serialization + `gdal.FileFromMemBuffer` guarantees
     # the file lands in the GDAL VFS we can open.
-    # track whether the vsimem file was actually written so the
-    # finally block only unlinks when there is something to unlink.
-    # If `gdf.to_json()` or `FileFromMemBuffer` raises, no file
-    # exists on /vsimem/ and `gdal.Unlink` would log a spurious
-    # warning about a missing path.
-    geojson_bytes = gdf.to_json().encode("utf-8")
-    file_written = False
     try:
         gdal.FileFromMemBuffer(mem_path, geojson_bytes)
-        file_written = True
         ds: ogr.DataSource | gdal.Dataset | None = (
             gdal.OpenEx(mem_path) if gdal_dataset else ogr.Open(mem_path)
         )
@@ -177,8 +172,7 @@ def as_datasource(
         finally:
             ds = None
     finally:
-        if file_written:
-            gdal.Unlink(mem_path)
+        silent_unlink(mem_path)
 
 
 @contextmanager
@@ -219,15 +213,16 @@ def as_vsimem_path(gdf: GeoDataFrame) -> Iterator[str]:
 
             ```
     """
+    # Serialized first: if this raises there is no path to release.
+    geojson_bytes = gdf.to_json().encode("utf-8")
     mem_path = _new_vsimem_path()
     # See the note in `as_datasource` for why we use
     # `gdal.FileFromMemBuffer` instead of `gdf.to_file`.
-    geojson_bytes = gdf.to_json().encode("utf-8")
-    gdal.FileFromMemBuffer(mem_path, geojson_bytes)
     try:
+        gdal.FileFromMemBuffer(mem_path, geojson_bytes)
         yield mem_path
     finally:
-        gdal.Unlink(mem_path)
+        silent_unlink(mem_path)
 
 
 def _source_layer_wkt(ds: ogr.DataSource | gdal.Dataset) -> str:
@@ -492,14 +487,12 @@ def datasource_to_gdf(ds: ogr.DataSource | gdal.Dataset) -> GeoDataFrame:
     # APIs, and hand a `BytesIO` to `geopandas.read_file` — which
     # pyogrio accepts and parses from memory.
     mem_path = _new_vsimem_path()
-    file_written = False
     try:
         result = gdal.VectorTranslate(mem_path, ds, format="GeoJSON")
         if result is None:
             raise VectorDriverError(
                 "gdal.VectorTranslate failed to materialize the DataSource to GeoJSON."
             )
-        file_written = True
         # Drop the translation handle before reading the /vsimem/ file
         # so GDAL flushes buffered output.
         result = None
@@ -522,9 +515,6 @@ def datasource_to_gdf(ds: ogr.DataSource | gdal.Dataset) -> GeoDataFrame:
             gdal.VSIFCloseL(vsi_file)
         gdf = _read_geojson_bytes(data, ds)
     finally:
-        # Under gdal.UseExceptions(), Unlink on a non-existent path
-        # raises RuntimeError and would mask whatever exception we
-        # raised above. Gate the cleanup on the write succeeding.
-        if file_written:
-            gdal.Unlink(mem_path)
+        # `silent_unlink` cannot mask an exception raised above, even when no file was written.
+        silent_unlink(mem_path)
     return gdf

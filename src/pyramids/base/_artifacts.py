@@ -30,6 +30,7 @@ call and are guaranteed to be cleaned up on exit.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import os
 import shutil
 import tempfile
@@ -42,14 +43,17 @@ _ROOT: str | None = None
 _VSIMEM_PATHS: list[str] = []
 _CLEANUP_ARMED = False
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 """Guards the module globals.
 
 Two threads building a VRT each mutate `_VSIMEM_PATHS` and race `_CLEANUP_ARMED`,
 and `cleanup()` pops from the same list — so a test-then-mutate on it (checking
 membership, then removing) can lose the race and raise. That matters because
 `unregister_vsimem` runs from a failure handler, where a `ValueError` from the
-cleanup would replace the real build error."""
+cleanup would replace the real build error.
+
+It is re-entrant because `unregister_vsimem` also runs from finalizers. Garbage
+collection can start one on a thread that already holds the lock."""
 
 
 def _arm_cleanup() -> None:
@@ -215,9 +219,10 @@ def unregister_vsimem(path: str) -> None:
         path: The in-memory GDAL path to forget. Unknown paths are ignored.
     """
     with _LOCK:
-        # Rebuild rather than test-then-remove: one atomic assignment, and no
-        # window in which a concurrent `cleanup()` pop makes `remove` raise.
-        _VSIMEM_PATHS[:] = [tracked for tracked in _VSIMEM_PATHS if tracked != path]
+        # A finalizer can run between the test and the removal and take the same entry.
+        with contextlib.suppress(ValueError):
+            while path in _VSIMEM_PATHS:
+                _VSIMEM_PATHS.remove(path)
 
 
 def cleanup() -> None:

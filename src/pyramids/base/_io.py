@@ -15,7 +15,7 @@ import numpy as np
 from osgeo import gdal, ogr  # gdal_array,
 
 from pyramids.base import remote
-from pyramids.base._artifacts import mint_vsimem
+from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._errors import FileFormatNotSupportedError
 
 if TYPE_CHECKING:
@@ -146,7 +146,7 @@ def new_vsimem_path(suffix: str = ".tif") -> str:
 
 
 def silent_unlink(path: str) -> None:
-    """:func:`osgeo.gdal.Unlink` that never raises.
+    """Remove a VSI file and stop tracking its path, without ever raising.
 
     Safe to register with :func:`weakref.finalize` — under
     ``gdal.UseExceptions()`` an ``Unlink`` on a path that is already gone
@@ -186,6 +186,7 @@ def silent_unlink(path: str) -> None:
         gdal.Unlink(path)
     except Exception:  # pragma: no cover  # nosec B110 - cleanup must never raise
         pass
+    unregister_vsimem(path)
 
 
 def read_vsi_bytes(path: str) -> bytes:
