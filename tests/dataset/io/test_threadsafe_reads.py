@@ -24,6 +24,7 @@ from pyramids.base._errors import OutOfBoundsError
 from pyramids.base._file_manager import ThreadLocalFileManager, gdal_raster_open
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.engines import io as io_engine
 from pyramids.dataset.window import Window
 
 pytestmark = pytest.mark.core
@@ -447,29 +448,27 @@ class TestReopenUsesTheProvedSource:
             f"111.0 means it reopened the decoy from the working directory"
         )
 
-    def test_the_dask_path_also_resolves_the_proved_source(self, tmp_path, monkeypatch):
-        """The dask reopen resolves the same source the threadsafe one does.
+    def test_a_lazy_read_opens_the_real_raster(self, tmp_path, monkeypatch):
+        """The lazy reader's file handle reads the raster, not a file sharing its label.
 
         Test scenario:
-            Issue #2003's second non-adopting site. `CachingFileManager` was constructed
-            with the same cosmetic label, so it had the identical exposure. `dask` is not
-            installed in the dev environment, so this asserts the resolver's answer rather
-            than driving a lazy read: the name handed to a reopen must be the proved
-            `/vsimem/` source, never the label.
+            Issue #2003 for `read_array(chunks=...)`. The lazy backend is not installed
+            here, so a stand-in keeps what it is handed, and the pixels are read through
+            the handle that a chunk task would open.
         """
         self._write(str(tmp_path / "dem.tif"), 111.0)
         payload = Path(self._write(str(tmp_path / "other.tif"), 999.0)).read_bytes()
         monkeypatch.chdir(tmp_path)
+        handed_over = {}
 
-        dataset = Dataset.from_bytes(payload, name="dem.tif")
-        resolved = dataset.io._reopenable_source()
-        assert resolved != dataset._file_name, (
-            "the resolver must not hand back the cosmetic label"
-        )
-        assert resolved is not None, "the resolver must find a reopenable source"
-        assert resolved.startswith("/vsimem/"), (
-            f"the resolved source must be the real /vsimem/ path, got {resolved!r}"
-        )
+        def backend(reader, **kwargs):
+            handed_over.update(kwargs)
+            return np.zeros(kwargs["shape"])
+
+        monkeypatch.setattr(io_engine, "require_backend_method", lambda *names: backend)
+        Dataset.from_bytes(payload, name="dem.tif").io.read_array(chunks=4)
+        with handed_over["manager"].acquire_context() as handle:
+            assert handle.GetRasterBand(1).ReadAsArray()[0, 0] == 999.0
 
 
 class TestReopenProbeFallsBackSafely:
