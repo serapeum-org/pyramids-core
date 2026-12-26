@@ -11,25 +11,19 @@ import numpy as np
 import pytest
 
 from pyramids.base.vertical import LayerCoordinate
-from pyramids.feature import STATION, FeatureCollection
+from pyramids.feature import STATION
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from tests.feature.conftest import point_gauges
 
 #: The sentinel the rhine stack actually declares, so the number is not invented for the test.
 SENTINEL = 2147483648.0
-
-
-def _gauges() -> FeatureCollection:
-    """Two named points."""
-    collection = FeatureCollection.from_xyz([0.0, 1.0], [50.0, 51.0], crs=4326)
-    collection["name"] = ["a", "b"]
-    return collection
 
 
 def _with_one_sentinel_cell() -> SamplingDataset:
     """Station `a`'s second step is the fill value; everything else is a real reading."""
     data = np.array([[1.0, 2.0], [SENTINEL, 3.0], [3.0, 4.0]])
     return SamplingDataset(
-        stations=_gauges(),
+        stations=point_gauges(2, names=["a", "b"]),
         cross_sections=None,
         variables={
             "value": SamplingVariable(
@@ -41,7 +35,7 @@ def _with_one_sentinel_cell() -> SamplingDataset:
             )
         },
         axis=SeriesAxis(values=np.arange(3.0)),
-        crs_wkt=_gauges().crs.to_wkt(),
+        crs_wkt=point_gauges(2, names=["a", "b"]).crs.to_wkt(),
     )
 
 
@@ -77,7 +71,7 @@ class TestTheSentinelIsBlankedInBothLayouts:
         """Nothing is masked when nothing is declared -- the sentinel number stays a datum."""
         data = np.array([[1.0, 2.0], [SENTINEL, 3.0], [3.0, 4.0]])
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(2, names=["a", "b"]),
             cross_sections=None,
             variables={
                 "value": SamplingVariable(
@@ -85,7 +79,7 @@ class TestTheSentinelIsBlankedInBothLayouts:
                 )
             },
             axis=SeriesAxis(values=np.arange(3.0)),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(2, names=["a", "b"]).crs.to_wkt(),
         )
         assert SENTINEL in dataset.to_dataframe()["value"].tolist()
 
@@ -98,7 +92,7 @@ class TestTheLayeredLayoutsAlsoMask:
         data = np.arange(12.0).reshape(3, 2, 2)
         data[1, 0, 1] = SENTINEL
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(2, names=["a", "b"]),
             cross_sections=None,
             variables={
                 "value": SamplingVariable(
@@ -111,7 +105,7 @@ class TestTheLayeredLayoutsAlsoMask:
             },
             axis=SeriesAxis(values=np.arange(3.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(2, names=["a", "b"]).crs.to_wkt(),
         )
         values = dataset.to_dataframe()["value"].to_numpy()
         assert np.isnan(values).sum() == 1, values.tolist()
@@ -124,7 +118,7 @@ class TestAStringColumnSurvives:
     def test_a_text_variable_is_returned_untouched(self):
         """The same guard `_without_nodata` needed -- a string array cannot take NaN."""
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(2, names=["a", "b"]),
             cross_sections=None,
             variables={
                 "label": SamplingVariable(
@@ -136,7 +130,7 @@ class TestAStringColumnSurvives:
                 )
             },
             axis=SeriesAxis(values=np.arange(3.0)),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(2, names=["a", "b"]).crs.to_wkt(),
         )
         assert sorted(dataset.to_dataframe()["label"].tolist()) == [
             "p",

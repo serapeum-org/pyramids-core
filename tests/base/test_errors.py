@@ -300,6 +300,10 @@ class TestErrorsReExport:
         )
 
 
+# Directory name the wheel vendors third-party packages under; never pyramids' own code.
+_VENDORED_DIR = "_vendor"
+
+
 class TestFacadeCompleteness:
     """`pyramids.errors` is the single public home, so nothing may be unreachable.
 
@@ -311,21 +315,34 @@ class TestFacadeCompleteness:
     """
 
     @staticmethod
-    def _declared_error_classes(package_root: Path) -> dict[str, list[str]]:
-        """Every public `*Error` / `*Warning` class defined under `src/pyramids`.
+    def _declared_error_classes(
+        package_root: Path | None = None,
+    ) -> dict[str, list[str]]:
+        """Every public `*Error` / `*Warning` class pyramids itself defines.
 
         Parsed with `ast` rather than imported, so the scan does not depend on
         optional extras being installed.
 
+        Vendored third-party code is skipped. The built wheel vendors `osgeo_utils`
+        under `pyramids/_vendor/`, and its `gdal2tiles.py` declares `GDALError` and
+        `Gdal2TilesError` -- GDAL's own classes, which `pyramids.errors` must not
+        claim and `except PyramidsError` was never meant to catch. A source checkout
+        has no `_vendor/`, so including it was invisible everywhere except the
+        wheel-verify jobs, where it failed the release gate.
+
         Args:
-            package_root: The package directory to scan.
+            package_root: The package directory to scan. Defaults to the installed
+                `pyramids` package; a test passes its own tree to exercise the
+                vendored-code exclusion without needing a built wheel.
 
         Returns:
             dict[str, list[str]]: Class name mapped to the modules declaring it.
         """
+        if package_root is None:
+            package_root = Path(pyramids.__file__).parent
         declared: dict[str, list[str]] = {}
         for module in package_root.rglob("*.py"):
-            if "_vendor" in module.relative_to(package_root).parts:
+            if _VENDORED_DIR in module.relative_to(package_root).parts:
                 continue
             tree = ast.parse(module.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
@@ -347,7 +364,7 @@ class TestFacadeCompleteness:
             attribute of the public facade. This is what caught three classes
             the audit itself missed.
         """
-        declared = self._declared_error_classes(Path(pyramids.__file__).parent)
+        declared = self._declared_error_classes()
         unreachable = {
             name: modules
             for name, modules in declared.items()
@@ -358,21 +375,40 @@ class TestFacadeCompleteness:
             + ", ".join(f"{n} ({'; '.join(m)})" for n, m in sorted(unreachable.items()))
         )
 
-    def test_vendored_error_classes_are_not_pyramids_own(self, tmp_path):
-        """Third-party code bundled in a wheel under `_vendor` is left out of the scan.
+    def test_vendored_third_party_errors_are_not_required_in_the_facade(self, tmp_path):
+        """A vendored package's own `*Error` classes must not be demanded of the facade.
+
+        Args:
+            tmp_path: pytest temporary directory, used as a synthetic package root.
 
         Test scenario:
-            Only a built wheel has `_vendor`, so a checkout cannot show the
-            difference. GDAL's `Gdal2TilesError` in there is not ours to export.
+            Built against a synthetic tree rather than the real package, because a source
+            checkout has no `_vendor/` -- that absence is precisely why shipping the
+            unfiltered scan broke only the wheel-verify jobs and passed every dev run.
+            `pyramids/_vendor/osgeo_utils/gdal2tiles.py` is the real case: it declares
+            `GDALError` and `Gdal2TilesError`, which belong to GDAL.
         """
-        vendored = tmp_path / "_vendor" / "osgeo_utils"
-        vendored.mkdir(parents=True)
-        (vendored / "gdal2tiles.py").write_text(
-            "class Gdal2TilesError(Exception): ...\n"
+        (tmp_path / "_vendor" / "osgeo_utils").mkdir(parents=True)
+        (tmp_path / "_vendor" / "osgeo_utils" / "gdal2tiles.py").write_text(
+            "class GDALError(Exception):\n    pass\n\n\n"
+            "class Gdal2TilesError(GDALError):\n    pass\n",
+            encoding="utf-8",
         )
-        (tmp_path / "own.py").write_text("class OwnError(Exception): ...\n")
+        (tmp_path / "own.py").write_text(
+            "class OwnPyramidsError(Exception):\n    pass\n", encoding="utf-8"
+        )
+
         declared = self._declared_error_classes(tmp_path)
-        assert declared == {"OwnError": ["own.py"]}, declared
+
+        assert "OwnPyramidsError" in declared, (
+            f"the scan must still find pyramids' own error classes, got {sorted(declared)}"
+        )
+        vendored = {"GDALError", "Gdal2TilesError"} & set(declared)
+        assert not vendored, (
+            f"vendored third-party error classes leaked into the facade requirement: "
+            f"{sorted(vendored)}. They are GDAL's, not pyramids', and demanding them in "
+            f"pyramids.errors fails every wheel-verify job while passing in a source tree."
+        )
 
     def test_mesh_topology_error_is_catchable_as_a_pyramids_error(self):
         """`NoMeshTopologyError` must be caught by `except PyramidsError`.

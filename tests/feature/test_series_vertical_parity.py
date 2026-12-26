@@ -14,23 +14,15 @@ import numpy as np
 import pytest
 
 from pyramids.base.vertical import LayerCoordinate
-from pyramids.feature import STATION, FeatureCollection
+from pyramids.feature import STATION
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
-
-
-def _gauges(n: int = 2) -> FeatureCollection:
-    """``n`` named points."""
-    collection = FeatureCollection.from_xyz(
-        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
-    )
-    collection["name"] = [f"g{i}" for i in range(n)]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 def _ragged_with_layers() -> SamplingDataset:
     """A ragged axis (runs of 2 and 3) with two uniform layers -- rank-2 layered variable."""
     return SamplingDataset(
-        stations=_gauges(2),
+        stations=point_gauges(2),
         cross_sections=None,
         variables={
             "level": SamplingVariable(
@@ -42,14 +34,14 @@ def _ragged_with_layers() -> SamplingDataset:
         },
         axis=SeriesAxis(values=np.arange(5.0), counts=np.array([2, 3])),
         layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-        crs_wkt=_gauges().crs.to_wkt(),
+        crs_wkt=point_gauges(2).crs.to_wkt(),
     )
 
 
 def _rectangular_with_layers() -> SamplingDataset:
     """The same dataset in the rectangular layout -- rank-3 layered variable."""
     return SamplingDataset(
-        stations=_gauges(2),
+        stations=point_gauges(2),
         cross_sections=None,
         variables={
             "level": SamplingVariable(
@@ -61,7 +53,7 @@ def _rectangular_with_layers() -> SamplingDataset:
         },
         axis=SeriesAxis(values=np.arange(3.0)),
         layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
-        crs_wkt=_gauges().crs.to_wkt(),
+        crs_wkt=point_gauges(2).crs.to_wkt(),
     )
 
 
@@ -124,7 +116,7 @@ class TestASingleLayerIsStillReducible:
     def test_one_uniform_layer_reduces(self):
         """A one-layer dataset IS one value per (step, location), so it is not refused."""
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "level": SamplingVariable(
@@ -136,7 +128,7 @@ class TestASingleLayerIsStillReducible:
             },
             axis=SeriesAxis(values=np.arange(3.0)),
             layer_coordinate=LayerCoordinate(values=[-1.0]),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(2).crs.to_wkt(),
         )
         collection = dataset.reduce(how=np.mean)
         np.testing.assert_allclose(np.asarray(collection["level"]), [2.0, 3.0])
@@ -144,7 +136,7 @@ class TestASingleLayerIsStillReducible:
     def test_a_layer_less_dataset_reduces(self):
         """And the ordinary 2-D case is untouched."""
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "level": SamplingVariable(
@@ -155,7 +147,7 @@ class TestASingleLayerIsStillReducible:
                 )
             },
             axis=SeriesAxis(values=np.arange(3.0)),
-            crs_wkt=_gauges().crs.to_wkt(),
+            crs_wkt=point_gauges(2).crs.to_wkt(),
         )
         np.testing.assert_allclose(
             np.asarray(dataset.reduce(how=np.mean)["level"]), [2.0, 3.0]
