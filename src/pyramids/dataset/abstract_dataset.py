@@ -576,9 +576,12 @@ class RasterBase(ABC):
                     candidate.RasterXSize == self.columns
                     and candidate.RasterYSize == self.rows
                     and candidate.RasterCount == self.band_count
+                    # Handle against handle. `self.geotransform` is not GDAL's: `NetCDFBase`
+                    # derives it from the coordinate arrays, so the same file can disagree
+                    # with itself and a readable raster would be refused.
                     and np.allclose(
                         candidate.GetGeoTransform(),
-                        tuple(self.geotransform),
+                        self.raster.GetGeoTransform(),
                         rtol=0,
                         atol=1e-9,
                     )

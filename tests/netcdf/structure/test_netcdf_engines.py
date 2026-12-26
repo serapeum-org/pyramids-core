@@ -18,6 +18,7 @@ engine methods.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -628,3 +629,31 @@ class TestVariableIOAccessorLazyRouting:
             with pytest.raises((OptionalPackageDoesNotExist, ValueError)):
                 var.io.read_array(chunks="auto")
         spy.assert_not_called()
+
+
+class TestClassicModeReopen:
+    """A netCDF opened in classic mode can be reopened by name, whatever its axes say."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "coards__4v__1d3-3d1__y-desc.nc",
+            "none__4v__1d1-2d2-3d1__curv.nc",
+            "ugrid__1v__3d1.nc",
+            "ugrid__6v__1d5-2d1.nc",
+        ],
+    )
+    def test_a_threadsafe_read_matches_the_plain_one(self, name):
+        """The reopen check compares files, not the geotransform derived from `lon`/`lat`.
+
+        Test scenario:
+            `NetCDFBase.geotransform` comes from the coordinate arrays, so for these files
+            it differs from the one GDAL reports for the same handle (x origin 198.75
+            against -161.25 in the first). Comparing the reopened file with it refused a
+            read of a file that had not changed.
+        """
+        path = Path("tests/data/netcdf") / name
+        nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
+        np.testing.assert_array_equal(
+            nc.io.read_array(threadsafe=True), nc.io.read_array()
+        )
