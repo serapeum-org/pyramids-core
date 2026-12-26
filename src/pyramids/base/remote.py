@@ -1043,53 +1043,100 @@ _VSICURL_FAST_READ_KNOBS: dict[str, str] = remote_read_preset()
 """Fast single-file `/vsicurl/` read preset enabled by `CloudConfig(vsicurl_tuning=True)`."""
 
 
-def asset_read_config(
-    href: str, gdal_env: dict[str, str] | None = None, *, fast_read: bool = True
-) -> AbstractContextManager[Any]:
-    """Return the GDAL config context for opening a remote asset -- the one both open paths use.
-
-    The STAC loader (`stac.load_asset`) and the dataset-side materialisation (`dataset._stac`) both
-    resolve the same href and apply the same signer, but used to install different GDAL config
-    before the open, so the same input behaved differently depending on which API opened it
-    (#2013). Both now call this, so the installed config is identical for an identical href+signer.
-
-    A remote asset read as a plain raster (`fast_read`, the default) gets the shared
-    `remote_read_preset()`; formats that need sibling files (NetCDF/GRIB) or are not read by GDAL
-    (Zarr) pass `fast_read=False` so the readdir skip does not hide a `.aux.xml` sidecar. The signer
-    env wins on a key conflict, and a local href always takes the signer env alone.
+def asset_read_env(
+    hrefs: str | Sequence[str],
+    gdal_env: Mapping[str, str] | None = None,
+    *,
+    fast_read: bool = True,
+) -> dict[str, str]:
+    """Return the GDAL options for reading remote assets, for a caller that has to store them.
 
     Args:
-        href: The resolved, already-signed asset href.
-        gdal_env: The signer's already-resolved GDAL config, or `None` (resolved once, not re-asked,
-            so a token-refreshing signer is not billed or split across the open).
-        fast_read: Apply the remote-read preset for a remote href. The caller sets it from the
-            reader it will use -- true for a GDAL raster, false for NetCDF/GRIB/Zarr.
+        hrefs: The resolved, already signed href, or every href read under these options.
+        gdal_env: The signer's GDAL options. They win over the shared ones.
+        fast_read: Include `remote_read_preset()` when any href is remote. Pass `False` for a format
+            that may need its sibling files (NetCDF, GRIB) or that GDAL does not read (Zarr).
 
     Returns:
-        A context manager installing the resolved config for the open.
+        dict[str, str]: The options; empty when there are none to set. When a local file is among
+        `hrefs`, `GDAL_DISABLE_READDIR_ON_OPEN` is left out even if the signer set it, because it
+        would hide that file's `.aux.xml` and world file.
 
     Examples:
-        - A remote raster open carries the shared preset:
+        - The signer's options are added to the shared ones:
             ```python
-            >>> asset_read_config("/vsicurl/https://h/a.tif").as_gdal_config()[
-            ...     "GDAL_DISABLE_READDIR_ON_OPEN"
-            ... ]
+            >>> from pyramids.base.remote import asset_read_env
+            >>> env = asset_read_env("https://h/a.tif", {"AWS_REQUEST_PAYER": "requester"})
+            >>> env["AWS_REQUEST_PAYER"], env["GDAL_DISABLE_READDIR_ON_OPEN"]
+            ('requester', 'EMPTY_DIR')
+
+            ```
+        - A local file in the list keeps its sidecars:
+            ```python
+            >>> from pyramids.base.remote import asset_read_env
+            >>> "GDAL_DISABLE_READDIR_ON_OPEN" in asset_read_env(["https://h/a.tif", "b.tif"])
+            False
+
+            ```
+        - Local files alone need no options:
+            ```python
+            >>> from pyramids.base.remote import asset_read_env
+            >>> asset_read_env("b.tif")
+            {}
+
+            ```
+    """
+    paths = [hrefs] if isinstance(hrefs, str) else list(hrefs)
+    remote = [is_remote(path) for path in paths]
+    env = dict(gdal_env or {})
+    if fast_read and any(remote):
+        env = {**remote_read_preset(), **env}
+        if not all(remote):
+            env.pop("GDAL_DISABLE_READDIR_ON_OPEN", None)
+    return env
+
+
+def asset_read_config(
+    hrefs: str | Sequence[str],
+    gdal_env: Mapping[str, str] | None = None,
+    *,
+    fast_read: bool = True,
+) -> AbstractContextManager[Any]:
+    """Return the context that installs `asset_read_env` around one read.
+
+    Every way of opening a STAC asset uses it, so the same href and signer are read with the same
+    GDAL options whichever API is called.
+
+    Args:
+        hrefs: The resolved, already signed href, or every href the read opens.
+        gdal_env: The signer's GDAL options, already resolved: asking a signer twice could refresh a
+            token between two halves of one read.
+        fast_read: See `asset_read_env`.
+
+    Returns:
+        A context manager; it does nothing when there are no options to set.
+
+    Examples:
+        - A remote raster is read with the shared options:
+            ```python
+            >>> from pyramids.base.remote import asset_read_config
+            >>> config = asset_read_config("/vsicurl/https://h/a.tif").as_gdal_config()
+            >>> config["GDAL_DISABLE_READDIR_ON_OPEN"]
             'EMPTY_DIR'
 
             ```
-        - A non-raster (or local) open keeps the signer env alone:
+        - A remote NetCDF file is read with the signer's options alone:
             ```python
+            >>> from pyramids.base.remote import asset_read_config
             >>> env = {"AWS_REQUEST_PAYER": "requester"}
             >>> asset_read_config("s3://b/cube.nc", env, fast_read=False).as_gdal_config()
             {'AWS_REQUEST_PAYER': 'requester'}
 
             ```
     """
-    if fast_read and is_remote(href):
-        return CloudConfig(
-            extra={**remote_read_preset(), **(gdal_env or {})}, path=href
-        )
-    return cloud_config_from_env(gdal_env, path=href)
+    return cloud_config_from_env(
+        asset_read_env(hrefs, gdal_env, fast_read=fast_read), path=hrefs
+    )
 
 
 # Config keys GDAL's object-store handlers read *per path* (via
@@ -2192,7 +2239,7 @@ class CloudConfig:
             ...     vsi_cache=True,
             ... ).as_gdal_config()
             >>> sorted(cfg.items())
-            [('GDAL_HTTP_MAX_RETRY', '5'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60'), ('VSI_CACHE', 'TRUE')]
+            [('GDAL_HTTP_MAX_RETRY', '10'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60'), ('VSI_CACHE', 'TRUE')]
 
             ```
 
@@ -2341,7 +2388,7 @@ class CloudConfig:
                 ...     http_timeout=60,
                 ... ).as_gdal_config()
                 >>> sorted(cfg.items())
-                [('GDAL_HTTP_MAX_RETRY', '5'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60')]
+                [('GDAL_HTTP_MAX_RETRY', '10'), ('GDAL_HTTP_RETRY_DELAY', '2.0'), ('GDAL_HTTP_TIMEOUT', '60')]
 
                 ```
             - ``vsi_cache=True`` / ``False`` maps to ``VSI_CACHE=TRUE`` / ``FALSE``:
