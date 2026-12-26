@@ -48,10 +48,12 @@ from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
 )
+from pyramids.base._resampling import (
+    resolve_resampling,
+)
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     numpy_to_gdal_dtype,
-    resolve_resampling,
 )
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
 from pyramids.base.protocols import ArrayLike, is_lazy

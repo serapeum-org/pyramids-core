@@ -56,6 +56,10 @@ from pyramids.base._reductions import (
     validate_min_count,
     weighted_statistic,
 )
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+    resolve_resampling,
+)
 from pyramids.base._timeseries import (
     anomaly_axis,
     argextremum_axis,
@@ -69,10 +73,6 @@ from pyramids.base._timeseries import (
     polyfit_axis,
     rank_axis,
     theil_sen_axis,
-)
-from pyramids.base._utils import (
-    DEFAULT_RESAMPLING,
-    resolve_resampling,
 )
 from pyramids.base.crs import crs_spec, epsg_from_user_input
 from pyramids.base.georeference import GeoReference

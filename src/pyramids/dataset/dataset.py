@@ -51,8 +51,11 @@ from pyramids.base._plot_backends import (
     reject_mpl_only_params,
     render_via_backend,
 )
-from pyramids.base._utils import (
+from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
+    resolve_resampling,
+)
+from pyramids.base._utils import (
     # Re-exported, not used here. The dtype catalogue was defined in this module's
     # import namespace before it moved down to `base`, and it is a public name in a
     # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
@@ -61,7 +64,6 @@ from pyramids.base._utils import (
     gdal_dtype_name,
     gdal_to_numpy_type,
     numpy_to_gdal_dtype,
-    resolve_resampling,
 )
 from pyramids.base.crs import (
     PROJECTED_AXIS_UNITS,
@@ -738,10 +740,10 @@ def _resolve_band_resampling(
     """Expand a scalar / per-band `resampling` spec to one method name per band.
 
     Every method name is validated up front with
-    :func:`~pyramids.base._utils.resolve_resampling`, so a typo is reported
+    :func:`~pyramids.base._resampling.resolve_resampling`, so a typo is reported
     before any pixel is warped instead of silently falling back to a GDAL
     default. Bands a dict leaves out keep
-    :data:`~pyramids.base._utils.DEFAULT_RESAMPLING`.
+    :data:`~pyramids.base._resampling.DEFAULT_RESAMPLING`.
 
     Args:
         resampling: `None` (every band keeps the historical nearest-neighbour
@@ -6088,7 +6090,7 @@ class Dataset(RasterBase):
                 only). `None` (default) keeps the historical nearest-neighbour
                 behaviour for every band. A method name (`"bilinear"`,
                 `"cubic"`, `"average"`, … — any key of
-                :data:`~pyramids.base._utils.INTERPOLATION_METHODS`) applies to
+                :data:`~pyramids.base._resampling.INTERPOLATION_METHODS`) applies to
                 every band, and a `{band name: method}` mapping sets it per
                 band, so a continuous band can be interpolated while a
                 categorical one (a cloud mask, a class map) stays on nearest.

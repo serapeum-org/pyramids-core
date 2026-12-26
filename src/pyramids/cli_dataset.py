@@ -33,7 +33,7 @@ from pyramids.base._errors import AlignmentError
 from pyramids.base._packing import (
     carry_packing,
 )
-from pyramids.base._utils import (
+from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
 from pyramids.base.crs import crs_spec, sr_from_user_input, sr_from_wkt

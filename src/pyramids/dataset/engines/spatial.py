@@ -31,7 +31,7 @@ from pyramids.base._errors import NoDataValueError
 from pyramids.base._packing import (
     carry_packing,
 )
-from pyramids.base._utils import (
+from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
 )
@@ -1297,7 +1297,7 @@ class _Spatial(_Engine["Dataset"]):
             method: GDAL resampling algorithm constant (e.g.
                 ``gdal.GRA_NearestNeighbour``, ``gdal.GRA_Bilinear``,
                 ``gdal.GRA_Cubic``). Resolve a method *name* through
-                :func:`pyramids.base._utils.resolve_resampling` when calling
+                :func:`pyramids.base._resampling.resolve_resampling` when calling
                 from outside :meth:`to_crs`.
 
         Returns:

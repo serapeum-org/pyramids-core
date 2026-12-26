@@ -31,7 +31,9 @@ from osgeo import gdal
 
 from pyramids.base._axes import AXIS_NAME_FAMILIES
 from pyramids.base._errors import CRSError, ReadOnlyError
-from pyramids.base._utils import resolve_cog_predictor
+from pyramids.base._resampling import (
+    resolve_cog_predictor,
+)
 from pyramids.base.crs import epsg_from_user_input
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.cog.options import CreationOptions
@@ -63,7 +65,7 @@ further gated on the sample width: a sub-natural ``NBITS`` on an *unsigned-integ
 source (e.g. the ``12`` a ``SENTINEL2`` ``UInt16`` read carries) is promoted to
 the dtype's natural width (``UInt16 -> 16``, ``UInt32 -> 32``) and only then keeps
 ``PREDICTOR=2`` — a width the predictor cannot honour falls back to no predictor
-(see :func:`pyramids.base._utils.resolve_cog_predictor` and
+(see :func:`pyramids.base._resampling.resolve_cog_predictor` and
 :func:`pyramids.dataset.cog.options._promote_nbits`). ``NBITS`` itself is also
 absent here: promoted per-source by ``Compression._to_options`` during ``to_cog``
 so the output never inherits a width that clips, while an explicit caller ``NBITS``
@@ -74,7 +76,7 @@ back-compat and as documentation; :func:`write_cog` no longer applies it directl
 
 
 # Back-compat alias: the dtype→predictor rule now lives in
-# ``pyramids.base._utils`` so the engine and facade share one definition (ARC-2).
+# `pyramids.base._resampling` so the engine and facade share one definition (ARC-2).
 _resolve_predictor = resolve_cog_predictor
 
 

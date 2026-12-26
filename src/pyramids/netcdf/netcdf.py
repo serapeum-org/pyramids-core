@@ -45,9 +45,11 @@ from pyramids.base._plot_backends import (
     render_via_backend,
 )
 from pyramids.base._reductions import gaps_as_nan
+from pyramids.base._resampling import (
+    DEFAULT_RESAMPLING,
+)
 from pyramids.base._summary import DEFAULT_METRICS, variable_summary
 from pyramids.base._utils import (
-    DEFAULT_RESAMPLING,
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
 )
