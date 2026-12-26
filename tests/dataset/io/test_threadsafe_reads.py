@@ -524,3 +524,37 @@ class TestReopenProbeFallsBackSafely:
         assert dataset._reopenable_name() is None, (
             "a MEM dataset cannot be reopened and must say so"
         )
+
+
+class TestReopenRefusalMessage:
+    """The refusal names the reads that need a second handle, and why this one cannot."""
+
+    @pytest.mark.parametrize("kwargs", [{"threadsafe": True}, {"chunks": 4}])
+    def test_a_raster_with_no_path_says_so(self, kwargs):
+        """A warped view is not an in-memory dataset, and the message does not call it one."""
+        source = Dataset.from_array(
+            np.ones((8, 8), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(5, 48), cell_size=0.01, epsg=4326),
+        )
+        view = source.spatial.to_crs(3857)
+        with pytest.raises(ValueError, match="reopenable path") as refusal:
+            view.io.read_array(**kwargs)
+        message = str(refusal.value)
+        assert "chunks=" in message and "threadsafe=True" in message
+        assert "it has no path of its own" in message
+        assert "in-memory" not in message
+
+    def test_a_path_that_changed_is_quoted(self):
+        """A file replaced by a different grid is named, so the caller knows which one."""
+        path = "/vsimem/reopen_refusal_changed.tif"
+        driver = gdal.GetDriverByName("GTiff")
+        dataset = Dataset(driver.Create(path, 8, 8, 1, gdal.GDT_Float32))
+        try:
+            gdal.Unlink(path)
+            driver.Create(path, 4, 4, 1, gdal.GDT_Float32).FlushCache()
+            with pytest.raises(ValueError, match="no longer opens") as refusal:
+                dataset.io.read_array(threadsafe=True)
+            assert path in str(refusal.value)
+        finally:
+            dataset.close()
+            gdal.Unlink(path)

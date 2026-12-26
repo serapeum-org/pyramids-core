@@ -871,18 +871,19 @@ class _IO(_Engine["Dataset"]):
         return {"open_options": options} if options else None
 
     def _require_reopenable_path(self) -> str:
-        """Return the dataset's path if per-thread handles can reopen it.
+        """Return the path a second handle can reopen this dataset from.
 
-        Per-thread reads work by opening one read-only handle per thread from
-        the dataset's path. ``/vsimem/`` paths qualify (the virtual filesystem
-        is process-global); a pure MEM dataset (empty description) does not.
+        Thread-safe reads open one read-only handle per thread, and lazy reads open
+        one when the graph is computed. `/vsimem/` paths qualify (the virtual
+        filesystem is process-global); a raster with no path of its own, such as an
+        in-memory one or a warped view, does not.
 
         Returns:
             str: The reopenable path.
 
         Raises:
-            ValueError: The dataset has no reopenable path (in-memory MEM
-                dataset). Write it to disk or ``/vsimem/`` first.
+            ValueError: The dataset has no path, or its path no longer opens to the
+                same raster.
         """
         # The PROVED source, not the cosmetic label. `_file_name` is a name, not an
         # identity: `from_bytes(data, name="dem.tif")` stamps a label, and handing that
@@ -891,10 +892,15 @@ class _IO(_Engine["Dataset"]):
         # label was already caught here; a wrong one was not.
         path = self._ds._reopenable_name()
         if not path:
+            description = self._ds.raster.GetDescription()
+            if description and self._ds.driver_type != "memory":
+                reason = f"{description!r} no longer opens to the same raster"
+            else:
+                reason = "it has no path of its own"
             raise ValueError(
-                "threadsafe reads need a reopenable path: this dataset is a "
-                "pure in-memory (MEM) dataset. Write it to disk or /vsimem/ "
-                "(e.g. to_file) first."
+                "read_array(chunks=...) and read_array(threadsafe=True) open the raster a "
+                f"second time, so they need a reopenable path, and {reason}. Save it with "
+                "to_file() and read that file instead."
             )
         return path
 
