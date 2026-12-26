@@ -204,7 +204,7 @@ def _validate_fill_value(fill_value: float, dtype: np.dtype) -> None:
 def _stack_bands(
     read_band: Callable[[int], Any], band: int | None, count: int
 ) -> np.typing.NDArray:
-    """Read one band, or every band into a ``(band, rows, cols)`` buffer.
+    """Read one band, or every band into a `(band, rows, cols)` buffer.
 
     Both read paths -- the plain windowed read and the decimated one -- spelled
     this out: `band is None` on a multi-band raster means every band stacked on
@@ -221,7 +221,11 @@ def _stack_bands(
         count: The raster's band count.
 
     Returns:
-        np.typing.NDArray: The stacked 3-D array, or the single band's 2-D one.
+        np.typing.NDArray: The stacked 3-D array, or the single band's 2-D one. Bands
+        of different types are stacked in their common type, as `np.stack` would.
+
+    Raises:
+        ValueError: The bands to stack do not all have the same shape.
 
     Examples:
         - `None` on a multi-band raster stacks, leading axis first:
@@ -245,7 +249,29 @@ def _stack_bands(
             ```
     """
     if band is None and count > 1:
-        result = np.stack([read_band(index) for index in range(count)], axis=0)
+        # Fill one buffer as the bands arrive. Collecting them first and stacking after
+        # would hold the whole raster twice.
+        plane = np.asarray(read_band(0))
+        dtypes = [plane.dtype]
+        result = np.empty((count, *plane.shape), dtype=plane.dtype)
+        result[0] = plane
+        for index in range(1, count):
+            # Let go of the last band before reading the next.
+            del plane
+            plane = np.asarray(read_band(index))
+            if plane.shape != result.shape[1:]:
+                raise ValueError(
+                    f"all bands must have the same shape to be stacked: band {index} is "
+                    f"{plane.shape}, band 0 is {result.shape[1:]}."
+                )
+            dtypes.append(plane.dtype)
+            dtype = np.result_type(*dtypes)
+            if dtype != result.dtype:
+                # A wider band: widen what is already read rather than cut this one down.
+                widened = np.empty(result.shape, dtype=dtype)
+                widened[:index] = result[:index]
+                result = widened
+            result[index] = plane
     else:
         # `read_band` reaches GDAL's untyped `ReadAsArray`, so the single-band
         # arm is `Any` where the stacked one is already an ndarray.
