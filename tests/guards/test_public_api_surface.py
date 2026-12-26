@@ -14,7 +14,9 @@ import pyramids.dataset.dataset as dataset_module
 import pyramids.feature as feature_package
 import pyramids.feature.bbox as feature_bbox
 import pyramids.netcdf.utils as netcdf_utils
-from pyramids.base._utils import DTYPE_CONVERSION_DF
+from pyramids.base._dtypes import (
+    DTYPE_CONVERSION_DF,
+)
 
 
 def _public_functions_defined_here(module) -> list[str]:
@@ -126,7 +128,7 @@ class TestTheDtypeTableStaysImportableFromItsOldHome:
         """The public module keeps offering the name the table moved away from.
 
         Test scenario:
-            The dtype catalogue moved down to ``pyramids.base._utils`` so ``base`` would
+            The dtype catalogue moved down to `pyramids.base._dtypes` so ``base`` would
             stop reaching up. ``pyramids.dataset.dataset`` is a public module and the
             table was a public name in it, so ``from pyramids.dataset.dataset import
             DTYPE_CONVERSION_DF`` used to work; dropping it is a break no caller was
@@ -141,11 +143,11 @@ class TestTheDtypeTableStaysImportableFromItsOldHome:
 
         Test scenario:
             Two tables that drift apart would be worse than one missing name: a caller
-            reading the dataset module's copy and a caller reading ``base._utils``' copy
+            reading the dataset module's copy and a caller reading `base._dtypes`'s copy
             would disagree about which dtypes exist.
         """
         assert dataset_module.DTYPE_CONVERSION_DF is DTYPE_CONVERSION_DF, (
-            "the re-export must alias pyramids.base._utils.DTYPE_CONVERSION_DF"
+            "the re-export must alias pyramids.base._dtypes.DTYPE_CONVERSION_DF"
         )
 
 

@@ -25,7 +25,7 @@ from pyramids.base._band_layout import (
     normalize_band_selection,
 )
 from pyramids.base._domain import is_no_data, is_stored_no_data
-from pyramids.base._utils import (
+from pyramids.base._dtypes import (
     gdal_to_ogr_dtype,
 )
 from pyramids.base.crs import (

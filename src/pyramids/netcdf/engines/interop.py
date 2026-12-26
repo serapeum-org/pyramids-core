@@ -26,12 +26,14 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import TimeDecodingWarning
 from pyramids.base._optional_deps import _XARRAY_HINT
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
     import_xarray,
-    numpy_to_gdal_dtype,
 )
 from pyramids.base.remote import is_remote
 from pyramids.dataset.engines._base import _Engine

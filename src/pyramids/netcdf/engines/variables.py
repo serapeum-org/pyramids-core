@@ -36,13 +36,13 @@ from pyramids.base._dataframe_grid import (
     reshape_to_grid,
     value_columns,
 )
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import FileFormatNotSupportedError
 from pyramids.base._packing import (
     _is_identity_packing,
     write_packing,
-)
-from pyramids.base._utils import (
-    numpy_to_gdal_dtype,
 )
 from pyramids.base.crs import sr_from_epsg, sr_from_user_input
 from pyramids.base.georeference import GeoReference

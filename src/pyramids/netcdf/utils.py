@@ -17,7 +17,9 @@ from osgeo import gdal, osr
 # that imports it. `decode_cf_time` below is what reads them back, so the
 # names stay importable from here for every caller that already does.
 from pyramids.base._cf_epoch import CF_EPOCH, CF_EPOCH_CALENDAR, cf_epoch_units
-from pyramids.base._utils import gdal_to_numpy_dtype
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+)
 
 # Keep simple, JSON-serializable attribute values only
 AttributeScalar: TypeAlias = bool | int | float | str

@@ -34,13 +34,13 @@ from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import FailedToSaveError
 from pyramids.base._resampling import (
     default_cog_overview_resampling,
     resolve_cog_predictor,
-)
-from pyramids.base._utils import (
-    numpy_to_gdal_dtype,
 )
 from pyramids.base.remote import remote_read_preset
 

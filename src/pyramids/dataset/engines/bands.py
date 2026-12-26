@@ -24,10 +24,12 @@ from pyramids.base._color_interp import (
     gdal_constant_to_color_name,
 )
 from pyramids.base._domain import is_no_data
-from pyramids.base._errors import NoDataValueError, ReadOnlyError
-from pyramids.base._utils import (
+from pyramids.base._dtypes import (
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
+)
+from pyramids.base._errors import NoDataValueError, ReadOnlyError
+from pyramids.base._utils import (
     require_cleopatra,
 )
 from pyramids.base.crs import crs_spec

@@ -32,6 +32,10 @@ from pyramids.base._cf_history import (
     history_as_text,
     stamps_history,
 )
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._packing import (
     _is_identity_packing,
@@ -49,10 +53,6 @@ from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
 from pyramids.base._summary import DEFAULT_METRICS, variable_summary
-from pyramids.base._utils import (
-    gdal_to_numpy_dtype,
-    numpy_to_gdal_dtype,
-)
 from pyramids.base.crs import (
     VERTICAL_AXIS_NAMES,
     VERTICAL_STANDARD_NAMES,

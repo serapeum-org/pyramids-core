@@ -35,6 +35,16 @@ from pyramids.base._dataframe_grid import (
     value_columns,
 )
 from pyramids.base._domain import INHERIT_NO_DATA, inherit_no_data
+from pyramids.base._dtypes import (
+    # Re-exported, not used here. The dtype catalogue was defined in this module's
+    # import namespace before it moved down to `base`, and it is a public name in a
+    # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
+    # has to keep resolving for callers that already do it.
+    DTYPE_CONVERSION_DF,  # noqa: F401
+    gdal_dtype_name,
+    gdal_to_numpy_type,
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     AlignmentError,
     ContainerRasterWarning,
@@ -54,16 +64,6 @@ from pyramids.base._plot_backends import (
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
-)
-from pyramids.base._utils import (
-    # Re-exported, not used here. The dtype catalogue was defined in this module's
-    # import namespace before it moved down to `base`, and it is a public name in a
-    # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
-    # has to keep resolving for callers that already do it.
-    DTYPE_CONVERSION_DF,  # noqa: F401
-    gdal_dtype_name,
-    gdal_to_numpy_type,
-    numpy_to_gdal_dtype,
 )
 from pyramids.base.crs import (
     PROJECTED_AXIS_UNITS,
@@ -1004,7 +1004,7 @@ def _numeric_scalar(other: Real) -> Any:
           ```
 
     See Also:
-        pyramids.base._utils.numpy_to_gdal_dtype: The mapping an object-dtype
+        pyramids.base._dtypes.numpy_to_gdal_dtype: The mapping an object-dtype
             result would fail, which is what this narrowing avoids.
     """
     ordinary = isinstance(other, (int, float, np.integer, np.floating))
@@ -3916,7 +3916,7 @@ class Dataset(RasterBase):
 
         See Also:
             gdal_dtype: The raw GDAL type constants these are derived from.
-            pyramids.base._utils.gdal_dtype_name: The per-code mapping.
+            pyramids.base._dtypes.gdal_dtype_name: The per-code mapping.
         """
         return [gdal_dtype_name(code) for code in self.gdal_dtype]
 

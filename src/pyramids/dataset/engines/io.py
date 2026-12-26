@@ -32,6 +32,9 @@ from pyramids.base._band_layout import (
 )
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     FailedToSaveError,
     OutOfBoundsError,
@@ -52,9 +55,6 @@ from pyramids.base._resampling import (
     resolve_resampling,
 )
 from pyramids.base._stacklevel import _caller_stacklevel
-from pyramids.base._utils import (
-    numpy_to_gdal_dtype,
-)
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
 from pyramids.base.protocols import ArrayLike, is_lazy
 from pyramids.base.remote import ambient_store_config, is_network_backed

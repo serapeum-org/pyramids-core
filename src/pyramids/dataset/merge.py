@@ -28,12 +28,12 @@ from pyramids.base._domain import (
     inherit_no_data,
     no_data_candidates,
 )
+from pyramids.base._dtypes import (
+    gdal_to_numpy_type,
+)
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
-)
-from pyramids.base._utils import (
-    gdal_to_numpy_type,
 )
 from pyramids.base.remote import (
     ambient_store_config,

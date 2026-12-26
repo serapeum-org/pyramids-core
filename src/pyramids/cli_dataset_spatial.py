@@ -41,11 +41,11 @@ from pyramids._cli_shared import (
     resolve_vector_driver,
 )
 from pyramids._cli_shared import refuse_existing as _refuse_existing
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
-)
-from pyramids.base._utils import (
-    numpy_to_gdal_dtype,
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection

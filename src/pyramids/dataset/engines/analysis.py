@@ -50,6 +50,10 @@ from pyramids.base._domain import (
     is_stored_no_data,
     occurs_in,
 )
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     AlignmentError,
     NoDataCollisionWarning,
@@ -62,8 +66,6 @@ from pyramids.base._packing import (
 )
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._utils import (
-    gdal_to_numpy_dtype,
-    numpy_to_gdal_dtype,
     require_cleopatra,
 )
 from pyramids.base.protocols import as_numpy, is_lazy
