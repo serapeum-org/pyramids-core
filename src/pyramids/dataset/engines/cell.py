@@ -509,9 +509,8 @@ class _Cell(_Engine["Dataset"]):
         elif crs.is_projected:
             # `unit_conversion_factor` is metres per CRS unit, so it squares.
             metres = crs.axis_info[0].unit_conversion_factor
-            # `pixel_area` is the value object's own `abs(determinant)`. Reaching into
-            # the six-tuple for it meant knowing the layout `GeoTransform` exists to
-            # hide, and the same expression lived in two other places.
+            # `pixel_area` takes the skew terms into account, so a sheared cell gets its
+            # true area.
             one = GeoTransform(*geo).pixel_area * metres * metres / scale
             if one <= 0.0:
                 raise ValueError(_NO_EXTENT)

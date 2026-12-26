@@ -207,9 +207,7 @@ class EagerRead(ReadStrategy):
     def read(self, io: _IO, req: ReadRequest, window: Any) -> Any:
         """Read all bands or a single band directly, optionally masking the result."""
         # Function-scoped to break the io -> _read_strategies -> io cycle: `io.py`
-        # imports `READ_STRATEGIES` from this module at import time, so naming
-        # `_stack_bands` at module level fails with "cannot import name
-        # '_stack_bands' from partially initialized module".
+        # imports `READ_STRATEGIES` from this module at import time.
         from pyramids.dataset.engines.io import _stack_bands
 
         band = req.band
@@ -230,9 +228,8 @@ class EagerRead(ReadStrategy):
                 return io._ds._iloc(index).ReadAsArray()
             return io._read_block(index, window)
 
-        # `_stack_bands` owns what `band=None` means -- every band stacked on a leading
-        # axis, or one band read flat, with `None` on a single-band raster meaning band
-        # 0. This site spelled that rule out again across two nested branches.
+        # `_stack_bands` owns what `band=None` means: every band stacked on a leading
+        # axis, or band 0 read flat on a single-band raster.
         arr: Any = _stack_bands(read_one, band, io._ds.band_count)
         if req.masked:
             arr = io._to_masked(arr, band, window=window)

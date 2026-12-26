@@ -72,7 +72,7 @@ def _overview_levels_for_tiling(
 
     Returns:
         tuple[int, ...]: Powers of two to hand to `BuildOverviews`, empty when
-            the raster already fits inside a tile.
+            the raster's longer side is under two tiles.
     """
     levels: list[int] = []
     factor = 2
@@ -296,8 +296,14 @@ class _Terrain(_Engine["Dataset"]):
 
         Returns:
             DataFrame or None: Columns `lon`, `lat` and one per band, one row per
-            cell. Cells that are no-data in every selected band are left out. `None`
-            when `path` is given.
+            cell. `lon` and `lat` are the cell centre in the raster's own CRS, and the
+            band values are the stored ones, not unpacked. Cells that are no-data in
+            every selected band are left out, except where the no-data value is `nan`,
+            which matches nothing. `None` when `path` is given.
+
+        Raises:
+            TypeError: `bands` is a `bool` or a `str`.
+            ValueError: `bands` is empty or holds an out-of-range index.
 
         Examples:
             - Export a two-cell raster:
@@ -338,11 +344,10 @@ class _Terrain(_Engine["Dataset"]):
         #   * skip a cell only when EVERY selected band is nodata there (gdal2xyz's
         #     whole-pixel `array_equal(src_nodata, pixel)` test), and skip nothing at all
         #     when any selected band lacks a nodata value.
-        # Assumes all selected bands share one storage dtype (always true for a raster
-        # pyramids builds — `from_array` is uniform and GTiff forbids mixed per-band
-        # dtypes). `values.dtype` is then GDAL's single read dtype, matching the one
-        # `gdal2xyz` casts every band to; on a hypothetical mixed-dtype handle the two
-        # could differ, but pyramids never constructs one.
+        # The match holds while the bands share one storage dtype, as in every raster
+        # `from_array` builds and every GTiff. On a mixed one, such as a VRT of an int16
+        # and a float32 file, the values come back in the bands' common dtype, where
+        # `gdal2xyz` casts every band to the dtype of the raster's first one.
         values, rows, cols = ds.io._flatten_cells(selected, unpack=False)
         nodata = [ds.no_data_value[b] for b in selected]
         if None not in nodata:
@@ -393,7 +398,9 @@ class _Terrain(_Engine["Dataset"]):
             ValueError: `band` is out of range, or `resampling` is unknown.
             DriverNotExistError: `pyramid=None` and `path` has no extension, or one
                 the driver catalog does not know.
-            FailedToSaveError: GDAL refused the write.
+            RuntimeError: GDAL refused the write, for example because the directory
+                of a single output file does not exist.
+            FailedToSaveError: The same, when GDAL exceptions are switched off.
 
         Examples:
             - Write one terrarium-encoded raster (tagged `+SKIP`, it writes a file):
@@ -435,8 +442,7 @@ class _Terrain(_Engine["Dataset"]):
                 # failure rather than a slowdown. An on-disk GTiff streams, and
                 # carries its overviews in the same file. Applied whether or not
                 # a reprojection happened: a source already in EPSG:3857 needs
-                # the pyramid just as much, and skipping it left the common
-                # pre-prepared case paying full-resolution reads per tile.
+                # the pyramid just as much.
                 scratch_dir = tempfile.mkdtemp(prefix="pyramids_terrain_rgb_")
                 scratch_path = str(Path(scratch_dir) / "source.tif")
                 staged = gdal.GetDriverByName("GTiff").CreateCopy(
@@ -524,12 +530,13 @@ class _Terrain(_Engine["Dataset"]):
         Raises:
             DriverNotExistError: `path` has no extension, or one the driver catalog
                 does not know.
-            FailedToSaveError: The resolved driver refused the write.
+            RuntimeError: The resolved driver refused the write.
+            FailedToSaveError: The same, when GDAL exceptions are switched off.
         """
         elevation = np.asarray(source._read_array(band=band), dtype=float)
         # The sentinel in the units `elevation` is in. The terrain encoder looks for it
-        # to make those cells transparent; the stored `-9999` is never present in a
-        # packed band's physical read, so the gap was encoded as opaque terrain.
+        # to make those cells transparent, and the stored `-9999` is never present in a
+        # packed band's physical read.
         stack = _terrain_rgba_stack(
             elevation,
             source.analysis._physical_no_data(band),
@@ -540,9 +547,8 @@ class _Terrain(_Engine["Dataset"]):
         mem = self._terrain_byte_dataset(
             stack, source.geotransform, source.raster.GetProjection()
         )
-        # From the extension for every format, not just PNG: `.jpg` fell into
-        # the GTiff branch and wrote a GTiff named .jpg. `for_copy` because
-        # this writes with CreateCopy, which PNG and JPEG support.
+        # The driver comes from the extension for every format. `for_copy` because
+        # this writes with `CreateCopy`, which PNG and JPEG support.
         driver = resolve_output_driver(path, for_copy=True)
         out = gdal.GetDriverByName(driver).CreateCopy(str(path), mem)
         if out is None:
@@ -653,7 +659,8 @@ class _Terrain(_Engine["Dataset"]):
             nodata: The band's declared (stored) no-data value, or `None`.
 
         Raises:
-            FailedToSaveError: GDAL could not warp the tile or write its PNG.
+            RuntimeError: GDAL could not warp the tile or write its PNG.
+            FailedToSaveError: The same, when GDAL exceptions are switched off.
         """
         west, south, east, north = _xyz_bounds_3857(zoom, x, y)
         warp_kwargs: dict[str, Any] = {
@@ -671,8 +678,7 @@ class _Terrain(_Engine["Dataset"]):
                 f"GDAL could not warp the terrain-RGB tile {zoom}/{x}/{y}."
             )
         # The warp moves stored counts (GDAL carries the band's scale through it), so the
-        # tile is unpacked here and matched against the sentinel in the same units --
-        # otherwise a packed DEM was encoded as counts, a hundred times the real height.
+        # tile is unpacked here and matched against the sentinel in the same units.
         scale, offset = source._effective_packing(band)
         elevation = np.asarray(
             apply_unpack(

@@ -39,8 +39,7 @@ def grid_size(
 
     Raises:
         ValueError: A resolution component is not a strictly positive finite
-            number, or a
-            dimension exceeds `max_px`.
+            number, or a dimension exceeds `max_px`.
 
     Examples:
         - A ten-unit extent at unit resolution:
@@ -73,11 +72,10 @@ def grid_size(
             than a bare span and resolution.
     """
     x_res, y_res = res
-    # Finite AND strictly positive. `<= 0` alone lets `nan` and `inf` through: `nan`
-    # fails every comparison, so it reached `round()` and surfaced as a bare "cannot
-    # convert float NaN to integer", and `inf` divided to 0.0 and was clamped to a 1x1
-    # grid with no error at all -- a plausible, wrong answer, which is the whole reason
-    # callers are asked to come here instead of writing `int(span / res)`.
+    # Finite as well as positive. `<= 0` alone lets both through: `nan` fails every
+    # comparison and reaches `round()`, which raises "cannot convert float NaN to
+    # integer", and `inf` divides to 0.0, which the clamp below turns into a 1x1 grid
+    # with no error at all.
     if not all(math.isfinite(value) and value > 0 for value in (x_res, y_res)):
         raise ValueError(
             f"resolution must be a strictly positive, finite number on each axis, "

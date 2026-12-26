@@ -537,22 +537,23 @@ class RasterBase(ABC):
             )
 
     def _reopenable_name(self) -> str | None:
-        """A name that reopens to this same grid, or `None` to materialise instead.
+        """A name GDAL reopens to this same grid, or `None` when there is none.
 
         `file_name` is **not** an identity. `from_bytes(data, name="dem.tif")` stamps a
         cosmetic label, so trusting it hands back whatever `dem.tif` happens to sit in
-        the process's working directory -- silently, with no error. A classic
-        `NETCDF:"/data/x.nc":tos` subdataset string mangles the same way. GDAL's own
-        description survives both, so start there, then **prove** it by reopening and
-        comparing the grid; anything that fails falls back to being materialised, which
-        is always correct.
+        the process's working directory -- silently, with no error. Opening
+        `NETCDF:"/data/x.nc":tos` as a classic-mode `NetCDF` keeps the container's path
+        alone. GDAL's own description survives both, so start there, then check it by
+        reopening and comparing the size, the band count and the geotransform.
 
-        Hosted here rather than on the `_IO` engine because it is a property of the
-        raster, not of one reader: the threadsafe and lazy reopen paths both need it,
-        and both reach it through their dataset back-reference.
+        Only the grid is compared: a file rewritten in place with other values on the
+        same grid still passes.
+
+        The caller decides what `None` means. The thread-safe and lazy reads raise;
+        `get_overview_dataset` copies the level into memory instead.
 
         Returns:
-            str | None: A name that reopens to the same grid, or `None` to materialise.
+            str | None: A name that reopens to the same grid, or `None`.
         """
         description = self.raster.GetDescription()
         source = None
@@ -565,8 +566,8 @@ class RasterBase(ABC):
             options = list(self._open_options or ())
             try:
                 # The probe stays inside the dataset's own cloud scope: without it a
-                # remote raster's reopen fails for lack of credentials and the caller
-                # silently falls back to materialising a perfectly reopenable source.
+                # remote raster's reopen fails for lack of credentials and a perfectly
+                # reopenable source is reported as `None`.
                 with self._cloud_config():
                     candidate = gdal.OpenEx(description, open_options=options)
             except RuntimeError:

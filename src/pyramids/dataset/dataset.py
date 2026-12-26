@@ -2241,17 +2241,10 @@ class Dataset(RasterBase):
         # GDAL hands back the identity transform for a raster that has none; its
         # "extent" is then pixel indices, which must not veto anything.
         if geotransform and tuple(geotransform) != (0.0, 1.0, 0.0, 0.0, 0.0, 1.0):
-            # `GeoTransform.extent` is the home for this projection, and it already
-            # takes all four corners -- which matters on a rotated geotransform,
-            # where the two diagonal corners do not bound the other two and under a
-            # symmetric rotation coincide, collapsing the extent to a point and
-            # silently disabling the range check. This method had learned that
-            # lesson separately; now there is one implementation of it.
-            #
-            # Safe to construct here despite running from `_get_crs` during
-            # `RasterBase.__init__`: `GeoTransform` is a plain value object needing
-            # no collaborator. The identity-default check and the `None` sentinel
-            # stay at this call site, because `extent` has no such notion.
+            # `extent` takes all four corners, which matters on a rotated geotransform:
+            # the two diagonal corners do not bound the other two there. `GeoTransform`
+            # is a plain value object needing no collaborator, so it is safe to use from
+            # `_get_crs` during `RasterBase.__init__`.
             result = GeoTransform(*geotransform).extent(columns, rows)
         return result
 

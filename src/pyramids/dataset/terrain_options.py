@@ -22,8 +22,8 @@ _TERRAIN_RGB_ENCODINGS = ("mapbox", "terrarium")
 class TerrainEncoding:
     """How an elevation in metres becomes an R, G, B triple.
 
-    `base_val` and `interval` only mean something next to `encoding`, so the three
-    are validated together. The defaults are the Mapbox Terrain-RGB constants.
+    `base_val` and `interval` only mean something for the mapbox encoding, so the
+    three travel together. The defaults are the Mapbox Terrain-RGB constants.
 
     Attributes:
         encoding: `"mapbox"` or `"terrarium"`. Case and surrounding spaces are
@@ -65,7 +65,7 @@ class TerrainEncoding:
     interval: float = 0.1
 
     def __post_init__(self) -> None:
-        """Normalise the encoding name and refuse settings that cannot encode."""
+        """Normalise the encoding name and refuse a non-positive mapbox interval."""
         name = self.encoding.lower().strip()
         if name not in _TERRAIN_RGB_ENCODINGS:
             raise ValueError(

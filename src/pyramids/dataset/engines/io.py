@@ -206,17 +206,14 @@ def _stack_bands(
 ) -> np.typing.NDArray:
     """Read one band, or every band into a `(band, rows, cols)` buffer.
 
-    Both read paths -- the plain windowed read and the decimated one -- spelled
-    this out: `band is None` on a multi-band raster means every band stacked on
-    a leading axis, and anything else is a single band read flat, with `None`
-    on a single-band raster meaning band 0. Two copies of one rule about what
-    `band=None` means, and the squeeze-or-stack decision is the part a caller
-    is most likely to get subtly wrong.
+    This is the one place that says what `band=None` means, for the eager read, the
+    decimated read and the overview read alike: on a multi-band raster every band is
+    stacked on a leading axis, and anything else is a single band read flat, with
+    `None` on a single-band raster meaning band 0.
 
     Args:
         read_band: Reads one band by zero-based index. The caller closes over
-            its own window, decimation and resampling arguments, which is the
-            only thing that differed between the two sites.
+            its own window, decimation and resampling arguments.
         band: The band asked for, or `None` for "all of them".
         count: The raster's band count.
 
@@ -289,7 +286,7 @@ class _IO(_Engine["Dataset"]):
     (`stream_transform`, `stream_reduce`) and the overview family
     (`overview_count`, `create_overviews`, `recreate_overviews`, `get_overview`,
     `get_overview_dataset`, `read_overview_array`). The same-named facades on `Dataset` were
-    removed at 0.90.0 (#1645), so the engine is now the only spelling.
+    removed at 0.90.0 (#1645).
 
     By default `read_array` returns every cell of the band -- unpacked to
     physical units when the band declares CF packing, the stored values with
@@ -569,7 +566,8 @@ class _IO(_Engine["Dataset"]):
                 without `boundless=True` or cannot be represented
                 in the band dtype, or `bbox_rounding` is neither
                 `"cover"` nor `"nearest"`, or `chunks` or `threadsafe=True`
-                is given for a raster with no path to reopen it from.
+                is given for a raster with no path that reopens to the same
+                grid.
             OptionalPackageDoesNotExist: If `chunks` is non-None and no
                 pyramids-lazy backend is installed to build the lazy read (or it
                 is too old to provide the raster reader).
@@ -910,13 +908,11 @@ class _IO(_Engine["Dataset"]):
 
         Raises:
             ValueError: The dataset has no path, or its path no longer opens to the
-                same raster.
+                same grid.
         """
-        # The PROVED source, not the cosmetic label. `_file_name` is a name, not an
-        # identity: `from_bytes(data, name="dem.tif")` stamps a label, and handing that
-        # to GDAL reopened whatever `dem.tif` sat in the working directory and returned
-        # ITS pixels -- measured at 111.0 against the real raster's 999.0. The empty
-        # label was already caught here; a wrong one was not.
+        # Not `_file_name`, which is a label rather than an identity: given the one that
+        # `from_bytes(data, name="dem.tif")` stamps, GDAL would open whatever `dem.tif`
+        # sits in the working directory and return its pixels.
         path = self._ds._reopenable_name()
         if not path:
             description = self._ds.raster.GetDescription()
@@ -1240,8 +1236,8 @@ class _IO(_Engine["Dataset"]):
         Raises:
             OptionalPackageDoesNotExist: When no pyramids-lazy backend is installed to assemble the
                 lazy read (or it is too old to provide the raster reader).
-            ValueError: If `band` is out of range, or the dataset has no path to
-                reopen it from.
+            ValueError: If `band` is out of range, or the dataset has no path that
+                reopens to the same grid.
         """
         validate_band_index(band, self._ds.band_count)
         single_band = band is not None or self._ds.band_count == 1
@@ -1288,12 +1284,9 @@ class _IO(_Engine["Dataset"]):
         else:
             manager = CachingFileManager(
                 gdal_raster_open,
-                # Same proved source as the threadsafe path. A lazy read reopens the
-                # file long after -- and possibly in another process -- so a cosmetic
-                # label here is the same silent wrong-data read, deferred. There is no
-                # materialise fallback in this method, so an unprovable source raises
-                # with the message `_require_reopenable_path` already carries rather
-                # than reading something else.
+                # The same checked source as the thread-safe path. The file is opened
+                # when the graph is computed, possibly in another process, so a raster
+                # that cannot be reopened raises here, at the call.
                 self._require_reopenable_path(),
                 "read_only",
                 kwargs=self._reopen_open_options(),
@@ -2767,8 +2760,9 @@ class _IO(_Engine["Dataset"]):
                 256 means a 256x256 window. Default is 256.
 
         Yields:
-            tuple[int, int, int, int]:
-                (x-offset/column-index, y-offset/row-index, x-size, y-size).
+            Window:
+                One tile, row by row from the top left, with its column offset, row offset, columns and rows. Tiles
+                on the right and bottom edges are cut to the raster.
 
         Examples:
             - Generate 2x2 windows over a 3x5 dataset:
@@ -2802,10 +2796,6 @@ class _IO(_Engine["Dataset"]):
             ysize = size if size + yoff <= rows else rows - yoff
             for xoff in range(0, cols, size):
                 xsize = size if size + xoff <= cols else cols - xoff
-                # The value object, not four loose numbers. `Window`'s own field order is
-                # `(col_off, row_off, cols, rows)` -- the same order every consumer here
-                # already used -- and it unpacks, so this changes the container rather than
-                # the meaning while giving the four numbers names at every call site.
                 yield Window(xoff, yoff, xsize, ysize)
 
     def _tile_with_domain(
@@ -3658,7 +3648,8 @@ class _IO(_Engine["Dataset"]):
         Cesium) can decode elevation and render 3-D terrain. The source is
         reprojected to Web Mercator (EPSG:3857) when it is not already.
 
-        Two encodings are supported (the decoder formulae are exact inverses):
+        Two encodings are supported (decoding gives the height back to within half an
+        `interval` for mapbox, and 1/256 m for terrarium):
 
         - `"mapbox"` (Mapbox Terrain-RGB) — with
           `v = round((height - base_val) / interval)`: `R = (v >> 16) & 255`,
@@ -3720,12 +3711,14 @@ class _IO(_Engine["Dataset"]):
             of the full-resolution pixels.
 
         Raises:
-            ValueError: `encoding` is not `"mapbox"`/`"terrarium"`,
-                `resampling` is unknown, `interval <= 0` (mapbox),
-                `min_zoom < 0`, or `max_zoom < min_zoom`.
+            ValueError: `encoding` is not `"mapbox"`/`"terrarium"`, `band` is
+                out of range, `resampling` is unknown, `interval <= 0` (mapbox),
+                or, with `tiles=True`, `min_zoom < 0` or `max_zoom < min_zoom`.
             DriverNotExistError: `tiles=False` and `path` has no extension,
                 or one the driver catalog does not know.
-            FailedToSaveError: The resolved driver refused the write.
+            RuntimeError: GDAL refused the write, for example because the
+                directory of a single output file does not exist.
+            FailedToSaveError: The same, when GDAL exceptions are switched off.
 
         Examples:
             - Encode a small DEM to a single terrain-RGB PNG (the write is
@@ -4494,19 +4487,26 @@ class _IO(_Engine["Dataset"]):
         GDAL derives the scaled geotransform itself. Everything else is materialised
         into an in-memory `Dataset`, with the geotransform scaled here: a handle GDAL
         cannot reopen by name (a `from_array` raster with no path, a `NetCDFBase`
-        variable view), a name that no longer reopens to this grid, and any level GDAL
-        refuses to describe.
+        variable view), a name that no longer reopens to this grid, a netCDF whose
+        geotransform is not the one GDAL reports, and any level GDAL refuses to
+        describe.
+
+        The lazy form reads the file as it is on disk. Levels built into a GeoTIFF
+        opened with `read_only=False` are not there until that dataset is closed: until
+        then they read as no-data here, or as 0 where none is declared. Close and reopen
+        it before calling this.
 
         The result is a **read-only view** of the parent's pixels: it is detached from
         the parent handle and carries its own GDAL handle, which the caller owns and
         should `close()` — until it is closed it keeps the parent file open, so on
         Windows the file cannot be deleted. Neither form carries a path of its own, so
         `read_array(threadsafe=True)`, `read_array(chunks=...)` and pickling it raise;
-        call `to_file()` first if you need any of those. `create_overviews()` on the lazily described form raises
-        `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the
-        external sidecar it would need — while the materialised form builds its levels in
-        RAM and works. The `read_only` label stops pixel writes; metadata setters still work,
-        since a pathless handle cannot spill a PAM sidecar. A `NetCDFBase` variable view
+        call `to_file()` first if you need any of those. `create_overviews()` on the
+        lazily described form raises `OverviewTargetError` for the same reason — a plain
+        VRT has nowhere to put the external sidecar it would need — while the
+        materialised form builds its levels in RAM and works. The `read_only` label stops
+        pixel writes; metadata setters still work, since a pathless handle cannot spill a
+        PAM sidecar. A `NetCDFBase` variable view
         returns a plain `Dataset` — an overview level is an ordinary raster, not a
         NetCDFBase container — and only a real mapping of dataset metadata is carried, so a
         container's structured attributes stay behind. While the materialised form is
@@ -4550,7 +4550,7 @@ class _IO(_Engine["Dataset"]):
               decimation) as a `Dataset`:
               ```python
               >>> from pyramids.dataset import Dataset
-              >>> dataset = Dataset.read_file("dem.tif", read_only=False)  # doctest: +SKIP
+              >>> dataset = Dataset.read_file("dem.tif")  # doctest: +SKIP
               >>> dataset.io.create_overviews()  # doctest: +SKIP
               >>> overview = dataset.io.get_overview_dataset(overview_index=1)  # doctest: +SKIP
               >>> overview.cell_size  # doctest: +SKIP
@@ -4606,18 +4606,10 @@ class _IO(_Engine["Dataset"]):
         return overview
 
     def _reopenable_source(self) -> str | None:
-        """Return a name that provably reopens *this* raster, or `None`.
+        """Return a name an overview level can be described by, or `None`.
 
-        The lazy path describes the level by name, so the name has to be an identity,
-        not a label. `Dataset.file_name` is not: `from_bytes(data, name="dem.tif")`
-        stamps a cosmetic label, so trusting it hands back the overview of whatever
-        `dem.tif` happens to sit in the process's working directory — silently, with no
-        error. A classic `NETCDF:"/data/x.nc":tos` subdataset string mangles the same
-        way. GDAL's own description survives both, so start there, then prove it by
-        reopening and comparing the grid; anything that fails falls back to being
-        materialised, which is always correct.
-
-        A level described by name takes its georeferencing from GDAL, so the name is
+        `RasterBase._reopenable_name` finds a name that reopens to the same grid. A level
+        described by that name also takes its georeferencing from GDAL, so the name is
         only usable when GDAL's geotransform is also this dataset's. `NetCDFBase` derives
         its own from the coordinate arrays, and the two can differ.
 
@@ -4736,13 +4728,14 @@ class _IO(_Engine["Dataset"]):
     def _overview_dataset_from_array(
         self, selection: list[int], band: int | None, overview_index: int
     ) -> Dataset:
-        """Materialise one overview level of a nameless raster into a new `Dataset`.
+        """Materialise one overview level into a new in-memory `Dataset`.
 
-        Only a handle GDAL cannot reopen by name reaches this path — a nameless `MEM`
-        raster, or a NetCDF variable view, or one whose georeferencing is not GDAL's —
-        so it cannot be described by a VRT. Reads each selected band's overview directly
-        rather than through `read_overview_array`, which unpacks a CF-packed band; the
-        copy holds the stored values, as the VRT form does.
+        Used when the level cannot be described by name: `_reopenable_source` found no
+        usable name — a nameless `MEM` raster, a NetCDF variable view, a raster whose
+        georeferencing is not GDAL's — or GDAL refused to describe the level. Reads each
+        selected band's overview directly rather than through `read_overview_array`,
+        which unpacks a CF-packed band; the copy holds the stored values, as the VRT form
+        does.
 
         Args:
             selection: The 0-based band indices to read.
@@ -4907,13 +4900,8 @@ class _IO(_Engine["Dataset"]):
                 raise ValueError(
                     f"band {band} has no overviews, please create overviews first"
                 )
-        # `_stack_bands` owns what `band=None` means, so the stacking is not rebuilt
-        # here. The hand-rolled version sized its buffer from `get_overview(0, 0)` --
-        # level 0 -- while filling it from `get_overview(i, overview_index)`, and since
-        # levels decimate by powers of two any `overview_index != 0` then failed with a
-        # raw `could not broadcast input array from shape (16, 16) into shape (32, 32)`.
-        # Reading through one callable removes the separate sizing step, and with it the
-        # chance for the two to name different levels.
+        # `_stack_bands` sizes the stack from the planes it reads, so it always has the
+        # shape of the level that was asked for.
         arr = _stack_bands(
             lambda index: self.get_overview(index, overview_index).ReadAsArray(),
             band,
@@ -4921,9 +4909,9 @@ class _IO(_Engine["Dataset"]):
         )
         # Physical units, like `read_array`. `_Analysis._read_plot_array` routes
         # `plot(overview=True)` through here, so leaving it in stored counts drew the
-        # same raster on two different colour scales depending on that flag. The
-        # all-bands branch above allocates at the stored dtype and fills it band by
-        # band, so the transform is applied once, at the end, over the whole stack.
+        # same raster on two different colour scales depending on that flag.
+        # `_stack_bands` returns stored counts, so the transform is applied once, over
+        # the whole stack.
         return np.asarray(
             self._apply_scale_offset(arr, band if arr.ndim == 2 else None)
         )

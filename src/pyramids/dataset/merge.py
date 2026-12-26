@@ -73,8 +73,9 @@ _MERGE_STRIP_ROWS = 512
 _GRID_SNAP_TOLERANCE = 1e-6
 """Snap tolerance for a mosaic window, a thousand times looser than the shared one.
 
-`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is `1e-9`. When an edge falls between the
-two, they select windows one pixel apart (same bbox, far edge nudged, columns selected):
+`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is `1e-9`. When an edge passes a grid line
+by an amount between the two, they select windows one pixel apart (same bbox, far edge
+nudged outward by `offset` pixels, columns selected):
 
     offset      tol=1e-9   tol=1e-6
     0e+00       4          4
@@ -83,9 +84,10 @@ two, they select windows one pixel apart (same bbox, far edge nudged, columns se
     1e-06       5          4
     1e-05       5          5
 
-The looser value is the safer one on fine grids. Of 41 grid-aligned boxes of 20 x 20
-cells, with corners sent from EPSG:32633 to EPSG:4326 and back, this many selected some
-other size:
+The looser value is the safer one on fine grids. Take 41 grid-aligned boxes of 20 x 20
+cells, one every 9 cells down the diagonal from cell 3 of a grid whose top left is
+(500000, 5400000), and send their corners from EPSG:32633 to EPSG:4326 and back. This
+many then select some other size:
 
     cell      tol=1e-9   tol=1e-6
     0.1 m     34         0
@@ -410,13 +412,8 @@ def _restrict_grid(
             "extent; nothing would be written."
         )
 
-    # `GeoTransform.translated` owns this derivation and carries the skew terms
-    # through. Writing literal zeros into gt[2] / gt[4], as this did, silently turns a
-    # rotated grid into an axis-aligned one of the same cell size -- which is why the
-    # guard above has to refuse a rotated mosaic: the window could not have carried the
-    # rotation even if the caller supplied one. The terms now survive the derivation;
-    # whether that guard should therefore be lifted is a behaviour decision and is left
-    # to the maintainer (see #2009), so it stays exactly as it was.
+    # `translated` carries the skew terms through. They are zero here, because the guard
+    # above refuses a rotated mosaic; whether it should keep doing so is open, see #2009.
     moved = GeoTransform(*geotransform).translated(col_start, row_start)
     clipped = (
         moved.x_origin,

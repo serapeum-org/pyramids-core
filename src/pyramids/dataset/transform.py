@@ -211,16 +211,14 @@ class GeoTransform(NamedTuple):
         """The signed area one pixel covers, in CRS units squared.
 
         `pixel_width * pixel_height - row_rotation * column_rotation` -- the determinant
-        of the transform's linear part. It answers three questions this package asks
-        repeatedly, which is why it belongs here rather than being recomputed from the
-        raw six-tuple by whoever needs one of them:
+        of the transform's linear part. It answers three questions:
 
-        - **is the grid flipped** -- the sign (negative for the ordinary north-up case,
-          where `pixel_height` is negative);
+        - **is the grid mirrored** -- the sign: negative for the ordinary north-up case,
+          where `pixel_height` is negative, and positive for a south-up grid;
         - **what does one pixel cover** -- the magnitude, which is `pixel_area`;
-        - **is the transform invertible** -- whether it is zero. That is a stronger test
-          than `is_axis_aligned`, which only asks whether the shear terms are zero: a
-          sheared grid is perfectly invertible, and an axis-aligned one with a zero cell
+        - **is the transform invertible** -- whether it is zero. `is_axis_aligned` does
+          not answer that, because it only asks whether the shear terms are zero: a
+          sheared grid is usually invertible, and an axis-aligned one with a zero cell
           size is not.
 
         Returns:
@@ -266,7 +264,7 @@ class GeoTransform(NamedTuple):
                 6.0
 
                 ```
-            - A sheared cell covers more ground than its edge lengths suggest:
+            - A sheared cell's area is not its width times its height, which is 1.0 here:
                 ```python
                 >>> from pyramids.dataset.transform import GeoTransform
                 >>> GeoTransform(0.0, 1.0, 0.5, 4.0, 0.25, -1.0).pixel_area

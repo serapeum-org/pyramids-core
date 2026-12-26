@@ -28,9 +28,9 @@ amount in the snap direction first: floor edges up, ceil edges down.
 
 The noise is in map units and the tolerance is in pixels, so how much is absorbed depends
 on the cell size. Corners near UTM northing 5.4e6, sent from EPSG:32633 to EPSG:4326 and
-back, return up to `1.9e-9` m off. That is `1.9e-10` of a 10 m pixel, inside the tolerance, but `3.7e-9` of a
-0.5 m pixel, outside it: there a grid-aligned box can still gain a row or a column.
-`merge.py` uses `1e-6`, which covers both. See #2010.
+back, return up to `1.9e-9` m off. That is `1.9e-10` of a 10 m pixel, inside the
+tolerance, but `3.7e-9` of a 0.5 m pixel, outside it: there a grid-aligned box can still
+gain a row or a column. `merge.py` uses `1e-6`, which covers both. See #2010.
 """
 
 
