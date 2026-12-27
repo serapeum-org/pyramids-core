@@ -569,8 +569,8 @@ def _straightened(
     if like is not None:
         west, south, east, north = _source_bounds(source)
         cols, rows = like.invert(np.array([west, east]), np.array([north, south]))
-        near = np.floor([np.min(cols), np.min(rows)] + np.float64(_GRID_SNAP_TOLERANCE))
-        far = np.ceil([np.max(cols), np.max(rows)] - np.float64(_GRID_SNAP_TOLERANCE))
+        near = [np.floor(np.min(edge) + _GRID_SNAP_TOLERANCE) for edge in (cols, rows)]
+        far = [np.ceil(np.max(edge) - _GRID_SNAP_TOLERANCE) for edge in (cols, rows)]
         x, y = like.apply(np.array([near[0], far[0]]), np.array([near[1], far[1]]))
         placement = {
             "outputBounds": (np.min(x), np.min(y), np.max(x), np.max(y)),
