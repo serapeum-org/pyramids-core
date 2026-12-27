@@ -218,11 +218,10 @@ def unregister_vsimem(path: str) -> None:
     Args:
         path: The in-memory GDAL path to forget. Unknown paths are ignored.
     """
-    with _LOCK:
-        # A finalizer can run between the test and the removal and take the same entry.
-        with contextlib.suppress(ValueError):
-            while path in _VSIMEM_PATHS:
-                _VSIMEM_PATHS.remove(path)
+    # A finalizer can run between the test and the removal and take the same entry.
+    with _LOCK, contextlib.suppress(ValueError):
+        while path in _VSIMEM_PATHS:
+            _VSIMEM_PATHS.remove(path)
 
 
 def cleanup() -> None:
