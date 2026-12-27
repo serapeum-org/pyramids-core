@@ -146,12 +146,10 @@ def _embed_source_options(href: str, gdal_env: dict[str, str] | None) -> str:
 
     Only sources that normalise to a bare `/vsicurl/<url>` can be rewritten this
     way; anything else — a non-HTTP scheme, a local path, an archive-chained
-    `/vsizip//vsicurl/…` — keeps its ordinary :func:`_to_vsi` form. The rewrite
-    happens for every such source, headers or not. The path also carries the
-    retries, without which one server error fails a pixel read, and
-    `empty_dir=yes`, which is
-    worth carrying, since a SAS-signed or public mosaic pays the same read-time
-    sidecar probes a bearer-signed one would.
+    `/vsizip//vsicurl/…` — keeps its ordinary `_to_vsi` form. The rewrite
+    happens for every such source, headers or not, because the path also carries
+    `empty_dir=yes`, which skips the sidecar probes of each read, and the retries,
+    without which one server error fails a pixel read.
 
     Args:
         href: The resolved (already signed) source href.

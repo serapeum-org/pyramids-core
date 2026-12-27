@@ -938,7 +938,7 @@ def redact_credentials(text: str) -> str:
     An option is masked only when it follows a `?` or `&` and has a known credential name, such as
     `sig`, `token` or `X-Amz-Signature`. That includes a URL percent-encoded inside a `/vsicurl?`
     path. A `user:password@` part and an option with any other name are left as they are. An S3
-    `versionId` is dropped, because it is only noise in a message.
+    `versionId` is dropped, because it is only noise in a message; one in an encoded URL stays.
 
     Args:
         text: The message, path or URL to scrub.
