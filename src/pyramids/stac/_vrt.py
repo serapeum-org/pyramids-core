@@ -1,54 +1,59 @@
-"""Build a lazy GDAL VRT mosaic over a STAC asset across items (PB-5).
+"""Build a lazy GDAL VRT mosaic over a STAC asset across items.
 
 stac-vrt builds a GDAL VRT that mosaics one asset across many STAC items, so
 GDAL reads the sources on demand via `/vsicurl/` — no eager download, no dask.
 This is the most pyramids-native STAC feature: pyramids already wraps GDAL VRTs
-in :func:`pyramids.dataset.merge.merge_rasters`.
+in `pyramids.dataset.merge.merge_rasters`.
 
-:func:`build_vrt_from_stac` resolves (and signs, via :func:`resolved_href`) one
+`build_vrt_from_stac` resolves (and signs, via `resolved_href`) one
 asset's href on every item, rewrites each to its `/vsicurl/` form, and hands the
-list to :func:`gdal.BuildVRT`. The result is wrapped as a lazy
-:class:`~pyramids.dataset.Dataset` over an in-memory `.vrt` whose sources are
+list to `gdal.BuildVRT`. The result is wrapped as a lazy
+`pyramids.dataset.Dataset` over an in-memory `.vrt` whose sources are
 read only when pixels are requested.
 
 Completeness note: GDAL treats a source it cannot use — an unreadable href, a
 band count or CRS that disagrees with the first source — as a *warning*, drops
 it, and builds the mosaic from what is left. That turns an expired signed URL
 into a silently incomplete mosaic whose missing tiles read as nodata, so
-:func:`build_vrt_from_stac` **raises** on any skipped source (``strict=True``,
-the default). Pass ``strict=False`` when a partial footprint is genuinely
+`build_vrt_from_stac` **raises** on any skipped source (`strict=True`,
+the default). Pass `strict=False` when a partial footprint is genuinely
 acceptable — it warns and returns what GDAL kept.
 
 Signer note: a VRT opens its sources lazily, on the first *pixel* read, and GDAL
-does not consult the thread-local config (what ``CloudConfig`` installs) when it
+does not consult the thread-local config (what `CloudConfig` installs) when it
 does — measured against a token-enforcing server, every source request went out
 unauthenticated no matter what config wrapped the read. Credentials therefore
 have to travel *with the source path*:
 
-* a URL-signing signer (e.g. ``PlanetaryComputerSigner``) — the token rides each
+* a URL-signing signer (e.g. `PlanetaryComputerSigner`) — the token rides each
   href, so nothing else is needed;
 * a bearer-header signer — the header is embedded per source through GDAL's
-  ``/vsicurl?header.…&url=…`` syntax (see :func:`_embed_source_options`);
-* anything else (Requester-Pays, ``GDAL_HTTP_USERPWD``, `GS_*` / `AZURE_*`
+  `/vsicurl?header.…&url=…` syntax (see `_embed_source_options`);
+* anything else (Requester-Pays, `GDAL_HTTP_USERPWD`, `GS_*` / `AZURE_*`
   keys) cannot be carried into the source opens; the build warns, and those
-  assets should be read one at a time with :func:`pyramids.stac.load_asset` or
-  fetched with :func:`pyramids.stac.download_item`.
+  assets should be read one at a time with `pyramids.stac.load_asset` or
+  fetched with `pyramids.stac.download_item`.
 
 **Credential exposure.** Both supported mechanisms put the credential *in the
 source path*, which is unavoidable — it is the only place GDAL still reads it
 from at source-open time. Consequences to plan for:
 
-* The returned ``Dataset`` carries live credentials. ``to_file("m.vrt")`` writes
+* The returned `Dataset` carries live credentials. `to_file("m.vrt")` writes
   them into the VRT XML in cleartext, and pickling it (a dask graph, say) ships
   them too. Treat such a mosaic as a secret; do not persist it to a shared
   location.
-* GDAL echoes the full source path in its own ``Can't open …`` messages, which
-  under ``gdal.UseExceptions()`` it prints straight to stderr. The build pushes
-  a redacting error handler for its duration
-  (:func:`_redacting_error_handler`), so those messages are logged with the
-  credential blanked instead. pyramids' own exceptions and warnings name the
-  href with its query string stripped (:func:`redact`), and ``repr(ds)`` — whose
-  GDAL info lists every source — is redacted too.
+* GDAL echoes the full source path in its own `Can't open …` messages, which
+  under `gdal.UseExceptions()` it prints straight to stderr. The build pushes
+  an error handler for its duration (`_redacting_error_handler`) that logs
+  those messages through `pyramids.base.remote.redact_credentials` instead.
+  That function masks the value of each credential option it knows and drops an
+  S3 `versionId`. The build's own exceptions and warnings name each href the
+  same way, and `repr(ds)`, whose GDAL info lists every source, uses it too.
+* The masking covers an embedded bearer header everywhere. It does **not** cover
+  the token of a signed URL in GDAL's messages, in the `RuntimeError` that quotes
+  one when no source opens, or in `repr(ds)`: the source path holds that URL
+  percent-encoded, where the function does not see the token. Treat all three as
+  secret for a mosaic of signed URLs.
 * Prefer a short-lived token, and prefer a URL-signing signer where the provider
   offers one — a SAS token is scoped and expiring, a bearer token usually is not.
 """
@@ -445,13 +450,13 @@ def _check_dropped_sources(
     """Raise (or warn) when `gdal.BuildVRT` skipped part of the requested mosaic.
 
     Args:
-        dropped: The requested sources missing from the built VRT, already
-            redacted by :func:`redact` — they must never carry a live credential
-            into the message this raises.
+        dropped: The requested sources missing from the built VRT, already passed
+            through `redact_credentials`: this function puts them in its message
+            as they are.
         total: How many sources were requested.
         asset: The asset key being mosaicked (for the message).
-        strict: Raise :class:`RuntimeError` when `True` (the default), warn and
-            keep the partial mosaic when `False`.
+        strict: Raise `RuntimeError` when `True`, warn and keep the partial
+            mosaic when `False`.
 
     Raises:
         RuntimeError: `strict` is `True` and at least one source was skipped.
@@ -591,9 +596,8 @@ def build_vrt_from_stac(
     sources = [(href, _embed_source_options(href, gdal_env)) for href in hrefs]
     vsi_paths = [vsi_path for _href, vsi_path in sources]
     _warn_unembeddable_credentials(gdal_env, hrefs)
-    # Mint through the shared helper, which registers the path for the exit sweep at mint time, so
-    # a failure in `_build_vrt` below (which runs before anything else could register it) cannot
-    # orphan the artefact (#2016).
+    # `mint_vsimem` tracks the path from the start, so the exit sweep removes the VRT even when
+    # `_build_vrt` fails.
     vrt_path = mint_vsimem("stac_vrt", ".vrt")
 
     # BuildVRT opens every source. Over `/vsicurl/` that costs a directory
@@ -609,8 +613,6 @@ def build_vrt_from_stac(
         dropped = _dropped_sources(sources, vrt_ds.GetFileList() or ())
         vrt_ds.FlushCache()
         vrt_ds = None
-        # Already registered for the exit sweep by `mint_vsimem` at mint time (#2016); the
-        # weakref.finalize below reclaims it eagerly once the Dataset is collected.
         try:
             _check_dropped_sources(dropped, len(vsi_paths), asset, strict)
             # Persist the signer env on the returned Dataset: the VRT opens its
@@ -627,6 +629,6 @@ def build_vrt_from_stac(
     # Reclaim the VRT when the Dataset that needs it is collected, mirroring
     # `Dataset.from_bytes`. Without this a service building one mosaic per
     # request accumulates a /vsimem VRT per request for the life of the process;
-    # `mint_vsimem`'s registration at mint time is only the process-exit backstop.
+    # the exit sweep is only the backstop.
     weakref.finalize(dataset, _reclaim_vsimem, vrt_path)
     return dataset

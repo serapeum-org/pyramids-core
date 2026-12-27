@@ -63,15 +63,21 @@ def _lazy_attribute(name: str) -> Any:
     """Resolve `LazyNetCDF` from the installed compute backend.
 
     It is resolved on use so that `import pyramids.netcdf` does not load the lazy backend, and
-    through the backend seam so that a third-party backend is honoured.
+    through the backend seam so that a third-party backend can provide it.
+
+    Args:
+        name: The attribute requested from this package.
+
+    Returns:
+        The backend's lazy NetCDF class.
 
     Raises:
-        AttributeError: Any other name.
-        OptionalPackageDoesNotExist: No compute backend is installed.
+        AttributeError: `name` is not `LazyNetCDF`.
+        OptionalPackageDoesNotExist: No compute backend is installed, or the installed one is too old
+            or does not provide the class.
     """
     if name != "LazyNetCDF":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    # Imported here so that importing this package does not load the backend seam.
     from pyramids.base._compute_backend import backend_lazy_type
 
     return backend_lazy_type("lazy_netcdf_type", "pyramids.netcdf.LazyNetCDF")

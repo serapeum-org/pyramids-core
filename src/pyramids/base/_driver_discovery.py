@@ -1,28 +1,24 @@
-"""Shared contract-validation and token helpers for pyramids' driver-discovery hooks.
+"""The contracts of pyramids' plugin seams, and the discovery code its four driver hooks share.
 
-pyramids exposes parallel entry-point driver hooks that share the same contract *shape*: a driver is
-a class whose claims (``name`` / ``long_name`` / ``suffixes`` / ``schemes`` / ``capabilities`` /
-``api_version`` / ``extra``) are read without constructing it, validated against the contract, and
-cached. This module holds the parts that are identical across hooks — the optional-dependency probe,
-the suffix/scheme token shapes, the source/declared token extraction, and the whole validation
-decision — so each hook configures the few things that differ (its API version, reserved names,
-capability tokens, which capabilities promise a method, and whether it validates a ``preempts``
-attribute) instead of copying the logic.
+`PLUGIN_CONTRACTS` records the rules of every entry-point group pyramids reads. The raster
+(`pyramids.dataset._drivers`), vector (`pyramids.feature._drivers`), sampling
+(`pyramids.feature._sampling_drivers`) and mesh (`pyramids.netcdf.ugrid._drivers`) hooks each build
+an `EntryPointRegistry` from their entry, and keep only their cache and their routing helpers.
 
-All four driver hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
-(:mod:`pyramids.feature._drivers`), **sampling** (:mod:`pyramids.feature._sampling_drivers`) and
-**mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it. Besides the validation decision, it
-also owns the two discovery steps that were copied across those hooks: :func:`load_driver` (load one
-entry point, skip-and-warn on any failure, optionally construct) and :func:`fill_registry` (walk a
-hook's discovered entry points, first-name-wins, warn on a collision). Each hook keeps only its own
-cache, its re-entrancy marker and its thin routing helpers.
+A driver is a class that makes claims: `name`, `long_name`, `suffixes`, `schemes` (not for a mesh
+driver), `capabilities`, `api_version` and optionally `extra`. The raster, vector and sampling hooks
+check the claims on the class, without constructing it. The mesh hook constructs the driver first
+and checks the instance.
 
-Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
-Validation normally reports a problem as a message string rather than raising, and the token helpers
-answer with a set — but a pathological driver attribute can still raise: an unhashable capability
-token trips ``set(...)`` with a ``TypeError``, and a ``__str__`` that raises trips ``str(source)`` in
-:func:`extract_tokens`. Each hook's per-driver loader wraps the call in ``try/except`` so such a
-driver is skipped with a warning rather than crashing discovery.
+The shared parts are the optional-dependency probe (`extra_missing`), the suffix and scheme rules,
+the contract check (`validate_driver`), loading one entry point (`load_driver`) and filling a
+registry from all of them (`fill_registry`).
+
+Nothing here imports the rest of pyramids, so any hook can import it without a cycle.
+
+`validate_driver` returns a problem as a message, but a malformed driver can still make it raise: an
+unhashable capability token gives a `TypeError`. `load_driver` catches that and skips the driver with
+a warning. `extract_tokens` lets an exception from `str(source)` through.
 """
 
 from __future__ import annotations
@@ -58,30 +54,36 @@ class PluginContract:
     """The contract one pyramids plugin seam publishes, recorded as data.
 
     One descriptor per entry-point group. The four driver hooks run from theirs through
-    `EntryPointRegistry`, so their constants, validation and discovery cannot disagree with it. The
-    backend, renderer, path and command seams keep their own loaders, whose policies differ on
-    purpose; their descriptors record those policies and never normalise them, because making them
-    uniform would break `pyramids-lazy` and `pyramids-cuda`.
+    `EntryPointRegistry`. The backend, renderer, path and command seams have their own loaders, and
+    their descriptors record what those loaders do. Do not make the policies uniform: the backends
+    in `pyramids-lazy` and `pyramids-cuda` declare no `name` or `capabilities`, so the driver check
+    would reject them.
 
     Attributes:
-        group: The published entry-point group. External contract: it never changes spelling.
+        group: The published entry-point group. Installed plugins register under it, so it must not
+            change.
         label: How the seam names itself in a warning, e.g. `Raster`.
         kind: `driver`, `backend`, `renderer`, `module_path` or `command`.
         object_kind: What discovery keeps: a `class`, an `instance`, a `callable`, or a
-            `module_path` that is resolved without being imported.
+            `module_path`, whose module is located without being imported.
         api_version: The contract version core speaks, or `None` where the seam has none.
         version_policy: `exact` (a plugin declares exactly it), `at_least`, or `none`.
         absence_policy: What core does when no plugin is installed: `builtin` (the built-in reader
-            carries on), `raise`, `return_none` (silently, for the CPU path) or `ignore`.
+            carries on), `raise`, `return_none` (no warning; the caller runs on the CPU) or
+            `ignore`.
         capability_policy: How optional abilities are found: `declared` (a validated `capabilities`
             set), `method_presence` (looked up by name when needed) or `none`.
-        failure_policy: What core does with a plugin that is installed but unusable: `warn_skip`,
-            `record` (reported by `pyramids plugins list`) or `skip` (without a warning).
+        failure_policy: What discovery does with a plugin it cannot use: `warn_skip`, `record`
+            (reported by `pyramids plugins list`) or `skip` (without a warning). Two cases differ. A
+            driver whose `extra` is not installed is skipped without a warning. A backend whose
+            `api_version` is too old is found only when core asks for it: the compute seam then
+            raises, and the GPU seam warns and returns `None`.
         unknown_name_error: The exception raised for a name nothing is registered under, or `None`
             where a plugin is never requested by name.
         conformance_kit: Dotted path of the `assert_*_conforms` function plugin authors run.
-        registry_discovery: `False` only for `gdal_plugin_path`, which resolves module names while
-            pyramids is being imported, before GDAL registers its drivers.
+        registry_discovery: Whether the seam loads its entry points. `False` only for
+            `gdal_plugin_path`, which turns module names into directories while pyramids is being
+            imported.
         capabilities: Every capability token a driver may declare.
         reserved_names: Lowercased names a plugin may not claim.
         reserved_blurb: What the reserved names identify, for the message.
@@ -292,12 +294,11 @@ PLUGIN_CONTRACTS: dict[str, PluginContract] = {
 
 
 class EntryPointRegistry:
-    """Validation and discovery for one driver hook, parameterised by its `PluginContract`.
+    """Validation and discovery for one driver hook, set up by its `PluginContract`.
 
-    Holds what the four driver hooks used to repeat: the contract check, the thread-local marker
-    that lets a plugin re-enter discovery from its own import, and the lock that publishes a result.
-    The hook keeps its cache and its own `entry_points` reference, which are the two places a test
-    or a doctest injects drivers.
+    Holds the contract check, the thread-local marker that lets a plugin re-enter discovery from its
+    own import, and the lock the hook takes to publish a result. The hook keeps its cache and its
+    own `entry_points` reference, because tests and doctests inject drivers through those two.
 
     Args:
         contract: The seam's descriptor. It must be a `driver` seam.
@@ -521,13 +522,11 @@ def validate_driver(
     exclusive_capabilities: frozenset[str] | None = None,
     base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
-    """Check a driver against a hook's contract, returning the first problem or ``None``.
+    """Check a driver against a hook's contract, returning the first problem or `None`.
 
     Shared by every driver hook; the hook supplies the parts that differ between raster, vector,
     sampling and mesh via the keyword arguments below, so what is "always required" is per hook, not
-    universal.
-    The checks run in a fixed order so the message a caller warns with always names the first thing
-    wrong.
+    universal. The checks run in a fixed order, so the message always names the first thing wrong.
 
     Args:
         driver: The driver to check. The raster, vector and sampling hooks pass the loaded class
@@ -535,29 +534,29 @@ def validate_driver(
             Only attributes and methods are read, so either works.
         api_version: The contract version this hook speaks; a driver must declare exactly it.
         reserved_names: Lowercased names a plugin may not claim (they name the built-in reader).
-        reserved_blurb: What the reserved names identify, for the message (e.g. ``"GDAL reader"``).
+        reserved_blurb: What the reserved names identify, for the message (e.g. `"GDAL reader"`).
         capabilities: Every capability token this hook accepts. Which token(s) a driver must
-            declare is set by ``required_capability`` / ``exclusive_capabilities`` below, not fixed
-            to ``"read"``.
+            declare is set by `required_capability` / `exclusive_capabilities` below, not fixed
+            to `"read"`.
         method_capabilities: Maps a capability token to the method it promises, required only when
-            the token is declared (e.g. ``{"read_collection": "read_collection"}``). The methods
-            required regardless of capabilities are ``base_methods`` below, not fixed to
-            ``can_open`` / ``read``.
-        validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
+            the token is declared (e.g. `{"read_collection": "read_collection"}`). The methods
+            required regardless of capabilities are `base_methods` below, not fixed to
+            `can_open` / `read`.
+        validate_preempts: When True, also validate an optional `preempts` attribute's shape and
             tokens (the raster hook); vector/sampling/mesh leave it False.
-        require_schemes: When True (raster/vector/sampling) a ``schemes`` attribute is required and
-            routes alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes``
+        require_schemes: When True (raster/vector/sampling) a `schemes` attribute is required and
+            routes alongside `suffixes`; when False (mesh) there are no schemes and `suffixes`
             alone must be non-empty.
-        required_capability: A single capability token every driver must declare (``"read"`` for
-            raster/vector/sampling); ``None`` when the requirement is expressed by
-            ``exclusive_capabilities`` instead (mesh).
+        required_capability: A single capability token every driver must declare (`"read"` for
+            raster/vector/sampling); `None` when the requirement is expressed by
+            `exclusive_capabilities` instead (mesh).
         exclusive_capabilities: When given, the driver must declare exactly one of these tokens
-            (mesh's ``read_mesh`` / ``needs_mesh``); ``None`` to skip this rule.
-        base_methods: The methods required regardless of capabilities (``("can_open", "read")`` for
-            raster/vector/sampling, ``("can_open", "mesh_names")`` for mesh).
+            (mesh's `read_mesh` / `needs_mesh`); `None` to skip this rule.
+        base_methods: The methods required regardless of capabilities (`("can_open", "read")` for
+            raster/vector/sampling, `("can_open", "mesh_names")` for mesh).
 
     Returns:
-        A message naming the first problem found, or ``None`` when the driver is usable.
+        A message naming the first problem found, or `None` when the driver is usable.
     """
     return _validate(
         driver,
@@ -898,23 +897,21 @@ def check_driver(
 
     The reusable core of each hook's conformance kit (raster, vector, sampling, mesh). The caller
     passes its hook's static `validate` (which pins that hook's `api_version`, reserved names and
-    capability tokens); this runs it first, then the behavioural probes static validation cannot
-    see: `can_open` is callable, returns a `bool`, and never raises on a hostile input; and -- for
-    a class-caching hook -- the driver builds with no arguments (as `read_file` dispatches it) and
-    exposes a callable `read`.
+    capability tokens). This runs it first, then probes what it cannot see: `can_open` returns a
+    `bool` and never raises on a hostile input; and, for a hook that caches classes, the driver
+    builds with no arguments (as `read_file` builds it) and has a callable `read`.
 
     Args:
-        driver: The driver to check. A class for the class-caching hooks (raster/vector/sampling);
-            the constructed instance (or its class) for the mesh hook, which caches instances.
+        driver: The driver to check: the class for the raster, vector and sampling hooks, the
+            constructed instance for the mesh hook.
         validate: The hook's static validator (e.g. `pyramids.feature._drivers._validate`). The
             shared validator reads attributes and methods the same way on a class or an instance.
-        construct: Whether the hook caches classes (`True`, the default) and so must build with no
-            arguments and expose a callable `read`, or caches already-constructed instances
-            (`False`, the mesh hook), for which that class-construction probe does not apply.
+        construct: Whether to construct the driver and look for a callable `read`. Pass `False` for
+            the mesh hook, whose drivers are already constructed.
 
     Returns:
-        A list of human-readable problems; empty when the driver conforms. The first entry, if any,
-        is the static-claims problem discovery itself would reject on.
+        A list of human-readable problems; empty when the driver conforms. A problem `validate`
+        finds comes first, and it is the only one discovery rejects a driver for.
     """
     problems: list[str] = []
     static_problem = validate(driver)

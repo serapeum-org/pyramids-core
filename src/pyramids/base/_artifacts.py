@@ -47,7 +47,7 @@ _LOCK = threading.RLock()
 """Guards the module globals.
 
 Two threads building a VRT each mutate `_VSIMEM_PATHS` and race `_CLEANUP_ARMED`,
-and `cleanup()` pops from the same list — so a test-then-mutate on it (checking
+and `cleanup()` empties the same list — so a test-then-mutate on it (checking
 membership, then removing) can lose the race and raise. That matters because
 `unregister_vsimem` runs from a failure handler, where a `ValueError` from the
 cleanup would replace the real build error.

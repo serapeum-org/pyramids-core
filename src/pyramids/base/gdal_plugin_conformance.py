@@ -1,16 +1,18 @@
 """Conformance kit for `pyramids.gdal_plugin_path` registrations.
 
-This seam registers a directory of compiled GDAL drivers, not an object, and pyramids skips one it
-cannot resolve without a warning. A companion distribution therefore gets no signal when its
-registration is wrong, which is what this kit is for. It resolves the entry-point value the way
-pyramids does, without importing the companion package.
+This seam registers a directory of compiled GDAL drivers, not an object. When pyramids cannot
+resolve a registration it skips it without a warning, so a companion distribution runs this kit to
+find out. The kit resolves the entry-point value the way pyramids does: it locates the named module
+without importing it, although Python does import the parent packages of a dotted name.
 
-Usage in a companion's tests::
+Usage in a companion's tests:
 
-    from pyramids.base.gdal_plugin_conformance import assert_gdal_plugin_path_conforms
+```python
+from pyramids.base.gdal_plugin_conformance import assert_gdal_plugin_path_conforms
 
-    def test_registration_resolves():
-        assert_gdal_plugin_path_conforms("pyramids_parquet")
+def test_registration_resolves():
+    assert_gdal_plugin_path_conforms("pyramids_parquet")
+```
 """
 
 from __future__ import annotations

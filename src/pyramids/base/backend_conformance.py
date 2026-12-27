@@ -1,21 +1,24 @@
 """Conformance kits for `pyramids.compute_backend` and `pyramids.gpu_backend` plugins.
 
 A distribution that registers a backend runs these checks in its own test suite, under any runner,
-since the kit raises plain `AssertionError`. Each check applies what core applies when it loads the
-backend: a class or factory is called, the result must expose every member of the seam's protocol,
-and its `api_version` must be at least the one recorded in the seam's `PluginContract`.
+since the kit raises plain `AssertionError`. Each check applies the rules core applies when it loads
+a backend and first uses it: a class or a factory function is called, the result must have every
+member of the seam's protocol, and its `api_version` must be at least the one recorded in the seam's
+`PluginContract`. The GPU check also calls `is_available()`, which must not raise.
 
-The duck-typed operations both backends may add (`focal_gpu`, the raster operations of the compute
-backend) are deliberately not required here. Core looks each one up when it is needed, so a backend
-without them still conforms.
+The optional operations (`focal_gpu` for a GPU backend, the raster operations for a compute backend)
+are not required. Core looks each one up when it is needed, so a backend without them still
+conforms.
 
-Usage in a plugin's tests::
+Usage in a plugin's tests:
 
-    from pyramids.base.backend_conformance import assert_gpu_backend_conforms
-    from my_plugin import CudaBackend
+```python
+from pyramids.base.backend_conformance import assert_gpu_backend_conforms
+from my_plugin import CudaBackend
 
-    def test_backend_conforms():
-        assert_gpu_backend_conforms(CudaBackend)
+def test_backend_conforms():
+    assert_gpu_backend_conforms(CudaBackend)
+```
 """
 
 from __future__ import annotations

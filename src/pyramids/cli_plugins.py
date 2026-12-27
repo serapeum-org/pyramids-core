@@ -51,10 +51,11 @@ class PluginRecord:
 
     Attributes:
         name: The entry-point name (the plugin's short id).
-        value: Its ``module:attr`` target string.
-        distribution: The installed distribution that provides it, or ``"?"`` if unknown.
-        version: The distribution version, or ``"?"`` if unknown.
-        error: ``None`` if the callable imported cleanly, else the error message.
+        value: Its target string, `module:attr` for every seam but the GDAL plugin path.
+        distribution: The installed distribution that provides it, or `"?"` if unknown.
+        version: The distribution version, or `"?"` if unknown.
+        error: `None` if the target could be imported (for a GDAL plugin path, if it names a
+            directory that exists), else the error message.
         group: The entry-point group it is registered under; the CLI-command group by default.
 
     Examples:
@@ -103,13 +104,18 @@ def _installed_plugins() -> list[Any]:
 
 
 def _load_for_status(ep: Any) -> None:
-    """Resolve one entry point the way its seam does, raising when it is unusable.
+    """Import one entry point's target, raising when that fails.
 
-    Every seam loads an object except `gdal_plugin_path`, whose value names a directory and is
-    resolved without importing the companion package.
+    The rules of its seam are not checked, so a plugin that its seam rejects, for example for its
+    `api_version`, passes here. The value of a `gdal_plugin_path` entry point names a directory, so
+    that one is resolved to the directory instead.
 
     Args:
-        ep: The entry point to resolve.
+        ep: The entry point to import.
+
+    Raises:
+        Exception: Whatever the import raised, or an `AssertionError` when a `gdal_plugin_path`
+            value does not resolve to a directory.
     """
     if getattr(ep, "group", PLUGIN_GROUP) == PLUGIN_CONTRACTS["gdal_plugin_path"].group:
         assert_gdal_plugin_path_conforms(ep.value)
@@ -118,13 +124,13 @@ def _load_for_status(ep: Any) -> None:
 
 
 def discover_plugins(eps: list[Any] | None = None) -> list[PluginRecord]:
-    """Discover plugin entry points and whether each one imports cleanly.
+    """Discover plugin entry points and whether each one can be imported.
 
-    Loading here only *imports* the callable (to report status); it does not register any
-    commands. Use :func:`load_plugin_commands` to actually register them.
+    A record without an error means only that: its seam can still reject the plugin when pyramids
+    uses it. No commands are registered here either; `load_plugin_commands` does that.
 
     Args:
-        eps: Entry points to inspect; defaults to the installed ones across every plugin seam
+        eps: Entry points to inspect; defaults to the installed ones of every plugin seam
             (injectable for testing).
 
     Returns:
@@ -183,13 +189,17 @@ def load_plugin_commands(
 
 
 def _cmd_plugins_list(args: argparse.Namespace) -> int:
-    """Handle ``pyramids plugins list`` — report every installed plugin and its status.
+    """Handle `pyramids plugins list` — report every installed plugin and its status.
+
+    `ok` means that the plugin could be imported and, for a CLI plugin, that it registered its
+    commands. It does not mean that its seam accepts it: a driver with the wrong `api_version` is
+    listed as `ok` too.
 
     Args:
-        args: Parsed args (carries the global ``format`` / ``json`` for output).
+        args: Parsed args (carries the global `format` / `json` for output).
 
     Returns:
-        int: ``0`` on success (an empty list when no plugins are installed).
+        int: `0` on success (an empty list when no plugins are installed).
     """
     records = discover_plugins()
     # `discover_plugins` sees import failures; a registration failure is only visible in the

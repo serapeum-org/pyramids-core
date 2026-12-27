@@ -1,16 +1,19 @@
 """Conformance kit for `pyramids.cli_commands` plugins.
 
-A plugin that raises while registering is skipped so that it cannot break the CLI, which leaves its
-author with a missing command. This kit runs the registration the way the CLI does and reports what
-went wrong.
+A plugin that raises while registering is skipped so that it cannot break the CLI, and its commands
+are then missing. This kit registers the plugin on an empty parser and reports what went wrong. The
+parser has none of pyramids' own commands, so a name that clashes with one of them is not reported
+here; `pyramids plugins list` shows it as an error.
 
-Usage in a plugin's tests::
+Usage in a plugin's tests:
 
-    from pyramids.cli_plugin_conformance import assert_cli_plugin_conforms
-    from my_plugin.cli import add_citymodels_commands
+```python
+from pyramids.cli_plugin_conformance import assert_cli_plugin_conforms
+from my_plugin.cli import add_citymodels_commands
 
-    def test_commands_register():
-        assert_cli_plugin_conforms(add_citymodels_commands)
+def test_commands_register():
+    assert_cli_plugin_conforms(add_citymodels_commands)
+```
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ __all__ = ["assert_cli_plugin_conforms", "check_cli_plugin"]
 
 
 def check_cli_plugin(register: Any) -> list[str]:
-    """Return every way a CLI registration callable departs from the contract.
+    """Return why a CLI registration callable does not conform to the contract.
 
     Args:
         register: The `add_<domain>_commands(sub)` callable the entry point loads.

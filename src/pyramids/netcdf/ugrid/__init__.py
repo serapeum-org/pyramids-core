@@ -102,10 +102,13 @@ __all__ = [
 
 
 def _network_module(name: str) -> Any:
-    """Resolve the old `network` submodule, warning; raise `AttributeError` for any other name.
+    """Import the old `network` submodule, with a deprecation warning.
 
-    Returns the real `network.py` shim rather than `mesh1d`, because the shim is what still resolves
+    It returns the `network.py` shim rather than `mesh1d`, because only the shim still resolves
     `ugrid.network.Network1d`.
+
+    Raises:
+        AttributeError: `name` is not `network`.
     """
     if name != "network":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -118,8 +121,7 @@ def _network_module(name: str) -> Any:
     return importlib.import_module("pyramids.netcdf.ugrid.network")
 
 
-# These names dropped the UGRID and hydrodynamic wording: the convention is a file format, not what
-# the object is.
+# Each old public name, mapped to its replacement.
 __getattr__ = renamed_module_attributes(
     __name__,
     "0.100.0",

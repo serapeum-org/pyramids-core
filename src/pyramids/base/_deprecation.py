@@ -71,18 +71,18 @@ def renamed_module_attributes(
 ) -> Callable[[str], Any]:
     """Build a module `__getattr__` that serves renamed attributes, with a warning.
 
-    Assign the result to the module's `__getattr__`. It has to be that function rather than be called
-    by one: Python then calls it straight from the line that used the old name, so that line is the
-    one blamed. That holds for pyramids' own modules too, which is how the test suite catches a
-    first-party use of a deprecated name.
+    Assign the result to the module's `__getattr__`. Do not call it from another `__getattr__`: the
+    warning blames the line that calls this function, so the wrapper would be blamed instead of the
+    line that used the old name. The test suite relies on that line, because it turns a
+    `DeprecationWarning` blamed on pyramids' own code into an error.
 
     Args:
         module: The module's `__name__`.
         removed_in: The version that drops the old names, for the message.
         fallback: Resolves any other name the module forwards. It must raise `AttributeError` for a
             name it does not know.
-        **renames: Each old name, mapped to the new one. The new name must be reachable in `module`;
-            give its dotted path when users should import it from somewhere else.
+        **renames: Each old name, mapped to the new one. Give the new name's dotted path when users
+            should import it from somewhere else. Its last part must be an attribute of `module`.
 
     Returns:
         Callable: The function to assign to `__getattr__`.

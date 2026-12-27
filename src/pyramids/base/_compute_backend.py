@@ -1,32 +1,20 @@
-"""Runtime plugin seam for the lazy/dask compute backend (plan Phase 1, tracker #4).
+"""The plugin seam for the lazy (dask) compute backend.
 
-pyramids' lazy/dask operations — chunked reads, Zarr/kerchunk I/O, `open_mfdataset`, the
-dask-backed `FeatureCollection` — are being prepared for extraction into a separate
-``pyramids-lazy`` distribution (see issue #1455). This module is the seam core will dispatch
-through once that happens: a single :class:`ComputeBackend` is resolved by, in order,
+pyramids' lazy operations are implemented in a separate distribution, `pyramids-lazy`. Core reaches
+them through one `ComputeBackend` object, found in this order:
 
-1. an :mod:`importlib.metadata` entry point in the ``pyramids.compute_backend`` group;
-2. an optional import of ``pyramids_lazy`` (whose ``get_compute_backend()`` returns the backend),
-   the way :mod:`pyramids.base._plot_backends` falls back to ``digitalearth``;
-3. otherwise a branded :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` telling the user
-   to install the lazy stack.
+1. an entry point in the `pyramids.compute_backend` group;
+2. an import of `pyramids_lazy`, whose `get_compute_backend()` returns the backend;
+3. otherwise an `OptionalPackageDoesNotExist` error that tells the user to install `pyramids-lazy`.
 
-It shares the entry-point mechanism with the other plugin seams (caching, publish lock, re-entrancy
-guard, first registration wins) but not their contract. A driver declares exactly the version core
-speaks and lists its capabilities; a backend declares that version **or newer**, its optional
-operations are looked up by name, and a missing backend raises. The rules of every seam are recorded
-in `pyramids.base._driver_discovery.PLUGIN_CONTRACTS`. There is one provider in practice
-(``pyramids-lazy``), but a third party *could* register its own.
+It shares the entry-point mechanism with the driver, plot and GPU seams (caching, publish lock,
+re-entrancy guard, first registration wins) but not their contract. A driver declares exactly the
+version core speaks and lists its capabilities. A backend declares that version or a newer one, its
+optional operations are looked up by name, and a missing backend raises. The rules of every seam are
+recorded in `pyramids.base._driver_discovery.PLUGIN_CONTRACTS`.
 
-**Status:** the Phase 2 cutover has landed. Core's cube (``NetCDFBase``), vector
-(``FeatureCollection``) and Zarr/kerchunk lazy bodies now dispatch through
-:func:`require_compute_backend`, and ``pyramids-lazy`` ships the backend that serves them. On a
-bare install those operations raise the branded error.
-
-One lazy surface has **not** moved: ``Dataset.read_array(chunks=)`` and ``DatasetCollection.data``
-still build their dask arrays inside core (``dataset/engines/io.py``, ``dataset/collection.py``), so
-a bare core with dask installed keeps a working lazy raster path that never reaches this seam. See
-:class:`ComputeBackend` for the exact split.
+`ComputeBackend` lists the operations that go through this seam. `Dataset.read_array(chunks=)` and
+`DatasetCollection.data` are among them, so they need the backend even where dask is installed.
 """
 
 from __future__ import annotations

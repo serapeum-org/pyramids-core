@@ -34,7 +34,8 @@ from pyramids.base.remote import CloudConfig, remote_read_preset
 logger = logging.getLogger(__name__)
 
 
-# Ten retries can take 20 minutes against a dead server. The caller opts in to that here.
+# Ten retries take about 20 minutes against a server that keeps answering 503. A caller opts in to
+# that with `cloud_defaults=True`.
 GDAL_CLOUD_DEFAULTS: dict[str, str] = {
     **remote_read_preset(),
     "GDAL_HTTP_MAX_RETRY": "10",

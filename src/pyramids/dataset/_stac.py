@@ -167,7 +167,11 @@ def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None
 def _read_env(
     hrefs: str | Sequence[str], gdal_env: dict[str, str] | None = None
 ) -> dict[str, str]:
-    """Return the GDAL options `load_asset` would read these hrefs with.
+    """Return the GDAL options to read these hrefs with.
+
+    The shared remote-read options are added only when every href has the extension of a GeoTIFF or
+    a JPEG2000 file. One NetCDF, GRIB or Zarr href leaves all of them with the signer's options
+    alone. Only the extension counts here, whereas `load_asset` checks the asset's media type first.
 
     Args:
         hrefs: The resolved, already signed href or hrefs read together.
@@ -175,7 +179,10 @@ def _read_env(
 
     Returns:
         dict[str, str]: The options to install around the read, or to store on a collection that
-        reads the hrefs later. NetCDF, GRIB and Zarr hrefs get the signer's options alone.
+        reads the hrefs later.
+
+    Raises:
+        UnsupportedAssetError: An href has no extension that a reader is known for.
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).

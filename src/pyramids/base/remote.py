@@ -911,33 +911,37 @@ substitution) rather than a word boundary: `\\b` also matched the tail of an
 unrelated name (`my_token=`, `bucket-key=`) and gained nothing in exchange, since
 a real option always follows a delimiter."""
 
-# An S3 `versionId` (any `version_id` / `versionid` spelling) is not a secret, but it is noise in a
-# shortened href or error message, so it is dropped rather than preserved (#2015). The value stops at
-# the first character an id cannot hold, and at a full stop that ends a sentence, because the redactor
-# is given whole messages and must leave the rest of the text alone. One pattern takes an option that
-# others follow, with its `&`; the other takes the last option, with the delimiter before it.
+# An S3 `versionId` is not a secret, but it only adds noise to a message, so it is dropped (#2015).
+# The value stops before a full stop that ends a sentence, because the redactor is given whole
+# messages. One pattern takes an option that others follow, with its `&`; the other takes the last
+# option, with the delimiter before it.
 _VERSION_ID = r"version[_-]?id=(?:[\w.~%-]*[\w~%-])?"
 _LEADING_VERSION_ID_RE = re.compile(rf"(?i)(?<=[?&]){_VERSION_ID}&")
 _LAST_VERSION_ID_RE = re.compile(rf"(?i)[?&]{_VERSION_ID}")
 
 
 def redact_credentials(text: str) -> str:
-    """Blank out credential values in a path, URL or message.
+    """Mask credential values in a path, URL or message.
 
-    GDAL's own error text quotes the full source path, and a `/vsicurl?` source
-    carries its `header.Authorization` there — so a message like
-    `Can't open /vsicurl?header.Authorization=Bearer <token>&url=…` would publish
-    a live token to every log handler. Everything pyramids emits about such a
-    path goes through here first.
+    GDAL's own error text quotes the full source path, and a `/vsicurl?` source carries its
+    `header.Authorization` there, so a message like
+    `Can't open /vsicurl?header.Authorization=Bearer <token>&url=…` would publish a live token to
+    every log handler.
+
+    An option is masked only when it follows a `?` or `&` and has a known credential name, such as
+    `sig`, `token` or `X-Amz-Signature`. These are left as they are: a `user:password@` part, an
+    option with any other name, and an option inside a percent-encoded URL (`%3Fsig%3D…`). An S3
+    `versionId` is dropped, because it is only noise in a message.
 
     Args:
         text: The message, path or URL to scrub.
 
     Returns:
-        `text` with each credential value replaced by `<redacted>`.
+        `text` with each credential value replaced by `<redacted>`. A value that is not a string,
+        such as `None`, is returned unchanged.
 
     Examples:
-        - An embedded bearer header is blanked, the rest stays readable:
+        - An embedded bearer header is masked, the rest stays readable:
             ```python
             >>> from pyramids.base.remote import redact_credentials
             >>> redact_credentials("Can't open /vsicurl?header.Authorization=Bearer%20t&url=x")
@@ -962,13 +966,13 @@ def redact_credentials(text: str) -> str:
             'https://h/a.tif?my_token=abc'
 
             ```
-        - An `access_key` identifier is masked, and an S3 `versionId` is dropped as noise:
+        - An `access_key` is masked, and an S3 `versionId` is dropped:
             ```python
             >>> redact_credentials("https://h/a.tif?access_key=AKIA123&versionId=v9")
             'https://h/a.tif?access_key=<redacted>'
 
             ```
-        - A non-string (e.g. `None` reaching an error path) is returned, never raised on:
+        - A value that is not a string is returned unchanged:
             ```python
             >>> redact_credentials(None) is None
             True
@@ -976,59 +980,57 @@ def redact_credentials(text: str) -> str:
             ```
     """
     if not isinstance(text, str):
-        # Total by contract: a redactor on an error path must never raise and turn a diagnostic
-        # into a crash inside the handler (#2015). A non-string (None, a path object) passes through.
+        # Error handlers call this, so it must not raise on `None` or a path object (#2015).
         return text
     masked = _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
     masked = _LEADING_VERSION_ID_RE.sub("", masked)
     return _LAST_VERSION_ID_RE.sub("", masked)
 
 
-# The one remote-read preset: the GDAL config every `/vsicurl` read wants, composed rather than
-# copied. Four presets had drifted (here, in `_configure.GDAL_CLOUD_DEFAULTS` and
-# `cog.options.COG_READ_DEFAULTS`) with no two agreeing on retries or multiplexing (#2012); they
-# now all compose from this one base. Requester-pays layers its own delta on top rather than
-# restating the base. `GDAL_DISABLE_READDIR_ON_OPEN` (the dir-listing skip) is a REMOTE-only knob:
-# applied to a local file it hides that file's PAM `.aux.xml` sidecar and world file, so a mixed
-# local+remote build in one GDAL config scope must leave it off.
+# The options every remote-read preset in pyramids shares. A preset that needs more adds to them
+# instead of copying them (#2012).
 _REMOTE_READ_BASE: dict[str, str] = {
     "GDAL_HTTP_MULTIPLEX": "YES",
     "GDAL_HTTP_VERSION": "2",
     "GDAL_HTTP_MULTIRANGE": "YES",
     "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
-    # GDAL at least doubles the wait each time: 5 retries give up after about 20 s, 10 after 20 min.
+    # GDAL at least doubles the wait each time. Against a server that keeps answering 503, 5 retries
+    # give up after about 25 s and 10 after about 20 minutes. A refused connection is not retried.
     "GDAL_HTTP_MAX_RETRY": "5",
     "GDAL_HTTP_RETRY_DELAY": "0.5",
     "VSI_CACHE": "TRUE",
 }
+# For remote files only: on a local file this option hides its `.aux.xml` and world file.
 _REMOTE_READDIR_SKIP: dict[str, str] = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"}
 
 
 def remote_read_preset(readdir: bool = True) -> dict[str, str]:
-    """Return the shared `/vsicurl` remote-read GDAL config preset (#2012).
+    """Return the GDAL options pyramids uses for remote raster reads.
 
-    One home for the knobs every remote read wants -- HTTP/2 multiplexing, merged multi-range
-    reads, a retry budget and the VSI cache -- so `configure()`, COG reads and the fast-read
-    `CloudConfig(vsicurl_tuning=True)` path all share one answer instead of four drifted copies.
+    They turn on HTTP/2, parallel and merged range requests, five retries and the VSI cache. COG
+    reads and `CloudConfig(vsicurl_tuning=True)` use them unchanged.
+    `configure(cloud_defaults=True)` raises the retries to ten.
 
     Args:
-        readdir: Include `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`, the dir-listing skip. Keep the
-            default for an all-remote read; pass `False` when a local file shares the same GDAL
-            config scope, because the skip hides that file's `.aux.xml` and world-file sidecars.
+        readdir: Include `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`, which stops GDAL listing the
+            file's directory. Pass `False` when a local file is read under the same options, because
+            this one hides that file's `.aux.xml` and world file.
 
     Returns:
-        A fresh, mutable dict of the base knobs, plus the readdir skip when `readdir` is true.
+        dict[str, str]: The options, in a new dict on every call.
 
     Examples:
-        - The default preset carries the readdir skip and a non-zero retry budget:
+        - The default options skip the directory listing and allow five retries:
             ```python
+            >>> from pyramids.base.remote import remote_read_preset
             >>> preset = remote_read_preset()
             >>> preset["GDAL_HTTP_MAX_RETRY"], preset["GDAL_DISABLE_READDIR_ON_OPEN"]
             ('5', 'EMPTY_DIR')
 
             ```
-        - With `readdir=False` the skip is absent, so a local sidecar is still read:
+        - With `readdir=False`, GDAL still finds the sidecars of a local file:
             ```python
+            >>> from pyramids.base.remote import remote_read_preset
             >>> "GDAL_DISABLE_READDIR_ON_OPEN" in remote_read_preset(readdir=False)
             False
 
@@ -1055,13 +1057,15 @@ def asset_read_env(
     Args:
         hrefs: The resolved, already signed href, or every href read under these options.
         gdal_env: The signer's GDAL options. They win over the shared ones.
-        fast_read: Include `remote_read_preset()` when any href is remote. Pass `False` for a format
-            that may need its sibling files (NetCDF, GRIB) or that GDAL does not read (Zarr).
+        fast_read: Add `remote_read_preset()` when any href is remote. Pass `False` for a format
+            that may need its sibling files (NetCDF, GRIB) or that pyramids does not read through
+            GDAL (Zarr).
 
     Returns:
-        dict[str, str]: The options; empty when there are none to set. When a local file is among
-        `hrefs`, `GDAL_DISABLE_READDIR_ON_OPEN` is left out even if the signer set it, because it
-        would hide that file's `.aux.xml` and world file.
+        dict[str, str]: The options; empty when there are none to set. When the preset is added to a
+        mix of remote and local hrefs, `GDAL_DISABLE_READDIR_ON_OPEN` is left out, even if the
+        signer set it, because it would hide the `.aux.xml` and world file of the local ones. In
+        every other case the signer's options are kept as given.
 
     Examples:
         - The signer's options are added to the shared ones:
@@ -1105,12 +1109,9 @@ def asset_read_config(
 ) -> AbstractContextManager[Any]:
     """Return the context that installs `asset_read_env` around one read.
 
-    Every way of opening a STAC asset uses it, so the same href and signer are read with the same
-    GDAL options whichever API is called.
-
     Args:
         hrefs: The resolved, already signed href, or every href the read opens.
-        gdal_env: The signer's GDAL options, already resolved: asking a signer twice could refresh a
+        gdal_env: The signer's GDAL options, already resolved. Asking a signer twice could refresh a
             token between two halves of one read.
         fast_read: See `asset_read_env`.
 
@@ -2898,8 +2899,8 @@ _REQUESTER_PAYS_ACK_ENV = "PYRAMIDS_REQUESTER_PAYS_ACK"
 
 _REQUESTER_PAYS_GDAL_KNOBS: dict[str, str] = {
     **remote_read_preset(),
-    # Requester-Pays delta on top of the shared base (#2012): skip the HEAD probe GDAL otherwise
-    # issues before each GET, since on a Requester-Pays bucket that HEAD is itself a billable call.
+    # Open with a GET instead of a HEAD. GDAL 3.13 already opens `/vsis3/` files that way, so this
+    # changes only `/vsicurl/` reads.
     "CPL_VSIL_CURL_USE_HEAD": "NO",
 }
 """GDAL knobs paired with Requester-Pays reads to trim extra billable calls."""

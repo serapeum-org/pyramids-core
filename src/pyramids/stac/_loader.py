@@ -297,8 +297,8 @@ def verify_asset(
 ) -> str | None:
     """Pre-flight an asset href: is it reachable, and is it the type it claims?
 
-    The opt-in check behind `verify=` on :func:`load_asset` and
-    :func:`resolved_href`. It costs one HEAD (or, where HEAD is refused, a
+    The opt-in check behind `verify=` on `load_asset` and
+    `resolved_href`. It costs one HEAD (or, where HEAD is refused, a
     1-byte ranged GET) and catches the two failures that otherwise surface as an
     opaque GDAL error several seconds later: an expired or dead URL, and an
     asset whose bytes are not what the catalog says they are.
@@ -308,19 +308,19 @@ def verify_asset(
     credentials this check does not hold, so a probe here would report a
     permission failure that the real read does not have.
 
-    Hrefs are redacted (:func:`pyramids.base.remote.redact_credentials`) before they reach a
-    message, so a signed URL's token cannot leak into a log handler.
+    An href goes through `pyramids.base.remote.redact_credentials` before it reaches a message, so
+    the credential options that function knows are masked.
 
     Args:
         href: The resolved (already signed) asset href.
         media_type: The asset's declared media type, compared leniently against
             the served `Content-Type`. `None` checks reachability only.
-        strict: Raise :class:`~pyramids.base._errors.StacError` instead of
-            emitting an :class:`AssetVerificationWarning`.
+        strict: Raise `pyramids.base._errors.StacError` instead of
+            emitting an `AssetVerificationWarning`.
         timeout: Per-attempt timeout in seconds.
         opener: Optional opener (anything with `.open(target, timeout=...)`),
             for tests and for callers holding a configured
-            :class:`urllib.request.OpenerDirector`.
+            `urllib.request.OpenerDirector`.
 
     Returns:
         The served content type, `None` when the href was skipped (non-HTTP) or
@@ -356,7 +356,7 @@ def verify_asset(
             'image/tiff'
 
             ```
-        - A contradiction raises under `strict`, with the query string redacted:
+        - A contradiction raises under `strict`, with the credential masked:
             ```python
             >>> from pyramids.base._errors import StacError
             >>> try:
@@ -543,9 +543,6 @@ def _open_config(
 
             ```
     """
-    # Both asset-open paths (here and dataset._stac._materialise_asset) install the one config
-    # asset_read_config renders, so the same href+signer opens identically (#2013). The engine gate
-    # stays here, where the reader is known: only a GDAL raster takes the readdir-skip preset.
     return asset_read_config(href, gdal_env, fast_read=(engine == "gdal"))
 
 

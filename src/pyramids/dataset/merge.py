@@ -1915,8 +1915,8 @@ def _prepare_sources(
         # /vsis3/ source GDAL's own message is just the HTTP status ("HTTP
         # response code: 403") and names nothing. The index says how far the
         # open got on a big mosaic.
-        # The link is converted as `Dataset.read_file` converts it. GDAL does not retry a plain
-        # `https://` source, and cannot open an `s3://` one.
+        # The link is converted as `Dataset.read_file` converts it. GDAL cannot open an `s3://`
+        # source, and a plain `https://` one fails after a single 503, even with retries on.
         dataset = open_network_dataset(
             _to_vsi(path),
             error=RuntimeError,

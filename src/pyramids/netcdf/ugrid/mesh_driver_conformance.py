@@ -1,23 +1,27 @@
-"""A reusable conformance kit for `pyramids.mesh_drivers` plugins (#2017).
+"""Conformance kit for `pyramids.mesh_drivers` plugins.
 
 A distribution that registers an unstructured-mesh driver runs these checks against its driver in
-its own test suite -- under any runner, since the kit raises plain `AssertionError`. It verifies
-the same contract `pyramids.netcdf.ugrid._drivers` enforces at discovery (so a driver that conforms
-here is never silently skipped at runtime), plus the behavioural promise static validation cannot
-see: `can_open` is callable, returns a `bool`, and never raises on a hostile input.
+its own test suite, under any runner, since the kit raises plain `AssertionError`. It checks the
+contract `pyramids.netcdf.ugrid._drivers` enforces at discovery, and one thing discovery does not
+check: that `can_open` returns a `bool` and never raises.
 
-The mesh hook is the one driver hook that keeps **instances** rather than classes, so this kit checks
-a constructed driver. Pass the class, which is constructed as discovery would, or an instance. Unlike
-the raster and vector kits it does not require a `read` method: a driver that only supplies data for
-an existing mesh declares `needs_mesh` and has `read_data` instead.
+Discovery constructs the driver class with no arguments and keeps the instance. Pass the class, so
+that the kit checks this step too; an instance is also accepted. A `read` method is required only of
+a driver that declares `read_mesh`. One that declares `needs_mesh`, because it only supplies data
+for an existing mesh, needs `read_data` instead.
 
-Usage in a plugin's tests::
+A driver that conforms can still be skipped on a user's machine: without a warning when its `extra`
+is not installed, and with one when another driver already has its name.
 
-    from pyramids.netcdf.ugrid.mesh_driver_conformance import assert_mesh_driver_conforms
-    from my_plugin import FvcomMeshDriver
+Usage in a plugin's tests:
 
-    def test_driver_conforms():
-        assert_mesh_driver_conforms(FvcomMeshDriver())
+```python
+from pyramids.netcdf.ugrid.mesh_driver_conformance import assert_mesh_driver_conforms
+from my_plugin import FvcomMeshDriver
+
+def test_driver_conforms():
+    assert_mesh_driver_conforms(FvcomMeshDriver)
+```
 """
 
 from __future__ import annotations
@@ -34,12 +38,39 @@ def check_mesh_driver(driver: Any) -> list[str]:
     """Return every way a mesh driver departs from the contract.
 
     Args:
-        driver: The driver to check -- the class, or an already-constructed instance (the mesh hook
-            caches instances, so either is accepted).
+        driver: The driver class, or an instance of it. Only the class shows whether discovery can
+            construct the driver.
 
     Returns:
-        A list of human-readable problems; empty when the driver conforms. The first entry, if any,
-        is the static-claims problem discovery itself would reject on.
+        A list of human-readable problems; empty when the driver conforms. The problem discovery
+        would skip the driver for comes first, when there is one.
+
+    Examples:
+        - A driver that supplies data for an existing mesh needs `read_data`, not `read`:
+            ```python
+            >>> from pyramids.netcdf.ugrid.mesh_driver_conformance import check_mesh_driver
+            >>> class SmsData:
+            ...     name, long_name, api_version = "sms-dat", "SMS data", 1
+            ...     suffixes, capabilities = (".dat",), frozenset({"needs_mesh"})
+            ...     def can_open(self, path): return str(path).endswith(".dat")
+            ...     def mesh_names(self, path): return []
+            ...     def read_data(self, path, dataset, *, lazy=True): return {}
+            >>> check_mesh_driver(SmsData)
+            []
+
+            ```
+        - One that declares `read_mesh` must have `read`:
+            ```python
+            >>> from pyramids.netcdf.ugrid.mesh_driver_conformance import check_mesh_driver
+            >>> class Mesh2dm:
+            ...     name, long_name, api_version = "2dm", "SMS mesh", 1
+            ...     suffixes, capabilities = (".2dm",), frozenset({"read_mesh"})
+            ...     def can_open(self, path): return str(path).endswith(".2dm")
+            ...     def mesh_names(self, path): return ["mesh2d"]
+            >>> check_mesh_driver(Mesh2dm)
+            ["does not implement ['read'], which its capabilities ['read_mesh'] promise"]
+
+            ```
     """
     problems: list[str] = []
     built = driver

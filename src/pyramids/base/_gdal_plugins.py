@@ -45,9 +45,10 @@ __all__ = [
 ]
 
 #: The entry-point group a distribution registers its GDAL plugin directory under. Part of the
-#: published plugin contract. Unlike the other seams it registers a directory: nothing is imported,
-#: there is no version, and a registration that does not resolve is skipped. The value is
-#: a module name, optionally followed by ``:<relative-subdir>``:
+#: published plugin contract. Unlike the other seams it registers a directory: the module is located
+#: without being imported (Python does import the parent packages of a dotted name), there is no
+#: version, and a registration that does not resolve is skipped without a warning. The value is a
+#: module name, optionally followed by `:<relative-subdir>`:
 #:
 #: .. code-block:: toml
 #:

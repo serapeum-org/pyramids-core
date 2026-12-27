@@ -111,19 +111,15 @@ class AWSRequesterPaysSigner(_BaseSigner):
 
     Adds only the GDAL environment needed to read from buckets such as
     `s3://usgs-landsat` or `s3://sentinel-1-grd`; no request or href rewrite
-    is required. The env is assembled by
-    :class:`~pyramids.base.remote.CloudConfig` from the shared
-    :data:`~pyramids.base.remote._REQUESTER_PAYS_GDAL_KNOBS`, so this signer and
-    :func:`~pyramids.base.remote.RequesterPays` stay in lock-step instead of
-    each carrying their own copy of the knob set.
+    is required. The options are the ones `pyramids.base.remote.RequesterPays`
+    sets.
 
     Note:
-        Building the env from the shared knob set also *added* two options this
-        signer did not emit before: `GDAL_HTTP_MULTIPLEX=YES` and
-        `GDAL_HTTP_VERSION=2`. That is a throughput win on a healthy endpoint,
+        The env also turns on HTTP/2 (`GDAL_HTTP_MULTIPLEX=YES`,
+        `GDAL_HTTP_VERSION=2`). That is a throughput win on a healthy endpoint,
         but HTTP/2 is not universally safe — an intercepting proxy, an older
         libcurl, or a server that negotiates it badly can stall or fail reads.
-        A caller who needs the old behaviour can build the env themselves:
+        For the Requester-Pays option alone, build the env with
         `CloudConfig(aws_request_payer=True).as_gdal_config()`.
 
     Args:
@@ -179,10 +175,11 @@ class AWSRequesterPaysSigner(_BaseSigner):
 
         Returns:
             A mapping setting `AWS_REQUEST_PAYER=requester`, the shared
-            cloud-read knobs that avoid extra billable HEAD/list calls
-            (`GDAL_DISABLE_READDIR_ON_OPEN`, `CPL_VSIL_CURL_USE_HEAD`) and
-            enable HTTP/2 multiplexing, range merging and retries, plus `AWS_REGION` /
-            `AWS_DEFAULT_REGION` when a `region` was pinned.
+            remote-read options, `CPL_VSIL_CURL_USE_HEAD=NO`, and `AWS_REGION` /
+            `AWS_DEFAULT_REGION` when a `region` was pinned. Of the shared
+            options, `GDAL_DISABLE_READDIR_ON_OPEN` saves a billable list
+            request on every open; the others turn on HTTP/2, range merging,
+            retries and the VSI cache.
 
         Examples:
             - Read the knobs a Requester-Pays open will run under:
@@ -207,9 +204,9 @@ class AWSRequesterPaysSigner(_BaseSigner):
                 ```
 
         See Also:
-            - :func:`pyramids.base.remote.RequesterPays`: the same knobs as a
+            - `pyramids.base.remote.RequesterPays`: the same knobs as a
               context manager, for reads that do not go through a signer.
-            - :func:`pyramids.base.remote.s3fs_requester_pays_kwargs`: the
+            - `pyramids.base.remote.s3fs_requester_pays_kwargs`: the
               fsspec/s3fs equivalent for non-GDAL readers.
         """
         return CloudConfig(

@@ -32,18 +32,13 @@ from pyramids.base.crs import crs_from_user_input
 
 
 def _new_vsimem_path() -> str:
-    """Return a fresh, registered `/vsimem/` path for a GeoJSON serialization.
-
-    Delegates to `pyramids.base._artifacts.mint_vsimem`, the one home for minting a `/vsimem` path
-    and registering it for the exit sweep in a single call (#2016), so a serialization that fails
-    to unlink its own scratch path does not leak it for the life of the process. The hand-rolled
-    counter this replaced minted an unregistered `<time>_<counter>.geojson` name.
+    """Return a new `/vsimem/` path for a GeoJSON serialization, tracked for removal at exit.
 
     Returns:
-        str: A registered `/vsimem/geojson_<uuid>.geojson` path.
+        str: A `/vsimem/geojson_<uuid>.geojson` path.
 
     Examples:
-        - A freshly minted path lives under `/vsimem/` and ends in `.geojson`:
+        - The path lives under `/vsimem/` and ends in `.geojson`:
             ```python
             >>> from pyramids.feature._ogr import _new_vsimem_path
             >>> path = _new_vsimem_path()
@@ -53,6 +48,7 @@ def _new_vsimem_path() -> str:
             ```
         - Two successive calls return distinct paths:
             ```python
+            >>> from pyramids.feature._ogr import _new_vsimem_path
             >>> _new_vsimem_path() != _new_vsimem_path()
             True
 

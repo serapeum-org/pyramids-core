@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NoReturn
 
 import numpy as np
-from osgeo import gdal, ogr  # gdal_array,
+from osgeo import gdal, ogr
 
 from pyramids.base import remote
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
@@ -96,24 +96,21 @@ _VSI_STAT_FLAGS = gdal.VSI_STAT_EXISTS_FLAG | gdal.VSI_STAT_NATURE_FLAG
 
 
 def new_vsimem_path(suffix: str = ".tif") -> str:
-    """Return a fresh, registered GDAL ``/vsimem/`` path.
+    """Return a new GDAL `/vsimem/` path, tracked for removal at exit.
 
-    Delegates to :func:`pyramids.base._artifacts.mint_vsimem` -- the one home for minting a
-    ``/vsimem`` path and registering it for the exit sweep in a single call (#2016) -- so a path
-    this returns is tracked and cannot leak for the life of the process if a caller fails to unlink
-    it. Takes an arbitrary extension so the same scheme can back rasters, NetCDFs, or anything else;
-    the body is a uuid, unique within and across process runs.
+    Remove the file with `silent_unlink` when it is no longer needed. Until then it stays in memory;
+    a file nobody removes is released when the process exits.
 
     Args:
         suffix: Extension to append (including the leading dot). Used by
             GDAL as a driver hint when the in-memory bytes have no magic
-            header. Defaults to ``".tif"``.
+            header. Defaults to `".tif"`.
 
     Returns:
-        str: A ``/vsimem/<time>_<counter><suffix>`` path.
+        str: A `/vsimem/vsimem_<uuid><suffix>` path.
 
     Examples:
-        - A path with no explicit suffix lives under ``/vsimem/`` and ends in ``.tif``:
+        - A path with no explicit suffix lives under `/vsimem/` and ends in `.tif`:
             ```python
             >>> from pyramids._io import new_vsimem_path
             >>> p = new_vsimem_path()
@@ -148,17 +145,15 @@ def new_vsimem_path(suffix: str = ".tif") -> str:
 def silent_unlink(path: str) -> None:
     """Remove a VSI file and stop tracking its path, without ever raising.
 
-    Safe to register with :func:`weakref.finalize` — under
-    ``gdal.UseExceptions()`` an ``Unlink`` on a path that is already gone
-    raises ``RuntimeError``, which would surface as an "Exception ignored
-    in" message during garbage collection. Swallowing it keeps cleanup
-    quiet and idempotent.
+    Safe to register with `weakref.finalize` — under `gdal.UseExceptions()` an `Unlink` on a path
+    that is already gone raises `RuntimeError`, which would surface as an "Exception ignored in"
+    message during garbage collection. Swallowing it keeps cleanup quiet and idempotent.
 
     Args:
-        path: The ``/vsimem/`` (or other VSI) path to remove.
+        path: The `/vsimem/` (or other VSI) path to remove.
 
     Examples:
-        - An existing ``/vsimem/`` file is removed:
+        - An existing `/vsimem/` file is removed:
             ```python
             >>> from osgeo import gdal
             >>> from pyramids._io import new_vsimem_path, silent_unlink
@@ -172,7 +167,7 @@ def silent_unlink(path: str) -> None:
 
             ```
         - Unlinking a path that does not exist is a quiet no-op (safe inside
-          :func:`weakref.finalize`):
+          `weakref.finalize`):
             ```python
             >>> from pyramids._io import silent_unlink
             >>> silent_unlink("/vsimem/this-path-never-existed.tif")
