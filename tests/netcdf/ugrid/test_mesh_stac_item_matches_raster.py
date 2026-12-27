@@ -148,8 +148,9 @@ class TestRasterOnlyFootprintOptions:
             Both options were accepted and gave the item of a call without them.
         """
         footprint = Footprint(mode="data", **options)
+        mesh = _mesh(*self.MESH)
         with pytest.raises(ValueError, match=f"{named} .*variable_name"):
-            _mesh(*self.MESH).io.to_stac_item("a", footprint=footprint, **ITEM)
+            mesh.io.to_stac_item("a", footprint=footprint, **ITEM)
 
     def test_the_options_that_apply_still_work(self):
         """`simplify_tolerance`, `densify` and `precision` shape the outline of a mesh too."""

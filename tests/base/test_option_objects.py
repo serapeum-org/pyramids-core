@@ -49,5 +49,6 @@ def test_the_object_is_returned_as_it_is():
 def test_both_forms_are_refused(separate):
     """Neither form wins silently, and the message names the keyword at fault."""
     name = next(iter(separate))
+    given = _Group()
     with pytest.raises(ValueError, match=f"group= or .* not both; got {name}="):
-        resolve_options(_Group(), _Group, "group", **separate)
+        resolve_options(given, _Group, "group", **separate)

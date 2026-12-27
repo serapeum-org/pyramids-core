@@ -332,7 +332,8 @@ def test_the_stac_entry_points_resolve_their_option_objects():
         "stac/search.py": {"SearchCriteria": 2},
         "stac/collections.py": {"SearchCriteria": 1},
         "stac/download.py": {"AssetSelection": 1, "DownloadPolicy": 1},
-        "dataset/_stac.py": {"ItemTime": 2, "ItemAsset": 2},
+        "dataset/engines/io.py": {"ItemTime": 1, "ItemAsset": 1},
+        "netcdf/ugrid/engines/io.py": {"ItemTime": 1, "ItemAsset": 1},
     }
     for module, groups in expected.items():
         text = "".join(_read(module).split())

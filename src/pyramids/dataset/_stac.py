@@ -58,7 +58,6 @@ from pyramids.base._artifacts import artifact_dir
 from pyramids.base._bbox import Bbox, split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
-from pyramids.base._option_objects import resolve_options
 from pyramids.base._stac_extensions import (
     geotransform_to_affine,
     read_extension_metadata,
@@ -3786,12 +3785,6 @@ def to_stac_item(
     item_id: str,
     *,
     asset_href: str,
-    datetime: Any = None,
-    start_datetime: Any = None,
-    end_datetime: Any = None,
-    asset_key: str = "data",
-    asset_media_type: str | None = None,
-    asset_roles: Sequence[str] = ("data",),
     bands: BandMetadata | None = None,
     footprint: Footprint | None = None,
     extensions: StacExtensions | None = None,
@@ -3833,20 +3826,6 @@ def to_stac_item(
             `band_count`, `no_data_value`, `dtype`).
         item_id: The STAC Item id.
         asset_href: The href to record for the single data asset.
-        datetime: The item datetime — a `datetime.datetime` or an RFC 3339
-            string, emitted as `YYYY-MM-DDTHH:MM:SSZ`; a naive value is read as
-            UTC and an aware one is normalised to it. When `None` **and** a
-            `start_datetime`/`end_datetime` range is given, the `datetime`
-            property is null and the range is written (the only STAC-valid way
-            to have a null `datetime`). When `None` with no range, it defaults
-            to the current UTC time so the Item is always valid.
-        start_datetime: Optional range start (datetime or RFC 3339 string),
-            written to `properties.start_datetime`.
-        end_datetime: Optional range end, written to `properties.end_datetime`.
-        asset_key: Key for the data asset (default `"data"`).
-        asset_media_type: Optional media type for the asset (e.g.
-            `"image/tiff; application=geotiff; profile=cloud-optimized"`).
-        asset_roles: Roles for the asset (default `("data",)`).
         bands: How much per-band metadata the asset publishes — the `statistics`
             / `histogram` / `eo:bands` blocks that make GDAL look at the bands.
             See :class:`~pyramids.dataset.stac_options.BandMetadata`; `None`
@@ -3871,10 +3850,10 @@ def to_stac_item(
         extensions: Which STAC extension blocks are stamped onto the Item. See
             :class:`~pyramids.dataset.stac_options.StacExtensions`; `None`
             (default) populates both `proj` and `raster`.
-        time: `datetime`, `start_datetime` and `end_datetime` as one
-            :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
-        asset: `asset_key`, `asset_media_type` and `asset_roles` as one
-            :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
+        time: The moment or the range that the Item covers. `None` (default) is the
+            current UTC time, so that the Item is always valid.
+        asset: Key, media type and roles of the asset. `None` (default) is a `"data"`
+            asset without a media type.
 
     Returns:
         A STAC Item as a dict (a GeoJSON Feature with `properties`, `assets`,
@@ -3883,8 +3862,7 @@ def to_stac_item(
     Raises:
         ValueError: The `footprint`'s mode is neither `"bbox"` nor `"data"`
             (raised by :class:`~pyramids.dataset.stac_options.Footprint` itself,
-            when it is constructed), or `time` or `asset` was given next to one of
-            the keywords it stands for.
+            when it is constructed).
 
     Examples:
         - Round-trip a dataset to a STAC Item dict (via the Dataset method):
@@ -3903,23 +3881,8 @@ def to_stac_item(
 
             ```
     """
-    time = resolve_options(
-        time,
-        ItemTime,
-        "time",
-        datetime=datetime,
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-    )
-    asset = resolve_options(
-        asset,
-        ItemAsset,
-        "asset",
-        prefix="asset_",
-        asset_key=asset_key,
-        asset_media_type=asset_media_type,
-        asset_roles=asset_roles,
-    )
+    time = ItemTime() if time is None else time
+    asset = ItemAsset() if asset is None else asset
     band_options = BandMetadata() if bands is None else bands
     footprint_options = Footprint() if footprint is None else footprint
     extension_options = StacExtensions() if extensions is None else extensions
@@ -3992,12 +3955,6 @@ def mesh_to_stac_item(
     item_id: str,
     *,
     asset_href: str,
-    datetime: Any = None,
-    start_datetime: Any = None,
-    end_datetime: Any = None,
-    asset_key: str = "data",
-    asset_media_type: str | None = None,
-    asset_roles: Sequence[str] = ("data",),
     footprint: Footprint | None = None,
     variable_name: str | None = None,
     time: ItemTime | None = None,
@@ -4011,44 +3968,20 @@ def mesh_to_stac_item(
         mesh: The mesh to describe.
         item_id: The Item's id.
         asset_href: Where the mesh file can be read from.
-        datetime: The Item's moment. Left out together with the range, the mesh's own
-            dates are used when it has any.
-        start_datetime: Start of the range the Item covers.
-        end_datetime: End of the range the Item covers.
-        asset_key: Key of the data asset.
-        asset_media_type: Media type of the asset.
-        asset_roles: Roles of the asset.
         footprint: How the geometry is derived and rounded.
         variable_name: The variable whose data `Footprint(mode="data")` outlines.
-        time: `datetime`, `start_datetime` and `end_datetime` as one
-            :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
-        asset: `asset_key`, `asset_media_type` and `asset_roles` as one
-            :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
+        time: The moment or the range that the Item covers. Without one, the mesh's own
+            dates are used when it has any, and the current UTC time otherwise.
+        asset: Key, media type and roles of the asset.
 
     Returns:
         The STAC Item as a dict.
 
     Raises:
-        ValueError: `time` or `asset` was given next to one of the keywords it stands
-            for, or `Footprint(mode="data")` sets `band` or `max_samples`.
+        ValueError: `Footprint(mode="data")` sets `band` or `max_samples`.
     """
-    time = resolve_options(
-        time,
-        ItemTime,
-        "time",
-        datetime=datetime,
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-    )
-    asset = resolve_options(
-        asset,
-        ItemAsset,
-        "asset",
-        prefix="asset_",
-        asset_key=asset_key,
-        asset_media_type=asset_media_type,
-        asset_roles=asset_roles,
-    )
+    time = ItemTime() if time is None else time
+    asset = ItemAsset() if asset is None else asset
     spec = Footprint() if footprint is None else footprint
     _refuse_raster_options(spec)
     epsg = mesh.epsg

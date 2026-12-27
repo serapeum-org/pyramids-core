@@ -133,8 +133,9 @@ def split_lon_interval(west: float, east: float) -> list[tuple[float, float]]:
     See Also:
         split_antimeridian: The same cut for a whole bbox.
     """
-    segments = [(west, east)]
-    if not west <= east:
+    if west <= east:
+        segments = [(west, east)]
+    else:
         segments = [(west, 180.0), (-180.0, east)]
     return segments
 

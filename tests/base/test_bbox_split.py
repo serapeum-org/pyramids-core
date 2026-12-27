@@ -46,7 +46,8 @@ def test_a_nan_edge_is_read_as_a_crossing_by_both():
     segments = split_lon_interval(math.nan, 10.0)
     halves = split_antimeridian((math.nan, 0.0, 10.0, 1.0))
     assert len(segments) == len(halves) == 2
-    assert math.isnan(segments[0][0]) and math.isnan(halves[0][0])
+    assert math.isnan(segments[0][0])
+    assert math.isnan(halves[0][0])
     assert segments[1] == (halves[1][0], halves[1][2]) == (-180.0, 10.0)
 
 

@@ -100,7 +100,8 @@ class TestOgcService:
 def test_the_password_is_not_printed():
     """Credentials stay out of the `repr`, which ends up in logs and tracebacks."""
     service = OgcService("https://h/ogc", auth=AUTH)
-    assert "secret" not in repr(service) and "user" not in repr(service)
+    assert "secret" not in repr(service)
+    assert "user" not in repr(service)
     assert service.auth == AUTH
 
 

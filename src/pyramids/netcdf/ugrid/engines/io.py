@@ -31,7 +31,9 @@ from pandas import DataFrame
 
 from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.base._option_objects import resolve_options
 from pyramids.dataset._stac import mesh_to_stac_item
+from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyramids.dataset import Dataset
-    from pyramids.dataset.stac_options import Footprint, ItemAsset, ItemTime
+    from pyramids.dataset.stac_options import Footprint
     from pyramids.netcdf.ugrid.branches import Network
 
 
@@ -340,7 +342,8 @@ class _MeshIO(_MeshEngine):
         Raises:
             KeyError: `Footprint(mode="data")` is asked for a variable the mesh does not have.
             ValueError: It is asked for a variable that is not on the faces, or for none by name
-                when the mesh has several, or it sets `band` or `max_samples`.
+                when the mesh has several, or it sets `band` or `max_samples`. Also when `time` or
+                `asset` was given next to one of the keywords it stands for.
 
         Examples:
             - A mesh with no dates, given one:
@@ -364,16 +367,25 @@ class _MeshIO(_MeshEngine):
             self._ds,
             item_id,
             asset_href=asset_href,
-            datetime=datetime,
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            asset_key=asset_key,
-            asset_media_type=asset_media_type,
-            asset_roles=asset_roles,
             footprint=footprint,
             variable_name=variable_name,
-            time=time,
-            asset=asset,
+            time=resolve_options(
+                time,
+                ItemTime,
+                "time",
+                datetime=datetime,
+                start_datetime=start_datetime,
+                end_datetime=end_datetime,
+            ),
+            asset=resolve_options(
+                asset,
+                ItemAsset,
+                "asset",
+                prefix="asset_",
+                asset_key=asset_key,
+                asset_media_type=asset_media_type,
+                asset_roles=asset_roles,
+            ),
         )
 
     def to_dataset(

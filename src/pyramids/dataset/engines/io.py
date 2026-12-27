@@ -48,6 +48,7 @@ from pyramids.base._file_manager import (
     gdal_raster_open,
 )
 from pyramids.base._locks import DummyLock, default_lock
+from pyramids.base._option_objects import resolve_options
 from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
@@ -71,13 +72,7 @@ from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
-    from pyramids.dataset.stac_options import (
-        BandMetadata,
-        Footprint,
-        ItemAsset,
-        ItemTime,
-        StacExtensions,
-    )
+    from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.engines._base import _Engine
@@ -89,6 +84,7 @@ from pyramids.dataset.engines._validate import (
     window_out_of_bounds,
 )
 from pyramids.dataset.engines._write_target import WriteTarget
+from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.dataset.terrain_options import TerrainEncoding, TilePyramidSpec
 
 _VSIMEM_PREFIX = "/vsimem/"
@@ -2271,6 +2267,9 @@ class _IO(_Engine["Dataset"]):
 
         Returns:
             dict: Plain STAC-JSON (pystac is not required).
+
+        Raises:
+            ValueError: `time` or `asset` was given next to one of the keywords it stands for.
         """
         # Inline because `_stac` imports `dataset.dataset`, which imports this module.
         from pyramids.dataset._stac import to_stac_item
@@ -2279,17 +2278,26 @@ class _IO(_Engine["Dataset"]):
             self._ds,
             item_id,
             asset_href=asset_href,
-            datetime=datetime,
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            asset_key=asset_key,
-            asset_media_type=asset_media_type,
-            asset_roles=asset_roles,
             bands=bands,
             footprint=footprint,
             extensions=extensions,
-            time=time,
-            asset=asset,
+            time=resolve_options(
+                time,
+                ItemTime,
+                "time",
+                datetime=datetime,
+                start_datetime=start_datetime,
+                end_datetime=end_datetime,
+            ),
+            asset=resolve_options(
+                asset,
+                ItemAsset,
+                "asset",
+                prefix="asset_",
+                asset_key=asset_key,
+                asset_media_type=asset_media_type,
+                asset_roles=asset_roles,
+            ),
         )
 
     def _flatten_cells(
