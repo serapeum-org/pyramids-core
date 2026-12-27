@@ -41,7 +41,7 @@ from pyramids.base.remote import (
 from pyramids.dataset._driver import default_creation_options, resolve_output_driver
 from pyramids.dataset.dataset import Dataset
 from pyramids.dataset.transform import GeoTransform
-from pyramids.dataset.window import Window
+from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 from pyramids.feature.bbox import normalise_longitude
 from pyramids.feature.bbox import transform as bbox_transform
 
@@ -65,39 +65,6 @@ _DEFERRED_METHODS = {
 # Rows per strip for every reduction method. The union grid is reduced one
 # full-width strip at a time so peak memory is O(strip) rather than O(grid).
 _MERGE_STRIP_ROWS = 512
-
-# Fraction of a pixel within which a window edge is treated as landing exactly on
-# a grid line. Reprojection and float arithmetic put an edge a few ulps past a
-# boundary, and snapping outward on that noise costs a spurious row or column.
-# Note this is not what keeps the two merge paths consistent: both consume the one
-# window `_restrict_grid` resolves, so they agree for any tolerance, zero included.
-_GRID_SNAP_TOLERANCE = 1e-6
-"""Snap tolerance for a mosaic window, a thousand times looser than the shared one.
-
-`pyramids.dataset.window._GRID_SNAP_TOLERANCE` is `1e-9`. When an edge passes a grid line
-by an amount between the two, they select windows one pixel apart (same bbox, far edge
-nudged outward by `offset` pixels, columns selected):
-
-    offset      tol=1e-9   tol=1e-6
-    0e+00       4          4
-    1e-09       4          4
-    1e-07       5          4
-    1e-06       5          4
-    1e-05       5          5
-
-The looser value is the safer one on fine grids. Take 41 grid-aligned boxes of 20 x 20
-cells, one every 9 cells down the diagonal from cell 3 of a grid whose top left is
-(500000, 5400000), and send their corners from EPSG:32633 to EPSG:4326 and back. This
-many then select some other size:
-
-    cell      tol=1e-9   tol=1e-6
-    0.1 m     34         0
-    0.5 m     11         0
-    1 m       1          0
-    10 m      0          0
-
-Whether every site should use one value is open, see #2010.
-"""
 
 # Value a strip accumulator starts at, per reduction, so the first real sample wins:
 # +inf loses every fmin, -inf loses every fmax, 0 is the additive identity -- for

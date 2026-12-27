@@ -83,16 +83,8 @@ _VSIMEM_PREFIX = "/vsimem/"
 # description is a whole document, so it is cut rather than dumped into the message.
 _DESCRIPTION_EXCERPT = 80
 
-_GRID_SNAP_TOL = _GRID_SNAP_TOLERANCE
-"""Fractional-pixel tolerance for snapping a bbox edge onto an exact cell boundary.
 
-`(coord - origin) / pixel` is IEEE-754 division, so an edge that sits exactly on a cell boundary
-often lands at `k - 1e-16` instead of the integer `k`. Snapping to the nearest integer within this
-tolerance before `floor`/`ceil` stops a grid-aligned bbox from leaking a neighbouring row/column.
-"""
-
-
-def _snap_index(value: float, tol: float = _GRID_SNAP_TOL) -> float:
+def _snap_index(value: float, tol: float = _GRID_SNAP_TOLERANCE) -> float:
     """Snap a fractional pixel index to the nearest integer when within `tol`, else return it as-is."""
     nearest = round(value)
     return float(nearest) if abs(value - nearest) <= tol else value

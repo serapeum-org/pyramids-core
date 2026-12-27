@@ -178,6 +178,12 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**One tolerance decides when an edge is on a grid line: a millionth of a cell.** `io.read_array(bbox=...)`,
+`spatial.crop(bbox=...)` and `Dataset.from_features(snap_to_template=True)` used a billionth, and `merge_rasters` a
+millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
+error, and a box exactly on the grid could come back with an extra row or column. An edge less than a millionth of a
+cell past a line now counts as on it ([#2010](https://github.com/serapeum-org/pyramids-core/issues/2010)).
+
 **`merge_rasters` accepts rotated rasters.** Tiles cut from one rotated grid used to fail, and now merge on that grid
 without resampling. A rotated raster beside north-up ones used to be left out of the mosaic, with only a GDAL warning,
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data

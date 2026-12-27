@@ -250,9 +250,6 @@ def _resolve_raster_geometry(
     return xmin, ymax, rows, columns, cell_size, no_data_value
 
 
-_SNAP_EPS = _GRID_SNAP_TOLERANCE
-"""Cell-unit nudge so floor/ceil snapping is stable for grid-aligned bounds (issue #46)."""
-
 _ROTATION_REL_TOL = 1e-6
 """A geotransform rotation term below this fraction of the pixel size is treated as zero."""
 
@@ -296,15 +293,14 @@ def _snap_extent_to_template(
             "bounds to size the output."
         )
     size = abs(px)
-    # Nudge by _SNAP_EPS (in cell units) so a bound mathematically on a grid line but a
-    # few ULPs off does not push floor/ceil one cell too far — the snapped box stays tight
-    # and the output size is stable across CRSs. Trade-off: a genuine feature edge lying
-    # within _SNAP_EPS (1e-9 cell) past a grid line is treated as on it, so it never
-    # over-covers by a spurious cell at the cost of that sub-nanocell ambiguity.
-    snap_xmin = x0 + np.floor((fxmin - x0) / size + _SNAP_EPS) * size
-    snap_xmax = x0 + np.ceil((fxmax - x0) / size - _SNAP_EPS) * size
-    snap_ymax = y0 - np.floor((y0 - fymax) / size + _SNAP_EPS) * size
-    snap_ymin = y0 - np.ceil((y0 - fymin) / size - _SNAP_EPS) * size
+    # Nudge by the snap tolerance (in cells) so a bound mathematically on a grid line but
+    # a little off does not push floor/ceil one cell too far — the snapped box stays tight
+    # and the output size is stable across CRSs. Trade-off: a genuine feature edge that
+    # lies within the tolerance past a grid line is treated as on it.
+    snap_xmin = x0 + np.floor((fxmin - x0) / size + _GRID_SNAP_TOLERANCE) * size
+    snap_xmax = x0 + np.ceil((fxmax - x0) / size - _GRID_SNAP_TOLERANCE) * size
+    snap_ymax = y0 - np.floor((y0 - fymax) / size + _GRID_SNAP_TOLERANCE) * size
+    snap_ymin = y0 - np.ceil((y0 - fymin) / size - _GRID_SNAP_TOLERANCE) * size
     columns = max(1, int(round((snap_xmax - snap_xmin) / size)))
     rows = max(1, int(round((snap_ymax - snap_ymin) / size)))
     return float(snap_xmin), float(snap_ymax), rows, columns, size

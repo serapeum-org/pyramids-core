@@ -14,15 +14,19 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import shapely
 from osgeo import gdal, osr
+from pyproj import Transformer
 
 from pyramids.base._grid import grid_size
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.dataset.engines.cog import _COG
 from pyramids.dataset.merge import _restrict_grid
+from pyramids.dataset.ops.rasterize import _snap_extent_to_template
 from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import Window
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -410,3 +414,60 @@ class TestSubWindowTransformKeepsTheSkew:
             for v in GeoTransform(*rotated).invert(clipped[0], clipped[3])
         )
         assert clipped == Window(col, row, cols, rows).transform(rotated)
+
+
+class TestOneSnapTolerance:
+    """Every place that snaps an edge to a grid line agrees on when it is on the line (#2010)."""
+
+    SIZE = 400
+
+    @staticmethod
+    def _columns_and_rows(dataset, box):
+        """The size each of the four selects for `box`, by name."""
+        west, south, east, north = box
+        window = np.squeeze(dataset.io.read_array(bbox=list(box)))
+        cropped = dataset.spatial.crop(bbox=box)
+        geotransform = tuple(dataset.geotransform)
+        merged = _restrict_grid(
+            geotransform, dataset.columns, dataset.rows, dataset.crs, box, None
+        )
+        square = FeatureCollection(
+            {"v": [1]},
+            geometry=[shapely.box(west, south, east, north)],
+            crs=dataset.epsg,
+        )
+        _, _, rows, columns, _ = _snap_extent_to_template(square, dataset)
+        return {
+            "read_array": window.shape[::-1],
+            "crop": (cropped.columns, cropped.rows),
+            "merge": merged[1:],
+            "rasterize": (columns, rows),
+        }
+
+    def _dataset(self, cell):
+        """A UTM raster of `cell` metre cells."""
+        return Dataset.from_array(
+            np.zeros((self.SIZE, self.SIZE), dtype="uint8"),
+            geo_ref=GeoReference(
+                geo=(500000.0, cell, 0.0, 5400000.0, 0.0, -cell), epsg=32633
+            ),
+        )
+
+    @pytest.mark.parametrize("cell", [0.1, 0.5, 1.0, 10.0])
+    def test_a_box_on_the_grid_survives_a_round_trip(self, cell):
+        """Corners sent to EPSG:4326 and back still select the cells they came from."""
+        dataset = self._dataset(cell)
+        there = Transformer.from_crs(32633, 4326, always_xy=True)
+        back = Transformer.from_crs(4326, 32633, always_xy=True)
+        for start in range(3, 370, 30):
+            xs = 500000.0 + cell * np.array([start, start + 20])
+            ys = 5400000.0 - cell * np.array([start, start + 20])
+            (west, east), (north, south) = back.transform(*there.transform(xs, ys))
+            sizes = self._columns_and_rows(dataset, (west, south, east, north))
+            assert set(sizes.values()) == {(20, 20)}, (start, sizes)
+
+    def test_a_real_overlap_still_selects_the_next_cell(self):
+        """A hundred-thousandth of a cell past the line is a real overlap for all four."""
+        dataset = self._dataset(1.0)
+        box = (500010.0, 5399970.0, 500030.00001, 5399990.0)
+        assert set(self._columns_and_rows(dataset, box).values()) == {(21, 20)}

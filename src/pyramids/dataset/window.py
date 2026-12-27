@@ -19,18 +19,18 @@ from typing import Any
 
 from pyramids.dataset.transform import GeoTransform
 
-_GRID_SNAP_TOLERANCE = 1e-9
+_GRID_SNAP_TOLERANCE = 1e-6
 """Fraction of a pixel within which an edge counts as lying on a grid line.
 
 A bbox edge that is mathematically on a cell boundary can arrive slightly to either side
-of it, which flips the `floor` or `ceil` by a whole pixel. Edges are nudged by this
-amount in the snap direction first: floor edges up, ceil edges down.
+of it, which flips the `floor` or `ceil` by a whole pixel. Edges are snapped by this
+amount first. Every place that turns an edge into a row or a column uses this one value,
+so a read, a crop, a merge and a rasterized vector select the same cells for one box.
 
-The noise is in map units and the tolerance is in pixels, so how much is absorbed depends
-on the cell size. Corners near UTM northing 5.4e6, sent from EPSG:32633 to EPSG:4326 and
-back, return up to `1.9e-9` m off. That is `1.9e-10` of a 10 m pixel, inside the
-tolerance, but `3.7e-9` of a 0.5 m pixel, outside it: there a grid-aligned box can still
-gain a row or a column. `merge.py` uses `1e-6`, which covers both. See #2010.
+The noise is in map units and the tolerance is in pixels, so the finest grid decides.
+Corners near UTM northing 5.4e6, sent from EPSG:32633 to EPSG:4326 and back, return up to
+`1.9e-9` m off, which is `1.9e-8` of a 0.1 m pixel. `1e-9`, the earlier value, selected an
+extra row or column there for 34 boxes out of 41 (#2010).
 """
 
 
