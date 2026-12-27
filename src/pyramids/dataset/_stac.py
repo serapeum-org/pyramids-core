@@ -45,6 +45,7 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 from datetime import datetime as _datetime_cls
+from functools import partial
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 import numpy as np
@@ -3092,9 +3093,9 @@ def _footprint_4326(
             "EPSG code); setting the STAC geometry/bbox to the world extent "
             "(-180, -90, 180, 90).",
             RuntimeWarning,
-            # Four frames out, counted through `_resolve_footprint`, so the
-            # warning still lands on the caller of `to_stac_item`.
-            stacklevel=4,
+            # Five frames out: this function, `_resolve_footprint`, the Item builder,
+            # the `io` method that calls it, and the caller of that method.
+            stacklevel=5,
         )
         world = [-180.0, -90.0, 180.0, 90.0]
         footprint = _Footprint(_bbox_ring(world), world, None)
@@ -3464,66 +3465,6 @@ def _split_antimeridian(
     return result
 
 
-def _data_footprint_4326(
-    dataset: Any,
-    epsg: int,
-    precision: int,
-    *,
-    band: int,
-    max_samples: int | None,
-    simplify_tolerance: float | None,
-    densify: float | None,
-) -> _Footprint:
-    """Build the valid-pixel footprint of a dataset in EPSG:4326.
-
-    Uses :meth:`pyramids.dataset.engines.analysis._Analysis.footprint` (the polygonised non-nodata
-    mask, in the dataset CRS), densifies it in native units, reprojects it
-    through the same path as the bbox ring, then optionally simplifies it in
-    degrees. Multi-part coverage stays a `MultiPolygon` — it is never merged to
-    a convex hull.
-
-    Args:
-        dataset: The dataset to footprint.
-        epsg: The dataset's EPSG code.
-        precision: Decimal places to round the reprojected coordinates to.
-        band: Zero-based band index to footprint.
-        max_samples: Approximate pixel budget for the mask read — accuracy
-            traded for speed — or `None` for an exact read.
-        simplify_tolerance: Douglas-Peucker tolerance **in degrees**, applied
-            after reprojection, or `None` to keep every vertex.
-        densify: Maximum segment length **in native CRS units**, applied before
-            reprojection so long edges bend with the projection, or `None`/`0`
-            to leave the edges alone.
-
-    Returns:
-        The footprint in EPSG:4326, carrying the **native-CRS** representative
-        point of the polygonised valid pixels as its centre — the only point
-        that describes the geometry this function actually produced. Falls back
-        to the bbox ring (with a warning, and so to the bbox centre) when the
-        band holds no valid pixels.
-    """
-    gdf = dataset.analysis.footprint(band=band, max_samples=max_samples)
-    if gdf is None:
-        warnings.warn(
-            "footprint='data' found no valid pixels; falling back to the bbox "
-            "footprint.",
-            RuntimeWarning,
-            # Four frames out, counted through `_resolve_footprint`, so the
-            # warning still lands on the caller of `to_stac_item`.
-            stacklevel=4,
-        )
-        result = _footprint_4326(list(dataset.total_bounds), epsg, precision)
-    else:
-        result = _outline_footprint_4326(
-            gdf.geometry.union_all(),
-            epsg,
-            precision,
-            simplify_tolerance=simplify_tolerance,
-            densify=densify,
-        )
-    return result
-
-
 def _outline_footprint_4326(
     native: Any,
     epsg: int,
@@ -3596,17 +3537,39 @@ def _to_iso(value: Any) -> Any:
     return rendered
 
 
+_PROJECTION_SCHEMA = "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+
+
 def _proj_fields(
-    dataset: Any, epsg: Any, native_bbox: list, transform_fn: Any
+    epsg: Any, native_bbox: list[float], grid: Any = None
 ) -> dict[str, Any]:
-    """Build the ``proj`` extension property fields from the dataset grid."""
-    return {
-        "proj:epsg": epsg,
-        "proj:code": f"EPSG:{epsg}",
-        "proj:shape": [dataset.rows, dataset.columns],
-        "proj:transform": transform_fn(dataset.geotransform),
-        "proj:bbox": native_bbox,
-    }
+    """Build the `proj` extension fields of an Item.
+
+    Args:
+        epsg: The EPSG code of the dataset.
+        native_bbox: Its `[minx, miny, maxx, maxy]` in that CRS.
+        grid: The raster, for its shape and transform. `None` for a mesh, which has
+            no pixel grid to describe.
+
+    Returns:
+        The fields, in schema order.
+    """
+    fields: dict[str, Any] = {"proj:epsg": epsg, "proj:code": f"EPSG:{epsg}"}
+    if grid is not None:
+        fields["proj:shape"] = [grid.rows, grid.columns]
+        fields["proj:transform"] = geotransform_to_affine(grid.geotransform)
+    fields["proj:bbox"] = native_bbox
+    return fields
+
+
+def _asset_record(
+    href: str, roles: Sequence[str], media_type: str | None
+) -> dict[str, Any]:
+    """Build the record of the Item's one data asset, with a `type` only when it is known."""
+    record: dict[str, Any] = {"href": href, "roles": list(roles)}
+    if media_type is not None:
+        record["type"] = media_type
+    return record
 
 
 def _encode_nodata(nd: Any) -> Any:
@@ -3863,59 +3826,76 @@ def _raster_bands(dataset: Any, bands: BandMetadata) -> list[dict[str, Any]]:
 
 
 def _resolve_footprint(
-    spec: Footprint, dataset: Any, epsg: Any, native_bbox: list[float]
+    spec: Footprint,
+    epsg: Any,
+    native_bbox: list[float],
+    outline: Callable[[], Any],
+    element: str,
 ) -> tuple[dict[str, Any], list[float]]:
-    """Build the item's EPSG:4326 geometry and bbox.
+    """Build the EPSG:4326 geometry and bbox of an Item, for a raster or a mesh.
 
-    The behaviour half of :class:`~pyramids.dataset.stac_options.Footprint`: the
-    six geometry options live on the public dataclass, while the reprojection
-    they describe stays here, beside :func:`_data_footprint_4326` and
-    :func:`_footprint_4326`.
+    The behaviour half of :class:`~pyramids.dataset.stac_options.Footprint`. The
+    caller supplies the one step that depends on what is being described, which is
+    outlining the cells that hold data. Choosing between that outline and the
+    rectangle, reprojecting it and splitting it at the antimeridian happen here, so
+    a raster and a mesh of the same area are described alike.
 
-    Both footprints need an EPSG code to reach EPSG:4326, so a dataset whose CRS
-    has no authority code declines `"data"` with a warning and takes the bbox
-    path, which has its own world-extent fallback. Either way a footprint that
-    crosses the antimeridian is split here — using the centre the chosen
-    footprint carries, never the other mode's.
+    An outline is only possible with an EPSG code to reproject it from and with at
+    least one cell that holds data. Without either, `"data"` warns and falls back to
+    the rectangle, which in turn falls back to the world extent without a code. The
+    split uses the centre of the footprint that was chosen, never the other one's.
 
     Args:
         spec: How the geometry is derived and rounded.
-        dataset: The dataset to footprint.
         epsg: The dataset's EPSG code, or a falsy value when it has none.
         native_bbox: The dataset's `[minx, miny, maxx, maxy]` in its own CRS.
+        outline: Returns the outline of the data in the dataset's CRS, or `None` when
+            nothing holds data. Called only in `"data"` mode, with an EPSG code.
+        element: What a cell of the dataset is called in a warning, `"pixel"` or
+            `"face"`.
 
     Returns:
         A `(geometry, bbox)` tuple in EPSG:4326, antimeridian-split when it
         crosses the seam.
     """
-    if spec.mode == "data" and epsg:
-        derived = _data_footprint_4326(
-            dataset,
-            int(epsg),
+    code = int(epsg) if epsg else None
+    native = None
+    if spec.mode == "data":
+        native = None if code is None else outline()
+        if native is None:
+            # Not silent: the caller asked for the outline and is about to get a
+            # rectangle or the world extent, which can be the geographic opposite of
+            # a narrow granule.
+            reason = (
+                f"needs an EPSG code to reproject the valid-{element} footprint to "
+                "EPSG:4326, and this dataset's CRS has none"
+                if code is None
+                else f"found no valid {element}s"
+            )
+            warnings.warn(
+                f"footprint='data' {reason}; falling back to the bbox footprint.",
+                RuntimeWarning,
+                # Four frames out: this function, the Item builder, the `io` method
+                # that calls it, and the caller of that method.
+                stacklevel=4,
+            )
+    if native is None:
+        derived = _footprint_4326(native_bbox, code, spec.precision)
+    else:
+        derived = _outline_footprint_4326(
+            native,
+            cast("int", code),
             spec.precision,
-            band=spec.band,
-            max_samples=spec.max_samples,
             simplify_tolerance=spec.simplify_tolerance,
             densify=spec.densify,
         )
-    else:
-        if spec.mode == "data":
-            # Not silent: the caller asked for the valid-pixel footprint and
-            # is about to get the world extent instead, which is the
-            # geographic opposite of a narrow granule.
-            warnings.warn(
-                "footprint='data' needs an EPSG code to reproject the "
-                "valid-pixel footprint to EPSG:4326, and this dataset's CRS "
-                "has none; falling back to the bbox footprint.",
-                RuntimeWarning,
-                # Four frames out: this function, `to_stac_item`, and so the
-                # caller of `to_stac_item`'s own call site.
-                stacklevel=4,
-            )
-        # "bbox" mode, or a dataset with no EPSG code (which falls through to
-        # the world-extent branch inside `_footprint_4326`).
-        derived = _footprint_4326(native_bbox, epsg, spec.precision)
-    return derived.split_antimeridian(int(epsg) if epsg else None, spec.precision)
+    return derived.split_antimeridian(code, spec.precision)
+
+
+def _valid_pixels(dataset: Any, spec: Footprint) -> Any:
+    """The outline of a band's valid pixels in the raster's CRS, or `None` without any."""
+    table = dataset.analysis.footprint(band=spec.band, max_samples=spec.max_samples)
+    return None if table is None else table.geometry.union_all()
 
 
 def _datetime_properties(
@@ -4075,24 +4055,21 @@ def to_stac_item(
     epsg = dataset.epsg if dataset.crs else None
     native_bbox = list(dataset.total_bounds)
     geometry, bbox_4326 = _resolve_footprint(
-        footprint_options, dataset, epsg, native_bbox
+        footprint_options,
+        epsg,
+        native_bbox,
+        partial(_valid_pixels, dataset, footprint_options),
+        "pixel",
     )
 
     properties = _datetime_properties(datetime, start_datetime, end_datetime)
     stac_extensions: list[str] = []
 
     if extension_options.with_proj and epsg:
-        properties.update(
-            _proj_fields(dataset, epsg, native_bbox, geotransform_to_affine)
-        )
-        stac_extensions.append(
-            "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
-        )
+        properties.update(_proj_fields(epsg, native_bbox, dataset))
+        stac_extensions.append(_PROJECTION_SCHEMA)
 
-    asset: dict[str, Any] = {"href": asset_href, "roles": list(asset_roles)}
-    if asset_media_type is not None:
-        asset["type"] = asset_media_type
-
+    asset = _asset_record(asset_href, asset_roles, asset_media_type)
     if extension_options.with_raster:
         asset["raster:bands"] = _raster_bands(dataset, band_options)
         stac_extensions.append(
@@ -4170,45 +4147,18 @@ def mesh_to_stac_item(
     spec = Footprint() if footprint is None else footprint
     epsg = mesh.epsg
     native_bbox = [float(edge) for edge in mesh.total_bounds]
-    outline = None
-    if spec.mode == "data" and epsg:
-        table = _covered_at_any_step(mesh, variable_name).analysis.footprint(
-            variable_name
-        )
-        outline = None if table is None else table.union_all()
-    if outline is None:
-        if spec.mode == "data":
-            warnings.warn(
-                "footprint='data' needs an EPSG code and a face that holds data; "
-                "falling back to the bbox footprint.",
-                RuntimeWarning,
-                stacklevel=3,
-            )
-        derived = _footprint_4326(native_bbox, epsg, spec.precision)
-    else:
-        derived = _outline_footprint_4326(
-            outline,
-            int(epsg),
-            spec.precision,
-            simplify_tolerance=spec.simplify_tolerance,
-            densify=spec.densify,
-        )
-    geometry, bbox = derived.split_antimeridian(epsg, spec.precision)
+    geometry, bbox = _resolve_footprint(
+        spec, epsg, native_bbox, partial(_valid_faces, mesh, variable_name), "face"
+    )
 
     if datetime is None and start_datetime is None and end_datetime is None:
         datetime, start_datetime, end_datetime = _mesh_moments(mesh)
     properties = _datetime_properties(datetime, start_datetime, end_datetime)
     stac_extensions = []
     if epsg:
-        properties.update(
-            {"proj:epsg": epsg, "proj:code": f"EPSG:{epsg}", "proj:bbox": native_bbox}
-        )
-        stac_extensions.append(
-            "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
-        )
-    asset: dict[str, Any] = {"href": asset_href, "roles": list(asset_roles)}
-    if asset_media_type is not None:
-        asset["type"] = asset_media_type
+        properties.update(_proj_fields(epsg, native_bbox))
+        stac_extensions.append(_PROJECTION_SCHEMA)
+    asset = _asset_record(asset_href, asset_roles, asset_media_type)
     return _item(
         item_id, geometry, bbox, properties, {asset_key: asset}, stac_extensions
     )
@@ -4225,6 +4175,13 @@ def _covered_at_any_step(mesh: Any, variable_name: str | None) -> Any:
     if var.has_time:
         covered = mesh.selection.subset(var.name).selection.reduce("max")
     return covered
+
+
+def _valid_faces(mesh: Any, variable_name: str | None) -> Any:
+    """The outline of the faces that hold data at any step, or `None` without any."""
+    covered = _covered_at_any_step(mesh, variable_name)
+    table = covered.analysis.footprint(variable_name)
+    return None if table is None else table.union_all()
 
 
 def _mesh_moments(mesh: Any) -> tuple[str | None, str | None, str | None]:

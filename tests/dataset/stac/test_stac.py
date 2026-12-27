@@ -1352,7 +1352,7 @@ class TestItemWarningsBlameTheCaller:
         dataset = Dataset.read_file(path)
 
         with pytest.warns(RuntimeWarning, match="world extent") as caught:
-            to_stac_item(dataset, "x", asset_href="s.tif")
+            dataset.io.to_stac_item("x", asset_href="s.tif")
         blamed = [
             Path(entry.filename).name
             for entry in caught
@@ -1382,7 +1382,7 @@ class TestItemWarningsBlameTheCaller:
 
         footprint = Footprint(mode="data")
         with pytest.warns(RuntimeWarning, match="found no valid pixels") as caught:
-            to_stac_item(dataset, "x", asset_href="s.tif", footprint=footprint)
+            dataset.io.to_stac_item("x", asset_href="s.tif", footprint=footprint)
         blamed = [
             Path(entry.filename).name
             for entry in caught

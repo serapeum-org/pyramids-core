@@ -297,3 +297,25 @@ def test_the_stac_builder_imports_at_module_scope():
         typing_only,
         "from pyramids.stac.search import search",
     ], f"unexpected indented imports in dataset/_stac.py: {inline}"
+
+
+def test_raster_and_mesh_items_share_their_writers():
+    """`to_stac_item` and `mesh_to_stac_item` build footprint and `proj:` block with one code path.
+
+    The mesh form decided on the footprint and wrote the `proj:` fields itself (#2047), so the two
+    could describe one area differently. Each writer is defined once and called by both.
+    """
+    stac = _read("dataset/_stac.py")
+    for writer in ("_resolve_footprint(", "_proj_fields(", "_asset_record("):
+        definitions = stac.count(f"def {writer}")
+        calls = stac.count(writer) - definitions
+        assert (definitions, calls) == (1, 2), (
+            f"dataset/_stac.py defines {writer[:-1]} {definitions} time(s) and calls it {calls} "
+            f"time(s); the raster and the mesh builder should each call the one definition."
+        )
+
+    for field in ('"proj:epsg"', '"proj:bbox"'):
+        assert stac.count(field) == 1, (
+            f"dataset/_stac.py writes {field} in {stac.count(field)} places; `_proj_fields` is its "
+            f"only writer (#2047)."
+        )
