@@ -1,23 +1,23 @@
-"""I/O engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.io``).
+"""I/O engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (`mesh.io`).
 
-Owns the serialisation / hand-off-to-disk family -- writing the mesh out (``to_file`` /
-``to_bytes`` / ``to_zarr``), indexing a file on disk
-(``to_kerchunk`` / ``combine_kerchunk``) and the bridges that turn it into a different data model
-(``to_dataset`` to a regular raster, ``rasterize_like`` onto an existing raster's grid, ``burn``
-of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDFBase`` write surface;
-the flat ``mesh.<name>`` methods remain as deprecating facades that delegate here.
+Owns the serialisation / hand-off-to-disk family -- writing the mesh out (`to_file` /
+`to_bytes` / `to_zarr`), indexing a file on disk
+(`to_kerchunk` / `combine_kerchunk`) and the bridges that turn it into a different data model
+(`to_dataset` to a regular raster, `rasterize_like` onto an existing raster's grid, `burn`
+of vector geometry onto the faces). It mirrors the raster `Dataset` / `NetCDFBase` write surface;
+the flat `mesh.<name>` methods remain as deprecating facades that delegate here.
 
-This is the last and most import-entangled of the mesh engines. ``to_file`` / ``to_bytes`` /
-``to_dataset`` lean on the module-level NetCDF writer plumbing in ``ugrid.dataset``
-(``write_ugrid_topology`` / ``write_ugrid_data_variable`` / ``_require_one_time_length`` /
-``_write_time_coordinate``, the ``tempfile`` round trip, :class:`pyramids.dataset.Dataset` and
-``mesh_to_grid``), which this engine cannot import without a cycle (``dataset`` imports this engine
-for its ``io`` accessor), so each keeps its body on :class:`MeshDataset` as a ``_<name>_impl``
-method and this engine delegates to it. ``to_zarr`` / ``rasterize_like`` / ``burn`` carry their
-body here, pulling what they need from :mod:`~pyramids.netcdf.ugrid.interop_xarray`,
-:mod:`~pyramids.netcdf.ugrid.regrid` and :mod:`~pyramids.netcdf.ugrid.vector_ops`, none of which
-imports ``ugrid.dataset``; ``burn`` forwards to the already-migrated ``mesh.variables.with_variable``
-engine so it does not re-emit the variables family's deprecation warning.
+This is the last and most import-entangled of the mesh engines. `to_file` / `to_bytes` /
+`to_dataset` lean on the module-level NetCDF writer plumbing in `ugrid.dataset`
+(`write_ugrid_topology` / `write_ugrid_data_variable` / `_write_time_coordinate`, the `tempfile`
+round trip, :class:`pyramids.dataset.Dataset` and `mesh_to_grid`), which this engine cannot import
+without a cycle (`dataset` imports this engine for its `io` accessor), so each keeps its body on
+:class:`MeshDataset` as a `_<name>_impl` method and this engine delegates to it. `to_zarr` /
+`rasterize_like` / `burn` carry their body here, pulling what they need from
+:mod:`~pyramids.netcdf.ugrid.interop_xarray`, :mod:`~pyramids.netcdf.ugrid.regrid` and
+:mod:`~pyramids.netcdf.ugrid.vector_ops`, none of which imports `ugrid.dataset`; `burn` forwards
+to the already-migrated `mesh.variables.with_variable` engine so it does not re-emit the variables
+family's deprecation warning.
 """
 
 from __future__ import annotations

@@ -141,6 +141,8 @@ from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_SUFFIX,
     DEFAULT_MESH1D_NAME,
     DEFAULT_MESH_NAME,
+    TIME_CALENDAR_ATTR,
+    TIME_UNITS_ATTR,
     UGRID_CONVENTIONS,
     BoundaryNodeString,
     LayerCoordinate,
@@ -149,8 +151,14 @@ from pyramids.netcdf.ugrid.models import (
     MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
-    _consistent_active,
+    _apply_active_mask,
+    _collapse_variable_to_step,
     _default_dimensions,
+    _fitted_dimensions,
+    _require_one_time_length,
+    _static_from,
+    _variable_time_coord,
+    _without_time_metadata,
     read_mesh_variable,
 )
 from pyramids.netcdf.ugrid.partitions import (
@@ -5686,13 +5694,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         backend: str = "matplotlib",
         **kwargs: Any,
     ) -> Any:
-        """Implementation of :meth:`_MeshGlyph.animate`.
-
-        Kept on ``MeshDataset`` rather than moved onto the glyph engine: the body reads the
-        per-variable time coordinate through the module-level ``_variable_time_coord`` helper
-        in this module, which the engine cannot import without a cycle (``dataset`` imports
-        the engine for its ``glyph`` accessor).
-        """
+        """Implementation of :meth:`_MeshGlyph.animate`; see that method for the contract."""
         if backend != "matplotlib":
             # interval defaults to 200 ms; forward it only when the user changed it, so a backend
             # keeps its own default frame interval.
@@ -6040,48 +6042,6 @@ def _resolve_time_positions(
     return positions
 
 
-def _apply_active_mask(
-    var: MeshVariable, values: np.typing.NDArray
-) -> np.typing.NDArray:
-    """Blank ``values`` to NaN wherever ``var``'s active mask is ``False``.
-
-    The on-demand application of the wet/dry mask (issue #1331): a dry element becomes NaN
-    *in addition to* the ``nodata`` blanking, so a consumer that opts in sees dry and missing
-    alike as NaN while the two stay distinguishable through :attr:`MeshVariable.active`. The
-    mask is element-indexed (its last axis), optionally with a leading time axis; it is
-    reshaped to broadcast against the data's element axis and, for a per-step mask, the
-    variable's time axis — so a layer axis in between is spanned without the mask carrying one.
-
-    The data's element axis is the last axis, except for a trailing-time variable (``time``
-    last, e.g. ``(n_face, time)``), where it is the axis before time — the layout
-    :attr:`MeshVariable.time_axis_index` already describes and the rest of the module keys off, so a
-    mask applies correctly whichever way the variable stores time.
-
-    Args:
-        var: The variable supplying the mask (``var.active`` must not be ``None``).
-        values: The already float, ``nodata``-blanked values to mask.
-
-    Returns:
-        np.ndarray: A new array (``np.where`` always allocates) with dry elements set to NaN.
-    """
-    masked = np.asarray(values, dtype="float64")
-    mask = np.asarray(var.active, dtype=bool)
-    ndim = masked.ndim
-    time_axis = var.time_axis_index
-    trailing_time = time_axis is not None and time_axis == ndim - 1 and ndim >= 2
-    elem_axis = ndim - 2 if trailing_time else ndim - 1
-    target = [1] * ndim
-    target[elem_axis] = masked.shape[elem_axis]
-    reshaped = mask
-    if var.active_has_time and time_axis is not None and ndim >= 2:
-        target[time_axis] = masked.shape[time_axis]
-        if elem_axis < time_axis:
-            # The mask is stored (time, element); this variable puts element before time, so
-            # transpose it to (element, time) before reshaping into the broadcast target.
-            reshaped = mask.T
-    return np.where(reshaped.reshape(target), masked, np.nan)
-
-
 def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
     """Put each payload block's metadata back onto the rebuilt variable.
 
@@ -6374,25 +6334,6 @@ def _with_stamps(attributes: dict, stamps: Sequence[Any], dated: bool) -> dict:
     return {**kept, "time_values": list(stamps)}
 
 
-def _without_time_metadata(attributes: dict) -> dict:
-    """``attributes`` with the time-coordinate keys removed.
-
-    A time-collapsing operation leaves a result that is no longer indexed by time, so its
-    stamps, CF units and calendar describe nothing on the now-static variable and are dropped.
-
-    Args:
-        attributes: A variable's attributes.
-
-    Returns:
-        dict: A copy without ``time_values``, ``time_units`` or ``calendar``.
-    """
-    return {
-        key: value
-        for key, value in attributes.items()
-        if key not in ("time_values", TIME_UNITS_ATTR, TIME_CALENDAR_ATTR)
-    }
-
-
 def _to_cftime(stamp: Any, calendar: str = "standard") -> Any:
     """``stamp`` as a calendar-aware ``cftime`` object.
 
@@ -6502,85 +6443,6 @@ def _interp_scale(source: Any, target: Any) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def _variable_time_coord(var: MeshVariable) -> list:
-    """The time coordinate of one variable, falling back to its own positions.
-
-    The along-time members used to take the coordinate from the dataset, which is the **first**
-    temporal variable's. A mesh file may legitimately hold temporal variables of different
-    lengths — a per-timestep map variable beside a per-output-interval one — and applying one
-    variable's coordinate to another either failed with a raw numpy message naming nothing or,
-    where the lengths happened to agree, silently transformed against the wrong stamps.
-
-    A variable whose stored stamps do not match its own step count is treated as unstamped,
-    since a mismatched coordinate is no more trustworthy than a missing one.
-
-    Args:
-        var: The variable whose coordinate to read.
-
-    Returns:
-        list: The variable's own stamps, or ``range(n_time_steps)`` when it carries none.
-    """
-    stamps = var.attributes.get("time_values")
-    if stamps is not None and len(stamps) == var.n_time_steps:
-        result = list(stamps)
-    else:
-        if stamps is not None:
-            # Falling back is not a missing answer but a differently scaled one: a derivative
-            # comes out per step instead of per second, which is the same number of orders of
-            # magnitude wrong as the interval. Silence would make that undetectable.
-            warnings.warn(
-                f"{var.name!r} stores {len(stamps)} time stamp(s) for "
-                f"{var.n_time_steps} step(s), so they cannot be trusted as the coordinate. "
-                f"Falling back to step positions, which means rates come out per step rather "
-                f"than per second.",
-                UserWarning,
-                stacklevel=3,
-            )
-        result = list(range(var.n_time_steps))
-    return result
-
-
-def _fitted_dimensions(
-    var: MeshVariable, ndim: int, axis: int, axis_name: str
-) -> tuple[str, ...]:
-    """Dimension names for a fit result, with the time axis replaced by ``axis_name``.
-
-    Names are synthesised when the source variable carries none, as one built by a driver may
-    not. That matters for correctness rather than tidiness: :attr:`MeshVariable.time_axis_index`
-    falls back to "the leading axis of a >1-D array" when there are no names, so a
-    ``(deg + 1, n_face)`` fit would otherwise report ``has_time == True`` and be reduced over
-    its coefficient axis as though that were time.
-
-    Args:
-        var: The variable being fitted.
-        ndim: Dimension count of the fitted array.
-        axis: The axis the fit ran along.
-        axis_name: Name for the axis that replaces it.
-
-    Returns:
-        tuple: One name per axis, none of which matches the time-name patterns.
-    """
-    if var.dimensions and len(var.dimensions) == ndim:
-        names = [
-            axis_name if position == axis else dim
-            for position, dim in enumerate(var.dimensions)
-        ]
-    else:
-        names = []
-        for position in range(ndim):
-            if position == axis:
-                names.append(axis_name)
-            elif position == ndim - 1:
-                names.append(var.location)
-            else:
-                # A middle axis of a layered variable is the layer axis, not an element one -
-                # naming it for the location would claim it holds faces. `dim{n}` says only
-                # "an axis", which is all that is known here, and matters because none of
-                # these names may look like a time axis (see the note above).
-                names.append(f"dim{position}")
-    return tuple(names)
-
-
 def _stamp_order(stamp: Any) -> tuple:
     """A sortable tuple for a time stamp, whatever flavour it is.
 
@@ -6606,97 +6468,6 @@ def _stamp_order(stamp: Any) -> tuple:
         moment.second,
         moment.microsecond,
     )
-
-
-def _static_from(
-    var: MeshVariable,
-    data: np.typing.NDArray,
-    time_axis: int,
-    nodata: float | None = None,
-    active: np.ndarray | None = _KEEP_ACTIVE,
-) -> MeshVariable:
-    """A static (time-collapsed) copy of ``var`` carrying ``data``.
-
-    Drops the time dimension (at ``time_axis``) from the variable's ``dimensions`` so the
-    result reports ``has_time == False``, and takes its shape from ``data``. Used by
-    :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.reduce` when a reduction collapses the time axis.
-
-    Args:
-        var: The source temporal variable.
-        data: The reduced values, with the time axis already gone.
-        time_axis: The index of the time dimension in ``var.dimensions`` that was collapsed.
-        nodata: The no-data value the result declares. Defaults to ``None``, which keeps the
-            source's — a reduction that introduces its own sentinel (``all`` / ``any`` emit
-            the ``255`` flag) passes it so the result does not hide that value as data.
-        active: The active (wet/dry) mask the result carries. Left unset, the source's mask is
-            carried *implicitly* and validated against the collapsed shape by
-            :func:`_consistent_active` — so a static mask survives a time reduction while a
-            per-step mask (which no longer aligns once the time axis is gone) is dropped. A
-            single-step collapse passes the step's slice of the mask explicitly so it stays
-            aligned; pass ``None`` to force-drop it.
-
-    Returns:
-        MeshVariable: The static result.
-    """
-    new_dims = (
-        tuple(d for i, d in enumerate(var.dimensions) if i != time_axis)
-        if var.dimensions
-        else ()
-    )
-    # Copy the attributes (never alias — the same invariant MeshVariable.with_data keeps),
-    # and drop the whole time coordinate (`time_values`, CF units, calendar): the time axis
-    # is gone, so they describe nothing on the now-static variable.
-    attributes = _without_time_metadata(var.attributes)
-    return MeshVariable(
-        name=var.name,
-        location=var.location,
-        mesh_name=var.mesh_name,
-        shape=data.shape,
-        attributes=attributes,
-        nodata=var.nodata if nodata is None else nodata,
-        units=var.units,
-        standard_name=var.standard_name,
-        dimensions=new_dims,
-        # Implicit carry validated against the collapsed shape; an explicit mask trusted.
-        active=(
-            _consistent_active(var.active, data) if active is _KEEP_ACTIVE else active
-        ),
-        _data=data,
-    )
-
-
-def _collapse_variable_to_step(var: MeshVariable, index: int) -> MeshVariable:
-    """One time step of a temporal variable, as a static (time-collapsed) variable.
-
-    The shared body of the two single-step collapses — :meth:`MeshDataset.sel_time` and
-    :meth:`MeshDataset._collapse_to_step` (reached by ``isel(time=index)``) — so they cannot
-    drift. A leading-time variable reads only the requested slab from disk (the lazy
-    single-step read of #982); a variable whose time axis is not leading is taken with
-    :func:`numpy.take` on its own ``time_index``. The result drops the time dimension via
-    :func:`_static_from`, which also strips the now-meaningless time coordinate.
-
-    Args:
-        var: The temporal variable to collapse (caller has checked ``var.has_time``).
-        index: The time position to take (0-based; a negative index counts from the end).
-
-    Returns:
-        MeshVariable: The static variable holding that step.
-
-    Raises:
-        ValueError: The variable has neither eager data nor a loader to read from.
-        IndexError: ``index`` is out of range for the time axis.
-    """
-    if not var.has_data_source:
-        raise ValueError(f"Variable {var.name!r} has no loaded data to select.")
-    axis = cast("int", var.time_axis_index)
-    if axis == 0:
-        # Leading time: the windowed read pulls only this slab from disk (#982).
-        # `_read_time_window` is the raw-slab primitive `sel_time` wrapped; used directly so
-        # `sel_time` has no internal caller and can be retyped/deprecated on its own.
-        step = np.asarray(var._read_time_window(index, None))
-    else:
-        step = np.take(np.asarray(var.data), index, axis=axis)
-    return _static_from(var, step, axis, active=var._time_sliced_active(index, None))
 
 
 def _concat_temporal_variable(
@@ -6810,50 +6581,8 @@ def _attach_active_masks(rg: gdal.Group, variables: dict[str, MeshVariable]) -> 
             var.active = np.asarray(values).astype(bool)
 
 
-#: Attribute keys the decoded CF time coordinate is stored under on each temporal variable,
-#: beside the ``time_values`` stamps themselves. Kept on the variable rather than threaded
-#: through the dataset constructor because that is already where ``time_values`` lives, and a
-#: derivation's ``with_data`` copies the attributes for free (issue #1381).
-TIME_UNITS_ATTR = "time_units"
-TIME_CALENDAR_ATTR = "calendar"
-
 DEFAULT_TIME_DIM = "time"
 """The name the writer registers the time dimension under; see `_write_time_coordinate`."""
-
-
-def _require_one_time_length(variables: dict[str, MeshVariable]) -> None:
-    """Refuse a dataset whose temporal variables disagree about the number of steps.
-
-    The writer registers a single ``time`` dimension, sized from the first temporal variable,
-    so a ragged dataset cannot be written at all. Without this check it failed inside GDAL
-    instead — ``arrayStartIdx[0] + (count[0]-1) * arrayStep[0] >= 2`` — which says nothing
-    about which variables disagree or why.
-
-    Such a dataset is easy to produce on purpose: coarsening or interpolating one named
-    variable re-bins its axis and leaves the others alone. Reading one is legitimate (a mesh
-    file may hold a per-timestep variable beside a per-interval one, which the along-time
-    members handle per variable); it is only writing that cannot represent it.
-
-    Args:
-        variables: The data variables about to be written.
-
-    Raises:
-        ValueError: Two or more temporal variables report different step counts.
-    """
-    lengths: dict[str, int] = {
-        name: var.n_time_steps for name, var in variables.items() if var.has_time
-    }
-    distinct = sorted(set(lengths.values()))
-    if len(distinct) > 1:
-        shown = ", ".join(
-            f"{name!r}={steps}" for name, steps in sorted(lengths.items())
-        )
-        raise ValueError(
-            f"to_file(): the temporal variables do not share the same number of time steps "
-            f"({shown}), and the file format has one time dimension to write them against. "
-            f"Apply the same along-time operation to every variable - call it without "
-            f"variable_name - or write the variables to separate files."
-        )
 
 
 def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:

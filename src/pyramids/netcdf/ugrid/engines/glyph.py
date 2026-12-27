@@ -8,10 +8,7 @@ the shared :func:`pyramids.dataset._plot_helpers.mesh_render` /
 own, so this engine only marshals the mesh and its values and hands them to cleopatra, exactly
 as the raster `Dataset.glyph` engine does.
 
-`animate` delegates back to `MeshDataset._animate_impl` rather than moving its body here: it
-reads the per-variable time coordinate through `pyramids.netcdf.ugrid.dataset._variable_time_coord`,
-a module-level helper in `dataset.py` that this module cannot import without a cycle
-(`dataset` imports this engine for its `glyph` accessor).
+`animate` still has its body on `MeshDataset`, as `_animate_impl`, and is delegated to.
 """
 
 from __future__ import annotations
@@ -521,9 +518,6 @@ class _MeshGlyph(_MeshEngine):
                 >>> anim.save("depth.gif")  # doctest: +SKIP
                 ```
         """
-        # Delegates to the dataset: the body reads the per-variable time coordinate through
-        # `pyramids.netcdf.ugrid.dataset._variable_time_coord`, a module-level helper this
-        # engine cannot import without a cycle (`dataset` imports this engine for `glyph`).
         return self._ds._animate_impl(
             variable_name, interval=interval, backend=backend, **kwargs
         )

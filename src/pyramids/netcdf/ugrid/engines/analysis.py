@@ -43,6 +43,13 @@ from pyramids.base._errors import CRSError, NoDataCollisionWarning
 from pyramids.base._reductions import gaps_as_nan, reduce_by_label
 from pyramids.base.geodesy import _area_scale, geodesic_geometry_area
 from pyramids.dataset._calc import eval_calc
+from pyramids.feature.series import (
+    STATION,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    as_named_locations,
+)
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import fill as _fill
 from pyramids.netcdf.ugrid import focal as _focal
@@ -50,13 +57,12 @@ from pyramids.netcdf.ugrid import graph as _graph
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
 from pyramids.netcdf.ugrid._facades import _KEEP, _MeshFacades, _representable
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine, logger
+from pyramids.netcdf.ugrid.models import MeshVariable, _variable_time_coord
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex, subset_mesh_by_faces
 
 if TYPE_CHECKING:
     from pyramids.feature import FeatureCollection
-    from pyramids.feature.series import SamplingDataset
     from pyramids.netcdf.ugrid.dataset import MeshDataset
-    from pyramids.netcdf.ugrid.models import MeshVariable
 
 
 class _MeshAnalysis(_MeshEngine):
@@ -1157,21 +1163,6 @@ class _MeshAnalysis(_MeshEngine):
             ValueError: If the variable carries no time axis -- there is no series to extract,
                 and `analysis.sample` is the single-step read.
         """
-        # Imported in-function to break two cycles: `feature.series` reaches back into the mesh
-        # types for its geometry handling, and `dataset` imports this engines package, so the
-        # stamp helper cannot be imported at module level either. `_variable_time_coord` is
-        # REUSED rather than reimplemented -- it falls back to positions when a variable's
-        # stored stamps do not match its own step count, and a second copy of that rule is how
-        # the two would drift.
-        from pyramids.feature.series import (
-            STATION,
-            SamplingDataset,
-            SamplingVariable,
-            SeriesAxis,
-            as_named_locations,
-        )
-        from pyramids.netcdf.ugrid.dataset import _variable_time_coord
-
         variables = self._ds._data_variables
         if variable_name not in variables:
             raise KeyError(
