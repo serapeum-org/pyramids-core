@@ -15,16 +15,12 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString
 
-from pyramids.base._optional_deps import require_optional
+from pyramids.base._optional_deps import extra_hint, require_optional
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
 
 #: Contouring borrows matplotlib's triangulation code. It draws nothing, so cleopatra is not needed.
-_MATPLOTLIB_HINT = (
-    "Contouring a mesh uses matplotlib. Install with one of:\n"
-    "  - PyPI:        pip install 'pyramids-core[viz]'\n"
-    "  - conda-forge: conda install -c conda-forge matplotlib-base"
-)
+_MATPLOTLIB_HINT = extra_hint("Contouring a mesh requires matplotlib.", "viz")
 
 
 def extract_points(
