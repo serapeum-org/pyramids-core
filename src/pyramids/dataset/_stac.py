@@ -48,6 +48,7 @@ from pyproj import Transformer
 from shapely.geometry import MultiPolygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
+from pyramids.base._bbox import split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
@@ -389,23 +390,12 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
         )
 
 
-def _lon_segments(west: float, east: float) -> list[tuple[float, float]]:
-    """Split a longitude interval into non-wrapping segments (L3).
-
-    A box with ``west > east`` crosses the antimeridian and covers
-    ``[west, 180] ∪ [-180, east]``; otherwise it is a single ``[west, east]``.
-    """
-    if west <= east:
-        return [(west, east)]
-    return [(west, 180.0), (-180.0, east)]
-
-
 def _lon_overlaps(a_west: float, a_east: float, b_west: float, b_east: float) -> bool:
     """Return True if two longitude intervals overlap, antimeridian-aware (L3)."""
     return any(
         not (a_e < b_w or a_w > b_e)
-        for a_w, a_e in _lon_segments(a_west, a_east)
-        for b_w, b_e in _lon_segments(b_west, b_east)
+        for a_w, a_e in split_lon_interval(a_west, a_east)
+        for b_w, b_e in split_lon_interval(b_west, b_east)
     )
 
 

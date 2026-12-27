@@ -5,8 +5,9 @@ so every behavioural test stays green while the duplication quietly comes back.
 
 These assertions are therefore structural, not behavioural: they check that the call sites still
 reach the helper, and (where the inline form has a distinctive shape) that the inline form has not
-reappeared. Each helper below was extracted by #1602; the counts are the adoption measured when
-this guard landed, so a *new* call site is also surfaced rather than silently joining the old ones.
+reappeared. Each test names the issue that extracted its helper; the counts are the adoption
+measured when its guard landed, so a *new* call site is also surfaced rather than silently joining
+the old ones.
 
 Dependency-free (`pathlib` only), so it runs in the bare-wheel `-m core` job.
 """
@@ -115,4 +116,29 @@ def test_the_north_up_predicate_lives_only_on_the_geotransform():
     assert spatial.count(".is_north_up") >= 2, (
         f"engines/spatial.py reads .is_north_up at only {spatial.count('.is_north_up')} site(s), "
         f"down from the 2 that adopted it."
+    )
+
+
+def test_the_seam_split_lives_only_in_base_bbox():
+    """`base/_bbox.py` is the only module that cuts a longitude interval at 180 degrees (#2040).
+
+    The inline form returns the two halves as a pair whose first element ends at `180.0` and whose
+    second starts at `-180.0`. The OGC readers also name both numbers, but only to snap halves that
+    `split_antimeridian` already cut to their pixel grid, so the pin is the bare pair.
+    """
+    inline = "180.0),(-180.0,"
+    offenders = sorted(
+        path
+        for path, text in _sources().items()
+        if inline in "".join(text.split()) and not path.endswith("base/_bbox.py")
+    )
+    assert not offenders, (
+        f"these modules cut a longitude interval at the seam themselves: {offenders}. Use "
+        f"`split_lon_interval` or `split_antimeridian` from pyramids.base._bbox (#2040)."
+    )
+
+    stac = _read("dataset/_stac.py")
+    assert stac.count("split_lon_interval(") == 2, (
+        f"dataset/_stac.py calls split_lon_interval {stac.count('split_lon_interval(')} time(s), "
+        f"not the 2 of its longitude-overlap test."
     )
