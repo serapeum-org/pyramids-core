@@ -922,7 +922,7 @@ _ENCODED_CREDENTIAL_RE = re.compile(
 # The value stops before a full stop that ends a sentence, because the redactor is given whole
 # messages. One pattern takes an option that others follow, with its `&`; the other takes the last
 # option, with the delimiter before it.
-_VERSION_ID = r"version[_-]?id=(?:[\w.~%-]*[\w~%-])?"
+_VERSION_ID = r"version[_-]?id=(?:[\w.~%+/=-]*[\w~%+/=-])?"
 _LEADING_VERSION_ID_RE = re.compile(rf"(?i)(?<=[?&]){_VERSION_ID}&")
 _LAST_VERSION_ID_RE = re.compile(rf"(?i)[?&]{_VERSION_ID}")
 

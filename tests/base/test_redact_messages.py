@@ -23,6 +23,7 @@ class TestVersionIdIsDroppedAlone:
                 f"could not open '{_URL}': HTTP response code: 404",
             ),
             (f"{_URL}?versionId=v1. Skipping it", f"{_URL}. Skipping it"),
+            (f"{_URL}?versionId=3sL4kq+rmSpX/d3dIb=: 404", f"{_URL}: 404"),
             (f"({_URL}?versionId=v1), b.tif", f"({_URL}), b.tif"),
             (
                 f"Files: {_URL}?versionId=v1\nSize is 4, 4",
