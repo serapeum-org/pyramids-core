@@ -22,10 +22,11 @@ from osgeo import gdal
 
 import pyramids.dataset.merge as merge_mod
 from pyramids.base._domain import INHERIT_NO_DATA
-from pyramids.base.crs import reproject_coordinates
+from pyramids.base._dtypes import numpy_to_gdal_dtype
+from pyramids.base.crs import reproject_coordinates, sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import CloudConfig
-from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset import Dataset, DatasetCollection, GeoTransform
 from pyramids.dataset.merge import (
     _as_srs,
     _cloud_config,
@@ -2682,7 +2683,7 @@ class TestMergeRastersSigner:
         class _Stop(Exception):
             pass
 
-        def fake_prepare(src_paths, dst_crs, resampling):
+        def fake_prepare(src_paths, *args):
             captured["paths"] = list(src_paths)
             raise _Stop()
 
@@ -3373,18 +3374,29 @@ class TestBboxGridGeometry:
         ],
         ids=["row_skew", "col_skew"],
     )
-    def test_rotated_or_sheared_grid_is_refused(self, geotransform):
-        """A skewed geotransform is refused rather than silently mis-georeferenced.
+    def test_a_sheared_grid_is_clipped_to_the_cells_that_cover_the_box(
+        self, geotransform
+    ):
+        """The clip keeps the shear, starts on a cell corner and holds the box's corners.
 
         Args:
             geotransform: A grid carrying a non-zero skew term.
-
-        Test scenario:
-            The window arithmetic assumes an axis-aligned grid; applying it to a
-            rotated one would place the output in the wrong location.
         """
-        with pytest.raises(ValueError, match="rotated or sheared"):
-            merge_mod._restrict_grid(geotransform, 6, 4, "", (1.0, 1.0, 4.0, 3.0), None)
+        clipped, width, height = merge_mod._restrict_grid(
+            geotransform, 6, 4, "", (2.5, 1.5, 4.0, 2.5), None
+        )
+        grid = GeoTransform(*clipped)
+        assert (grid.row_rotation, grid.column_rotation) == (
+            geotransform[2],
+            geotransform[4],
+        )
+        start = np.ravel(GeoTransform(*geotransform).invert(clipped[0], clipped[3]))
+        np.testing.assert_allclose(start, np.round(start), atol=1e-9)
+        cols, rows = grid.invert([2.5, 4.0, 2.5, 4.0], [1.5, 1.5, 2.5, 2.5])
+        assert 0 <= cols.min() < 1
+        assert width - 1 < cols.max() <= width
+        assert 0 <= rows.min() < 1
+        assert height - 1 < rows.max() <= height
 
     def test_zero_pixel_size_is_refused(self):
         """A degenerate geotransform is refused rather than dividing by zero.
@@ -3750,3 +3762,187 @@ class TestReduceWindowPrunesSources:
         assert np.nanmax(values) == 3.0, (
             f"the easternmost tile must still contribute, got max {np.nanmax(values)}"
         )
+
+
+_ROTATED = (500000.0, 8.0, 6.0, 5400000.0, 6.0, -8.0)
+_UPRIGHT = (500000.0, 10.0, 0.0, 5400000.0, 0.0, -10.0)
+
+
+class TestRotatedSources:
+    """`merge_rasters` on rasters whose rows and columns are not along the map axes (#2009)."""
+
+    CELLS = np.arange(1, 601, dtype="float32").reshape(20, 30)
+
+    @staticmethod
+    def _tile(folder, name, grid, cells, col, row, no_data=-9999.0):
+        """Write `cells` as the block of `grid` starting at `(col, row)`."""
+        path = str(folder / name)
+        kind = numpy_to_gdal_dtype(cells)
+        raster = gdal.GetDriverByName("GTiff").Create(
+            path, cells.shape[1], cells.shape[0], 1, kind
+        )
+        raster.SetGeoTransform(tuple(GeoTransform(*grid).translated(col, row)))
+        raster.SetProjection(sr_from_epsg(32633).ExportToWkt())
+        raster.GetRasterBand(1).WriteArray(cells)
+        if no_data is not None:
+            raster.GetRasterBand(1).SetNoDataValue(no_data)
+        raster.FlushCache()
+        return path
+
+    def _halves(self, folder, grid=_ROTATED):
+        """The left 18 and right 18 columns of `CELLS`, overlapping in 6."""
+        return [
+            self._tile(folder, "left.tif", grid, self.CELLS[:, :18], 0, 0),
+            self._tile(folder, "right.tif", grid, self.CELLS[:, 12:], 12, 0),
+        ]
+
+    @pytest.mark.parametrize("method", ["first", "last", "min", "max", "mean"])
+    def test_tiles_of_one_rotated_grid_are_put_back_together(self, tmp_path, method):
+        """The mosaic is the raster the tiles were cut from, on its own rotated grid."""
+        out = str(tmp_path / "out.tif")
+        merge_rasters(self._halves(tmp_path), out, method=method)
+        merged = Dataset.read_file(out)
+        np.testing.assert_array_equal(merged.io.read_array(), self.CELLS)
+        assert tuple(merged.geotransform) == pytest.approx(_ROTATED)
+        assert merged.epsg == 32633
+
+    @pytest.mark.parametrize("method, both", [("sum", 2), ("count", 1)])
+    def test_the_overlap_is_reduced(self, tmp_path, method, both):
+        """Six shared columns are added up, or counted, cell for cell."""
+        out = str(tmp_path / "out.tif")
+        merge_rasters(self._halves(tmp_path), out, method=method)
+        shared = np.zeros((20, 30), dtype=bool)
+        shared[:, 12:18] = True
+        expected = self.CELLS if method == "sum" else np.ones((20, 30))
+        expected = np.where(shared, 2 * expected, expected)
+        np.testing.assert_array_equal(Dataset.read_file(out).io.read_array(), expected)
+
+    @pytest.mark.parametrize("method", ["last", "max"])
+    def test_a_bbox_selects_the_cells_that_cover_it(self, tmp_path, method):
+        """The window is a block of the same grid, holding every corner of the box."""
+        out = str(tmp_path / "out.tif")
+        box = (500100.0, 5400010.0, 500160.0, 5400050.0)
+        merge_rasters(self._halves(tmp_path), out, method=method, bbox=box)
+        merged = Dataset.read_file(out)
+        grid = GeoTransform(*_ROTATED)
+        start = np.ravel(grid.invert(merged.geotransform[0], merged.geotransform[3]))
+        col, row = (int(round(v)) for v in start)
+        np.testing.assert_allclose(start, [col, row], atol=1e-6)
+        np.testing.assert_array_equal(
+            merged.io.read_array(),
+            self.CELLS[row : row + merged.rows, col : col + merged.columns],
+        )
+        cols, rows = merged.transform.invert(
+            [box[0], box[2], box[0], box[2]], [box[1], box[1], box[3], box[3]]
+        )
+        assert cols.min() >= 0
+        assert cols.max() <= merged.columns
+        assert rows.min() >= 0
+        assert rows.max() <= merged.rows
+
+    def test_a_bbox_that_misses_quotes_the_callers_box(self, tmp_path):
+        """The error names map coordinates, not cells of the rotated grid."""
+        halves, box = self._halves(tmp_path), (0.0, 0.0, 10.0, 10.0)
+        with pytest.raises(ValueError, match=r"\(0\.0, 0\.0, 10\.0, 10\.0\) does not"):
+            merge_rasters(halves, str(tmp_path / "out.tif"), bbox=box)
+
+    @pytest.mark.parametrize("method", ["last", "max"])
+    def test_a_rotated_source_is_not_dropped_beside_an_upright_one(
+        self, tmp_path, method
+    ):
+        """It is straightened onto the upright source's grid, whose own cells do not move."""
+        upright = self._tile(tmp_path, "u.tif", _UPRIGHT, self.CELLS, 0, 0)
+        turned = np.full((20, 20), 1000.0, dtype="float32")
+        rotated = self._tile(tmp_path, "r.tif", _ROTATED, turned, 60, 0)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([upright, rotated], out, method=method)
+        merged = Dataset.read_file(out)
+        assert merged.transform.is_axis_aligned
+        assert merged.transform.pixel_width == 10.0
+        cells = merged.io.read_array()
+        cols, rows = merged.transform.invert(500000.0, 5400000.0)
+        col, row = int(round(cols[0])), int(round(rows[0]))
+        np.testing.assert_array_equal(cells[row : row + 20, col : col + 30], self.CELLS)
+        assert (cells == 1000.0).sum() == pytest.approx(400, rel=0.05)
+
+    @pytest.mark.parametrize("kind", ["float32", "int16"])
+    @pytest.mark.parametrize("method", ["last", "sum"])
+    def test_the_corners_of_a_straightened_source_are_gaps(
+        self, tmp_path, kind, method
+    ):
+        """With no no-data value declared, they do not overwrite the raster below with zeros."""
+        below = np.full((60, 60), 5, dtype=kind)
+        turned = np.full((20, 20), 7, dtype=kind)
+        upright = self._tile(tmp_path, "u.tif", _UPRIGHT, below, 0, 0, no_data=None)
+        rotated = self._tile(tmp_path, "r.tif", _ROTATED, turned, 10, 30, no_data=None)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([upright, rotated], out, method=method)
+        merged = Dataset.read_file(out)
+        cells = merged.io.read_array(masked=True).compressed()
+        both = {"last": {5.0, 7.0}, "sum": {5.0, 7.0, 12.0}}[method]
+        assert set(np.unique(cells).tolist()) <= both
+        assert (cells != 7).sum() > 0
+
+    def test_corners_that_cannot_be_marked_are_refused(self, tmp_path):
+        """A byte raster using all 256 values has none to spare for its corners."""
+        full = np.arange(256, dtype="uint8").reshape(16, 16)
+        sources = [
+            self._tile(tmp_path, "u.tif", _UPRIGHT, full, 0, 0, no_data=None),
+            self._tile(tmp_path, "r.tif", _ROTATED, full, 0, 0, no_data=None),
+        ]
+        with pytest.raises(ValueError, match="corners that leaves cannot be marked"):
+            merge_rasters(sources, str(tmp_path / "out.tif"))
+
+    def test_the_no_data_override_marks_the_corners_too(self, tmp_path):
+        """`n=` replaces what a source declares, so the corners have to carry it."""
+        below = np.full((60, 60), 5.0, dtype="float32")
+        turned = np.full((20, 20), 7.0, dtype="float32")
+        sources = [
+            self._tile(tmp_path, "u.tif", _UPRIGHT, below, 0, 0),
+            self._tile(tmp_path, "r.tif", _ROTATED, turned, 10, 30, no_data=-1.0),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, n=-2.0)
+        values = Dataset.read_file(out).io.read_array(masked=True).compressed()
+        assert set(np.unique(values).tolist()) == {5.0, 7.0}
+
+    def test_a_rotated_source_in_another_crs_is_reprojected(self, tmp_path):
+        """Reprojecting straightens it as well, with its corners marked."""
+        turned = np.full((20, 20), 7.0, dtype="float32")
+        rotated = self._tile(tmp_path, "r.tif", _ROTATED, turned, 0, 0, no_data=None)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([rotated], out, dst_crs=3857)
+        merged = Dataset.read_file(out)
+        assert merged.epsg == 3857
+        assert set(np.unique(merged.io.read_array(masked=True).compressed())) == {7.0}
+
+    @pytest.mark.parametrize("noisy", [0, 1])
+    def test_rounding_noise_is_not_a_rotation(self, tmp_path, noisy):
+        """A turn of 1e-16, common after a warp, needs no straightening and no spare value."""
+        full = np.arange(512, dtype="uint16").reshape(16, 32).astype("uint8")
+        grids = [_UPRIGHT, _UPRIGHT]
+        grids[noisy] = (500000.0, 10.0, 1e-16, 5400000.0, -1e-16, -10.0)
+        sources = [
+            self._tile(tmp_path, "a.tif", grids[0], full[:, :18], 0, 0, no_data=None),
+            self._tile(tmp_path, "b.tif", grids[1], full[:, 12:], 12, 0, no_data=None),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        merged = Dataset.read_file(out)
+        np.testing.assert_array_equal(merged.io.read_array(), full)
+        assert tuple(merged.geotransform) == pytest.approx(_UPRIGHT)
+
+    def test_a_straightened_source_takes_no_more_cells_than_it_covers(self, tmp_path):
+        """Turned by 90 degrees on a 0.1 m grid, it gains no empty row or column."""
+        upright = (500000.3, 0.1, 0.0, 5400000.7, 0.0, -0.1)
+        block = np.full((4, 4), 5.0, dtype="float32")
+        below = self._tile(tmp_path, "u.tif", upright, block, 0, 0)
+        for col in range(1, 40):
+            x, y = GeoTransform(*upright).translated(3 * col + 4, col)[0::3]
+            turned = (x, 0.0, -0.1, y, -0.1, 0.0)
+            rotated = self._tile(tmp_path, "r.tif", turned, block + 2, 0, 0)
+            out = str(tmp_path / "out.tif")
+            merge_rasters([below, rotated], out)
+            merged = Dataset.read_file(out)
+            assert (merged.rows, merged.columns) == (col + 4, 3 * col + 4), col
+            merged.close()

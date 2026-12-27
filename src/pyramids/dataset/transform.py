@@ -207,6 +207,119 @@ class GeoTransform(NamedTuple):
         return not self.row_rotation and not self.column_rotation
 
     @property
+    def determinant(self) -> float:
+        """The signed area one pixel covers, in CRS units squared.
+
+        `pixel_width * pixel_height - row_rotation * column_rotation` -- the determinant
+        of the transform's linear part. It answers three questions:
+
+        - **is the grid mirrored** -- the sign: negative for the ordinary north-up case,
+          where `pixel_height` is negative, and positive for a south-up grid;
+        - **what does one pixel cover** -- the magnitude, which is `pixel_area`;
+        - **is the transform invertible** -- whether it is zero. `is_axis_aligned` does
+          not answer that, because it only asks whether the shear terms are zero: a
+          sheared grid is usually invertible, and an axis-aligned one with a zero cell
+          size is not.
+
+        Returns:
+            float: The signed pixel area. Zero means the transform cannot be inverted.
+
+        Examples:
+            - A north-up grid has a negative determinant, because y decreases by row:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 2.0, 0.0, 4.0, 0.0, -3.0).determinant
+                -6.0
+
+                ```
+            - Shear contributes to it, and a degenerate grid gives exactly zero:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 1.0, 1.0, 0.0, 1.0, 1.0).determinant
+                0.0
+
+                ```
+        """
+        return (
+            self.pixel_width * self.pixel_height
+            - self.row_rotation * self.column_rotation
+        )
+
+    @property
+    def pixel_area(self) -> float:
+        """The unsigned area one pixel covers, in CRS units squared.
+
+        `abs(determinant)`. Use this rather than `cell_size` squared when the grid may
+        be sheared: `cell_size` describes one edge and is ambiguous there, while the
+        area is exact for any linear transform.
+
+        Returns:
+            float: The pixel's area, always non-negative.
+
+        Examples:
+            - A north-up grid's area is positive where its determinant is not:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 2.0, 0.0, 4.0, 0.0, -3.0).pixel_area
+                6.0
+
+                ```
+            - A sheared cell's area is not its width times its height, which is 1.0 here:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> GeoTransform(0.0, 1.0, 0.5, 4.0, 0.25, -1.0).pixel_area
+                1.125
+
+                ```
+        """
+        return abs(self.determinant)
+
+    def translated(self, col_off: int, row_off: int) -> GeoTransform:
+        """The transform of a sub-window of this grid starting at a pixel offset.
+
+        Only the origin moves: the four resolution and rotation terms describe the grid's
+        cells, which a window into that grid shares. Carrying `row_rotation` and
+        `column_rotation` through is the whole point -- writing literal zeros into those
+        two slots silently converts a rotated grid into an axis-aligned one of the same
+        cell size, which georeferences every pixel but the origin wrongly.
+
+        Args:
+            col_off: Column index of the window's left edge.
+            row_off: Row index of the window's top edge.
+
+        Returns:
+            GeoTransform: The same cell geometry, re-originated on the window.
+
+        Examples:
+            - On a north-up grid the origin simply steps by whole cells:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> tuple(GeoTransform(0.0, 1.0, 0.0, 10.0, 0.0, -1.0).translated(2, 3))
+                (2.0, 1.0, 0.0, 7.0, 0.0, -1.0)
+
+                ```
+            - On a sheared grid both skew terms survive, and each contributes to the
+              new origin on the axis it shears:
+                ```python
+                >>> from pyramids.dataset.transform import GeoTransform
+                >>> sheared = GeoTransform(0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
+                >>> tuple(sheared.translated(2, 3))
+                (2.9, 1.0, 0.3, 7.6, 0.3, -1.0)
+
+                ```
+        """
+        return GeoTransform(
+            self.x_origin + col_off * self.pixel_width + row_off * self.row_rotation,
+            self.pixel_width,
+            self.row_rotation,
+            self.y_origin
+            + col_off * self.column_rotation
+            + row_off * self.pixel_height,
+            self.column_rotation,
+            self.pixel_height,
+        )
+
+    @property
     def is_north_up(self) -> bool:
         """True for a plain north-up grid: axis-aligned, columns east, rows south.
 

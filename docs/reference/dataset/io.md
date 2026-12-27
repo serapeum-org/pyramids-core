@@ -102,6 +102,24 @@ The decoder is the exact inverse of the encoder — for mapbox,
 `height = base_val + (R*65536 + G*256 + B) * interval` — so a written tile
 round-trips to the source elevation within one `interval`.
 
+`ds.terrain.to_terrain_rgb` is the same export with the settings grouped into two objects.
+Pass `pyramid=None` for one raster instead of tiles:
+
+```python
+from pyramids.dataset.terrain_options import TerrainEncoding, TilePyramidSpec
+
+dem.terrain.to_terrain_rgb(
+    "tiles/",
+    encoding=TerrainEncoding("terrarium"),
+    pyramid=TilePyramidSpec(min_zoom=6, max_zoom=12),
+)
+```
+
+::: pyramids.dataset.terrain_options
+    options:
+        show_root_heading: true
+        heading_level: 3
+
 ::: pyramids.dataset.engines._IO
     options:
         show_root_heading: true

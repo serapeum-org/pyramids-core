@@ -13,8 +13,11 @@ optimisation, not a spelling difference, so it stays visible.
 
 from __future__ import annotations
 
+import tracemalloc
+
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
@@ -141,3 +144,57 @@ class TestBothReadPathsAgree:
             single = np.asarray(raster.io.read_array(band=index))
             assert single.shape == (4, 5)
             assert np.array_equal(single, stacked[index])
+
+
+class TestStackingCost:
+    """Stacking fills one buffer, whatever types the bands have."""
+
+    @pytest.mark.parametrize("count", [2, 12])
+    def test_an_all_bands_read_does_not_hold_the_data_twice(self, count):
+        """The peak is the result plus one band, not two copies of the result.
+
+        Test scenario:
+            Collecting every band before stacking needs twice the memory of the result,
+            on the default `read_array()` of any multi-band raster.
+        """
+        dataset = Dataset.from_array(
+            np.zeros((count, 400, 400), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=32633),
+        )
+        tracemalloc.start()
+        try:
+            result = dataset.io.read_array()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        allowed = (1 + 1 / count) * result.nbytes
+        assert peak < 1.05 * allowed, f"peak was {peak / result.nbytes:.2f}x"
+
+    def test_bands_of_different_types_keep_their_values(self):
+        """A later, wider band widens the result instead of being cut down to the first's type."""
+        raster = gdal.GetDriverByName("MEM").Create("", 2, 2, 0)
+        raster.AddBand(gdal.GDT_Byte)
+        raster.AddBand(gdal.GDT_Float32)
+        raster.GetRasterBand(1).Fill(7)
+        raster.GetRasterBand(2).Fill(1234.5)
+        result = Dataset(raster).io.read_array()
+        assert result.dtype == np.float32
+        assert result[:, 0, 0].tolist() == [7.0, 1234.5]
+
+    @pytest.mark.parametrize(
+        "dtypes",
+        [("u1", "f4"), ("i1", "u2", "f4"), ("i8", "u8"), ("f8", "f4"), ("i2", "i2")],
+    )
+    def test_the_result_type_is_the_one_numpy_would_stack_to(self, dtypes):
+        """Filling band by band agrees with `np.stack` over the same bands."""
+        bands = [np.full((2, 3), i + 1, dtype=d) for i, d in enumerate(dtypes)]
+        result = _stack_bands(bands.__getitem__, None, len(bands))
+        expected = np.stack(bands)
+        assert result.dtype == expected.dtype
+        np.testing.assert_array_equal(result, expected)
+
+    def test_bands_of_different_shapes_are_refused(self):
+        """A `(1, 3)` band is not repeated to fill a `(2, 3)` slot."""
+        bands = [np.zeros((2, 3)), np.zeros((1, 3))]
+        with pytest.raises(ValueError, match="same shape"):
+            _stack_bands(bands.__getitem__, None, 2)

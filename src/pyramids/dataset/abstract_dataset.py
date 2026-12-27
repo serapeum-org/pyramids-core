@@ -202,27 +202,27 @@ class RasterBase(ABC):
         gdal_env: dict[str, str] | None = None,
         open_options: tuple[str, ...] | list[str] | None = None,
     ):
-        """Wrap an already-open ``gdal.Dataset`` and snapshot its geo-properties.
+        """Wrap an already-open `gdal.Dataset` and snapshot its geo-properties.
 
         Args:
             src: An open :class:`osgeo.gdal.Dataset` to wrap. Callers normally go
                 through :meth:`read_file` rather than constructing directly.
-            access: The mode ``src`` was opened with — ``"read_only"`` (default)
-                or ``"write"``. Recorded so mutating operations can refuse a
+            access: The mode `src` was opened with — `"read_only"` (default)
+                or `"write"`. Recorded so mutating operations can refuse a
                 read-only handle.
             gdal_env: GDAL config (cloud credentials, HTTP knobs) this dataset was
                 opened with, captured so it is re-installed around every read that
-                reopens the file (``threadsafe=True`` handles, lazy ``chunks=``
+                reopens the file (`thread_safe=True` handles, lazy `chunks=`
                 reads, unpickle on a worker). Stored as a plain dict so it
-                survives pickling; ``None`` (default) captures nothing.
+                survives pickling; `None` (default) captures nothing.
             open_options: GDAL open options this dataset was opened with, as a
-                mapping-derived or native ``["KEY=VALUE"]`` sequence. Stored as a
+                mapping-derived or native `["KEY=VALUE"]` sequence. Stored as a
                 tuple so it stays hashable for the file-manager cache key and
                 stable across pickling, and reapplied on the same reopen paths as
-                ``gdal_env``. ``None`` (default) captures nothing (#1025).
+                `gdal_env`. `None` (default) captures nothing (#1025).
 
         Raises:
-            TypeError: ``src`` is not an :class:`osgeo.gdal.Dataset`.
+            TypeError: `src` is not an :class:`osgeo.gdal.Dataset`.
         """
         if not isinstance(src, gdal.Dataset):
             raise TypeError(  # pragma: no cover
@@ -233,7 +233,7 @@ class RasterBase(ABC):
         self._raster = src
         # Cloud credentials/config this dataset was opened with (a STAC signer's
         # gdal_env, say). Re-installed around the reads that do not go through
-        # the handle opened above: `threadsafe=True` opens one handle per
+        # the handle opened above: `thread_safe=True` opens one handle per
         # thread, a lazy `chunks=` read opens inside the dask task, and
         # unpickling on a worker re-opens from the path. Applied structurally by
         # the `@under_gdal_env` decorator on the engine read primitives. A plain
@@ -244,7 +244,7 @@ class RasterBase(ABC):
         # Falling back to the ambient config is what makes a pathless
         # `with CloudConfig(extra=env):` work for reads that happen *after* the
         # open returns -- `read_file(...)` then `read_array()`, a lazy chunk, a
-        # threadsafe reopen. The block cannot scope its credentials to a bucket
+        # thread-safe reopen. The block cannot scope its credentials to a bucket
         # because it does not know one; this dataset does, so it captures them
         # now and `_cloud_config` re-installs them against its own path on every
         # read (#983). An explicit `gdal_env=` still wins.
@@ -272,11 +272,11 @@ class RasterBase(ABC):
         # GDAL open options this dataset was opened with (a driver knob like
         # `L1B_MODE=DATASTRIP`). Stored as a tuple so it stays hashable for
         # the file-manager cache key and stable across pickling, and carried
-        # onto every reopen path the way `_gdal_env` is (threadsafe handles,
+        # onto every reopen path the way `_gdal_env` is (thread-safe handles,
         # lazy `chunks=` reads, unpickle) so a worker reopens with the same
         # driver behaviour (#1025).
         self._open_options: tuple[str, ...] = tuple(open_options or ())
-        # Per-thread file manager for read_array(threadsafe=True); created
+        # Per-thread file manager for read_array(thread_safe=True); created
         # lazily by the IO engine and released by close().
         self._thread_manager: ThreadLocalFileManager | None = None
         self._geotransform: tuple[float, float, float, float, float, float] = (
@@ -535,6 +535,65 @@ class RasterBase(ABC):
                 "The Dataset is opened read-only. Please read the dataset using "
                 f"read_only=False to {action}."
             )
+
+    def _reopenable_name(self, *, with_open_options: bool = True) -> str | None:
+        """A name GDAL reopens to this same grid, or `None` when there is none.
+
+        `file_name` is **not** an identity. `from_bytes(data, name="dem.tif")` stamps a
+        cosmetic label, so trusting it hands back whatever `dem.tif` happens to sit in
+        the process's working directory -- silently, with no error. Opening
+        `NETCDF:"/data/x.nc":tos` as a classic-mode `NetCDF` keeps the container's path
+        alone. GDAL's own description survives both, so start there, then check it by
+        reopening and comparing the size, the band count and the geotransform.
+
+        Only the grid is compared: a file rewritten in place with other values on the
+        same grid still passes.
+
+        The caller decides what `None` means. The thread-safe and lazy reads raise;
+        `get_overview_dataset` copies the level into memory instead.
+
+        Args:
+            with_open_options: Whether the caller will reopen the name with this
+                dataset's open options. The check has to open it the same way: an option
+                can change the grid.
+
+        Returns:
+            str | None: A name that reopens to the same grid, or `None`.
+        """
+        description = self.raster.GetDescription()
+        source = None
+        if description and self.driver_type != "memory":
+            # The probe must reopen the way the real reopen will, options and all.
+            # A bare `OpenEx(description)` on a dataset opened with, say,
+            # `GEOREF_SOURCES=NONE` reads a DIFFERENT geotransform, so the grid
+            # comparison below fails and a perfectly reopenable raster is declared
+            # unprovable (`tests/dataset/io/test_open_options.py` pins this).
+            options = list(self._open_options or ()) if with_open_options else []
+            try:
+                # The probe stays inside the dataset's own cloud scope: without it a
+                # remote raster's reopen fails for lack of credentials and a perfectly
+                # reopenable source is reported as `None`.
+                with self._cloud_config():
+                    candidate = gdal.OpenEx(description, open_options=options)
+            except RuntimeError:
+                candidate = None
+            if candidate is not None:
+                same_grid = (
+                    candidate.RasterXSize == self.columns
+                    and candidate.RasterYSize == self.rows
+                    and candidate.RasterCount == self.band_count
+                    # Handle against handle. `self.geotransform` is not GDAL's: `NetCDFBase`
+                    # derives it from the coordinate arrays, so the same file can disagree
+                    # with itself and a readable raster would be refused.
+                    and np.allclose(
+                        candidate.GetGeoTransform(),
+                        self.raster.GetGeoTransform(),
+                        rtol=0,
+                        atol=1e-9,
+                    )
+                )
+                source = description if same_grid else None
+        return source
 
     def _require_open(self) -> None:
         """Guard a state read against a closed dataset.
@@ -953,16 +1012,16 @@ class RasterBase(ABC):
     def iter_blocks(
         self, band: int = 0, *, window: Window | None = None
     ) -> Generator[tuple[Window, np.typing.NDArray]]:
-        """Yield ``(Window, ndarray)`` for every native block of ``band``.
+        """Yield `(Window, ndarray)` for every native block of `band`.
 
         The streaming read companion of :meth:`block_windows`: each yielded
         array is the block's pixels, so arbitrarily large rasters can be
         processed block-by-block in constant memory.
 
         This iterator is **serial**: it reads each block through the shared
-        handle and does not accept ``threadsafe`` / ``chunks``. To read blocks
+        handle and does not accept `thread_safe` / `chunks`. To read blocks
         in parallel, iterate :meth:`block_windows` and call
-        ``read_array(window=..., threadsafe=True)`` per window from worker
+        `read_array(window=..., thread_safe=True)` per window from worker
         threads instead.
 
         Args:
@@ -972,7 +1031,7 @@ class RasterBase(ABC):
 
         Yields:
             tuple[Window, np.ndarray]: The block window and its pixel values
-                (shape ``window.shape``), row-major.
+                (shape `window.shape`), row-major.
 
         Examples:
             - Stream a raster and rebuild it block-by-block:
