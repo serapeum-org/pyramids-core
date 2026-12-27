@@ -22,7 +22,7 @@ from osgeo import gdal
 
 import pyramids.dataset.merge as merge_mod
 from pyramids.base._domain import INHERIT_NO_DATA
-from pyramids.base._utils import numpy_to_gdal_dtype
+from pyramids.base._dtypes import numpy_to_gdal_dtype
 from pyramids.base.crs import reproject_coordinates, sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import CloudConfig

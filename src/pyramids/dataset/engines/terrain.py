@@ -24,10 +24,8 @@ from osgeo import gdal
 
 from pyramids.base._domain import is_no_data
 from pyramids.base._errors import FailedToSaveError
-from pyramids.base._utils import (
-    apply_unpack,
-    resolve_resampling,
-)
+from pyramids.base._packing import apply_unpack
+from pyramids.base._resampling import resolve_resampling
 from pyramids.dataset._driver import resolve_output_driver
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._validate import validate_band_index

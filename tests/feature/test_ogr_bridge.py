@@ -126,15 +126,16 @@ class TestNewVsimemPath:
         assert path.endswith(".geojson"), f"Path must end with .geojson, got {path!r}"
 
     def test_stem_format(self):
-        """The stem is ``<time_ns>_<rand>`` (C35 — UUID4 replaced).
+        """The stem is ``geojson_<uuid>`` now it routes through `mint_vsimem` (#2016).
 
         Test scenario:
-            Shorter than UUID4 but still collision-proof per-process:
-            nanosecond timestamp + 20-bit random tie-break.
+            The hand-rolled `<time_ns>_<counter>` minter was replaced by the shared
+            `mint_vsimem("geojson", ".geojson")`, whose name is the purpose prefix plus a uuid4
+            hex -- so a `/vsimem` listing says whose artefact it is.
         """
         path = _new_vsimem_path()
         stem = path[len("/vsimem/") : -len(".geojson")]
-        stem_re = re.compile(r"^\d+_\d+$")
+        stem_re = re.compile(r"^geojson_[0-9a-f]+$")
         assert stem_re.match(stem), f"unexpected stem format: {stem!r}"
 
     def test_unique_across_calls(self):

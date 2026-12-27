@@ -52,7 +52,10 @@ from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
-from pyramids.base.remote import cloud_config_from_env, redact_credentials
+from pyramids.base.remote import (
+    redact_credentials,
+)
+from pyramids.dataset._read_settings import TypedHref, read_config, read_env
 from pyramids.dataset.grid import Grid
 from pyramids.dataset.stac_options import (
     Alignment,
@@ -112,7 +115,7 @@ def _resolve_asset_href(
             canonical href; an unmatched preference falls back to it.
 
     Returns:
-        str: The href of the copy to read.
+        str: The href of the copy to read. It carries the media type declared for that copy.
 
     Raises:
         StacAssetError: When `asset_key` is not present on the item, or when
@@ -124,10 +127,13 @@ def _resolve_asset_href(
     # imports pyramids.dataset.Dataset. Top-level importing pyramids.stac here
     # would therefore fail mid-init. (Same carve-out as the DatasetCollection
     # import in from_stac below.)
-    from pyramids.stac._item import get_asset, preferred_asset_href
+    from pyramids.stac._item import get_asset, preferred_asset_source
 
     asset = get_asset(item, asset_key)
-    return preferred_asset_href(asset, alternate, item=item, asset_key=asset_key)
+    href, media_type = preferred_asset_source(
+        asset, alternate, item=item, asset_key=asset_key
+    )
+    return TypedHref(href, media_type)
 
 
 def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None]:
@@ -264,7 +270,7 @@ def _materialise_asset(
         item, asset_key, rescale=rescale, cfg=cfg, collection_id=collection_id
     )
     if not overrides.is_empty:
-        with cloud_config_from_env(gdal_env, path=[href]):
+        with read_config(href, gdal_env):
             try:
                 dataset = Dataset.read_file(href)
             except (OSError, RuntimeError) as exc:
@@ -512,11 +518,14 @@ class _HrefRewriter:
         Returns:
             The rewritten href; `href` itself when neither hook is set.
         """
+        return _sign_href(self.patch(href), self.signer)
+
+    def patch(self, href: str) -> str:
+        """Apply `patch_url` alone, for a caller that signs the href later."""
+        patched = href
         if self.patch_url is not None:
-            href = self.patch_url(href)
-        if self.signer is not None:
-            href = self.signer.sign_href(href)
-        return href
+            patched = TypedHref.rewritten(self.patch_url(href), declared=href)
+        return patched
 
 
 def _validate_grouped_asset(asset: str | Sequence[str], groupby: Any) -> None:
@@ -630,7 +639,9 @@ def _from_stac_single_asset(
     else:
         collection = cast(
             "DatasetCollection",
-            collection_cls.from_files(hrefs, gdal_env=rewriter.gdal_env),
+            collection_cls.from_files(
+                hrefs, gdal_env=read_env(hrefs, rewriter.gdal_env)
+            ),
         )
     return collection, timestep_items
 
@@ -1457,9 +1468,12 @@ def _sign_href(href: str, signer: Any) -> str:
         signer: A signer exposing `sign_href(href)`, or `None`.
 
     Returns:
-        The signed href, or `href` unchanged when `signer` is `None`.
+        The signed href with the media type of `href`, or `href` unchanged when `signer` is `None`.
     """
-    return href if signer is None else signer.sign_href(href)
+    signed = href
+    if signer is not None:
+        signed = TypedHref.rewritten(signer.sign_href(href), declared=href)
+    return signed
 
 
 def _carry_projection(crs: Any, target: Any) -> None:
@@ -1646,7 +1660,7 @@ def _fuse_group(
     # pyramids.dataset import cycle (see _resolve_asset_href above).
     from pyramids.dataset.dataset import Dataset
 
-    with cloud_config_from_env(gdal_env, path=hrefs):
+    with read_config(hrefs, gdal_env):
         reference = Dataset.read_file(hrefs[0])
         accumulator = _nan_array(reference)
         for href in hrefs[1:]:
@@ -1696,7 +1710,7 @@ def _readable_hrefs(
     for href in hrefs:
         signed = _sign_href(href, signer)
         try:
-            with cloud_config_from_env(gdal_env, path=[signed]):
+            with read_config(signed, gdal_env):
                 dataset = Dataset.read_file(signed)
         except (OSError, RuntimeError) as exc:
             _warn_unreadable(signed, exc)
@@ -1752,7 +1766,7 @@ def _single_asset_tolerant(
             opened.append(None)
             continue
         try:
-            with cloud_config_from_env(gdal_env, path=[href]):
+            with read_config(href, gdal_env):
                 dataset = Dataset.read_file(href)
         except (OSError, RuntimeError) as exc:
             _warn_unreadable(href, exc)
@@ -1774,7 +1788,8 @@ def _single_asset_tolerant(
     # collection_cls is always the real DatasetCollection class (passed by every
     # caller); typed Any here only to dodge the import cycle noted above.
     return cast(
-        "DatasetCollection", collection_cls.from_files(paths, gdal_env=gdal_env)
+        "DatasetCollection",
+        collection_cls.from_files(paths, gdal_env=read_env(paths, gdal_env)),
     )
 
 
@@ -1974,8 +1989,7 @@ def _bucket_group_hrefs(
             if skip_missing:
                 continue
             raise
-        if rewriter.patch_url is not None:
-            href = rewriter.patch_url(href)
+        href = rewriter.patch(href)
         readable = True
         if staging.active:
             staged = staging.stage(
@@ -2092,7 +2106,8 @@ class _GroupMosaicWriter:
                 self.gdal_env,
             )
         else:
-            merge_rasters(sources, out_path, method=self.method, signer=self.signer)
+            with read_config(sources):
+                merge_rasters(sources, out_path, method=self.method, signer=self.signer)
         return out_path
 
 
@@ -2296,7 +2311,7 @@ def _unreadable_source(
     failure: tuple[str, Exception] | None = None
     for href in hrefs:
         try:
-            with cloud_config_from_env(gdal_env, path=[href]):
+            with read_config(href, gdal_env):
                 Dataset.read_file(href)
         except (OSError, RuntimeError) as exc:
             failure = (href, exc)
@@ -2550,7 +2565,7 @@ class _MultiAssetTimesteps:
 
         out_path = os.path.join(self.out_dir, f"stac_item_{index}.tif")
         band_names = axis.names_for(item)
-        with cloud_config_from_env(gdal_env, path=hrefs):
+        with read_config(hrefs, gdal_env):
             Dataset.from_band_files(
                 hrefs,
                 band_names=band_names,
@@ -3700,7 +3715,7 @@ def _packing_field(value: Any, identities: tuple[float, ...]) -> float | None:
     A band's `scale` / `offset` is only meaningful `raster:bands` metadata when
     it is finite and not an identity. A **zero scale** is refused along with
     `1.0`: the reader's identity check
-    (:func:`pyramids.base._utils._is_identity_packing`) deliberately declines to
+    (:func:`pyramids.base._packing._is_identity_packing`) deliberately declines to
     apply one, so publishing it would advertise packing nothing reads back.
 
     Args:

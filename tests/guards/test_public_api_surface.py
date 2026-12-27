@@ -14,7 +14,9 @@ import pyramids.dataset.dataset as dataset_module
 import pyramids.feature as feature_package
 import pyramids.feature.bbox as feature_bbox
 import pyramids.netcdf.utils as netcdf_utils
-from pyramids.base._utils import DTYPE_CONVERSION_DF
+from pyramids.base._dtypes import (
+    DTYPE_CONVERSION_DF,
+)
 
 
 def _public_functions_defined_here(module) -> list[str]:
@@ -126,7 +128,7 @@ class TestTheDtypeTableStaysImportableFromItsOldHome:
         """The public module keeps offering the name the table moved away from.
 
         Test scenario:
-            The dtype catalogue moved down to ``pyramids.base._utils`` so ``base`` would
+            The dtype catalogue moved down to `pyramids.base._dtypes` so ``base`` would
             stop reaching up. ``pyramids.dataset.dataset`` is a public module and the
             table was a public name in it, so ``from pyramids.dataset.dataset import
             DTYPE_CONVERSION_DF`` used to work; dropping it is a break no caller was
@@ -141,11 +143,11 @@ class TestTheDtypeTableStaysImportableFromItsOldHome:
 
         Test scenario:
             Two tables that drift apart would be worse than one missing name: a caller
-            reading the dataset module's copy and a caller reading ``base._utils``' copy
+            reading the dataset module's copy and a caller reading `base._dtypes`'s copy
             would disagree about which dtypes exist.
         """
         assert dataset_module.DTYPE_CONVERSION_DF is DTYPE_CONVERSION_DF, (
-            "the re-export must alias pyramids.base._utils.DTYPE_CONVERSION_DF"
+            "the re-export must alias pyramids.base._dtypes.DTYPE_CONVERSION_DF"
         )
 
 
@@ -214,10 +216,10 @@ class TestFeatureBboxStillOffersWhatMovedDownToBase:
 
 
 class TestAnImplementationImportDoesNotWidenTheFeaturePackage:
-    """``pyramids.feature`` borrows helpers from ``base._utils``; none of them is feature API."""
+    """``pyramids.feature`` borrows helpers from `pyramids.base`; none of them is feature API."""
 
     def test_no_borrowed_helper_is_advertised_by_the_package(self):
-        """Nothing imported from ``pyramids.base._utils`` appears in ``pyramids.feature.__all__``.
+        """Nothing imported from `pyramids.base` appears in ``pyramids.feature.__all__``.
 
         Test scenario:
             Composing the ``LazyFeatureCollection`` install hint through the shared
@@ -236,13 +238,16 @@ class TestAnImplementationImportDoesNotWidenTheFeaturePackage:
             except Exception:
                 # A backend-gated forward (LazyFeatureCollection) raises its branded
                 # OptionalPackageDoesNotExist when the optional extra is absent; it is not a
-                # base._utils helper, so skip it rather than letting the probe crash.
+                # `pyramids.base` helper, so skip it rather than letting the probe crash.
                 continue
-            if getattr(obj, "__module__", None) == "pyramids.base._utils":
+            if str(getattr(obj, "__module__", "")).startswith("pyramids.base."):
                 borrowed.add(name)
+        assert "import_dask_geopandas" in borrowed, (
+            "the probe no longer finds any helper"
+        )
         advertised = sorted(borrowed & set(feature_package.__all__))
 
         assert not advertised, (
             "pyramids.feature.__all__ advertises helpers it only imported from "
-            f"pyramids.base._utils: {advertised}"
+            f"pyramids.base: {advertised}"
         )

@@ -21,7 +21,9 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from pyramids.base._utils import RGB_CHANNEL_INTERPS
+from pyramids.base._color_interp import (
+    RGB_CHANNEL_INTERPS,
+)
 from pyramids.dataset import Dataset
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.netcdf import ExtraDimensions, GeoReference

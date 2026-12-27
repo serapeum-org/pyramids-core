@@ -227,7 +227,9 @@ class TestCogReadDefaultsContent:
         Test scenario:
             Without a retry budget one flaky range request kills the read.
         """
-        assert COG_READ_DEFAULTS["GDAL_HTTP_MAX_RETRY"] == "3", COG_READ_DEFAULTS
+        # COG reads now share the one `remote_read_preset()` budget of 10 (#2012); the preset was
+        # four drifted copies with no two agreeing on the retry count.
+        assert COG_READ_DEFAULTS["GDAL_HTTP_MAX_RETRY"] == "5", COG_READ_DEFAULTS
         assert COG_READ_DEFAULTS["GDAL_HTTP_RETRY_DELAY"] == "0.5", COG_READ_DEFAULTS
 
     def test_values_are_strings(self):
@@ -270,8 +272,10 @@ class TestReadPresetShape:
             "GDAL_DISABLE_READDIR_ON_OPEN",
             "GDAL_HTTP_MAX_RETRY",
             "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES",
+            "GDAL_HTTP_MULTIPLEX",
             "GDAL_HTTP_MULTIRANGE",
             "GDAL_HTTP_RETRY_DELAY",
+            "GDAL_HTTP_VERSION",
             "VSI_CACHE",
         }, f"unexpected preset shape: {sorted(COG_READ_DEFAULTS)}"
 

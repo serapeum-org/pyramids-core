@@ -303,7 +303,9 @@ def contour_lines(
     Returns:
         GeoDataFrame: Contour lines with their level in the `attribute` column.
     """
-    from pyramids.base._utils import require_cleopatra
+    from pyramids.base._optional_deps import (
+        require_cleopatra,
+    )
 
     require_cleopatra()
     import matplotlib.pyplot as plt
@@ -393,7 +395,9 @@ def contour_bands(
         GeoDataFrame: One polygon per separate patch, with its band in `<attribute>_min` and
         `<attribute>_max`.
     """
-    from pyramids.base._utils import require_cleopatra
+    from pyramids.base._optional_deps import (
+        require_cleopatra,
+    )
 
     require_cleopatra()
     import matplotlib.pyplot as plt
@@ -478,7 +482,9 @@ def plot_histogram(
         contour_lines: Spatial contour extraction from the same
             mesh variable.
     """
-    from pyramids.base._utils import require_cleopatra
+    from pyramids.base._optional_deps import (
+        require_cleopatra,
+    )
 
     require_cleopatra()
     from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph

@@ -22,7 +22,6 @@ from pyramids.stac._vrt import (
     _source_config,
     _warn_unembeddable_credentials,
     build_vrt_from_stac,
-    redact,
 )
 from tests._helpers import write_raster
 
@@ -210,45 +209,6 @@ class TestDroppedSources:
         assert _dropped_sources(pairs, []) == ["a.tif", "b.tif"], (
             "an empty retained list should report every requested source"
         )
-
-
-class TestRedact:
-    """Tests for the redact helper that keeps credentials out of messages."""
-
-    def test_query_string_is_replaced(self):
-        """A SAS-signed href keeps its identity but loses the token.
-
-        Test scenario:
-            The path stays readable so the message is still actionable.
-        """
-        assert redact("https://h/B04.tif?sv=2021&sig=SECRET") == (
-            "https://h/B04.tif?<redacted>"
-        ), "the query string should be replaced wholesale"
-
-    def test_unsigned_href_passes_through(self):
-        """An href with no query string is unchanged.
-
-        Test scenario:
-            Nothing to hide -> nothing altered.
-        """
-        assert redact("https://h/B04.tif") == "https://h/B04.tif"
-
-    def test_local_windows_path_passes_through(self):
-        """A drive-letter path is not mistaken for a query string.
-
-        Test scenario:
-            `C:/data/a.tif` has no `?` and must survive intact.
-        """
-        assert redact("C:/data/a.tif") == "C:/data/a.tif"
-
-    def test_embedded_source_path_is_redacted(self):
-        """The `/vsicurl?` form this module builds is redacted to its prefix.
-
-        Test scenario:
-            Everything after the `?` — including `header.Authorization` — goes.
-        """
-        embedded = "/vsicurl?header.Authorization=Bearer%20tok&url=https%3A%2F%2Fh%2Fa"
-        assert redact(embedded) == "/vsicurl?<redacted>", "the header must not survive"
 
 
 class TestCredentialsStayOutOfMessages:
@@ -593,9 +553,10 @@ class TestSourceCredentialEmbedding:
             just with no `header.` options.
         """
         source = _embed_source_options("https://h/a.tif", None)
-        assert source == "/vsicurl?empty_dir=yes&url=https%3A%2F%2Fh%2Fa.tif", (
-            f"unexpected unsigned rewrite: {source}"
-        )
+        assert source == (
+            "/vsicurl?empty_dir=yes&max_retry=5&retry_delay=0.5"
+            "&url=https%3A%2F%2Fh%2Fa.tif"
+        ), f"unexpected unsigned rewrite: {source}"
         assert "header." not in source, f"no credentials to embed: {source}"
 
     def test_non_http_scheme_is_left_alone(self):

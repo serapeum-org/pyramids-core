@@ -18,7 +18,9 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
-from pyramids.base._utils import numpy_to_gdal_dtype
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.base.remote import CloudConfig
 from pyramids.netcdf.netcdf import (
     NetCDFBase,

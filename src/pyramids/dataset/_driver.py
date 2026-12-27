@@ -6,7 +6,7 @@ is nowhere to write, so MEM is forced regardless of what was asked, and with a
 `path` the extension already names the format. Removing the parameter makes the
 incoherent combination unrepresentable, which is better than validating it.
 
-The extension is looked up in :class:`~pyramids.base._utils.Catalog`, the
+The extension is looked up in :class:`~pyramids.base._catalog.Catalog`, the
 package's existing driver table, rather than a hardcoded map. Two failures are
 kept distinct, because they need different answers from the caller:
 
@@ -29,8 +29,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pyramids.base._catalog import (
+    get_catalog,
+)
 from pyramids.base._errors import DriverNotExistError, FileFormatNotSupportedError
-from pyramids.base._utils import get_catalog
 
 MEMORY_DRIVER = "MEM"
 

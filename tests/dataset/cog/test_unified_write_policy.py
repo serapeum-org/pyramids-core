@@ -3,7 +3,7 @@
 Covers the single-owner write policy now living in
 :meth:`pyramids.dataset.engines.cog.COG.to_cog`:
 
-- the shared dtype helpers in :mod:`pyramids.base._utils`
+- the shared dtype helpers in `pyramids.base._resampling`
   (:func:`resolve_cog_predictor`, :func:`default_cog_overview_resampling`,
   :func:`is_integer_gdal_dtype`);
 - dtype-aware auto-resolution of ``predictor`` and ``overview_resampling``;
@@ -23,7 +23,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.base._errors import FailedToSaveError
-from pyramids.base._utils import (
+from pyramids.base._resampling import (
     INTEGER_GDAL_DTYPES,
     default_cog_overview_resampling,
     is_integer_gdal_dtype,

@@ -1,4 +1,4 @@
-"""Tests for helpers in :mod:`pyramids.base._utils`.
+"""Tests for the catalogue, packing and other shared helpers under `pyramids.base`.
 
 Covers :func:`apply_unpack` (the CF packed-value helper
 install hint) and :func:`apply_unpack` (the shared scale/offset primitive behind both
@@ -10,7 +10,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.base._utils import apply_unpack
+from pyramids.base._packing import (
+    apply_unpack,
+)
 
 pytestmark = pytest.mark.core
 
@@ -56,7 +58,7 @@ class TestApplyUnpack:
         np.testing.assert_array_equal(out.mask, [False, True, False])
 
     def test_reexported_identity(self):
-        """`_lazy` re-exports the canonical `base._utils` primitive (deprecated alias; one object)."""
+        """`_lazy` re-exports the canonical `base._packing` primitive (deprecated alias; one object)."""
         # This asserts a property of the pyramids-lazy backend, so it can only run where the backend
         # is installed. importorskip(exc_type=ImportError) skips — rather than errors — in a bare
         # core and in a backend without its [parquet] extra (whose guard raises a branded

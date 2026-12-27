@@ -29,17 +29,16 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base.remote import CloudConfig
+from pyramids.base.remote import CloudConfig, remote_read_preset
 
 logger = logging.getLogger(__name__)
 
 
+# Ten retries take about 20 minutes against a server that keeps answering 503. A caller opts in to
+# that with `cloud_defaults=True`.
 GDAL_CLOUD_DEFAULTS: dict[str, str] = {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    **remote_read_preset(),
     "GDAL_HTTP_MAX_RETRY": "10",
-    "GDAL_HTTP_RETRY_DELAY": "0.5",
-    "GDAL_HTTP_MULTIRANGE": "YES",
-    "VSI_CACHE": "TRUE",
 }
 """Default GDAL config options for cloud-hosted COG / NetCDFBase reads.
 
@@ -171,6 +170,17 @@ def configure(
             >>> applied = configure(aws={"aws_unsigned": True})
             >>> applied["AWS_NO_SIGN_REQUEST"]
             'YES'
+
+            ```
+        - The options stay set for the whole process. Clear the ones you no longer want:
+            ```python
+            >>> from osgeo import gdal
+            >>> from pyramids import configure
+            >>> applied = configure(cloud_defaults=True, aws={"aws_unsigned": True})
+            >>> for option in applied:
+            ...     gdal.SetConfigOption(option, None)
+            >>> print(gdal.GetConfigOption("GDAL_HTTP_MAX_RETRY"))
+            None
 
             ```
     """

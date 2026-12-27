@@ -47,7 +47,10 @@ flowchart TB
       `ThreadLocalFileManager` plus the process-global `FILE_CACHE` LRU.
     - `pyramids.base._raster_meta` — `RasterMeta` snapshot type (geobox + dtype
       + nodata) used by lazy paths.
-    - `pyramids.base._utils`, `pyramids.base._errors`, `pyramids.base.protocols`,
+    - `pyramids.base._dtypes`, `pyramids.base._catalog`, `pyramids.base._packing`,
+      `pyramids.base._resampling`, `pyramids.base._color_interp`, `pyramids.base._band_layout`,
+      `pyramids.base._optional_deps` — one shared concept each.
+    - `pyramids.base._errors`, `pyramids.base.protocols`,
       `pyramids.base.remote`, `pyramids.base.config`, `pyramids.base._locks`.
 - `pyramids.dataset`
   - Raster data subpackage: `Dataset` (concrete GeoTIFF wrapper),

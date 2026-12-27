@@ -15,8 +15,10 @@ from pathlib import Path
 import pytest
 from osgeo import gdal
 
+from pyramids.base._catalog import (
+    Catalog,
+)
 from pyramids.base._errors import DriverNotExistError, FileFormatNotSupportedError
-from pyramids.base._utils import Catalog
 from pyramids.dataset._driver import MEMORY_DRIVER, resolve_output_driver
 
 pytestmark = pytest.mark.core

@@ -40,7 +40,10 @@ import contextlib
 from collections.abc import Sequence
 from typing import Any
 
-from pyramids.base._utils import extra_hint, import_pystac_client
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_pystac_client,
+)
 from pyramids.stac._clients import close_client, resolved_client
 from pyramids.stac.client import open_client
 
