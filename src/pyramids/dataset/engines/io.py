@@ -4613,10 +4613,13 @@ class _IO(_Engine["Dataset"]):
         only usable when GDAL's geotransform is also this dataset's. `NetCDFBase` derives
         its own from the coordinate arrays, and the two can differ.
 
+        The level is opened without the dataset's open options, so the name is checked
+        without them too.
+
         Returns:
             str | None: A name that reopens to the same grid, or `None` to materialise.
         """
-        name = self._ds._reopenable_name()
+        name = self._ds._reopenable_name(with_open_options=False)
         if name is not None and not np.allclose(
             self._ds.raster.GetGeoTransform(),
             tuple(self._ds.geotransform),

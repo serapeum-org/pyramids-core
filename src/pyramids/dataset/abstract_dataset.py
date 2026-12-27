@@ -536,7 +536,7 @@ class RasterBase(ABC):
                 f"read_only=False to {action}."
             )
 
-    def _reopenable_name(self) -> str | None:
+    def _reopenable_name(self, *, with_open_options: bool = True) -> str | None:
         """A name GDAL reopens to this same grid, or `None` when there is none.
 
         `file_name` is **not** an identity. `from_bytes(data, name="dem.tif")` stamps a
@@ -552,6 +552,11 @@ class RasterBase(ABC):
         The caller decides what `None` means. The thread-safe and lazy reads raise;
         `get_overview_dataset` copies the level into memory instead.
 
+        Args:
+            with_open_options: Whether the caller will reopen the name with this
+                dataset's open options. The check has to open it the same way: an option
+                can change the grid.
+
         Returns:
             str | None: A name that reopens to the same grid, or `None`.
         """
@@ -563,7 +568,7 @@ class RasterBase(ABC):
             # `GEOREF_SOURCES=NONE` reads a DIFFERENT geotransform, so the grid
             # comparison below fails and a perfectly reopenable raster is declared
             # unprovable (`tests/dataset/io/test_open_options.py` pins this).
-            options = list(self._open_options or ())
+            options = list(self._open_options or ()) if with_open_options else []
             try:
                 # The probe stays inside the dataset's own cloud scope: without it a
                 # remote raster's reopen fails for lack of credentials and a perfectly

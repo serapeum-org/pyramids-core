@@ -21,7 +21,7 @@ import pytest
 from pyramids._io import normalize_open_options
 from pyramids._io import read_file as io_read_file
 from pyramids.base._file_manager import gdal_raster_open
-from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.dataset.engines import io as io_engine
 from pyramids.netcdf import NetCDFBase
 from tests._helpers import write_raster
@@ -429,3 +429,31 @@ class TestNetCDFOpenOptions:
         )
         group = nc.get_group(nc.group_names[0])
         assert group.open_options == ["HONOUR_VALID_RANGE=NO"], "group view dropped it"
+
+
+class TestOverviewOfARasterOpenedWithOptions:
+    """An overview is a level of the raster as it was opened, options included."""
+
+    @pytest.mark.parametrize("option", ["GEOREF_SOURCES=NONE", "OVERVIEW_LEVEL=0"])
+    def test_the_level_belongs_to_the_opened_raster(self, tmp_path, option):
+        """Both options change the grid, so the level cannot be described from the bare file."""
+        path = str(tmp_path / "pyramid.tif")
+        cells = np.arange(64 * 64, dtype="float32").reshape(64, 64)
+        Dataset.from_array(
+            cells,
+            geo_ref=GeoReference(
+                geo=(500000.0, 10.0, 0.0, 5400000.0, 0.0, -10.0), epsg=32633
+            ),
+        ).io.to_file(path)
+        writable = Dataset.read_file(path, read_only=False)
+        writable.io.create_overviews(overview_levels=[2, 4])
+        writable.close()
+
+        dataset = Dataset.read_file(path, open_options=[option])
+        level = dataset.io.get_overview_dataset(0)
+        assert (level.rows, level.columns) == (dataset.rows // 2, dataset.columns // 2)
+        assert level.epsg == dataset.epsg
+        np.testing.assert_allclose(level.geotransform, dataset.transform.scaled(2, 2))
+        np.testing.assert_array_equal(
+            level.io.read_array(), dataset.io.read_overview_array(0, 0)
+        )
