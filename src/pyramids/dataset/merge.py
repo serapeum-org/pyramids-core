@@ -397,8 +397,8 @@ def _is_rotated(dataset: gdal.Dataset) -> bool:
 
 
 @dataclass(frozen=True)
-class _RotatedGrid:
-    """One rotated grid that every source lies on, cell for cell.
+class _SharedGrid:
+    """One grid that every source lies on, cell for cell, whatever its angle.
 
     :func:`gdal.BuildVRT` skips a rotated source. A merge only has to know which cells
     coincide, though, and on a shared grid the angle does not change that. So the
@@ -418,20 +418,20 @@ class _RotatedGrid:
     projection: str
 
     @classmethod
-    def shared_by(cls, sources: Sequence[gdal.Dataset]) -> _RotatedGrid | None:
-        """The rotated grid all `sources` are cut from, or `None` when there is none.
+    def shared_by(cls, sources: Sequence[gdal.Dataset]) -> _SharedGrid | None:
+        """The grid all `sources` are cut from, or `None` when they do not share one.
 
         Args:
             sources: Open rasters in one CRS.
 
         Returns:
-            _RotatedGrid | None: The grid, sized to hold every source.
+            _SharedGrid | None: The grid, sized to hold every source.
         """
         first = GeoTransform(*sources[0].GetGeoTransform())
         blocks = [_cells_on(first, source) for source in sources]
         placed = [block for block in blocks if block is not None]
         shared = None
-        if not first.is_axis_aligned and len(placed) == len(sources):
+        if len(placed) == len(sources):
             left = min(block.col_off for block in placed)
             top = min(block.row_off for block in placed)
             shared = cls(
@@ -569,8 +569,8 @@ def _straightened(
     if like is not None:
         west, south, east, north = _source_bounds(source)
         cols, rows = like.invert(np.array([west, east]), np.array([north, south]))
-        near = np.floor([np.min(cols), np.min(rows)])
-        far = np.ceil([np.max(cols), np.max(rows)])
+        near = np.floor([np.min(cols), np.min(rows)] + np.float64(_GRID_SNAP_TOLERANCE))
+        far = np.ceil([np.max(cols), np.max(rows)] - np.float64(_GRID_SNAP_TOLERANCE))
         x, y = like.apply(np.array([near[0], far[0]]), np.array([near[1], far[1]]))
         placement = {
             "outputBounds": (np.min(x), np.min(y), np.max(x), np.max(y)),
@@ -598,7 +598,7 @@ def _settle_rotation(
     src_paths: list[str],
     resampling: str,
     n: float | int | str,
-) -> tuple[list, _RotatedGrid | None]:
+) -> tuple[list, _SharedGrid | None]:
     """Turn rotated sources into ones the compositor can place.
 
     Args:
@@ -609,15 +609,16 @@ def _settle_rotation(
         n: The caller's no-data override.
 
     Returns:
-        tuple[list, _RotatedGrid | None]: The sources to merge, and the rotated grid to
+        tuple[list, _SharedGrid | None]: The sources to merge, and the shared grid to
         put the result back on. `sources` itself and `None` when nothing is rotated.
-        When every source lies on one rotated grid they come back placed by cell on it.
+        When every source lies on one grid they come back placed by cell on it, which
+        includes north-up tiles that carry a rotation of rounding noise.
         Otherwise the rotated ones come back north-up, lined up with the first source
         that already was, and there is no grid to go back to.
     """
     settled, grid = sources, None
     if any(_is_rotated(source) for source in sources):
-        grid = _RotatedGrid.shared_by(sources)
+        grid = _SharedGrid.shared_by(sources)
         if grid is not None:
             settled = [grid.in_cells(source) for source in sources]
         else:
@@ -2460,7 +2461,7 @@ def _merge_reduce(
     n: float | int | str,
     bbox: Sequence[float] | None = None,
     bbox_crs: int | str | None = None,
-    grid: _RotatedGrid | None = None,
+    grid: _SharedGrid | None = None,
 ) -> None:
     """Merge sources by reducing overlapping pixels with min/max/sum/count/mean.
 
@@ -2502,7 +2503,7 @@ def _merge_reduce(
             because the output is sized from the union before the loop runs.
         bbox_crs: CRS of `bbox`, or ``None`` when it is already in the union grid's
             CRS (which is `dst_crs` when the caller passed one).
-        grid: The rotated grid the sources and `bbox` are placed on by cell, to put the
+        grid: The shared grid the sources and `bbox` are placed on by cell, to put the
             output back on the map; `None` when they are in map coordinates.
 
     Raises:

@@ -3915,3 +3915,34 @@ class TestRotatedSources:
         merged = Dataset.read_file(out)
         assert merged.epsg == 3857
         assert set(np.unique(merged.io.read_array(masked=True).compressed())) == {7.0}
+
+    @pytest.mark.parametrize("noisy", [0, 1])
+    def test_rounding_noise_is_not_a_rotation(self, tmp_path, noisy):
+        """A turn of 1e-16, common after a warp, needs no straightening and no spare value."""
+        full = np.arange(512, dtype="uint16").reshape(16, 32).astype("uint8")
+        grids = [_UPRIGHT, _UPRIGHT]
+        grids[noisy] = (500000.0, 10.0, 1e-16, 5400000.0, -1e-16, -10.0)
+        sources = [
+            self._tile(tmp_path, "a.tif", grids[0], full[:, :18], 0, 0, no_data=None),
+            self._tile(tmp_path, "b.tif", grids[1], full[:, 12:], 12, 0, no_data=None),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        merged = Dataset.read_file(out)
+        np.testing.assert_array_equal(merged.io.read_array(), full)
+        assert tuple(merged.geotransform) == pytest.approx(_UPRIGHT)
+
+    def test_a_straightened_source_takes_no_more_cells_than_it_covers(self, tmp_path):
+        """Turned by 90 degrees on a 0.1 m grid, it gains no empty row or column."""
+        upright = (500000.3, 0.1, 0.0, 5400000.7, 0.0, -0.1)
+        block = np.full((4, 4), 5.0, dtype="float32")
+        below = self._tile(tmp_path, "u.tif", upright, block, 0, 0)
+        for col in range(1, 40):
+            x, y = GeoTransform(*upright).translated(3 * col + 4, col)[0::3]
+            turned = (x, 0.0, -0.1, y, -0.1, 0.0)
+            rotated = self._tile(tmp_path, "r.tif", turned, block + 2, 0, 0)
+            out = str(tmp_path / "out.tif")
+            merge_rasters([below, rotated], out)
+            merged = Dataset.read_file(out)
+            assert (merged.rows, merged.columns) == (col + 4, 3 * col + 4), col
+            merged.close()
