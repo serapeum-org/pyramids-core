@@ -894,6 +894,6 @@ def from_wmts(
 def _resolve_native_srs(src: gdal.Dataset, layer_crs: str | None):
     """Resolve the WMTS layer's native CRS, re-branding CoverageError as WMSError."""
     try:
-        return _resolve_native_srs_neutral(src, layer_crs)
+        return _resolve_native_srs_neutral(src, layer_crs, what="layer")
     except CoverageError as exc:
         raise WMSError(str(exc)) from exc

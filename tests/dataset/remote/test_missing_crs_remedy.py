@@ -1,4 +1,4 @@
-"""A coverage without a CRS: the error names an argument that the reader accepts."""
+"""A coverage or layer without a CRS: the error names an argument that the reader accepts."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.dataset import Dataset, _ogc_coverages, _wcs
-from pyramids.errors import OGCAPIError, WCSError
+from pyramids.dataset import Dataset, _ogc_coverages, _wcs, _wms
+from pyramids.errors import OGCAPIError, WCSError, WMSError
 
 BBOX = (2.0, 2.0, 4.0, 4.0)
 
@@ -20,6 +20,7 @@ READERS = [
     pytest.param(
         "from_ogc_coverages", OGCAPIError, "coverage", "coverage_crs", id="ogc-api"
     ),
+    pytest.param("from_wmts", WMSError, "layer", "layer_crs", id="wmts"),
 ]
 
 
@@ -33,6 +34,7 @@ def crs_less_service(monkeypatch):
     monkeypatch.setattr(_wcs, "_open_service", lambda *_a: raster)
     monkeypatch.setattr(_ogc_coverages, "_get_collections", lambda *_a: frozenset())
     monkeypatch.setattr(_ogc_coverages, "_open_coverage", lambda *_a: raster)
+    monkeypatch.setattr(_wms, "_open", lambda *_a: raster)
 
 
 @pytest.mark.parametrize(("reader", "error", "source", "remedy"), READERS)
@@ -42,7 +44,8 @@ def test_the_error_names_an_argument_the_reader_accepts(
     """The message says which argument to pass, and that argument exists on the reader.
 
     Test scenario:
-        `from_ogc_coverages` said only that the CRS was missing.
+        `from_ogc_coverages` said only that the CRS was missing, and `from_wmts` recommended
+        `coverage_crs=`, which it rejects with a `TypeError`.
     """
     read = getattr(Dataset, reader)
     with pytest.raises(error, match="no resolvable spatial reference") as caught:

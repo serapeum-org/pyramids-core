@@ -330,30 +330,39 @@ def resolution_pair(
 
 
 def resolve_native_srs(
-    src: gdal.Dataset, coverage_crs: str | None
+    src: gdal.Dataset, coverage_crs: str | None, what: str = "coverage"
 ) -> osr.SpatialReference:
-    """Return the coverage's native CRS, applying the ``coverage_crs`` shim.
+    """Return the coverage's native CRS, applying the `coverage_crs` shim.
 
     GDAL reports no spatial reference when the server's advertised CRS is not in
-    the PROJ database. The caller must then supply ``coverage_crs``.
+    the PROJ database. The caller must then supply `coverage_crs`.
 
-    Both branches return an SRS stamped with ``OAMS_TRADITIONAL_GIS_ORDER``, so a
-    caller reading ``.GetSpatialRef()`` off a WCS / WMS / OGC API result raster
+    Both branches return an SRS stamped with `OAMS_TRADITIONAL_GIS_ORDER`, so a
+    caller reading `.GetSpatialRef()` off a WCS / WMS / OGC API result raster
     gets lon/lat order whichever branch resolved it.
 
     Note:
-        The ``coverage_crs`` branch resolves through
+        The `coverage_crs` branch resolves through
         :func:`pyramids.base.crs.sr_from_user_input`, which round-trips the CRS
-        through pyproj. The resulting WKT keeps its root ``AUTHORITY`` node --
-        so ``GetAuthorityCode(None)``, and hence ``Dataset.epsg``, are unchanged
+        through pyproj. The resulting WKT keeps its root `AUTHORITY` node --
+        so `GetAuthorityCode(None)`, and hence `Dataset.epsg`, are unchanged
         -- but loses the nested ones on the datum, spheroid, prime meridian and
-        unit. A read whose CRS came from an explicit ``coverage_crs`` therefore
-        reports a shorter ``.GetProjection()`` string than a raw
-        ``SetFromUserInput`` would have produced.
+        unit. A read whose CRS came from an explicit `coverage_crs` therefore
+        reports a shorter `.GetProjection()` string than a raw
+        `SetFromUserInput` would have produced.
+
+    Args:
+        src: The opened coverage or layer.
+        coverage_crs: The caller's CRS, used only when `src` reports none.
+        what: What `src` is, `"coverage"` or `"layer"`. The errors name the
+            argument `<what>_crs`, so it has to be one that the reader accepts.
+
+    Returns:
+        The CRS of `src`, or the one read from `coverage_crs`.
 
     Raises:
-        CoverageError: The dataset has no CRS and no ``coverage_crs`` was given.
-        ValueError: ``coverage_crs`` could not be interpreted.
+        CoverageError: The dataset has no CRS and no `coverage_crs` was given.
+        ValueError: `coverage_crs` could not be interpreted.
     """
     srs = src.GetSpatialRef()
     if srs is not None:
@@ -374,9 +383,9 @@ def resolve_native_srs(
         result.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     elif coverage_crs is None:
         raise CoverageError(
-            "the coverage has no resolvable spatial reference (the service likely "
-            "advertises a CRS absent from the PROJ database). Pass coverage_crs= "
-            "with the coverage's CRS, e.g. the proj4 string."
+            f"the {what} has no resolvable spatial reference (the service likely "
+            f"advertises a CRS absent from the PROJ database). Pass {what}_crs= "
+            f"with the {what}'s CRS, e.g. the proj4 string."
         )
     else:
         try:
@@ -390,7 +399,7 @@ def resolve_native_srs(
             result = sr_from_user_input(coverage_crs)
         except (RuntimeError, CRSError) as exc:
             raise ValueError(
-                f"coverage_crs could not be interpreted: {coverage_crs!r} ({exc})"
+                f"{what}_crs could not be interpreted: {coverage_crs!r} ({exc})"
             ) from exc
     return result
 
