@@ -231,6 +231,9 @@ class RasterBase(ABC):
             )
         self._access = access
         self._raster = src
+        # Whether this handle has built overviews that are not in the file yet. GDAL
+        # writes their pixels when the file is closed, and `FlushCache` does not.
+        self._unwritten_overviews = False
         # Cloud credentials/config this dataset was opened with (a STAC signer's
         # gdal_env, say). Re-installed around the reads that do not go through
         # the handle opened above: `thread_safe=True` opens one handle per
