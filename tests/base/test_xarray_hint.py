@@ -10,7 +10,7 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.ugrid import interop_xarray
 
-pytestmark = pytest.mark.core
+pytestmark = [pytest.mark.core, pytest.mark.core_only]
 
 
 class TestXarrayHint:
