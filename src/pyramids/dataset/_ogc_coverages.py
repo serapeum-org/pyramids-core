@@ -444,16 +444,13 @@ def _fetch_windows(
         try:
             # _resolve_native_srs is the shared, protocol-neutral resolver;
             # normalise its CoverageError (CRS-less coverage, no coverage_crs shim)
-            # to this reader's OGCAPIError so the documented Raises contract holds
-            # and the message names OGC API. A bad coverage_crs raises ValueError,
-            # which propagates.
+            # to this reader's OGCAPIError so the documented Raises contract holds.
+            # The original text stays in the message because it names the remedy.
+            # A bad coverage_crs raises ValueError, which propagates.
             try:
                 native_srs = _resolve_native_srs(src, coverage_crs)
             except CoverageError as exc:
-                raise OGCAPIError(
-                    f"OGC API coverage {coverage!r} has no resolvable spatial reference; "
-                    "the service advertised no usable CRS for the coverage"
-                ) from exc
+                raise OGCAPIError(f"OGC API coverage {coverage!r}: {exc}") from exc
             projwins = [_native_projwin(w, CRS84, native_srs) for w in windows]
             if len(projwins) > 1:
                 # Overlap-filtered before fetching, as _crop_seam_halves does,
