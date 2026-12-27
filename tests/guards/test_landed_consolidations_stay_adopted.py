@@ -257,3 +257,43 @@ def test_scratch_vector_layers_come_from_the_ogr_bridge():
         f"engines/vectorize.py uses scratch_layer {calls} time(s), not the 2 of polygonize and "
         f"contour."
     )
+
+
+def test_nothing_below_the_stac_package_imports_it():
+    """`pyramids.stac` imports `pyramids.dataset`, and never the other way round (#2046).
+
+    Its `__init__` loads the asset readers, which need `Dataset`, so an import in the other
+    direction is a cycle that only works inside a function. `dataset/_stac.py` had 14 of those.
+    The one left is the catalog search of `from_point`. `cli_stac.py` is a command on top of the
+    package, so it may import it.
+    """
+    package = "src/pyramids/stac/"
+    imports = [
+        f"{path}: {line.strip()}"
+        for path, text in sorted(_sources().items())
+        if not path.startswith(package) and path != "src/pyramids/cli_stac.py"
+        for line in text.splitlines()
+        if line.strip().startswith(("from pyramids.stac", "import pyramids.stac"))
+    ]
+    assert imports == [
+        "src/pyramids/dataset/_stac.py: from pyramids.stac.search import search"
+    ], (
+        f"modules below pyramids.stac import it: {imports}. Code that both sides need belongs in "
+        f"pyramids.base (reading an Item) or pyramids.dataset (building from it) (#2046)."
+    )
+
+
+def test_the_stac_builder_imports_at_module_scope():
+    """`dataset/_stac.py` has two function-scope imports, one per real cycle (#2046)."""
+    inline = [
+        line.strip()
+        for line in _read("dataset/_stac.py").splitlines()
+        if line.startswith("    ")
+        and line.strip().startswith(("from pyramids", "import "))
+    ]
+    typing_only = "from pyramids.dataset.collection import DatasetCollection"
+    assert sorted(inline) == [
+        typing_only,
+        typing_only,
+        "from pyramids.stac.search import search",
+    ], f"unexpected indented imports in dataset/_stac.py: {inline}"
