@@ -553,9 +553,10 @@ class TestSourceCredentialEmbedding:
             just with no `header.` options.
         """
         source = _embed_source_options("https://h/a.tif", None)
-        assert source == "/vsicurl?empty_dir=yes&url=https%3A%2F%2Fh%2Fa.tif", (
-            f"unexpected unsigned rewrite: {source}"
-        )
+        assert source == (
+            "/vsicurl?empty_dir=yes&max_retry=5&retry_delay=0.5"
+            "&url=https%3A%2F%2Fh%2Fa.tif"
+        ), f"unexpected unsigned rewrite: {source}"
         assert "header." not in source, f"no credentials to embed: {source}"
 
     def test_non_http_scheme_is_left_alone(self):

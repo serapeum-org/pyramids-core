@@ -73,6 +73,7 @@ from pyramids.base.remote import (
     asset_read_config,
     is_remote,
     redact_credentials,
+    remote_read_preset,
 )
 from pyramids.dataset import Dataset
 from pyramids.stac._loader import resolved_href
@@ -146,7 +147,9 @@ def _embed_source_options(href: str, gdal_env: dict[str, str] | None) -> str:
     Only sources that normalise to a bare `/vsicurl/<url>` can be rewritten this
     way; anything else — a non-HTTP scheme, a local path, an archive-chained
     `/vsizip//vsicurl/…` — keeps its ordinary :func:`_to_vsi` form. The rewrite
-    happens for every such source, headers or not: `empty_dir=yes` alone is
+    happens for every such source, headers or not. The path also carries the
+    retries, without which one server error fails a pixel read, and
+    `empty_dir=yes`, which is
     worth carrying, since a SAS-signed or public mosaic pays the same read-time
     sidecar probes a bearer-signed one would.
 
@@ -164,21 +167,21 @@ def _embed_source_options(href: str, gdal_env: dict[str, str] | None) -> str:
             >>> from pyramids.stac._vrt import _embed_source_options
             >>> env = {"GDAL_HTTP_HEADERS": "Authorization: Bearer tok"}
             >>> _embed_source_options("https://h/a.tif", env)
-            '/vsicurl?header.Authorization=Bearer%20tok&empty_dir=yes&url=https%3A%2F%2Fh%2Fa.tif'
+            '/vsicurl?header.Authorization=Bearer%20tok&empty_dir=yes&max_retry=5&retry_delay=0.5&url=https%3A%2F%2Fh%2Fa.tif'
 
             ```
         - An href already in `/vsicurl/` form is still rewritten:
             ```python
             >>> env = {"GDAL_HTTP_HEADERS": "Authorization: Bearer tok"}
             >>> _embed_source_options("/vsicurl/https://h/a.tif", env)
-            '/vsicurl?header.Authorization=Bearer%20tok&empty_dir=yes&url=https%3A%2F%2Fh%2Fa.tif'
+            '/vsicurl?header.Authorization=Bearer%20tok&empty_dir=yes&max_retry=5&retry_delay=0.5&url=https%3A%2F%2Fh%2Fa.tif'
 
             ```
         - Without a signer the readdir skip still rides along, since an
           unsigned remote source pays the same sidecar probes:
             ```python
             >>> _embed_source_options("https://h/a.tif", None)
-            '/vsicurl?empty_dir=yes&url=https%3A%2F%2Fh%2Fa.tif'
+            '/vsicurl?empty_dir=yes&max_retry=5&retry_delay=0.5&url=https%3A%2F%2Fh%2Fa.tif'
 
             ```
         - An archive-chained source keeps its chaining rather than losing it:
@@ -211,6 +214,12 @@ def _embed_source_options(href: str, gdal_env: dict[str, str] | None) -> str:
         # worth doing for *every* remote source, not only header-signed ones:
         # a SAS-signed or public mosaic pays the same probes otherwise.
         parts.append("empty_dir=yes")
+        preset = remote_read_preset()
+        for option, key in (
+            ("max_retry", "GDAL_HTTP_MAX_RETRY"),
+            ("retry_delay", "GDAL_HTTP_RETRY_DELAY"),
+        ):
+            parts.append(f"{option}={gdal.GetConfigOption(key, preset[key])}")
         parts.append(f"url={quote(vsi[len(_VSICURL_PREFIX) :], safe='')}")
         source = "/vsicurl?" + "&".join(parts)
     else:
