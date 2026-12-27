@@ -30,6 +30,7 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshTopologyInfo, MeshVariable
+from tests._driver_discovery_fixtures import make_register
 
 
 def two_triangle_mesh() -> Mesh2d:
@@ -287,16 +288,9 @@ def registered(monkeypatch):
     """Inject fake mesh drivers into the registry cache; returns the first instance.
 
     Returns a callable taking driver instances and returning the first one, so a test keeps a
-    handle on the instance the registry hands to pyramids.
+    handle on the instance the registry hands to pyramids (shared helper).
     """
-
-    def _register(*drivers):
-        monkeypatch.setattr(
-            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
-        )
-        return drivers[0] if len(drivers) == 1 else drivers
-
-    return _register
+    return make_register(monkeypatch, _drivers)
 
 
 @pytest.fixture

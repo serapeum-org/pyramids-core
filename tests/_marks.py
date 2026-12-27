@@ -101,6 +101,12 @@ requires_stac = pytest.mark.skipif(
 requires_dask_array = pytest.mark.skipif(
     not HAS_DASK_ARRAY, reason="dask.array not installed"
 )
+# Precise zarr-only gate, the mirror of the dask one above: `to_zarr`/`from_zarr` call
+# `require_optional("zarr", ...)` and never touch dask, so `requires_lazy` would over-gate them
+# and skip in a zarr-present/dask-absent env such as the `dev` pixi environment.
+requires_zarr = pytest.mark.skipif(
+    not HAS_ZARR, reason="the optional zarr dependency is not installed"
+)
 # dask.dataframe (dask-expr) imports pyarrow, which ships in the `parquet` extra, not `lazy`;
 # gate on both so `to_dask_dataframe` tests skip in a lazy-only env rather than erroring on import.
 requires_dask_dataframe = pytest.mark.skipif(
@@ -118,10 +124,11 @@ EXTRA_MARKERS: dict[str, pytest.MarkDecorator] = {
     "plot": requires_plot,
     "lazy": requires_lazy,
     "interop": requires_interop,
-    # `zarr` is no longer here: #1798 rewrote the four Zarr-store fixtures in
-    # netcdf/selection/test_labeled.py to build their stores with GDAL and with plain `json` +
-    # `numpy`, so no test needs zarr alone any more and none carries the marker. `HAS_ZARR` stays
-    # -- `_HAS_LAZY` is still defined in terms of it.
+    # `zarr` is back: #1798 removed it because the four Zarr-store fixtures in
+    # netcdf/selection/test_labeled.py stopped needing it, but the ugrid CLI's `to-zarr` /
+    # `from-zarr` tests do -- they call `require_optional("zarr", ...)` before xarray and never
+    # touch dask, so `lazy` over-gates them and `interop` alone does not gate them at all.
+    "zarr": requires_zarr,
     # `netcdf_lazy` is no longer here: every netcdf_lazy test moved to the pyramids-lazy repo with
     # the decouple, so core has none to auto-skip or run in CI. The marker stays registered (and
     # `requires_netcdf_lazy` defined) for the branded-absent contract tests, but it is not an active

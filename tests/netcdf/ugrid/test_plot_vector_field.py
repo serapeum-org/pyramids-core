@@ -16,32 +16,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
-from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
+from tests.netcdf.ugrid.conftest import two_triangle_mesh
 
 pytestmark = [pytest.mark.plot, pytest.mark.core]
-
-
-def _mesh() -> Mesh2d:
-    """Return the shared 4-node / 2-face triangle mesh.
-
-    Returns:
-        Mesh2d: Two triangles sharing an edge.
-    """
-    fnc = Connectivity(
-        data=np.array([[0, 1, 2], [1, 3, 2]], dtype=np.intp),
-        fill_value=-1,
-        cf_role="face_node_connectivity",
-        original_start_index=0,
-    )
-    return Mesh2d(
-        node_x=np.array([0.0, 1.0, 0.5, 1.5]),
-        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=fnc,
-    )
 
 
 def _variable(name: str, values, location: str = "face") -> MeshVariable:
@@ -66,7 +46,7 @@ def _variable(name: str, values, location: str = "face") -> MeshVariable:
 
 
 def _dataset(**variables) -> MeshDataset:
-    """Build a MeshDataset over `_mesh()` carrying the given variables.
+    """Build a MeshDataset over `two_triangle_mesh()` carrying the given variables.
 
     Args:
         **variables: Name to MeshVariable.
@@ -75,7 +55,7 @@ def _dataset(**variables) -> MeshDataset:
         MeshDataset: The dataset.
     """
     return MeshDataset(
-        mesh=_mesh(), data_variables=dict(variables), global_attributes={}
+        mesh=two_triangle_mesh(), data_variables=dict(variables), global_attributes={}
     )
 
 

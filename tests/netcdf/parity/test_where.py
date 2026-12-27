@@ -20,6 +20,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
+from tests.netcdf.conftest import make_time_cube
 
 pytestmark = pytest.mark.core
 
@@ -187,13 +188,7 @@ class TestTheReceivers:
         Returns:
             NetCDFBase: The container.
         """
-        return NetCDFBase.from_array(
-            np.arange(24.0).reshape(2, 3, 4),
-            geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0), epsg=4326),
-            variable_name="v",
-            no_data_value=NDV,
-            dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
-        )
+        return make_time_cube(np.arange(24.0).reshape(2, 3, 4))
 
     def test_a_variable_keeps_its_band_dimensions(self):
         """The result still carries `time` and its stamps, so it still selects."""

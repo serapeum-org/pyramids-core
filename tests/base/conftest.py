@@ -55,6 +55,7 @@ def http_server(http_cog_dir: Path):
     """Start a local HTTP server serving `http_cog_dir`; yield the base URL."""
     handler = functools.partial(_QuietHandler, directory=str(http_cog_dir))
     httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+    httpd.daemon_threads = True  # else server_close() joins in-flight request threads
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()

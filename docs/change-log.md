@@ -1,5 +1,80 @@
 ﻿# Change log
 
+## 0.91.0 (2026-12-25)
+
+### BREAKING CHANGE
+
+- `process run` exits 1 when `--out` is a non-empty
+ directory or `--manifest` exists, and `stac download` exits 1 when
+ `--out` holds an `item-collection.json`. Pass `--overwrite` to keep the
+ previous behaviour.
+- to_geodataframe(mask=) on a raster or a cube returns
+ every cell the mask overlaps; pass touch=False for the old rows. On a
+ mesh, crop, subset, burn and focal_std can return different, corrected
+ results, and crop, subset and to_dataset raise for boxes, bounds or
+ cell sizes that are not valid.
+- mesh methods answer NaN, or the grid's no-data value,
+where a variable has a gap. count_domain_cells(name) counts only faces
+that hold data and refuses a variable that is not on the faces.
+footprint returns a GeoDataFrame, or None when nothing is covered.
+groupby_bins with explicit edges leaves out a step on the first edge
+unless include_lowest=True and raises for a step outside every bin;
+right=False has no effect with a number of bins. See docs/migration.md.
+- MeshDataset.bounds now returns a geopandas.GeoDataFrame with
+a single polygon instead of an (xmin, ymin, xmax, ymax) tuple, matching
+Dataset.bounds and the geopandas convention. Callers wanting the four numbers
+should use MeshDataset.total_bounds, which returns them as a NumPy array and
+is the SpatialObject member. Mesh2d.bounds is unchanged. Separately,
+MeshDataset.time_values is deprecated in favour of MeshDataset.time_stamp,
+which matches NetCDFBase.time_stamp; the old name still returns the same value
+but emits a DeprecationWarning. Note that NetCDFBase.get_time_values is
+unrelated -- it returns the raw, undecoded offsets, which is why the mesh's
+use of that word for the parsed stamps was the collision this removes.
+- `pyramids mesh select clip` clamps values where it used
+to crop geometry, and no alias preserves the old meaning — one verb cannot
+mean both. The polygon path is `crop --mask`, which `clip --mask` already
+duplicated, and a stale `clip --mask` is refused by argparse rather than
+silently reinterpreted. The Python surface is non-breaking: mesh `clip` is
+new and `clip_values` keeps working with a warning.
+
+### Feat
+
+- **feature**: add geodesic buffer constructors and polygon adjacency to FeatureCollection (#1940)
+- **ugrid**: expose the triangle quality of a mesh (#1939)
+- **ugrid**: add bounds and full to the mesh curvefit (#1936)
+- **ugrid**: align the MeshDataset API with NetCDFBase (#1925)
+- **cli**: expose the uncovered class operations across the CLI groups (#1920)
+- **vectorize**: trace particles through a flow that changes in time (#1912)
+- **cli**: expose uncovered class operations across the CLI groups (#1908)
+- **vectorize**: trace streamlines through a u/v raster into line features (#1901)
+- **geodesy**: add geodesic azimuth and point densification on FeatureCollection (#1898)
+- **ugrid**: add the last mesh members and fix packing, time and history (#1890)
+- **netcdf**: expose 2-D curvilinear coordinates publicly (#1878)
+- **ugrid**: add file, dimension and kerchunk members to MeshDataset (#1874)
+
+### Fix
+
+- **processing**: guard CLI output and correct FileGDB and sieve inputs (#1985)
+- **dataset**: route eight duplicated sites through their shared homes (#1982)
+- **ugrid**: stop eight mesh operations from failing quietly (#1980)
+- **netcdf**: correct time decoding, grid checks, attributes and CRS (#1979)
+- **cli**: correct plugins-list status, bad --band errors, and raster/mesh payload parity (#1981)
+- **ci**: gate a viz-only test and pin the wheel checkout to its commit (#1927)
+- **cli**: use a valid colour name in the band-color --set help example (#1926)
+- **netcdf**: correct classic longitudes, computed axes and lost history (#1897)
+- **cli**: clamp errors name the --lower/--upper flags, not min/max (#1875)
+- **bootstrap**: promote the libgdal core is bound to, not the first one mapped (#1873)
+- **deps**: clear the docutils CVEs and bump cibuildwheel to 4.4.0 (#1871)
+- **netcdf**: keep variable names in .nc writes and clip containers safely (#1868)
+- **benchmarks**: move the suite under tests/, off the removed flat API (#1866)
+- **netcdf**: container-wide crop on a variable with two band dims (#1864)
+
+### Refactor
+
+- **cli**: align verb and docstring naming across CLI domains (#1886)
+- **ugrid**: give MeshDataset the raster bounding-box surface and make it a SpatialObject (#1867)
+- **ugrid**: clip clamps and crop subsets, across the API and the CLI (#1845)
+
 ## 0.90.0 (2026-12-19)
 
 ### BREAKING CHANGE

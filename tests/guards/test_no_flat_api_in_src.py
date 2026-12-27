@@ -1,42 +1,47 @@
-r"""Guard: the ``src/`` call paths #1698 migrated stay off the deprecated flat API.
+r"""Guard: the `src/` call paths #1698 migrated stay off the deprecated flat API.
+
+**This module holds no test today.** #1838 removed the flat API and, with it, the test that drove
+the cases below. Which classes may repeat an engine's operations as methods of their own is held by
+`test_netcdf_forwarders_census.py`: `Dataset` may not, and `NetCDFBase` keeps its own on purpose
+(#2033). What follows describes the check as it was.
 
 #1643 migrated this repo's tests, notebooks and docs to the engine-accessor form, and its
-acceptance was "no ``DeprecationWarning`` from first-party code" -- but its scope stopped at
-``src/``, so the library and the CLI kept calling the flat facades deprecated in #1639. The cost
+acceptance was "no `DeprecationWarning` from first-party code" -- but its scope stopped at
+`src/`, so the library and the CLI kept calling the flat facades deprecated in #1639. The cost
 of that lands downstream rather than here: those warnings fire inside *consumers'* suites,
-attributed to ``site-packages/pyramids/...``, where no downstream caller can fix or silence them.
+attributed to `site-packages/pyramids/...`, where no downstream caller can fix or silence them.
 
-Each case drives one migrated call path and asserts it emits no ``DeprecationWarning`` whose
-attributed file lives inside the ``pyramids`` package. The attribution is what makes the assertion
-specific rather than blanket: the facades warn with ``stacklevel=2``, so a leak from first-party
-code carries a ``pyramids/...`` filename, while a test calling the flat API itself carries this
+Each case drives one migrated call path and asserts it emits no `DeprecationWarning` whose
+attributed file lives inside the `pyramids` package. The attribution is what makes the assertion
+specific rather than blanket: the facades warn with `stacklevel=2`, so a leak from first-party
+code carries a `pyramids/...` filename, while a test calling the flat API itself carries this
 file's name and is ignored.
 
 Scaled to the diff: one parametrized body rather than a test class per call site, since the paths
 differ only in how they are driven. Two of the branch's migrated lines are deliberately not
-cases here: ``dataset/_wms.py``'s two ``output=`` writes need a live WMS service, and three of
-the four sibling ``fetch`` commands are covered by ``tests/cli/test_cli_ogc.py`` instead, whose
-stand-in dataset carries an ``io`` engine -- only ``fetch wcs`` is driven here.
+cases here: `dataset/_wms.py`'s two `output=` writes need a live WMS service, and three of
+the four sibling `fetch` commands are covered by `tests/cli/test_cli_ogc.py` instead, whose
+stand-in dataset carries an `io` engine -- only `fetch wcs` is driven here.
 
 **What this does and does not prove.** It is an enumeration of the paths #1698 migrated, not a
-sweep of ``src/``, so it cannot fail on a *new* offender somewhere else. That is a deliberate
+sweep of `src/`, so it cannot fail on a *new* offender somewhere else. That is a deliberate
 limit, not an oversight: a static sweep cannot work here, because the same method name is
-canonical on one class and deprecated on another -- ``_IO.read_array`` is the engine's own
-method while ``Dataset.read_array`` is the deprecated facade -- so resolving the receiver's
+canonical on one class and deprecated on another -- `_IO.read_array` is the engine's own
+method while `Dataset.read_array` is the deprecated facade -- so resolving the receiver's
 class is required, and AST-only prototypes returned 124 and 651 candidates, nearly all of them
 correct code.
 
-A suite-wide sweep *is* possible, and now exists: ``pyproject.toml`` declares
-``filterwarnings = ['error::DeprecationWarning:pyramids\..*']``, which fails any test whose
-``DeprecationWarning`` is attributed to a module inside the package (#1747). An earlier version of
+A suite-wide sweep *is* possible, and now exists: `pyproject.toml` declares
+`filterwarnings = ['error::DeprecationWarning:pyramids\..*']`, which fails any test whose
+`DeprecationWarning` is attributed to a module inside the package (#1747). An earlier version of
 this docstring claimed an ini entry could not express a package prefix because pytest anchors the
-module field with ``\Z`` -- that is true of the command-line ``-W`` form only; pytest's own parser
-passes ``escape=False`` for ini entries and marks, and matches the field with ``re.match``, so a
+module field with `\Z` -- that is true of the command-line `-W` form only; pytest's own parser
+passes `escape=False` for ini entries and marks, and matches the field with `re.match`, so a
 prefix works. These nine cases are kept anyway: they pin the specific paths #1698 migrated and
 name them, which a blanket rule does not.
 
 The Zarr cases patch the canonical engine method instead of writing a real store, so the module
-runs without ``dask`` or the ``pyramids-lazy`` backend.
+runs without `dask` or the `pyramids-lazy` backend.
 """
 
 from __future__ import annotations

@@ -28,9 +28,12 @@ _PYPROJECT = _REPO / "pyproject.toml"
 # Markers executed by the main-package job rather than the extras-package matrix:
 #  - "lazy": the py3XX matrix envs carry the `lazy` feature and the main pytest step does not
 #    exclude lazy, so lazy-marked tests run there for real;
-#  - "interop" / "plot": run by the dedicated `interop-tests` / `plot` steps of the main-package job.
+#  - "interop" / "plot": run by the dedicated `interop-tests` / `plot` steps of the main-package job;
+#  - "zarr": every zarr-marked test also carries `interop`, so the `interop-tests` step selects it,
+#    and the py3XX envs carry the `lazy` feature whose `[tool.pixi.feature.lazy.dependencies]`
+#    declares `zarr = ">=3"` -- so those tests run with zarr really installed, not skipped.
 # Each entry is validated against the live config by test_main_package_marker_allowlist_is_not_stale.
-_MAIN_PACKAGE_MARKERS = {"lazy", "interop", "plot"}
+_MAIN_PACKAGE_MARKERS = {"lazy", "interop", "plot", "zarr"}
 
 
 def _workflow_text() -> str:
@@ -169,6 +172,17 @@ def test_main_package_marker_allowlist_is_not_stale():
         assert "lazy" in features, (
             f"env {name} no longer carries the `lazy` feature; `lazy` main-matrix coverage is stale"
         )
+
+    # `zarr` rides on the same feature: the allow-list entry is only honest while that feature
+    # still installs zarr, otherwise zarr-marked tests skip silently in every main-package run --
+    # the `stac` failure this module exists to prevent.
+    lazy_deps = tomllib.loads(_PYPROJECT.read_text(encoding="utf-8"))["tool"]["pixi"][
+        "feature"
+    ]["lazy"]["dependencies"]
+    assert "zarr" in lazy_deps, (
+        "the `lazy` pixi feature no longer declares zarr, so zarr-marked tests would skip "
+        "silently in the main-package job; `zarr` in _MAIN_PACKAGE_MARKERS is stale"
+    )
 
 
 # The gate that keeps the win-64 `pixi-*` caches unwritten. Asserted as a substring rather than an

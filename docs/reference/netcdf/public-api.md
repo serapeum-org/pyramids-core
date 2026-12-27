@@ -8,23 +8,41 @@ concrete types, `NetCDF` (the container) and `Variable` — 137 in all: 101 meth
 receiver first). For the full signatures, arguments and examples, see the rendered
 [NetCDF Class](index.md) reference; this page is the index you scan to find the member you want.
 
-`NetCDFBase` extends `Dataset`, so it also inherits a further 52 public members it does not redefine — 39 of those are declared in `Dataset`'s own
-body and the remaining 12 come from `RasterBase`. The rest of the raster API is reached through the
-engine accessors rather than inherited flat: the missing-data members (`where`, `fillna`, `isnull`,
-`notnull`) and the cell-wise members (`clip`, `round`, `astype`, `isin`) live on `.analysis`, band handling
-on `.bands`, and the COG surface on `.cog`.
-147 of those are declared in `Dataset`'s own body and the
-remaining 15 come from `RasterBase` above it; the last one, `cf_history`, is the CF `history` provenance
-chain contributed by the `CFHistoryMixin` (shared with `DatasetCollection`). They live in the
+`NetCDFBase` extends `Dataset`, so it also inherits a further 52 public members it does not redefine: 39 of those are
+declared in `Dataset`'s own body, the remaining 12 come from `RasterBase`, and the last one, `cf_history`, is the CF
+`history` provenance chain contributed by the `CFHistoryMixin` (shared with `DatasetCollection`).
+
+The rest of the raster API is reached through the engine accessors rather than inherited flat: the missing-data
+members (`where`, `fillna`, `isnull`, `notnull`) and the cell-wise members (`clip`, `round`, `astype`, `isin`) live
+on `.analysis`, band handling on `.bands`, and the COG surface on `.cog`. They are documented in the
 [Dataset reference](../dataset/index.md) — the missing-data six under
 [Missing data and comparison](../dataset/analysis.md#missing-data-and-comparison) and the four cell-wise
 members under [Cell-wise transforms](../dataset/analysis.md#cell-wise-transforms).
+
+## Where an operation lives, class by class
+
+The classes do not follow one rule, and that is deliberate:
+
+- **`Dataset`** has no forwarding method. An operation is reached through its engine only, `ds.spatial.crop(...)`,
+  and the class itself keeps construction, properties and `plot`.
+- **`NetCDFBase`** also offers some engine operations directly, so `nc.sel(...)` is `nc.selection.sel(...)`. Of its
+  members, 62 only forward: 54 to `selection`, 4 to `variables`, 3 to `interop` and 1 to `analysis`. They keep the
+  spelling xarray users know, they are supported, and they are not deprecated.
+- **`MeshDataset`** follows `Dataset`: operations are on its engines, `mesh.spatial.crop(...)`. `plot` forwards, and
+  the few operations the class does itself, such as `drop_sel` and `concat`, are not on an engine.
+- **`DatasetCollection`** is the other way round: its operations are its own methods, `collection.crop(...)`, and
+  accessors such as `collection.spatial` group those same methods.
+
+A new operation goes on an engine. It gets a forwarding method on `NetCDFBase` only when it belongs with the ones
+there now, and it is then added to the list in `tests/guards/test_netcdf_forwarders_census.py`.
+
+## The two shapes
 
 Two concrete shapes share this base, and several members behave differently across them:
 
 - a **`NetCDF`** (the container) — what `read_file` / `from_bytes` / `from_array` return; `band_count == 0`;
   describes the file.
-- a **Variable** — what `get_variable` / `variables[name]` / `sel` / `subset` return; `band_count >= 1`;
+- a **Variable** — what `get_variable` / `variables[name]` / `sel` / `selection.subset` return; `band_count >= 1`;
   behaves as a single raster.
 
 ---
@@ -41,6 +59,18 @@ Two concrete shapes share this base, and several members behave differently acro
 | `from_xarray()` | Builds a `NetCDF` from an `xarray.Dataset` (needs the optional xarray peer dep). |
 | `copy()`        | Deep, standalone copy of this dataset, optionally written to `path`.             |
 | `close()`       | Releases every GDAL handle this container holds, then closes the base.           |
+
+## Engine accessors
+
+The four engines `NetCDFBase` defines itself. `spatial`, `vector`, `cell`, `bands`, `cog`, `glyph`, `georef` and
+`terrain` are inherited from `Dataset`.
+
+| Member      | What it does                                                                                 |
+|-------------|----------------------------------------------------------------------------------------------|
+| `analysis`  | Statistics, missing data and cell-wise operations.                                           |
+| `interop`   | Conversion to and from xarray, dask, kerchunk and a plain dict.                              |
+| `io`        | Reading and writing, including lazy reads of a variable.                                     |
+| `selection` | Selection by label or index, windowed reads (`subset`) and every operation along a dimension. |
 
 ## Variables, dimensions and groups
 
@@ -69,13 +99,11 @@ Two concrete shapes share this base, and several members behave differently acro
 ## xarray-compatible spellings
 
 Aliases so habits from xarray transfer without renaming anything. Each names its canonical member, and each
-docstring states where it diverges from the xarray member it echoes.
+docstring states where it diverges from the xarray member it echoes. xarray's `dims` and `sizes` are
+`dimension_sizes` here, and its `attrs` is `global_attributes`.
 
 | Member      | What it does                                                                           |
 |-------------|----------------------------------------------------------------------------------------|
-| `dims`      | `{name: length}` — **not** `dimension_names`, a list. `sizes` is the durable spelling. |
-| `sizes`     | The same mapping as `dims`; xarray is turning its own `dims` into a set of names.      |
-| `attrs`     | `global_attributes` under xarray's name.                                               |
 | `coords`    | `{name: stored coordinate}` for every indexed dimension, from `get_dimension_values`.  |
 
 ## Cheap introspection
@@ -112,7 +140,6 @@ A variable with no raster plane is the exception — see each member's docstring
 |--------------------------|---------------------------------------------------------------------------------------|
 | `read_array()`           | Reads eagerly, or lazily into dask with `chunks=`. Needs `variable=` on a NetCDF.  |
 | `chunk()`                | A lazy, dask-backed `LazyNetCDF` view of the cube — `compute`/`chunks`/`persist`.     |
-| `subset()`               | Reads a windowed `(variable, time, bbox)` slice without materialising the cube.       |
 | `sel()`                  | Selects bands by coordinate value, date label, or `method="nearest"`.                 |
 | `isel()`                 | Selects bands by position along one or more band dims; works without coordinates.     |
 | `drop_sel()`             | Drops bands by coordinate value — the complement of `sel`; `errors`.                  |
@@ -177,16 +204,17 @@ A variable with no raster plane is the exception — see each member's docstring
 | `crop()`        | Crops by polygon mask, raster mask, or bbox tuple. `chunks=` is Variable only.      |
 | `to_crs()`      | Reprojects the dataset to another CRS.                                              |
 | `resample()`    | Resamples to a different cell size.                                                 |
-| `warped_view()` | A lazy, reprojected view of a Variable — no data is read until used. Variable only. |
 
 ## Editing variables in place
 
+Adding, replacing, removing and renaming a variable go through the `variables` mapping.
+
 | Member                 | What it does                                                                |
 |------------------------|-----------------------------------------------------------------------------|
-| `set_variable()`       | Writes a classic `Dataset` back into this container as an MDArray variable. |
-| `add_variable()`       | Copies MDArray variables in from another `NetCDF`.                          |
-| `remove_variable()`    | Deletes a variable from this container.                                     |
-| `rename_variable()`    | Renames a variable in this container.                                       |
+| `nc.variables.set()`   | Writes a classic `Dataset` back into this container as an MDArray variable. |
+| `nc.variables.add()`   | Copies MDArray variables in from another `NetCDF`.                          |
+| `nc.variables.remove()` | Deletes a variable from this container.                                    |
+| `nc.variables.rename()` | Renames a variable in this container.                                      |
 | `update()`             | Adds or replaces this container's variables from another cube, in place.    |
 | `crop_variable()`      | Crops one variable and stores the result back.                              |
 | `reproject_variable()` | Reprojects one variable and stores the result back.                         |
@@ -197,7 +225,6 @@ A variable with no raster plane is the exception — see each member's docstring
 | Member                      | What it does                                                    |
 |-----------------------------|-----------------------------------------------------------------|
 | `metadata`                  | Structured metadata for this NetCDF (cached).                   |
-| `meta_data`                 | Deprecated alias for `metadata`.                                |
 | `refresh_metadata()`        | Re-read metadata from GDAL, bypassing and refreshing the cache. |
 | `get_all_metadata()`        | Deprecated alias for `refresh_metadata()`.                      |
 | `global_attributes`         | Global attributes on the root group.                            |

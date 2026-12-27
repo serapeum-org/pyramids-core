@@ -11,7 +11,6 @@ group costs a protocol and a group string, not a reimplementation.
 import numpy as np
 import pytest
 
-from pyramids.feature import FeatureCollection
 from pyramids.feature._sampling_drivers import (
     ENTRY_POINT_GROUP,
     SAMPLING_DRIVER_API_VERSION,
@@ -21,13 +20,7 @@ from pyramids.feature._sampling_drivers import (
     sampling_drivers,
 )
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
-
-
-def _stations() -> FeatureCollection:
-    """Two named gauges."""
-    collection = FeatureCollection.from_xyz([0.0, 1.0], [0.0, 1.0], crs=4326)
-    collection["name"] = ["a", "b"]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 def _dataset() -> SamplingDataset:
@@ -36,7 +29,7 @@ def _dataset() -> SamplingDataset:
         name="level", location="station", shape=(2, 2), _data=np.zeros((2, 2))
     )
     return SamplingDataset(
-        stations=_stations(),
+        stations=point_gauges(2, names=["a", "b"]),
         cross_sections=None,
         variables={"level": variable},
         axis=SeriesAxis(values=np.arange(2.0)),

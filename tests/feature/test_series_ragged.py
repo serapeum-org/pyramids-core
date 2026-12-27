@@ -22,16 +22,10 @@ import pytest
 
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from tests.feature.conftest import point_gauges
 
 COUNTS = (2, 5, 3)
 TOTAL = sum(COUNTS)
-
-
-def _stations() -> FeatureCollection:
-    """Three named gauges, matching ``COUNTS``."""
-    collection = FeatureCollection.from_xyz([0.0, 1.0, 2.0], [0.0, 1.0, 2.0], crs=4326)
-    collection["name"] = ["short", "long", "mid"]
-    return collection
 
 
 def _ragged_axis() -> SeriesAxis:
@@ -57,7 +51,7 @@ def _ragged_variable() -> SamplingVariable:
 def _ragged() -> SamplingDataset:
     """A ragged dataset: three gauges, uneven run lengths."""
     return SamplingDataset(
-        stations=_stations(),
+        stations=point_gauges(3, names=["short", "long", "mid"]),
         cross_sections=None,
         variables={"waterlevel": _ragged_variable()},
         axis=_ragged_axis(),
@@ -156,7 +150,7 @@ class TestRaggedInvariants:
             shape=(TOTAL + 1,),
             _data=np.zeros(TOTAL + 1),
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["short", "long", "mid"])
         axis_arg = _ragged_axis()
         with pytest.raises(ValueError, match="(?i)ragged|total"):
             SamplingDataset(
@@ -172,7 +166,7 @@ class TestRaggedInvariants:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(7,), _data=np.zeros(7)
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["short", "long", "mid"])
         with pytest.raises(ValueError, match="(?i)counts|location"):
             SamplingDataset(
                 stations=stations_arg,
@@ -187,7 +181,7 @@ class TestRaggedInvariants:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(5, 3), _data=np.zeros((5, 3))
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["short", "long", "mid"])
         with pytest.raises(ValueError, match="(?i)location"):
             SamplingDataset(
                 stations=stations_arg,
@@ -203,7 +197,7 @@ class TestRaggedInvariants:
             name="waterlevel", location="station", shape=(5, 3), _data=np.zeros((5, 3))
         )
         dataset = SamplingDataset(
-            stations=_stations(),
+            stations=point_gauges(3, names=["short", "long", "mid"]),
             cross_sections=None,
             variables={"waterlevel": variable},
             axis=axis,
@@ -251,7 +245,7 @@ class TestReadingARaggedRun:
 
     def test_series_for_works_on_an_orthogonal_dataset_too(self):
         """One accessor across layouts, or every caller writes the branch itself."""
-        collection = _stations()
+        collection = point_gauges(3, names=["short", "long", "mid"])
         variable = SamplingVariable(
             name="waterlevel",
             location="station",
@@ -295,7 +289,7 @@ class TestAPerLocationAxisCannotServeTwoGroups:
 
     def test_a_ragged_axis_with_both_groups_is_refused(self):
         """Whose runs would ``counts`` describe? There is no answer, so it is refused."""
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["short", "long", "mid"])
         cross_sections_arg = self._sections()
         axis_arg = _ragged_axis()
         variables_arg = {"waterlevel": _ragged_variable()}
@@ -312,7 +306,7 @@ class TestAPerLocationAxisCannotServeTwoGroups:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(5, 3), _data=np.zeros((5, 3))
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["short", "long", "mid"])
         cross_sections_arg = self._sections()
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
@@ -337,7 +331,7 @@ class TestAPerLocationAxisCannotServeTwoGroups:
             _data=np.zeros((5, 2)),
         )
         dataset = SamplingDataset(
-            stations=_stations(),
+            stations=point_gauges(3, names=["short", "long", "mid"]),
             cross_sections=self._sections(),
             variables={"waterlevel": station_var, "discharge": section_var},
             axis=SeriesAxis(values=np.arange(5.0)),

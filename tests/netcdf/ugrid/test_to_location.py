@@ -44,6 +44,7 @@ class TestDimensionNamesFollowTheLocation:
         moved = face_variable.analysis.to_location("node")
         assert moved["v"].dimensions == ("mesh2d_nNodes",)
 
+    @pytest.mark.interop  # the export half needs the interop peer
     def test_the_export_no_longer_conflicts(self, face_variable):
         pytest.importorskip("xarray")
         exported = face_variable.analysis.to_location("node").interop.to_xarray()

@@ -49,6 +49,7 @@ from pyramids.netcdf.engines._along_dim import (
     _variable_from_applied,
 )
 from pyramids.netcdf.netcdf import Variable
+from tests.netcdf.conftest import make_time_cube
 
 pytestmark = pytest.mark.core
 
@@ -87,13 +88,7 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
     Returns:
         NetCDFBase: The container.
     """
-    return NetCDFBase.from_array(
-        _values() if values is None else values,
-        geo_ref=GEO,
-        variable_name="v",
-        no_data_value=ndv,
-        dims=ExtraDimensions(name="time", values=TIMES),
-    )
+    return make_time_cube(_values() if values is None else values, ndv=ndv)
 
 
 def _flat_variable() -> NetCDFBase:

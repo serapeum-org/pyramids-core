@@ -50,6 +50,42 @@ def two_variable_nc() -> str:
     return "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
 
 
+# The selection suite's canonical cube: `v(time, y, x)` on a 1-degree north-up grid at 4326,
+# with 6-hourly stamps. Seven modules rebuilt this with byte-identical GEO and NDV constants and a
+# TIMES list that differed only in length, so the stamps are derived from the step count instead.
+TIME_CUBE_GEO = GeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0), epsg=4326)
+TIME_CUBE_NDV = -9999.0
+
+
+def make_time_cube(
+    values: np.ndarray,
+    *,
+    ndv: float | None = TIME_CUBE_NDV,
+    times: Sequence[float] | None = None,
+) -> NetCDFBase:
+    """Build the `(time, y, x)` selection cube holding `values` as variable `v`.
+
+    Args:
+        values: The `(steps, rows, cols)` stack. Its leading length sets the time axis.
+        ndv: The declared no-data sentinel. `None` declares none, which is what the NaN-gap
+            modules want -- passing it is how a module expresses a sentinel-variation case.
+        times: Explicit time stamps. Omitted, they are 6-hourly from zero, which reproduces
+            every `TIMES` constant the migrated modules carried (4, 5 and 6 steps).
+
+    Returns:
+        NetCDFBase: An in-memory MDIM container with one gridded variable over `time`.
+    """
+    if times is None:
+        times = [6.0 * step for step in range(values.shape[0])]
+    return NetCDFBase.from_array(
+        values,
+        geo_ref=TIME_CUBE_GEO,
+        variable_name="v",
+        no_data_value=ndv,
+        dims=ExtraDimensions(name="time", values=list(times)),
+    )
+
+
 def make_3d_nc(
     rows: int = 10,
     cols: int = 12,

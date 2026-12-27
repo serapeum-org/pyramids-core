@@ -17,15 +17,7 @@ from pyramids.feature.series import (
     SeriesAxis,
     as_named_locations,
 )
-
-
-def _gauges(n: int = 2) -> FeatureCollection:
-    """``n`` named points in EPSG:4326."""
-    collection = FeatureCollection.from_xyz(
-        [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
-    )
-    collection["name"] = [f"g{i}" for i in range(n)]
-    return collection
+from tests.feature.conftest import point_gauges
 
 
 class TestAsNamedLocationsStampsAMissingCrs:
@@ -40,7 +32,7 @@ class TestAsNamedLocationsStampsAMissingCrs:
 
     def test_an_existing_crs_is_not_overwritten(self):
         """The features' own CRS wins -- a supplied one is a fallback, not an override."""
-        group = as_named_locations(_gauges(), STATION, crs=3857)
+        group = as_named_locations(point_gauges(2), STATION, crs=3857)
         assert group.crs.to_epsg() == 4326, group.crs.to_epsg()
 
     def test_no_crs_anywhere_stays_none(self):
@@ -60,7 +52,7 @@ class TestLongFrameWithNothingToShow:
         special-casing the empty case.
         """
         dataset = SamplingDataset(
-            stations=_gauges(),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={},
             axis=SeriesAxis(values=np.arange(3.0), name="time"),
@@ -75,7 +67,7 @@ class TestLongFrameWithNothingToShow:
             {"name": ["x0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
         )
         dataset = SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=FeatureCollection(sections),
             variables={
                 "wl": SamplingVariable(
@@ -97,7 +89,7 @@ class TestWideRefusesAUniformVerticalAxis:
     def _three_dimensional() -> SamplingDataset:
         """A 3-D dataset with uniform depth -- two layers per station."""
         return SamplingDataset(
-            stations=_gauges(2),
+            stations=point_gauges(2),
             cross_sections=None,
             variables={
                 "sal": SamplingVariable(

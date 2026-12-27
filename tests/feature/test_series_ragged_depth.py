@@ -15,17 +15,11 @@ import pytest
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from tests.feature.conftest import point_gauges
 
 LAYER_COUNTS = (2, 4, 3)
 TOTAL_LAYERS = sum(LAYER_COUNTS)
 N_TIME = 5
-
-
-def _stations() -> FeatureCollection:
-    """Three named gauges, matching ``LAYER_COUNTS``."""
-    collection = FeatureCollection.from_xyz([0.0, 1.0, 2.0], [0.0, 1.0, 2.0], crs=4326)
-    collection["name"] = ["shallow", "deep", "mid"]
-    return collection
 
 
 def _ragged_layers() -> RaggedLayers:
@@ -101,7 +95,7 @@ class TestRaggedDepthOnADataset:
     def _dataset(self, **overrides) -> SamplingDataset:
         """A ragged-depth dataset, with keyword overrides for refusal tests."""
         kwargs = {
-            "stations": _stations(),
+            "stations": point_gauges(3, names=["shallow", "deep", "mid"]),
             "cross_sections": None,
             "variables": {"salinity": _layered_ragged_variable()},
             "axis": SeriesAxis(values=np.arange(float(N_TIME))),
@@ -237,7 +231,7 @@ class TestBothDimensionsRaggedAtOnceIsRefused:
             shape=(total_obs,),
             _data=np.arange(float(total_obs)),
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["shallow", "deep", "mid"])
         ragged_layers_arg = _ragged_layers()
         with pytest.raises(ValueError, match="(?i)nested ragged structure"):
             SamplingDataset(
@@ -261,7 +255,7 @@ class TestBothDimensionsRaggedAtOnceIsRefused:
             _data=np.zeros((total_obs, 2)),
         )
         dataset = SamplingDataset(
-            stations=_stations(),
+            stations=point_gauges(3, names=["shallow", "deep", "mid"]),
             cross_sections=None,
             variables={"salinity": variable},
             axis=SeriesAxis(values=np.arange(float(total_obs)), counts=series_counts),
@@ -273,7 +267,7 @@ class TestBothDimensionsRaggedAtOnceIsRefused:
     def test_a_shared_axis_with_ragged_layers_is_accepted(self):
         """The other supported combination."""
         dataset = SamplingDataset(
-            stations=_stations(),
+            stations=point_gauges(3, names=["shallow", "deep", "mid"]),
             cross_sections=None,
             variables={"salinity": _layered_ragged_variable()},
             axis=SeriesAxis(values=np.arange(float(N_TIME))),
@@ -312,7 +306,7 @@ class TestRaggedLayersWithTwoGroups:
                 {"name": ["weir"]}, geometry=[LineString([(0, 0), (0, 1)])], crs=4326
             )
         )
-        stations_arg = _stations()
+        stations_arg = point_gauges(3, names=["shallow", "deep", "mid"])
         ragged_layers_arg = _ragged_layers()
         variables_arg = {"salinity": _layered_ragged_variable()}
         axis_arg = SeriesAxis(values=np.arange(float(N_TIME)))
@@ -335,15 +329,6 @@ class TestRaggedDepthStillChecksTheAxis:
     """
 
     @staticmethod
-    def _gauges() -> FeatureCollection:
-        """Three named gauges."""
-        collection = FeatureCollection.from_xyz(
-            [0.0, 1.0, 2.0], [50.0, 51.0, 52.0], crs=4326
-        )
-        collection["name"] = ["g0", "g1", "g2"]
-        return collection
-
-    @staticmethod
     def _layers() -> RaggedLayers:
         """Layer runs of 1 / 2 / 3, totalling 6."""
         return RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
@@ -357,7 +342,7 @@ class TestRaggedDepthStillChecksTheAxis:
         variable = SamplingVariable(
             name="sal", location="station", shape=(99, 6), _data=np.zeros((99, 6))
         )
-        stations_arg = self._gauges()
+        stations_arg = point_gauges(3)
         ragged_layers_arg = self._layers()
         with pytest.raises(ValueError, match="99 steps"):
             SamplingDataset(
@@ -373,7 +358,7 @@ class TestRaggedDepthStillChecksTheAxis:
         variable = SamplingVariable(
             name="sal", location="station", shape=(4, 5), _data=np.zeros((4, 5))
         )
-        stations_arg = self._gauges()
+        stations_arg = point_gauges(3)
         ragged_layers_arg = self._layers()
         with pytest.raises(ValueError, match="totals 6"):
             SamplingDataset(
@@ -390,7 +375,7 @@ class TestRaggedDepthStillChecksTheAxis:
             name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
         )
         dataset = SamplingDataset(
-            stations=self._gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),
@@ -409,7 +394,7 @@ class TestRaggedDepthStillChecksTheAxis:
             name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
         )
         dataset = SamplingDataset(
-            stations=self._gauges(),
+            stations=point_gauges(3),
             cross_sections=None,
             variables={"sal": variable},
             axis=SeriesAxis(values=np.arange(4.0)),

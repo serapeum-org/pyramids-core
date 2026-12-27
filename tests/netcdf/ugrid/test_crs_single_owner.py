@@ -23,6 +23,7 @@ def _square_mesh(epsg: int | None = None) -> MeshDataset:
 class TestCrsSingleOwner:
     """Every geometry export reads the dataset CRS, so they all agree -- even across derivations."""
 
+    @pytest.mark.plot  # contour_* goes through require_cleopatra; fails extras-free without this
     def test_from_arrays_drives_contour_from_the_dataset_crs(self):
         """``from_arrays(epsg=)`` gives the dataset a CRS, so contour is not CRS-less."""
         ds = _square_mesh(epsg=4326)
@@ -30,6 +31,7 @@ class TestCrsSingleOwner:
         assert ds.vector.contour(3, "depth").crs is not None
         assert ds.vector.contour(3, "depth").crs.to_epsg() == 4326
 
+    @pytest.mark.plot
     def test_two_public_exports_agree(self):
         """``to_geodataframe`` and ``contour`` report the same CRS, not 4326 vs None."""
         ds = _square_mesh(epsg=4326)
@@ -37,12 +39,14 @@ class TestCrsSingleOwner:
         contour_epsg = ds.vector.contour(3, "depth").crs.to_epsg()
         assert gdf_epsg == contour_epsg == 4326
 
+    @pytest.mark.plot
     def test_to_crs_carries_the_crs_to_contour(self):
         """Reprojection's new CRS reaches the geometry exports."""
         reprojected = _square_mesh(epsg=4326).spatial.to_crs(3857)
         assert reprojected.epsg == 3857
         assert reprojected.vector.contour(3, "depth").crs.to_epsg() == 3857
 
+    @pytest.mark.plot
     def test_clip_keeps_the_crs_on_contour(self):
         """A spatial subset's contour is not CRS-less."""
         clipped = _square_mesh(epsg=4326).spatial.crop(box(0.0, 0.0, 1.0, 1.0))
@@ -110,6 +114,7 @@ class TestCrsSingleOwner:
         assert d1.epsg == 4326
         assert d2.epsg == 3857
 
+    @pytest.mark.plot
     def test_exports_stay_consistent_when_the_mesh_carries_another_crs(self):
         """Review M1: exports resolve from the dataset, so a stale mesh CRS cannot diverge.
 

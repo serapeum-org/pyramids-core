@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf.ugrid import Mesh1d2d, Mesh3d, Network, _drivers
+from pyramids.netcdf.ugrid import Mesh1d2d, Mesh3d, Network
 from pyramids.netcdf.ugrid._drivers import (
     MESH_DRIVER_API_VERSION,
     UnsupportedMeshFormatError,
@@ -94,24 +94,6 @@ class SurfaceNetcdfDriver(NetworkNetcdfDriver):
 
         self.read_calls.append((path, mesh_name))
         return make_two_triangle_ds()
-
-
-@pytest.fixture
-def registered(monkeypatch):
-    """Inject drivers straight into the registry cache.
-
-    Returns:
-        A callable taking driver instances and returning the first one, so a test keeps a
-        handle on the instance the registry hands to pyramids.
-    """
-
-    def _register(*drivers):
-        monkeypatch.setattr(
-            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
-        )
-        return drivers[0] if len(drivers) == 1 else drivers
-
-    return _register
 
 
 @pytest.fixture

@@ -12,13 +12,23 @@ Covers:
     - Round-trip: create -> to_file -> read_file -> check global_attributes
 """
 
+import ast
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import CFAttributes, ExtraDimensions, GeoReference
-from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
+from pyramids.netcdf import CFAttributes, ExtraDimensions, GeoReference, cf
+from pyramids.netcdf.cf import (
+    CF_CONVENTIONS_WRITTEN,
+    write_attributes_to_md_array,
+    write_global_attributes,
+)
 from pyramids.netcdf.netcdf import NetCDFBase
+from pyramids.netcdf.ugrid.models import UGRID_CONVENTIONS
+from tests.dataset.collection._helpers import make_int16_collection
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
@@ -407,6 +417,46 @@ class TestCreateFromArrayCFGlobalAttributes:
             atol=1e-10,
             err_msg="Data should be preserved in backward-compatible call",
         )
+
+
+class TestTheConventionsStamp:
+    """Every writer claims the same CF version, declared once in `cf.py` (#2032)."""
+
+    @staticmethod
+    def _stamp(path) -> str:
+        """The `Conventions` attribute as the file holds it."""
+        root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+        return root.GetAttribute("Conventions").ReadAsString()
+
+    def test_the_three_raster_writers_agree(self, tmp_path):
+        """A saved container, a streamed operation and a collection."""
+        cube = NetCDFBase.from_array(
+            np.ones((2, 3, 4)), geo_ref=GeoReference(geo=GEO), variable_name="t"
+        )
+        cube.to_file(tmp_path / "saved.nc")
+        cube._raster.GetRootGroup().DeleteAttribute("Conventions")
+        cube.to_crs(3857, path=tmp_path / "streamed.nc")
+        collection, _ = make_int16_collection(tmp_path)
+        collection.to_netcdf(tmp_path / "collection.nc")
+        for name in ("saved", "streamed", "collection"):
+            assert self._stamp(tmp_path / f"{name}.nc") == CF_CONVENTIONS_WRITTEN
+
+    def test_the_value_is_unchanged(self):
+        """A new version is a claim about what the files conform to, so it is made on purpose."""
+        assert CF_CONVENTIONS_WRITTEN == "CF-1.8"
+        assert UGRID_CONVENTIONS == "CF-1.8 UGRID-1.0"
+
+    def test_no_writer_spells_the_version_itself(self):
+        """One string in the package's code, docstrings aside."""
+        source = Path(cf.__file__).parents[1]
+        spelled = [
+            path.name
+            for path in source.rglob("*.py")
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Constant)
+            and re.match(r"CF-1\.\d+(?: UGRID-[\d.]+)?$", str(node.value))
+        ]
+        assert spelled == ["cf.py"]
 
 
 class TestCFGlobalAttributesRoundTrip:
