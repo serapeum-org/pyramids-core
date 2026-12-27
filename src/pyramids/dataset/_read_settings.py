@@ -22,8 +22,8 @@ class TypedHref(str):
 
     media_type: str | None
 
-    def __new__(cls, href: str, media_type: str | None) -> TypedHref:
-        """Create the href with its media type."""
+    def __new__(cls, href: str, media_type: str | None = None) -> TypedHref:
+        """Create the href with its media type, which a copy or a pickle restores afterwards."""
         typed = super().__new__(cls, href)
         typed.media_type = media_type
         return typed

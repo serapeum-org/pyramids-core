@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import http.server
+import pickle
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -15,9 +17,9 @@ from pyramids.base.crs import sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import asset_read_config, remote_read_preset
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.dataset._read_settings import read_config, read_env
+from pyramids.dataset._read_settings import TypedHref, read_config, read_env
 from pyramids.dataset.cog.validate import validate
-from pyramids.dataset.merge import merge_rasters
+from pyramids.dataset.merge import merge_rasters, stack_bands
 from pyramids.dataset.stac_options import AssetRead, GroupFusion, ReadTolerance
 from pyramids.stac import build_vrt_from_stac, load_asset
 from pyramids.stac._vrt import _embed_source_options, _source_config
@@ -124,6 +126,26 @@ def serve(cog, large_cog):
         server.server_close()
 
 
+class _PlainSigner:
+    """A signer that returns the href as a new, plain string."""
+
+    def sign_href(self, href: str) -> str:
+        """Return the href unsigned."""
+        return str(href)
+
+    def gdal_env(self) -> dict:
+        """Set no options."""
+        return {}
+
+
+@pytest.mark.parametrize(
+    "copied", [copy.deepcopy, lambda h: pickle.loads(pickle.dumps(h))]
+)
+def test_a_copied_href_keeps_its_type(copied):
+    href = copied(TypedHref("https://h/B04", "image/tiff"))
+    assert (href, href.media_type) == ("https://h/B04", "image/tiff")
+
+
 class TestTransientFailures:
     """One 503 is retried, and a dead server is given up on in seconds."""
 
@@ -188,11 +210,26 @@ class TestTransientFailures:
         assert Dataset.read_file(tmp_path / "out.tif").shape == (1, 4, 4)
         assert set(server.requested) == {"/a.tif", "/b.tif"}, "the merge asked for more"
 
-    def test_one_503_does_not_fail_an_asset_without_an_extension(self, serve):
-        """The declared type says it is a GeoTIFF, which is what `load_asset` goes by."""
+    def test_one_503_does_not_fail_a_band_stack(self, serve):
         server = serve(failures=1)
-        item = server.item("a", suffix="")
-        cube = DatasetCollection.from_stac([item], asset="a")
+        sources = [a["href"] for a in server.item("a", "b")["assets"].values()]
+        assert stack_bands(sources).band_count == 2
+        assert set(server.requested) == {"/a.tif", "/b.tif"}, "the stack asked for more"
+
+    @pytest.mark.parametrize("grouped", [False, True])
+    @pytest.mark.parametrize(
+        "rewrite",
+        [{}, {"signer": _PlainSigner()}, {"patch_url": str}],
+        ids=["as-declared", "signed", "patched"],
+    )
+    def test_one_503_does_not_fail_an_asset_without_an_extension(
+        self, serve, rewrite, grouped
+    ):
+        """The declared type says it is a GeoTIFF, and it must outlive rewriting the href."""
+        server = serve(failures=1)
+        item = {**server.item("a", suffix=""), "bbox": [0, 0, 4, 4]}
+        options = {**rewrite, "groupby": "solar_day"} if grouped else rewrite
+        cube = DatasetCollection.from_stac([item], asset="a", **options)
         assert cube.iloc(0).io.read_array().shape[-2:] == (4, 4)
         assert set(server.requested) == {"/a"}
 
