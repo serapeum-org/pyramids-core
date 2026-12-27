@@ -85,9 +85,13 @@ from pyramids.netcdf._mdim import (
 )
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
-# Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
-# own table, so `interp_like` on either class refuses the same short axes (#1816).
-from pyramids.netcdf.engines.selection import _INTERP_MIN_POINTS
+# Imported, not copied: `coarsen` and `interp_like` take the same options on a cube and on a mesh,
+# and `interp_like` refuses the same short axes (#1816).
+from pyramids.netcdf.engines.selection import (
+    _BOUNDARIES,
+    _INTERP_KINDS,
+    _INTERP_MIN_POINTS,
+)
 from pyramids.netcdf.ugrid import construct as _construct
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import plot as _ugrid_plot
@@ -5973,27 +5977,10 @@ _ROLLING_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "std", "var", "median", "quantile"}
 )
 
-#: The reducers :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.coarsen` accepts — the set the retired ``coarsen_axis``
-#: kernel hard-coded. Kept narrower than the full :data:`REDUCERS` registry on purpose: the
-#: positional binner has always reported one float statistic per block, so the counting and
-#: quantile reducers stay out of its surface.
-#: The block-boundary policies `coarsen` accepts, mirroring the NetCDF side's
-#: `engines.selection._BOUNDARIES` so the same name means the same thing.
-_BOUNDARIES = ("exact", "trim", "pad")
-
-#: The `scipy.interpolate.interp1d` kinds `interp_like` accepts as `method`, mirroring the
-#: NetCDF side's `engines.selection._INTERP_KINDS` so the same name takes the same values.
-_INTERP_KINDS = (
-    "linear",
-    "nearest",
-    "cubic",
-    "zero",
-    "slinear",
-    "quadratic",
-    "previous",
-    "next",
-)
-
+#: The reducers :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.coarsen` documents:
+#: the set the retired `coarsen_axis` kernel hard-coded. Kept narrower than the full
+#: :data:`REDUCERS` registry on purpose: the positional binner has always reported one float
+#: statistic per block, so the counting and quantile reducers stay out of its surface.
 _COARSEN_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "median", "std"}
 )
