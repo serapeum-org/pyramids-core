@@ -39,6 +39,7 @@ from typing import Any, cast
 
 import numpy as np
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import UnsupportedAssetError
 from pyramids.dataset import Dataset
 from pyramids.stac._loader import load_asset
@@ -151,7 +152,7 @@ def _geometry_pairs(geometry: Any) -> Iterator[tuple[float, float]]:
         yield from _coordinate_pairs(geometry)
 
 
-def _finite_envelope(bounds: Sequence[float]) -> tuple[float, float, float, float]:
+def _finite_envelope(bounds: Sequence[float]) -> Bbox:
     """Coerce four bound values to floats, rejecting a window nothing can read.
 
     The envelope is validated here rather than at either branch of
@@ -186,7 +187,7 @@ def _finite_envelope(bounds: Sequence[float]) -> tuple[float, float, float, floa
     return envelope
 
 
-def geometry_bounds(geometry: Any) -> tuple[float, float, float, float]:
+def geometry_bounds(geometry: Any) -> Bbox:
     """Return a geometry's `(min_x, min_y, max_x, max_y)` envelope.
 
     Accepts anything a STAC caller already has in hand: a shapely geometry (read

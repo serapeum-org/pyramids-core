@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import StacAssetError
 
 
@@ -153,9 +154,7 @@ def _require_bbox_length(bbox: Sequence[Any], owner: str) -> None:
         )
 
 
-def horizontal_bounds(
-    bbox: Sequence[float], owner: str = "bbox"
-) -> tuple[float, float, float, float]:
+def horizontal_bounds(bbox: Sequence[float], owner: str = "bbox") -> Bbox:
     """Extract `(west, south, east, north)` from a 2D or 3D bbox.
 
     A GeoJSON / STAC bbox (RFC 7946 §5) is `[west, south, east, north]` in 2D
@@ -252,7 +251,7 @@ def checked_item_bbox(item: Any) -> list[Any] | None:
     return checked
 
 
-def item_horizontal_bounds(item: Any) -> tuple[float, float, float, float] | None:
+def item_horizontal_bounds(item: Any) -> Bbox | None:
     """Return a STAC Item's `(west, south, east, north)`, or `None` without a bbox.
 
     Args:
