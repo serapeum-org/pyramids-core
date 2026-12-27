@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import numbers
 from functools import lru_cache
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pyproj.exceptions
@@ -48,6 +48,10 @@ from osgeo import osr
 from pyproj import CRS, Transformer
 
 from pyramids.base._errors import CRSError
+
+if TYPE_CHECKING:
+    # `_bbox` imports this module, so a real import here would be circular.
+    from pyramids.base._bbox import Bbox
 
 # Minimum FindMatches() confidence (0-100) at which we trust a PROJ-database
 # match as *the* EPSG of an otherwise un-authority-tagged CRS. GDAL scores an
@@ -570,7 +574,7 @@ _MAX_PLAUSIBLE_LON = 400.0
 _MAX_PLAUSIBLE_LAT = 100.0
 
 
-def within_lonlat_range(bounds: tuple[float, float, float, float] | None) -> bool:
+def within_lonlat_range(bounds: Bbox | None) -> bool:
     """Whether a raster's own extent could be longitude / latitude degrees.
 
     A grid cannot be lat/lon if its coordinates do not fit in the lat/lon range,

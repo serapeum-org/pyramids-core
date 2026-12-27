@@ -26,6 +26,11 @@ from pyproj import Transformer
 
 from pyramids.base.crs import crs_from_user_input
 
+#: The four edges of a box, `(west, south, east, north)` or `(minx, miny, maxx, maxy)`.
+#:
+#: Signatures use this name instead of spelling the tuple out. `crop`, `read_array`, `subset`,
+#: `from_bbox` and `fishnet` accept `Bbox | list[float]` on purpose: a box read from a STAC item,
+#: GeoJSON or a JSON config is a list, and these are the members it is usually passed to.
 Bbox = tuple[float, float, float, float]
 
 

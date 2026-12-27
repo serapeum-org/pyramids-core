@@ -46,7 +46,7 @@ from typing import Any, cast
 from osgeo import gdal, osr
 from pyproj import CRS, Transformer
 
-from pyramids.base._bbox import split_antimeridian
+from pyramids.base._bbox import Bbox, split_antimeridian
 from pyramids.base._bbox import transform as bbox_transform
 from pyramids.base._errors import CoverageError, CRSError
 from pyramids.base._grid import grid_size
@@ -55,33 +55,33 @@ from pyramids.base.remote import redact_credentials
 
 
 def validate_bbox(
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     *,
     allow_antimeridian: bool = False,
-) -> tuple[float, float, float, float]:
-    """Validate a ``(minx, miny, maxx, maxy)`` bbox.
+) -> Bbox:
+    """Validate a `(minx, miny, maxx, maxy)` bbox.
 
     Args:
         bbox: Four numbers, or anything `float()` accepts for each of them --
             a bbox read out of JSON arrives as strings often enough that
             coercing is worth more than refusing.
-        allow_antimeridian: Accept ``minx > maxx`` as a box crossing the 180
+        allow_antimeridian: Accept `minx > maxx` as a box crossing the 180
             degree seam rather than an inverted one. Off by default, because
             for most callers an inverted box is a mistake and silently reading
             it as a wrap would hide it. A reader that can actually serve the
             wrap -- by splitting it with :func:`seam_halves` and merging the
             results, as :meth:`pyramids.dataset.engines.spatial._Spatial.crop` does -- passes `True`. The Y axis
-            is never wrapped: there is no seam in latitude, so ``miny >= maxy``
+            is never wrapped: there is no seam in latitude, so `miny >= maxy`
             stays an error either way.
 
     Returns:
-        tuple[float, float, float, float]: The bbox as floats.
+        Bbox: The bbox as floats.
 
     Raises:
         ValueError: `bbox` is not four values, one of them is text `float()`
             cannot read, any of them is not finite, or the box is empty or
-            inverted on either axis. With `allow_antimeridian`, ``minx > maxx``
-            is no longer inverted -- but ``minx == maxx`` still is, since a
+            inverted on either axis. With `allow_antimeridian`, `minx > maxx`
+            is no longer inverted -- but `minx == maxx` still is, since a
             zero-width box is empty whichever way it is read.
         TypeError: One of the four is a value `float()` refuses outright, such
             as `None` or a list. Raised by the coercion rather than by a check
@@ -184,7 +184,7 @@ def _is_lonlat_degrees_from_greenwich(srs: osr.SpatialReference) -> bool:
     return bool(degrees and greenwich)
 
 
-def check_seam_bbox(bbox: tuple[float, float, float, float], crs: str) -> None:
+def check_seam_bbox(bbox: Bbox, crs: str) -> None:
     """Refuse a ``minx > maxx`` bbox this reader cannot read as an antimeridian wrap.
 
     A no-op for an ordinary box. For a wrapping one it asserts the two things the
@@ -259,9 +259,9 @@ def check_seam_bbox(bbox: tuple[float, float, float, float], crs: str) -> None:
 
 
 def seam_halves(
-    bbox: tuple[float, float, float, float],
-) -> list[tuple[float, float, float, float]]:
-    """The one or two ``west < east`` boxes a request should actually ask for.
+    bbox: Bbox,
+) -> list[Bbox]:
+    """The one or two `west < east` boxes a request should actually ask for.
 
     A network reader has no grid to measure when it validates a bbox -- it is
     fetching the grid. So unlike :func:`pyramids.dataset.engines.spatial._antimeridian_halves`,
@@ -280,10 +280,10 @@ def seam_halves(
         bbox splits belongs in the primitive, so the two cannot drift apart.
 
     Args:
-        bbox: A validated ``(minx, miny, maxx, maxy)``, possibly wrapping.
+        bbox: A validated `(minx, miny, maxx, maxy)`, possibly wrapping.
 
     Returns:
-        list[tuple[float, float, float, float]]: One box when it does not wrap,
+        list[Bbox]: One box when it does not wrap,
             two in west-to-east order when it does.
 
     Examples:
@@ -396,7 +396,7 @@ def resolve_native_srs(
 
 
 def native_projwin(
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     native_srs: osr.SpatialReference,
 ) -> list[float]:
@@ -415,7 +415,7 @@ def native_projwin(
     # is not crudely axis-aligned), same always_xy convention, and it resolves a
     # CRS whose code only GDAL's PROJ database carries (#943).
     left, bottom, right, top = bbox_transform(
-        cast("tuple[float, float, float, float]", tuple(bbox)),
+        cast("Bbox", tuple(bbox)),
         crs,
         native_srs.ExportToWkt(),
     )
@@ -497,7 +497,7 @@ def native_resolution(src: gdal.Dataset) -> tuple[float, float]:
 
 
 def seam_offset(
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     native_srs: Any,
 ) -> float:
