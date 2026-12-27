@@ -52,7 +52,7 @@ def empty(request) -> DatasetCollection:
 )
 def test_an_analytic_refuses_an_empty_collection(empty, analytic):
     """There is nothing to compute on, so no result is made up."""
-    with pytest.raises(ValueError, match="need at least one array to stack"):
+    with pytest.raises(ValueError, match="empty collection"):
         analytic(empty)
 
 
