@@ -68,6 +68,7 @@ from pyramids.base._optional_deps import (
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
 from pyramids.base.remote import (
     _ARCHIVE_MARKER_RE,
+    _ARCHIVE_SEGMENT_RE,
     _ARCHIVE_VSI_PREFIXES,
     is_remote,
     to_fsspec_url,
@@ -174,6 +175,9 @@ class VectorInfo:
 def _resolve_vector_path(path: str | Path, caller: str) -> str:
     """Validate a local path exists and rewrite it to its VSI/URL form for the OGR readers.
 
+    A path into an archive, such as `data.zip/roads.geojson`, names no file on disk. It exists when
+    the archive does and holds that member, which is asked of the rewritten path.
+
     Args:
         path: File path, URL, or archive path.
         caller: Name used in the `FileNotFoundError` message.
@@ -182,12 +186,21 @@ def _resolve_vector_path(path: str | Path, caller: str) -> str:
         str: The resolved path (`_parse_path` output) to hand to pyogrio.
 
     Raises:
-        FileNotFoundError: `path` is a local filesystem path that does not exist.
+        FileNotFoundError: `path` is a local path, and neither it nor the archive member it names
+            exists.
     """
     path_str = str(path)
-    if not is_remote(path_str) and not Path(path_str).exists():
+    resolved: str | None = None
+    if is_remote(path_str) or Path(path_str).exists():
+        resolved = str(_pyramids_io._parse_path(path))
+    else:
+        archive = _ARCHIVE_SEGMENT_RE.search(path_str)
+        if archive is not None and Path(path_str[: archive.end()]).is_file():
+            member = str(_pyramids_io._parse_path(path))
+            resolved = member if gdal.VSIStatL(member) is not None else None
+    if resolved is None:
         raise FileNotFoundError(f"{caller}: no file at {path_str!r}.")
-    return str(_pyramids_io._parse_path(path))
+    return resolved
 
 
 def feature_count(path: str | Path, *, layer: str | int | None = None) -> int:
