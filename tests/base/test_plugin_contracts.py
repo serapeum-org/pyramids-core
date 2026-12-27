@@ -316,8 +316,9 @@ class TestDescriptors:
         assert outside == ["gdal_plugin_path"]
 
     def test_the_registry_refuses_a_seam_that_is_not_a_driver(self):
+        contract = PLUGIN_CONTRACTS["compute_backend"]
         with pytest.raises(ValueError, match="backend seam"):
-            EntryPointRegistry(PLUGIN_CONTRACTS["compute_backend"])
+            EntryPointRegistry(contract)
 
     @pytest.mark.parametrize("key", [key for key in _LIVE if key.endswith("_drivers")])
     def test_a_skipped_driver_is_blamed_on_its_own_hook(self, key):
@@ -354,10 +355,10 @@ class TestConformanceKits:
         _kit(key)(_PLUGINS[key][0])
 
     def test_rejects_a_broken_plugin(self, key, companion):
-        with pytest.raises(
-            AssertionError, match=re.escape(PLUGIN_CONTRACTS[key].group)
-        ):
-            _kit(key)(_PLUGINS[key][1])
+        kit = _kit(key)
+        group = re.escape(PLUGIN_CONTRACTS[key].group)
+        with pytest.raises(AssertionError, match=group):
+            kit(_PLUGINS[key][1])
 
 
 @pytest.mark.parametrize(
@@ -371,8 +372,9 @@ def test_a_kit_reports_each_problem_once(key, plugin, expected, companion):
     assert len(found) == len(expected), found
     for message, part in zip(found, expected, strict=True):
         assert part in message
+    kit = _kit(key)
     with pytest.raises(AssertionError) as raised:
-        _kit(key)(plugin)
+        kit(plugin)
     assert all(f"\n- {message}" in str(raised.value) for message in found)
 
 

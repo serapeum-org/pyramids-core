@@ -116,14 +116,11 @@ class TestRedactCredentials:
 
     def test_masks_access_key_and_secret(self):
         out = redact_credentials("https://h/a.tif?access_key=AKIAEXAMPLE&sig=DEADBEEF")
-        assert "AKIAEXAMPLE" not in out, out
-        assert "DEADBEEF" not in out, out
-        assert "access_key=<redacted>" in out and "sig=<redacted>" in out, out
+        assert out == "https://h/a.tif?access_key=<redacted>&sig=<redacted>"
 
     def test_drops_version_id(self):
         out = redact_credentials("https://h/a.tif?sv=2021&sig=X&versionId=abc123")
-        assert "versionId" not in out and "abc123" not in out, out
-        assert "sv=2021" in out, "a non-secret policy param stays readable"
+        assert out == "https://h/a.tif?sv=2021&sig=<redacted>"
 
     def test_message_with_query_is_not_truncated(self):
         msg = "Failed to open https://h/a.tif?sig=SECRET. Skipping it"
@@ -134,7 +131,10 @@ class TestRedactCredentials:
     def test_embedded_header_credential_is_masked_tail_kept(self):
         msg = "Can't open /vsicurl?header.Authorization=Bearer%20tok&url=x. Skipping it"
         out = redact_credentials(msg)
-        assert "tok" not in out and out.endswith("Skipping it"), out
+        assert (
+            out
+            == "Can't open /vsicurl?header.Authorization=<redacted>&url=x. Skipping it"
+        )
 
     @pytest.mark.parametrize("value", [None, "", "not a url", 123])
     def test_is_total_never_raises(self, value):
