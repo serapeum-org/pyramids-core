@@ -28,13 +28,16 @@ by `stac_asset` from each asset href.
 from __future__ import annotations
 
 import numbers
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
+from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
     extra_hint,
     import_stac_asset,
 )
+from pyramids.dataset.stac_options import AssetSelection, DownloadPolicy
 
 # The caveat is this guard's alone: `[stac]` carries stac-asset on PyPI but the
 # conda-forge package cannot, so the composed block needs a line after it.
@@ -43,6 +46,10 @@ _STAC_ASSET_INSTALL_HINT = (
     + "\n"
     + "                 (stac-asset is not on conda-forge; install it alone: pip install stac-asset)"
 )
+
+
+_SELECTION_KEYWORDS = tuple(field.name for field in fields(AssetSelection))
+"""The separate keywords that `AssetSelection` stands for; the others are `DownloadPolicy`'s."""
 
 
 def _coerce_strategy(module: Any, value: Any, enum_name: str) -> Any:
@@ -77,7 +84,9 @@ def _coerce_strategy(module: Any, value: Any, enum_name: str) -> Any:
     return coerced
 
 
-def _config_kwargs(module: Any, options: dict[str, Any]) -> dict[str, Any]:
+def _config_kwargs(
+    module: Any, selection: AssetSelection, policy: DownloadPolicy
+) -> dict[str, Any]:
     """Translate the wrappers' download options into `stac_asset.Config` kwargs.
 
     Only the three long-standing fields are always passed; every widened option
@@ -86,7 +95,9 @@ def _config_kwargs(module: Any, options: dict[str, Any]) -> dict[str, Any]:
 
     Args:
         module: The imported `stac_asset` module (used to resolve the enums).
-        options: The public keyword options, already collected per function.
+        selection: Which assets to fetch, and which copy of each.
+        policy: How to fetch them. Its `max_concurrent` is an argument of the
+            downloader rather than a `Config` field, so it is not read here.
 
     Returns:
         The keyword arguments for `stac_asset.Config`.
@@ -95,24 +106,24 @@ def _config_kwargs(module: Any, options: dict[str, Any]) -> dict[str, Any]:
         ValueError: A strategy was given as a string naming no enum member.
     """
     kwargs: dict[str, Any] = {
-        "include": list(options["include"]) if options["include"] else [],
-        "exclude": list(options["exclude"]) if options["exclude"] else [],
-        "s3_requester_pays": options["s3_requester_pays"],
+        "include": list(selection.include) if selection.include else [],
+        "exclude": list(selection.exclude) if selection.exclude else [],
+        "s3_requester_pays": policy.s3_requester_pays,
     }
-    if options["alternate_assets"]:
-        kwargs["alternate_assets"] = list(options["alternate_assets"])
-    if options["file_name_strategy"] is not None:
+    if selection.alternate_assets:
+        kwargs["alternate_assets"] = list(selection.alternate_assets)
+    if policy.file_name_strategy is not None:
         kwargs["file_name_strategy"] = _coerce_strategy(
-            module, options["file_name_strategy"], "FileNameStrategy"
+            module, policy.file_name_strategy, "FileNameStrategy"
         )
-    if options["error_strategy"] is not None:
+    if policy.error_strategy is not None:
         kwargs["error_strategy"] = _coerce_strategy(
-            module, options["error_strategy"], "ErrorStrategy"
+            module, policy.error_strategy, "ErrorStrategy"
         )
-    if options["fail_fast"] is not None:
-        kwargs["fail_fast"] = bool(options["fail_fast"])
-    if options["warn"] is not None:
-        kwargs["warn"] = bool(options["warn"])
+    if policy.fail_fast is not None:
+        kwargs["fail_fast"] = bool(policy.fail_fast)
+    if policy.warn is not None:
+        kwargs["warn"] = bool(policy.warn)
     return kwargs
 
 
@@ -157,7 +168,12 @@ def _validated_concurrency(value: Any) -> int:
 
 
 def _download(
-    function_name: str, target: Any, directory: str | Path, **options: Any
+    function_name: str,
+    target: Any,
+    directory: str | Path,
+    selection: AssetSelection | None,
+    policy: DownloadPolicy | None,
+    **options: Any,
 ) -> Any:
     """Guard the optional dependency, build the `Config`, and run a downloader.
 
@@ -168,8 +184,9 @@ def _download(
         function_name: Name of the `stac_asset.blocking` downloader to call.
         target: The pystac object handed to that downloader.
         directory: Destination directory (stringified for `stac_asset`).
-        **options: The public keyword options, including `max_concurrent`
-            (a downloader argument, not a `Config` field).
+        selection: The caller's `selection`, or `None`.
+        policy: The caller's `policy`, or `None`.
+        **options: The separate keywords that the two objects stand for.
 
     Returns:
         Whatever the `stac_asset` downloader returns — the same object type as
@@ -177,19 +194,22 @@ def _download(
 
     Raises:
         OptionalPackageDoesNotExist: When `stac-asset` is not installed.
-        ValueError: A strategy was given as a string naming no enum member, or
-            `max_concurrent` is not an integer >= 1.
+        ValueError: A strategy was given as a string naming no enum member,
+            `max_concurrent` is not an integer >= 1, or an object was given next to
+            one of the keywords it stands for.
     """
+    chosen = {name: options.pop(name) for name in _SELECTION_KEYWORDS}
+    selection = resolve_options(selection, AssetSelection, "selection", **chosen)
+    policy = resolve_options(policy, DownloadPolicy, "policy", **options)
     import_stac_asset(_STAC_ASSET_INSTALL_HINT)
     import stac_asset.blocking
 
-    max_concurrent = options.pop("max_concurrent", None)
     extra: dict[str, Any] = (
         {}
-        if max_concurrent is None
-        else {"max_concurrent_downloads": _validated_concurrency(max_concurrent)}
+        if policy.max_concurrent is None
+        else {"max_concurrent_downloads": _validated_concurrency(policy.max_concurrent)}
     )
-    config = stac_asset.Config(**_config_kwargs(stac_asset, options))
+    config = stac_asset.Config(**_config_kwargs(stac_asset, selection, policy))
     downloader = getattr(stac_asset.blocking, function_name)
     return downloader(target, str(directory), config=config, **extra)
 
@@ -207,10 +227,12 @@ def download_item(
     fail_fast: bool | None = None,
     warn: bool | None = None,
     max_concurrent: int | None = None,
+    selection: AssetSelection | None = None,
+    policy: DownloadPolicy | None = None,
 ) -> Any:
     """Download a STAC Item's assets to a local directory.
 
-    A thin, synchronous wrapper over ``stac_asset.blocking.download_item`` (the
+    A thin, synchronous wrapper over `stac_asset.blocking.download_item` (the
     async `download_item` cannot run inside a live event loop). The per-protocol
     client is chosen by `stac_asset` from each asset href.
 
@@ -220,22 +242,26 @@ def download_item(
         include: Optional asset keys to include (others skipped).
         exclude: Optional asset keys to exclude.
         alternate_assets: Keys of the `alternate-assets` extension to prefer
-            over each asset's own href, in order (e.g. ``["s3"]`` to pull from a
+            over each asset's own href, in order (e.g. `["s3"]` to pull from a
             bucket instead of the HTTPS mirror). Unset by default, which keeps
             the primary href.
         s3_requester_pays: Opt into Requester-Pays for `s3://` assets.
         file_name_strategy: How downloaded files are named — a
             `stac_asset.FileNameStrategy` member or its name as a string
-            (``"file_name"`` keeps the href's file name, ``"key"`` names each
+            (`"file_name"` keeps the href's file name, `"key"` names each
             file after its asset key). Defaults to stac-asset's `FILE_NAME`.
         error_strategy: What happens to the already-downloaded files when a
             download fails — a `stac_asset.ErrorStrategy` member or its name
-            (``"delete"`` or ``"keep"``). Defaults to stac-asset's `DELETE`.
+            (`"delete"` or `"keep"`). Defaults to stac-asset's `DELETE`.
         fail_fast: Raise on the first asset error instead of gathering them all.
         warn: Emit a warning per failed asset instead of raising.
         max_concurrent: Cap on concurrent asset downloads (stac-asset's
             `max_concurrent_downloads`, a downloader argument rather than a
             config field). Must be an integer >= 1; defaults to stac-asset's own limit.
+        selection: `include`, `exclude` and `alternate_assets` as one
+            :class:`~pyramids.stac.AssetSelection`, instead of the separate keywords.
+        policy: The six options from `s3_requester_pays` to `max_concurrent` as one
+            :class:`~pyramids.stac.DownloadPolicy`, instead of the separate keywords.
 
     Returns:
         The downloaded `pystac.Item` (with asset hrefs rewritten to the local
@@ -244,7 +270,8 @@ def download_item(
     Raises:
         OptionalPackageDoesNotExist: When `stac-asset` is not installed.
         ValueError: A strategy was given as a string naming no enum member,
-            or `max_concurrent` is not an integer >= 1.
+            `max_concurrent` is not an integer >= 1, or an object was given next to
+            one of the keywords it stands for.
 
     Examples:
         - Download an item's assets, then build a collection from the locals
@@ -260,6 +287,8 @@ def download_item(
         "download_item",
         item,
         directory,
+        selection,
+        policy,
         include=include,
         exclude=exclude,
         alternate_assets=alternate_assets,
@@ -285,11 +314,13 @@ def download_item_collection(
     fail_fast: bool | None = None,
     warn: bool | None = None,
     max_concurrent: int | None = None,
+    selection: AssetSelection | None = None,
+    policy: DownloadPolicy | None = None,
 ) -> Any:
     """Download every Item's assets from an ItemCollection to a local directory.
 
     The many-item companion of :func:`download_item`, wrapping
-    ``stac_asset.blocking.download_item_collection``. Hand it the result of
+    `stac_asset.blocking.download_item_collection`. Hand it the result of
     :func:`pyramids.stac.search` to take a whole search result offline; the
     returned ItemCollection can then feed
     :meth:`pyramids.dataset.DatasetCollection.from_files`.
@@ -304,15 +335,19 @@ def download_item_collection(
         s3_requester_pays: Opt into Requester-Pays for `s3://` assets.
         file_name_strategy: How downloaded files are named — a
             `stac_asset.FileNameStrategy` member or its name as a string
-            (``"file_name"`` or ``"key"``).
+            (`"file_name"` or `"key"`).
         error_strategy: What happens to the already-downloaded files when a
             download fails — a `stac_asset.ErrorStrategy` member or its name
-            (``"delete"`` or ``"keep"``).
+            (`"delete"` or `"keep"`).
         fail_fast: Raise on the first asset error instead of gathering them all.
         warn: Emit a warning per failed asset instead of raising.
         max_concurrent: Cap on concurrent asset downloads (stac-asset's
             `max_concurrent_downloads`). Must be an integer >= 1; defaults
             to stac-asset's own limit.
+        selection: `include`, `exclude` and `alternate_assets` as one
+            :class:`~pyramids.stac.AssetSelection`, instead of the separate keywords.
+        policy: The six options from `s3_requester_pays` to `max_concurrent` as one
+            :class:`~pyramids.stac.DownloadPolicy`, instead of the separate keywords.
 
     Returns:
         The downloaded `pystac.ItemCollection`, every asset href rewritten to
@@ -321,7 +356,8 @@ def download_item_collection(
     Raises:
         OptionalPackageDoesNotExist: When `stac-asset` is not installed.
         ValueError: A strategy was given as a string naming no enum member,
-            or `max_concurrent` is not an integer >= 1.
+            `max_concurrent` is not an integer >= 1, or an object was given next to
+            one of the keywords it stands for.
 
     Examples:
         - Take a whole search result offline (requires the `[stac]` extra +
@@ -338,6 +374,8 @@ def download_item_collection(
         "download_item_collection",
         item_collection,
         directory,
+        selection,
+        policy,
         include=include,
         exclude=exclude,
         alternate_assets=alternate_assets,
@@ -363,10 +401,12 @@ def download_collection(
     fail_fast: bool | None = None,
     warn: bool | None = None,
     max_concurrent: int | None = None,
+    selection: AssetSelection | None = None,
+    policy: DownloadPolicy | None = None,
 ) -> Any:
     """Download a STAC Collection's own assets to a local directory.
 
-    Wraps ``stac_asset.blocking.download_collection``, which fetches the assets
+    Wraps `stac_asset.blocking.download_collection`, which fetches the assets
     hanging off the Collection itself (overviews, thumbnails, licences — not the
     assets of its Items; for those, search the Collection and call
     :func:`download_item_collection`).
@@ -381,15 +421,19 @@ def download_collection(
         s3_requester_pays: Opt into Requester-Pays for `s3://` assets.
         file_name_strategy: How downloaded files are named — a
             `stac_asset.FileNameStrategy` member or its name as a string
-            (``"file_name"`` or ``"key"``).
+            (`"file_name"` or `"key"`).
         error_strategy: What happens to the already-downloaded files when a
             download fails — a `stac_asset.ErrorStrategy` member or its name
-            (``"delete"`` or ``"keep"``).
+            (`"delete"` or `"keep"`).
         fail_fast: Raise on the first asset error instead of gathering them all.
         warn: Emit a warning per failed asset instead of raising.
         max_concurrent: Cap on concurrent asset downloads (stac-asset's
             `max_concurrent_downloads`). Must be an integer >= 1; defaults
             to stac-asset's own limit.
+        selection: `include`, `exclude` and `alternate_assets` as one
+            :class:`~pyramids.stac.AssetSelection`, instead of the separate keywords.
+        policy: The six options from `s3_requester_pays` to `max_concurrent` as one
+            :class:`~pyramids.stac.DownloadPolicy`, instead of the separate keywords.
 
     Returns:
         The downloaded `pystac.Collection`, its asset hrefs rewritten to the
@@ -398,7 +442,8 @@ def download_collection(
     Raises:
         OptionalPackageDoesNotExist: When `stac-asset` is not installed.
         ValueError: A strategy was given as a string naming no enum member,
-            or `max_concurrent` is not an integer >= 1.
+            `max_concurrent` is not an integer >= 1, or an object was given next to
+            one of the keywords it stands for.
 
     Examples:
         - Fetch a collection's own assets (requires the `[stac]` extra +
@@ -413,6 +458,8 @@ def download_collection(
         "download_collection",
         collection,
         directory,
+        selection,
+        policy,
         include=include,
         exclude=exclude,
         alternate_assets=alternate_assets,

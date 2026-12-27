@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyramids.dataset import Dataset
-    from pyramids.dataset.stac_options import Footprint
+    from pyramids.dataset.stac_options import Footprint, ItemAsset, ItemTime
     from pyramids.netcdf.ugrid.branches import Network
 
 
@@ -303,6 +303,8 @@ class _MeshIO(_MeshEngine):
         asset_roles: Sequence[str] = ("data",),
         footprint: Footprint | None = None,
         variable_name: str | None = None,
+        time: ItemTime | None = None,
+        asset: ItemAsset | None = None,
     ) -> dict[str, Any]:
         """Describe this mesh as a STAC Item: a GeoJSON feature a catalogue can hold.
 
@@ -327,6 +329,10 @@ class _MeshIO(_MeshEngine):
                 `band` and `max_samples` do not apply.
             variable_name: The variable `Footprint(mode="data")` outlines (default: the only
                 one).
+            time: `datetime`, `start_datetime` and `end_datetime` as one
+                :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+            asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+                :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
         Returns:
             dict: The STAC Item.
@@ -366,6 +372,8 @@ class _MeshIO(_MeshEngine):
             asset_roles=asset_roles,
             footprint=footprint,
             variable_name=variable_name,
+            time=time,
+            asset=asset,
         )
 
     def to_dataset(

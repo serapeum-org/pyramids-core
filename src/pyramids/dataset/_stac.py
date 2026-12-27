@@ -58,6 +58,7 @@ from pyramids.base._artifacts import artifact_dir
 from pyramids.base._bbox import Bbox, split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
+from pyramids.base._option_objects import resolve_options
 from pyramids.base._stac_extensions import (
     geotransform_to_affine,
     read_extension_metadata,
@@ -94,6 +95,8 @@ from pyramids.dataset.stac_options import (
     CubeProvenance,
     Footprint,
     GroupFusion,
+    ItemAsset,
+    ItemTime,
     ReadTolerance,
     StacExtensions,
 )
@@ -3562,13 +3565,11 @@ def _proj_fields(
     return fields
 
 
-def _asset_record(
-    href: str, roles: Sequence[str], media_type: str | None
-) -> dict[str, Any]:
+def _asset_record(href: str, asset: ItemAsset) -> dict[str, Any]:
     """Build the record of the Item's one data asset, with a `type` only when it is known."""
-    record: dict[str, Any] = {"href": href, "roles": list(roles)}
-    if media_type is not None:
-        record["type"] = media_type
+    record: dict[str, Any] = {"href": href, "roles": list(asset.roles)}
+    if asset.media_type is not None:
+        record["type"] = asset.media_type
     return record
 
 
@@ -3898,9 +3899,7 @@ def _valid_pixels(dataset: Any, spec: Footprint) -> Any:
     return None if table is None else table.geometry.union_all()
 
 
-def _datetime_properties(
-    moment: Any, start_datetime: Any, end_datetime: Any
-) -> dict[str, Any]:
+def _datetime_properties(time: ItemTime) -> dict[str, Any]:
     """Build the item's three datetime properties.
 
     A null `datetime` is only STAC-valid alongside a start/end range, so when
@@ -3908,22 +3907,20 @@ def _datetime_properties(
     emitting a null-datetime Feature.
 
     Args:
-        moment: The item datetime — a `datetime` or an RFC 3339 string — or
-            `None`.
-        start_datetime: Optional range start, written when given.
-        end_datetime: Optional range end, written when given.
+        time: The moment or the range that the item covers.
 
     Returns:
         `{"datetime": ...}` plus whichever range bounds were given, in schema
         order.
     """
-    if moment is None and not (start_datetime and end_datetime):
+    moment = time.datetime
+    if moment is None and not (time.start_datetime and time.end_datetime):
         moment = _datetime_cls.now(UTC)
     properties: dict[str, Any] = {"datetime": _to_iso(moment)}
-    if start_datetime is not None:
-        properties["start_datetime"] = _to_iso(start_datetime)
-    if end_datetime is not None:
-        properties["end_datetime"] = _to_iso(end_datetime)
+    if time.start_datetime is not None:
+        properties["start_datetime"] = _to_iso(time.start_datetime)
+    if time.end_datetime is not None:
+        properties["end_datetime"] = _to_iso(time.end_datetime)
     return properties
 
 
@@ -3941,6 +3938,8 @@ def to_stac_item(
     bands: BandMetadata | None = None,
     footprint: Footprint | None = None,
     extensions: StacExtensions | None = None,
+    time: ItemTime | None = None,
+    asset: ItemAsset | None = None,
 ) -> dict[str, Any]:
     """Describe a pyramids :class:`~pyramids.dataset.Dataset` as a STAC Item dict.
 
@@ -4016,6 +4015,10 @@ def to_stac_item(
         extensions: Which STAC extension blocks are stamped onto the Item. See
             :class:`~pyramids.dataset.stac_options.StacExtensions`; `None`
             (default) populates both `proj` and `raster`.
+        time: `datetime`, `start_datetime` and `end_datetime` as one
+            :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+        asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+            :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
     Returns:
         A STAC Item as a dict (a GeoJSON Feature with `properties`, `assets`,
@@ -4024,7 +4027,8 @@ def to_stac_item(
     Raises:
         ValueError: The `footprint`'s mode is neither `"bbox"` nor `"data"`
             (raised by :class:`~pyramids.dataset.stac_options.Footprint` itself,
-            when it is constructed).
+            when it is constructed), or `time` or `asset` was given next to one of
+            the keywords it stands for.
 
     Examples:
         - Round-trip a dataset to a STAC Item dict (via the Dataset method):
@@ -4043,6 +4047,23 @@ def to_stac_item(
 
             ```
     """
+    time = resolve_options(
+        time,
+        ItemTime,
+        "time",
+        datetime=datetime,
+        start_datetime=start_datetime,
+        end_datetime=end_datetime,
+    )
+    asset = resolve_options(
+        asset,
+        ItemAsset,
+        "asset",
+        prefix="asset_",
+        asset_key=asset_key,
+        asset_media_type=asset_media_type,
+        asset_roles=asset_roles,
+    )
     band_options = BandMetadata() if bands is None else bands
     footprint_options = Footprint() if footprint is None else footprint
     extension_options = StacExtensions() if extensions is None else extensions
@@ -4062,28 +4083,29 @@ def to_stac_item(
         "pixel",
     )
 
-    properties = _datetime_properties(datetime, start_datetime, end_datetime)
+    properties = _datetime_properties(time)
     stac_extensions: list[str] = []
 
     if extension_options.with_proj and epsg:
         properties.update(_proj_fields(epsg, native_bbox, dataset))
         stac_extensions.append(_PROJECTION_SCHEMA)
 
-    asset = _asset_record(asset_href, asset_roles, asset_media_type)
+    record = _asset_record(asset_href, asset)
+
     if extension_options.with_raster:
-        asset["raster:bands"] = _raster_bands(dataset, band_options)
+        record["raster:bands"] = _raster_bands(dataset, band_options)
         stac_extensions.append(
             "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
         )
 
     if band_options.with_eo:
-        asset["eo:bands"] = [{"name": name} for name in dataset.band_names]
+        record["eo:bands"] = [{"name": name} for name in dataset.band_names]
         stac_extensions.append(
             "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
         )
 
     return _item(
-        item_id, geometry, bbox_4326, properties, {asset_key: asset}, stac_extensions
+        item_id, geometry, bbox_4326, properties, {asset.key: record}, stac_extensions
     )
 
 
@@ -4122,6 +4144,8 @@ def mesh_to_stac_item(
     asset_roles: Sequence[str] = ("data",),
     footprint: Footprint | None = None,
     variable_name: str | None = None,
+    time: ItemTime | None = None,
+    asset: ItemAsset | None = None,
 ) -> dict[str, Any]:
     """Describe a :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` as a STAC Item dict.
 
@@ -4140,10 +4164,35 @@ def mesh_to_stac_item(
         asset_roles: Roles of the asset.
         footprint: How the geometry is derived and rounded.
         variable_name: The variable whose data `Footprint(mode="data")` outlines.
+        time: `datetime`, `start_datetime` and `end_datetime` as one
+            :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+        asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+            :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
     Returns:
         The STAC Item as a dict.
+
+    Raises:
+        ValueError: `time` or `asset` was given next to one of the keywords it stands
+            for.
     """
+    time = resolve_options(
+        time,
+        ItemTime,
+        "time",
+        datetime=datetime,
+        start_datetime=start_datetime,
+        end_datetime=end_datetime,
+    )
+    asset = resolve_options(
+        asset,
+        ItemAsset,
+        "asset",
+        prefix="asset_",
+        asset_key=asset_key,
+        asset_media_type=asset_media_type,
+        asset_roles=asset_roles,
+    )
     spec = Footprint() if footprint is None else footprint
     epsg = mesh.epsg
     native_bbox = [float(edge) for edge in mesh.total_bounds]
@@ -4151,16 +4200,16 @@ def mesh_to_stac_item(
         spec, epsg, native_bbox, partial(_valid_faces, mesh, variable_name), "face"
     )
 
-    if datetime is None and start_datetime is None and end_datetime is None:
-        datetime, start_datetime, end_datetime = _mesh_moments(mesh)
-    properties = _datetime_properties(datetime, start_datetime, end_datetime)
+    if time == ItemTime():
+        time = _mesh_time(mesh)
+    properties = _datetime_properties(time)
     stac_extensions = []
     if epsg:
         properties.update(_proj_fields(epsg, native_bbox))
         stac_extensions.append(_PROJECTION_SCHEMA)
-    asset = _asset_record(asset_href, asset_roles, asset_media_type)
+    record = _asset_record(asset_href, asset)
     return _item(
-        item_id, geometry, bbox, properties, {asset_key: asset}, stac_extensions
+        item_id, geometry, bbox, properties, {asset.key: record}, stac_extensions
     )
 
 
@@ -4184,25 +4233,29 @@ def _valid_faces(mesh: Any, variable_name: str | None) -> Any:
     return None if table is None else table.union_all()
 
 
-def _mesh_moments(mesh: Any) -> tuple[str | None, str | None, str | None]:
-    """The moment or the range a mesh's own steps cover.
+def _mesh_time(mesh: Any) -> ItemTime:
+    """The moment or the range that a mesh's own steps cover.
 
     Args:
         mesh: The mesh to read.
 
     Returns:
-        `(datetime, start, end)`: one moment for a single dated step, a range for several, and
-        three `None` when the steps are not dates of the standard calendar.
+        One moment for a single dated step, a range for several, and the empty default when the
+        steps are not dates of the standard calendar.
     """
     stamps = mesh.time_stamp
-    moments: tuple[str | None, str | None, str | None] = (None, None, None)
+    time = ItemTime()
     if stamps and all(isinstance(stamp, np.datetime64) for stamp in stamps):
         first, last = (
             str(np.datetime_as_string(edge.astype("datetime64[s]"), timezone="UTC"))
             for edge in (min(stamps), max(stamps))
         )
-        moments = (first, None, None) if len(stamps) == 1 else (None, first, last)
-    return moments
+        time = (
+            ItemTime(datetime=first)
+            if len(stamps) == 1
+            else ItemTime(start_datetime=first, end_datetime=last)
+        )
+    return time
 
 
 __all__ = ["from_point", "from_stac", "to_stac_item"]

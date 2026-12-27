@@ -44,10 +44,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
     extra_hint,
     import_pystac_client,
 )
+from pyramids.dataset.stac_options import SearchCriteria
 from pyramids.stac._clients import resolved_client
 from pyramids.stac.client import open_client
 
@@ -176,18 +178,19 @@ def search_collections(
     max_collections: int | None = None,
     limit: int | None = None,
     signer: Any = None,
+    criteria: SearchCriteria | None = None,
 ) -> list[dict[str, Any]]:
     """Search the endpoint's collections at the API, returning them as dicts.
 
     The collection-level counterpart of :func:`pyramids.stac.search`: the
     narrowing happens server-side, so an endpoint publishing hundreds of
     collections never has to be enumerated client-side. Requires the
-    ``COLLECTION_SEARCH`` conformance class; free-text `q` additionally requires
-    ``COLLECTION_SEARCH_FREE_TEXT``. Use :func:`list_collections` when the
+    `COLLECTION_SEARCH` conformance class; free-text `q` additionally requires
+    `COLLECTION_SEARCH_FREE_TEXT`. Use :func:`list_collections` when the
     endpoint supports neither.
 
     Args:
-        client_or_url: An open ``pystac_client.Client``, or a STAC API root URL
+        client_or_url: An open `pystac_client.Client`, or a STAC API root URL
             (opened via :func:`pyramids.stac.open_client`, wiring `signer`).
         q: Optional free-text query matched against collection text fields
             (title, description, keywords).
@@ -195,10 +198,10 @@ def search_collections(
             whose spatial extent intersects it.
         datetime: Optional RFC 3339 datetime or interval string; keeps
             collections whose temporal extent intersects it.
-        query: Optional ``query`` extension dict.
+        query: Optional `query` extension dict.
         filter: Optional CQL2 filter (cql2-json dict or cql2-text string).
         sortby: Optional sort specification forwarded to the API.
-        fields: Optional ``fields`` extension selection (include/exclude dict or
+        fields: Optional `fields` extension selection (include/exclude dict or
             list of field names). Trimming required fields yields partial
             collection dicts.
         max_collections: Optional cap on the total number of collections
@@ -209,14 +212,19 @@ def search_collections(
             from a URL here is closed again before this returns, while one
             passed in is left open for the caller to keep using.
 
+        criteria: `bbox`, `datetime`, `query`, `filter`, `sortby`, `fields` and
+            `limit` as one :class:`~pyramids.stac.SearchCriteria`, instead of the
+            separate keywords.
+
     Returns:
         One dict per matching collection, in the order the API returned them.
 
     Raises:
         OptionalPackageDoesNotExist: When `pystac-client` is not installed.
         ValueError: When the endpoint does not advertise the
-            ``COLLECTION_SEARCH`` conformance class, or when `q` is given and it
-            does not advertise ``COLLECTION_SEARCH_FREE_TEXT``.
+            `COLLECTION_SEARCH` conformance class, or when `q` is given and it
+            does not advertise `COLLECTION_SEARCH_FREE_TEXT`. Also when
+            `criteria` is given next to one of the keywords it stands for.
 
     Examples:
         - Find the elevation collections of a catalog (requires the `[stac]`
@@ -233,6 +241,18 @@ def search_collections(
 
             ```
     """
+    criteria = resolve_options(
+        criteria,
+        SearchCriteria,
+        "criteria",
+        bbox=bbox,
+        datetime=datetime,
+        query=query,
+        filter=filter,
+        sortby=sortby,
+        fields=fields,
+        limit=limit,
+    )
     import_pystac_client(_STAC_INSTALL_HINT)
     from pystac_client import ConformanceClasses
 
@@ -255,14 +275,14 @@ def search_collections(
 
         result = client.collection_search(
             q=q,
-            bbox=bbox,
-            datetime=datetime,
-            query=query,
-            filter=filter,
-            sortby=sortby,
-            fields=fields,
+            bbox=criteria.bbox,
+            datetime=criteria.datetime,
+            query=criteria.query,
+            filter=criteria.filter,
+            sortby=criteria.sortby,
+            fields=criteria.fields,
             max_collections=max_collections,
-            limit=limit,
+            limit=criteria.limit,
         )
         # Materialised inside the scope: `collections_as_dicts` is a generator
         # that pages at the API, so it must be drained before the session goes.

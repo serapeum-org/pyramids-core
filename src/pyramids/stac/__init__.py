@@ -7,13 +7,13 @@ every asset resolves to a GDAL-backed :class:`~pyramids.dataset.Dataset`.
 Search and discovery, and authentication:
 
 - :func:`search` — a typed item search bounded at the API (AOI, time, CQL2),
-  returning the matched ``ItemCollection``.
+  returning the matched `ItemCollection`.
 - :func:`item_search` — the same query left **unexecuted**, so the total hit
-  count (``.matched()``) and page-by-page iteration stay available.
+  count (`.matched()`) and page-by-page iteration stay available.
 - :func:`list_collections` / :func:`search_collections` — what the endpoint
   publishes: every collection it advertises, or the subset the API itself
   narrows to (free text, bbox, time, CQL2).
-- :func:`get_queryables` — the JSON Schema of the fields a CQL2 ``filter`` may
+- :func:`get_queryables` — the JSON Schema of the fields a CQL2 `filter` may
   reference, endpoint-wide or merged over named collections.
 - :func:`open_client` — open a `pystac-client` Client with a signer wired into
   both of its hooks (requires the `[stac]` extra).
@@ -88,6 +88,8 @@ signature is a flat wall of flags:
   dataset's extent (bounding rectangle or valid-pixel polygon) and rounded.
 - :class:`StacExtensions` — which extension blocks (`proj`, `raster`) get
   stamped onto the emitted Item.
+- :class:`ItemTime` / :class:`ItemAsset` — the moment or range an Item covers, and
+  the key, media type and roles of its asset. Also accepted as separate keywords.
 - :class:`Alignment` — which grid a cube's pixels land on, and how they get
   there (target grid, whether to resample, which algorithm).
 - :class:`ReadTolerance` — what to do with an Item whose asset is not usable: a
@@ -98,6 +100,14 @@ signature is a flat wall of flags:
   the way in (rescaling to physical units, `stac_cfg` overrides and aliases).
 - :class:`CubeProvenance` — what STAC metadata rides along on the built cube
   (the per-timestep property table, and `eo:bands`-derived band names).
+
+The searches and downloads above also take their shared options either as separate
+keywords or as objects:
+
+- :class:`SearchCriteria` — what a search matches and how the API returns it, for
+  :func:`search`, :func:`item_search` and :func:`search_collections`.
+- :class:`AssetSelection` / :class:`DownloadPolicy` — which assets a download
+  fetches, and how, for the three `download_*` functions.
 
 Where STAC code belongs, from the bottom up. Each layer imports only the ones above
 it in this list:
@@ -139,11 +149,16 @@ from pyramids.dataset._stac_config import AssetMetadataWarning
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
+    AssetSelection,
     BandMetadata,
     CubeProvenance,
+    DownloadPolicy,
     Footprint,
     GroupFusion,
+    ItemAsset,
+    ItemTime,
     ReadTolerance,
+    SearchCriteria,
     StacExtensions,
 )
 from pyramids.stac._geoparquet import (
@@ -193,14 +208,19 @@ __all__ = [
     "AnonymousSigner",
     "AssetMetadataWarning",
     "AssetRead",
+    "AssetSelection",
     "AssetVerificationWarning",
     "BandMetadata",
     "BearerTokenSigner",
     "CubeProvenance",
+    "DownloadPolicy",
     "Footprint",
     "GroupFusion",
+    "ItemAsset",
+    "ItemTime",
     "ReadTolerance",
     "STAC_WINDOW_CRS",
+    "SearchCriteria",
     "Signer",
     "StacExtensions",
     "affine_to_geotransform",

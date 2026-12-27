@@ -67,7 +67,8 @@ Two STAC entry points live on the raster classes (documented there):
 - **`Dataset.to_stac_item(item_id, *, asset_href, …, bands, footprint, extensions)`** —
   describe a raster as a STAC Item dict, with `BandMetadata` choosing how much per-band
   metadata is published, `Footprint` how the geometry and bbox are derived, and
-  `StacExtensions` which extension blocks (`proj`, `raster`) are stamped.
+  `StacExtensions` which extension blocks (`proj`, `raster`) are stamped. The moment and
+  the asset's key, media type and roles can also be given as `ItemTime` and `ItemAsset`.
   See [I/O](../dataset/io.md).
 
 ## Install
@@ -88,9 +89,14 @@ live-endpoint notebook for
 
 ## Option objects
 
-The frozen, all-defaulted groups the two entry points take. Each is re-exported
+The frozen, all-defaulted groups that the entry points take. Each is re-exported
 from `pyramids.stac`, so `from pyramids.stac import Alignment, Footprint` is the
 import to use.
+
+`SearchCriteria` is shared by `search`, `item_search` and `search_collections`;
+`AssetSelection` and `DownloadPolicy` by the three `download_*` functions. These, and
+`ItemTime` and `ItemAsset`, stand for keywords that the functions also still take one by
+one. Use one form or the other for a group: passing both raises `ValueError`.
 
 <a id="options"></a>
 

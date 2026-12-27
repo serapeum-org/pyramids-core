@@ -319,3 +319,38 @@ def test_raster_and_mesh_items_share_their_writers():
             f"dataset/_stac.py writes {field} in {stac.count(field)} places; `_proj_fields` is its "
             f"only writer (#2047)."
         )
+
+
+def test_the_stac_entry_points_resolve_their_option_objects():
+    """Each group of STAC keywords is turned into its object once per entry point (#2048).
+
+    `search` hands the object on to `item_search` instead of the seven separate keywords, and the
+    three downloads share one resolving function. A `limit=limit` outside a `resolve_options` call
+    means that the keywords are being threaded through by hand again.
+    """
+    expected = {
+        "stac/search.py": {"SearchCriteria": 2},
+        "stac/collections.py": {"SearchCriteria": 1},
+        "stac/download.py": {"AssetSelection": 1, "DownloadPolicy": 1},
+        "dataset/_stac.py": {"ItemTime": 2, "ItemAsset": 2},
+    }
+    for module, groups in expected.items():
+        text = "".join(_read(module).split())
+        for group, calls in groups.items():
+            keyword = {
+                "SearchCriteria": "criteria",
+                "AssetSelection": "selection",
+                "DownloadPolicy": "policy",
+                "ItemTime": "time",
+                "ItemAsset": "asset",
+            }[group]
+            found = text.count(f'resolve_options({keyword},{group},"{keyword}",')
+            assert found == calls, (
+                f"{module} resolves {group} at {found} place(s), not {calls}. Every entry point "
+                f"has to accept the object and the separate keywords through `resolve_options`."
+            )
+
+    search = _read("stac/search.py")
+    assert search.count("sortby=sortby") == 2 == search.count("resolve_options("), (
+        "stac/search.py passes the search keywords on one by one; pass `criteria=` instead (#2048)."
+    )

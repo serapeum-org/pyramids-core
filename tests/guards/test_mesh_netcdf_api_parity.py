@@ -499,6 +499,8 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             'bands',
             'footprint',
             'extensions',
+            'time',
+            'asset',
         ),
         (
             'item_id',
@@ -511,6 +513,8 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             'asset_roles',
             'footprint',
             'variable_name',
+            'time',
+            'asset',
         ),
     ),
     "io.to_xyz": (('bands', 'path'), ('variable',)),

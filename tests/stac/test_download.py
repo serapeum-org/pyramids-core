@@ -25,6 +25,7 @@ import pytest
 
 import pyramids.stac.download as dl_mod
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.dataset.stac_options import AssetSelection, DownloadPolicy
 from pyramids.stac.download import (
     download_collection,
     download_item,
@@ -535,7 +536,13 @@ class TestAgainstTheRealConfig:
     def test_every_forwarded_name_is_a_declared_config_field(self):
         """No kwarg pyramids builds is unknown to the real Config."""
         declared = {field.name for field in dataclasses.fields(stac_asset.Config)}
-        forwarded = set(dl_mod._config_kwargs(stac_asset, dict(self._ALL_OPTIONS)))
+        options = dict(self._ALL_OPTIONS)
+        chosen = {k: options.pop(k) for k in ("include", "exclude", "alternate_assets")}
+        forwarded = set(
+            dl_mod._config_kwargs(
+                stac_asset, AssetSelection(**chosen), DownloadPolicy(**options)
+            )
+        )
         unknown = sorted(forwarded - declared)
         assert unknown == [], (
             f"stac_asset.Config declares no such field(s): {unknown}; "

@@ -71,7 +71,13 @@ from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
-    from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
+    from pyramids.dataset.stac_options import (
+        BandMetadata,
+        Footprint,
+        ItemAsset,
+        ItemTime,
+        StacExtensions,
+    )
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.engines._base import _Engine
@@ -2235,6 +2241,8 @@ class _IO(_Engine["Dataset"]):
         bands: BandMetadata | None = None,
         footprint: Footprint | None = None,
         extensions: StacExtensions | None = None,
+        time: ItemTime | None = None,
+        asset: ItemAsset | None = None,
     ) -> dict:
         """Describe this raster as a STAC Item dict (proj + raster extensions).
 
@@ -2256,6 +2264,10 @@ class _IO(_Engine["Dataset"]):
             bands: Per-band metadata for the raster extension.
             footprint: Override for the computed footprint.
             extensions: Extra STAC extensions to declare.
+            time: `datetime`, `start_datetime` and `end_datetime` as one
+                :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+            asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+                :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
         Returns:
             dict: Plain STAC-JSON (pystac is not required).
@@ -2276,6 +2288,8 @@ class _IO(_Engine["Dataset"]):
             bands=bands,
             footprint=footprint,
             extensions=extensions,
+            time=time,
+            asset=asset,
         )
 
     def _flatten_cells(
