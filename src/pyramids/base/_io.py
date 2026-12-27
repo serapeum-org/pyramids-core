@@ -603,6 +603,54 @@ def _tar_file_members(archive: tarfile.TarFile, file_i: int) -> list[str]:
     return members
 
 
+def _named_member_path(
+    path: str, prefix: str, archive_exts: tuple[str, ...]
+) -> str | None:
+    """The `/vsi*` path of the member that `path` names inside an archive.
+
+    The archive ends at the first path segment with an archive extension, in any case.
+    What follows is the member. GDAL separates the parts of a member with `/` on every
+    platform, so a Windows separator is rewritten there, as :func:`_member_at` does for
+    a member it picks itself. The path of the archive stays as the caller wrote it.
+
+    Args:
+        path: The path as the caller wrote it.
+        prefix: The `/vsi*/` handler of the archive kind.
+        archive_exts: Endings, in lower case, of a path that names an archive and not a
+            member. An archive in a folder called `x.zip` would otherwise be taken for a
+            member of that folder.
+
+    Returns:
+        The path for GDAL, or `None` when `path` names an archive without a member.
+
+    Examples:
+        - The extension may be in any case, and the separators of either kind:
+            ```python
+            >>> _named_member_path("DATA.ZIP/roads.shp", "/vsizip/", (".zip",))
+            '/vsizip/DATA.ZIP/roads.shp'
+            >>> _named_member_path("data.zip" + chr(92) + "sub" + chr(92) + "a.tif", "/vsizip/", (".zip",))
+            '/vsizip/data.zip/sub/a.tif'
+
+            ```
+        - An archive on its own names no member:
+            ```python
+            >>> _named_member_path("data.zip", "/vsizip/", (".zip",)) is None
+            True
+
+            ```
+    """
+    match = remote._ARCHIVE_SEGMENT_RE.search(path)
+    named: str | None = None
+    if (
+        match is not None
+        and match.end() < len(path)
+        and not path.lower().endswith(archive_exts)
+    ):
+        member = path[match.end() + 1 :].replace("\\", "/")
+        named = f"{prefix}{path[: match.end()]}/{member}"
+    return named
+
+
 def _get_zip_path(path: str, file_i: int = 0):
     """Get Zip Path.
 
@@ -658,9 +706,8 @@ def _get_zip_path(path: str, file_i: int = 0):
           ```
     """
     # get a list of files inside the compressed file
-    if path.__contains__(".zip") and not path.endswith(".zip"):
-        vsi_path = f"{_VSIZIP}{path}"
-    else:
+    vsi_path = _named_member_path(path, _VSIZIP, (".zip",))
+    if vsi_path is None:
         # Close deterministically instead of relying on the temporary's refcount
         # dropping to zero. CPython happens to release it immediately, but that
         # is an implementation detail — under a non-refcounting runtime (PyPy) or
@@ -794,9 +841,9 @@ def _get_tar_path(path: str, file_i: int = 0):
 
             ```
     """
-    if ".tar" in path and not path.endswith((".tar", ".tgz", ".tar.gz", ".tar.bz2")):
-        vsi_path = f"{_VSITAR}{path}"
-    else:
+    archive_exts = (".tar", ".tgz", ".tar.gz", ".tar.bz2")
+    vsi_path = _named_member_path(path, _VSITAR, archive_exts)
+    if vsi_path is None:
         try:
             with tarfile.open(path) as archive:
                 members = _tar_file_members(archive, file_i)
