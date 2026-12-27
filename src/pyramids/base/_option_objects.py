@@ -33,7 +33,7 @@ def resolve_options(
         group: The dataclass of the group. Every field that `separate` names needs a
             default.
         keyword: The name of the parameter that takes the object, for the message.
-        prefix: Prefix that the separate keywords have and the fields do not, such as
+        prefix: Prefix that separate keywords may have and the fields do not, such as
             `"asset_"` for a keyword `asset_key` and a field `key`.
         **separate: The separate keywords and their values.
 
@@ -72,9 +72,9 @@ def resolve_options(
     else:
         defaults = {field.name: field.default for field in fields(group)}  # type: ignore[arg-type]
         passed = [
-            f"{prefix}{name}="
-            for name, value in values.items()
-            if not _is_default(value, defaults[name])
+            f"{name}="
+            for name, value in separate.items()
+            if not _is_default(value, defaults[name.removeprefix(prefix)])
         ]
         if passed:
             raise ValueError(

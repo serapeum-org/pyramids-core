@@ -42,6 +42,7 @@ from osgeo import gdal
 from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox, seam_halves, validate_bbox
 from pyramids.base._ogc_api import gdal_http_config, not_advertised
+from pyramids.base._ogc_options import OgcService
 
 if TYPE_CHECKING:
     from pyramids.feature.collection import FeatureCollection
@@ -84,8 +85,7 @@ def read_ogc_layer(
     layer: str,
     *,
     read_kwargs: dict[str, Any],
-    auth: tuple[str, str] | None,
-    timeout: float,
+    service: OgcService,
     error_cls: type[Exception],
     read_fail_prefix: str,
     output_crs: str | None,
@@ -94,45 +94,44 @@ def read_ogc_layer(
 
     The tail shared verbatim by :func:`pyramids.feature._wfs.from_wfs` and
     :func:`pyramids.feature._oapif.from_ogc_features`: install the GDAL HTTP config
-    (auth + timeout + retries), read the ``connection`` with the assembled filters,
-    normalise any read failure to ``error_cls``, wrap the frame, and optionally
+    (auth + timeout + retries), read the `connection` with the assembled filters,
+    normalise any read failure to `error_cls`, wrap the frame, and optionally
     reproject. Only the connection string, discovery step, error class and
     failure-message wording differ between the two readers.
 
-    A ``west > east`` bbox in ``read_kwargs`` is split at the 180 degree meridian
+    A `west > east` bbox in `read_kwargs` is split at the 180 degree meridian
     by :func:`pyramids.base._coverage.seam_halves` and read as two requests, whose
     features are unioned by :func:`merge_seam_halves`. This is a **behaviour
-    change** relative to ``origin/main``, where such a bbox was refused before any
+    change** relative to `origin/main`, where such a bbox was refused before any
     request went out. A non-wrapping bbox still makes exactly one request with the
     exact filters it was given, and a failure on either half raises the same
     branded message a single failed read raises.
 
     The split is at ±180, so it reads the bbox as lon/lat degrees — the convention
-    the OGC ``bbox`` parameter declares (CRS84 by default for OGC API – Features).
+    the OGC `bbox` parameter declares (CRS84 by default for OGC API – Features).
     A service whose default CRS is projected has no seam at ±180, and a wrapping
     bbox against one is a caller mistake this cannot detect.
 
     Args:
-        fc_cls: The ``FeatureCollection`` class to construct.
-        connection: The GDAL OGR connection string (``WFS:…`` / ``OAPIF:…``).
+        fc_cls: The `FeatureCollection` class to construct.
+        connection: The GDAL OGR connection string (`WFS:…` / `OAPIF:…`).
         layer: The layer / collection to read.
         read_kwargs: The assembled pyogrio/GDAL read filters (see :func:`read_kwargs`).
-        auth: Optional ``(user, password)`` for HTTP Basic auth.
-        timeout: Request timeout in seconds.
+        service: The service, for its credentials and timeout.
         error_cls: Exception type to raise on read failure / missing CRS.
         read_fail_prefix: Message prefix for a read failure (kept per-reader so the
-            existing wording — ``"WFS GetFeature failed for"`` / ``"OGC API items
-            request failed for"`` — is preserved).
-        output_crs: Optional CRS to reproject to; ``None`` leaves the server CRS.
+            existing wording — `"WFS GetFeature failed for"` / `"OGC API items
+            request failed for"` — is preserved).
+        output_crs: Optional CRS to reproject to; `None` leaves the server CRS.
 
     Returns:
-        FeatureCollection: The read features, reprojected to ``output_crs`` if given.
+        FeatureCollection: The read features, reprojected to `output_crs` if given.
 
     Raises:
-        Exception: ``error_cls`` — the read failed, or ``output_crs`` was requested
+        Exception: `error_cls` — the read failed, or `output_crs` was requested
             but the result carries no CRS.
     """
-    config = gdal_http_config(auth, timeout)
+    config = gdal_http_config(service.auth, service.timeout)
     bbox = read_kwargs.get("bbox")
     # One window when the bbox does not wrap (or there is none), two when it does.
     # `seam_halves` hands a non-wrapping box back untouched, so the common path

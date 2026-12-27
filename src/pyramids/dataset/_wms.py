@@ -65,6 +65,7 @@ from pyramids.base._errors import CoverageError, WMSError
 from pyramids.base._grid import grid_size
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import not_advertised
+from pyramids.base._ogc_options import OgcService
 from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset._subdataset import subdatasets_of
 
@@ -685,7 +686,7 @@ def _collect_halves(fetch: Any, windows: list[Any], seam_offset: float) -> gdal.
 
 def from_wms(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     layers: str | list[str] | tuple[str, ...],
     bbox: Bbox,
@@ -698,8 +699,6 @@ def from_wms(
     output_crs: str | None,
     output: str | Path | None,
     resample: str,
-    auth: tuple[str, str] | None,
-    timeout: float,
 ) -> Dataset:
     """Render a WMS ``GetMap`` window and return a :class:`Dataset`.
 
@@ -730,12 +729,12 @@ def from_wms(
     layers_value = _layers_value(layers)
     _check_seam_bbox(window, crs)
     windows = _seam_windows(window, _output_size(window, size, resolution))
-    config = _gdal_http_config(auth, timeout)
+    config = _gdal_http_config(service.auth, service.timeout)
 
     def fetch(request: Any) -> gdal.Dataset:
         """Render one ``(bbox, size)`` window through its own ``GetMap``."""
         descriptor = _wms_descriptor(
-            endpoint,
+            service.endpoint,
             layers_value,
             crs,
             image_format,
@@ -765,7 +764,7 @@ def from_wms(
 
 def from_wmts(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     layer: str,
     bbox: Bbox,
@@ -776,8 +775,6 @@ def from_wmts(
     output_crs: str | None,
     output: str | Path | None,
     resample: str,
-    auth: tuple[str, str] | None,
-    timeout: float,
 ) -> Dataset:
     """Crop a WMTS layer to ``bbox`` and return a :class:`Dataset`.
 
@@ -804,8 +801,9 @@ def from_wmts(
     _check_seam_bbox(window, crs)
     res = _resolution_pair(resolution)
     halves = _seam_halves(window)
+    endpoint = service.endpoint
     connection = _wmts_connection(endpoint, layer, tile_matrix_set)
-    config = _gdal_http_config(auth, timeout)
+    config = _gdal_http_config(service.auth, service.timeout)
     with gdal.config_options(config):
         try:
             src = _open(connection, layer, "WMTS")

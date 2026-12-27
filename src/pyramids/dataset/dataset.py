@@ -53,6 +53,7 @@ from pyramids.base._errors import (
     FileFormatNotSupportedError,
     NoDataSentinelWarning,
 )
+from pyramids.base._ogc_options import OgcService, resolve_service
 from pyramids.base._packing import (
     carry_band_packing,
 )
@@ -4261,7 +4262,7 @@ class Dataset(RasterBase):
     @classmethod
     def from_wcs(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         coverage: str,
         bbox: Bbox,
@@ -4283,135 +4284,137 @@ class Dataset(RasterBase):
 
         Fetches a windowed subset of a coverage from a WCS server and returns it
         as a :class:`Dataset`. The transport is GDAL's native WCS driver, so the
-        WCS ``1.0.0`` vs ``2.0.x`` dialect fork — ``bbox`` + ``resx/resy`` versus
-        named-axis ``subsets`` + ``scaling`` — is handled inside GDAL; the caller
-        always supplies a single lon/lat ``bbox`` (plus optional ``resolution``
-        and ``output_crs``).
+        WCS `1.0.0` vs `2.0.x` dialect fork — `bbox` + `resx/resy` versus
+        named-axis `subsets` + `scaling` — is handled inside GDAL; the caller
+        always supplies a single lon/lat `bbox` (plus optional `resolution`
+        and `output_crs`).
 
         Two things GDAL does **not** do for every server, which this method adds:
 
         * **CRS shim.** Some servers advertise a coverage CRS under an authority
           code absent from the local PROJ database (notably ISRIC SoilGrids'
-          ``EPSG:152160``, a custom Interrupted Goode Homolosine). GDAL then opens
+          `EPSG:152160`, a custom Interrupted Goode Homolosine). GDAL then opens
           the coverage without a spatial reference and cannot place the request
-          window. Pass ``coverage_crs`` with the coverage's real CRS and it is
+          window. Pass `coverage_crs` with the coverage's real CRS and it is
           attached client-side.
-        * **bbox reprojection.** ``bbox`` is given in ``crs`` (lon/lat by
-          default) and transformed into the coverage's native CRS with ``pyproj``
+        * **bbox reprojection.** `bbox` is given in `crs` (lon/lat by
+          default) and transformed into the coverage's native CRS with `pyproj`
           before the request, so subsetting lands on the correct pixels even when
           the server only honours its native CRS.
 
-        For a **``GetCoverage``-only endpoint** — a "WCS shim" that returns
-        ``502``/``400`` for ``GetCapabilities``/``DescribeCoverage`` but serves
-        ``GetCoverage`` (e.g. Copernicus EDO/GDO) — pass ``direct=True``. That skips
-        both discovery steps and issues a KVP ``GetCoverage`` built straight from
-        ``coverage`` / ``crs`` / ``bbox`` / ``wcs_format`` / ``extra_params``, so the
-        caller owns correctness (no capabilities check). For WCS ``2.0.x`` the
-        ``SUBSET`` axis labels default to ``("Long", "Lat")`` for a geographic
-        ``crs`` — override with ``subset_axes`` if the server names its axes
+        For a **`GetCoverage`-only endpoint** — a "WCS shim" that returns
+        `502`/`400` for `GetCapabilities`/`DescribeCoverage` but serves
+        `GetCoverage` (e.g. Copernicus EDO/GDO) — pass `direct=True`. That skips
+        both discovery steps and issues a KVP `GetCoverage` built straight from
+        `coverage` / `crs` / `bbox` / `wcs_format` / `extra_params`, so the
+        caller owns correctness (no capabilities check). For WCS `2.0.x` the
+        `SUBSET` axis labels default to `("Long", "Lat")` for a geographic
+        `crs` — override with `subset_axes` if the server names its axes
         differently.
 
         A non-conformant shim may also reject the spec KVP spellings themselves: the
-        Copernicus EDO/GDO MapServer ``500``s on the uppercase ``COVERAGEID`` key and
-        on ``SUBSETTINGCRS=`` (it wants a lowercase ``coverageID`` and the WCS-1.x
-        ``CRS=``). In direct mode ``extra_params`` can override a built-in KVP by key,
-        so pass ``extra_params={"coverageID": <id>, "CRS": <crs>}`` to hand such a
+        Copernicus EDO/GDO MapServer `500`s on the uppercase `COVERAGEID` key and
+        on `SUBSETTINGCRS=` (it wants a lowercase `coverageID` and the WCS-1.x
+        `CRS=`). In direct mode `extra_params` can override a built-in KVP by key,
+        so pass `extra_params={"coverageID": <id>, "CRS": <crs>}` to hand such a
         server its exact spelling — the override replaces the built-in rather than
         duplicating it.
 
         Args:
             endpoint: The WCS service URL, including any server-specific query
-                prefix (e.g. ``"https://maps.isric.org/mapserv?map=/map/nitrogen.map"``).
+                prefix (e.g. `"https://maps.isric.org/mapserv?map=/map/nitrogen.map"`).
                 Catalog / coverage-name routing belongs in the calling layer, not
                 here.
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
             coverage: The coverage identifier as advertised by
-                ``GetCapabilities`` (e.g. ``"nitrogen_0-5cm_mean"``). A value the
+                `GetCapabilities` (e.g. `"nitrogen_0-5cm_mean"`). A value the
                 server does not advertise raises :class:`ValueError`.
-            bbox: ``(minx, miny, maxx, maxy)`` in ``crs`` order (lon/lat for the
-                default ``"EPSG:4326"``). ``minx > maxx`` reads as a window crossing
+            bbox: `(minx, miny, maxx, maxy)` in `crs` order (lon/lat for the
+                default `"EPSG:4326"`). `minx > maxx` reads as a window crossing
                 the antimeridian, the same wrap :meth:`crop` accepts: it is fetched
-                as two ``GetCoverage`` requests either side of the 180 degree seam
+                as two `GetCoverage` requests either side of the 180 degree seam
                 and concatenated into one raster whose longitude runs on past it
-                (``170 .. 180`` then ``180 .. 190``). Both halves are read off a
+                (`170 .. 180` then `180 .. 190`). Both halves are read off a
                 single open connection, so they come from the same source lattice
                 and stitch without resampling, and a half that misses the coverage
-                is skipped rather than requested. ``output_crs``, ``resolution`` and
-                ``output`` are applied once, to the merged raster. In ``direct``
+                is skipped rather than requested. `output_crs`, `resolution` and
+                `output` are applied once, to the merged raster. In `direct`
                 mode there is no shared connection: the halves are two separate
-                ``GetCoverage`` requests, snapped to ``resolution`` so they land on
-                one lattice. Pass a ``resolution`` for a wrapping ``direct`` read —
+                `GetCoverage` requests, snapped to `resolution` so they land on
+                one lattice. Pass a `resolution` for a wrapping `direct` read —
                 without one nothing constrains the server to grid the two halves
                 alike, and a mismatch is refused rather than stitched.
-            crs: CRS of ``bbox``. Defaults to ``"EPSG:4326"``.
+            crs: CRS of `bbox`. Defaults to `"EPSG:4326"`.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). ``None`` (default) keeps the coverage's
+                :meth:`to_crs` accepts). `None` (default) keeps the coverage's
                 native CRS.
-            resolution: Output pixel size in the units of ``output_crs`` (or the
-                native CRS when ``output_crs`` is ``None``). A scalar gives square
-                pixels; an ``(x_res, y_res)`` pair gives non-square pixels.
-                ``None`` (default) keeps the coverage's native resolution.
-            version: Force a WCS protocol version (``"1.0.0"``, ``"2.0.1"``, …).
-                ``None`` (default) lets GDAL negotiate from the server's
+            resolution: Output pixel size in the units of `output_crs` (or the
+                native CRS when `output_crs` is `None`). A scalar gives square
+                pixels; an `(x_res, y_res)` pair gives non-square pixels.
+                `None` (default) keeps the coverage's native resolution.
+            version: Force a WCS protocol version (`"1.0.0"`, `"2.0.1"`, …).
+                `None` (default) lets GDAL negotiate from the server's
                 capabilities. Note that some MapServer builds silently downgrade a
-                requested ``2.0.x`` to ``1.0.0``.
+                requested `2.0.x` to `1.0.0`.
             coverage_crs: The coverage's CRS, used only when the server's
                 advertised CRS does not resolve in PROJ (see the CRS-shim note).
-                Any proj4 / WKT / authority string ``pyproj`` understands.
-            wcs_format: Optional GDAL ``PreferredFormat`` for the ``GetCoverage``
-                response (e.g. ``"GEOTIFF_INT16"``). ``None`` lets GDAL pick from
+                Any proj4 / WKT / authority string `pyproj` understands.
+            wcs_format: Optional GDAL `PreferredFormat` for the `GetCoverage`
+                response (e.g. `"GEOTIFF_INT16"`). `None` lets GDAL pick from
                 the coverage's advertised formats.
             output: Optional path to also write the result to as a GeoTIFF. The
                 method still returns the :class:`Dataset`.
-            resample: Resampling method for the ``output_crs`` / ``resolution``
-                warp. Defaults to ``"nearest"``.
-            auth: Optional ``(username, password)`` for Basic-authed services.
+            resample: Resampling method for the `output_crs` / `resolution`
+                warp. Defaults to `"nearest"`.
+            auth: Optional `(username, password)` for Basic-authed services.
             timeout: HTTP timeout in seconds for the metadata / coverage
-                requests. Defaults to ``60.0``.
-            extra_params: Optional extra ``GetCoverage`` query parameters folded
+                requests. Defaults to `60.0`.
+            extra_params: Optional extra `GetCoverage` query parameters folded
                 into the request (a workaround hook for server quirks). In direct
                 mode a key that matches a built-in KVP (case-insensitively, with the
-                cross-version pairs ``CRS``/``SUBSETTINGCRS`` and
-                ``COVERAGE``/``COVERAGEID`` each treated as one) *overrides* it with
-                the given spelling and value — e.g. ``{"coverageID": "spaST"}`` sends
-                a lowercase key, ``{"CRS": "EPSG:4326"}`` sends the WCS-1.x CRS token
-                instead of ``SUBSETTINGCRS``. Non-matching keys are appended in caller
-                order (e.g. a ``TIME`` axis). The fixed protocol keys ``SERVICE`` /
-                ``VERSION`` / ``REQUEST`` / ``SUBSET`` cannot be overridden and raise
-                :class:`ValueError`; because ``SUBSET`` is locked, an additional
-                WCS-2.0 ``SUBSET`` axis (e.g. a temporal subset) cannot be added in
+                cross-version pairs `CRS`/`SUBSETTINGCRS` and
+                `COVERAGE`/`COVERAGEID` each treated as one) *overrides* it with
+                the given spelling and value — e.g. `{"coverageID": "spaST"}` sends
+                a lowercase key, `{"CRS": "EPSG:4326"}` sends the WCS-1.x CRS token
+                instead of `SUBSETTINGCRS`. Non-matching keys are appended in caller
+                order (e.g. a `TIME` axis). The fixed protocol keys `SERVICE` /
+                `VERSION` / `REQUEST` / `SUBSET` cannot be overridden and raise
+                :class:`ValueError`; because `SUBSET` is locked, an additional
+                WCS-2.0 `SUBSET` axis (e.g. a temporal subset) cannot be added in
                 direct mode — use discovery mode for that. Two keys targeting the
-                same built-in parameter (e.g. both ``CRS`` and ``SUBSETTINGCRS``) also
+                same built-in parameter (e.g. both `CRS` and `SUBSETTINGCRS`) also
                 raise.
-            direct: When ``True``, skip ``GetCapabilities``/``DescribeCoverage`` and
-                issue a KVP ``GetCoverage`` directly — for shim servers that only
-                implement ``GetCoverage``. Defaults to ``False`` (full handshake).
-            subset_axes: Direct mode, WCS ``2.0.x`` only — the ``(x, y)`` ``SUBSET``
-                axis labels. ``None`` (default) derives them from ``crs``
-                (``("Long", "Lat")`` for geographic, ``("X", "Y")`` otherwise). These
+            direct: When `True`, skip `GetCapabilities`/`DescribeCoverage` and
+                issue a KVP `GetCoverage` directly — for shim servers that only
+                implement `GetCoverage`. Defaults to `False` (full handshake).
+            subset_axes: Direct mode, WCS `2.0.x` only — the `(x, y)` `SUBSET`
+                axis labels. `None` (default) derives them from `crs`
+                (`("Long", "Lat")` for geographic, `("X", "Y")` otherwise). These
                 defaults are a best-effort guess — direct mode skips the
-                ``DescribeCoverage`` that would reveal the coverage's real (case-
+                `DescribeCoverage` that would reveal the coverage's real (case-
                 sensitive) axis labels — so MapServer-family shims often need
-                ``subset_axes=("x", "y")`` or the server's exact axis names.
+                `subset_axes=("x", "y")` or the server's exact axis names.
 
         Returns:
             Dataset: The fetched coverage subset.
 
         Raises:
-            ValueError: ``bbox`` is malformed — an inverted *latitude* range still
-                counts, since there is no seam in latitude — ``coverage`` is not
-                advertised (discovery mode), ``coverage_crs`` cannot be interpreted,
+            ValueError: `bbox` is malformed — an inverted *latitude* range still
+                counts, since there is no seam in latitude — `coverage` is not
+                advertised (discovery mode), `coverage_crs` cannot be interpreted,
                 the requested window exceeds the pixel ceiling
                 (:data:`~pyramids.base._coverage.MAX_PX`; a native-resolution read
-                over a wide ``bbox`` — pass a coarser ``resolution`` or a smaller
-                ``bbox`` to bound it), or (direct mode) the WCS version is
-                unsupported, ``1.0.0`` lacks a ``resolution``, or an ``extra_params``
+                over a wide `bbox` — pass a coarser `resolution` or a smaller
+                `bbox` to bound it), or (direct mode) the WCS version is
+                unsupported, `1.0.0` lacks a `resolution`, or an `extra_params`
                 key targets a locked protocol parameter.
             pyramids.errors.WCSError: The server could not be reached or returned
-                an error / a non-raster (``<ows:ExceptionReport>``) body.
+                an error / a non-raster (`<ows:ExceptionReport>`) body.
 
         Examples:
             Read a Netherlands subset of SoilGrids nitrogen (its native CRS needs
-            the ``coverage_crs`` shim):
+            the `coverage_crs` shim):
 
             ```python
             >>> ds = Dataset.from_wcs(  # doctest: +SKIP
@@ -4423,11 +4426,11 @@ class Dataset(RasterBase):
 
             ```
 
-            Direct mode for a ``GetCoverage``-only endpoint (Copernicus EDO/GDO),
-            whose ``GetCapabilities``/``DescribeCoverage`` return ``502``/``400``.
+            Direct mode for a `GetCoverage`-only endpoint (Copernicus EDO/GDO),
+            whose `GetCapabilities`/`DescribeCoverage` return `502`/`400`.
             EDO also rejects the spec KVP spellings, so override the coverage key and
-            CRS token via ``extra_params`` to send the lowercase ``coverageID`` and
-            the WCS-1.x ``CRS=`` it accepts:
+            CRS token via `extra_params` to send the lowercase `coverageID` and
+            the WCS-1.x `CRS=` it accepts:
 
             ```python
             >>> ds = Dataset.from_wcs(  # doctest: +SKIP
@@ -4454,7 +4457,7 @@ class Dataset(RasterBase):
         """
         return _from_wcs(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             coverage=coverage,
             bbox=bbox,
             crs=crs,
@@ -4465,8 +4468,6 @@ class Dataset(RasterBase):
             wcs_format=wcs_format,
             output=output,
             resample=resample,
-            auth=auth,
-            timeout=timeout,
             extra_params=extra_params,
             direct=direct,
             subset_axes=subset_axes,
@@ -4475,7 +4476,7 @@ class Dataset(RasterBase):
     @classmethod
     def from_wms(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         layers: str | list[str] | tuple[str, ...],
         bbox: Bbox,
@@ -4491,11 +4492,11 @@ class Dataset(RasterBase):
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
     ) -> Dataset:
-        """Render a WMS ``GetMap`` window into a :class:`Dataset`.
+        """Render a WMS `GetMap` window into a :class:`Dataset`.
 
-        Fetches a server-rendered map image for ``bbox`` from an OGC Web Map
+        Fetches a server-rendered map image for `bbox` from an OGC Web Map
         Service via GDAL's native WMS driver, and returns it as a georeferenced
-        raster. Because WMS renders in the requested ``crs``, the ``bbox`` is the
+        raster. Because WMS renders in the requested `crs`, the `bbox` is the
         request window directly — no client-side reprojection is needed.
 
         The result is **rendered imagery** (RGB / RGBA pixels), not data values: a
@@ -4503,55 +4504,57 @@ class Dataset(RasterBase):
         :meth:`from_ogc_coverages` when you need the underlying coverage values.
 
         Args:
-            endpoint: The WMS base URL, ending with ``?`` or ``&`` so GDAL can
-                append the ``GetMap`` query (e.g.
-                ``"https://ows.terrestris.de/osm/service?"``). Layer catalogs and
+            endpoint: The WMS base URL, ending with `?` or `&` so GDAL can
+                append the `GetMap` query (e.g.
+                `"https://ows.terrestris.de/osm/service?"`). Layer catalogs and
                 auth routing belong in the calling layer, not here.
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
             layers: One layer name, or several to composite, as advertised by the
-                service ``GetCapabilities`` (joined with commas for the request).
-            bbox: ``(minx, miny, maxx, maxy)`` in ``crs`` order (lon/lat for the
-                default ``"EPSG:4326"``). ``minx > maxx`` reads as a window crossing
+                service `GetCapabilities` (joined with commas for the request).
+            bbox: `(minx, miny, maxx, maxy)` in `crs` order (lon/lat for the
+                default `"EPSG:4326"`). `minx > maxx` reads as a window crossing
                 the antimeridian, the same wrap :meth:`crop` accepts:
-                ``(170, -10, -170, 10)`` is the 20 degrees around Fiji, not the 340
-                the corners subtract to. It is served as two ``GetMap`` requests
+                `(170, -10, -170, 10)` is the 20 degrees around Fiji, not the 340
+                the corners subtract to. It is served as two `GetMap` requests
                 either side of the 180 degree seam and stitched into one raster whose
-                longitude runs on past it (``170 .. 180`` then ``180 .. 190``);
-                ``size`` is the width of the whole result, divided between the halves
+                longitude runs on past it (`170 .. 180` then `180 .. 190`);
+                `size` is the width of the whole result, divided between the halves
                 at one shared resolution so the pixel size does not change across the
-                seam. Only a geographic ``crs`` has such a seam, so a wrapping bbox
+                seam. Only a geographic `crs` has such a seam, so a wrapping bbox
                 with a projected one is refused rather than read as inverted.
-            crs: CRS of ``bbox`` and of the rendered request. Defaults to
-                ``"EPSG:4326"`` (GDAL handles the WMS 1.3.0 lat/lon axis order).
-            size: Output image size ``(width, height)`` in pixels. Mutually
-                exclusive with ``resolution``; exactly one is required.
-            resolution: Output pixel size in ``crs`` units — a scalar (square) or
-                ``(x_res, y_res)`` pair — divided into the bbox extent to size the
-                image. Mutually exclusive with ``size``. The derived size is capped
-                at :data:`~pyramids.base._coverage.MAX_PX` per axis; ``size``
+            crs: CRS of `bbox` and of the rendered request. Defaults to
+                `"EPSG:4326"` (GDAL handles the WMS 1.3.0 lat/lon axis order).
+            size: Output image size `(width, height)` in pixels. Mutually
+                exclusive with `resolution`; exactly one is required.
+            resolution: Output pixel size in `crs` units — a scalar (square) or
+                `(x_res, y_res)` pair — divided into the bbox extent to size the
+                image. Mutually exclusive with `size`. The derived size is capped
+                at :data:`~pyramids.base._coverage.MAX_PX` per axis; `size`
                 itself is not, since a number the caller states cannot be amplified
-                by a mistake in ``bbox`` the way a derived one can.
-            image_format: WMS ``FORMAT`` MIME type. Defaults to ``"image/png"``.
-            version: WMS protocol version. Defaults to ``"1.3.0"``.
-            bands: Number of bands to request (``3`` RGB, ``4`` RGBA). Defaults to
-                ``3``.
+                by a mistake in `bbox` the way a derived one can.
+            image_format: WMS `FORMAT` MIME type. Defaults to `"image/png"`.
+            version: WMS protocol version. Defaults to `"1.3.0"`.
+            bands: Number of bands to request (`3` RGB, `4` RGBA). Defaults to
+                `3`.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). ``None`` keeps ``crs``.
+                :meth:`to_crs` accepts). `None` keeps `crs`.
             output: Optional path to also write the result to as a GeoTIFF.
-            resample: Resampling method for the ``output_crs`` warp. Defaults to
-                ``"nearest"``.
-            auth: Optional ``(username, password)`` for Basic-authed services.
-            timeout: HTTP timeout in seconds. Defaults to ``60.0``.
+            resample: Resampling method for the `output_crs` warp. Defaults to
+                `"nearest"`.
+            auth: Optional `(username, password)` for Basic-authed services.
+            timeout: HTTP timeout in seconds. Defaults to `60.0`.
 
         Returns:
             Dataset: The rendered map window.
 
         Raises:
-            ValueError: ``bbox`` is malformed, ``layers`` is empty, ``size`` /
-                ``resolution`` was not given exactly once, or ``resolution`` over
-                this ``bbox`` exceeds
+            ValueError: `bbox` is malformed, `layers` is empty, `size` /
+                `resolution` was not given exactly once, or `resolution` over
+                this `bbox` exceeds
                 :data:`~pyramids.base._coverage.MAX_PX` on either axis. A wrapping
-                ``bbox`` is malformed when ``crs`` is projected, or when a corner
-                falls outside ``-180 .. 180`` and "west of the seam" stops meaning
+                `bbox` is malformed when `crs` is projected, or when a corner
+                falls outside `-180 .. 180` and "west of the seam" stops meaning
                 anything.
             pyramids.errors.WMSError: The server could not be reached or returned a
                 non-raster body.
@@ -4575,7 +4578,7 @@ class Dataset(RasterBase):
         """
         return _from_wms(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             layers=layers,
             bbox=bbox,
             crs=crs,
@@ -4587,14 +4590,12 @@ class Dataset(RasterBase):
             output_crs=output_crs,
             output=output,
             resample=resample,
-            auth=auth,
-            timeout=timeout,
         )
 
     @classmethod
     def from_wmts(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         layer: str,
         bbox: Bbox,
@@ -4608,54 +4609,56 @@ class Dataset(RasterBase):
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
     ) -> Dataset:
-        """Crop a WMTS tile-pyramid layer to ``bbox`` into a :class:`Dataset`.
+        """Crop a WMTS tile-pyramid layer to `bbox` into a :class:`Dataset`.
 
         Opens a Web Map Tile Service layer as a full georeferenced tile pyramid
-        via GDAL's native WMTS driver, then crops ``bbox`` out of it (reprojecting
-        the bbox into the layer's native CRS with ``pyproj``, mirroring
+        via GDAL's native WMTS driver, then crops `bbox` out of it (reprojecting
+        the bbox into the layer's native CRS with `pyproj`, mirroring
         :meth:`from_wcs`). The result is **rendered imagery** (RGB / RGBA), not data
         values.
 
         Args:
-            endpoint: The WMTS ``GetCapabilities`` URL (e.g.
-                ``"https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/WMTSCapabilities.xml"``).
+            endpoint: The WMTS `GetCapabilities` URL (e.g.
+                `"https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/WMTSCapabilities.xml"`).
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
             layer: The layer identifier as advertised by the capabilities document.
                 A value the service does not advertise raises :class:`ValueError`
                 (with the available layers listed).
-            bbox: ``(minx, miny, maxx, maxy)`` in ``crs`` order. ``minx > maxx``
+            bbox: `(minx, miny, maxx, maxy)` in `crs` order. `minx > maxx`
                 reads as a window crossing the antimeridian and is read as two crops
                 either side of the 180 degree seam, stitched into one raster whose
                 longitude continues past it. The seam offset is *measured* in the
                 layer's native CRS rather than assumed, so a layer tiled in Web
                 Mercator crosses as cleanly as a lon/lat one; a wrapping bbox in a
-                projected ``crs`` is still refused, since only lon/lat has the seam.
-            crs: CRS of ``bbox``. Defaults to ``"EPSG:4326"``.
-            tile_matrix_set: Optional tile-matrix-set id to pin. ``None`` lets GDAL
+                projected `crs` is still refused, since only lon/lat has the seam.
+            crs: CRS of `bbox`. Defaults to `"EPSG:4326"`.
+            tile_matrix_set: Optional tile-matrix-set id to pin. `None` lets GDAL
                 pick the layer's default.
             resolution: Output pixel size in the layer's native CRS units — GDAL
-                reads from the matching overview level. ``None`` (default) uses the
+                reads from the matching overview level. `None` (default) uses the
                 finest level, which can be **very large** for a wide bbox; pass
-                ``resolution`` to coarsen a large area.
+                `resolution` to coarsen a large area.
             layer_crs: The layer's CRS, used only when the WMTS layer opens without
                 a resolvable spatial reference (any proj4 / WKT / authority string).
-            output_crs: Optional CRS to reproject the result into. ``None`` keeps
+            output_crs: Optional CRS to reproject the result into. `None` keeps
                 the layer's native CRS.
             output: Optional path to also write the result to as a GeoTIFF.
             resample: Resampling method for the crop / warp. Defaults to
-                ``"nearest"``.
-            auth: Optional ``(username, password)`` for Basic-authed services.
-            timeout: HTTP timeout in seconds. Defaults to ``60.0``.
+                `"nearest"`.
+            auth: Optional `(username, password)` for Basic-authed services.
+            timeout: HTTP timeout in seconds. Defaults to `60.0`.
 
         Returns:
             Dataset: The cropped WMTS window.
 
         Raises:
-            ValueError: ``bbox`` is malformed -- including a wrapping ``bbox`` with
-                a projected ``crs`` or a corner outside ``-180 .. 180`` -- ``layer``
-                is not advertised, ``layer_crs`` cannot be interpreted, or the
+            ValueError: `bbox` is malformed -- including a wrapping `bbox` with
+                a projected `crs` or a corner outside `-180 .. 180` -- `layer`
+                is not advertised, `layer_crs` cannot be interpreted, or the
                 requested window exceeds the pixel ceiling
                 (:data:`~pyramids.base._coverage.MAX_PX`; a finest-level read over a
-                wide ``bbox`` — pass a coarser ``resolution`` or a smaller ``bbox``
+                wide `bbox` — pass a coarser `resolution` or a smaller `bbox`
                 to bound it).
             pyramids.errors.WMSError: The server could not be reached or the tile
                 read failed.
@@ -4674,12 +4677,12 @@ class Dataset(RasterBase):
             ```
 
         See Also:
-            - :meth:`from_wms`: the untiled (WMS ``GetMap``) sibling.
+            - :meth:`from_wms`: the untiled (WMS `GetMap`) sibling.
             - :meth:`from_wcs`: read coverage *data values* instead of imagery.
         """
         return _from_wmts(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             layer=layer,
             bbox=bbox,
             crs=crs,
@@ -4689,14 +4692,12 @@ class Dataset(RasterBase):
             output_crs=output_crs,
             output=output,
             resample=resample,
-            auth=auth,
-            timeout=timeout,
         )
 
     @classmethod
     def from_ogc_coverages(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         coverage: str,
         bbox: Bbox,
@@ -4713,79 +4714,81 @@ class Dataset(RasterBase):
         Fetches a windowed subset of a coverage from an OGC API – Coverages
         service and returns it as a :class:`Dataset`. OGC API – Coverages is the
         modern REST/JSON successor to WCS: a landing page links to
-        ``/collections`` and each coverage exposes ``/collections/{id}/coverage``
-        with format negotiation. The transport is GDAL's native ``OGCAPI`` driver,
+        `/collections` and each coverage exposes `/collections/{id}/coverage`
+        with format negotiation. The transport is GDAL's native `OGCAPI` driver,
         so discovery, GeoTIFF negotiation and the windowed read happen inside GDAL;
-        the caller supplies a single lon/lat ``bbox`` (plus optional ``resolution``
-        and ``output_crs``). The driver exposes the coverage as an unbounded virtual
-        raster, so the ``bbox`` is applied at read time as a native-CRS ``projWin``
-        window (not passed through as a service-side ``bbox`` subset). This is the
+        the caller supplies a single lon/lat `bbox` (plus optional `resolution`
+        and `output_crs`). The driver exposes the coverage as an unbounded virtual
+        raster, so the `bbox` is applied at read time as a native-CRS `projWin`
+        window (not passed through as a service-side `bbox` subset). This is the
         OGC-API-era sibling of :meth:`from_wcs`.
 
-        A ``bbox`` is **required**. The driver exposes the coverage as an unbounded
+        A `bbox` is **required**. The driver exposes the coverage as an unbounded
         virtual raster, so a windowless read is impossible; pyramids projects the
-        lon/lat ``bbox`` into the coverage's native CRS and reads it with an
+        lon/lat `bbox` into the coverage's native CRS and reads it with an
         explicit output-size cap so the fetch always stays bounded.
 
-        The ``coverage`` is validated against a (cached) ``/collections`` document
+        The `coverage` is validated against a (cached) `/collections` document
         so an unadvertised coverage fails fast with a clear :class:`ValueError`
         rather than an opaque driver error.
 
         Args:
             endpoint: The OGC API landing-page / base URL (e.g.
-                ``"https://maps.gnosis.earth/ogcapi"``). Catalog / coverage-name
+                `"https://maps.gnosis.earth/ogcapi"`). Catalog / coverage-name
                 routing belongs in the calling layer, not here.
-            coverage: The coverage identifier as advertised by ``/collections``
-                (e.g. ``"SRTM_ViewFinderPanorama"``). A value the service does not
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
+            coverage: The coverage identifier as advertised by `/collections`
+                (e.g. `"SRTM_ViewFinderPanorama"`). A value the service does not
                 advertise raises :class:`ValueError`.
-            bbox: **Required** ``(minx, miny, maxx, maxy)`` spatial subset in
+            bbox: **Required** `(minx, miny, maxx, maxy)` spatial subset in
                 **lon/lat (CRS84)**. It is projected into the coverage's native CRS
                 and read as a bounded, size-capped window; an unbounded full read is
                 not supported (the virtual raster spans the whole coverage).
-                ``minx > maxx`` reads as a subset crossing the antimeridian, as in
+                `minx > maxx` reads as a subset crossing the antimeridian, as in
                 :meth:`from_wcs`, and is read as two windows either side of the 180
-                degree seam. With no ``resolution`` the two are sized *together* —
+                degree seam. With no `resolution` the two are sized *together* —
                 the combined span is capped once and the resulting pixel size
                 applied to both — because sizing each half against the cap on its
                 own gives them different pixel sizes and row counts, which cannot be
                 concatenated at all.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). ``None`` (default) keeps the coverage's
+                :meth:`to_crs` accepts). `None` (default) keeps the coverage's
                 native CRS.
             resolution: Approximate pixel size of the read window, in the units of
                 the coverage's **native CRS** (CRS84 degrees by default). A scalar
-                gives square pixels; an ``(x_res, y_res)`` pair gives non-square
+                gives square pixels; an `(x_res, y_res)` pair gives non-square
                 pixels; every axis must be strictly positive (:class:`ValueError`
-                otherwise). The window size is ``round(span / resolution)`` per
-                axis, so the realised cell size equals ``resolution`` exactly only
-                when ``span / resolution`` is integral and is otherwise the nearest
-                whole-pixel fit. ``None`` (default) caps the longer side of the
+                otherwise). The window size is `round(span / resolution)` per
+                axis, so the realised cell size equals `resolution` exactly only
+                when `span / resolution` is integral and is otherwise the nearest
+                whole-pixel fit. `None` (default) caps the longer side of the
                 window at 1024 px (preserving the bbox aspect ratio). A window
                 larger than 25000 px on either side is rejected with
-                :class:`ValueError`. When ``output_crs`` is set, ``resolution``
+                :class:`ValueError`. When `output_crs` is set, `resolution`
                 sizes the native-CRS read; the reprojected output's pixel size is
                 then chosen by the warp.
             coverage_crs: The coverage's CRS, used only when the service's
                 advertised CRS does not resolve in PROJ so GDAL opens the coverage
                 with no spatial reference. Any proj4 / WKT / authority string
-                ``pyproj`` understands. ``None`` (default) relies on the CRS the
+                `pyproj` understands. `None` (default) relies on the CRS the
                 service advertises. Mirrors :meth:`from_wcs`.
             output: Optional path to also write the result to as a GeoTIFF. The
                 method still returns the :class:`Dataset`.
-            resample: Resampling method for the ``output_crs`` reprojection.
-                Defaults to ``"nearest"``.
-            auth: Optional ``(username, password)`` for Basic-authed services.
+            resample: Resampling method for the `output_crs` reprojection.
+                Defaults to `"nearest"`.
+            auth: Optional `(username, password)` for Basic-authed services.
             timeout: HTTP timeout in seconds for the metadata / coverage requests
                 (whole seconds; a value below 1 is clamped to 1). Defaults to
-                ``60.0``.
+                `60.0`.
 
         Returns:
             Dataset: The fetched coverage subset.
 
         Raises:
-            ValueError: ``bbox`` is malformed — an inverted *latitude* range
-                still counts, since there is no seam in latitude — ``coverage`` is
-                not advertised, or ``coverage_crs`` cannot be interpreted.
+            ValueError: `bbox` is malformed — an inverted *latitude* range
+                still counts, since there is no seam in latitude — `coverage` is
+                not advertised, or `coverage_crs` cannot be interpreted.
             pyramids.errors.OGCAPIError: The service could not be reached or
                 returned an error / a non-raster body.
 
@@ -4810,7 +4813,7 @@ class Dataset(RasterBase):
         """
         return _from_ogc_coverages(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             coverage=coverage,
             bbox=bbox,
             output_crs=output_crs,
@@ -4818,8 +4821,6 @@ class Dataset(RasterBase):
             coverage_crs=coverage_crs,
             output=output,
             resample=resample,
-            auth=auth,
-            timeout=timeout,
         )
 
     def copy(self, path: str | Path | None = None) -> Dataset:

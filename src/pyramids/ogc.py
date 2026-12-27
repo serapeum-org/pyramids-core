@@ -1,0 +1,17 @@
+"""Public option objects of the OGC readers.
+
+`Dataset.from_wcs`, `from_wms`, `from_wmts` and `from_ogc_coverages`, and
+`FeatureCollection.from_wfs` and `from_ogc_features`, take their options as separate
+keywords. The ones that belong together can also be given as one object, which is worth
+it when several calls share them:
+
+- :class:`OgcService`, as `endpoint`: the URL, the credentials and the timeout.
+
+Give a group in one form or the other. Mixing the two raises `ValueError`.
+"""
+
+from __future__ import annotations
+
+from pyramids.base._ogc_options import OgcService
+
+__all__ = ["OgcService"]

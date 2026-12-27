@@ -57,6 +57,7 @@ from pyramids.base._errors import (
     CRSError,
     InvalidGeometryError,
 )
+from pyramids.base._ogc_options import OgcService, resolve_service
 from pyramids.base._plot_backends import (
     forward_kwargs,
     is_colorbar_spec,
@@ -1776,7 +1777,7 @@ class FeatureCollection(GeoDataFrame):
     @classmethod
     def from_wfs(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         typename: str,
         bbox: Bbox | None = None,
@@ -1790,56 +1791,58 @@ class FeatureCollection(GeoDataFrame):
         """Read a feature type from an OGC **Web Feature Service** (WFS).
 
         Fetches a subset of a feature type from a WFS server and returns it as a
-        :class:`FeatureCollection`. The transport is GDAL's native OGR ``WFS:``
-        driver, so the WFS ``1.x`` vs ``2.0.0`` dialect fork — ``typeName`` versus
-        ``typeNames`` — is handled inside GDAL; the caller always supplies a
-        single lon/lat ``bbox`` and an optional attribute filter. This is the
+        :class:`FeatureCollection`. The transport is GDAL's native OGR `WFS:`
+        driver, so the WFS `1.x` vs `2.0.0` dialect fork — `typeName` versus
+        `typeNames` — is handled inside GDAL; the caller always supplies a
+        single lon/lat `bbox` and an optional attribute filter. This is the
         vector sibling of :meth:`pyramids.dataset.Dataset.from_wcs`.
 
-        The ``typename`` is validated against a (cached) ``GetCapabilities`` so an
+        The `typename` is validated against a (cached) `GetCapabilities` so an
         unadvertised feature type fails fast with a clear :class:`ValueError`
         rather than an opaque driver error.
 
         Args:
-            endpoint: The WFS service URL (e.g. ``"https://geoserver.example/ows"``).
+            endpoint: The WFS service URL (e.g. `"https://geoserver.example/ows"`).
                 Catalog / type-name routing belongs in the calling layer, not here.
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
             typename: The feature-type identifier as advertised by
-                ``GetCapabilities`` (e.g. ``"topp:states"``). A value the server
+                `GetCapabilities` (e.g. `"topp:states"`). A value the server
                 does not advertise raises :class:`ValueError`.
-            bbox: Optional ``(minx, miny, maxx, maxy)`` spatial filter, interpreted
+            bbox: Optional `(minx, miny, maxx, maxy)` spatial filter, interpreted
                 in the feature type's **native CRS** (which WFS layers advertise;
-                usually ``EPSG:4326``, lon/lat). Only intersecting features are
-                returned. ``None`` (default) fetches all features. ``minx > maxx``
+                usually `EPSG:4326`, lon/lat). Only intersecting features are
+                returned. `None` (default) fetches all features. `minx > maxx`
                 reads as a filter crossing the antimeridian: it costs two requests,
                 one per side of the 180 degree seam, whose features are merged and
                 de-duplicated. That split is what makes the filter mean what it says
                 -- handed to OGR whole, a wrapping rect raises nothing and is
-                silently normalised into its complement, so ``(170, -10, -170, 10)``
+                silently normalised into its complement, so `(170, -10, -170, 10)`
                 would quietly fetch the other 340 degrees.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). ``None`` (default) keeps the server's CRS.
-            where: Optional OGR/SQL attribute filter (e.g. ``"PERSONS > 1000000"``)
+                :meth:`to_crs` accepts). `None` (default) keeps the server's CRS.
+            where: Optional OGR/SQL attribute filter (e.g. `"PERSONS > 1000000"`)
                 pushed down to the server / driver.
-            max_features: Optional cap on the number of features returned. ``None``
+            max_features: Optional cap on the number of features returned. `None`
                 (default) returns all.
-            version: Force a WFS protocol version (``"1.0.0"``, ``"1.1.0"``,
-                ``"2.0.0"``). ``None`` (default) lets GDAL negotiate from the
+            version: Force a WFS protocol version (`"1.0.0"`, `"1.1.0"`,
+                `"2.0.0"`). `None` (default) lets GDAL negotiate from the
                 server's capabilities.
-            auth: Optional ``(username, password)`` for Basic-authed services.
+            auth: Optional `(username, password)` for Basic-authed services.
             timeout: HTTP timeout in seconds for the metadata / feature requests
                 (whole seconds; a value below 1 is clamped to 1). Defaults to
-                ``60.0``.
+                `60.0`.
 
         Returns:
             FeatureCollection: The fetched features (empty if the filter matches
             none).
 
         Raises:
-            ValueError: ``typename`` or ``version`` is not advertised, ``bbox`` is
-                malformed, or ``max_features`` is less than 1.
+            ValueError: `typename` or `version` is not advertised, `bbox` is
+                malformed, or `max_features` is less than 1.
             pyramids.errors.WFSError: The server could not be reached or returned
-                an error / a non-feature (``<ows:ExceptionReport>``) body, or
-                ``output_crs`` was requested but the result carries no CRS.
+                an error / a non-feature (`<ows:ExceptionReport>`) body, or
+                `output_crs` was requested but the result carries no CRS.
 
         Examples:
             Read a bbox subset of a public feature type (network call — skipped in
@@ -1863,21 +1866,19 @@ class FeatureCollection(GeoDataFrame):
         """
         return _from_wfs(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             typename=typename,
             bbox=bbox,
             output_crs=output_crs,
             where=where,
             max_features=max_features,
             version=version,
-            auth=auth,
-            timeout=timeout,
         )
 
     @classmethod
     def from_ogc_features(
         cls,
-        endpoint: str,
+        endpoint: str | OgcService,
         *,
         collection: str,
         bbox: Bbox | None = None,
@@ -1891,52 +1892,54 @@ class FeatureCollection(GeoDataFrame):
 
         Fetches a subset of a collection from an OGC API – Features service and
         returns it as a :class:`FeatureCollection`. OGC API – Features is the
-        modern REST/JSON successor to WFS: a landing page links to ``/collections``
-        and each collection exposes ``/collections/{id}/items`` as GeoJSON, paged
-        through ``rel="next"`` links. The transport is GDAL's native OGR ``OAPIF``
+        modern REST/JSON successor to WFS: a landing page links to `/collections`
+        and each collection exposes `/collections/{id}/items` as GeoJSON, paged
+        through `rel="next"` links. The transport is GDAL's native OGR `OAPIF`
         driver, so conformance negotiation and paging happen inside GDAL; the
-        caller supplies a single lon/lat ``bbox`` and an optional attribute filter.
+        caller supplies a single lon/lat `bbox` and an optional attribute filter.
         This is the OGC-API-era sibling of :meth:`from_wfs`.
 
-        The ``collection`` is validated against a (cached) ``/collections``
+        The `collection` is validated against a (cached) `/collections`
         document so an unadvertised collection fails fast with a clear
         :class:`ValueError` rather than an opaque driver error.
 
         Args:
             endpoint: The OGC API landing-page / base URL (e.g.
-                ``"https://demo.pygeoapi.io/master"``). Catalog routing belongs in
+                `"https://demo.pygeoapi.io/master"`). Catalog routing belongs in
                 the calling layer, not here.
-            collection: The collection identifier as advertised by ``/collections``
-                (e.g. ``"lakes"``). A value the service does not advertise raises
+                An :class:`~pyramids.ogc.OgcService` is accepted too. It holds the URL together
+                with `auth` and `timeout`, which are then left out here.
+            collection: The collection identifier as advertised by `/collections`
+                (e.g. `"lakes"`). A value the service does not advertise raises
                 :class:`ValueError`.
-            bbox: Optional ``(minx, miny, maxx, maxy)`` spatial filter in **lon/lat
+            bbox: Optional `(minx, miny, maxx, maxy)` spatial filter in **lon/lat
                 (CRS84)**. The filter is applied in the CRS the OAPIF driver exposes
                 the layer in; that is CRS84 (lon/lat) because OGC API – Features
                 serves GeoJSON, so CRS84 coordinates are correct for the current
-                driver. Only intersecting features are returned. ``None`` (default)
-                fetches all features. As in :meth:`from_wfs`, ``minx > maxx`` reads as
+                driver. Only intersecting features are returned. `None` (default)
+                fetches all features. As in :meth:`from_wfs`, `minx > maxx` reads as
                 a filter crossing the antimeridian and is served as two requests
                 either side of the 180 degree seam, merged and de-duplicated.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). ``None`` (default) keeps the service's CRS.
-            where: Optional OGR/SQL attribute filter (e.g. ``"scalerank <= 2"``)
+                :meth:`to_crs` accepts). `None` (default) keeps the service's CRS.
+            where: Optional OGR/SQL attribute filter (e.g. `"scalerank <= 2"`)
                 pushed down to the driver.
-            max_features: Optional cap on the number of features returned. ``None``
+            max_features: Optional cap on the number of features returned. `None`
                 (default) returns all, across as many pages as the service serves.
-            auth: Optional ``(username, password)`` for Basic-authed services.
+            auth: Optional `(username, password)` for Basic-authed services.
             timeout: HTTP timeout in seconds for the metadata / items requests
                 (whole seconds; a value below 1 is clamped to 1). Defaults to
-                ``60.0``.
+                `60.0`.
 
         Returns:
             FeatureCollection: The fetched features (empty if the filter matches
             none).
 
         Raises:
-            ValueError: ``collection`` is not advertised, ``bbox`` is malformed, or
-                ``max_features`` is less than 1.
+            ValueError: `collection` is not advertised, `bbox` is malformed, or
+                `max_features` is less than 1.
             pyramids.errors.OGCAPIError: The service could not be reached or
-                returned an error / a non-feature body, or ``output_crs`` was
+                returned an error / a non-feature body, or `output_crs` was
                 requested but the result carries no CRS.
 
         Examples:
@@ -1961,14 +1964,12 @@ class FeatureCollection(GeoDataFrame):
         """
         return _from_ogc_features(
             cls,
-            endpoint,
+            resolve_service(endpoint, auth, timeout),
             collection=collection,
             bbox=bbox,
             output_crs=output_crs,
             where=where,
             max_features=max_features,
-            auth=auth,
-            timeout=timeout,
         )
 
     @classmethod

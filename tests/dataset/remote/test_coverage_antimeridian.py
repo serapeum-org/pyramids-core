@@ -32,6 +32,7 @@ from pyramids.base._coverage import (
 )
 from pyramids.dataset import Dataset, _ogc_coverages, _wcs
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
+from pyramids.ogc import OgcService
 from tests.dataset.remote.test_ogc_coverages import GLOBAL_BOUNDS as OGC_GLOBAL_BOUNDS
 from tests.dataset.remote.test_ogc_coverages import _serving
 from tests.dataset.remote.wcs_mock_server import GLOBAL_BOUNDS, WcsMock
@@ -659,7 +660,7 @@ class TestNothingIsStrandedWhenAHalfFails:
             with pytest.raises(RuntimeError, match="adoption exploded"):
                 _wcs.from_wcs(
                     FailsOnSecond,
-                    server.url,
+                    OgcService(server.url),
                     coverage="test_cov",
                     bbox=WRAP,
                     crs="EPSG:4326",
@@ -672,8 +673,6 @@ class TestNothingIsStrandedWhenAHalfFails:
                     resample="nearest",
                     direct=False,
                     subset_axes=None,
-                    auth=None,
-                    timeout=60.0,
                     extra_params=None,
                 )
         assert len(adopted_closed) == 1, (
@@ -717,7 +716,11 @@ class TestNothingIsStrandedWhenAHalfFails:
         with _serving(OGC_GLOBAL_BOUNDS) as url:
             with pytest.raises(RuntimeError, match="adoption exploded"):
                 _ogc_coverages.from_ogc_coverages(
-                    FailsOnSecond, url, coverage="demo", bbox=WRAP, resolution=0.05
+                    FailsOnSecond,
+                    OgcService(url),
+                    coverage="demo",
+                    bbox=WRAP,
+                    resolution=0.05,
                 )
         assert len(adopted_closed) == 1
         assert len(mem_closed) == 1, (

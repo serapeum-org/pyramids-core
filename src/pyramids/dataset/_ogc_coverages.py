@@ -73,6 +73,7 @@ from pyramids.base._ogc_api import append_path as _append_path
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import get_collections as _get_collections
 from pyramids.base._ogc_api import not_advertised
+from pyramids.base._ogc_options import OgcService
 
 # Borrowed rather than reimplemented, so a seam read here, a seam read over WCS
 # and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
@@ -480,7 +481,7 @@ def _fetch_windows(
 
 def from_ogc_coverages(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     coverage: str,
     bbox: Bbox,
@@ -489,8 +490,6 @@ def from_ogc_coverages(
     coverage_crs: str | None = None,
     output: str | Path | None = None,
     resample: str = "nearest",
-    auth: tuple[str, str] | None = None,
-    timeout: float = 60.0,
 ) -> Dataset:
     """Fetch an OGC API – Coverages coverage subset and return a :class:`Dataset`.
 
@@ -543,7 +542,8 @@ def from_ogc_coverages(
     # unconditionally keeps the ordinary request on exactly the path it had.
     windows = _seam_halves(box)
 
-    collections = _get_collections(endpoint, auth, timeout)
+    endpoint = service.endpoint
+    collections = _get_collections(endpoint, service.auth, service.timeout)
     if collections and coverage not in collections:
         raise not_advertised("coverage", coverage, endpoint, collections)
 
@@ -553,7 +553,7 @@ def from_ogc_coverages(
         windows,
         coverage_crs,
         res,
-        _gdal_http_config(auth, timeout),
+        _gdal_http_config(service.auth, service.timeout),
     )
 
     parts: list[Dataset] = []

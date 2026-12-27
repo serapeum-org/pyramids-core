@@ -377,3 +377,34 @@ def test_the_raster_ogc_readers_share_their_output_tail():
         assert found == expected, (
             f"{module} calls finish_read {found} time(s), not {expected}."
         )
+
+
+def test_the_ogc_readers_receive_their_options_as_objects():
+    """The six OGC factories build the option objects, and the readers behind them take those (#2049).
+
+    Every factory exists twice: the public method and the private reader it calls. The reader used
+    to repeat the whole signature. It now takes one object per group of keywords, so a group that is
+    spelled out in a reader again is the duplication coming back.
+    """
+    factories = {"dataset/dataset.py": 4, "feature/collection.py": 2}
+    for module, expected in factories.items():
+        found = _read(module).count("resolve_service(endpoint, auth, timeout)")
+        assert found == expected, (
+            f"{module} resolves the service in {found} factories, not {expected}."
+        )
+
+    readers = (
+        "dataset/_wcs.py",
+        "dataset/_wms.py",
+        "dataset/_ogc_coverages.py",
+        "feature/_wfs.py",
+        "feature/_oapif.py",
+    )
+    for module in readers:
+        name = "from_ogc_features" if module.endswith("_oapif.py") else "from_"
+        for definition in _read(module).split(f"\ndef {name}")[1:]:
+            signature = definition.partition(") -> ")[0]
+            assert "service: OgcService" in signature, module
+            assert "timeout:" not in signature, (
+                f"{module} takes the timeout next to the service; read it from the service (#2049)."
+            )
