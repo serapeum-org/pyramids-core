@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sys
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from pyproj import CRS
@@ -101,7 +100,8 @@ class TestContourDrawsNothing:
         def refuse(*args, **kwargs):
             raise AssertionError("the export opened a pyplot figure")
 
-        monkeypatch.setattr(plt, "figure", refuse)
+        # By path: an import at the top would stop the jobs without matplotlib at collection.
+        monkeypatch.setattr("matplotlib.pyplot.figure", refuse)
         assert len(_make_ds().vector.contour(3, polygonize=polygonize))
 
     def test_it_runs_without_cleopatra(self, monkeypatch, polygonize):
@@ -110,5 +110,6 @@ class TestContourDrawsNothing:
 
     def test_a_missing_matplotlib_is_named(self, monkeypatch, polygonize):
         monkeypatch.setitem(sys.modules, "matplotlib.figure", None)
+        dataset = _make_ds()
         with pytest.raises(OptionalPackageDoesNotExist, match="matplotlib"):
-            _make_ds().vector.contour(3, polygonize=polygonize)
+            dataset.vector.contour(3, polygonize=polygonize)
