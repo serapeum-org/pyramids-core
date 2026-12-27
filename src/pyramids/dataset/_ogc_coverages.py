@@ -73,7 +73,7 @@ from pyramids.base._ogc_api import append_path as _append_path
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import get_collections as _get_collections
 from pyramids.base._ogc_api import not_advertised
-from pyramids.base._ogc_options import OgcService
+from pyramids.base._ogc_options import OgcService, OgcWindow
 
 # Borrowed rather than reimplemented, so a seam read here, a seam read over WCS
 # and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
@@ -484,9 +484,8 @@ def from_ogc_coverages(
     service: OgcService,
     *,
     coverage: str,
-    bbox: Bbox,
+    window: OgcWindow,
     output_crs: str | None = None,
-    resolution: float | tuple[float, float] | None = None,
     coverage_crs: str | None = None,
     output: str | Path | None = None,
     resample: str = "nearest",
@@ -497,24 +496,24 @@ def from_ogc_coverages(
     :meth:`pyramids.dataset.Dataset.from_ogc_coverages` classmethod, which
     forwards here. See that method for the full parameter documentation.
 
-    ``bbox`` is **required**: the ``OGCAPI`` coverage driver exposes the coverage as
+    `bbox` is **required**: the `OGCAPI` coverage driver exposes the coverage as
     an unbounded virtual raster, so a windowless read is impossible. The lon/lat
-    (CRS84) ``bbox`` is projected into the coverage's native CRS and read with a
+    (CRS84) `bbox` is projected into the coverage's native CRS and read with a
     size cap so the fetch stays bounded.
 
-    ``coverage_crs`` is the CRS shim: when the service advertises a CRS the local
+    `coverage_crs` is the CRS shim: when the service advertises a CRS the local
     PROJ database cannot resolve, GDAL opens the coverage with no spatial reference
-    and the bbox cannot be projected. Passing ``coverage_crs`` (any proj4 / WKT /
+    and the bbox cannot be projected. Passing `coverage_crs` (any proj4 / WKT /
     authority string) supplies that CRS explicitly, mirroring :meth:`from_wcs`.
 
-    ``bbox`` may cross the antimeridian. ``minx > maxx`` is read as a box wrapping
+    `bbox` may cross the antimeridian. `minx > maxx` is read as a box wrapping
     the 180 degree seam (it used to be refused as inverted): the window is split at
     the seam, both halves are read off the same open coverage, and the two are
     concatenated along longitude. The merged raster keeps the **west** half's
     geotransform, so its longitudes continue past the seam -- 170..180 then
     180..190 -- rather than jumping back to -180. A half that misses the coverage
     entirely is dropped before it is requested, so a one-sided overlap returns just
-    that half. With no ``resolution`` the pixel cap is applied to the combined span
+    that half. With no `resolution` the pixel cap is applied to the combined span
     once and shared by both halves, so a seam read is budgeted like the unwrapped
     read of the same width rather than twice over.
 
@@ -525,19 +524,25 @@ def from_ogc_coverages(
         single-window read still returns `dataset_cls`.
 
     Raises:
-        ValueError: ``bbox`` is malformed, ``coverage`` is not advertised by the
-            service, ``coverage_crs`` cannot be interpreted, or a seam-crossing
-            ``bbox`` overlaps no part of the coverage / produced two halves that do
+        ValueError: `bbox` is malformed or in another CRS than lon/lat, `coverage` is not advertised by the
+            service, `coverage_crs` cannot be interpreted, or a seam-crossing
+            `bbox` overlaps no part of the coverage / produced two halves that do
             not meet at the seam.
-        OGCAPIError: The ``OGCAPI`` driver is unavailable, the service could not be
+        OGCAPIError: The `OGCAPI` driver is unavailable, the service could not be
             reached, or it returned an error / a non-raster body.
     """
+    bbox = window.bbox
+    if window.crs != CRS84:
+        raise ValueError(
+            "from_ogc_coverages reads its bbox in lon/lat, so the CRS of an OgcWindow "
+            f"has to stay {CRS84!r}; got {window.crs!r}."
+        )
     box = _validate_bbox(bbox, allow_antimeridian=True)
     # This reader's bbox is contractually CRS84, so the projected half of the
     # guard cannot fire -- the corner-range half can, and an overhanging half
     # would otherwise be dropped without a word.
     _check_seam_bbox(box, CRS84)
-    res = _resolution_pair(resolution)
+    res = _resolution_pair(window.resolution)
     # One window normally, two when the bbox wraps the seam. Splitting
     # unconditionally keeps the ordinary request on exactly the path it had.
     windows = _seam_halves(box)

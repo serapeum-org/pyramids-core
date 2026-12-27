@@ -53,7 +53,12 @@ from pyramids.base._errors import (
     FileFormatNotSupportedError,
     NoDataSentinelWarning,
 )
-from pyramids.base._ogc_options import OgcService, resolve_service
+from pyramids.base._ogc_options import (
+    OgcService,
+    OgcWindow,
+    resolve_service,
+    resolve_window,
+)
 from pyramids.base._packing import (
     carry_band_packing,
 )
@@ -4265,7 +4270,7 @@ class Dataset(RasterBase):
         endpoint: str | OgcService,
         *,
         coverage: str,
-        bbox: Bbox,
+        bbox: Bbox | OgcWindow,
         crs: str = _DEFAULT_CRS,
         output_crs: str | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4345,6 +4350,8 @@ class Dataset(RasterBase):
                 one lattice. Pass a `resolution` for a wrapping `direct` read —
                 without one nothing constrains the server to grid the two halves
                 alike, and a mismatch is refused rather than stitched.
+                An :class:`~pyramids.ogc.OgcWindow` is accepted too. It holds the box together
+                with `crs` and `resolution`, which are then left out here.
             crs: CRS of `bbox`. Defaults to `"EPSG:4326"`.
             output_crs: Optional CRS to reproject the result into (any form
                 :meth:`to_crs` accepts). `None` (default) keeps the coverage's
@@ -4459,10 +4466,8 @@ class Dataset(RasterBase):
             cls,
             resolve_service(endpoint, auth, timeout),
             coverage=coverage,
-            bbox=bbox,
-            crs=crs,
+            window=resolve_window(bbox, crs, resolution),
             output_crs=output_crs,
-            resolution=resolution,
             version=version,
             coverage_crs=coverage_crs,
             wcs_format=wcs_format,
@@ -4479,7 +4484,7 @@ class Dataset(RasterBase):
         endpoint: str | OgcService,
         *,
         layers: str | list[str] | tuple[str, ...],
-        bbox: Bbox,
+        bbox: Bbox | OgcWindow,
         crs: str = _DEFAULT_CRS,
         size: tuple[int, int] | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4523,6 +4528,8 @@ class Dataset(RasterBase):
                 at one shared resolution so the pixel size does not change across the
                 seam. Only a geographic `crs` has such a seam, so a wrapping bbox
                 with a projected one is refused rather than read as inverted.
+                An :class:`~pyramids.ogc.OgcWindow` is accepted too. It holds the box together
+                with `crs` and `resolution`, which are then left out here.
             crs: CRS of `bbox` and of the rendered request. Defaults to
                 `"EPSG:4326"` (GDAL handles the WMS 1.3.0 lat/lon axis order).
             size: Output image size `(width, height)` in pixels. Mutually
@@ -4580,10 +4587,8 @@ class Dataset(RasterBase):
             cls,
             resolve_service(endpoint, auth, timeout),
             layers=layers,
-            bbox=bbox,
-            crs=crs,
+            window=resolve_window(bbox, crs, resolution),
             size=size,
-            resolution=resolution,
             image_format=image_format,
             version=version,
             bands=bands,
@@ -4598,7 +4603,7 @@ class Dataset(RasterBase):
         endpoint: str | OgcService,
         *,
         layer: str,
-        bbox: Bbox,
+        bbox: Bbox | OgcWindow,
         crs: str = _DEFAULT_CRS,
         tile_matrix_set: str | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4632,6 +4637,8 @@ class Dataset(RasterBase):
                 layer's native CRS rather than assumed, so a layer tiled in Web
                 Mercator crosses as cleanly as a lon/lat one; a wrapping bbox in a
                 projected `crs` is still refused, since only lon/lat has the seam.
+                An :class:`~pyramids.ogc.OgcWindow` is accepted too. It holds the box together
+                with `crs` and `resolution`, which are then left out here.
             crs: CRS of `bbox`. Defaults to `"EPSG:4326"`.
             tile_matrix_set: Optional tile-matrix-set id to pin. `None` lets GDAL
                 pick the layer's default.
@@ -4684,10 +4691,8 @@ class Dataset(RasterBase):
             cls,
             resolve_service(endpoint, auth, timeout),
             layer=layer,
-            bbox=bbox,
-            crs=crs,
+            window=resolve_window(bbox, crs, resolution),
             tile_matrix_set=tile_matrix_set,
-            resolution=resolution,
             layer_crs=layer_crs,
             output_crs=output_crs,
             output=output,
@@ -4700,7 +4705,7 @@ class Dataset(RasterBase):
         endpoint: str | OgcService,
         *,
         coverage: str,
-        bbox: Bbox,
+        bbox: Bbox | OgcWindow,
         output_crs: str | None = None,
         resolution: float | tuple[float, float] | None = None,
         coverage_crs: str | None = None,
@@ -4752,6 +4757,8 @@ class Dataset(RasterBase):
                 applied to both — because sizing each half against the cap on its
                 own gives them different pixel sizes and row counts, which cannot be
                 concatenated at all.
+                An :class:`~pyramids.ogc.OgcWindow` is accepted too. It holds the box together
+                with `resolution`, which is then left out here.
             output_crs: Optional CRS to reproject the result into (any form
                 :meth:`to_crs` accepts). `None` (default) keeps the coverage's
                 native CRS.
@@ -4815,9 +4822,8 @@ class Dataset(RasterBase):
             cls,
             resolve_service(endpoint, auth, timeout),
             coverage=coverage,
-            bbox=bbox,
+            window=resolve_window(bbox, _DEFAULT_CRS, resolution),
             output_crs=output_crs,
-            resolution=resolution,
             coverage_crs=coverage_crs,
             output=output,
             resample=resample,

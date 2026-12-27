@@ -65,7 +65,7 @@ from pyramids.base._errors import CoverageError, WMSError
 from pyramids.base._grid import grid_size
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import not_advertised
-from pyramids.base._ogc_options import OgcService
+from pyramids.base._ogc_options import OgcService, OgcWindow
 from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset._subdataset import subdatasets_of
 
@@ -689,10 +689,8 @@ def from_wms(
     service: OgcService,
     *,
     layers: str | list[str] | tuple[str, ...],
-    bbox: Bbox,
-    crs: str,
+    window: OgcWindow,
     size: tuple[int, int] | None,
-    resolution: float | tuple[float, float] | None,
     image_format: str,
     version: str,
     bands: int,
@@ -724,11 +722,10 @@ def from_wms(
             ``crs`` is projected (see :func:`~pyramids.base._coverage.check_seam_bbox`).
         WMSError: the server could not be reached or returned a non-raster body.
     """
-    minx, miny, maxx, maxy = _validate_bbox(bbox, allow_antimeridian=True)
-    window = (minx, miny, maxx, maxy)
+    box, crs = _validate_bbox(window.bbox, allow_antimeridian=True), window.crs
     layers_value = _layers_value(layers)
-    _check_seam_bbox(window, crs)
-    windows = _seam_windows(window, _output_size(window, size, resolution))
+    _check_seam_bbox(box, crs)
+    windows = _seam_windows(box, _output_size(box, size, window.resolution))
     config = _gdal_http_config(service.auth, service.timeout)
 
     def fetch(request: Any) -> gdal.Dataset:
@@ -767,10 +764,8 @@ def from_wmts(
     service: OgcService,
     *,
     layer: str,
-    bbox: Bbox,
-    crs: str,
+    window: OgcWindow,
     tile_matrix_set: str | None,
-    resolution: float | tuple[float, float] | None,
     layer_crs: str | None,
     output_crs: str | None,
     output: str | Path | None,
@@ -796,11 +791,11 @@ def from_wmts(
         WMSError: the server could not be reached, the layer is unknown, or the
             tile read failed.
     """
-    minx, miny, maxx, maxy = _validate_bbox(bbox, allow_antimeridian=True)
-    window = (minx, miny, maxx, maxy)
-    _check_seam_bbox(window, crs)
-    res = _resolution_pair(resolution)
-    halves = _seam_halves(window)
+    bbox, crs = window.bbox, window.crs
+    box = _validate_bbox(bbox, allow_antimeridian=True)
+    _check_seam_bbox(box, crs)
+    res = _resolution_pair(window.resolution)
+    halves = _seam_halves(box)
     endpoint = service.endpoint
     connection = _wmts_connection(endpoint, layer, tile_matrix_set)
     config = _gdal_http_config(service.auth, service.timeout)
@@ -857,7 +852,7 @@ def from_wmts(
             # The seam offset is only measured when there is a seam to check: the
             # whole-world transform it needs is meaningless (and can be non-finite)
             # for a layer whose CRS does not span both meridians.
-            offset = _seam_offset(window, crs, native_srs) if split else 0.0
+            offset = _seam_offset(box, crs, native_srs) if split else 0.0
             mem = _collect_halves(crop_half, [pw for _, pw in windows], offset)
         finally:
             src = None

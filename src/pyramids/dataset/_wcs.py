@@ -83,7 +83,7 @@ from pyramids.base._ogc_api import (
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import http_get_with_retry as _http_get_with_retry
 from pyramids.base._ogc_api import read_http_error as _read_http_error
-from pyramids.base._ogc_options import OgcService
+from pyramids.base._ogc_options import OgcService, OgcWindow
 from pyramids.base.crs import crs_from_user_input
 
 # The stitch the crop engine already owns: it concatenates two longitude-adjacent
@@ -889,10 +889,8 @@ def from_wcs(
     service: OgcService,
     *,
     coverage: str,
-    bbox: Bbox,
-    crs: str = "EPSG:4326",
+    window: OgcWindow,
     output_crs: str | None = None,
-    resolution: float | tuple[float, float] | None = None,
     version: str | None = None,
     coverage_crs: str | None = None,
     wcs_format: str | None = None,
@@ -942,6 +940,7 @@ def from_wcs(
         WCSError: The server could not be reached or returned an error / a
             non-raster body.
     """
+    bbox, crs, resolution = window.bbox, window.crs, window.resolution
     box = _validate_bbox(bbox, allow_antimeridian=True)
     # A wrap only means anything in a lon/lat crs, and only inside -180..180.
     # Without this the split cuts a projected bbox at +/-180 metres.

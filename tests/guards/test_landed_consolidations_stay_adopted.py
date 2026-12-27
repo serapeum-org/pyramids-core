@@ -393,6 +393,11 @@ def test_the_ogc_readers_receive_their_options_as_objects():
             f"{module} resolves the service in {found} factories, not {expected}."
         )
 
+    windows = _read("dataset/dataset.py").count("window=resolve_window(bbox, ")
+    assert windows == 4, (
+        f"dataset/dataset.py resolves the window in {windows} factories, not 4."
+    )
+
     readers = (
         "dataset/_wcs.py",
         "dataset/_wms.py",
@@ -408,3 +413,8 @@ def test_the_ogc_readers_receive_their_options_as_objects():
             assert "timeout:" not in signature, (
                 f"{module} takes the timeout next to the service; read it from the service (#2049)."
             )
+            if module.startswith("dataset/"):
+                assert "window: OgcWindow" in signature, module
+                assert "resolution:" not in signature, (
+                    f"{module} takes the resolution next to the window; read it from the window."
+                )

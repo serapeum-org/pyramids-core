@@ -6,12 +6,14 @@ keywords. The ones that belong together can also be given as one object, which i
 it when several calls share them:
 
 - :class:`OgcService`, as `endpoint`: the URL, the credentials and the timeout.
+- :class:`OgcWindow`, as `bbox` of the raster readers: the box, its CRS and the
+  resolution.
 
 Give a group in one form or the other. Mixing the two raises `ValueError`.
 """
 
 from __future__ import annotations
 
-from pyramids.base._ogc_options import OgcService
+from pyramids.base._ogc_options import OgcService, OgcWindow
 
-__all__ = ["OgcService"]
+__all__ = ["OgcService", "OgcWindow"]
