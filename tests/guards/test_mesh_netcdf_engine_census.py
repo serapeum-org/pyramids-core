@@ -312,6 +312,7 @@ RETURNS_DIFFER: dict[str, tuple[str, str, str]] = {
         "each lists its own variable type",
     ),
     "flat.plot": ("ArrayGlyph", "Any", "each draws with its own cleopatra glyph"),
+    "glyph.plot": ("ArrayGlyph", "Any", "each draws with its own cleopatra glyph"),
     "flat.refresh_metadata": (
         "NetCDFMetadata",
         "MeshMetadata",

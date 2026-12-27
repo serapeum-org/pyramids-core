@@ -48,7 +48,7 @@ ACCESSORS: dict[type, set[str]] = {
         "terrain",
         "vector",
     },
-    NetCDFBase: {"_varops", "analysis", "interop", "io", "selection"},
+    NetCDFBase: {"_varops", "analysis", "glyph", "interop", "io", "selection"},
     DatasetCollection: {"analysis", "glyph", "io", "series", "spatial"},
 }
 
@@ -57,8 +57,8 @@ WITHOUT_ACCESSORS = (FeatureCollection, SamplingDataset, LabeledDataset)
 
 #: Engine members that call the same operation on the class that owns the engine: `accessor.member`.
 CALLS_BACK: dict[type, set[str]] = {
-    Dataset: {"glyph.animate", "glyph.plot"},
-    NetCDFBase: {"io.read_array", "io.to_file"},
+    Dataset: set(),
+    NetCDFBase: set(),
     DatasetCollection: {
         "analysis.apply",
         "analysis.clip",

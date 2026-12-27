@@ -153,7 +153,7 @@ class TestPlotConsumesOptionDataclasses:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(variable="t2m", selectors=None)
             none_band = mock_plot.call_args.kwargs["band"]
@@ -172,7 +172,7 @@ class TestPlotConsumesOptionDataclasses:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(variable="t2m", cmap="viridis")
         assert mock_plot.call_args.kwargs["cmap"] == "viridis"
@@ -186,7 +186,7 @@ class TestPlotConsumesOptionDataclasses:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(variable="t2m")
         forwarded = mock_plot.call_args.kwargs
@@ -204,7 +204,7 @@ class TestPlotConsumesOptionDataclasses:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(variable="t2m", facet=None)
         assert "_facet_stack" not in mock_plot.call_args.kwargs
@@ -224,7 +224,7 @@ class TestPlotConsumesOptionDataclasses:
 
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(
                 variable="t2m",
@@ -245,7 +245,7 @@ class TestPlotConsumesOptionDataclasses:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             var.plot(variable="t2m")
         forwarded = mock_plot.call_args.kwargs

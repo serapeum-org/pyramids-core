@@ -807,7 +807,7 @@ class NetCDFPlot:
             # renders it but can't derive the extent from its own
             # `self._ds`, so pass `pinned.total_bounds` explicitly (M6).
             analysis_kwargs["_extent"] = list(pinned.total_bounds)
-            result = pinned.analysis.plot(
+            result = pinned.glyph._render_band(
                 band=0,
                 exclude_value=exclude_value,
                 basemap=basemap,
@@ -834,7 +834,7 @@ class NetCDFPlot:
                 self._maybe_log_lazy_hint(pinned)
                 render_source = pinned
                 render_band = 0
-            result = render_source.analysis.plot(
+            result = render_source.glyph._render_band(
                 band=render_band,
                 exclude_value=exclude_value,
                 basemap=basemap,

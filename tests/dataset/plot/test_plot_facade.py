@@ -154,7 +154,9 @@ class TestDatasetPlotFacade:
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
         )
 
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             result = dataset.plot(figsize=(4, 4))
 
@@ -184,7 +186,9 @@ class TestDatasetPlotRgbOptions:
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
         )
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub"
             dataset.plot(rgb_options={"rgb": [2, 1, 0]})
         call_kwargs = mock_plot.call_args.kwargs
@@ -205,7 +209,9 @@ class TestDatasetPlotRgbOptions:
             "cutoff": [0.1, 0.9],
             "percentile": 2,
         }
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub"
             dataset.plot(rgb_options=opts)
         call_kwargs = mock_plot.call_args.kwargs
@@ -260,7 +266,7 @@ class TestDatasetPlotRgbOptionsEdges:
             the recommended path).
         """
         with patch.object(
-            type(multiband_dataset.analysis), "plot", autospec=True
+            type(multiband_dataset.glyph), "_render_band", autospec=True
         ) as mock_plot:
             mock_plot.return_value = "stub"
             with warnings.catch_warnings(record=True) as captured:
@@ -298,7 +304,7 @@ class TestDatasetPlotRgbOptionsEdges:
             were passed.
         """
         with patch.object(
-            type(multiband_dataset.analysis), "plot", autospec=True
+            type(multiband_dataset.glyph), "_render_band", autospec=True
         ) as mock_plot:
             mock_plot.return_value = "stub"
             with warnings.catch_warnings(record=True) as captured:
@@ -378,7 +384,9 @@ class TestDatasetPlotFigAx:
         """The facade passes both through to `Analysis.plot` as named arguments."""
         fig, ax = plt.subplots()
 
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             dataset.plot(fig=fig, ax=ax)
 
@@ -485,7 +493,9 @@ class TestNetCDFPlotFigAx:
         fig, ax = plt.subplots()
         variable = netcdf.get_variable("t2m")
 
-        with patch.object(type(variable.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(variable.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             netcdf.plot(variable="t2m", fig=fig, ax=ax)
 

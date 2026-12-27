@@ -237,6 +237,7 @@ nav:
       - Band Metadata Operations: reference/dataset/band_metadata.md
       - Cell Operations: reference/dataset/cell.md
       - Georeferencing (GCPs & RPCs): reference/dataset/georef.md
+      - Plotting: reference/dataset/glyph.md
       - Merge & stack: reference/dataset/merge.md
       - Window: reference/dataset/window.md
       - Writing a raster driver: reference/dataset/writing-a-raster-driver.md

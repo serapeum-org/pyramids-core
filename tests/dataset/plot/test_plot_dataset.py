@@ -992,7 +992,9 @@ class TestNetCDFPlot:
         nc_subset, _ = _make_nc_subset_with_band_count(tmp_path, n_bands=4)
         assert nc_subset.band_count == 4
 
-        with patch.object(type(nc_subset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(nc_subset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "sentinel"
             result = nc_subset.plot()
 
@@ -1078,7 +1080,7 @@ class TestPlotStampsGlyphCRS:
         subset = nc.get_variable("t2m")
         # NetCDFBase.plot (non-animate) delegates to Analysis.plot, which calls render_array;
         # patch it there (NetCDFBase.animate uses netcdf._plot._render_array instead).
-        with patch("pyramids.dataset.engines.analysis.render_array") as mock_render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as mock_render:
             subset.plot()
         request = mock_render.call_args.args[0]
         assert request.basemap_crs_wkt == subset.crs, (
@@ -1106,7 +1108,7 @@ class TestPlotStampsGlyphCRS:
             np.arange(24.0).reshape(2, 3, 4),
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         )
-        with patch("pyramids.dataset.engines.analysis.render_array") as mock_render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as mock_render:
             ds.animate()
         request = mock_render.call_args.args[0]
         assert request.basemap_crs_wkt == ds.crs, (

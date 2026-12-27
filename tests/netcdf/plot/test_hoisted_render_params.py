@@ -113,7 +113,7 @@ class TestNetCDFHoistedParamConditionalInjection:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m")
         forwarded = mock_plot.call_args.kwargs
@@ -132,7 +132,7 @@ class TestNetCDFHoistedParamConditionalInjection:
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
         pts = _points()
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", points=pts)
         forwarded = mock_plot.call_args.kwargs
@@ -190,7 +190,7 @@ class TestNetCDFGroupParams:
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
         color = ColorScaling.power(gamma=0.8)
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", color=color)
         assert mock_plot.call_args.kwargs.get("color") is color, (
@@ -201,7 +201,7 @@ class TestNetCDFGroupParams:
         """A bare plot forwards none of the typed render groups."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m")
         forwarded = mock_plot.call_args.kwargs

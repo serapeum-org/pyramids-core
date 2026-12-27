@@ -82,6 +82,7 @@ from pyramids.dataset.dataset import (
 )
 from pyramids.dataset.engines._read_window import resolve_read_window
 from pyramids.dataset.engines.analysis import _DERIVE_NO_DATA, _Analysis
+from pyramids.dataset.engines.glyph import _Glyph
 from pyramids.dataset.engines.io import _IO, _caller_stacklevel
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import dict_io as _dict_io
@@ -2536,40 +2537,155 @@ def _check_netcdf_write_options(options: dict[str, Any]) -> None:
 
 
 class _NetCDFIO(_IO):
-    """The :class:`~pyramids.dataset.engines.io._IO` engine, variable-aware for lazy reads.
+    """The :class:`~pyramids.dataset.engines.io._IO` engine of a NetCDF, `nc.io`.
 
-    A NetCDF variable (:class:`Variable`) is an MDArray-derived view with no file on disk:
-    its backing raster's ``GetDescription()`` — and so ``_ds._file_name`` — is ``''``. The
-    base ``_IO`` lazy arm builds per-chunk reopen tasks keyed on that path, so each chunk
-    ends up calling ``gdal.Open('')`` and the dask graph dies at ``.compute()`` (#1697).
-    :meth:`NetCDFBase.read_array` instead routes a variable through the MDArray reader, so the
-    accessor form (``nc.io.read_array``) and the method form (``nc.read_array``) used to
-    disagree even though the ``Dataset.read_array`` deprecation shim advertises the accessor
-    as the replacement.
+    Two things differ from a raster:
 
-    This engine forwards only the broken case — a **lazy** (`chunks=`) read on a path-less
-    view — to the owner's variable-aware :meth:`NetCDFBase.read_array`, so the two spellings
-    resolve to one implementation there. Every other read (eager, or any read of a
-    file-backed container) keeps the proven base ``_IO`` path unchanged.
+    * **A lazy read of a variable.** A NetCDF variable (:class:`Variable`) is an MDArray-derived
+      view with no file on disk: its backing raster's `GetDescription()`, and so
+      `_ds._file_name`, is empty. The base lazy arm reopens the file by that name for each
+      chunk, which is `gdal.Open('')` and fails at `.compute()` (#1697). Such a read goes
+      through the MDArray reader. Every other `nc.io.read_array` is the base one.
+    * **Writing netCDF.** The base writer would name the bands `Band1..BandN` (#1860).
+
+    `NetCDFBase.read_array` and `NetCDFBase.to_file` are facades over `_read_variable` and
+    `_save`.
     """
+
+    _ds: NetCDFBase
 
     @renamed_arguments("0.100.0", threadsafe="thread_safe")
     def read_array(self, *args, **kwargs):
-        """Route a lazy read of a path-less variable view to the MDArray reader.
+        """Read cells, with a lazy read of a path-less variable sent to the MDArray reader.
 
-        A chunked (`chunks=`) read whose owner has no file path (`_ds._file_name == ''`,
-        i.e. a :class:`Variable`) is delegated to :meth:`NetCDFBase.read_array`, which reads a
-        variable through the MDArray path rather than reopening an empty file path per
-        chunk (#1697). ``variable=None`` is prepended so the IO engine's positional
-        ``(band, window)`` land on the override's ``(band, window)`` rather than on its
-        leading ``variable`` argument, and keyword arguments pass straight through — so
-        the override applies its own defaults and the two spellings agree exactly. The
-        override's lazy arm never calls ``self.io.read_array``, so this does not recurse.
-        Every other read falls through to the base ``_IO`` implementation unchanged.
+        That is a chunked (`chunks=`) read whose owner has no file path, i.e. a
+        :class:`Variable` (#1697). It takes the arguments of `_IO.read_array`, and the defaults
+        of `NetCDFBase.read_array`, so the two spellings agree. Every other read is the base
+        `_IO` one, unchanged.
         """
         if kwargs.get("chunks") is not None and not self._ds._file_name:
-            return self._ds._read_array(None, *args, **kwargs)
-        return super().read_array(*args, **kwargs)
+            result = self._read_variable(None, *args, **kwargs)
+        else:
+            result = super().read_array(*args, **kwargs)
+        return result
+
+    def _read_variable(
+        self,
+        variable: str | None = None,
+        band: int | None = None,
+        window: list[int] | None = None,
+        unpack: bool = True,
+        *,
+        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        epsg: Any = None,
+        chunks: Any = None,
+        lock: Any = None,
+        masked: bool = False,
+        bbox_rounding: str = "cover",
+        squeeze: bool = False,
+    ) -> ArrayLike:
+        """Read a variable of a container, or the one this object holds.
+
+        :meth:`NetCDFBase.read_array` is the public form and documents the arguments.
+        """
+        read_window = self._ds._resolve_bbox_to_window(window, bbox, epsg, chunks)
+        is_container = self._ds._is_root_container
+        if is_container:
+            if variable is None:
+                self._ds._check_not_container("read_array")
+            subset = self._ds.get_variable(cast("str", variable))
+            if not isinstance(subset, NetCDFBase):
+                # `get_variable` hands back a `LabeledArray` for anything
+                # GDAL cannot expose as a raster -- a 1-D array (`time_bounds`,
+                # `band_id`, a grouped store's `flight_03/CO`) or a non-numeric
+                # one. `variable_names` enumerates several such arrays on the
+                # GOES fixture, so this is a name the container advertises;
+                # delegating blindly answered it with
+                # `AttributeError: 'MDArray' object has no attribute
+                # 'read_array'`, which reads as a pyramids bug rather than a
+                # shape mismatch.
+                return self._ds._read_non_raster_variable(
+                    cast("str", variable),
+                    band,
+                    read_window,
+                    chunks,
+                    masked,
+                    unpack,
+                    subset,
+                )
+            return subset.read_array(
+                band=band,
+                window=read_window,
+                unpack=unpack,
+                chunks=chunks,
+                lock=lock,
+                masked=masked,
+                bbox_rounding=bbox_rounding,
+                squeeze=squeeze,
+            )
+        if variable is not None and variable != self._ds._source_var_name:
+            raise ValueError(
+                f"This NetCDFBase instance is already pinned to variable "
+                f"{self._ds._source_var_name!r}; cannot re-read as "
+                f"{variable!r}. Call read_array on the parent container "
+                "instead."
+            )
+        if chunks is None:
+            result = self._read_eager(band, read_window, masked, bbox_rounding, unpack)
+            # squeeze=False (the default, #1241) converges the eager shape on the lazy one: undo
+            # GDAL's row-major band flatten and the singleton squeeze so a full read returns the
+            # dimension-preserving (*band_sizes, rows, cols) (#1226). Only for a full read; a
+            # band= read already selects a single plane.
+            if not squeeze and band is None:
+                result = self._ds._preserve_band_dims(result)
+        else:
+            result = self._ds._read_array_lazy_processed(
+                chunks, lock, unpack, masked, squeeze, read_window
+            )
+        return cast(ArrayLike, result)
+
+    def _read_eager(
+        self,
+        band: int | None,
+        window: Any,
+        masked: bool,
+        bbox_rounding: str = "cover",
+        unpack: bool = True,
+    ) -> ArrayLike:
+        """Eager (numpy) read through the base raster reader.
+
+        Unpacking happens exactly once, and from the same pair the lazy path uses. A
+        variable's MEM raster usually carries the CF packing on its band (`GetScale` /
+        `GetOffset` answer the `scale_factor` / `add_offset` the MDArray declares), so
+        forwarding `unpack` *and* applying it here multiplied the packing in twice --
+        `100 -> 2.5 -> 1.525`, plausible and wrong.
+
+        Which pair to apply is `_effective_packing`'s decision, shared with the lazy
+        arm so the two cannot answer in different units. Falling through with
+        `unpack` untouched keeps the per-band case working for a
+        variable that declares nothing of its own, since a raster may hold a
+        different factor per band while an MDArray has just the one.
+        """
+        scale, offset = self._ds._effective_packing()
+        if unpack and not _is_identity_packing(scale, offset):
+            raw = self.read_array(
+                band=band,
+                window=window,
+                masked=masked,
+                bbox_rounding=bbox_rounding,
+                unpack=False,
+            )
+            return cast(ArrayLike, apply_unpack(raw, scale, offset))
+        return cast(
+            ArrayLike,
+            self.read_array(
+                band=band,
+                window=window,
+                masked=masked,
+                bbox_rounding=bbox_rounding,
+                unpack=unpack,
+            ),
+        )
 
     def to_file(
         self,
@@ -2583,14 +2699,12 @@ class _NetCDFIO(_IO):
         lock: Any = None,
         reopen: bool = True,
     ) -> Any:
-        """Route a `.nc` write through the container-aware `NetCDFBase.to_file`.
+        """Write the dataset to a file, as netCDF when the path or the driver says so.
 
-        The base `_IO.to_file` is the classic-raster writer: for a NetCDF
-        variable it hands GDAL an N-band raster, which the netCDF driver names
-        `Band1..BandN`, dropping the variable's name and band dimensions
-        (#1860). For `.nc` / `.nc4` delegate to the owner's `NetCDFBase.to_file`,
-        which preserves them; every other extension (e.g. `.tif`), and an explicit
-        `driver` naming another format, keeps the base raster path unchanged.
+        A `.nc` or `.nc4` file keeps the variable's name and its band dimensions, where the
+        base writer would name the bands `Band1..BandN` (#1860). Every other extension
+        (e.g. `.tif`), and an explicit `driver` naming another format, is the base raster
+        write, unchanged.
 
         The parameters are those of `_IO.to_file`. `NetCDFBase.to_file` says which of
         them a `.nc` write refuses.
@@ -2604,15 +2718,38 @@ class _NetCDFIO(_IO):
             "lock": lock,
             "reopen": reopen,
         }
+        result: Any = None
         if _is_netcdf_write(path, driver):
-            # `self._ds` is typed `Dataset` on the base engine, but a `_NetCDFIO`
-            # is only ever attached to a `NetCDFBase`, which owns the
-            # container-aware `to_file` facade.
-            cast("NetCDFBase", self._ds).to_file(path, **options)
-            result: Any = None
+            self._save(path, **options)
         else:
             result = super().to_file(path, **options)
         return result
+
+    def _save(self, path: str | Path, **options: Any) -> None:
+        """Write a container or a variable, refusing what the format cannot hold.
+
+        :meth:`NetCDFBase.to_file` is the public form and documents the arguments.
+        """
+        path = Path(path)
+        extension = path.suffix[1:].lower()
+        if _is_netcdf_write(path, options.get("driver")):
+            _check_netcdf_write_options(options)
+            # A single-variable subset's `_copy_source` is a classic N-band raster, which the
+            # netCDF driver writes as `Band1..BandN`, losing the variable's name and band
+            # dimensions (#1860). Wrap it in a one-variable multidim container first, whose
+            # `_copy_source` is the named multidim root.
+            source = self._ds
+            if source._is_subset:
+                source = source._single_variable_container()
+            source._write_netcdf(path)
+        elif self._ds._is_md_array and not self._ds._is_subset:
+            raise ValueError(
+                "Cannot save a multidimensional NetCDFBase container as "
+                f"'{extension}'. Use .nc extension or extract a "
+                "variable first with .get_variable()."
+            )
+        else:
+            self.to_file(path, **options)
 
 
 class _NetCDFAnalysis(_Analysis):
@@ -2621,11 +2758,13 @@ class _NetCDFAnalysis(_Analysis):
     `_Analysis.clip` works on a single raster and refuses a container, because the
     container fan-out could not carry a value-transforming operation safely (the
     rebuild re-stamps the source's packing recipe over the transformed values,
-    #1858). The fan-out now takes a ``value_preserving`` flag, so a container
-    ``clip`` can fan out over every variable with that flag ``False`` — reading
+    #1858). The fan-out now takes a `value_preserving` flag, so a container
+    `clip` can fan out over every variable with that flag `False` — reading
     physical values and skipping the re-stamp — instead of refusing. Every other
-    read and every non-container receiver keeps the base ``_Analysis`` path.
+    read and every non-container receiver keeps the base `_Analysis` path.
     """
+
+    _ds: NetCDFBase
 
     def clip(
         self,
@@ -2635,24 +2774,136 @@ class _NetCDFAnalysis(_Analysis):
     ) -> Dataset:
         """Clamp every variable of a container, or the single raster otherwise.
 
-        A container (`_is_md_array` and not a `_is_subset` variable) fans ``clip``
-        out over its spatial variables with ``value_preserving=False``; anything
+        A container (`_is_md_array` and not a `_is_subset` variable) fans `clip`
+        out over its spatial variables with `value_preserving=False`; anything
         else — a single variable or a plain raster — uses the base `_Analysis.clip`
-        unchanged. ``bound_names`` carries the caller's bound spelling (e.g. a CLI's
-        ``--lower``/``--upper``) through to the validation messages, defaulting to
-        ``min``/``max``.
+        unchanged. `bound_names` carries the caller's bound spelling (e.g. a CLI's
+        `--lower`/`--upper`) through to the validation messages, defaulting to
+        `min`/`max`.
         """
         owner = self._ds
         if getattr(owner, "_is_md_array", False) and not getattr(
             owner, "_is_subset", False
         ):
-            clipped = cast("NetCDFBase", owner)._apply_to_all_variables(
+            clipped = owner._apply_to_all_variables(
                 "analysis.clip",
                 {"min": min, "max": max, "bound_names": bound_names},
                 value_preserving=False,
             )
             return cast("Dataset", clipped)
         return super().clip(min, max, bound_names=bound_names)
+
+
+class _NetCDFGlyph(_Glyph):
+    """The :class:`~pyramids.dataset.engines.glyph._Glyph` engine of a NetCDF, `nc.glyph`.
+
+    A cube is plotted by variable and dimension, not by band, so `plot` and `animate` take
+    other arguments than on a raster. `histogram` and `vector_field` are the raster ones.
+    """
+
+    _ds: NetCDFBase
+
+    def animate(  # type: ignore[override]
+        self,
+        variable: str | None = None,
+        dim: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Animate a variable along one of its non-spatial dimensions.
+
+        :meth:`NetCDFBase.animate` documents the arguments.
+        """
+        return self.plot(
+            variable=variable, animate=dim if dim is not None else True, **kwargs
+        )
+
+    def plot(  # type: ignore[override]
+        self,
+        variable: str | None = None,
+        *,
+        backend: str = "matplotlib",
+        selectors: Selectors | None = None,
+        facet: FacetSpec | None = None,
+        axes: CoordinateSpec | None = None,
+        kind: str = "auto",
+        animate: bool | str | None = None,
+        chunks: Any | None = None,
+        basemap: bool | str | dict[str, Any] | Basemap | None = None,
+        exclude_value: Any | None = None,
+        title: str | None = None,
+        colorbar: bool | ColorBar | None = None,
+        points: np.ndarray | PointOverlay | None = None,
+        color: ColorScaling | None = None,
+        contour: Contour | None = None,
+        cells: CellValues | None = None,
+        data_style: DataStyle | None = None,
+        fig: Figure | None = None,
+        ax: Axes | None = None,
+        **kwargs: Unpack[PlotKwargs],
+    ) -> ArrayGlyph:
+        """Plot a 2-D slice of a variable, a grid of slices, or an animation.
+
+        :meth:`NetCDFBase.plot` documents the arguments.
+        """
+        if backend != "matplotlib":
+            reject_mpl_only_params(
+                backend,
+                color=color,
+                contour=contour,
+                cells=cells,
+                data_style=data_style,
+                points=points,
+                facet=facet,
+                chunks=chunks,
+                colorbar=colorbar if is_colorbar_spec(colorbar) else None,
+            )
+            forwarded = forward_kwargs(
+                variable=variable,
+                selectors=selectors,
+                axes=axes,
+                exclude_value=exclude_value,
+                basemap=basemap,
+                colorbar=None if is_colorbar_spec(colorbar) else colorbar,
+                title=title,
+                kind=None if kind == "auto" else kind,
+                animate=animate,
+            )
+            return cast(
+                "ArrayGlyph",
+                render_via_backend(self._ds, backend, **forwarded, **kwargs),
+            )
+        # `colorbar`/`points` and the typed render groups (`color` / `contour` /
+        # `cells` / `data_style`) are hoisted to explicit params for parity with
+        # `Dataset.plot`. Spread the explicitly-set ones as their own `**` — kept in a
+        # separate dict, not merged into the typed `**kwargs` (whose `PlotKwargs`
+        # TypedDict has no group keys) — so the multi-mode render path consumes them.
+        # Only inject when set: the facet path rejects `points` outright, so a default
+        # `None` must not reach it, and an unset group must not override cleopatra's
+        # backend default for that group.
+        group_kwargs = nonnull_group_kwargs(
+            color=color, contour=contour, cells=cells, data_style=data_style
+        )
+        if colorbar is not None:
+            group_kwargs["colorbar"] = colorbar
+        if points is not None:
+            group_kwargs["points"] = points
+        result: ArrayGlyph = NetCDFPlot(self._ds).run(
+            variable,
+            selectors=selectors,
+            facet=facet,
+            axes=axes,
+            kind=kind,
+            animate=animate,
+            chunks=chunks,
+            basemap=basemap,
+            exclude_value=exclude_value,
+            title=title,
+            fig=fig,
+            ax=ax,
+            **group_kwargs,
+            **kwargs,
+        )
+        return result
 
 
 class NetCDFBase(CFHistoryMixin, Dataset):
@@ -5444,7 +5695,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> Any:
         """Animate a variable along one of its non-spatial dimensions (issue #1380).
 
-        The cube could already animate, but only through ``plot(animate=...)``, where the
+        The cube could already animate, but only through `plot(animate=...)`, where the
         capability is easy to miss. This is the same path under the name the other classes use
         (:meth:`Dataset.animate`, :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`,
         :meth:`DatasetCollection.animate`), so one name finds it everywhere.
@@ -5454,36 +5705,38 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         overrides in the same way.
 
         Args:
-            variable: Variable to animate. ``None`` (default) takes the only one.
-            dim: Band dimension to animate along. ``None`` (default) takes the variable's
+            variable: Variable to animate. `None` (default) takes the only one.
+            dim: Band dimension to animate along. `None` (default) takes the variable's
                 primary band dimension.
-            **kwargs: Everything :meth:`plot` accepts on its animate path — ``selectors``,
-                ``colorbar``, ``color``, ``points``, ``basemap``, ``interval``, …
+            **kwargs: Everything :meth:`plot` accepts on its animate path — `selectors`,
+                `colorbar`, `color`, `points`, `basemap`, `interval`, …
 
         Returns:
-            cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
+            cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose `anim`
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
-            ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
-            cleopatra glyph families return different objects and pyramids passes each through
-            rather than wrapping one to look like the other. **Keep a reference to it** —
-            matplotlib warns and stops an animation held only as a temporary.
+            `glyph.anim.save("out.gif")`. Note this differs from
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the
+            `FuncAnimation` itself: the two cleopatra glyph families return different objects and
+            pyramids passes each through rather than wrapping one to look like the other. **Keep a
+            reference to it** — matplotlib warns and stops an animation held only as a temporary.
 
         Raises:
-            ValueError: No variable was given on a container, or ``variable`` is not one of
+            ValueError: No variable was given on a container, or `variable` is not one of
                 its variables.
-            KeyError: ``dim`` is not a band dimension of that variable.
+            KeyError: `dim` is not a band dimension of that variable.
 
         Note:
             The animate path is :meth:`plot`'s, so anything else that method rejects is
             rejected here the same way and with the same message.
 
         See Also:
-            plot: One frame, or the same animation via ``animate=``.
+            plot: One frame, or the same animation via `animate=`.
             MeshDataset.animate: The unstructured counterpart.
         """
-        return self.plot(
-            variable=variable, animate=dim if dim is not None else True, **kwargs
+        return self.glyph.animate(
+            variable=variable,
+            dim=dim,
+            **kwargs,
         )
 
     def plot(  # type: ignore[override]
@@ -5512,153 +5765,153 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> ArrayGlyph:
         """Plot a 2-D slice of a NetCDF variable using the plot vocabulary.
 
-        The public surface is shaped around **variables** and **dimensions** — ``band``
+        The public surface is shaped around **variables** and **dimensions** — `band`
         is not a NetCDFBase concept and has been removed from the signature. Variable
         selection is by name; the slice to render is pinned via a :class:`Selectors`
-        option bag (``time`` / ``level`` / ``member`` / ``sel`` / ``isel`` / ``method``); multi-panel
-        layout is described by a :class:`FacetSpec` bag (``col`` / ``row`` / ``col_wrap``);
-        and the spatial-axis interpretation by a :class:`CoordinateSpec` bag (``coords`` /
-        ``x_dim`` / ``y_dim``). Each is a frozen dataclass — construct it inline at the call
-        site. Colour and the render options mirror :meth:`Dataset.plot`: pass ``cmap`` /
-        ``vmin`` / ``vmax`` / ``robust`` / ``extend`` as loose keywords and the grouped
-        ``color`` / ``colorbar`` / ``contour`` / ``cells`` / ``data_style`` bags (all
-        cleopatra's), so no NetCDFBase-specific colour bag is needed. ``colorbar=False`` drops
+        option bag (`time` / `level` / `member` / `sel` / `isel` / `method`); multi-panel
+        layout is described by a :class:`FacetSpec` bag (`col` / `row` / `col_wrap`);
+        and the spatial-axis interpretation by a :class:`CoordinateSpec` bag (`coords` /
+        `x_dim` / `y_dim`). Each is a frozen dataclass — construct it inline at the call
+        site. Colour and the render options mirror :meth:`Dataset.plot`: pass `cmap` /
+        `vmin` / `vmax` / `robust` / `extend` as loose keywords and the grouped
+        `color` / `colorbar` / `contour` / `cells` / `data_style` bags (all
+        cleopatra's), so no NetCDFBase-specific colour bag is needed. `colorbar=False` drops
         the colour bar.
 
-        On a **root MDIM container** the ``variable=`` argument is required:
+        On a **root MDIM container** the `variable=` argument is required:
 
         ```python
         from pyramids.netcdf import NetCDFBase, Selectors
         nc.plot(variable="t2m", selectors=Selectors(time="2024-01-15"))
         ```
 
-        On a **variable subset** (the result of :meth:`get_variable`) ``variable=``
+        On a **variable subset** (the result of :meth:`get_variable`) `variable=`
         may be omitted or must equal the pinned variable name; otherwise the call
         is rejected, mirroring the :meth:`read_array` contract.
 
         Args:
             variable (str, optional):
                 Name of the variable to plot. Required on the root MDIM container;
-                must be ``None`` or equal to the pinned variable name on a subset.
+                must be `None` or equal to the pinned variable name on a subset.
                 Defaults to None.
             backend (str, optional):
-                Renderer backend. ``"matplotlib"`` (default) draws through cleopatra. Any
-                other name (e.g. ``"interactive"`` / ``"3d"`` / ``"web"``) is routed to a
-                registered ``pyramids.plot_backends`` plugin — in practice ``digitalearth`` —
+                Renderer backend. `"matplotlib"` (default) draws through cleopatra. Any
+                other name (e.g. `"interactive"` / `"3d"` / `"web"`) is routed to a
+                registered `pyramids.plot_backends` plugin — in practice `digitalearth` —
                 and returns that backend's own object. The params that only apply to the
-                matplotlib read/render path (``facet``, ``chunks`` and the ``color`` /
-                ``contour`` / ``cells`` / ``data_style`` / ``points`` / ``ColorBar`` render
-                groups) then raise a :class:`ValueError` if set, and ``fig`` / ``ax`` do not
-                apply. ``variable`` / ``selectors`` / ``axes`` / ``exclude_value`` and the
+                matplotlib read/render path (`facet`, `chunks` and the `color` /
+                `contour` / `cells` / `data_style` / `points` / `ColorBar` render
+                groups) then raise a :class:`ValueError` if set, and `fig` / `ax` do not
+                apply. `variable` / `selectors` / `axes` / `exclude_value` and the
                 other data-selection arguments are forwarded. Requires the backend's package.
             selectors (Selectors, optional):
                 Dim-selector bag. See :class:`Selectors` for the field list. A
                 missing bag is treated as :class:`Selectors`\\ () (all fields
-                ``None``). Defaults to None.
+                `None`). Defaults to None.
             facet (FacetSpec, optional):
                 Faceting bag. See :class:`FacetSpec` for the field list. A missing
-                bag (or one where both ``col`` and ``row`` are ``None``) routes
+                bag (or one where both `col` and `row` are `None`) routes
                 the call to the single-panel static-plot path. Defaults to None.
             axes (CoordinateSpec, optional):
                 Spatial-axis interpretation bag (:class:`CoordinateSpec`): an explicit
-                curvilinear ``(x, y)`` coord pair (``coords=``), or the ``x_dim`` / ``y_dim``
-                dimension names when they cannot be auto-resolved. ``coords`` accepts a
+                curvilinear `(x, y)` coord pair (`coords=`), or the `x_dim` / `y_dim`
+                dimension names when they cannot be auto-resolved. `coords` accepts a
                 length-2 sequence of variable-name strings (looked up on the parent
                 container) or of numpy arrays (1-D matching the data x/y axis, or 2-D
-                matching ``(rows, cols)``); when omitted, curvilinear coords are auto-detected
-                from the CF ``coordinates`` attribute, then the well-known conventions (WRF
-                ``XLAT``/``XLONG``, ROMS ``lat_rho``/``lon_rho``, NEMO ``nav_lat``/``nav_lon``),
-                else the renderer falls back to ``extent=self.total_bounds`` (imshow). ``x_dim`` /
-                ``y_dim`` set the lon/lat dimensions for variables whose axes aren't trailing
-                and carry no CF metadata (e.g. CAM ``T(time, lat, lev, lon)``). Defaults to
+                matching `(rows, cols)`); when omitted, curvilinear coords are auto-detected
+                from the CF `coordinates` attribute, then the well-known conventions (WRF
+                `XLAT`/`XLONG`, ROMS `lat_rho`/`lon_rho`, NEMO `nav_lat`/`nav_lon`),
+                else the renderer falls back to `extent=self.total_bounds` (imshow). `x_dim` /
+                `y_dim` set the lon/lat dimensions for variables whose axes aren't trailing
+                and carry no CF metadata (e.g. CAM `T(time, lat, lev, lon)`). Defaults to
                 None.
             kind (str, optional):
-                Render kind forwarded to cleopatra's ``ArrayGlyph.plot``.
-                One of ``"auto"``, ``"imshow"``, ``"pcolormesh"``,
-                ``"contour"``, ``"contourf"``. ``"auto"`` routes to
-                ``pcolormesh`` when curvilinear ``coords`` are present,
-                else ``imshow``. Defaults to ``"auto"``.
+                Render kind forwarded to cleopatra's `ArrayGlyph.plot`.
+                One of `"auto"`, `"imshow"`, `"pcolormesh"`,
+                `"contour"`, `"contourf"`. `"auto"` routes to
+                `pcolormesh` when curvilinear `coords` are present,
+                else `imshow`. Defaults to `"auto"`.
             animate (bool or str, optional):
                 When set, render the variable as an animation across a
-                band dim instead of a single 2-D slice. ``True`` animates
+                band dim instead of a single 2-D slice. `True` animates
                 along the variable's primary band dim (typically
-                ``time``) — only valid when exactly one band dim remains
+                `time`) — only valid when exactly one band dim remains
                 after the selectors collapse the others. A string names
-                the dim to animate along. ``None`` (default) returns a
+                the dim to animate along. `None` (default) returns a
                 static plot. Mutually exclusive with faceting and with
                 any selector that pins the animated dim. Defaults to
                 None. On this animate path a
-                ``frame_label=pyramids.plot.FrameLabel(...)`` (cleopatra
+                `frame_label=pyramids.plot.FrameLabel(...)` (cleopatra
                 >= 0.28) kwarg styles the per-frame caption — colour,
                 size and placement — and is forwarded to cleopatra's
                 animate call.
             chunks (Any, optional):
                 Chunking spec forwarded to :meth:`read_array` for the
-                static-plot path. ``None`` (default) preserves the eager
-                read. Any of ``int`` / ``tuple`` / ``dict`` / ``"auto"``
+                static-plot path. `None` (default) preserves the eager
+                read. Any of `int` / `tuple` / `dict` / `"auto"`
                 switches to the dask-backed lazy read and only the
-                rendered slice is materialised. A ``dict`` is keyed by
+                rendered slice is materialised. A `dict` is keyed by
                 integer axis index, or by the case-insensitive aliases
-                ``rows`` / ``cols`` / ``columns`` / ``bands`` — never by
-                dimension name, so ``{0: 1}`` rather than
-                ``{"time": 1}``; an unusable key raises
-                ``ValueError`` here — see :meth:`read_array` for the
-                accepted vocabulary. Has no effect on the ``animate=``
+                `rows` / `cols` / `columns` / `bands` — never by
+                dimension name, so `{0: 1}` rather than
+                `{"time": 1}`; an unusable key raises
+                `ValueError` here — see :meth:`read_array` for the
+                accepted vocabulary. Has no effect on the `animate=`
                 path, where it is discarded before the renderer sees
                 it, so neither a valid nor an invalid spec has any
                 effect there and neither one raises. Defaults to None.
             basemap (bool, str, or Basemap, optional):
-                Reference layer, dispatched by type. ``True`` or a named basemap
+                Reference layer, dispatched by type. `True` or a named basemap
                 tile provider overlays a pyramids web-tile basemap; a
-                ``pyramids.plot.Basemap`` draws a relief/features
+                `pyramids.plot.Basemap` draws a relief/features
                 layer instead (not supported on the faceted path). Defaults to None.
             exclude_value (Any, optional):
                 Pixel value to mask out before plotting. Defaults to None.
             title (str, optional):
                 Plot title. Defaults to None.
             colorbar (bool or ColorBar, optional):
-                Colour-bar spec. A ``pyramids.plot.ColorBar(label=…, …)``
-                draws a configured bar; ``False`` hides it and
-                ``None`` uses cleopatra's default. Only forwarded when set. Default
-                is ``None``.
+                Colour-bar spec. A `pyramids.plot.ColorBar(label=…, …)`
+                draws a configured bar; `False` hides it and
+                `None` uses cleopatra's default. Only forwarded when set. Default
+                is `None`.
             points (np.ndarray or PointOverlay, optional):
                 Point overlay for the static / animate paths. A 3-column array
-                ``(value, row, col)`` draws unstyled points; pass a
-                ``pyramids.plot.PointOverlay(...)`` to style them. Only forwarded
-                when set — the multi-panel ``facet`` path has no ``points``
-                parameter and raises if one is supplied. Default is ``None``.
+                `(value, row, col)` draws unstyled points; pass a
+                `pyramids.plot.PointOverlay(...)` to style them. Only forwarded
+                when set — the multi-panel `facet` path has no `points`
+                parameter and raises if one is supplied. Default is `None`.
             color (ColorScaling, optional):
-                Colour-scale spec ``pyramids.plot.ColorScaling`` (linear / power / sym-log /
-                boundary / midpoint norm), e.g. ``ColorScaling.power(gamma=0.7)``. Default
-                ``None``.
+                Colour-scale spec `pyramids.plot.ColorScaling` (linear / power / sym-log /
+                boundary / midpoint norm), e.g. `ColorScaling.power(gamma=0.7)`. Default
+                `None`.
             contour (Contour, optional):
-                Contour-line spec ``pyramids.plot.Contour(levels=…, labels=…, label_kw=…)``.
-                Default ``None``.
+                Contour-line spec `pyramids.plot.Contour(levels=…, labels=…, label_kw=…)`.
+                Default `None`.
             cells (CellValues, optional):
-                Per-cell value annotation ``pyramids.plot.CellValues(show=…, size=…,
-                background_threshold=…)``. Default ``None``.
+                Per-cell value annotation `pyramids.plot.CellValues(show=…, size=…,
+                background_threshold=…)`. Default `None`.
             data_style (DataStyle, optional):
-                Data-style / relief spec ``pyramids.plot.DataStyle(style=…, hillshade=…)``.
-                Default ``None``.
+                Data-style / relief spec `pyramids.plot.DataStyle(style=…, hillshade=…)`.
+                Default `None`.
             fig (matplotlib.figure.Figure, optional):
-                Draw into this figure instead of creating one. Pass it alongside ``ax``;
-                supplying ``fig`` on its own currently raises inside cleopatra
-                (serapeum-org/cleopatra#326). Default is ``None``.
+                Draw into this figure instead of creating one. Pass it alongside `ax`;
+                supplying `fig` on its own currently raises inside cleopatra
+                (serapeum-org/cleopatra#326). Default is `None`.
             ax (matplotlib.axes.Axes, optional):
                 Draw into these axes instead of creating them, so several variables can
-                share one figure — e.g. a ``plt.subplots`` grid — while each panel keeps
-                its georeferenced extent. An axes already carries its figure, so ``ax`` on
-                its own is sufficient. Default is ``None``.
+                share one figure — e.g. a `plt.subplots` grid — while each panel keeps
+                its georeferenced extent. An axes already carries its figure, so `ax` on
+                its own is sufficient. Default is `None`.
             **kwargs (Unpack[PlotKwargs]):
                 cleopatra's typed plot keywords, forwarded verbatim to
                 :meth:`Analysis.plot <pyramids.dataset.engines.Analysis.plot>` — the
-                xarray-aligned colour options (``cmap`` / ``vmin`` / ``vmax`` / ``robust`` /
-                ``extend``), appearance (``ax`` / ``figsize``), and colorbar options. This
-                mirrors :meth:`Dataset.plot`'s ``**kwargs``.
+                xarray-aligned colour options (`cmap` / `vmin` / `vmax` / `robust` /
+                `extend`), appearance (`ax` / `figsize`), and colorbar options. This
+                mirrors :meth:`Dataset.plot`'s `**kwargs`.
 
         Returns:
-            ArrayGlyph: A cleopatra ``ArrayGlyph`` wrapping the rendered figure. Use the glyph's
-                matplotlib handles (``glyph.ax`` / ``glyph.fig`` / ``glyph.im``) to decorate the
+            ArrayGlyph: A cleopatra `ArrayGlyph` wrapping the rendered figure. Use the glyph's
+                matplotlib handles (`glyph.ax` / `glyph.fig` / `glyph.im`) to decorate the
                 plot further. In particular, to overlay a **coastline** (or borders / land / ocean /
                 rivers / lakes) on top of the data, call cleopatra's reference helper on the axes —
                 passing the CRS the data was plotted in (its own CRS — no reprojection needed) so the
@@ -5669,24 +5922,24 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     glyph = var.plot()
                     add_features(glyph.ax, "coastline", crs=var.epsg, zorder=5)
 
-                ``add_features`` fetches Natural Earth data (cached under ``~/.cleopatra``), so it
-                needs the ``[viz]`` extra and network access on first use. A relief backdrop is
+                `add_features` fetches Natural Earth data (cached under `~/.cleopatra`), so it
+                needs the `[viz]` extra and network access on first use. A relief backdrop is
                 available the same way via :func:`cleopatra.basemap.reference.add_relief`.
 
         Raises:
-            TypeError: If any of the Sentinel-only kwargs (``rgb``,
-                ``surface_reflectance``, ``cutoff``, ``percentile``,
-                ``overview``, ``overview_index``) is passed. Each
+            TypeError: If any of the Sentinel-only kwargs (`rgb`,
+                `surface_reflectance`, `cutoff`, `percentile`,
+                `overview`, `overview_index`) is passed. Each
                 rejection message names the aligned replacement.
             ValueError: If called on a root MDIM container without
-                ``variable=``, if ``variable=`` is passed on a subset and
+                `variable=`, if `variable=` is passed on a subset and
                 does not match the pinned variable name, if the resolved
                 selectors do not pin to a single 2-D slice, or if
-                ``axes.coords`` is malformed.
+                `axes.coords` is malformed.
 
         Examples:
             - Plot the first time step of a variable on a container. Tagged
-              ``+SKIP`` because rendering requires the optional ``[viz]``
+              `+SKIP` because rendering requires the optional `[viz]`
               extra (cleopatra + matplotlib):
 
               ```python
@@ -5704,8 +5957,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Pick a time slice by label — the ``Selectors.time`` alias
-              is equivalent to ``Selectors(sel={"time": value})``:
+            - Pick a time slice by label — the `Selectors.time` alias
+              is equivalent to `Selectors(sel={"time": value})`:
 
               ```python
               >>> cleo = nc.plot(  # doctest: +SKIP
@@ -5714,10 +5967,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Pin both time and level on a 4-D ``(time, pressure_level,
-              lat, lon)`` variable. The selectors collapse both band
+            - Pin both time and level on a 4-D `(time, pressure_level,
+              lat, lon)` variable. The selectors collapse both band
               dims to a single 2-D slice — equivalent to
-              ``var.sel(time=12).sel(pressure_level=500)``:
+              `var.sel(time=12).sel(pressure_level=500)`:
 
               ```python
               >>> cleo = nc.plot(  # doctest: +SKIP
@@ -5727,7 +5980,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Use an explicit ``sel`` dict instead of the convenience
+            - Use an explicit `sel` dict instead of the convenience
               aliases — keys must match the variable's band-dim names:
 
               ```python
@@ -5737,9 +5990,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Use an ``isel`` dict to address slices positionally. Each
+            - Use an `isel` dict to address slices positionally. Each
               integer is mapped to the corresponding coord value via
-              ``_band_dim_values_map``:
+              `_band_dim_values_map`:
 
               ```python
               >>> cleo = nc.plot(  # doctest: +SKIP
@@ -5800,9 +6053,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - The legacy ``band=`` kwarg still works as an escape hatch
+            - The legacy `band=` kwarg still works as an escape hatch
               but emits a :class:`DeprecationWarning`. Prefer
-              ``Selectors(time=...)`` for new code:
+              `Selectors(time=...)` for new code:
 
               ```python
               >>> import warnings
@@ -5815,9 +6068,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```
 
             - Render a WRF-style curvilinear NetCDFBase on its real lat/lon
-              grid. With 2-D ``XLAT`` / ``XLONG`` coord variables on the
+              grid. With 2-D `XLAT` / `XLONG` coord variables on the
               container, pyramids auto-detects them and routes the
-              renderer to ``pcolormesh``:
+              renderer to `pcolormesh`:
 
               ```python
               >>> cleo = nc.plot(variable="CANWAT", kind="pcolormesh")  # doctest: +SKIP
@@ -5825,7 +6078,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```
 
             - Pass an explicit curvilinear coord pair by variable name —
-              useful when the variable has no CF ``coordinates``
+              useful when the variable has no CF `coordinates`
               attribute and the convention does not match
               WRF / ROMS / NEMO:
 
@@ -5838,10 +6091,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Pick a non-default render kind. ``"contourf"`` produces
-              filled contours from the same data; ``"auto"`` (the
-              default) picks ``pcolormesh`` when curvilinear coords are
-              present, else falls back to ``imshow``. Discrete contour
+            - Pick a non-default render kind. `"contourf"` produces
+              filled contours from the same data; `"auto"` (the
+              default) picks `pcolormesh` when curvilinear coords are
+              present, else falls back to `imshow`. Discrete contour
               levels live on a :class:`~cleopatra.styling.params.Contour` bag:
 
               ```python
@@ -5855,9 +6108,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```
 
             - Render with explicit 2-D coord arrays via
-              ``axes=CoordinateSpec(coords=(x, y))``. The arrays bypass the CF /
+              `axes=CoordinateSpec(coords=(x, y))`. The arrays bypass the CF /
               convention auto-detection step and route the renderer to
-              ``pcolormesh``:
+              `pcolormesh`:
 
               ```python
               >>> import numpy as np
@@ -5890,7 +6143,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Disable the colorbar with ``colorbar=False`` (cleopatra renders
+            - Disable the colorbar with `colorbar=False` (cleopatra renders
               no bar), mirroring :meth:`Dataset.plot`:
 
               ```python
@@ -5913,8 +6166,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Facet a 4-D variable across both axes with ``col`` and
-              ``row``. ``col_wrap`` is ignored when ``row`` is given:
+            - Facet a 4-D variable across both axes with `col` and
+              `row`. `col_wrap` is ignored when `row` is given:
 
               ```python
               >>> grid = nc.plot(  # doctest: +SKIP
@@ -5924,8 +6177,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Wrap a single-axis facet into a grid via ``col_wrap``.
-              ``N=4`` panels with ``col_wrap=3`` wrap to a ``2x3``
+            - Wrap a single-axis facet into a grid via `col_wrap`.
+              `N=4` panels with `col_wrap=3` wrap to a `2x3`
               layout with one hidden slot:
 
               ```python
@@ -5950,10 +6203,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - Animate along the primary band dim with ``animate=True``.
-              The facade resolves the single free band dim (``time``
+            - Animate along the primary band dim with `animate=True`.
+              The facade resolves the single free band dim (`time`
               here) and streams frames lazily via a per-frame
-              ``data_getter`` so the animation never builds a 3-D stack:
+              `data_getter` so the animation never builds a 3-D stack:
 
               ```python
               >>> cleo = nc.plot(variable="t2m", animate=True)  # doctest: +SKIP
@@ -5961,8 +6214,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```
 
             - Name the animation dim explicitly. The string must match
-              one of the variable's band-dim names. ``animate="time"``
-              is equivalent to ``animate=True`` when ``time`` is the
+              one of the variable's band-dim names. `animate="time"`
+              is equivalent to `animate=True` when `time` is the
               only free band dim; the explicit form is required on
               variables with more than one free band dim:
 
@@ -5971,7 +6224,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
 
-            - An unknown ``animate=`` dim name is rejected before any
+            - An unknown `animate=` dim name is rejected before any
               I/O. The error message lists the available band dims so
               typos are easy to spot:
 
@@ -5999,7 +6252,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```
 
             - Switch the static-plot path to a lazy dask read with
-              ``chunks=``. Only the rendered slice is materialised —
+              `chunks=`. Only the rendered slice is materialised —
               useful when the variable is very large and a full eager
               read would waste memory:
 
@@ -6010,49 +6263,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
               ```
         """
-        if backend != "matplotlib":
-            reject_mpl_only_params(
-                backend,
-                color=color,
-                contour=contour,
-                cells=cells,
-                data_style=data_style,
-                points=points,
-                facet=facet,
-                chunks=chunks,
-                colorbar=colorbar if is_colorbar_spec(colorbar) else None,
-            )
-            forwarded = forward_kwargs(
-                variable=variable,
-                selectors=selectors,
-                axes=axes,
-                exclude_value=exclude_value,
-                basemap=basemap,
-                colorbar=None if is_colorbar_spec(colorbar) else colorbar,
-                title=title,
-                kind=None if kind == "auto" else kind,
-                animate=animate,
-            )
-            return cast(
-                "ArrayGlyph", render_via_backend(self, backend, **forwarded, **kwargs)
-            )
-        # ``colorbar``/``points`` and the typed render groups (``color`` / ``contour`` /
-        # ``cells`` / ``data_style``) are hoisted to explicit params for parity with
-        # ``Dataset.plot``. Spread the explicitly-set ones as their own ``**`` — kept in a
-        # separate dict, not merged into the typed ``**kwargs`` (whose ``PlotKwargs``
-        # TypedDict has no group keys) — so the multi-mode render path consumes them.
-        # Only inject when set: the facet path rejects ``points`` outright, so a default
-        # ``None`` must not reach it, and an unset group must not override cleopatra's
-        # backend default for that group.
-        group_kwargs = nonnull_group_kwargs(
-            color=color, contour=contour, cells=cells, data_style=data_style
-        )
-        if colorbar is not None:
-            group_kwargs["colorbar"] = colorbar
-        if points is not None:
-            group_kwargs["points"] = points
-        result: ArrayGlyph = NetCDFPlot(self).run(
-            variable,
+        return self.glyph.plot(
+            variable=variable,
+            backend=backend,
             selectors=selectors,
             facet=facet,
             axes=axes,
@@ -6062,24 +6275,31 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             basemap=basemap,
             exclude_value=exclude_value,
             title=title,
+            colorbar=colorbar,
+            points=points,
+            color=color,
+            contour=contour,
+            cells=cells,
+            data_style=data_style,
             fig=fig,
             ax=ax,
-            **group_kwargs,
             **kwargs,
         )
-        return result
 
     @property
     def io(self) -> _NetCDFIO:
-        """I/O engine (``nc.io``), variable-aware for lazy reads — see :class:`_NetCDFIO`.
+        """I/O engine (`nc.io`): the reads and writes a NetCDF needs — see :class:`_NetCDFIO`.
 
-        Overrides :attr:`Dataset.io` to return a :class:`_NetCDFIO`, so a lazy
-        (`chunks=`) read on a path-less variable view is delegated to
-        :meth:`read_array` instead of the base ``_IO`` arm that would reopen an
-        empty file path per chunk and die at ``.compute()`` (#1697). Every other
-        read is the inherited ``_IO`` behaviour.
+        A lazy (`chunks=`) read of a variable, which has no file of its own to reopen for each
+        chunk, goes through the MDArray reader (#1697), and a `.nc` write keeps the variable's
+        name and dimensions (#1860). Everything else is the inherited `_IO` behaviour.
         """
         return _NetCDFIO(self)
+
+    @property
+    def glyph(self) -> _NetCDFGlyph:
+        """Plotting engine (`nc.glyph`), by variable and dimension — see :class:`_NetCDFGlyph`."""
+        return _NetCDFGlyph(self)
 
     @property
     def analysis(self) -> _NetCDFAnalysis:
@@ -6364,63 +6584,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               `bbox=` / `epsg=` surface for plain rasters.
             - :meth:`crop`: clip the whole dataset by bbox.
         """
-        read_window = self._resolve_bbox_to_window(window, bbox, epsg, chunks)
-        is_container = self._is_root_container
-        if is_container:
-            if variable is None:
-                self._check_not_container("read_array")
-            subset = self.get_variable(cast("str", variable))
-            if not isinstance(subset, NetCDFBase):
-                # `get_variable` hands back a `LabeledArray` for anything
-                # GDAL cannot expose as a raster -- a 1-D array (`time_bounds`,
-                # `band_id`, a grouped store's `flight_03/CO`) or a non-numeric
-                # one. `variable_names` enumerates several such arrays on the
-                # GOES fixture, so this is a name the container advertises;
-                # delegating blindly answered it with
-                # `AttributeError: 'MDArray' object has no attribute
-                # 'read_array'`, which reads as a pyramids bug rather than a
-                # shape mismatch.
-                return self._read_non_raster_variable(
-                    cast("str", variable),
-                    band,
-                    read_window,
-                    chunks,
-                    masked,
-                    unpack,
-                    subset,
-                )
-            return subset.read_array(
-                band=band,
-                window=read_window,
-                unpack=unpack,
-                chunks=chunks,
-                lock=lock,
-                masked=masked,
-                bbox_rounding=bbox_rounding,
-                squeeze=squeeze,
-            )
-        if variable is not None and variable != self._source_var_name:
-            raise ValueError(
-                f"This NetCDFBase instance is already pinned to variable "
-                f"{self._source_var_name!r}; cannot re-read as "
-                f"{variable!r}. Call read_array on the parent container "
-                "instead."
-            )
-        if chunks is None:
-            result = self._read_array_eager(
-                band, read_window, masked, bbox_rounding, unpack
-            )
-            # squeeze=False (the default, #1241) converges the eager shape on the lazy one: undo
-            # GDAL's row-major band flatten and the singleton squeeze so a full read returns the
-            # dimension-preserving (*band_sizes, rows, cols) (#1226). Only for a full read; a
-            # band= read already selects a single plane.
-            if not squeeze and band is None:
-                result = self._preserve_band_dims(result)
-        else:
-            result = self._read_array_lazy_processed(
-                chunks, lock, unpack, masked, squeeze, read_window
-            )
-        return cast(ArrayLike, result)
+        return self.io._read_variable(
+            variable=variable,
+            band=band,
+            window=window,
+            unpack=unpack,
+            bbox=bbox,
+            epsg=epsg,
+            chunks=chunks,
+            lock=lock,
+            masked=masked,
+            bbox_rounding=bbox_rounding,
+            squeeze=squeeze,
+        )
 
     def _read_array_lazy_processed(
         self,
@@ -6775,49 +6951,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if _is_identity_packing(scale, offset):
             scale, offset = super()._effective_packing(band)
         return scale, offset
-
-    def _read_array_eager(
-        self,
-        band: int | None,
-        window: Any,
-        masked: bool,
-        bbox_rounding: str = "cover",
-        unpack: bool = True,
-    ) -> ArrayLike:
-        """Eager (numpy) read through the Dataset mixin.
-
-        Unpacking happens exactly once, and from the same pair the lazy path uses. A
-        variable's MEM raster usually carries the CF packing on its band (`GetScale` /
-        `GetOffset` answer the `scale_factor` / `add_offset` the MDArray declares), so
-        forwarding `unpack` *and* applying it here multiplied the packing in twice --
-        `100 -> 2.5 -> 1.525`, plausible and wrong.
-
-        Which pair to apply is `_effective_packing`'s decision, shared with the lazy
-        arm so the two cannot answer in different units. Falling through to
-        `super()` with `unpack` untouched keeps the per-band case working for a
-        variable that declares nothing of its own, since a raster may hold a
-        different factor per band while an MDArray has just the one.
-        """
-        scale, offset = self._effective_packing()
-        if unpack and not _is_identity_packing(scale, offset):
-            raw = self.io.read_array(
-                band=band,
-                window=window,
-                masked=masked,
-                bbox_rounding=bbox_rounding,
-                unpack=False,
-            )
-            return cast(ArrayLike, apply_unpack(raw, scale, offset))
-        return cast(
-            ArrayLike,
-            self.io.read_array(
-                band=band,
-                window=window,
-                masked=masked,
-                bbox_rounding=bbox_rounding,
-                unpack=unpack,
-            ),
-        )
 
     def _read_array_lazy(self, chunks: Any, lock: Any) -> ArrayLike:
         """The dask read, through `build_lazy_array`, once the request can be served.
@@ -13603,27 +13736,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ValueError: If a root MDIM container is saved to a non-NC
                 extension (use `.nc` or extract a variable first).
         """
-        path = Path(path)
-        extension = path.suffix[1:].lower()
-        if _is_netcdf_write(path, kwargs.get("driver")):
-            _check_netcdf_write_options(kwargs)
-            if self._is_subset:
-                # A single-variable subset's `_copy_source` is a classic N-band
-                # raster, which the netCDF driver writes as `Band1..BandN`,
-                # losing the variable's name and band dimensions (#1860). Wrap it
-                # in a one-variable multidim container first, whose `_copy_source`
-                # is the named multidim root.
-                self._single_variable_container()._write_netcdf(path)
-            else:
-                self._write_netcdf(path)
-        elif self._is_md_array and not self._is_subset:
-            raise ValueError(
-                "Cannot save a multidimensional NetCDFBase container as "
-                f"'{extension}'. Use .nc extension or extract a "
-                "variable first with .get_variable()."
-            )
-        else:
-            self.io.to_file(path, **kwargs)
+        self.io._save(path, **kwargs)
 
     def _single_variable_container(self) -> NetCDFBase:
         """Rebuild this single-variable subset as a one-variable multidim container.

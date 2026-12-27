@@ -67,7 +67,7 @@ class TestNetCDFPlotVariableResolution:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             result = var.plot(variable="t2m")
         assert result == "ok"
@@ -104,8 +104,8 @@ class TestNetCDFPlotSelectors:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -123,8 +123,8 @@ class TestNetCDFPlotSelectors:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -143,8 +143,8 @@ class TestNetCDFPlotSelectors:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -168,8 +168,8 @@ class TestNetCDFPlotSelectors:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -269,7 +269,7 @@ class TestNetCDFPlotBandKwargRejected:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             with pytest.raises(TypeError, match=r"band="):
                 nc.plot(variable="t2m", band=2)
         assert not mock_plot.called, "engine was called despite the band= rejection"
@@ -446,8 +446,8 @@ class TestNetCDFPlotSelectorEdges:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -477,8 +477,8 @@ class TestNetCDFPlotSelectorEdges:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -572,8 +572,8 @@ class TestNetCDFPlotMemberSelector:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -625,8 +625,8 @@ class TestNetCDFPlotSelectorMethod:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -674,8 +674,8 @@ class TestNetCDFPlotSelectorMethodPerDim:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -695,8 +695,8 @@ class TestNetCDFPlotSelectorMethodPerDim:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
@@ -751,8 +751,8 @@ class TestNetCDFPlotSelectorMethodOnARealCFAxis:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):
