@@ -3313,10 +3313,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self.__dict__.update(new.__dict__)
         self.__dict__.update(preserved)
         self._restore_stamped_grid()
-        # collaborators in `new.__dict__` point at
-        # `new` via `weakref.proxy`; re-bind to a proxy of `self`
-        # so callers using `self.spatial.crop(...)` after this update
-        # reach the surviving instance instead of the discarded `new`.
+        # An engine stored on the instance would point at the discarded `new`. The accessors
+        # store none; see `Dataset._update_inplace`.
         self_proxy = weakref.proxy(self)
         # Reuse the canonical Dataset collaborator list (single source of truth in dataset.py) so a
         # new engine — e.g. `georef` — is rebound here too instead of silently keeping a dead
@@ -5904,7 +5902,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 its own is sufficient. Default is `None`.
             **kwargs (Unpack[PlotKwargs]):
                 cleopatra's typed plot keywords, forwarded verbatim to
-                :meth:`Analysis.plot <pyramids.dataset.engines.Analysis.plot>` — the
+                cleopatra through `nc.glyph` — the
                 xarray-aligned colour options (`cmap` / `vmin` / `vmax` / `robust` /
                 `extend`), appearance (`ax` / `figsize`), and colorbar options. This
                 mirrors :meth:`Dataset.plot`'s `**kwargs`.
@@ -6338,10 +6336,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         read or let `masked=True` build the mask.
 
         Equivalent accessor: for a **lazy** read (`chunks=`) of a variable, this is
-        identical to `nc.io.read_array(chunks=...)` — the `nc.io` engine
-        (:class:`_NetCDFIO`) delegates that case here so both spellings reach the same
-        MDArray reader (#1697). An **eager** `nc.io.read_array()` keeps the base IO
-        engine's raster path; it returns the same data but is a separate implementation.
+        identical to `nc.io.read_array(chunks=...)`. The `nc.io` engine (:class:`_NetCDFIO`)
+        owns the read, and both spellings reach the same MDArray reader (#1697). An **eager**
+        `nc.io.read_array()` is the raster read underneath: the same data, with the bands of a
+        variable in one flat axis.
 
         Args:
             variable: When this instance is a root MDIM container,

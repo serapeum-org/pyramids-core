@@ -57,7 +57,6 @@ def test_set_color_ramp_refuses_a_read_only_file(byte_raster: Dataset, tmp_path)
     [
         (Dataset.plot, _Glyph.plot),
         (Dataset.animate, _Glyph.animate),
-        (_Analysis.plot, _Glyph._render_band),
         (_Analysis.animate, _Glyph._animate_bands),
         (_Analysis.plot_histogram, _Glyph.histogram),
         (_Analysis.plot_vector_field, _Glyph.vector_field),
@@ -118,3 +117,73 @@ def test_the_inferred_rgb_warning_points_at_the_caller(draw):
         draw(dataset)
     implicit = [w.filename for w in caught if "implicit Sentinel-2" in str(w.message)]
     assert implicit == [__file__]
+
+
+class TestAnimate:
+    """What `ds.glyph.animate` does with the bands it is given."""
+
+    @pytest.fixture
+    def three_bands(self) -> Dataset:
+        """A 4 x 4 raster of three bands, each filled with its index."""
+        values = np.repeat(np.arange(3, dtype="float32"), 16).reshape(3, 4, 4)
+        geo_ref = GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326)
+        return Dataset.from_array(values, geo_ref=geo_ref)
+
+    @pytest.mark.parametrize(
+        "bands, message",
+        [([1], "at least two frames, but 1 band"), ([0, 7], "band 7, which is out")],
+    )
+    def test_a_choice_of_bands_it_cannot_animate(self, three_bands, bands, message):
+        """Refused before anything is read or drawn."""
+        with pytest.raises(ValueError, match=message):
+            three_bands.glyph.animate(bands=bands)
+
+    @pytest.mark.plot
+    def test_one_band_can_be_every_frame(self, byte_raster):
+        """A single-band raster reads back without a band axis, which the frames need."""
+        glyph = byte_raster.glyph.animate(bands=[0, 0])
+        np.testing.assert_array_equal(np.asarray(glyph.arr).shape, (2, 4, 4))
+
+    @pytest.mark.plot
+    def test_the_analysis_spelling_is_the_same_call(self, three_bands):
+        """`ds.analysis.animate` stays as a facade."""
+        glyph = three_bands.analysis.animate(bands=[0, 2], interval=50)
+        assert glyph.anim._interval == 50
+
+
+class TestLazyPlotRead:
+    """`_read_plot_lazy_array`, for each thing a chunked read can answer with."""
+
+    class Lazy:
+        """The least that counts as a lazy array."""
+
+        dask = None
+
+        def __init__(self, values: np.ndarray) -> None:
+            self.values, self.shape, self.ndim = values, values.shape, values.ndim
+
+        def compute(self) -> np.ndarray:
+            return self.values
+
+    @pytest.mark.parametrize("wrap", [Lazy, np.asarray], ids=["lazy", "eager"])
+    def test_a_plane_is_the_band(self, byte_raster, monkeypatch, wrap):
+        """One plane is drawn as it is; an eager answer is indexed by band."""
+        plane = np.arange(16.0).reshape(4, 4)
+        answer = wrap(plane if wrap is self.Lazy else plane[np.newaxis])
+        monkeypatch.setattr(byte_raster, "_read_array", lambda chunks: answer)
+        read = byte_raster.glyph._read_plot_lazy_array(0, "auto")
+        np.testing.assert_array_equal(read, plane)
+
+
+def test_a_netcdf_reads_the_named_variable_and_refuses_another():
+    """`nc.io` owns the read behind `nc.read_array`, for a container and for a variable."""
+    values = np.arange(24, dtype="float32").reshape(2, 3, 4)
+    container = NetCDFBase.from_array(
+        values,
+        geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+        variable_name="t",
+    )
+    np.testing.assert_array_equal(container.read_array("t", band=1), values[1])
+    variable = container.get_variable("t")
+    with pytest.raises(ValueError, match="already pinned to variable 't'"):
+        variable.read_array("other")

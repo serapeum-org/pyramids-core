@@ -1,6 +1,6 @@
 """A stack-wide operation run by a dask worker, with the installed `pyramids-lazy` (#2060).
 
-Marked `lazy`, so it runs only in the `e2e` environment, through the `lazy_workers` row of `tests.yml`.
+Marked `lazy`, so it runs only in the `e2e` environment, through the `mesh_lazy` row of `tests.yml`.
 """
 
 from __future__ import annotations

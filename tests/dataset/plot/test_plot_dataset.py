@@ -1078,7 +1078,7 @@ class TestPlotStampsGlyphCRS:
             dims=ExtraDimensions(name="time", values=[0, 1]),
         )
         subset = nc.get_variable("t2m")
-        # NetCDFBase.plot (non-animate) delegates to Analysis.plot, which calls render_array;
+        # NetCDFBase.plot (non-animate) renders through `ds.glyph`, which calls render_array;
         # patch it there (NetCDFBase.animate uses netcdf._plot._render_array instead).
         with patch("pyramids.dataset.engines.glyph.render_array") as mock_render:
             subset.plot()
@@ -1133,7 +1133,7 @@ class TestPlotStampsGlyphCRS:
         """`NetCDFBase.animate` threads `basemap_crs_wkt=nc.crs` into `_render_array` (#1572).
 
         This is the NetCDFBase-unique animate line (`netcdf/_plot.py`), distinct from the
-        non-animate path that delegates to `Analysis.plot`.
+        non-animate path that renders through `ds.glyph`.
         """
         nc = NetCDFBase.from_array(
             arr=np.random.default_rng(0).random((2, 5, 6)).astype("float32"),

@@ -127,6 +127,17 @@ class TestColorRelief:
         assert all(color_table.columns == ["values", "red", "green", "blue", "alpha"])
 
     @pytest.mark.plot
+    def test_process_color_table_is_still_on_the_analysis_engine(self):
+        """`digital-rivers` 0.6.0 calls it there, in `Terrain.color_relief`."""
+        dataset = Dataset.from_array(
+            np.ones((2, 2), dtype="uint8"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+        )
+        pd.testing.assert_frame_equal(
+            dataset.analysis._process_color_table(self.df),
+            _Glyph._process_color_table(self.df),
+        )
+
     def test_process_color_table_without_rgb_or_color_raises(self):
         """A colour table lacking both RGB and hex ``color`` columns is rejected.
 

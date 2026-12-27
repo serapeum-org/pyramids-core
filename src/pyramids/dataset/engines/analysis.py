@@ -70,6 +70,7 @@ from pyramids.base._packing import (
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.dataset._exclude import build_exclude_list
 from pyramids.dataset._mask import MaskFlags
+from pyramids.dataset._plot_helpers import RgbSpec
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.dataset.ops._focal import focal_apply, focal_mean, focal_std
 from pyramids.dataset.ops._zonal import zonal_stats as _zonal_stats
@@ -914,9 +915,7 @@ class _Analysis(_Engine["Dataset"]):
             Dataset | None:
                 A new Dataset with the function applied -- single-band for an `int`
                 `band`, or the source's band count for `band=None` -- or `None` when
-                `inplace=True` -- the `Dataset.apply` facade substitutes the real
-                `self` in that case (this collaborator only holds a `weakref.proxy`
-                back-reference, so it cannot satisfy an `is` identity check itself).
+                `inplace=True`, which changes this dataset instead.
 
         Raises:
             TypeError: `func` is not callable.
@@ -2054,11 +2053,9 @@ class _Analysis(_Engine["Dataset"]):
             band: Zero-based band, or `None` for every band.
             no_data_value: The result's sentinel, or the derive sentinel.
             folded: Whether the caller has declared both operands to be this dataset.
-                Declared, not inferred: an identity test cannot be spelled here (the
-                engine holds a `weakref.proxy`, which no `is` can match), and inferring
-                it from `==` would rest on no raster class ever defining an elementwise
-                `__eq__` — which the four other comparisons make a plausible next
-                request.
+                Declared, not inferred: the caller knows, and inferring it from `==`
+                would rest on no raster class ever defining an elementwise `__eq__` —
+                which the four other comparisons make a plausible next request.
 
         Returns:
             Dataset: The combined raster, built with the **left** operand's class and
@@ -6656,12 +6653,9 @@ class _Analysis(_Engine["Dataset"]):
         return self._ds.glyph._render_band(
             band=band,
             exclude_value=exclude_value,
-            rgb=rgb,
-            surface_reflectance=surface_reflectance,
-            cutoff=cutoff,
+            rgb=RgbSpec(rgb, surface_reflectance, cutoff, percentile),
             overview=overview,
             overview_index=overview_index,
-            percentile=percentile,
             basemap=basemap,
             fig=fig,
             ax=ax,
@@ -6727,3 +6721,10 @@ class _Analysis(_Engine["Dataset"]):
             ax=ax,
             **kwargs,
         )
+
+    def _process_color_table(self, color_table: DataFrame) -> DataFrame:
+        """Facade over `ds.glyph`, which owns it.
+
+        `digital-rivers` calls it here, up to and including its release 0.6.0.
+        """
+        return self._ds.glyph._process_color_table(color_table)

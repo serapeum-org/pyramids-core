@@ -647,15 +647,12 @@ def _dim_method(method: str | None, value: Any) -> str | None:
 class NetCDFPlot:
     """Owns the plotting pipeline for a :class:`~pyramids.netcdf.netcdf.NetCDFBase`.
 
-    Constructed per :meth:`NetCDFBase.plot` call. Holds a strong reference to the
-    NetCDFBase (or variable subset) being rendered — unlike the long-lived weakref
-    engines on :class:`~pyramids.dataset.Dataset`, this object is created fresh
-    each call and discarded once :meth:`run` returns, so there is no
-    GDAL-handle-leak concern.
+    Constructed per `nc.glyph.plot` call, and discarded once :meth:`run` returns. Holds a
+    reference to the NetCDFBase (or variable subset) being rendered, as an engine does.
 
-    The methods mirror what used to be private methods on ``NetCDFBase`` itself —
-    the bodies are copied verbatim, with ``self`` (the NetCDFBase) replaced by
-    ``self.nc`` (or by an explicit ``nc`` argument where the old code operated
+    The methods mirror what used to be private methods on `NetCDFBase` itself —
+    the bodies are copied verbatim, with `self` (the NetCDFBase) replaced by
+    `self.nc` (or by an explicit `nc` argument where the old code operated
     on a pinned subset rather than the original instance).
     """
 
@@ -1000,23 +997,23 @@ class NetCDFPlot:
         title: str | None,
         base_kwargs: dict[str, Any],
     ) -> dict[str, Any]:
-        """Assemble the kwargs dict handed to :meth:`Analysis.plot`.
+        """Assemble the kwargs dict handed to `ds.glyph`, which renders the slice.
 
-        Starts from ``base_kwargs`` (the caller's typed ``**kwargs`` pass-through to cleopatra —
-        colour keys such as ``cmap`` / ``vmin`` / ``vmax`` / ``robust`` / ``extend`` and the grouped
-        ``color`` / ``colorbar`` / ``contour`` / ``cells`` / ``data_style`` render bags all live
-        there, exactly as for :meth:`Dataset.plot`), then layers on the plot ``title``, the
-        curvilinear coord pair when one resolves, and the ``kind`` dispatch hint. A ``rgb=None``
+        Starts from `base_kwargs` (the caller's typed `**kwargs` pass-through to cleopatra —
+        colour keys such as `cmap` / `vmin` / `vmax` / `robust` / `extend` and the grouped
+        `color` / `colorbar` / `contour` / `cells` / `data_style` render bags all live
+        there, exactly as for :meth:`Dataset.plot`), then layers on the plot `title`, the
+        curvilinear coord pair when one resolves, and the `kind` dispatch hint. A `rgb=None`
         default keeps the engine's RGB branch off.
 
         Args:
             pinned: The 2-D variable subset being rendered (needed for curvilinear coord
                 resolution).
-            coords: Explicit ``(x, y)`` coord spec from the caller's :class:`CoordinateSpec`, or
-                ``None`` (auto-detect from CF attrs / conventions).
-            kind: The render-kind hint (``"auto"`` / ``"imshow"`` / ...).
-            title: Plot title, or ``None``.
-            base_kwargs: The caller's typed ``**kwargs``, forwarded verbatim to cleopatra.
+            coords: Explicit `(x, y)` coord spec from the caller's :class:`CoordinateSpec`, or
+                `None` (auto-detect from CF attrs / conventions).
+            kind: The render-kind hint (`"auto"` / `"imshow"` / ...).
+            title: Plot title, or `None`.
+            base_kwargs: The caller's typed `**kwargs`, forwarded verbatim to cleopatra.
 
         Returns:
             dict[str, Any]: The merged kwargs dict for the engine call.
@@ -1455,20 +1452,20 @@ class NetCDFPlot:
         exclude_value: Any | None,
         basemap: bool | str | dict[str, Any] | Basemap | None,
     ) -> Any:
-        """Build the lazy ``data_getter`` and dispatch the animation render.
+        """Build the lazy `data_getter` and dispatch the animation render.
 
         Resolves the per-frame coord labels (CF time axes are decoded via
         :meth:`NetCDFBase._decode_time_labels`, which falls back to the parent
-        container so a ``get_variable`` subset still yields calendar dates),
-        builds a ``data_getter(i)`` closure that reads one 2-D slice per frame,
+        container so a `get_variable` subset still yields calendar dates),
+        builds a `data_getter(i)` closure that reads one 2-D slice per frame,
         and forwards everything to
         :func:`pyramids.dataset._plot_helpers.render_array` with
-        ``mode="animate"``. Each streamed frame is masked first — the
-        variable's no-data and any ``exclude_value`` are replaced with ``NaN``
+        `mode="animate"`. Each streamed frame is masked first — the
+        variable's no-data and any `exclude_value` are replaced with `NaN`
         (rendered transparent) — because cleopatra's animate masks only the
         constructor template and blits every other frame verbatim, so raw
         no-data would otherwise paint at the colour-scale extreme. The first
-        frame doubles as the cleopatra shape template so the ``ArrayGlyph``
+        frame doubles as the cleopatra shape template so the `ArrayGlyph`
         constructor has a 2-D array to size its axes against.
 
         Args:
@@ -1478,8 +1475,8 @@ class NetCDFPlot:
             analysis_kwargs: Kwargs accumulated by :meth:`run` that
                 were destined for the static-plot path. The animate
                 path strips kwargs that are meaningful only to
-                :meth:`Analysis.plot` (e.g. ``rgb``, ``kind``,
-                ``coords``, ``_facet_stack``) before forwarding to
+                `ds.glyph` (e.g. `rgb`, `kind`,
+                `coords`, `_facet_stack`) before forwarding to
                 cleopatra's animate entry point.
             exclude_value: An extra value to mask alongside the variable's
                 no-data. Both are replaced with `NaN` in every streamed frame
@@ -1490,22 +1487,22 @@ class NetCDFPlot:
                 variable's sentinel is matched in the same units
                 (`_Analysis._physical_no_data`), not as the stored number.
             basemap: Forwarded to :func:`render_array`. A web-tile basemap
-                (``str`` / ``True``) draws on the animation's single
-                persistent ``Axes`` underneath the frames; a cleopatra
-                ``Basemap`` relief layer forwards into cleopatra's animate
+                (`str` / `True`) draws on the animation's single
+                persistent `Axes` underneath the frames; a cleopatra
+                `Basemap` relief layer forwards into cleopatra's animate
                 call.
 
         Returns:
             cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The cleopatra glyph
-                wrapping the streamed ``FuncAnimation``. The matplotlib
+                wrapping the streamed `FuncAnimation`. The matplotlib
                 animation object is reachable via the glyph's matplotlib
                 figure.
 
         Examples:
             - Basic per-frame lazy animation over a 3-D variable.
-              Tagged ``+SKIP`` because the render call touches
+              Tagged `+SKIP` because the render call touches
               cleopatra; the surrounding setup runs eagerly so the
-              ``data_getter`` plumbing can be verified without
+              `data_getter` plumbing can be verified without
               materialising the full stack:
 
                 ```python
@@ -1532,9 +1529,9 @@ class NetCDFPlot:
                 ```
 
             - When the animation dim is a CF-decoded time axis the
-              helper hands ``cftime``/``datetime`` labels to cleopatra
+              helper hands `cftime`/`datetime` labels to cleopatra
               so the animation tick labels render as dates instead of
-              raw integers. Same ``+SKIP`` rationale — the render is
+              raw integers. Same `+SKIP` rationale — the render is
               cleopatra-bound:
 
                 ```python

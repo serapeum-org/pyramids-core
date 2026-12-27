@@ -21,7 +21,8 @@ flowchart LR
 ## Architecture — the engine layer
 
 Each family of operations lives in its own engine (`ds.io`, `ds.spatial`, …) and is called there:
-`ds.<engine>.<method>(...)`. `Dataset` itself has no forwarding methods; `NetCDF` does, for the reason given in
+`ds.<engine>.<method>(...)`. `Dataset` itself forwards only `plot` and `animate`, to `ds.glyph`; `NetCDF` forwards
+more, for the reason given in
 [Where an operation lives](../netcdf/public-api.md#where-an-operation-lives-class-by-class).
 The reference pages below are one per engine (COG's page lives in its own **COG** section).
 
@@ -30,10 +31,12 @@ flowchart TB
     DS(("Dataset"))
     DS -->|ds.io| IO["<b>IO</b> · io.md<br/>read_array · write_array · to_file<br/>to_bytes · get_tile · to_xyz<br/>to_terrain_rgb · create_overviews"]
     DS -->|ds.spatial| SP["<b>Spatial</b> · spatial.md<br/>crop · to_crs · warped_view<br/>resample · align · wrap_longitude"]
-    DS -->|ds.analysis| AN["<b>Analysis</b> · analysis.md<br/>stats · extract · sample · overlay<br/>proximity · masks · footprint · plot"]
+    DS -->|ds.analysis| AN["<b>Analysis</b> · analysis.md<br/>stats · extract · sample<br/>overlay · masks"]
     DS -->|ds.bands| BA["<b>Bands</b> · band_metadata.md<br/>attribute tables · colours<br/>add_band · change_no_data_value"]
     DS -->|ds.cell| CE["<b>Cell</b> · cell.md<br/>get_cell_coords · to_geodataframe<br/>cell_area · map ↔ array"]
     DS -->|ds.georef| GE["<b>Georef</b> · georef.md<br/>GCPs · RPCs · orthorectify<br/>set_gcps · georeference"]
+    DS -->|ds.glyph| GL["<b>Glyph</b> · glyph.md<br/>plot · animate · histogram<br/>vector_field · set_color_ramp"]
+    DS -->|ds.terrain| TE["<b>Terrain</b><br/>slope · aspect · hillshade"]
     DS -->|ds.vector| VE["<b>Vectorize</b> · vectorize.md<br/>contour · to_geodataframe<br/>cluster · translate"]
     DS -->|ds.cog| CG["<b>COG</b> · cog/ section<br/>to_cog · validate_cog · info<br/>read_part · preview · read_tile"]
 ```

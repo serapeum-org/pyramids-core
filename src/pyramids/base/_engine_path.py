@@ -21,6 +21,8 @@ def _accessors(owner: Any) -> list[str]:
     """The public accessors of an object: the properties that return an engine.
 
     An engine class is private, so an accessor is a public property annotated with a private class.
+    Only pyramids' own count: a `FeatureCollection` inherits `loc` and `iloc` from pandas, which are
+    spelled the same way.
     """
     cls = type(owner)
     return [
@@ -28,6 +30,7 @@ def _accessors(owner: Any) -> list[str]:
         for name in dir(cls)
         if not name.startswith("_")
         and isinstance(member := getattr(cls, name, None), property)
+        and str(getattr(member.fget, "__module__", "")).startswith("pyramids.")
         and str(
             getattr(member.fget, "__annotations__", {}).get("return", "")
         ).startswith("_")

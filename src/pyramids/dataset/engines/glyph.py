@@ -134,12 +134,9 @@ class _Glyph(_Engine["Dataset"]):
         return self._render_band(
             band=resolved_band,
             exclude_value=exclude_value,
-            rgb=resolved_rgb,
-            surface_reflectance=surface_reflectance,
-            cutoff=cutoff,
+            rgb=RgbSpec(resolved_rgb, surface_reflectance, cutoff, percentile),
             overview=overview,
             overview_index=overview_index,
-            percentile=percentile,
             basemap=basemap,
             colorbar=colorbar,
             points=points,
@@ -530,12 +527,9 @@ class _Glyph(_Engine["Dataset"]):
         self,
         band: int,
         exclude_value: Any | None = None,
-        rgb: list[int] | None = None,
-        surface_reflectance: int | None = None,
-        cutoff: list | None = None,
+        rgb: RgbSpec | None = None,
         overview: bool | None = False,
         overview_index: int | None = 0,
-        percentile: int | None = None,
         basemap: bool | str | dict[str, Any] | Basemap | None = None,
         *,
         fig: Figure | None = None,
@@ -548,6 +542,7 @@ class _Glyph(_Engine["Dataset"]):
         :meth:`pyramids.dataset.engines.analysis._Analysis.plot` is the public form and documents the
         arguments.
         """
+        rgb = rgb or RgbSpec()
         # Each band's sentinel in the units the plotted array is in. `plot` reads
         # through `read_array`, so on a packed band the gap holds `-98.49`, and the
         # stored `-9999` handed to cleopatra masked nothing: the gap was drawn as
@@ -576,7 +571,7 @@ class _Glyph(_Engine["Dataset"]):
         chunks = kwargs.pop("_chunks", None)
         mode = "facet" if facet_kwargs else "plot"
         arr = self._resolve_plot_array(
-            band, rgb, overview, overview_index, mode, facet_stack, chunks
+            band, rgb.rgb, overview, overview_index, mode, facet_stack, chunks
         )
         exclude_value = build_exclude_list(no_data_value[band], exclude_value)
         # On the self-read paths (`mode="plot"` / `_chunks`) the data and
@@ -597,7 +592,7 @@ class _Glyph(_Engine["Dataset"]):
         # wins over it.
         if (
             mode == "plot"
-            and rgb is None
+            and not rgb.is_set
             and kwargs.get("cmap") is None
             and kwargs.get("color") is None
         ):
@@ -616,12 +611,7 @@ class _Glyph(_Engine["Dataset"]):
                 extent=effective_extent,
                 coords=coords,
                 exclude_value=exclude_value,
-                rgb=RgbSpec(
-                    rgb=rgb,
-                    surface_reflectance=surface_reflectance,
-                    cutoff=cutoff,
-                    percentile=percentile,
-                ),
+                rgb=rgb,
                 mode=ModeSpec(mode=mode, facet_kwargs=facet_kwargs),
                 ax=ax,
                 fig=fig,
@@ -742,8 +732,8 @@ class _Glyph(_Engine["Dataset"]):
         `(-1, rows, cols)` to match the eager `read_array` band flattening
         before `band` indexes it; only that band's chunks are computed.
         """
-        # NOT `io.read_array`: the `chunks=` lazy routing is `NetCDFBase.read_array`'s
-        # override (it builds the dask-backed variable read); the IO engine's read
+        # NOT `io.read_array`: the lazy read of a variable is `NetCDFBase.read_array`, whose
+        # `nc.io` engine builds the dask-backed one; the raster IO engine's read
         # has no lazy backend hook and would raise OptionalPackageDoesNotExist.
         lazy = self._ds._read_array(chunks=chunks)
         if not is_lazy(lazy):

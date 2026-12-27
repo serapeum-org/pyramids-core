@@ -479,7 +479,7 @@ class TestResolvePlotBandPolicy:
         assert mock_plot.call_args.kwargs["band"] == 0, (
             f"Resolver should send band=0, got {mock_plot.call_args.kwargs.get('band')}"
         )
-        assert mock_plot.call_args.kwargs["rgb"] is None
+        assert mock_plot.call_args.kwargs["rgb"].rgb is None
 
 
 class TestRasterBasePlotSignatureContract:

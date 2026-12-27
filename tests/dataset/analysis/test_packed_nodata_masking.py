@@ -15,7 +15,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.dataset.engines import analysis as analysis_module
+from pyramids.dataset.engines import glyph as glyph_module
 
 pytestmark = pytest.mark.core
 
@@ -35,10 +35,10 @@ def _packed_row(values, *, scale=0.5, no_data=-9999):
 
 @pytest.fixture
 def captured_exclude(monkeypatch):
-    """Capture the ``exclude_value`` ``animate`` forwards to ``render_array`` (no renderer runs).
+    """Capture the `exclude_value` `animate` forwards to `render_array` (no renderer runs).
 
     Returns:
-        dict: populated with ``exclude_value`` once ``animate`` is called.
+        dict: populated with `exclude_value` once `animate` is called.
     """
     box: dict = {}
 
@@ -46,7 +46,7 @@ def captured_exclude(monkeypatch):
         box["exclude_value"] = request.exclude_value
         return "glyph"
 
-    monkeypatch.setattr(analysis_module, "render_array", _capture)
+    monkeypatch.setattr(glyph_module, "render_array", _capture)
     return box
 
 

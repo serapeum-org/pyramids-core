@@ -1,21 +1,20 @@
 """Variable-mutation engine for :class:`pyramids.netcdf.NetCDFBase`.
 
 Owns the bodies of the variable add/remove/rename/write family extracted
-from the ``netcdf.py`` god-object (issue #615, STR-1):
+from the `netcdf.py` god-object (issue #615, STR-1):
 
-- :meth:`Variables.set_variable` — write a classic ``Dataset`` back as an
-  MDArray variable (the inverse of ``get_variable``).
+- :meth:`Variables.set_variable` — write a classic `Dataset` back as an
+  MDArray variable (the inverse of `get_variable`).
 - :meth:`Variables.add_variable` — copy MDArray variables from another
   container.
 - :meth:`Variables.remove_variable` / :meth:`Variables.rename_variable` —
   delete / rename a variable.
 
-The public ``NetCDFBase`` methods are thin façades delegating here; signatures,
+The public `NetCDFBase` methods are thin façades delegating here; signatures,
 behaviour, and return types are unchanged. Each method reaches the container's
-own GDAL plumbing (``_writable_root_group`` / ``_replace_raster`` /
-``_invalidate_caches`` / ``_get_or_create_dimension`` /
-``_add_md_array_to_group``) through the weakref-proxied back-reference
-``self._ds``.
+own GDAL plumbing (`_writable_root_group` / `_replace_raster` /
+`_invalidate_caches` / `_get_or_create_dimension` /
+`_add_md_array_to_group`) through its reference to it, `self._ds`.
 """
 
 from __future__ import annotations
@@ -79,19 +78,19 @@ if TYPE_CHECKING:
 class _Variables(_Engine["NetCDFBase"]):
     """Variable add / remove / rename / write collaborator for :class:`NetCDFBase`.
 
-    Owns the bodies of the variable-mutation family. ``NetCDFBase`` holds one instance per
-    container as the internal ``nc._varops`` and surfaces its operations on the single
-    public ``nc.variables`` accessor: read with ``nc.variables[name]``, mutate with
-    ``nc.variables.add/remove/rename/set``. (``nc.varops`` remains as a deprecating alias
+    Owns the bodies of the variable-mutation family. `NetCDFBase` holds one instance per
+    container as the internal `nc._varops` and surfaces its operations on the single
+    public `nc.variables` accessor: read with `nc.variables[name]`, mutate with
+    `nc.variables.add/remove/rename/set`. (`nc.varops` remains as a deprecating alias
     for the window.) The companion constructor
     :func:`from_array` is a module-level function (it builds a new
     container rather than mutating an existing one), reached through the
-    ``NetCDFBase.from_array`` classmethod façade.
+    `NetCDFBase.from_array` classmethod façade.
 
     Each method reaches the container's GDAL plumbing
-    (``_writable_root_group`` / ``_replace_raster`` / ``_invalidate_caches`` /
-    ``_get_or_create_dimension`` / ``_add_md_array_to_group``) through the
-    weakref-proxied back-reference :attr:`_ds` inherited from
+    (`_writable_root_group` / `_replace_raster` / `_invalidate_caches` /
+    `_get_or_create_dimension` / `_add_md_array_to_group`) through the
+    reference :attr:`_ds` inherited from
     :class:`~pyramids.dataset.engines._base._Engine`.
     """
 

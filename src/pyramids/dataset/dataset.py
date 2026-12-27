@@ -113,10 +113,9 @@ from pyramids.dataset.ops.rasterize import rasterize_features
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection, create_polygon
 
-# tuple of collaborator attribute names. Used by
-# `Dataset.__init__` to wire the eight collaborators and by
-# `_update_inplace` to re-bind their `_ds` back-references after
-# `__dict__.update` (see audit §3.3).
+# Engine names. They seed the names a plugin accessor may not take, and `_update_inplace`
+# re-binds an engine that was stored on the instance under one of them. The accessors are
+# properties and store none.
 _COLLABORATOR_ATTRS = (
     "io",
     "spatial",
@@ -145,12 +144,11 @@ _RESERVED_ACCESSOR_NAMES.update({"interop", "varops", "selection"})
 class _CachedAccessor:
     """Descriptor that lazily builds and caches a registered Dataset accessor.
 
-    Mirrors the pandas/xarray ``CachedAccessor``: a non-data descriptor (``__get__``
-    only) so that once the accessor is cached in the instance ``__dict__`` every
+    Mirrors the pandas/xarray `CachedAccessor`: a non-data descriptor (`__get__`
+    only) so that once the accessor is cached in the instance `__dict__` every
     later lookup is a plain dict hit that never re-enters the descriptor. The
-    accessor receives a :func:`weakref.proxy` of the owning Dataset (matching the
-    engine layer's weak back-reference discipline) so the Dataset ↔ accessor graph
-    stays acyclic and GDAL handles are released promptly.
+    accessor receives a :func:`weakref.proxy` of the owning Dataset, because it is stored on
+    it: the Dataset ↔ accessor graph stays acyclic and GDAL handles are released promptly.
     """
 
     def __init__(self, name: str, accessor_cls: type) -> None:
@@ -1265,48 +1263,38 @@ class Dataset(RasterBase):
         state across the swap (e.g. NetCDFBase's variable-subset
         attributes) override this method.
 
-        Before the swap, the prior handle (``self._raster``) is
-        ``FlushCache``'d when it differs from ``src``, committing any
+        Before the swap, the prior handle (`self._raster`) is
+        `FlushCache`'d when it differs from `src`, committing any
         buffered writes rather than relying on refcounting alone to
-        finalize the handle once ``__dict__.update`` drops the last
-        reference. The ``prev is not src`` guard skips the no-op case
+        finalize the handle once `__dict__.update` drops the last
+        reference. The `prev is not src` guard skips the no-op case
         where the operation handed back the very handle it was given,
         so the live handle is never flushed and then reused. The flush
-        is best-effort: a ``RuntimeError`` from it (a deferred
+        is best-effort: a `RuntimeError` from it (a deferred
         write/commit failure on the discarded handle) is debug-logged,
         not raised, so it cannot abort an in-place op whose replacement
         raster is already valid — see :func:`_flush_prior_handle`.
 
         This is distinct from the flush in :mod:`pyramids.dataset.ops.io`
-        ``_create_copy_and_reopen``, which flushes the *source* before
-        ``CreateCopy`` so the copy reads committed data — a different
+        `_create_copy_and_reopen`, which flushes the *source* before
+        `CreateCopy` so the copy reads committed data — a different
         purpose from finalizing a handle being dropped. On the
-        ``to_file`` reopen path both run: that source is this method's
-        ``prev`` (``reopened`` is ``src``), so the old handle is flushed
+        `to_file` reopen path both run: that source is this method's
+        `prev` (`reopened` is `src`), so the old handle is flushed
         there and then again here — an accepted idempotent no-op.
 
-        after `__dict__.update`, the collaborators on
-        `self` came from `new.__dict__` and point at the temporary
-        `new` instance, not at `self`. Re-bind every collaborator's
-        `_ds` to `self` so subsequent `self.spatial.crop(...)`
-        calls reach back into `self`, not the discarded `new`.
-
-        Why ``collab._ds = self_proxy`` works despite the slot:
-            ``_Engine`` declares ``__slots__ = ("_ds",)`` (see
-            :mod:`pyramids.dataset.engines._base`). Slots prevent
-            adding *new* attributes to an instance, not reassigning
-            existing ones, so direct rebinding of the single
-            declared slot stays legal. The proxy is freshly built
-            from ``self`` (not pulled from ``new``) so the engines
-            point at the live Dataset after the swap.
+        The accessors (`self.spatial`, ...) build their engine from `self` when they are
+        read, so they see the new raster without more. An engine that was stored on the
+        instance would still point at the discarded `new`, so it is pointed at `self`, by a
+        proxy because a stored one must not make a cycle.
 
         Args:
-            src: The new ``gdal.Dataset`` whose state replaces the
+            src: The new `gdal.Dataset` whose state replaces the
                 current one. If it is the same object as the current
-                ``self._raster`` the prior handle is not flushed.
+                `self._raster` the prior handle is not flushed.
             access: Access mode for the rebuilt instance. Defaults to
-                ``None``, which reuses the dataset's current
-                ``self._access``.
+                `None`, which reuses the dataset's current
+                `self._access`.
         """
         # Flush the handle about to be dropped by the dict swap below (best-effort;
         # skipped when src is that same handle). See `_flush_prior_handle`.
@@ -1317,10 +1305,7 @@ class Dataset(RasterBase):
         # populated would survive the swap and describe the OLD raster. Drop the
         # inferred-CF-CRS memo explicitly.
         self.__dict__.pop("_cf_crs_cache", None)
-        # Re-bind via `weakref.proxy` so the back-reference stays
-        # weak after the dict swap (matches `_Engine.__init__`).
-        # Direct slot reassignment is allowed because `_Engine`
-        # declares `_ds` as its only slot — see method docstring.
+        # Only an engine stored on the instance needs this; see the docstring.
         self_proxy = weakref.proxy(self)
         for attr in _COLLABORATOR_ATTRS:
             collab = self.__dict__.get(attr)

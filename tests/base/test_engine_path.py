@@ -6,10 +6,12 @@ import pickle
 
 import numpy as np
 import pytest
+from shapely.geometry import Point
 
 from pyramids.base._engine_path import call_operation, resolve_operation
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.collection import _named_op
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase
 from pyramids.processing import registry
 from pyramids.processing.pipeline import Pipeline
@@ -91,16 +93,18 @@ class TestResolveOperation:
             def io(self):
                 return self.missing
 
+        owner = Broken()
         with pytest.raises(AttributeError, match="has no attribute 'missing'"):
-            resolve_operation(Broken(), "io.read_array")
+            resolve_operation(owner, "io.read_array")
 
-    def test_an_object_without_accessors_lists_none(self):
-        """A `FeatureCollection` tool is a plain method name."""
+    def test_a_feature_collection_lists_no_accessors(self):
+        """It has none, and the indexers it inherits from pandas are not offered as such."""
+        features = FeatureCollection(geometry=[Point(0, 0)], crs=4326)
         with pytest.raises(AttributeError) as refusal:
-            resolve_operation(object(), "buffer")
-        assert (
-            str(refusal.value)
-            == "object has no operation 'buffer': it has no 'buffer'."
+            resolve_operation(features, "buffr")
+        assert str(refusal.value) == (
+            "FeatureCollection has no operation 'buffr': it has no 'buffr'. "
+            "Did you mean 'buffer'?"
         )
 
 
