@@ -27,6 +27,13 @@ EXTENTS = [
     pytest.param(181.0, -10.0, 1.0, 4326, [[1, 1, 1]], id="wholly-past-180"),
     pytest.param(7e5, 1e5, 5e4, 32660, [[1, 1, 1, 1, 1]], id="utm-across-180"),
     pytest.param(-180.0, -90.0, 60.0, 4326, [[1] * 6] * 3, id="global"),
+    pytest.param(7e5, 1e5, 5e4, 32660, [[1, 1, GAP, 1, 1]], id="gap-at-180"),
+    pytest.param(
+        7e5, 1e5, 5e4, 32660, [[1] * 5, [1, 1, GAP, 1, 1], [1] * 5], id="hole"
+    ),
+    pytest.param(3339584.7237979, 1e5, 5e4, 3832, [[1] * 5], id="starts-at-180"),
+    pytest.param(-183.0, -10.0, 1.0, 4326, [[1] * 5], id="below-minus-180"),
+    pytest.param(0.0, -90.0, 60.0, 4326, [[1] * 6] * 3, id="global-0-to-360"),
 ]
 
 
@@ -59,12 +66,17 @@ def _mesh(west, south, size, epsg, values) -> MeshDataset:
     )
 
 
-@pytest.mark.parametrize("mode", ["bbox", "data"])
+def _densified(size: float) -> Footprint:
+    """The outline of the data with three vertices added to the side of a cell."""
+    return Footprint(mode="data", densify=size / 4)
+
+
+@pytest.mark.parametrize("mode", ["bbox", "data", "densified"])
 @pytest.mark.parametrize(("west", "south", "size", "epsg", "values"), EXTENTS)
 def test_the_items_agree(west, south, size, epsg, values, mode):
     """Same bbox, same area on the ground and same `proj:` values, also across the 180 line."""
     extent = (west, south, size, epsg, values)
-    footprint = Footprint(mode=mode)
+    footprint = Footprint(mode=mode) if mode != "densified" else _densified(size)
     raster = _raster(*extent).io.to_stac_item("a", footprint=footprint, **ITEM)
     mesh = _mesh(*extent).io.to_stac_item("a", footprint=footprint, **ITEM)
 

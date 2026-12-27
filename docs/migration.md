@@ -195,6 +195,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`to_stac_item` publishes a different `bbox` for some rasters.** Items of rasters at the 180 degree meridian could
+claim to cover almost the whole globe, and the item of a global grid with longitudes from 0 to 360 had a box of zero
+width. A mesh was affected too. Their `bbox` and `geometry` are now right, so publish such items again. Items of
+rasters away from the meridian are unchanged ([#2071](https://github.com/serapeum-org/pyramids-core/issues/2071)).
+
 **One tolerance decides when an edge is on a grid line: a millionth of a cell.** `io.read_array(bbox=...)`,
 `spatial.crop(bbox=...)` and `Dataset.from_features(snap_to_template=True)` used a billionth, and `merge_rasters` a
 millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding

@@ -2932,15 +2932,10 @@ def _bbox_ring(bbox: Sequence[float]) -> dict[str, Any]:
 def _native_bbox_ring(bbox: Sequence[float]) -> list[tuple[float, float]]:
     """Return the closed four-corner ring of a native-CRS bbox.
 
-    Deliberately **not** densified. Subdividing the edges before reprojection
-    would let the emitted polygon follow the projection's curvature, but it
-    also fills the whole longitude range for an extent that straddles the
-    antimeridian: a 16-segment UTM 60N ring measures
-    `span=(-179.9684, 179.9227)`, which no `[west, east]` containment test can
-    tell apart from a wide ordinary extent (measured: the crossing goes
-    undetected). The seam split is worth more than the curvature, so the ring
-    stays at its corners and the polar limitation is documented on
-    :func:`to_stac_item` instead.
+    Deliberately **not** densified: the default footprint is the plain rectangle, with
+    four corners whatever the CRS. `Footprint(mode="data", densify=...)` is the way to
+    follow the curvature of a projection, and :func:`to_stac_item` documents what the
+    rectangle loses for a polar scene.
 
     Args:
         bbox: `[minx, miny, maxx, maxy]` in the dataset's CRS.
@@ -2994,82 +2989,9 @@ def _transform_to_4326(
     return out
 
 
-@dataclass(frozen=True)
-class _Footprint:
-    """An emitted EPSG:4326 footprint and the native point that represents it.
-
-    The antimeridian split needs a centre longitude, and it has to be the
-    centre of the geometry **being split** — the two are born together or they
-    describe different polygons. Keeping the representative point beside the
-    geometry that produced it is what makes that impossible to get wrong: a
-    bbox ring carries its rectangle's centre, a valid-pixel footprint carries
-    its own representative point, and a new footprint mode cannot forget to
-    supply one.
-
-    Deriving the discriminator from the dataset's bounding rectangle while
-    splitting the valid-pixel footprint published the geographic *complement*
-    of a partial footprint that missed the rectangle's centre longitude, and
-    missed a genuine crossing whose footprint did span it.
-
-    Attributes:
-        geometry: The GeoJSON geometry in EPSG:4326.
-        bbox: Its `[w, s, e, n]` bbox in EPSG:4326.
-        native_center: A point inside the geometry, in the **native** CRS, or
-            `None` when there is no CRS to reproject it from (the split then
-            relies on the out-of-range test alone).
-    """
-
-    geometry: dict[str, Any]
-    bbox: list[float]
-    native_center: tuple[float, float] | None
-
-    def center_lon(self, epsg: int | None, precision: int) -> float | None:
-        """Reproject :attr:`native_center` and return its longitude.
-
-        This is the signal that separates the two readings of an emitted bbox:
-        a footprint straddling the antimeridian and a footprint spanning most
-        of the globe both land vertices near +/-179, but only the former has a
-        centre outside them.
-
-        Args:
-            epsg: The native EPSG code, or `None` when the dataset has no CRS.
-            precision: Decimal places to round the reprojected longitude to.
-
-        Returns:
-            float | None: The centre longitude in EPSG:4326, or `None` when
-            there is no point or no CRS, or the reprojection fails.
-        """
-        centre = None
-        if self.native_center is not None and epsg is not None:
-            try:
-                centre = _transform_to_4326([self.native_center], int(epsg), precision)[
-                    0
-                ][0]
-            except (RuntimeError, TypeError, ValueError):
-                centre = None
-        return centre
-
-    def split_antimeridian(
-        self, epsg: int | None, precision: int
-    ) -> tuple[dict[str, Any], list[float]]:
-        """Split this footprint at the seam if its own centre says it crosses.
-
-        Args:
-            epsg: The native EPSG code, or `None` when the dataset has no CRS.
-            precision: Decimal places to round re-emitted coordinates to.
-
-        Returns:
-            A `(geometry, bbox)` tuple — this footprint unchanged when it does
-            not cross, otherwise a `MultiPolygon` and a `west > east` bbox.
-        """
-        return _split_antimeridian(
-            self.geometry, self.bbox, precision, self.center_lon(epsg, precision)
-        )
-
-
 def _footprint_4326(
     native_bbox: Sequence[float], epsg: int | None, precision: int
-) -> _Footprint:
+) -> tuple[dict[str, Any], list[float]]:
     """Reproject a native-CRS bbox ring to EPSG:4326.
 
     Args:
@@ -3078,9 +3000,9 @@ def _footprint_4326(
         precision: Decimal places to round the reprojected coordinates to.
 
     Returns:
-        The footprint: a GeoJSON Polygon, its `[w, s, e, n]` bbox, and the
-        native bbox centre as its representative point. A CRS-less dataset
-        yields the world extent (with a warning) and no representative point.
+        A GeoJSON Polygon and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the ring crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut. A CRS-less dataset yields the world extent, with a warning.
 
     Notes:
         Only the four corners are sampled (see :func:`_native_bbox_ring`), so a
@@ -3100,19 +3022,21 @@ def _footprint_4326(
             # the `io` method that calls it, and the caller of that method.
             stacklevel=5,
         )
-        world = [-180.0, -90.0, 180.0, 90.0]
-        footprint = _Footprint(_bbox_ring(world), world, None)
+        bbox = [-180.0, -90.0, 180.0, 90.0]
+        geometry = _bbox_ring(bbox)
     else:
-        minx, miny, maxx, maxy = (float(v) for v in native_bbox)
-        ring = _transform_to_4326(_native_bbox_ring(native_bbox), int(epsg), precision)
-        lons = [point[0] for point in ring]
-        lats = [point[1] for point in ring]
-        footprint = _Footprint(
-            {"type": "Polygon", "coordinates": [[list(point) for point in ring]]},
-            [min(lons), min(lats), max(lons), max(lats)],
-            ((minx + maxx) / 2.0, (miny + maxy) / 2.0),
+        corners = _native_bbox_ring(native_bbox)
+        ring = np.asarray(_transform_to_4326(corners, int(epsg), precision))
+        ring[:, 0] += _seam_turns(
+            np.asarray(corners), ring[:, 0], np.array([len(ring)]), int(epsg)
         )
-    return footprint
+        points = [
+            [round(lon, precision), round(lat, precision)] for lon, lat in ring.tolist()
+        ]
+        lons, lats = zip(*points, strict=True)
+        geometry = {"type": "Polygon", "coordinates": [points]}
+        bbox = [min(lons), min(lats), max(lons), max(lats)]
+    return geometry, bbox
 
 
 def _round_coords(value: Any, precision: int) -> Any:
@@ -3200,23 +3124,77 @@ def _shift_lon(geom: Any, offset: float) -> Any:
     )
 
 
-def _unwrap_lon(geom: Any) -> Any:
-    """Lift negative longitudes into a continuous `[0, 360)` frame.
+def _seam_turns(
+    points: np.ndarray, lons: np.ndarray, ring_ends: np.ndarray, epsg: int
+) -> np.ndarray:
+    """The whole turns that make the longitudes of an outline run on across the antimeridian.
+
+    Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
+    +/-180 to the other. Two vertices that are far apart in longitude are then either
+    joined across the antimeridian or the long way round, and their longitudes cannot
+    tell which. The outline is continuous in the native CRS, so the point halfway along
+    the edge does: joined the long way round, its longitude lies between the other two.
+
+    The rings are followed as one path, with a straight line from each to the next. That
+    puts holes and separate parts on the same turn as the ring before them.
 
     Args:
-        geom: A shapely geometry whose longitudes all sit in `[-180, 180]` but
-            which wraps the antimeridian.
+        points: The `(n, 2)` vertices in the native CRS, ring after ring.
+        lons: Their longitudes, each within one turn.
+        ring_ends: The index after the last vertex of each ring.
+        epsg: The EPSG code of the native CRS.
 
     Returns:
-        The geometry with its eastern-hemisphere (negative) longitudes raised
-        by 360 degrees, so the ring is continuous across the seam.
+        What to add to each longitude, a multiple of 360. All zero when the outline does
+        not cross the antimeridian, and when a ring goes once around a pole: following
+        that one ends a whole turn from where it began, so it cannot be cut anywhere.
     """
-    return shapely.transform(
-        geom,
-        lambda c: np.column_stack(
-            [np.where(c[:, 0] < 0.0, c[:, 0] + 360.0, c[:, 0]), c[:, 1]]
-        ),
+    turns = np.zeros(len(lons))
+    jumps = np.diff(lons)
+    # A quarter turn is far more than two neighbours of an ordinary outline are apart,
+    # and well below the 180 degrees from which the shorter way is the wrong one.
+    far = np.flatnonzero(np.abs(jumps) > 90.0)
+    if far.size:
+        halfway = (points[far] + points[far + 1]) / 2.0
+        middle = np.array(_transform_to_4326(halfway.tolist(), epsg, 9))[:, 0]
+        low, high = (
+            np.minimum(lons[far], lons[far + 1]),
+            np.maximum(lons[far], lons[far + 1]),
+        )
+        # A point outside the projection's domain comes back as `inf` or `nan`, which says
+        # nothing about the edge.
+        across = np.isfinite(middle) & ~((low < middle) & (middle < high))
+        turns[far + 1] = np.where(across, -360.0 * np.sign(jumps[far]), 0.0)
+        turns = np.cumsum(turns)
+        ring_starts = np.concatenate([[0], ring_ends[:-1]])
+        if (turns[ring_starts] != turns[ring_ends - 1]).any():
+            turns = np.zeros(len(lons))
+    return turns
+
+
+def _run_on_across_seam(native: Any, lonlat: Any, epsg: int) -> Any:
+    """Return a reprojected outline with longitudes that run on across the antimeridian.
+
+    Args:
+        native: The outline in its native CRS.
+        lonlat: The same outline in lon/lat, vertex for vertex.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        `lonlat` itself when it does not cross the antimeridian.
+    """
+    rings = shapely.get_rings(shapely.get_parts(native))
+    turns = _seam_turns(
+        shapely.get_coordinates(native),
+        shapely.get_coordinates(lonlat)[:, 0],
+        np.cumsum(shapely.get_num_coordinates(rings)),
+        epsg,
     )
+    if turns.any():
+        lonlat = shapely.transform(
+            lonlat, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
+        )
+    return lonlat
 
 
 def _polygon_parts(geom: Any) -> list[Any]:
@@ -3272,105 +3250,6 @@ def _split_at_seam(
     return result
 
 
-@dataclass(frozen=True)
-class _LonSpan:
-    """A geometry's longitude span, and every reading of it the seam logic needs.
-
-    `west` and `east` are born from one call, are never used apart, and are the
-    sole input of all five predicates the antimeridian split asks about — is
-    this a global extent, does it run past the seam, is the centre outside it,
-    is it already inside the lon/lat domain, and which way does it wrap back.
-    Those predicates read nothing else, so they live here with the pair rather
-    than as five throwaway booleans in the caller.
-
-    Attributes:
-        west: The smallest longitude in the geometry, as it is stored (so
-            possibly below -180).
-        east: The largest longitude in the geometry, as it is stored (so
-            possibly above +180).
-    """
-
-    west: float
-    east: float
-
-    @classmethod
-    def of(cls, geom: Any) -> _LonSpan:
-        """Measure the longitude span of a shapely geometry.
-
-        Args:
-            geom: Any shapely geometry.
-
-        Returns:
-            The span of its stored longitudes.
-        """
-        lons = shapely.get_coordinates(geom)[:, 0]
-        return cls(float(lons.min()), float(lons.max()))
-
-    @property
-    def global_extent(self) -> bool:
-        """Whether the span reaches both -180 and +180 (a whole-globe extent).
-
-        Returns:
-            `True` for a geometry that spans the entire longitude domain, which
-            is left alone rather than split.
-        """
-        return self.west <= -180.0 and self.east >= 180.0
-
-    @property
-    def out_of_range(self) -> bool:
-        """Whether the span runs past the seam in stored coordinates.
-
-        Returns:
-            `True` when a longitude falls outside `[-180, 180]`.
-        """
-        return self.east > 180.0 or self.west < -180.0
-
-    @property
-    def within_domain(self) -> bool:
-        """Whether every longitude already lies inside `[-180, 180]`.
-
-        Returns:
-            `True` when the span needs unwrapping before it can be cut, because
-            its crossing is only visible from the centre test.
-        """
-        return self.west >= -180.0 and self.east <= 180.0
-
-    @property
-    def wrap_offset(self) -> float:
-        """The shift that brings a wholly-beyond-the-seam span back in range.
-
-        Returns:
-            `-360.0` for a span sitting past +180, `+360.0` for one below -180.
-        """
-        return -360.0 if self.west >= 180.0 else 360.0
-
-    def crosses(self, center_lon: float | None) -> bool:
-        """Whether the footprint crosses the antimeridian.
-
-        A non-finite `center_lon` is treated exactly like `None`.
-        `osr.CoordinateTransformation.TransformPoints` does not raise for a
-        point outside the projection's domain — it answers `inf` or `nan` — and
-        `not (west <= nan <= east)` is `True`, so a non-finite centre used to
-        force a split and publish the complement of the extent. The guard lives
-        here, at the decision, rather than in one producer of the value.
-
-        Args:
-            center_lon: The extent's centre longitude in EPSG:4326, or `None`
-                when it is unavailable — the out-of-range test then decides
-                alone.
-
-        Returns:
-            `True` when the span runs past the seam, or when the reprojected
-            centre falls outside it (so `west`/`east` are the complement of the
-            real extent). A global extent is never a crossing.
-        """
-        centre_known = center_lon is not None and math.isfinite(center_lon)
-        centre_outside = centre_known and not (
-            self.west <= cast("float", center_lon) <= self.east
-        )
-        return not self.global_extent and (self.out_of_range or centre_outside)
-
-
 def _rounded_bounds(geom: Any, precision: int) -> list[float]:
     """Return a geometry's `[w, s, e, n]` bbox, rounded.
 
@@ -3390,81 +3269,64 @@ def _rounded_bounds(geom: Any, precision: int) -> list[float]:
     ]
 
 
-def _wrapped_into_domain(
-    geom: Any, offset: float, precision: int
-) -> tuple[dict[str, Any], list[float]]:
-    """Shift a wholly-beyond-the-seam geometry back into `[-180, 180]`.
-
-    A grid sitting at e.g. lon 181..185 does not straddle the seam at all, so
-    cutting it yields nothing; shifting it is what keeps the emitted GeoJSON
-    valid instead of out of range.
+def _whole_turn(geom: Any) -> Any:
+    """Fold a geometry that is a whole turn wide or wider into `[-180, 180]`.
 
     Args:
-        geom: The geometry whose longitudes lie outside `[-180, 180]`.
-        offset: The shift to apply, from :attr:`_LonSpan.wrap_offset`.
-        precision: Decimal places to round the emitted coordinates to.
+        geom: A geometry whose longitudes start at or above -180, such as a global grid
+            stored from 0 to 360.
 
     Returns:
-        A `(geometry, bbox)` tuple holding the shifted plain polygon.
+        The same area with longitudes in `[-180, 180]`, as one polygon where it joins up.
     """
-    shifted = _shift_lon(geom, offset)
-    return _geojson_geometry(shifted, precision), _rounded_bounds(shifted, precision)
+    _, south, _, north = geom.bounds
+    domain = box(-180.0, south - 1.0, 180.0, north + 1.0)
+    turned = [_shift_lon(geom, offset).intersection(domain) for offset in (0.0, -360.0)]
+    parts = [part for piece in turned for part in _polygon_parts(piece)]
+    return shapely.union_all(parts)
 
 
 def _split_antimeridian(
-    geometry: dict[str, Any],
-    bbox: list[float],
-    precision: int,
-    center_lon: float | None = None,
+    geometry: dict[str, Any], bbox: list[float], precision: int
 ) -> tuple[dict[str, Any], list[float]]:
-    """Split an emitted EPSG:4326 footprint that crosses the antimeridian.
+    """Bring an EPSG:4326 footprint whose longitudes run past +/-180 back into range.
 
     GeoJSON cannot carry a ring that wraps +/-180, so a crossing footprint is
     cut at the seam into a two-part `MultiPolygon` and its bbox is emitted with
     `west > east` (RFC 7946 section 5.2) rather than collapsed to the whole
-    globe. A footprint that does not cross is returned untouched, so the
-    default (`footprint="bbox"`) output is unchanged.
+    globe. A footprint that lies wholly on the far side is moved by one turn, and
+    one that is a whole turn wide, such as a global grid from 0 to 360, is emitted
+    from -180 to 180. Any other footprint is returned untouched.
 
-    Crossing is detected two ways. A longitude outside `[-180, 180]` means the
-    grid simply runs past the seam. Otherwise the extent's **centre** decides:
-    reprojected into lon/lat it must fall between the emitted `west` and
-    `east`, and when it does not, those two are the complement of the real
-    extent and the footprint crosses. A geometry reaching both -180 and +180 is
-    a global extent and is left alone.
-
-    The centre is what makes the two ambiguous readings of a bbox separable. A
-    reprojected scene straddling the seam emits corners near +179 and -179, and
-    so does a scene spanning almost the whole globe; a longitude span alone
-    cannot tell them apart, and treating every span over 180 degrees as a
-    crossing emitted the complement of any ordinary wide extent.
+    That a footprint crosses shows in its longitudes alone, because both sources of
+    one make them run on: a lon/lat grid is stored that way, and
+    :func:`_seam_turns` does it for a projected one.
 
     Args:
-        geometry: The emitted GeoJSON geometry in EPSG:4326.
+        geometry: The GeoJSON geometry, with longitudes that may run past +/-180.
         bbox: Its `[w, s, e, n]` bbox.
         precision: Decimal places to round re-emitted coordinates to.
-        center_lon: The extent's centre longitude in EPSG:4326, or `None` when
-            it is unavailable (a CRS-less dataset), in which case only the
-            out-of-range test applies.
 
     Returns:
-        A `(geometry, bbox)` tuple — the inputs unchanged when there is no
-        crossing, otherwise a `MultiPolygon` and a `west > east` bbox.
+        A `(geometry, bbox)` tuple with every longitude in `[-180, 180]`. The bbox has
+        `west > east` when the footprint crosses the antimeridian.
     """
-    geom = shape(geometry)
-    span = _LonSpan.of(geom)
+    west, _, east, _ = bbox
     result = (geometry, bbox)
-    if span.crosses(center_lon):
-        if span.within_domain:
-            geom = _unwrap_lon(geom)
-        split = _split_at_seam(geom, precision)
-        if split is not None:
-            result = split
-        elif span.out_of_range:
-            # Wholly beyond the seam (e.g. a grid at lon 181..185): wrap it back
-            # into [-180, 180] as a plain polygon rather than leaving it invalid.
-            # `span` still describes `geom` here: the unwrap above only runs on
-            # the branch where the span is inside the domain, i.e. not this one.
-            result = _wrapped_into_domain(geom, span.wrap_offset, precision)
+    if (west < -180.0 or east > 180.0) and math.isfinite(east - west):
+        # Whole turns first, so that the footprint starts inside the range and only its
+        # east side can still be outside.
+        offset = -360.0 * math.floor((west + 180.0) / 360.0)
+        geom = _shift_lon(shape(geometry), offset)
+        split = None
+        # A global grid can fall short of 360 by the rounding of its cell size.
+        if east - west >= 360.0 - 1e-6:
+            geom = _whole_turn(geom)
+        elif east + offset > 180.0:
+            split = _split_at_seam(geom, precision)
+        if split is None:
+            split = _geojson_geometry(geom, precision), _rounded_bounds(geom, precision)
+        result = split
     return result
 
 
@@ -3475,7 +3337,7 @@ def _outline_footprint_4326(
     *,
     simplify_tolerance: float | None,
     densify: float | None,
-) -> _Footprint:
+) -> tuple[dict[str, Any], list[float]]:
     """Reproject an outline in a native CRS to an EPSG:4326 footprint.
 
     Args:
@@ -3486,23 +3348,19 @@ def _outline_footprint_4326(
         densify: Maximum segment length in native units, or `None`/`0`.
 
     Returns:
-        The footprint, with a point inside `native` as its centre.
+        The GeoJSON geometry and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the outline crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut.
     """
-    # Taken before the reprojection, from the native geometry, so it is
-    # unambiguously inside the footprint rather than inside the dataset's
-    # bounding rectangle (see `_Footprint`). `representative_point` is
-    # guaranteed to lie within the geometry even for a multi-part or
-    # concave footprint, which a centroid is not.
-    point = native.representative_point()
-    center = (float(point.x), float(point.y))
-    geom = native
     if densify:
-        geom = shapely.segmentize(geom, max_segment_length=densify)
-    geom = _reproject_geometry_4326(geom, int(epsg), precision)
+        native = shapely.segmentize(native, max_segment_length=densify)
+    geom = _reproject_geometry_4326(native, int(epsg), precision)
+    # Before simplifying, which would otherwise drop vertices of a ring that jumps.
+    geom = _run_on_across_seam(native, geom, int(epsg))
     if simplify_tolerance is not None:
         geom = geom.simplify(simplify_tolerance, preserve_topology=True)
     bounds = [round(float(v), precision) for v in geom.bounds]
-    return _Footprint(_geojson_geometry(geom, precision), bounds, center)
+    return _geojson_geometry(geom, precision), bounds
 
 
 def _to_iso(value: Any) -> Any:
@@ -3843,8 +3701,7 @@ def _resolve_footprint(
 
     An outline is only possible with an EPSG code to reproject it from and with at
     least one cell that holds data. Without either, `"data"` warns and falls back to
-    the rectangle, which in turn falls back to the world extent without a code. The
-    split uses the centre of the footprint that was chosen, never the other one's.
+    the rectangle, which in turn falls back to the world extent without a code.
 
     Args:
         spec: How the geometry is derived and rounded.
@@ -3881,16 +3738,16 @@ def _resolve_footprint(
                 stacklevel=4,
             )
     if native is None:
-        derived = _footprint_4326(native_bbox, code, spec.precision)
+        geometry, bbox = _footprint_4326(native_bbox, code, spec.precision)
     else:
-        derived = _outline_footprint_4326(
+        geometry, bbox = _outline_footprint_4326(
             native,
             cast("int", code),
             spec.precision,
             simplify_tolerance=spec.simplify_tolerance,
             densify=spec.densify,
         )
-    return derived.split_antimeridian(code, spec.precision)
+    return _split_antimeridian(geometry, bbox, spec.precision)
 
 
 def _valid_pixels(dataset: Any, spec: Footprint) -> Any:
@@ -4008,10 +3865,9 @@ def to_stac_item(
             pole it contains. Use `Footprint(mode="data", densify=...)` (which
             subdivides the edges in native units before reprojection) when a
             polar scene's latitude span matters — the same extent then emits
-            `[-180.0, 64.311742, 178.531199, 71.688607]`. The bbox ring is
-            deliberately *not* densified: a densified ring that straddles the
-            antimeridian fills the whole longitude range, which makes a genuine
-            seam crossing indistinguishable from a wide ordinary extent.
+            `[-180.0, 64.311742, 178.531199, 71.688607]`. The rectangle is
+            deliberately *not* densified, so that the default footprint has four
+            corners in every CRS.
         extensions: Which STAC extension blocks are stamped onto the Item. See
             :class:`~pyramids.dataset.stac_options.StacExtensions`; `None`
             (default) populates both `proj` and `raster`.

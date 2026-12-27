@@ -31,7 +31,6 @@ from pyramids.dataset._stac import (
     _item_datetime,
     _item_intersects_bbox,
     _lon_overlaps,
-    _LonSpan,
     _solar_day,
     _validate_lonlat_bbox,
     to_stac_item,
@@ -1277,52 +1276,6 @@ class TestSharedItemAccessors:
         """
         with pytest.raises(ValueError, match=r"item \? has no datetime"):
             _item_datetime({"properties": {}})
-
-
-class TestLonSpanPredicates:
-    """`_LonSpan` owns the longitude-span readings the seam split decides on."""
-
-    def test_a_global_extent_is_never_a_crossing(self):
-        """A span reaching both poles of the longitude domain is left alone.
-
-        Test scenario:
-            A whole-globe footprint has corners at -180 and +180, which the
-            out-of-range test alone would read as a crossing.
-        """
-        span = _LonSpan(-180.0, 180.0)
-        assert span.global_extent, "-180..180 should read as a global extent"
-        assert not span.crosses(0.0), "a global extent must not be split"
-
-    def test_a_span_past_the_seam_crosses_without_a_centre(self):
-        """Stored longitudes beyond +180 are a crossing on their own.
-
-        Test scenario:
-            A grid continuing past the seam (179..181) needs no centre hint.
-        """
-        span = _LonSpan(179.0, 181.0)
-        assert span.out_of_range, "181 should read as out of range"
-        assert span.crosses(None), "an out-of-range span crosses the seam"
-
-    def test_an_in_domain_span_needs_the_centre_to_decide(self):
-        """Inside `[-180, 180]`, only the centre separates the two readings.
-
-        Test scenario:
-            Corners at -179 and +179 are both a narrow straddling granule and a
-            near-global extent; the centre is what tells them apart.
-        """
-        span = _LonSpan(-179.0, 179.0)
-        assert span.within_domain, "-179..179 lies inside the domain"
-        assert not span.crosses(0.0), "a centre inside the span is no crossing"
-        assert span.crosses(180.0), "a centre outside the span is a crossing"
-
-    def test_the_wrap_offset_follows_which_side_it_sits_on(self):
-        """A span wholly beyond the seam is shifted back by one turn.
-
-        Test scenario:
-            Past +180 shifts down, below -180 shifts up.
-        """
-        assert _LonSpan(181.0, 185.0).wrap_offset == -360.0, "expected -360"
-        assert _LonSpan(-185.0, -181.0).wrap_offset == 360.0, "expected +360"
 
 
 class TestItemWarningsBlameTheCaller:
