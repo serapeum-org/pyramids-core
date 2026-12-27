@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+from pyramids.base._ogc_options import OgcOutput
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
@@ -11,9 +12,7 @@ if TYPE_CHECKING:
 
 def finish_read(
     dataset: Dataset,
-    crs: str | None,
-    resample: str,
-    output: str | Path | None,
+    output: OgcOutput,
     *,
     cell_size: tuple[float, float] | None = None,
 ) -> Dataset:
@@ -23,18 +22,19 @@ def finish_read(
 
     Args:
         dataset: The raster as it was fetched.
-        crs: CRS to reproject to, or `None` to keep the raster's own.
-        resample: Resampling method of the reprojection.
-        output: Path of a GeoTIFF to write as well, or `None`.
-        cell_size: Pixel size of the reprojected raster, in the units of `crs`. Leave
-            it out when the requested resolution was already applied to the fetch: that
-            one is in the units of the source, and the raster would be resampled twice.
+        output: The CRS to reproject to, the resampling method and the path to write to.
+        cell_size: Pixel size of the reprojected raster, in the units of `output.crs`.
+            Leave it out when the requested resolution was already applied to the fetch:
+            that one is in the units of the source, and the raster would be resampled
+            twice.
 
     Returns:
-        The reprojected raster, or `dataset` itself when `crs` is `None`.
+        The reprojected raster, or `dataset` itself when `output.crs` is `None`.
     """
-    if crs is not None:
-        dataset = dataset.spatial.to_crs(crs, method=resample, cell_size=cell_size)
-    if output is not None:
-        dataset.io.to_file(output)
+    if output.crs is not None:
+        dataset = dataset.spatial.to_crs(
+            output.crs, method=output.resample, cell_size=cell_size
+        )
+    if output.path is not None:
+        dataset.io.to_file(output.path)
     return dataset

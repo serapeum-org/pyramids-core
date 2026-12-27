@@ -47,9 +47,9 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from functools import lru_cache
 from math import ceil
-from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 from xml.etree import ElementTree as ET  # nosec B405 - server XML; DoS accepted, no XXE
 from xml.sax.saxutils import escape  # nosec B406 - output escaping only
@@ -83,7 +83,7 @@ from pyramids.base._ogc_api import (
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import http_get_with_retry as _http_get_with_retry
 from pyramids.base._ogc_api import read_http_error as _read_http_error
-from pyramids.base._ogc_options import OgcService, OgcWindow
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 from pyramids.base.crs import crs_from_user_input
 
 # The stitch the crop engine already owns: it concatenates two longitude-adjacent
@@ -861,27 +861,24 @@ def _from_wcs_discovery(
 
 def _finalize(
     ds: Dataset,
-    output_crs: str | None,
+    output: OgcOutput,
     res: tuple[float, float] | None,
-    resample: str,
     native_wkt: str | None,
-    output: str | Path | None,
 ) -> Dataset:
     """Apply the optional reproject/resample + write shared by both WCS paths.
 
-    With ``output_crs`` set, reproject to it; with only ``res`` set, resample
-    within the coverage's own CRS (``native_wkt``); otherwise leave the raster
-    as fetched. Write to ``output`` last, only after a valid raster exists.
+    With `output.crs` set, reproject to it; with only `res` set, resample
+    within the coverage's own CRS (`native_wkt`); otherwise leave the raster
+    as fetched. Write to `output.path` last, only after a valid raster exists.
     """
-    if (output_crs is not None or res) and native_wkt is None:
+    if (output.crs is not None or res) and native_wkt is None:
         raise WCSError(
             "reproject/resample requested but the returned coverage has no CRS to "
             "work from; pass coverage_crs=... so the raster carries a source CRS."
         )
-    target = output_crs
-    if target is None and res:
-        target = native_wkt
-    return finish_read(ds, target, resample, output, cell_size=res)
+    if output.crs is None and res:
+        output = replace(output, crs=native_wkt)
+    return finish_read(ds, output, cell_size=res)
 
 
 def from_wcs(
@@ -890,12 +887,10 @@ def from_wcs(
     *,
     coverage: str,
     window: OgcWindow,
-    output_crs: str | None = None,
     version: str | None = None,
     coverage_crs: str | None = None,
     wcs_format: str | None = None,
-    output: str | Path | None = None,
-    resample: str = "nearest",
+    output: OgcOutput,
     extra_params: dict[str, str] | None = None,
     direct: bool = False,
     subset_axes: tuple[str, str] | None = None,
@@ -1035,7 +1030,7 @@ def from_wcs(
         for mem in mems[adopted:]:
             mem.Close()
 
-    return _finalize(ds, output_crs, finalize_res, resample, native_wkt, output)
+    return _finalize(ds, output, finalize_res, native_wkt)
 
 
 def _translate_window(

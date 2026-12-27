@@ -13,6 +13,7 @@ them. Import them from `pyramids.ogc`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from pyramids.base._bbox import Bbox
 from pyramids.base._option_objects import resolve_options
@@ -104,6 +105,50 @@ class OgcWindow:
     resolution: float | tuple[float, float] | None = None
 
 
+@dataclass(frozen=True)
+class OgcOutput:
+    """What to do with a raster once an OGC service has returned it.
+
+    Accepted as the `output` of `from_wcs`, `from_wms`, `from_wmts` and
+    `from_ogc_coverages`, in place of a path. `output_crs` and `resample` are then taken
+    from the object, and passing one of them as well raises `ValueError`.
+
+    Attributes:
+        path: Path of a GeoTIFF to write as well, or `None` to only return the raster.
+        crs: CRS to reproject to, in any form `to_crs` accepts, or `None` to keep the one
+            that the service returned.
+        resample: Resampling method. `from_wmts` also uses it to cut the window out of
+            the tiles.
+
+    Examples:
+        - Give every layer of a project the same grid, without writing files:
+            ```python
+            >>> from pyramids.dataset import Dataset
+            >>> from pyramids.ogc import OgcOutput
+            >>> metric = OgcOutput(crs="EPSG:3035", resample="bilinear")
+            >>> metric.path is None
+            True
+            >>> soil = Dataset.from_wcs(  # doctest: +SKIP
+            ...     wcs_url, coverage="soc", bbox=(5.0, 51.0, 6.0, 52.0), output=metric
+            ... )
+
+            ```
+        - Write one of them as well:
+            ```python
+            >>> from dataclasses import replace
+            >>> from pyramids.ogc import OgcOutput
+            >>> metric = OgcOutput(crs="EPSG:3035", resample="bilinear")
+            >>> replace(metric, path="soil.tif")
+            OgcOutput(path='soil.tif', crs='EPSG:3035', resample='bilinear')
+
+            ```
+    """
+
+    path: str | Path | None = None
+    crs: str | None = None
+    resample: str = "nearest"
+
+
 def resolve_service(
     endpoint: str | OgcService, auth: tuple[str, str] | None, timeout: float
 ) -> OgcService:
@@ -152,3 +197,34 @@ def resolve_window(
     else:
         window = OgcWindow(bbox, crs=crs, resolution=resolution)
     return window
+
+
+def resolve_output(
+    output: str | Path | OgcOutput | None, output_crs: str | None, resample: str
+) -> OgcOutput:
+    """Return what to do with the result, given as a path or as an object.
+
+    Args:
+        output: The factory's `output`.
+        output_crs: Its `output_crs`.
+        resample: Its `resample`.
+
+    Returns:
+        `output` itself when it is an object, or one built from the three.
+
+    Raises:
+        ValueError: `output` is an object, and `output_crs` or `resample` was passed as
+            well.
+    """
+    if isinstance(output, OgcOutput):
+        resolved = resolve_options(
+            output,
+            OgcOutput,
+            "output",
+            prefix="output_",
+            output_crs=output_crs,
+            resample=resample,
+        )
+    else:
+        resolved = OgcOutput(output, crs=output_crs, resample=resample)
+    return resolved

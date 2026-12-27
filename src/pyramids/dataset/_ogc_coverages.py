@@ -50,7 +50,6 @@ and passes ``coverage_crs`` / ``auth`` as needed.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlunsplit
 
@@ -73,7 +72,7 @@ from pyramids.base._ogc_api import append_path as _append_path
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import get_collections as _get_collections
 from pyramids.base._ogc_api import not_advertised
-from pyramids.base._ogc_options import OgcService, OgcWindow
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 
 # Borrowed rather than reimplemented, so a seam read here, a seam read over WCS
 # and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
@@ -485,10 +484,8 @@ def from_ogc_coverages(
     *,
     coverage: str,
     window: OgcWindow,
-    output_crs: str | None = None,
     coverage_crs: str | None = None,
-    output: str | Path | None = None,
-    resample: str = "nearest",
+    output: OgcOutput,
 ) -> Dataset:
     """Fetch an OGC API – Coverages coverage subset and return a :class:`Dataset`.
 
@@ -601,4 +598,4 @@ def from_ogc_coverages(
         for mem in mems[adopted:]:
             mem.Close()
 
-    return finish_read(ds, output_crs, resample, output)
+    return finish_read(ds, output)

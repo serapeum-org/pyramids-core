@@ -397,6 +397,12 @@ def test_the_ogc_readers_receive_their_options_as_objects():
     assert windows == 4, (
         f"dataset/dataset.py resolves the window in {windows} factories, not 4."
     )
+    outputs = _read("dataset/dataset.py").count(
+        "output=resolve_output(output, output_crs, resample)"
+    )
+    assert outputs == 4, (
+        f"dataset/dataset.py resolves the output in {outputs} factories, not 4."
+    )
 
     readers = (
         "dataset/_wcs.py",
@@ -417,4 +423,8 @@ def test_the_ogc_readers_receive_their_options_as_objects():
                 assert "window: OgcWindow" in signature, module
                 assert "resolution:" not in signature, (
                     f"{module} takes the resolution next to the window; read it from the window."
+                )
+                assert "output: OgcOutput" in signature, module
+                assert "resample:" not in signature, (
+                    f"{module} takes the resampling next to the output; read it from the output."
                 )

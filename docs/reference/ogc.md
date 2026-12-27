@@ -8,6 +8,7 @@ object from `pyramids.ogc`, in the place of the argument that leads the group:
 |---|---|---|---|
 | `OgcService` | `endpoint` | `endpoint`, `auth`, `timeout` | all six |
 | `OgcWindow` | `bbox` | `bbox`, `crs`, `resolution` | the four raster readers |
+| `OgcOutput` | `output` | `output`, `output_crs`, `resample` | the four raster readers |
 
 Give a group in one form or the other. Mixing the two raises `ValueError`.
 

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 
 import pytest
 
 from pyramids.dataset import Dataset
+from pyramids.ogc import OgcOutput
 
 pytestmark = pytest.mark.core
 
@@ -62,3 +64,43 @@ class TestTheTailIsShared:
         )
         assert dataset.epsg == 4326
         assert (dataset.columns, dataset.rows) == (20, 15)
+
+
+@pytest.mark.usefixtures("one_source")
+@pytest.mark.parametrize("reader", READERS)
+class TestOgcOutput:
+    """`output` takes a path, or an `OgcOutput` with the CRS and the resampling method."""
+
+    @staticmethod
+    def _read(reader: str, **options) -> tuple:
+        """What one reader returns, in a form that compares."""
+        dataset = getattr(Dataset, reader)(
+            "https://h/ogc", bbox=BBOX, **READERS[reader], **options
+        )
+        return dataset.io.read_array().tobytes(), dataset.geotransform, dataset.crs
+
+    def test_both_forms_give_the_same_raster_and_file(self, tmp_path, reader):
+        separate, grouped = tmp_path / "separate.tif", tmp_path / "grouped.tif"
+        expected = self._read(
+            reader, output=separate, output_crs="EPSG:32631", resample="bilinear"
+        )
+        output = OgcOutput(grouped, crs="EPSG:32631", resample="bilinear")
+        assert self._read(reader, output=output) == expected
+        assert grouped.read_bytes() == separate.read_bytes()
+
+    def test_the_defaults_give_the_same_raster(self, reader):
+        assert self._read(reader, output=OgcOutput()) == self._read(reader)
+
+    @pytest.mark.parametrize(
+        "extra", [{"output_crs": "EPSG:3857"}, {"resample": "cubic"}], ids=str
+    )
+    def test_both_forms_at_once_are_refused(self, reader, extra):
+        with pytest.raises(ValueError, match=f"output= or .* got {next(iter(extra))}="):
+            self._read(reader, output=OgcOutput(), **extra)
+
+    def test_the_keyword_defaults_are_the_field_defaults(self, reader):
+        parameters = inspect.signature(getattr(Dataset, reader)).parameters
+        output = OgcOutput()
+        assert parameters["output"].default == output.path
+        assert parameters["output_crs"].default == output.crs
+        assert parameters["resample"].default == output.resample

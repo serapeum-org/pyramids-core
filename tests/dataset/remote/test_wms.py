@@ -29,6 +29,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, _wms
 from pyramids.dataset._ogc_output import finish_read
 from pyramids.errors import WMSError
+from pyramids.ogc import OgcOutput
 
 pytestmark = pytest.mark.core
 
@@ -372,11 +373,11 @@ class TestReprojectTail:
     def test_noop_without_output_crs(self):
         """No output_crs -> the dataset is returned unchanged."""
         ds = _tiny_dataset()
-        assert finish_read(ds, None, "nearest", None) is ds
+        assert finish_read(ds, OgcOutput()) is ds
 
     def test_reprojects_to_output_crs(self):
         """output_crs reprojects; no cell_size is forced (no unit mismatch)."""
-        out = finish_read(_tiny_dataset(4326), "EPSG:3857", "nearest", None)
+        out = finish_read(_tiny_dataset(4326), OgcOutput(crs="EPSG:3857"))
         assert out.epsg == 3857
 
 

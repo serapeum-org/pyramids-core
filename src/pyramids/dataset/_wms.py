@@ -41,7 +41,6 @@ EUMETSAT), tile-matrix-set naming — live in the downstream consumer, which cal
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from xml.sax.saxutils import escape  # nosec B406 - output escaping only
 
@@ -65,7 +64,7 @@ from pyramids.base._errors import CoverageError, WMSError
 from pyramids.base._grid import grid_size
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import not_advertised
-from pyramids.base._ogc_options import OgcService, OgcWindow
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset._subdataset import subdatasets_of
 
@@ -694,9 +693,7 @@ def from_wms(
     image_format: str,
     version: str,
     bands: int,
-    output_crs: str | None,
-    output: str | Path | None,
-    resample: str,
+    output: OgcOutput,
 ) -> Dataset:
     """Render a WMS ``GetMap`` window and return a :class:`Dataset`.
 
@@ -756,7 +753,7 @@ def from_wms(
     ds = dataset_cls(mem, access="write")
     # `resolution` is not passed on: it was applied to the fetch, in the units of the
     # request or of the layer, not of `output_crs`.
-    return finish_read(ds, output_crs, resample, output)
+    return finish_read(ds, output)
 
 
 def from_wmts(
@@ -767,9 +764,7 @@ def from_wmts(
     window: OgcWindow,
     tile_matrix_set: str | None,
     layer_crs: str | None,
-    output_crs: str | None,
-    output: str | Path | None,
-    resample: str,
+    output: OgcOutput,
 ) -> Dataset:
     """Crop a WMTS layer to ``bbox`` and return a :class:`Dataset`.
 
@@ -847,7 +842,7 @@ def from_wmts(
 
             def crop_half(projwin: Any) -> gdal.Dataset:
                 """Window one already-projected half out of the pyramid."""
-                return _translate_window(src, projwin, layer, half_res, resample)
+                return _translate_window(src, projwin, layer, half_res, output.resample)
 
             # The seam offset is only measured when there is a seam to check: the
             # whole-world transform it needs is meaningless (and can be non-finite)
@@ -861,7 +856,7 @@ def from_wmts(
     ds = dataset_cls(mem, access="write")
     # `resolution` is not passed on: it was applied to the fetch, in the units of the
     # request or of the layer, not of `output_crs`.
-    return finish_read(ds, output_crs, resample, output)
+    return finish_read(ds, output)
 
 
 def _resolve_native_srs(src: gdal.Dataset, layer_crs: str | None):

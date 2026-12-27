@@ -54,8 +54,10 @@ from pyramids.base._errors import (
     NoDataSentinelWarning,
 )
 from pyramids.base._ogc_options import (
+    OgcOutput,
     OgcService,
     OgcWindow,
+    resolve_output,
     resolve_service,
     resolve_window,
 )
@@ -4277,7 +4279,7 @@ class Dataset(RasterBase):
         version: str | None = None,
         coverage_crs: str | None = None,
         wcs_format: str | None = None,
-        output: str | Path | None = None,
+        output: str | Path | OgcOutput | None = None,
         resample: str = "nearest",
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
@@ -4372,6 +4374,8 @@ class Dataset(RasterBase):
                 the coverage's advertised formats.
             output: Optional path to also write the result to as a GeoTIFF. The
                 method still returns the :class:`Dataset`.
+                An :class:`~pyramids.ogc.OgcOutput` is accepted too. It holds the path
+                together with `output_crs` and `resample`, which are then left out here.
             resample: Resampling method for the `output_crs` / `resolution`
                 warp. Defaults to `"nearest"`.
             auth: Optional `(username, password)` for Basic-authed services.
@@ -4467,12 +4471,10 @@ class Dataset(RasterBase):
             resolve_service(endpoint, auth, timeout),
             coverage=coverage,
             window=resolve_window(bbox, crs, resolution),
-            output_crs=output_crs,
             version=version,
             coverage_crs=coverage_crs,
             wcs_format=wcs_format,
-            output=output,
-            resample=resample,
+            output=resolve_output(output, output_crs, resample),
             extra_params=extra_params,
             direct=direct,
             subset_axes=subset_axes,
@@ -4492,7 +4494,7 @@ class Dataset(RasterBase):
         version: str = "1.3.0",
         bands: int = 3,
         output_crs: str | None = None,
-        output: str | Path | None = None,
+        output: str | Path | OgcOutput | None = None,
         resample: str = "nearest",
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
@@ -4547,6 +4549,8 @@ class Dataset(RasterBase):
             output_crs: Optional CRS to reproject the result into (any form
                 :meth:`to_crs` accepts). `None` keeps `crs`.
             output: Optional path to also write the result to as a GeoTIFF.
+                An :class:`~pyramids.ogc.OgcOutput` is accepted too. It holds the path
+                together with `output_crs` and `resample`, which are then left out here.
             resample: Resampling method for the `output_crs` warp. Defaults to
                 `"nearest"`.
             auth: Optional `(username, password)` for Basic-authed services.
@@ -4592,9 +4596,7 @@ class Dataset(RasterBase):
             image_format=image_format,
             version=version,
             bands=bands,
-            output_crs=output_crs,
-            output=output,
-            resample=resample,
+            output=resolve_output(output, output_crs, resample),
         )
 
     @classmethod
@@ -4609,7 +4611,7 @@ class Dataset(RasterBase):
         resolution: float | tuple[float, float] | None = None,
         layer_crs: str | None = None,
         output_crs: str | None = None,
-        output: str | Path | None = None,
+        output: str | Path | OgcOutput | None = None,
         resample: str = "nearest",
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
@@ -4651,6 +4653,8 @@ class Dataset(RasterBase):
             output_crs: Optional CRS to reproject the result into. `None` keeps
                 the layer's native CRS.
             output: Optional path to also write the result to as a GeoTIFF.
+                An :class:`~pyramids.ogc.OgcOutput` is accepted too. It holds the path
+                together with `output_crs` and `resample`, which are then left out here.
             resample: Resampling method for the crop / warp. Defaults to
                 `"nearest"`.
             auth: Optional `(username, password)` for Basic-authed services.
@@ -4694,9 +4698,7 @@ class Dataset(RasterBase):
             window=resolve_window(bbox, crs, resolution),
             tile_matrix_set=tile_matrix_set,
             layer_crs=layer_crs,
-            output_crs=output_crs,
-            output=output,
-            resample=resample,
+            output=resolve_output(output, output_crs, resample),
         )
 
     @classmethod
@@ -4709,7 +4711,7 @@ class Dataset(RasterBase):
         output_crs: str | None = None,
         resolution: float | tuple[float, float] | None = None,
         coverage_crs: str | None = None,
-        output: str | Path | None = None,
+        output: str | Path | OgcOutput | None = None,
         resample: str = "nearest",
         auth: tuple[str, str] | None = None,
         timeout: float = 60.0,
@@ -4782,6 +4784,8 @@ class Dataset(RasterBase):
                 service advertises. Mirrors :meth:`from_wcs`.
             output: Optional path to also write the result to as a GeoTIFF. The
                 method still returns the :class:`Dataset`.
+                An :class:`~pyramids.ogc.OgcOutput` is accepted too. It holds the path
+                together with `output_crs` and `resample`, which are then left out here.
             resample: Resampling method for the `output_crs` reprojection.
                 Defaults to `"nearest"`.
             auth: Optional `(username, password)` for Basic-authed services.
@@ -4823,10 +4827,8 @@ class Dataset(RasterBase):
             resolve_service(endpoint, auth, timeout),
             coverage=coverage,
             window=resolve_window(bbox, _DEFAULT_CRS, resolution),
-            output_crs=output_crs,
             coverage_crs=coverage_crs,
-            output=output,
-            resample=resample,
+            output=resolve_output(output, output_crs, resample),
         )
 
     def copy(self, path: str | Path | None = None) -> Dataset:

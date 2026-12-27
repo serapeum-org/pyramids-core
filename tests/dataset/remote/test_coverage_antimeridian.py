@@ -32,7 +32,7 @@ from pyramids.base._coverage import (
 )
 from pyramids.dataset import Dataset, _ogc_coverages, _wcs
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
-from pyramids.ogc import OgcService, OgcWindow
+from pyramids.ogc import OgcOutput, OgcService, OgcWindow
 from tests.dataset.remote.test_ogc_coverages import GLOBAL_BOUNDS as OGC_GLOBAL_BOUNDS
 from tests.dataset.remote.test_ogc_coverages import _serving
 from tests.dataset.remote.wcs_mock_server import GLOBAL_BOUNDS, WcsMock
@@ -664,11 +664,9 @@ class TestNothingIsStrandedWhenAHalfFails:
                     coverage="test_cov",
                     window=OgcWindow(WRAP),
                     version="1.0.0",
-                    output_crs=None,
                     coverage_crs=None,
                     wcs_format=None,
-                    output=None,
-                    resample="nearest",
+                    output=OgcOutput(),
                     direct=False,
                     subset_axes=None,
                     extra_params=None,
@@ -718,6 +716,7 @@ class TestNothingIsStrandedWhenAHalfFails:
                     OgcService(url),
                     coverage="demo",
                     window=OgcWindow(WRAP, resolution=0.05),
+                    output=OgcOutput(),
                 )
         assert len(adopted_closed) == 1
         assert len(mem_closed) == 1, (
