@@ -553,7 +553,8 @@ class _IO(_Engine["Dataset"]):
                 :class:`dask.array.Array` otherwise (and a
                 :class:`numpy.ma.MaskedArray` when `masked=True`). The
                 values are physical and `float64` when `unpack=True` and a
-                selected band is packed, else the band's stored dtype. The
+                selected band is packed, else the band's stored dtype, or
+                the common one when several bands are read. The
                 instance attribute :attr:`_backend` records `"numpy"` or
                 `"dask"` after the call.
 
@@ -1241,9 +1242,10 @@ class _IO(_Engine["Dataset"]):
         """
         validate_band_index(band, self._ds.band_count)
         single_band = band is not None or self._ds.band_count == 1
-        dtype = np.dtype(self._ds.numpy_dtype[0])
+        dtypes = self._ds.numpy_dtype
         if single_band:
             effective_band = 0 if band is None else band
+            dtype = np.dtype(dtypes[effective_band])
             shape: tuple[int, ...] = (self._ds.rows, self._ds.columns)
             block_w, block_h = self._ds._block_size[effective_band]
             previous_chunks: tuple[tuple[int, ...], ...] | tuple[int, ...] = (
@@ -1252,6 +1254,9 @@ class _IO(_Engine["Dataset"]):
             )
         else:
             effective_band = None
+            # The bands' common type, as in the plain read. The first band's own would
+            # cut a wider one down to it.
+            dtype = np.result_type(*dtypes)
             shape = (self._ds.band_count, self._ds.rows, self._ds.columns)
             block_w, block_h = self._ds._block_size[0]
             previous_chunks = (1, block_h, block_w)

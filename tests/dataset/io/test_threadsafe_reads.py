@@ -616,3 +616,35 @@ class TestReopenRefusalMessage:
         finally:
             dataset.close()
             gdal.Unlink(path)
+
+
+class TestLazyReadOfMixedBandTypes:
+    """A lazy read is as wide as the bands it reads, like the plain one."""
+
+    @pytest.mark.parametrize("band", [None, 1])
+    def test_the_type_covers_the_bands_that_are_read(self, monkeypatch, band):
+        """A float band after a byte band is not read as bytes, alone or in the stack."""
+        path = "/vsimem/lazy_mixed_types.vrt"
+        sources = []
+        for index, kind in enumerate((gdal.GDT_Byte, gdal.GDT_Float32)):
+            name = f"/vsimem/lazy_mixed_types_{index}.tif"
+            raster = gdal.GetDriverByName("GTiff").Create(name, 4, 4, 1, kind)
+            raster.GetRasterBand(1).Fill((7, 1234.5)[index])
+            raster.FlushCache()
+            sources.append(name)
+        gdal.BuildVRT(path, sources, separate=True).FlushCache()
+        types = []
+
+        def backend(reader, **kwargs):
+            types.append(kwargs["dtype"])
+            return np.zeros(kwargs["shape"])
+
+        monkeypatch.setattr(io_engine, "require_backend_method", lambda *names: backend)
+        dataset = Dataset.read_file(path)
+        try:
+            dataset.io.read_array(band=band, chunks=2)
+            assert types == [dataset.io.read_array(band=band).dtype]
+        finally:
+            dataset.close()
+            for name in (path, *sources):
+                gdal.Unlink(name)
