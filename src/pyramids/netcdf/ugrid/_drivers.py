@@ -97,6 +97,9 @@ NETCDF_SUFFIXES = frozenset({".nc", ".nc4", ".nc3", ".cdf", ".netcdf"})
 #: listings and in `driver=`, so a plugin taking it would make both ambiguous.
 RESERVED_NAMES = _HOOK.contract.reserved_names
 
+#: What a message lists as the installed drivers when there are none.
+_NONE_INSTALLED = "none installed"
+
 #: Every capability token a driver may declare. A driver naming anything else is skipped: an
 #: unknown token means the plugin was written against a different contract than it claims.
 #:
@@ -480,7 +483,7 @@ def unsupported_format_message(path: str, suffix: str) -> str:
             for driver in installed.values()
         )
     else:
-        catalogue = "none installed"
+        catalogue = _NONE_INSTALLED
     # Lowercased so one mistake reads the same whichever route reached it: the read path
     # passed the suffix through raw while the attach path had already lowercased it.
     shown = suffix.lower() if suffix else "(no suffix)"
@@ -516,7 +519,7 @@ def _unknown_driver_message(driver: str) -> str:
         A message naming what is installed and how to install more.
     """
     installed = mesh_drivers()
-    available = ", ".join(sorted(installed)) or "none installed"
+    available = ", ".join(sorted(installed)) or _NONE_INSTALLED
     result = (
         f"No mesh driver named {driver!r} is installed.\n"
         f"  Built-in reader: 'ugrid' (UGRID NetCDF)\n"
@@ -875,7 +878,7 @@ def _no_driver_message(path: str | Path, type_label: str) -> str:
             f"read_file(path, driver='{claiming[0]}') if you know it is the right reader."
         )
     else:
-        installed = ", ".join(sorted(mesh_drivers())) or "none installed"
+        installed = ", ".join(sorted(mesh_drivers())) or _NONE_INSTALLED
         # "claims" would be false when a `needs_mesh` driver claims the suffix but cannot
         # open a file by itself, which is exactly the case filtered out above.
         lines.append(
