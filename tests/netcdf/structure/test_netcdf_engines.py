@@ -161,6 +161,7 @@ class TestEngineWiring:
         )
 
     @requires_interop
+    @pytest.mark.interop  # the facade call lands on to_xarray
     def test_facade_delegates_to_engine(self, mdim_container, monkeypatch):
         """The interop export façade forwards to ``self.interop``.
 
@@ -180,6 +181,7 @@ class TestEngineWiring:
 class TestInteropEngine:
     """Edge / error branches of :class:`Interop` and the module functions."""
 
+    @pytest.mark.core_only  # asserts the absence error; must run extras-free
     def test_to_xarray_missing_xarray_raises(self, mdim_container, monkeypatch):
         """The interop export raises OptionalPackageDoesNotExist when it is absent.
 
@@ -193,6 +195,7 @@ class TestInteropEngine:
         with pytest.raises(OptionalPackageDoesNotExist, match="xarray is required"):
             mdim_container.to_xarray()
 
+    @pytest.mark.core_only
     def test_from_xarray_missing_xarray_raises(self, monkeypatch):
         """The interop import raises OptionalPackageDoesNotExist when it is absent.
 
@@ -206,6 +209,7 @@ class TestInteropEngine:
         with pytest.raises(OptionalPackageDoesNotExist, match="xarray is required"):
             NetCDFBase.from_xarray(object())
 
+    @pytest.mark.interop
     def test_from_xarray_writes_cf_coords_from_crs(self, tmp_path):
         """from_xarray of a CRS-bearing bare xarray writes CF x/y + a grid_mapping (#1017).
 

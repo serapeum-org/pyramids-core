@@ -15,7 +15,7 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 pytestmark = pytest.mark.core
 # No module-scope cleopatra import: most tests here exercise the lazy re-export
 # without cleopatra (and so run in the extras-free core job); only the
-# resolve-to-cleopatra test needs it, gated with a function-body importorskip.
+# resolve-to-cleopatra test needs it, gated with its own `plot` marker.
 
 
 class TestPlotSpecReExports:
@@ -39,6 +39,7 @@ class TestPlotSpecReExports:
         assert plot_specs.__all__ == expected
         assert dir(plot_specs) == expected
 
+    @pytest.mark.plot
     @pytest.mark.parametrize(
         "name, module_name, attribute",
         [
@@ -57,7 +58,6 @@ class TestPlotSpecReExports:
     )
     def test_spec_resolves_to_cleopatra_class(self, name, module_name, attribute):
         """Each name resolves to the identical cleopatra class object."""
-        pytest.importorskip(module_name, reason="cleopatra not installed")
         module = importlib.import_module(module_name)
         assert getattr(plot_specs, name) is getattr(module, attribute)
 
@@ -66,6 +66,7 @@ class TestPlotSpecReExports:
         with pytest.raises(AttributeError, match="Nonexistent"):
             plot_specs.Nonexistent
 
+    @pytest.mark.core_only  # simulates the missing package, so it must run extras-free
     def test_missing_cleopatra_raises_the_viz_install_hint(self):
         """Accessing a spec without cleopatra raises the [viz] install hint."""
         real_import = builtins.__import__

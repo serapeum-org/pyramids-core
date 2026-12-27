@@ -344,6 +344,10 @@ markers = [
     # matrix and silently nowhere else -- which is what happens if you drop a module's extras
     # marker without adding this one (#1798).
     "core: extras-free test (declare it explicitly: `pytestmark = pytest.mark.core`)",
+    # Opt out of the extras-gate tracer (`tests/_extras_tracer.py`): the test trips an
+    # optional-extra gate deliberately, to assert the missing-dependency error, so it must
+    # NOT be told to add the extra's marker. Never use it to silence a real gap.
+    "core_only: asserts an optional extra's absence; exempt from the extras-gate tracer",
     "plot: tests requiring the [viz] extra (cleopatra) — plotting tests (deselect with '-m \"not plot\"')",
     # One marker per [project.optional-dependencies] group. Each marker
     # auto-skips when the extra's headline dep isn't importable — see
@@ -351,6 +355,9 @@ markers = [
     # spelled ``plot`` above; don't register a duplicate.
     "lazy: tests requiring the pyramids-lazy backend (the dask/zarr compute plugin)",
     "interop: tests requiring the optional interop peer dependency",
+    # Narrower than `lazy`, which gates on dask AND zarr: the ugrid `to-zarr` / `from-zarr`
+    # paths need zarr only, and `dev` carries zarr without dask.
+    "zarr: tests requiring zarr alone (narrower than `lazy`, which also needs dask)",
     # netcdf_lazy is deliberately NOT folded into lazy: it gates on EXTRA modules beyond the
     # base extra's headline dep, so a test marked merely `lazy` would not skip when
     # kerchunk/h5py are the missing piece. Kept distinct so the skip is precise; see

@@ -130,6 +130,7 @@ class TestLazyBackendHint:
         assert first == second, f"not deterministic: {first!r} vs {second!r}"
 
 
+@pytest.mark.core_only  # exercises import_xarray itself; must run where xarray is absent
 class TestImportXarray:
     """The two xarray guards share one importer.
 
