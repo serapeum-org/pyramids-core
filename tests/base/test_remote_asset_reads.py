@@ -224,6 +224,9 @@ _PAYER = {"AWS_REQUEST_PAYER": "requester"}
     "hrefs, expected",
     [
         ("https://h/a.tif", {**remote_read_preset(), **_PAYER}),
+        ("https://h/a.tif?sig=x", {**remote_read_preset(), **_PAYER}),
+        ("https://h/B04", _PAYER),
+        ("https://h/scene.img", _PAYER),
         ("https://h/a.nc", _PAYER),
         ("https://h/a.grib2", _PAYER),
         ("https://h/a.zarr", _PAYER),
@@ -231,10 +234,21 @@ _PAYER = {"AWS_REQUEST_PAYER": "requester"}
         (["https://h/a.tif", "b.tif"], {**remote_read_preset(readdir=False), **_PAYER}),
         (["a.tif", "b.tif"], _PAYER),
     ],
-    ids=["raster", "netcdf", "grib", "zarr", "raster-and-netcdf", "mixed", "local"],
+    ids=[
+        "raster",
+        "signed",
+        "no-extension",
+        "other-raster",
+        "netcdf",
+        "grib",
+        "zarr",
+        "raster-and-netcdf",
+        "mixed",
+        "local",
+    ],
 )
 def test_from_stac_uses_the_shared_settings_for_rasters_only(hrefs, expected):
-    """A NetCDF or GRIB file may need the sidecar files that the settings hide."""
+    """Any other file may need the sidecar files that the settings hide, and must still open."""
     assert _read_env(hrefs, _PAYER) == expected
 
 

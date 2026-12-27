@@ -49,7 +49,7 @@ from pyproj import Transformer
 from shapely.geometry import MultiPolygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
-from pyramids.base._errors import StacAssetError
+from pyramids.base._errors import StacAssetError, UnsupportedAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
@@ -170,8 +170,9 @@ def _read_env(
     """Return the GDAL options to read these hrefs with.
 
     The shared remote-read options are added only when every href has the extension of a GeoTIFF or
-    a JPEG2000 file. One NetCDF, GRIB or Zarr href leaves all of them with the signer's options
-    alone. Only the extension counts here, whereas `load_asset` checks the asset's media type first.
+    a JPEG2000 file. Any other file may need sidecars that those options hide, so one such href
+    leaves all of them with the signer's options alone. Only the extension counts here, whereas
+    `load_asset` checks the asset's media type first.
 
     Args:
         hrefs: The resolved, already signed href or hrefs read together.
@@ -180,16 +181,17 @@ def _read_env(
     Returns:
         dict[str, str]: The options to install around the read, or to store on a collection that
         reads the hrefs later.
-
-    Raises:
-        UnsupportedAssetError: An href has no extension that a reader is known for.
     """
     # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
     # pyramids.dataset import cycle (see _resolve_asset_href above).
     from pyramids.stac._loader import _engine_for
 
     paths = [hrefs] if isinstance(hrefs, str) else hrefs
-    fast_read = all(_engine_for(None, path) == "gdal" for path in paths)
+    try:
+        fast_read = all(_engine_for(None, path) == "gdal" for path in paths)
+    except UnsupportedAssetError:
+        # The extension says nothing about the reader, but GDAL may still open the file.
+        fast_read = False
     return asset_read_env(hrefs, gdal_env, fast_read=fast_read)
 
 
