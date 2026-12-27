@@ -1951,15 +1951,7 @@ def merge_rasters(
         if inheriting:
             # Read it off the handles _prepare_sources already opened rather
             # than reopening: each open is billable under Requester-Pays.
-            resolved_no_data = inherit_no_data(
-                [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
-            )
-            if resolved_no_data is None:
-                # Straightening a rotated source marks its empty corners, and that marker
-                # stands when no source declared one.
-                resolved_no_data = inherit_no_data(
-                    [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
-                )
+            resolved_no_data = inherit_no_data(_declared_no_data(opened, sources))
 
         if method in _REDUCE_METHODS:
             # Pair each handle with its path so a failure on the reduce path
@@ -2001,100 +1993,154 @@ def merge_rasters(
         resolved_no_data, vrt_fill = _marker_and_fill(
             ordered, src_paths, init, resolved_no_data, inheriting, bbox, bbox_crs
         )
-        vrt_opts = gdal.BuildVRTOptions(
-            srcNodata=_source_nodata(n),
-            VRTNodata=vrt_fill,
+        _write_z_order(
+            ordered,
+            src_paths,
+            str(dst),
+            vrt_fill,
+            resolved_no_data,
+            n,
+            bbox,
+            bbox_crs,
+            grid,
         )
-        vrt_ds = run_gdal_op(
-            partial(gdal.BuildVRT, "", ordered, options=vrt_opts),
-            error=RuntimeError,
-            action="building the source mosaic",
-            subject=f"sources {src_paths!r}",
-            hint=_READABLE_RASTERS_HINT,
-        )
-        proj_win = src_win = None
-        if bbox is not None:
-            # Resolve the window here, in the mosaic's own CRS, and hand Translate a
-            # `projWin` that already lies on the mosaic's pixel boundaries -- rather
-            # than passing the caller's bbox with `projWinSRS` and letting GDAL
-            # reproject it. Two independent reprojections of the same window round to
-            # opposite sides of a pixel edge, and the two merge paths then return
-            # different rasters for identical arguments (measured 3x3 at x=111364.8
-            # against 4x3 at x=0.0 for `dst_crs=3857`). One resolver for both paths
-            # makes them agree by construction, and `_restrict_grid` also rejects a
-            # disjoint window, which GDAL does not: it writes a 1x1 no-data raster at
-            # the window's origin, which reads back as a successful merge of nothing.
-            clipped, window_x, window_y = _restrict_grid(
-                vrt_ds.GetGeoTransform(),
-                vrt_ds.RasterXSize,
-                vrt_ds.RasterYSize,
-                vrt_ds.GetProjection(),
-                bbox,
-                bbox_crs,
-            )
-            # (ulx, uly, lrx, lry) — already snapped, so GDAL's own rounding is a
-            # no-op and the output grid matches the reduction path's exactly.
-            proj_win = [
-                clipped[0],
-                clipped[3],
-                clipped[0] + window_x * clipped[1],
-                clipped[3] + window_y * clipped[5],
-            ]
-        if grid is not None:
-            cells = vrt_ds.GetGeoTransform()
-            if proj_win is not None:
-                # `projWin` has no meaning on a rotated grid, so name the cells instead.
-                src_win = [
-                    round(proj_win[0] - cells[0]),
-                    round(cells[3] - proj_win[1]),
-                    window_x,
-                    window_y,
-                ]
-                proj_win = None
-            vrt_ds.SetGeoTransform(grid.on_map(cells))
-            vrt_ds.SetProjection(grid.projection)
 
-        # `projWin` is what stops the read at the window: without it GDAL has no
-        # reason to restrict what it pulls through /vsicurl and materialises the
-        # whole mosaic extent.
-        # Hand gdal.Translate the driver the catalog resolved rather than
-        # letting it re-infer from the extension. The two tables disagree: the
-        # catalog knows `.nc4` as a netCDF alias, GDAL's netCDF driver
-        # advertises only `nc`, so the same `dst` wrote a netCDF through the
-        # reduction path and died with "Could not identify an output driver"
-        # here -- the format depending on `method` again, which is exactly what
-        # resolving once was meant to stop.
-        # Strict gate, not `for_copy`: this method has two write paths and the
-        # other builds with `Create`. Relaxing only this one would make `.png`
-        # legal for method="last" and illegal for method="min" -- the very
-        # asymmetry the shared resolution above exists to remove.
-        out_driver = resolve_output_driver(dst)
-        # LZW is a GTiff creation option; other drivers reject it.
-        # "none" *removes* the marker rather than omitting the option: the VRT
-        # above carries `init` (NaN by default) as VRTNodata, so merely leaving
-        # noData unset would stamp NaN -- invalid on an integer band, which is
-        # exactly the "sentinel the band cannot store" defect. It is reached
-        # only when the caller asked for no marker by passing `None`, or when
-        # `_storable_marker` found the data using every value it could have
-        # chosen (and said so); inheriting nothing otherwise yields a marker
-        # rather than removing one.
-        translate_opts = gdal.TranslateOptions(
-            format=out_driver,
-            creationOptions=default_creation_options(out_driver),
-            projWin=proj_win,
-            srcWin=src_win,
-            noData=("none" if resolved_no_data is None else str(resolved_no_data)),
+
+def _write_z_order(
+    ordered: list,
+    src_paths: list[str],
+    dst: str,
+    fill: str | None,
+    no_data_value: Any,
+    n: float | int | str,
+    bbox: Sequence[float] | None,
+    bbox_crs: int | str | None,
+    grid: _SharedGrid | None,
+) -> None:
+    """Composite the sources in z-order and write the mosaic.
+
+    Args:
+        ordered: The sources, the one that wins an overlap last.
+        src_paths: The source paths, for the error message on a failed build.
+        dst: Output raster path.
+        fill: What the uncovered pixels hold, or `None` to leave it to GDAL.
+        no_data_value: What the output declares, or `None` for no marker.
+        n: Source pixel value to treat as no-data (``"nan"`` means none).
+        bbox: The window to write, or `None` for the whole mosaic.
+        bbox_crs: CRS of `bbox`, or `None` when it is already the mosaic's.
+        grid: The shared grid the sources and `bbox` are placed on by cell, to put the
+            output back on the map; `None` when they are in map coordinates.
+
+    Raises:
+        RuntimeError: GDAL failed to build or write the mosaic.
+        ValueError: `bbox` selects nothing of the mosaic.
+    """
+    vrt_opts = gdal.BuildVRTOptions(
+        srcNodata=_source_nodata(n),
+        VRTNodata=fill,
+    )
+    vrt_ds = run_gdal_op(
+        partial(gdal.BuildVRT, "", ordered, options=vrt_opts),
+        error=RuntimeError,
+        action="building the source mosaic",
+        subject=f"sources {src_paths!r}",
+        hint=_READABLE_RASTERS_HINT,
+    )
+    proj_win = src_win = None
+    if bbox is not None:
+        # Resolve the window here, in the mosaic's own CRS, and hand Translate a
+        # `projWin` that already lies on the mosaic's pixel boundaries -- rather
+        # than passing the caller's bbox with `projWinSRS` and letting GDAL
+        # reproject it. Two independent reprojections of the same window round to
+        # opposite sides of a pixel edge, and the two merge paths then return
+        # different rasters for identical arguments (measured 3x3 at x=111364.8
+        # against 4x3 at x=0.0 for `dst_crs=3857`). One resolver for both paths
+        # makes them agree by construction, and `_restrict_grid` also rejects a
+        # disjoint window, which GDAL does not: it writes a 1x1 no-data raster at
+        # the window's origin, which reads back as a successful merge of nothing.
+        clipped, window_x, window_y = _restrict_grid(
+            vrt_ds.GetGeoTransform(),
+            vrt_ds.RasterXSize,
+            vrt_ds.RasterYSize,
+            vrt_ds.GetProjection(),
+            bbox,
+            bbox_crs,
         )
-        out_ds = run_gdal_op(
-            partial(gdal.Translate, str(dst), vrt_ds, options=translate_opts),
-            error=RuntimeError,
-            action="writing the mosaic",
-            subject=f"destination {str(dst)!r}",
-            outcome="produced no output",
-        )
-        out_ds.FlushCache()
-        out_ds = None
-        vrt_ds = None
+        # (ulx, uly, lrx, lry) — already snapped, so GDAL's own rounding is a
+        # no-op and the output grid matches the reduction path's exactly.
+        proj_win = [
+            clipped[0],
+            clipped[3],
+            clipped[0] + window_x * clipped[1],
+            clipped[3] + window_y * clipped[5],
+        ]
+    if grid is not None:
+        cells = vrt_ds.GetGeoTransform()
+        if proj_win is not None:
+            # `projWin` has no meaning on a rotated grid, so name the cells instead.
+            src_win = [
+                round(proj_win[0] - cells[0]),
+                round(cells[3] - proj_win[1]),
+                window_x,
+                window_y,
+            ]
+            proj_win = None
+        vrt_ds.SetGeoTransform(grid.on_map(cells))
+        vrt_ds.SetProjection(grid.projection)
+
+    # `projWin` is what stops the read at the window: without it GDAL has no
+    # reason to restrict what it pulls through /vsicurl and materialises the
+    # whole mosaic extent.
+    # Hand gdal.Translate the driver the catalog resolved rather than
+    # letting it re-infer from the extension. The two tables disagree: the
+    # catalog knows `.nc4` as a netCDF alias, GDAL's netCDF driver
+    # advertises only `nc`, so the same `dst` wrote a netCDF through the
+    # reduction path and died with "Could not identify an output driver"
+    # here -- the format depending on `method` again, which is exactly what
+    # resolving once was meant to stop.
+    # Strict gate, not `for_copy`: this method has two write paths and the
+    # other builds with `Create`. Relaxing only this one would make `.png`
+    # legal for method="last" and illegal for method="min" -- the very
+    # asymmetry the shared resolution above exists to remove.
+    out_driver = resolve_output_driver(dst)
+    # LZW is a GTiff creation option; other drivers reject it.
+    # "none" *removes* the marker rather than omitting the option: the VRT
+    # above carries `init` (NaN by default) as VRTNodata, so merely leaving
+    # noData unset would stamp NaN -- invalid on an integer band, which is
+    # exactly the "sentinel the band cannot store" defect. It is reached
+    # only when the caller asked for no marker by passing `None`, or when
+    # `_storable_marker` found the data using every value it could have
+    # chosen (and said so); inheriting nothing otherwise yields a marker
+    # rather than removing one.
+    translate_opts = gdal.TranslateOptions(
+        format=out_driver,
+        creationOptions=default_creation_options(out_driver),
+        projWin=proj_win,
+        srcWin=src_win,
+        noData=("none" if no_data_value is None else str(no_data_value)),
+    )
+    out_ds = run_gdal_op(
+        partial(gdal.Translate, dst, vrt_ds, options=translate_opts),
+        error=RuntimeError,
+        action="writing the mosaic",
+        subject=f"destination {dst!r}",
+        outcome="produced no output",
+    )
+    out_ds.FlushCache()
+    out_ds = None
+    vrt_ds = None
+
+
+def _declared_no_data(opened: list, sources: list) -> list:
+    """The band-1 no-data values a mosaic of `opened` can inherit.
+
+    Straightening a rotated source marks its empty corners, so `sources` can declare a
+    value that `opened` does not. It counts only when no source declared one itself.
+    """
+    declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
+    if all(value is None for value in declared):
+        declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
+    return declared
 
 
 def _as_srs(crs: int | str) -> osr.SpatialReference:
