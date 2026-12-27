@@ -615,7 +615,7 @@ class TestVariableIOAccessorLazyRouting:
         """A lazy read whose owner has a file path is NOT routed to the variable reader.
 
         Test scenario:
-            The route is gated on an empty ``_file_name`` (a path-less variable view).
+            The route is gated on an empty `_file_name` (a path-less variable view).
             With a non-empty path the guard's false branch keeps the base `_IO` arm, so
             the variable-aware lazy reader is never reached. Pins the discriminator
             against a future regression that would route every lazy read to the override.

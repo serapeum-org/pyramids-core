@@ -11,7 +11,7 @@ package's existing driver table, rather than a hardcoded map. Two failures are
 kept distinct, because they need different answers from the caller:
 
 * the catalog has never heard of the extension -> :class:`DriverNotExistError`
-* the driver exists but cannot ``Create`` -> :class:`FileFormatNotSupportedError`
+* the driver exists but cannot `Create` -> :class:`FileFormatNotSupportedError`
 
 The second case is real: `PNG` and `JP2OpenJPEG` are write-by-copy only, so a
 constructor that builds with `Create` — `Dataset.from_array`,

@@ -94,7 +94,7 @@ def _snap_index(value: float, tol: float = _GRID_SNAP_TOLERANCE) -> float:
 _THREAD_MANAGER_CREATION_LOCK = threading.Lock()
 """Guards the lazy creation of a Dataset's per-thread file manager.
 
-Without it, two threads making their first ``thread_safe=True`` read on the
+Without it, two threads making their first `thread_safe=True` read on the
 same Dataset could each build a :class:`ThreadLocalFileManager` and one
 would silently displace the other — harmless for correctness (each thread
 keeps a local reference for its in-flight read) but it discards the warm
@@ -1206,8 +1206,8 @@ class _IO(_Engine["Dataset"]):
           otherwise;
         - chunks derived by
           :func:`dask.array.core.normalize_chunks` from
-          `self._ds._block_size[0]` (the on-disk ``(block_width,
-          block_height)`) as `previous_chunks``, so the default
+          `self._ds._block_size[0]` (the on-disk `(block_width,
+          block_height)`) as `previous_chunks`, so the default
           chunking already aligns with GDAL's internal tiles;
         - a module-level :func:`_io_module._read_chunk` task per block — a
           closure-free callable paired with a pickle-safe
@@ -1743,15 +1743,15 @@ class _IO(_Engine["Dataset"]):
         """Read many windows concurrently, preserving input order.
 
         Fans the windows across a thread pool, reading each through a per-thread
-        GDAL handle (:meth:`read_array` with ``thread_safe=True``). GDAL releases
+        GDAL handle (:meth:`read_array` with `thread_safe=True`). GDAL releases
         the GIL during I/O, so this scales for I/O-bound reads (large/remote
-        rasters). The dataset must be path-backed (on disk or ``/vsimem/``); a
+        rasters). The dataset must be path-backed (on disk or `/vsimem/`); a
         pure-MEM dataset cannot be reopened per thread.
 
         Args:
             windows: The :class:`Window` blocks to read.
-            band: Band index, or ``None`` for all bands (per :meth:`read_array`).
-            threads: Worker-thread count. ``1`` reads sequentially.
+            band: Band index, or `None` for all bands (per :meth:`read_array`).
+            threads: Worker-thread count. `1` reads sequentially.
 
         Returns:
             list[numpy.ndarray]: one array per input window, in the same order.

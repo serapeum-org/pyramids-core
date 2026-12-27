@@ -1,22 +1,22 @@
-"""Read-path strategies for ``Dataset.read_array``.
+"""Read-path strategies for `Dataset.read_array`.
 
-``read_array`` picks exactly one read path from the resolved options: lazy
-(``chunks``), decimated (``out_shape``), boundless, thread-safe, or the default
+`read_array` picks exactly one read path from the resolved options: lazy
+(`chunks`), decimated (`out_shape`), boundless, thread-safe, or the default
 eager read. Each path is a :class:`ReadStrategy` that (a) declares when it
 :meth:`matches` a :class:`~pyramids.dataset.engines._read_request.ReadRequest`,
 (b) enforces its own per-path preconditions, (c) performs the read against the IO
 engine, and (d) names the array backend it produces. The dispatch collapses to:
 pick the first matching strategy, read, record the backend.
 
-The per-path preconditions live here (rather than on ``ReadRequest``) because they
-depend on the *resolved* ``window`` — the value ``read_array`` computes from
-``bbox``/``window`` and a polygon-to-pixel conversion just before dispatch and
+The per-path preconditions live here (rather than on `ReadRequest`) because they
+depend on the *resolved* `window` — the value `read_array` computes from
+`bbox`/`window` and a polygon-to-pixel conversion just before dispatch and
 passes to :meth:`ReadStrategy.read` alongside the request. The strategy order in
-:data:`READ_STRATEGIES` reproduces the original ``if/elif`` ladder exactly, so a
+:data:`READ_STRATEGIES` reproduces the original `if/elif` ladder exactly, so a
 multi-option input still resolves to the same path; the decimated and boundless
-paths now also honour ``masked=True`` (building the mask from their own read),
-while the remaining precondition errors — ``chunks`` or ``thread_safe`` with
-``masked``, ``chunks`` with a ``window`` — still fire from the same path.
+paths now also honour `masked=True` (building the mask from their own read),
+while the remaining precondition errors — `chunks` or `thread_safe` with
+`masked`, `chunks` with a `window` — still fire from the same path.
 """
 
 from __future__ import annotations
@@ -38,8 +38,8 @@ class ReadStrategy(ABC):
 
     Attributes:
         backend: The array backend a successful read on this path produces —
-            ``"numpy"`` for eager paths, ``"dask"`` for the lazy path. Recorded on
-            the dataset after the read so ``Dataset`` reports the right backend.
+            `"numpy"` for eager paths, `"dask"` for the lazy path. Recorded on
+            the dataset after the read so `Dataset` reports the right backend.
 
     Examples:
         - Selecting the path for a chunked (lazy) request picks the dask backend:
@@ -175,7 +175,7 @@ class BoundlessRead(ReadStrategy):
 
 
 class ThreadSafeRead(ReadStrategy):
-    """Eager read via a private per-thread handle, selected by ``thread_safe=True``."""
+    """Eager read via a private per-thread handle, selected by `thread_safe=True`."""
 
     backend = "numpy"
 
@@ -247,8 +247,8 @@ READ_STRATEGIES: tuple[ReadStrategy, ...] = (
 )
 """The read paths in selection order (first :meth:`~ReadStrategy.matches` wins).
 
-The order reproduces ``read_array``'s original ``if chunks / elif out_shape / elif
-boundless / elif thread_safe / else`` ladder, so multi-option inputs still resolve
+The order reproduces `read_array`'s original `if chunks / elif out_shape / elif
+boundless / elif thread_safe / else` ladder, so multi-option inputs still resolve
 to the same path and raise the same precondition errors (the ones that remain
-after the decimated and boundless paths gained ``masked=True`` support).
+after the decimated and boundless paths gained `masked=True` support).
 """

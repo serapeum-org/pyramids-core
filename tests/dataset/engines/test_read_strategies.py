@@ -133,7 +133,7 @@ class TestLazyRead:
         """A valid lazy read forwards band/chunks/lock/thread_safe to the helper.
 
         Test scenario:
-            ``LazyRead.read`` calls ``io._lazy_read_array`` with the request's
+            `LazyRead.read` calls `io._lazy_read_array` with the request's
             options and returns its result unchanged.
         """
         io = mocker.Mock()
@@ -284,7 +284,7 @@ class TestBoundlessRead:
 
 
 class TestThreadSafeRead:
-    """``ThreadSafeRead`` (the ``thread_safe=True`` path)."""
+    """`ThreadSafeRead` (the `thread_safe=True` path)."""
 
     def test_backend_is_numpy(self):
         """The thread-safe path declares the ``numpy`` backend."""
@@ -292,7 +292,7 @@ class TestThreadSafeRead:
 
     @pytest.mark.parametrize("thread_safe, expected", [(True, True), (False, False)])
     def test_matches_on_thread_safe(self, thread_safe, expected):
-        """``matches`` is true exactly when ``thread_safe`` is set."""
+        """`matches` is true exactly when `thread_safe` is set."""
         req = make_request(thread_safe=thread_safe)
         assert ThreadSafeRead().matches(req) is expected, (
             "matches must track thread_safe"
@@ -309,7 +309,7 @@ class TestThreadSafeRead:
         io._thread_safe_eager_read.assert_called_once_with(band=1, window=window)
 
     def test_rejects_masked(self, mocker):
-        """``masked`` with ``thread_safe`` raises ``NotImplementedError``."""
+        """`masked` with `thread_safe` raises `NotImplementedError`."""
         strat = ThreadSafeRead()
         io = mocker.Mock()
         req = make_request(thread_safe=True, masked=True)
@@ -458,7 +458,7 @@ class TestStrategySelection:
         )
 
     def test_selects_thread_safe(self):
-        """A ``thread_safe`` request selects ``ThreadSafeRead``."""
+        """A `thread_safe` request selects `ThreadSafeRead`."""
         req = make_request(thread_safe=True)
         assert isinstance(select(req), ThreadSafeRead), "thread_safe → ThreadSafeRead"
 

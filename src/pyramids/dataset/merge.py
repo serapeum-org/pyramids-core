@@ -298,11 +298,11 @@ def _restrict_grid(
         x_size: Union grid width in pixels.
         y_size: Union grid height in pixels.
         projection: The union grid's CRS as WKT.
-        bbox: ``(west, south, east, north)`` window to keep.
-        bbox_crs: CRS of `bbox`, or ``None`` when it is already in `projection`.
+        bbox: `(west, south, east, north)` window to keep.
+        bbox_crs: CRS of `bbox`, or `None` when it is already in `projection`.
 
     Returns:
-        tuple: ``(geotransform, x_size, y_size)`` for the clipped grid.
+        tuple: `(geotransform, x_size, y_size)` for the clipped grid.
 
     Raises:
         ValueError: The mosaic has a zero pixel size; the bbox selects no whole
@@ -379,7 +379,7 @@ def _restrict_grid(
 def _placed_at(
     grid: GeoTransform, col: int, row: int
 ) -> tuple[float, float, float, float, float, float]:
-    """The GDAL six-tuple of a raster whose top-left cell is `grid`'s ``(col, row)``."""
+    """The GDAL six-tuple of a raster whose top-left cell is `grid`'s `(col, row)`."""
     moved = grid.translated(col, row)
     return (
         moved.x_origin,
@@ -453,7 +453,7 @@ class _SharedGrid:
     def bbox_in_cells(
         self, bbox: Sequence[float], bbox_crs: int | str | None
     ) -> tuple[int, int, int, int]:
-        """The cells `bbox` selects, as a ``(west, south, east, north)`` box of cells."""
+        """The cells `bbox` selects, as a `(west, south, east, north)` box of cells."""
         clipped, width, height = _restrict_grid(
             tuple(self.transform),
             self.columns,
@@ -472,7 +472,7 @@ class _SharedGrid:
         return _placed_at(self.transform, round(cells[0]), round(-cells[3]))
 
     def _nearest_cell(self, x: float, y: float) -> tuple[int, int]:
-        """The ``(column, row)`` whose top-left corner is at a map point."""
+        """The `(column, row)` whose top-left corner is at a map point."""
         cols, rows = self.transform.invert(x, y)
         return round(float(cols[0])), round(float(rows[0]))
 
@@ -1461,20 +1461,20 @@ def merge_rasters(
     bbox: Sequence[float] | None = None,
     bbox_crs: int | str | None = None,
 ) -> None:
-    """Merge a group of rasters into one raster, resolving overlaps by ``method``.
+    """Merge a group of rasters into one raster, resolving overlaps by `method`.
 
-    The overlap-resolution ``method`` selects how overlapping pixels are
+    The overlap-resolution `method` selects how overlapping pixels are
     combined:
 
-    * ``"last"`` (default) / ``"first"`` — z-order compositing: the last (or
+    * `"last"` (default) / `"first"` — z-order compositing: the last (or
       first) source covering a pixel wins. Implemented cheaply with
       :func:`gdal.BuildVRT` + :func:`gdal.Translate`.
-    * ``"min"`` / ``"max"`` / ``"sum"`` / ``"count"`` / ``"mean"`` — per-pixel
+    * `"min"` / `"max"` / `"sum"` / `"count"` / `"mean"` — per-pixel
       reduction across every source overlapping that pixel, ignoring no-data.
       Each source is aligned onto the union grid and folded into a NaN-aware
-      accumulator one strip at a time, so peak memory is ``O(strip)`` whichever
-      reduction is asked for. ``"count"`` reports how many sources contributed a
-      *valid* value to each cell, and ``"mean"`` divides the total by that same
+      accumulator one strip at a time, so peak memory is `O(strip)` whichever
+      reduction is asked for. `"count"` reports how many sources contributed a
+      *valid* value to each cell, and `"mean"` divides the total by that same
       count -- never by the number of sources merely overlapping the cell.
 
     Rotated sources are accepted. When every source lies on one rotated grid, as tiles
@@ -1483,7 +1483,7 @@ def merge_rasters(
     the first source that is north-up already. The corners that leaves empty are gaps:
     where the source declares no no-data value, one its data does not use marks them.
 
-    ``"median"`` is recognised but not implemented: it would have to hold every
+    `"median"` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip
     reduction cannot do, and asking for it raises :class:`NotImplementedError`
     rather than returning an approximation.
@@ -1513,26 +1513,26 @@ def merge_rasters(
             a disagreement warns. Passing a value explicitly overrides that --
             but note that any real cell holding it becomes unreadable, which is
             why 0 is a poor choice for an elevation, bathymetry, anomaly or
-            difference raster (#1086). Passing ``None`` explicitly asks for no
-            marker at all, on either path, and the string ``"inherit"`` -- the
+            difference raster (#1086). Passing `None` explicitly asks for no
+            marker at all, on either path, and the string `"inherit"` -- the
             word the default renders as -- asks for the default. A wrapper that
             forwards an "unset" of its own can import the sentinel itself as
-            ``from pyramids.dataset.merge import INHERIT_NO_DATA``.
+            `from pyramids.dataset.merge import INHERIT_NO_DATA`.
 
             **Whichever marker is settled on fills the pixels no source covers
             too**, on both write paths and however it was settled, so the gaps
             really hold what the band declares. `init` keeps those pixels only
-            when you name it yourself: on Int32 tiles ``no_data_value=-1`` alone
-            writes gaps of ``-1`` under a declared ``-1``, while
-            ``no_data_value=-1, init=7`` writes gaps of ``7`` under a declared
-            ``-1``, which masks nothing (both measured). The exception is a
+            when you name it yourself: on Int32 tiles `no_data_value=-1` alone
+            writes gaps of `-1` under a declared `-1`, while
+            `no_data_value=-1, init=7` writes gaps of `7` under a declared
+            `-1`, which masks nothing (both measured). The exception is a
             value the output band cannot store — it warns, GDAL drops it, and
             `init` keeps the gaps because there is no storable marker to fill
             them with.
 
             The value is read from each source's **band 1**, and one marker is
             stamped on every band of the output. It is read from *every* source,
-            including one ``BuildVRT`` goes on to drop for a band type that
+            including one `BuildVRT` goes on to drop for a band type that
             disagrees with the first's -- so on such a mosaic a source that
             contributes no pixel can still decide the marker, or raise the
             disagreement warning. That is a symptom of the drop, which GDAL
@@ -1541,7 +1541,7 @@ def merge_rasters(
             band 2 declares a marker, nothing is inherited, and where the bands
             declare different markers, band 1's is stamped over band 2's. For a
             GeoTIFF that costs nothing, because the format has no per-band marker
-            to lose -- ``TIFFTAG_GDAL_NODATA`` holds one value for the whole
+            to lose -- `TIFFTAG_GDAL_NODATA` holds one value for the whole
             dataset, and GDAL warns that setting a second "will be used for all
             bands on re-opening". It is observable only for sources that do carry
             one per band, such as a VRT.
@@ -1551,42 +1551,42 @@ def merge_rasters(
             covers, and leaving those undeclared makes them read as real data --
             a literal `0` on an integer mosaic, which then poisons
             :meth:`~pyramids.dataset.engines.analysis._Analysis.stats`. The reduction methods
-            write Float64 and take ``NaN``, which no real cell can hold,
-            whatever the sources' footprints — except ``method="count"``, whose
-            uncovered cells hold a real ``0`` and which therefore declares no
+            write Float64 and take `NaN`, which no real cell can hold,
+            whatever the sources' footprints — except `method="count"`, whose
+            uncovered cells hold a real `0` and which therefore declares no
             marker at all, since any value a tally can hold would mask real
             counts (see `method`). The z-order methods take the value
-            those pixels would otherwise hold, `init` — so ``NaN`` too on a
+            those pixels would otherwise hold, `init` — so `NaN` too on a
             floating mosaic, the common case. Where the band cannot store
-            ``NaN``, the footprints decide. Sources that **tile their whole
+            `NaN`, the footprints decide. Sources that **tile their whole
             area** leave no pixel to mark, so nothing is declared and no pixel
             is read to settle it: two contiguous Int32 tiles declaring nothing
             come back declaring nothing (measured). Sources that **leave a gap**
             earn a sentinel the dtype can store and the mosaic's own cells do
-            not use -- a numeric `init` first, then ``-9999`` where the dtype
+            not use -- a numeric `init` first, then `-9999` where the dtype
             holds it, then the dtype's own extremes, an unsigned band offering
             its maximum before its `0`, since `0` is the likelier real
             observation. A gapped signed integer mosaic of sources declaring
-            nothing therefore comes back declaring ``-9999`` and an unsigned one
-            its maximum -- ``65535`` for ``UInt16`` -- with the gaps holding it
+            nothing therefore comes back declaring `-9999` and an unsigned one
+            its maximum -- `65535` for `UInt16` -- with the gaps holding it
             either way. Only a gapped mosaic whose data uses every value its
             dtype could spare is written without a marker, and that warns.
 
-            An inherited value the output band cannot store -- a ``NaN`` from
+            An inherited value the output band cannot store -- a `NaN` from
             integer sources, which GDAL both accepts and reports back -- would
             be dropped by :func:`gdal.Translate` and leave the mosaic unmarked,
             so it warns and gives way to a storable one.
         init (float | int | str):
             Reported value for pixels with no source coverage in the VRT (z-order
             methods only — the reduction methods never read it). Maps to
-            :func:`gdal.BuildVRTOptions` ``VRTNodata``.
+            :func:`gdal.BuildVRTOptions` `VRTNodata`.
 
             It is the fallback, not the last word: whatever marker gets settled
             on is filled into the gaps instead, so `init` is what survives only
             when that marker turns out to be `init` itself. Sources declaring
-            ``-9999`` and an ``init=5`` yield gaps holding ``-9999`` (measured),
-            and so does an explicit ``no_data_value=-9999``. The default
-            ``"nan"`` is therefore what a floating mosaic inheriting nothing
+            `-9999` and an `init=5` yield gaps holding `-9999` (measured),
+            and so does an explicit `no_data_value=-9999`. The default
+            `"nan"` is therefore what a floating mosaic inheriting nothing
             ends up declaring, and on an integer mosaic — which cannot store it
             — the storable sentinel described under `no_data_value` takes its
             place. `init` has the gaps to itself only when you name it, which is
@@ -1595,96 +1595,96 @@ def merge_rasters(
             A **numeric** `init` is also the sentinel search's preferred
             candidate, so an integer mosaic inheriting nothing declares `init`
             itself when its own cells do not hold that value. One they do hold
-            is passed over -- ``init=0`` over tiles containing real zeros is
+            is passed over -- `init=0` over tiles containing real zeros is
             #1086 through a different argument -- and that warns. It must name a
-            number, or be a spelling of ``NaN``; anything else is refused up
+            number, or be a spelling of `NaN`; anything else is refused up
             front, since whether it would have reached GDAL at all depends on
             the output's data type and on whether the sources leave a gap.
         n (float | int | str):
             Source pixels matching this value are ignored — both when building
-            the VRT mosaic (z-order, as ``srcNodata``) and when warping onto the
+            the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
             union grid (the reduction methods, likewise). It is an **override**,
             applied to every source alike, and it *replaces* each source's own
-            declaration rather than adding to it: over tiles declaring ``-9999``
-            and ``-32768``, ``n=-9999`` composites the second tile's holes as
-            real ``-32768`` measurements (measured). The default ``"nan"``
+            declaration rather than adding to it: over tiles declaring `-9999`
+            and `-32768`, `n=-9999` composites the second tile's holes as
+            real `-32768` measurements (measured). The default `"nan"`
             therefore means "no override" — the spelling is matched, so
-            ``"NaN"`` and ``float("nan")`` mean it too — and each source's own
+            `"NaN"` and `float("nan")` mean it too — and each source's own
             declared value marks that source's own holes, which is what lets the
             gaps and the inherited marker agree.
         method (str):
-            Overlap-resolution rule: one of ``"first"``, ``"last"`` (default),
-            ``"min"``, ``"max"``, ``"sum"``, ``"count"``, ``"mean"``.
+            Overlap-resolution rule: one of `"first"`, `"last"` (default),
+            `"min"`, `"max"`, `"sum"`, `"count"`, `"mean"`.
 
-            ``"count"`` writes the number of sources that contributed a valid
+            `"count"` writes the number of sources that contributed a valid
             value to each cell -- a source's own no-data holes are not counted,
             so a cell covered by three sources where one declares a hole counts
-            ``2``. Its **uncovered cells hold a real ``0``** rather than the
+            `2`. Its **uncovered cells hold a real `0`** rather than the
             no-data fill every other reduction writes there: zero contributions
             is the honest tally, no covered cell can hold it, and the alternative
-            would be to report ``-9999`` contributions. A count mosaic therefore
+            would be to report `-9999` contributions. A count mosaic therefore
             **declares no no-data value at all**, whatever was inherited or
-            passed: every cell holds a tally in ``0..len(src_paths)``, and a
+            passed: every cell holds a tally in `0..len(src_paths)`, and a
             marker inside that range masks the cells really holding that number.
-            The case that forces it is ``0`` — the standard no-data of
+            The case that forces it is `0` — the standard no-data of
             Sentinel-2, Landsat Collection 2 and most integer EO products, and
             the very tally every uncovered cell holds, so inheriting it would
             mask exactly the gaps this method reports honestly. An explicitly
-            passed ``no_data_value`` is dropped here too, with a warning.
+            passed `no_data_value` is dropped here too, with a warning.
 
-            ``"mean"`` divides each cell's total by that same valid count, so a
+            `"mean"` divides each cell's total by that same valid count, so a
             cell covered by two of three sources averages the two values it
-            holds. Its uncovered cells take the no-data fill like ``"min"``,
-            ``"max"`` and ``"sum"``, there being no mean of nothing.
+            holds. Its uncovered cells take the no-data fill like `"min"`,
+            `"max"` and `"sum"`, there being no mean of nothing.
 
-            ``"median"`` raises :class:`NotImplementedError`: see the summary
+            `"median"` raises :class:`NotImplementedError`: see the summary
             above.
         dst_crs (int | str | None):
-            Target CRS for the mosaic, as an EPSG code (``32632``) or any
-            GDAL-parseable CRS string (``"EPSG:32632"``, a WKT, a PROJ string).
+            Target CRS for the mosaic, as an EPSG code (`32632`) or any
+            GDAL-parseable CRS string (`"EPSG:32632"`, a WKT, a PROJ string).
             Each source whose CRS differs from the target is reprojected onto it
             (via :func:`gdal.Warp`) **before** compositing, so tiles in different
             CRSs — e.g. a Sentinel-2 AOI straddling two UTM zones — mosaic
-            correctly. ``None`` (default) keeps the previous behaviour: sources
+            correctly. `None` (default) keeps the previous behaviour: sources
             are assumed to share a CRS and are composited as-is, *except* when
             they are found to disagree, in which case they are reprojected onto
             the first source's CRS. Reprojection always happens before the
-            ``BuildVRT``/``Warp`` compositing step because that step has no
+            `BuildVRT`/`Warp` compositing step because that step has no
             reprojection capability and assumes a single shared grid.
         resampling (str):
-            Resampling method used when a source is reprojected to ``dst_crs``
+            Resampling method used when a source is reprojected to `dst_crs`
             (or to the common CRS on auto-detect). Case-insensitive; any key
-            of :data:`pyramids.base._utils.INTERPOLATION_METHODS`: ``"nearest"``
-            (alias ``"nearest neighbor"``, the default), ``"bilinear"``,
-            ``"cubic"``, ``"cubic_spline"``, ``"lanczos"``, ``"average"``,
-            ``"mode"``, ``"max"``, ``"min"``, ``"med"``, ``"q1"``, ``"q3"``,
-            ``"sum"``, and ``"rms"``.
-            Prefer ``"bilinear"``/``"cubic"`` for continuous data (reflectance,
+            of :data:`pyramids.base._utils.INTERPOLATION_METHODS`: `"nearest"`
+            (alias `"nearest neighbor"`, the default), `"bilinear"`,
+            `"cubic"`, `"cubic_spline"`, `"lanczos"`, `"average"`,
+            `"mode"`, `"max"`, `"min"`, `"med"`, `"q1"`, `"q3"`,
+            `"sum"`, and `"rms"`.
+            Prefer `"bilinear"`/`"cubic"` for continuous data (reflectance,
             DEM) to avoid the blockiness nearest introduces across reprojection.
             Also used for a rotated source that has to be resampled onto a north-up
             grid. Ignored when neither happens.
         signer (Any):
-            Optional signer exposing ``sign_href(str) -> str`` and
-            ``gdal_env() -> dict[str, str]`` (e.g. a
+            Optional signer exposing `sign_href(str) -> str` and
+            `gdal_env() -> dict[str, str]` (e.g. a
             :class:`pyramids.stac.signers.Signer`). When given, **both** hooks
             are applied — exactly as :func:`pyramids.stac.load_asset` does:
-            ``signer.sign_href`` rewrites every source path first (e.g. grafting
-            a SAS token onto a blob URL), then ``signer.gdal_env()`` is installed
+            `signer.sign_href` rewrites every source path first (e.g. grafting
+            a SAS token onto a blob URL), then `signer.gdal_env()` is installed
             via :class:`~pyramids.base.remote.CloudConfig` for the duration of
             the merge. This means URL-signing signers (Planetary Computer SAS,
-            whose credential rides the href and whose ``gdal_env()`` is empty)
+            whose credential rides the href and whose `gdal_env()` is empty)
             and env-based signers (Requester-Pays, bearer) both authenticate
-            without wrapping the call in a ``with CloudConfig(...)`` block.
-            ``None`` (default) leaves source hrefs untouched and installs no
+            without wrapping the call in a `with CloudConfig(...)` block.
+            `None` (default) leaves source hrefs untouched and installs no
             extra config.
         bbox (Sequence[float] | None):
-            Optional ``(west, south, east, north)`` window to restrict the merge
-            to. ``None`` (default) merges the full extent of every source, which
+            Optional `(west, south, east, north)` window to restrict the merge
+            to. `None` (default) merges the full extent of every source, which
             is what the function has always done.
 
             This is not a convenience for cropping afterwards: without it GDAL is
             given no reason to read less, so a mosaic of remote sources pulls the
-            **entire** source extent through ``/vsicurl`` even when the caller
+            **entire** source extent through `/vsicurl` even when the caller
             wants a fraction of it. A full Sentinel-2 tile is 10980x10980 px
             (verified against a public Earth Search COG), so an area of interest
             covering a fraction of one tile still costs the whole tile without a
@@ -1693,7 +1693,7 @@ def merge_rasters(
 
             The window is resolved once, onto the mosaic's own pixel grid, and
             used by both methods: z-order passes it to :func:`gdal.Translate` as
-            ``projWin``, so only the byte ranges the window touches are requested;
+            `projWin`, so only the byte ranges the window touches are requested;
             the reduction methods clip the union grid to it. Snapping outward onto
             whole pixels keeps the result a strict sub-grid, and resolving it once
             means both methods return the same grid for the same arguments.
@@ -1701,61 +1701,61 @@ def merge_rasters(
             On a rotated grid the window is the smallest block of whole cells that
             holds all four corners of the bbox, so it covers some ground around it.
 
-            A bbox must be ordered ``west < east`` and ``south < north``. A window
-            crossing the antimeridian (``west > east``) is rejected rather than
+            A bbox must be ordered `west < east` and `south < north`. A window
+            crossing the antimeridian (`west > east`) is rejected rather than
             silently reinterpreted as its own complement; split it and merge the
             two halves. :meth:`pyramids.dataset.engines.spatial._Spatial.crop` handles the seam
             directly, but a mosaic is composited on one grid, which a seam-crossing
             window would not have.
 
             For a lon/lat mosaic the window is rewritten into the mosaic's own
-            longitude convention first, so a ``-180..180`` bbox reads correctly
-            against a ``0..360`` grid (and the reverse). A window that ends up
+            longitude convention first, so a `-180..180` bbox reads correctly
+            against a `0..360` grid (and the reverse). A window that ends up
             spanning that convention's seam is rejected on the same grounds as an
             antimeridian one. A window extending past the mosaic is clipped to it;
             one that misses it entirely raises.
         bbox_crs (int | str | None):
-            CRS that ``bbox`` is expressed in — an EPSG code (``4326``), an
-            authority string (``"EPSG:4326"``), a WKT, or anything
-            :meth:`pyproj.CRS.from_user_input` accepts. ``None`` (default) means
-            ``bbox`` is already in the mosaic's own CRS — which, when ``dst_crs``
-            is given, is ``dst_crs``, since sources are reprojected before the
-            window is applied. Ignored when ``bbox`` is ``None``. Named to match
+            CRS that `bbox` is expressed in — an EPSG code (`4326`), an
+            authority string (`"EPSG:4326"`), a WKT, or anything
+            :meth:`pyproj.CRS.from_user_input` accepts. `None` (default) means
+            `bbox` is already in the mosaic's own CRS — which, when `dst_crs`
+            is given, is `dst_crs`, since sources are reprojected before the
+            window is applied. Ignored when `bbox` is `None`. Named to match
             :meth:`pyramids.dataset.engines.cog.COG.read_part`.
 
     Returns:
         None
 
     Note:
-        The z-order methods (``"first"``/``"last"``) preserve the data type via
-        ``BuildVRT`` + ``Translate`` — specifically that of the first source **in
-        z-order**, which for ``method="first"`` is the *last* one you passed,
+        The z-order methods (`"first"`/`"last"`) preserve the data type via
+        `BuildVRT` + `Translate` — specifically that of the first source **in
+        z-order**, which for `method="first"` is the *last* one you passed,
         since the list is reversed so that it wins. That is the source
-        ``BuildVRT`` takes its band type from; one whose band type disagrees is
+        `BuildVRT` takes its band type from; one whose band type disagrees is
         skipped entirely, with a GDAL warning naming it, so the output then
         covers the remaining sources' extent rather than the union. The
-        reduction methods (``"min"``/``"max"``/``"sum"``/``"count"``/``"mean"``)
+        reduction methods (`"min"`/`"max"`/`"sum"`/`"count"`/`"mean"`)
         align every source onto
-        the union grid with ``gdal.Warp`` (nearest resampling — exact for
+        the union grid with `gdal.Warp` (nearest resampling — exact for
         already-aligned tiles) and write a single-precision-safe **Float64**
         output regardless of the source dtype, so they may differ in dtype from a
-        z-order merge of the same integer inputs. ``"count"`` is Float64 too,
+        z-order merge of the same integer inputs. `"count"` is Float64 too,
         rather than an integer band of its own: one reduction path writes one
         dtype, and a tally is exact in Float64 far past any plausible source
         count. The warp itself is asked for
-        Float64 as well, so that the ``NaN`` marking a strip's uncovered pixels
+        Float64 as well, so that the `NaN` marking a strip's uncovered pixels
         survives it: rounded into an integer destination it would come back as a
-        real ``0`` (or the type's minimum for Int32) and be folded into the
+        real `0` (or the type's minimum for Int32) and be folded into the
         result as data.
 
     Raises:
-        NotImplementedError: ``method="median"`` — recognised, deliberately not
+        NotImplementedError: `method="median"` — recognised, deliberately not
             implemented, and refused rather than approximated.
-        TypeError: ``resampling`` is not a string, or ``bbox`` is not four numbers
+        TypeError: `resampling` is not a string, or `bbox` is not four numbers
             (a string, a scalar, or a sequence holding a non-numeric element).
-        ValueError: ``method``/``resampling`` is not a supported value,
-            ``dst_crs`` cannot be parsed as a CRS, a source carries no CRS,
-            ``no_data_value``, ``init`` or ``n`` names no number, or ``bbox`` is
+        ValueError: `method`/`resampling` is not a supported value,
+            `dst_crs` cannot be parsed as a CRS, a source carries no CRS,
+            `no_data_value`, `init` or `n` names no number, or `bbox` is
             malformed
             (wrong length, non-finite, inverted, zero-area), crosses the
             antimeridian or the mosaic's longitude seam once reprojected, selects
@@ -1783,7 +1783,7 @@ def merge_rasters(
             inherited. Passing `no_data_value` explicitly silences them and
             raises one of its own where the value does not fit the output band:
             GDAL then drops it and the mosaic carries no marker at all. An
-            explicit `no_data_value` under ``method="count"`` warns too, and is
+            explicit `no_data_value` under `method="count"` warns too, and is
             likewise dropped — see `method` for why a count mosaic declares
             nothing.
 
@@ -1823,7 +1823,7 @@ def merge_rasters(
 
             ```
         - Override the inherited marker on a z-order merge of integer tiles.
-          The pixels no tile covers are filled with ``-1`` as well, so the
+          The pixels no tile covers are filled with `-1` as well, so the
           marker the band declares is the one they hold:
             ```python
             >>> merge_rasters(  # doctest: +SKIP
@@ -1834,7 +1834,7 @@ def merge_rasters(
 
             ```
         - Keep a different value in the uncovered pixels by naming `init`. The
-          band still declares ``-1``, but the gaps hold ``0`` and stay readable:
+          band still declares `-1`, but the gaps hold `0` and stay readable:
             ```python
             >>> merge_rasters(  # doctest: +SKIP
             ...     ["tile_a.tif", "tile_b.tif"],
@@ -1863,7 +1863,7 @@ def merge_rasters(
             ... )
 
             ```
-        - Mosaic Requester-Pays S3 tiles by passing a signer (no ``with`` block):
+        - Mosaic Requester-Pays S3 tiles by passing a signer (no `with` block):
             ```python
             >>> from pyramids.stac import AWSRequesterPaysSigner  # doctest: +SKIP
             >>> merge_rasters(  # doctest: +SKIP
@@ -2025,7 +2025,7 @@ def _write_z_order(
         dst: Output raster path.
         fill: What the uncovered pixels hold, or `None` to leave it to GDAL.
         no_data_value: What the output declares, or `None` for no marker.
-        n: Source pixel value to treat as no-data (``"nan"`` means none).
+        n: Source pixel value to treat as no-data (`"nan"` means none).
         bbox: The window to write, or `None` for the whole mosaic.
         bbox_crs: CRS of `bbox`, or `None` when it is already the mosaic's.
         grid: The shared grid the sources and `bbox` are placed on by cell, to put the
@@ -2193,36 +2193,36 @@ def _prepare_sources(
 
     Args:
         src_paths: Source raster paths.
-        dst_crs: Target CRS as an EPSG code or CRS string. ``None`` keeps the
+        dst_crs: Target CRS as an EPSG code or CRS string. `None` keeps the
             previous behaviour — sources are returned untouched when they all
             share a CRS, and only reprojected (onto the first source's CRS) when
             they are found to disagree.
         resampling: Resampling method used when reprojecting a mismatched-CRS
             source — any key of
             :data:`pyramids.base._utils.INTERPOLATION_METHODS`,
-            case-insensitive (e.g. ``"nearest neighbor"`` (default),
-            ``"bilinear"``, ``"average"``). Unused when no source is
+            case-insensitive (e.g. `"nearest neighbor"` (default),
+            `"bilinear"`, `"average"`). Unused when no source is
             reprojected.
         n: The caller's no-data override. Used only for a rotated source that is
             reprojected, whose empty corners have to be marked.
 
     Returns:
-        tuple[list, list]: ``(sources, keepalive)``. ``sources`` is the
+        tuple[list, list]: `(sources, keepalive)`. `sources` is the
             per-source input to feed the compositor — open
             :class:`gdal.Dataset` handles (warped VRTs for reprojected sources,
-            plain opens otherwise). ``keepalive`` holds the same datasets so the
+            plain opens otherwise). `keepalive` holds the same datasets so the
             caller keeps them referenced (and prevents GDAL from freeing them)
             until the mosaic is built.
 
     Raises:
-        TypeError: ``resampling`` is not a string.
-        ValueError: ``dst_crs`` (or ``resampling``) could not be parsed, or a
+        TypeError: `resampling` is not a string.
+        ValueError: `dst_crs` (or `resampling`) could not be parsed, or a
             source carries no CRS.
         RuntimeError: A source could not be opened, or a reprojecting
             :func:`gdal.Warp` failed. Either way the message names the source
             and redacts any credential in it; when GDAL raised (the usual case
             under :func:`gdal.UseExceptions`) it also carries the source's
-            position in ``src_paths`` and chains GDAL's own error.
+            position in `src_paths` and chains GDAL's own error.
     """
     resample_alg = resolve_resampling(resampling)
 
@@ -2514,16 +2514,16 @@ def _merge_reduce(
     The union grid (from a scratch :func:`gdal.BuildVRT`) is reduced one full-width
     row strip at a time: each source is warped onto that strip's window and folded
     into the strip accumulator with a NaN-aware reduction, then the reduced strip is
-    written to the output. Peak memory is therefore ``O(strip)`` rather than
-    ``O(grid)`` — a very large mosaic is merged without materialising the whole
+    written to the output. Peak memory is therefore `O(strip)` rather than
+    `O(grid)` — a very large mosaic is merged without materialising the whole
     output. Sources whose extent does not overlap a strip's latitude band are
     skipped (they would warp to all-no-data). Nearest-neighbour warping onto the
     exact union grid makes the strip reduction byte-identical to a whole-grid pass.
-    Pixels with no source coverage are written as `no_data_value`, or as ``NaN``
-    when that is `None` -- except under ``method="count"``, where they hold the
-    real tally ``0`` and the output declares no marker at all, `no_data_value`
-    included: a count mosaic's cells span ``0..len(src_paths)``, so a declared
-    marker inside that range masks real tallies, and the commonly inherited ``0``
+    Pixels with no source coverage are written as `no_data_value`, or as `NaN`
+    when that is `None` -- except under `method="count"`, where they hold the
+    real tally `0` and the output declares no marker at all, `no_data_value`
+    included: a count mosaic's cells span `0..len(src_paths)`, so a declared
+    marker inside that range masks real tallies, and the commonly inherited `0`
     masks precisely the uncovered cells. The output is Float64 whatever the
     sources' dtype, since the fold works in NaN-aware floating point throughout.
 
@@ -2533,21 +2533,21 @@ def _merge_reduce(
             :class:`gdal.Dataset` objects (e.g. reprojected warped VRTs from
             :func:`_prepare_sources`).
         dst: Output raster path.
-        method: One of ``"min"``, ``"max"``, ``"sum"``, ``"count"``, ``"mean"``.
-        no_data_value: Output no-data value and no-coverage fill. ``None``
+        method: One of `"min"`, `"max"`, `"sum"`, `"count"`, `"mean"`.
+        no_data_value: Output no-data value and no-coverage fill. `None`
             means the caller asked for no marker at all, so uncovered pixels are
             filled with NaN and the output declares nothing -- the same answer
             the z-order path gives for that request. "Nothing was inherited" is
             resolved to NaN by :func:`merge_rasters` before it calls here, so
             that case arrives as a value and is declared. Ignored for
-            ``method="count"``, which declares no marker whatever is passed;
+            `method="count"`, which declares no marker whatever is passed;
             :func:`merge_rasters` warns when it drops an explicit one.
-        n: Source pixel value to treat as no-data (``"nan"`` means none).
-        bbox: Optional ``(west, south, east, north)`` window. When given, the union
+        n: Source pixel value to treat as no-data (`"nan"` means none).
+        bbox: Optional `(west, south, east, north)` window. When given, the union
             grid is clipped to it before the output is created, so only the window
             is allocated and read — clipping the strip loop alone would not help,
             because the output is sized from the union before the loop runs.
-        bbox_crs: CRS of `bbox`, or ``None`` when it is already in the union grid's
+        bbox_crs: CRS of `bbox`, or `None` when it is already in the union grid's
             CRS (which is `dst_crs` when the caller passed one).
         grid: The shared grid the sources and `bbox` are placed on by cell, to put the
             output back on the map; `None` when they are in map coordinates.

@@ -63,7 +63,7 @@ class TestThreadSafeEagerReads:
         """A Window object is accepted on the thread-safe path (regression: H1).
 
         Test scenario:
-            ``read_array(window=Window(...), thread_safe=True)`` must produce the
+            `read_array(window=Window(...), thread_safe=True)` must produce the
             same pixels as the default path with the same Window, rather than
             raising "window must be a list of 4 integers".
         """
@@ -329,7 +329,7 @@ class TestThreadLocalManagerSemantics:
 
         Test scenario:
             A worker thread performs a thread-safe read (opening its own per-thread
-            handle) and exits. ``close()`` must close that worker's handle too — the
+            handle) and exits. `close()` must close that worker's handle too — the
             manager tracks every handle, not just the closing thread's — so the file
             becomes deletable (on Windows a lingering read handle locks the file).
         """
@@ -387,7 +387,7 @@ class TestThreadLocalManagerSemantics:
 class TestThreadSafeLazyReads:
     """The lazy thread-safe path's MEM-rejection guard.
 
-    Not ``lazy``-marked: this guard raises before any backend is reached (a MEM
+    Not `lazy`-marked: this guard raises before any backend is reached (a MEM
     dataset has no reopenable path), so it runs in the plugin-free core env. The
     actual dask wiring (chunks= + lock=False + thread_safe=True) lives in the
     pyramids-lazy plugin's suite.

@@ -155,7 +155,7 @@ class TestReadRequest:
             make_request(boundless=True, out_shape=(4, 4))
 
     def test_boundless_with_thread_safe_raises_not_implemented(self):
-        """``boundless`` + ``thread_safe`` is a ``NotImplementedError`` (guard 4).
+        """`boundless` + `thread_safe` is a `NotImplementedError` (guard 4).
 
         Test scenario:
             The boundless read uses the shared handle, defeating isolation.
@@ -164,7 +164,7 @@ class TestReadRequest:
             make_request(boundless=True, thread_safe=True)
 
     def test_out_shape_with_thread_safe_raises_not_implemented(self):
-        """``out_shape`` + ``thread_safe`` is a ``NotImplementedError`` (guard 5).
+        """`out_shape` + `thread_safe` is a `NotImplementedError` (guard 5).
 
         Test scenario:
             The decimated read uses the shared handle, defeating isolation.
@@ -199,8 +199,8 @@ class TestReadRequest:
         """A multiply-invalid request raises the earliest-checked guard.
 
         Test scenario:
-            ``boundless`` + ``out_shape`` + ``thread_safe`` trips guard 3
-            (out_shape) before guard 4 (thread_safe), so the ``out_shape`` message
+            `boundless` + `out_shape` + `thread_safe` trips guard 3
+            (out_shape) before guard 4 (thread_safe), so the `out_shape` message
             wins — matching the original inline check order.
         """
         with pytest.raises(NotImplementedError, match="out_shape") as exc:

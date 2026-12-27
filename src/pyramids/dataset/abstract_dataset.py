@@ -202,27 +202,27 @@ class RasterBase(ABC):
         gdal_env: dict[str, str] | None = None,
         open_options: tuple[str, ...] | list[str] | None = None,
     ):
-        """Wrap an already-open ``gdal.Dataset`` and snapshot its geo-properties.
+        """Wrap an already-open `gdal.Dataset` and snapshot its geo-properties.
 
         Args:
             src: An open :class:`osgeo.gdal.Dataset` to wrap. Callers normally go
                 through :meth:`read_file` rather than constructing directly.
-            access: The mode ``src`` was opened with — ``"read_only"`` (default)
-                or ``"write"``. Recorded so mutating operations can refuse a
+            access: The mode `src` was opened with — `"read_only"` (default)
+                or `"write"`. Recorded so mutating operations can refuse a
                 read-only handle.
             gdal_env: GDAL config (cloud credentials, HTTP knobs) this dataset was
                 opened with, captured so it is re-installed around every read that
-                reopens the file (``thread_safe=True`` handles, lazy ``chunks=``
+                reopens the file (`thread_safe=True` handles, lazy `chunks=`
                 reads, unpickle on a worker). Stored as a plain dict so it
-                survives pickling; ``None`` (default) captures nothing.
+                survives pickling; `None` (default) captures nothing.
             open_options: GDAL open options this dataset was opened with, as a
-                mapping-derived or native ``["KEY=VALUE"]`` sequence. Stored as a
+                mapping-derived or native `["KEY=VALUE"]` sequence. Stored as a
                 tuple so it stays hashable for the file-manager cache key and
                 stable across pickling, and reapplied on the same reopen paths as
-                ``gdal_env``. ``None`` (default) captures nothing (#1025).
+                `gdal_env`. `None` (default) captures nothing (#1025).
 
         Raises:
-            TypeError: ``src`` is not an :class:`osgeo.gdal.Dataset`.
+            TypeError: `src` is not an :class:`osgeo.gdal.Dataset`.
         """
         if not isinstance(src, gdal.Dataset):
             raise TypeError(  # pragma: no cover
@@ -1012,16 +1012,16 @@ class RasterBase(ABC):
     def iter_blocks(
         self, band: int = 0, *, window: Window | None = None
     ) -> Generator[tuple[Window, np.typing.NDArray]]:
-        """Yield ``(Window, ndarray)`` for every native block of ``band``.
+        """Yield `(Window, ndarray)` for every native block of `band`.
 
         The streaming read companion of :meth:`block_windows`: each yielded
         array is the block's pixels, so arbitrarily large rasters can be
         processed block-by-block in constant memory.
 
         This iterator is **serial**: it reads each block through the shared
-        handle and does not accept ``thread_safe`` / ``chunks``. To read blocks
+        handle and does not accept `thread_safe` / `chunks`. To read blocks
         in parallel, iterate :meth:`block_windows` and call
-        ``read_array(window=..., thread_safe=True)`` per window from worker
+        `read_array(window=..., thread_safe=True)` per window from worker
         threads instead.
 
         Args:
@@ -1031,7 +1031,7 @@ class RasterBase(ABC):
 
         Yields:
             tuple[Window, np.ndarray]: The block window and its pixel values
-                (shape ``window.shape``), row-major.
+                (shape `window.shape`), row-major.
 
         Examples:
             - Stream a raster and rebuild it block-by-block:

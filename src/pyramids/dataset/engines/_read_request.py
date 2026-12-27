@@ -1,11 +1,11 @@
-"""The read-option request object for ``Dataset.read_array``.
+"""The read-option request object for `Dataset.read_array`.
 
-``read_array`` accepts a dozen loosely-coupled options (``chunks``, ``out_shape``,
-``boundless``, ``thread_safe``, ``masked``, ``fill_value``, ``resampling`` …) whose
+`read_array` accepts a dozen loosely-coupled options (`chunks`, `out_shape`,
+`boundless`, `thread_safe`, `masked`, `fill_value`, `resampling` …) whose
 *combinations* are what decide which read path runs and which pairings are
 rejected. Grouping them into one frozen value object lets the whole
-option-compatibility matrix live in a single ``__post_init__`` instead of being
-inlined at the head of ``read_array``.
+option-compatibility matrix live in a single `__post_init__` instead of being
+inlined at the head of `read_array`.
 """
 
 from __future__ import annotations
@@ -16,28 +16,28 @@ from typing import Any
 
 @dataclass(frozen=True, kw_only=True)
 class ReadRequest:
-    """A validated bundle of ``read_array`` options plus the resolved read target.
+    """A validated bundle of `read_array` options plus the resolved read target.
 
-    ``__post_init__`` enforces the *option-combination* invariants that hold
+    `__post_init__` enforces the *option-combination* invariants that hold
     regardless of which read path runs (the pairings that are never legal). It is
-    built from the raw options *before* the ``bbox``/``window`` are resolved, so
+    built from the raw options *before* the `bbox`/`window` are resolved, so
     these guards keep firing ahead of window resolution exactly as they did inline.
-    The per-path preconditions that depend on the resolved ``window`` (e.g.
-    ``chunks=`` with a ``window=``) are enforced by each
+    The per-path preconditions that depend on the resolved `window` (e.g.
+    `chunks=` with a `window=`) are enforced by each
     :class:`~pyramids.dataset.engines._read_strategies.ReadStrategy`, which receives
     the resolved window separately, so this stays the cross-cutting matrix only.
 
     Attributes:
-        band: The 0-based band index to read, or ``None`` for all bands.
-        chunks: Dask chunk spec; non-``None`` selects the lazy path.
+        band: The 0-based band index to read, or `None` for all bands.
+        chunks: Dask chunk spec; non-`None` selects the lazy path.
         lock: Dask read lock (lazy path only).
-        out_shape: ``(rows, cols)`` decimated output shape, or ``None``.
-        resampling: Resampling name; only meaningful together with ``out_shape``.
+        out_shape: `(rows, cols)` decimated output shape, or `None`.
+        resampling: Resampling name; only meaningful together with `out_shape`.
         boundless: Whether to pad reads that extend past the raster edge.
         fill_value: Pad value for boundless reads.
         masked: Whether to wrap the result as a masked array.
         unpack: Whether to apply each band's GDAL scale/offset
-            (``raw * scale + offset``) to the read result.
+            (`raw * scale + offset`) to the read result.
         thread_safe: Whether to read through a private per-thread handle.
 
     Examples:
