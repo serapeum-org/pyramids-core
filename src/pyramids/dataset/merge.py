@@ -502,10 +502,11 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
 
 
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
-"""Metadata domain in which :func:`_warped` notes that a mask is its own.
+"""Metadata domain in which :func:`_warped` notes that a source may have empty corners.
 
-The mask of a source file has to be told apart from it. The name of the in-memory view
-cannot do that: GDAL saves a VRT under its name, over the source file if they are equal.
+It also tells a mask made there from one in a file that was not warped. The name of the
+in-memory view cannot do that: GDAL saves a VRT under its name, over the source file if
+they are equal.
 """
 
 
@@ -570,13 +571,23 @@ def _warped(
             action=action,
             subject=subject,
         )
-        origin = "FILE" if _is_masked(source) else "CORNERS"
-        warped.SetMetadataItem("MASK", origin, _CORNERS_DOMAIN)
-        # GDAL carries these through a warp only when the band count stays the same.
+        # GDAL carries these through a warp only when the band count stays the same. Like
+        # GDAL, leave out the statistics: resampling changes them.
         for band in bands:
             view, original = warped.GetRasterBand(band), source.GetRasterBand(band)
             view.SetDescription(original.GetDescription())
-            view.SetMetadata(original.GetMetadata())
+            view.SetMetadata(
+                {
+                    key: value
+                    for key, value in original.GetMetadata().items()
+                    if not key.startswith("STATISTICS_")
+                }
+            )
+    if masked or (marks and override is not None):
+        # The mosaic cannot inherit a value for these gaps: the file declares none, or
+        # `n` replaced it.
+        origin = "FILE" if _is_masked(source) else "CORNERS"
+        warped.SetMetadataItem("GAPS", origin, _CORNERS_DOMAIN)
     return warped
 
 
@@ -586,18 +597,19 @@ def _is_masked(source: gdal.Dataset) -> bool:
 
 
 def _is_masked_by_warp(source: gdal.Dataset) -> bool:
-    """Whether :func:`_warped` made the mask, as opposed to it being in the file."""
-    return source.GetMetadataItem("MASK", _CORNERS_DOMAIN) is not None
+    """Whether a masked source got its mask, or a copy of the file's, from a warp."""
+    return source.GetMetadataItem("GAPS", _CORNERS_DOMAIN) is not None
 
 
 def _has_gaps(source: gdal.Dataset) -> bool:
-    """Whether a source that :func:`_warped` masked has cells without data.
+    """Whether a source that :func:`_warped` took note of has cells without data.
 
     What a warp leaves empty lies outside the raster, so it reaches the edge of the box,
-    and reading the mask along the four edges finds it without reading the raster. A mask
-    that was in the file can have a hole anywhere, so such a source counts as having one.
+    and reading the mask along the four edges finds it without reading the raster. The
+    mask of a band also covers the corners that hold the caller's `n`. A mask that was in
+    the file can have a hole anywhere, so such a source counts as having one.
     """
-    origin = source.GetMetadataItem("MASK", _CORNERS_DOMAIN)
+    origin = source.GetMetadataItem("GAPS", _CORNERS_DOMAIN)
     gaps = bool(origin == "FILE")
     if origin == "CORNERS":
         mask = source.GetRasterBand(1).GetMaskBand()
@@ -1335,7 +1347,7 @@ def _storable_marker(
        the answer is no marker. :func:`gdal.BuildVRT` composites axis-aligned
        footprints, so :func:`_sources_tile_their_union` settles this from the
        geotransforms alone. A source that was reprojected or straightened may not
-       fill its footprint, and :func:`_has_gaps` tells whether it does.
+       fill its footprint. :func:`_has_gaps` then reads the edges of its mask.
     4. **Which value can the dtype store that the data does not use?** The survey
        runs only here. `init` is offered to it as the *preferred* candidate rather
        than taken on trust: a numeric `init` the data already holds would
@@ -1369,8 +1381,9 @@ def _storable_marker(
 
     Raises:
         RuntimeError: GDAL failed to build or read the probe mosaic question 4
-            measures. Only question 4 reads a pixel; the others answer from the
-            arguments and the sources' geotransforms.
+            measures. Question 4 reads the sources, and question 3 the edges of
+            one that was warped; the others answer from the arguments and the
+            sources' geotransforms.
 
     Warns:
         UserWarning: The sources' own value cannot be stored in the mosaic's data
@@ -1432,8 +1445,8 @@ def _storable_marker(
         marker = NAN
     elif (
         inherited is None
-        and not any(_has_gaps(handle) for handle in ordered)
         and _sources_tile_their_union([_source_bounds(handle) for handle in ordered])
+        and not any(_has_gaps(handle) for handle in ordered)
     ):
         marker = None
     else:
@@ -2186,8 +2199,8 @@ def _write_z_order(
     # `_storable_marker` found the data using every value it could have
     # chosen (and said so); inheriting nothing otherwise yields a marker
     # rather than removing one.
-    # A mask that only says which corners were empty has done its work by now. One that
-    # came with a source file is passed on, as before.
+    # A mask that went through a warp has done its work by now: its gaps hold the marker,
+    # where a value was free for one. A mask in a file that was not warped is passed on.
     masked = [source for source in ordered if _is_masked(source)]
     hide_mask = bool(masked) and all(_is_masked_by_warp(source) for source in masked)
     translate_opts = gdal.TranslateOptions(

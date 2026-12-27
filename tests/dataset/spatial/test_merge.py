@@ -4175,6 +4175,45 @@ class TestReprojectedCorners:
         cells = merged.io.read_array(bbox=self.BOX)
         assert set(np.unique(cells).tolist()) == {-9999, 5, 7}
 
+    @pytest.mark.parametrize("kind, n", [("uint16", 0), ("int16", -2), ("uint8", 200)])
+    @pytest.mark.parametrize("method", ["first", "last"])
+    @pytest.mark.parametrize("rotated", [False, True], ids=["reprojected", "rotated"])
+    def test_corners_holding_the_override_are_declared(
+        self, tmp_path, kind, n, method, rotated
+    ):
+        """No box leaves a gap here, and the corners that hold `n` still are one."""
+        sources = [
+            self._tile(tmp_path, "a.tif", 32632, 760000, np.full((40, 40), 7, kind))
+        ]
+        options = {"dst_crs": 32633}
+        if rotated:
+            raster = gdal.Open(sources[0], gdal.GA_Update)
+            raster.SetGeoTransform((760000, 800, 600, 5400000, 600, -800))
+            raster = None
+            inner = np.full((10, 10), 5, kind)
+            sources.append(self._tile(tmp_path, "b.tif", 32632, 780000, inner))
+            options = {}
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, method=method, n=n, **options)
+        cells = Dataset.read_file(out).io.read_array(masked=True)
+        assert cells.mask.any()
+        assert set(np.unique(cells.compressed()).tolist()) <= {5, 7}
+
+    def test_statistics_of_the_source_are_not_kept(self, tmp_path):
+        """They describe the raster before it was resampled, and `stats` would return them."""
+        ramp = np.arange(1600, dtype="int16").reshape(40, 40)
+        source = self._tile(tmp_path, "a.tif", 32632, 760000, ramp)
+        dataset = Dataset.read_file(source)
+        dataset.analysis.stats()
+        dataset.close()
+        out = str(tmp_path / "out.tif")
+        merge_rasters([source], out, dst_crs=32633, resampling="bilinear")
+        merged = Dataset.read_file(out)
+        cells = merged.io.read_array(masked=True).compressed().astype("float64")
+        found = merged.analysis.stats().iloc[0]
+        assert found["mean"] == pytest.approx(cells.mean())
+        assert found["std"] == pytest.approx(cells.std())
+
 
 class TestMasksThatCameWithAFile:
     """A mask in a source file is passed on to the mosaic, as it was before #2054."""
