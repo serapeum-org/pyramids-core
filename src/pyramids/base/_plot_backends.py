@@ -1,19 +1,19 @@
-"""Runtime plugin seam for non-matplotlib plot backends.
+"""The plugin seam for plot backends other than matplotlib.
 
-pyramids' ``plot(backend=…)`` facades render through cleopatra (matplotlib) by default. A richer
+pyramids' `plot(backend=…)` facades render through cleopatra (matplotlib) by default. A richer
 renderer — digitalearth's interactive / 3-D / web tiers, or any third party's — is reached here
-**without pyramids declaring a dependency on it**. A ``backend`` name is resolved to a render
-callable by, in order:
+without pyramids declaring a dependency on it. A `backend` name is resolved to a render callable by,
+in order:
 
-1. an :mod:`importlib.metadata` entry point in the ``pyramids.plot_backends`` group;
-2. an optional import of ``digitalearth`` (whose ``quickmap`` already dispatches on ``backend=``);
-3. otherwise a branded :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` naming the
-   backend and the extra to install.
+1. an entry point in the `pyramids.plot_backends` group;
+2. an optional import of `digitalearth` (whose `quickmap` already dispatches on `backend=`);
+3. otherwise an `OptionalPackageDoesNotExist` error naming the backend and the extra to install.
 
-This mirrors the raster/vector driver seam in :mod:`pyramids.dataset._drivers` — same caching,
-re-entrancy guard and first-wins collision rule — so any third party registers a backend the same
-way. The default ``"matplotlib"`` backend is never resolved here: the facades short-circuit it to
-their existing cleopatra path before calling in.
+It shares the entry-point mechanism with the driver seams (caching, publish lock, re-entrancy guard,
+first registration wins) but not their contract: a plot backend is a callable with no `api_version`,
+no declared capabilities and no `extra` probe. The rules of every seam are recorded in
+`pyramids.base._driver_discovery.PLUGIN_CONTRACTS`. The default `"matplotlib"` backend is never
+resolved here: the facades take their cleopatra path before calling in.
 """
 
 from __future__ import annotations
@@ -43,8 +43,8 @@ __all__ = [
     "resolve_plot_backend",
 ]
 
-#: The entry-point group a third party registers a plot backend under. Mirrors the
-#: ``pyramids.raster_drivers`` / ``pyramids.vector_drivers`` driver groups.
+#: The entry-point group a third party registers a plot backend under. Part of the
+#: published contract, whose rules are recorded in `PLUGIN_CONTRACTS["plot_backends"]`.
 ENTRY_POINT_GROUP = "pyramids.plot_backends"
 
 #: The default backend — cleopatra/matplotlib. Never resolved here; the facades short-circuit it.

@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.base._utils import (
+from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
     carry_band_packing,
@@ -1437,7 +1437,7 @@ class TestCarryingThePackingOntoARebuild:
             source.GetRasterBand(index).SetScale(0.01)
         target = _RefusingRaster(3)
 
-        with caplog.at_level(logging.DEBUG, logger="pyramids.base._utils"):
+        with caplog.at_level(logging.DEBUG, logger="pyramids.base._packing"):
             carry_packing(source, target)
 
         notes = [

@@ -16,8 +16,11 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
+    gdal_to_numpy_type,
+)
 from pyramids.base._raster_meta import RasterMeta
-from pyramids.base._utils import gdal_to_numpy_dtype, gdal_to_numpy_type
 from pyramids.dataset import Dataset, GeoReference
 
 pytestmark = pytest.mark.core

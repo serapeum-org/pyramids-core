@@ -11,7 +11,7 @@ through `main(["raster", "advanced", "color-table", ...])`, where the capability
 string literal and no gated name is written in the test body at all.
 
 This tracer watches the gate instead. It wraps `require_optional`, the single helper every
-`import_<package>` guard in `pyramids.base._utils` delegates to, records which test was executing
+`import_<package>` guard in `pyramids.base._optional_deps` delegates to, records which test was executing
 when one fired, and fails the run naming every recorded test that lacks the matching marker. It
 follows indirection to any depth — CLI, helper, fixture, property setter — because it observes the
 call rather than the text.
@@ -26,7 +26,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from pyramids.base import _utils
+from pyramids.base import _optional_deps
 
 # The one function to trace. `require_optional` is, in its own docstring's words, "One
 # implementation behind every `import_<package>` guard in this module": `import_xarray`,
@@ -119,12 +119,12 @@ class ExtrasGateTracer:
     def _wrap(self, name: str) -> None:
         """Replace `name` with a recording passthrough wherever it is currently bound.
 
-        Call sites import the gate by value (`from pyramids.base._utils import
+        Call sites import the gate by value (`from pyramids.base._optional_deps import
         require_cleopatra`), so each importing module holds its own reference and patching only
         the defining module reaches none of them — verified: it recorded nothing. Patching
-        `_utils` as well is what makes a module imported *later* pick the wrapper up.
+        `_optional_deps` as well is what makes a module imported *later* pick the wrapper up.
         """
-        original = getattr(_utils, name)
+        original = getattr(_optional_deps, name)
         tracer = self
 
         def traced(module_name: Any = None, *args: Any, **kwargs: Any) -> Any:
@@ -143,7 +143,7 @@ class ExtrasGateTracer:
         traced.__qualname__ = original.__qualname__
         traced.__doc__ = original.__doc__
         traced.__wrapped__ = original
-        for module in [_utils, *list(sys.modules.values())]:
+        for module in [_optional_deps, *list(sys.modules.values())]:
             if module is not None and getattr(module, name, None) is original:
                 setattr(module, name, traced)
                 self._restore.append((module, name, original))

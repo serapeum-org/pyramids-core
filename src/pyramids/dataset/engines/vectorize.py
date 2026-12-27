@@ -21,8 +21,13 @@ from osgeo import gdal, ogr
 from pyproj import CRS
 from shapely.geometry import LineString
 
+from pyramids.base._band_layout import (
+    normalize_band_selection,
+)
 from pyramids.base._domain import is_no_data, is_stored_no_data
-from pyramids.base._utils import gdal_to_ogr_dtype, normalize_band_selection
+from pyramids.base._dtypes import (
+    gdal_to_ogr_dtype,
+)
 from pyramids.base.crs import (
     crs_equal,
     reproject_coordinates,
@@ -1523,7 +1528,7 @@ class _Vector(_Engine["Dataset"]):
                 `dropna=False`; `bands=` was combined with `values=False`; or a `bands=` index
                 is empty, out of range, or duplicated.
             TypeError: `bands=` is a `bool` or a `str` (see
-                :func:`~pyramids.base._utils.normalize_band_selection`).
+                :func:`~pyramids.base._band_layout.normalize_band_selection`).
 
         Examples:
             - Cell centres carrying their band values:

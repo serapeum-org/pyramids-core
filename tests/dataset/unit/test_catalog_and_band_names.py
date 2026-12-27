@@ -17,8 +17,10 @@ import logging
 import numpy as np
 import pytest
 
+from pyramids.base._catalog import (
+    get_catalog,
+)
 from pyramids.base._errors import DriverNotExistError
-from pyramids.base._utils import get_catalog
 from pyramids.dataset import Dataset, GeoReference
 
 pytestmark = pytest.mark.core

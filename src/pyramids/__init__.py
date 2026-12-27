@@ -23,6 +23,7 @@ from pyramids.base._configure import (  # noqa: E402
     configure_lazy_vector,
     gdal_config,
 )
+from pyramids.base._module_dir import lazy_dir  # noqa: E402
 from pyramids.base.config import Config  # noqa: E402
 
 try:
@@ -68,7 +69,7 @@ _LAZY_RESOURCE_EXPORTS = frozenset({"read_resource", "sniff_kind", "ResourceKind
 # `register_dataset_accessor` lives in the heavy Dataset stack; expose it lazily too
 # so a bare `import pyramids` does not pull that stack in just to reach the hook.
 _LAZY_DATASET_EXPORTS = frozenset({"register_dataset_accessor"})
-# `reshape_as_image` / `reshape_as_raster` live in `pyramids.base._utils`; `MemoryFile`
+# `reshape_as_image` / `reshape_as_raster` live in `pyramids.base._band_layout`; `MemoryFile`
 # lives in `pyramids._io`. Both modules pull numpy / the IO stack, so expose them lazily
 # too — a bare `import pyramids` should not drag those in just to reach these helpers.
 _LAZY_UTIL_EXPORTS = frozenset({"reshape_as_image", "reshape_as_raster"})
@@ -92,7 +93,10 @@ def __getattr__(name: str):
         globals()["register_dataset_accessor"] = register_dataset_accessor
         return globals()[name]
     if name in _LAZY_UTIL_EXPORTS:
-        from pyramids.base._utils import reshape_as_image, reshape_as_raster
+        from pyramids.base._band_layout import (
+            reshape_as_image,
+            reshape_as_raster,
+        )
 
         globals().update(
             reshape_as_image=reshape_as_image,
@@ -109,12 +113,12 @@ def __getattr__(name: str):
 
 def __dir__() -> list[str]:
     """Include the lazily-exported names in ``dir(pyramids)``."""
-    return sorted(
-        set(globals())
-        | _LAZY_RESOURCE_EXPORTS
+    return lazy_dir(
+        globals(),
+        _LAZY_RESOURCE_EXPORTS
         | _LAZY_DATASET_EXPORTS
         | _LAZY_UTIL_EXPORTS
-        | _LAZY_IO_EXPORTS
+        | _LAZY_IO_EXPORTS,
     )
 
 

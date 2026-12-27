@@ -16,7 +16,9 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.base._utils import resolve_cog_predictor
+from pyramids.base._resampling import (
+    resolve_cog_predictor,
+)
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.cog import Compression

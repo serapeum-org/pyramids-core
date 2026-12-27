@@ -19,10 +19,10 @@ from tests._extras_tracer import PACKAGE_MARKERS, TRACED_GATE, ExtrasGateTracer
 
 
 def _utils_ast() -> ast.Module:
-    """Parse `pyramids.base._utils` so the gate wiring can be asserted against its real source."""
-    from pyramids.base import _utils
+    """Parse `pyramids.base._optional_deps` so the gate wiring can be asserted against its real source."""
+    from pyramids.base import _optional_deps
 
-    return ast.parse(inspect.getsource(_utils))
+    return ast.parse(inspect.getsource(_optional_deps))
 
 
 def _called_names(node: ast.AST) -> set[str]:
@@ -37,7 +37,7 @@ def _called_names(node: ast.AST) -> set[str]:
 def _gated_packages() -> set[str]:
     """Top-level package names passed to the traced gate anywhere in pyramids' own source.
 
-    Scans the whole package, because modules outside `pyramids.base._utils` call the gate directly.
+    Scans the whole package, because modules outside `pyramids.base._optional_deps` call the gate directly.
     `_vendor` is third-party code. A computed name cannot be read here; the one such call, in
     `pyramids.plot`, only ever asks for cleopatra modules.
     """
@@ -197,11 +197,11 @@ class TestPackageMarkerMap:
         )
 
     def test_the_traced_gate_exists(self):
-        """`TRACED_GATE` names a real callable in `pyramids.base._utils`."""
-        from pyramids.base import _utils
+        """`TRACED_GATE` names a real callable in `pyramids.base._optional_deps`."""
+        from pyramids.base import _optional_deps
 
-        assert callable(getattr(_utils, TRACED_GATE, None)), (
-            f"{TRACED_GATE} is not a callable on pyramids.base._utils"
+        assert callable(getattr(_optional_deps, TRACED_GATE, None)), (
+            f"{TRACED_GATE} is not a callable on pyramids.base._optional_deps"
         )
 
     def test_an_unmapped_package_has_no_marker(self):
@@ -221,7 +221,7 @@ class TestPackageMarkerMap:
             for node in _utils_ast().body
             if isinstance(node, ast.FunctionDef) and node.name.startswith("import_")
         ]
-        assert helpers, "no import_<pkg> helpers found in pyramids.base._utils"
+        assert helpers, "no import_<pkg> helpers found in pyramids.base._optional_deps"
         detached = [
             node.name for node in helpers if TRACED_GATE not in _called_names(node)
         ]
@@ -328,7 +328,7 @@ class TestIndirection:
             textwrap.dedent(
                 f"""
                 import pytest
-                from pyramids.base._utils import {importee}
+                from pyramids.base._optional_deps import {importee}
 
                 pytestmark = {pytestmark}
 
@@ -458,19 +458,19 @@ class TestTheWrapperIsTransparent:
 
     def test_the_gates_exception_propagates_unchanged(self):
         """Tracing `import_xarray` leaves `OptionalPackageDoesNotExist` identical."""
-        from pyramids.base import _utils
+        from pyramids.base import _optional_deps
 
         tracer = ExtrasGateTracer()
         before = None
         try:
-            _utils.import_xarray("xarray is required for to_xarray()")
+            _optional_deps.import_xarray("xarray is required for to_xarray()")
         except Exception as exc:  # noqa: BLE001 - the type is the thing under test
             before = (type(exc), str(exc))
         tracer.install()
         try:
             after = None
             try:
-                _utils.import_xarray("xarray is required for to_xarray()")
+                _optional_deps.import_xarray("xarray is required for to_xarray()")
             except Exception as exc:  # noqa: BLE001 - same
                 after = (type(exc), str(exc))
         finally:
@@ -484,14 +484,14 @@ class TestTheWrapperIsTransparent:
 
         The submodule exists nowhere, so the gate raises whether or not zarr is installed.
         """
-        from pyramids.base import _utils
+        from pyramids.base import _optional_deps
 
         tracer = ExtrasGateTracer()
         tracer.install()
         try:
             tracer._current = _Recorded("tests/t.py::test_kw", ("core",))
             with pytest.raises(OptionalPackageDoesNotExist, match="^needs zarr$"):
-                _utils.require_optional(
+                _optional_deps.require_optional(
                     module_name="zarr.no_such_submodule", message="needs zarr"
                 )
         finally:
@@ -503,25 +503,29 @@ class TestTheWrapperIsTransparent:
 
     def test_installing_twice_still_unwinds_to_the_real_gate(self):
         """A second `install` stacks a wrapper; one `uninstall` drains the stack to the original."""
-        from pyramids.base import _utils
+        from pyramids.base import _optional_deps
 
-        original = _utils.require_optional
+        original = _optional_deps.require_optional
         tracer = ExtrasGateTracer()
         tracer.install()
         tracer.install()
-        assert _utils.require_optional is not original, "install did not wrap the gate"
+        assert _optional_deps.require_optional is not original, (
+            "install did not wrap the gate"
+        )
         tracer.uninstall()
-        assert _utils.require_optional is original, (
+        assert _optional_deps.require_optional is original, (
             "uninstall left a wrapper behind after a re-entrant install"
         )
 
     def test_uninstall_restores_the_original_callables(self):
         """After `uninstall`, every patched binding is the function it was before."""
-        from pyramids.base import _utils
+        from pyramids.base import _optional_deps
 
-        originals = {TRACED_GATE: getattr(_utils, TRACED_GATE)}
+        originals = {TRACED_GATE: getattr(_optional_deps, TRACED_GATE)}
         tracer = ExtrasGateTracer()
         tracer.install()
         tracer.uninstall()
-        restored = {TRACED_GATE: getattr(_utils, TRACED_GATE)}
-        assert restored == originals, "uninstall did not restore pyramids.base._utils"
+        restored = {TRACED_GATE: getattr(_optional_deps, TRACED_GATE)}
+        assert restored == originals, (
+            "uninstall did not restore pyramids.base._optional_deps"
+        )

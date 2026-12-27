@@ -238,7 +238,7 @@ class TestPlotPR6Cleanups:
             The legacy ``import_cleopatra(<verbose message>)`` call
             sites were consolidated into a single
             ``require_cleopatra()`` helper in
-            :mod:`pyramids.base._utils`. A regression scan of the
+            `pyramids.base._optional_deps`. A regression scan of the
             plot-adjacent modules must not turn up any remaining
             ``import_cleopatra(`` *calls* (the function definition
             stays around for downstream consumers). This is a
@@ -262,7 +262,7 @@ class TestPlotPR6Cleanups:
                     offenders.append(f"{rel}: {stripped}")
         assert not offenders, (
             f"Found legacy `import_cleopatra(` call sites: {offenders}. "
-            "Use `require_cleopatra()` from `pyramids.base._utils`."
+            "Use `require_cleopatra()` from `pyramids.base._optional_deps`."
         )
 
     def test_require_cleopatra_callable_from_single_location(self):
@@ -270,11 +270,13 @@ class TestPlotPR6Cleanups:
 
         Test scenario:
             The consolidated guard is exposed from
-            ``pyramids.base._utils.require_cleopatra``. It should be
+            ``pyramids.base._optional_deps.require_cleopatra``. It should be
             importable and callable; the call succeeds silently when
             cleopatra is installed (which it is in the [viz] test env).
         """
-        from pyramids.base._utils import require_cleopatra
+        from pyramids.base._optional_deps import (
+            require_cleopatra,
+        )
 
         assert callable(require_cleopatra), (
             "require_cleopatra must be importable and callable"
@@ -372,7 +374,9 @@ class TestPR6CleanupGrepGuards:
             back-compat — this test asserts the symbol is still
             importable and callable.
         """
-        from pyramids.base._utils import import_cleopatra
+        from pyramids.base._optional_deps import (
+            import_cleopatra,
+        )
 
         assert callable(import_cleopatra), (
             "the legacy import_cleopatra symbol must stay importable"
@@ -384,9 +388,9 @@ class TestPR6CleanupGrepGuards:
 
         Test scenario:
             Sweep every ``.py`` file under ``src/pyramids`` and confirm
-            no module outside ``base/_utils.py`` contains a call-style
+            no module outside `base/_optional_deps.py` contains a call-style
             usage of ``import_cleopatra(...)``. The function definition
-            and its internal forwarding call live in ``_utils.py``; any
+            and its internal forwarding call live in that module; any
             *other* module hit means a caller slipped through D-5.
         """
         import re
@@ -397,7 +401,7 @@ class TestPR6CleanupGrepGuards:
         pattern = re.compile(r"import_cleopatra\s*\(")
         offenders: list[str] = []
         for path in src.rglob("*.py"):
-            if path.name == "_utils.py":
+            if path.name == "_optional_deps.py":
                 continue
             text = path.read_text(encoding="utf-8")
             for lineno, raw in enumerate(text.splitlines(), start=1):
@@ -410,7 +414,7 @@ class TestPR6CleanupGrepGuards:
                 offenders.append(f"{rel}:{lineno}: {stripped}")
         assert not offenders, (
             "D-5 — `import_cleopatra(` must only appear in "
-            "`base/_utils.py`. Use `require_cleopatra()` elsewhere. "
+            "`base/_optional_deps.py`. Use `require_cleopatra()` elsewhere. "
             "Offenders:\n  " + "\n  ".join(offenders)
         )
 

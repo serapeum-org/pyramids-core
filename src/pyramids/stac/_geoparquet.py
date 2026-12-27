@@ -43,7 +43,10 @@ import shapely
 import shapely.geometry
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import extra_hint, require_optional
+from pyramids.base._optional_deps import (
+    extra_hint,
+    require_optional,
+)
 from pyramids.stac._item import checked_item_bbox, item_horizontal_bounds
 
 __all__ = [

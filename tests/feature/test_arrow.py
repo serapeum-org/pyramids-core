@@ -12,7 +12,9 @@ import pytest
 from shapely.geometry import Point
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import import_pyarrow
+from pyramids.base._optional_deps import (
+    import_pyarrow,
+)
 from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.parquet

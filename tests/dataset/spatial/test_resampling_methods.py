@@ -1,8 +1,8 @@
 """Tests for the expanded resampling-method registry and its resolver.
 
-Covers `pyramids.base._utils.INTERPOLATION_METHODS` (the full GDAL ``GRA_*``
+Covers `pyramids.base._resampling.INTERPOLATION_METHODS` (the full GDAL ``GRA_*``
 warp set with rasterio-style snake_case names) and
-`pyramids.base._utils.resolve_resampling` (case/whitespace-insensitive name ->
+`pyramids.base._resampling.resolve_resampling` (case/whitespace-insensitive name ->
 constant resolution), plus the wiring through `Dataset.resample` and
 `Dataset.to_crs`.
 """
@@ -13,7 +13,10 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
-from pyramids.base._utils import INTERPOLATION_METHODS, resolve_resampling
+from pyramids.base._resampling import (
+    INTERPOLATION_METHODS,
+    resolve_resampling,
+)
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _RESAMPLING_ALG

@@ -14,7 +14,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from pyramids.base._utils import import_dask, require_optional
+from pyramids.base._optional_deps import (
+    import_dask,
+    require_optional,
+)
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 

@@ -9,7 +9,9 @@ import pytest
 from numpy.testing import assert_allclose
 from osgeo import gdal
 
-from pyramids.base._utils import numpy_to_gdal_dtype
+from pyramids.base._dtypes import (
+    numpy_to_gdal_dtype,
+)
 from pyramids.netcdf import GeoReference
 from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 

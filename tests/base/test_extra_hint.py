@@ -15,7 +15,11 @@ import builtins
 import pytest
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import extra_hint, import_xarray, lazy_backend_hint
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_xarray,
+    lazy_backend_hint,
+)
 
 pytestmark = pytest.mark.core
 

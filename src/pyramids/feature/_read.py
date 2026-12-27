@@ -59,7 +59,11 @@ from pyramids.base._ogc_api import (
     http_error_detail,
     http_get_with_retry,
 )
-from pyramids.base._utils import extra_hint, import_pyarrow, ogr_plugin_hint
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_pyarrow,
+    ogr_plugin_hint,
+)
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
 from pyramids.base.remote import (
     _ARCHIVE_MARKER_RE,

@@ -24,6 +24,9 @@ from osgeo import gdal
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES, X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._color_interp import (
+    RGB_CHANNEL_INTERPS,
+)
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
     column_array,
@@ -32,6 +35,16 @@ from pyramids.base._dataframe_grid import (
     value_columns,
 )
 from pyramids.base._domain import INHERIT_NO_DATA, inherit_no_data
+from pyramids.base._dtypes import (
+    # Re-exported, not used here. The dtype catalogue was defined in this module's
+    # import namespace before it moved down to `base`, and it is a public name in a
+    # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
+    # has to keep resolving for callers that already do it.
+    DTYPE_CONVERSION_DF,  # noqa: F401
+    gdal_dtype_name,
+    gdal_to_numpy_type,
+    numpy_to_gdal_dtype,
+)
 from pyramids.base._errors import (
     AlignmentError,
     ContainerRasterWarning,
@@ -39,24 +52,17 @@ from pyramids.base._errors import (
     FileFormatNotSupportedError,
     NoDataSentinelWarning,
 )
+from pyramids.base._packing import (
+    carry_band_packing,
+)
 from pyramids.base._plot_backends import (
     forward_kwargs,
     is_colorbar_spec,
     reject_mpl_only_params,
     render_via_backend,
 )
-from pyramids.base._utils import (
+from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
-    # Re-exported, not used here. The dtype catalogue was defined in this module's
-    # import namespace before it moved down to `base`, and it is a public name in a
-    # public module, so `from pyramids.dataset.dataset import DTYPE_CONVERSION_DF`
-    # has to keep resolving for callers that already do it.
-    DTYPE_CONVERSION_DF,  # noqa: F401
-    RGB_CHANNEL_INTERPS,
-    carry_band_packing,
-    gdal_dtype_name,
-    gdal_to_numpy_type,
-    numpy_to_gdal_dtype,
     resolve_resampling,
 )
 from pyramids.base.crs import (
@@ -734,10 +740,10 @@ def _resolve_band_resampling(
     """Expand a scalar / per-band `resampling` spec to one method name per band.
 
     Every method name is validated up front with
-    :func:`~pyramids.base._utils.resolve_resampling`, so a typo is reported
+    :func:`~pyramids.base._resampling.resolve_resampling`, so a typo is reported
     before any pixel is warped instead of silently falling back to a GDAL
     default. Bands a dict leaves out keep
-    :data:`~pyramids.base._utils.DEFAULT_RESAMPLING`.
+    :data:`~pyramids.base._resampling.DEFAULT_RESAMPLING`.
 
     Args:
         resampling: `None` (every band keeps the historical nearest-neighbour
@@ -998,7 +1004,7 @@ def _numeric_scalar(other: Real) -> Any:
           ```
 
     See Also:
-        pyramids.base._utils.numpy_to_gdal_dtype: The mapping an object-dtype
+        pyramids.base._dtypes.numpy_to_gdal_dtype: The mapping an object-dtype
             result would fail, which is what this narrowing avoids.
     """
     ordinary = isinstance(other, (int, float, np.integer, np.floating))
@@ -3910,7 +3916,7 @@ class Dataset(RasterBase):
 
         See Also:
             gdal_dtype: The raw GDAL type constants these are derived from.
-            pyramids.base._utils.gdal_dtype_name: The per-code mapping.
+            pyramids.base._dtypes.gdal_dtype_name: The per-code mapping.
         """
         return [gdal_dtype_name(code) for code in self.gdal_dtype]
 
@@ -6084,7 +6090,7 @@ class Dataset(RasterBase):
                 only). `None` (default) keeps the historical nearest-neighbour
                 behaviour for every band. A method name (`"bilinear"`,
                 `"cubic"`, `"average"`, … — any key of
-                :data:`~pyramids.base._utils.INTERPOLATION_METHODS`) applies to
+                :data:`~pyramids.base._resampling.INTERPOLATION_METHODS`) applies to
                 every band, and a `{band name: method}` mapping sets it per
                 band, so a continuous band can be interpolated while a
                 categorical one (a cloud mask, a class map) stays on nearest.

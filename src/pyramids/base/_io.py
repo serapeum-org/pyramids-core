@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import fnmatch
 import gzip
-import itertools
 import ntpath
 import re
 import tarfile
-import time
 import warnings
 import weakref
 import zipfile
@@ -14,9 +12,10 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NoReturn
 
 import numpy as np
-from osgeo import gdal
+from osgeo import gdal, ogr
 
 from pyramids.base import remote
+from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
 from pyramids.base._errors import FileFormatNotSupportedError
 
 if TYPE_CHECKING:
@@ -95,34 +94,23 @@ _VSI_PREFIX_KINDS: dict[str, str] = {
 # or as a file (a single compressed stream, which a plain gzip is)?
 _VSI_STAT_FLAGS = gdal.VSI_STAT_EXISTS_FLAG | gdal.VSI_STAT_NATURE_FLAG
 
-# Process-wide monotonic counter guaranteeing `/vsimem/` path uniqueness.
-# `time.time_ns()` repeats within a clock tick (coarse on Windows), so a
-# strictly increasing counter — not entropy — is what makes successive
-# paths collision-proof within a process run. `next()` on an
-# itertools.count is atomic under the GIL.
-_VSIMEM_COUNTER = itertools.count()
-
 
 def new_vsimem_path(suffix: str = ".tif") -> str:
-    """Return a fresh, unique GDAL ``/vsimem/`` path.
+    """Return a new GDAL `/vsimem/` path, tracked for removal at exit.
 
-    Mirrors :func:`pyramids.feature._ogr._new_vsimem_path` but takes an
-    arbitrary extension so the same scheme can back rasters, NetCDFs, or
-    anything else. The ``<time_ns>_<counter>`` body is collision-proof
-    within a single process run: the strictly increasing counter
-    guarantees uniqueness even when ``time.time_ns()`` repeats within a
-    clock tick.
+    Remove the file with `silent_unlink` when it is no longer needed. Until then it stays in memory;
+    a file nobody removes is released when the process exits.
 
     Args:
         suffix: Extension to append (including the leading dot). Used by
             GDAL as a driver hint when the in-memory bytes have no magic
-            header. Defaults to ``".tif"``.
+            header. Defaults to `".tif"`.
 
     Returns:
-        str: A ``/vsimem/<time>_<counter><suffix>`` path.
+        str: A `/vsimem/vsimem_<uuid><suffix>` path.
 
     Examples:
-        - A path with no explicit suffix lives under ``/vsimem/`` and ends in ``.tif``:
+        - A path with no explicit suffix lives under `/vsimem/` and ends in `.tif`:
             ```python
             >>> from pyramids._io import new_vsimem_path
             >>> p = new_vsimem_path()
@@ -151,23 +139,21 @@ def new_vsimem_path(suffix: str = ".tif") -> str:
         bytes_to_gdal: Uses this to back an in-memory dataset.
         silent_unlink: Removes the path once the dataset is gone.
     """
-    return f"/vsimem/{time.time_ns()}_{next(_VSIMEM_COUNTER)}{suffix}"
+    return mint_vsimem("vsimem", suffix)
 
 
 def silent_unlink(path: str) -> None:
-    """:func:`osgeo.gdal.Unlink` that never raises.
+    """Remove a VSI file and stop tracking its path, without ever raising.
 
-    Safe to register with :func:`weakref.finalize` — under
-    ``gdal.UseExceptions()`` an ``Unlink`` on a path that is already gone
-    raises ``RuntimeError``, which would surface as an "Exception ignored
-    in" message during garbage collection. Swallowing it keeps cleanup
-    quiet and idempotent.
+    Safe to register with `weakref.finalize` — under `gdal.UseExceptions()` an `Unlink` on a path
+    that is already gone raises `RuntimeError`, which would surface as an "Exception ignored in"
+    message during garbage collection. Swallowing it keeps cleanup quiet and idempotent.
 
     Args:
-        path: The ``/vsimem/`` (or other VSI) path to remove.
+        path: The `/vsimem/` (or other VSI) path to remove.
 
     Examples:
-        - An existing ``/vsimem/`` file is removed:
+        - An existing `/vsimem/` file is removed:
             ```python
             >>> from osgeo import gdal
             >>> from pyramids._io import new_vsimem_path, silent_unlink
@@ -181,7 +167,7 @@ def silent_unlink(path: str) -> None:
 
             ```
         - Unlinking a path that does not exist is a quiet no-op (safe inside
-          :func:`weakref.finalize`):
+          `weakref.finalize`):
             ```python
             >>> from pyramids._io import silent_unlink
             >>> silent_unlink("/vsimem/this-path-never-existed.tif")
@@ -195,6 +181,7 @@ def silent_unlink(path: str) -> None:
         gdal.Unlink(path)
     except Exception:  # pragma: no cover  # nosec B110 - cleanup must never raise
         pass
+    unregister_vsimem(path)
 
 
 def read_vsi_bytes(path: str) -> bytes:
@@ -1769,3 +1756,32 @@ class MemoryFile:
     def __exit__(self, *exc: object) -> None:
         """Close the handle on context exit."""
         self.close()
+
+
+def ogr_ds_to_gdal_dataset(ogr_ds: ogr.DataSource) -> gdal.Dataset:
+    """Convert ogr.DataSource object to a gdal.Dataset.
+
+    Args:
+        ogr_ds (ogr.DataSource): OGR data source object.
+
+    Returns:
+        gdal.Dataset: An in-memory GDAL dataset converted from the OGR source.
+    """
+    gdal_ds = gdal.GetDriverByName("MEM").Create("", 0, 0, 0, gdal.GDT_Unknown)
+
+    for i in range(ogr_ds.GetLayerCount()):
+        layer = ogr_ds.GetLayerByIndex(i)
+        gdal_layer = gdal_ds.CreateLayer(
+            layer.GetName(), layer.GetSpatialRef(), layer.GetLayerDefn().GetGeomType()
+        )
+        for field in layer.schema:
+            gdal_layer.CreateField(ogr.FieldDefn(field.name, field.type))
+        for feature in layer:
+            gdal_feature = ogr.Feature(feature.GetDefnRef())
+            gdal_feature.SetGeometry(feature.GetGeometryRef())
+            for field in layer.schema:
+                field_value = feature.GetField(field.name)
+                gdal_feature.SetField(field.name, field_value)
+            gdal_layer.CreateFeature(gdal_feature)
+
+    return gdal_ds

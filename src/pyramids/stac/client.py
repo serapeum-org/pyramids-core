@@ -15,7 +15,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyramids.base._utils import extra_hint, import_pystac_client
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_pystac_client,
+)
 from pyramids.stac.signers import AnonymousSigner, Signer
 
 _STAC_INSTALL_HINT = extra_hint(

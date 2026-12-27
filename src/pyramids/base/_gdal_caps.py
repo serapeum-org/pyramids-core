@@ -25,7 +25,7 @@ _ZARR_V3_STRING_MIN = 3_130_000
 #: Resampling methods whose ``gdal.GRA_*`` constant exists only from a given GDAL
 #: version onward, as ``name -> (attribute, minimum "major.minor")``. The one
 #: place that records which GDAL version each gated method needs; consumed by
-#: :func:`pyramids.base._utils.resolve_resampling` to explain why a method the
+#: :func:`pyramids.base._resampling.resolve_resampling` to explain why a method the
 #: bundled GDAL floor lacks is unavailable.
 VERSION_GATED_RESAMPLING: dict[str, tuple[str, str]] = {
     "sum": ("GRA_Sum", "3.1"),

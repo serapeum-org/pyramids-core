@@ -273,9 +273,9 @@ explicit about it:
   - anything else (Requester-Pays, `GDAL_HTTP_USERPWD`, `GS_*`/`AZURE_*`) **cannot**
     be carried in — the build **warns** and those assets should be read one at a
     time with `load_asset` or fetched with `download_item`.
-- **Redaction everywhere**: a pushed GDAL error handler scrubs the token out of
-  GDAL's `Can't open … Skipping it` stderr messages; `redact()` strips query
-  strings from pyramids' own exceptions/warnings; even `repr(ds)` is redacted.
+- **Redaction**: `redact_credentials()` masks the credentials in the hrefs that the
+  build's own exceptions and warnings name. A pushed GDAL error handler applies it to
+  GDAL's `Can't open … Skipping it` messages, and `repr(ds)` applies it too.
 - **Exposure is called out**: a returned mosaic Dataset carries live
   credentials — `to_file("m.vrt")` writes them into the VRT XML in cleartext,
   and pickling ships them. The docs say to treat such a mosaic as a secret and

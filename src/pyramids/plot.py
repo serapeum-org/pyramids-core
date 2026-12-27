@@ -45,7 +45,11 @@ Available specs:
 from typing import TYPE_CHECKING, Any
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
-from pyramids.base._utils import extra_hint, require_optional
+from pyramids.base._module_dir import lazy_dir
+from pyramids.base._optional_deps import (
+    extra_hint,
+    require_optional,
+)
 
 if TYPE_CHECKING:  # names for static type checkers / IDEs; resolved lazily at runtime
     # Re-exported for typing only (runtime resolution is via ``__getattr__``), so
@@ -114,5 +118,5 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    """List the re-exported spec names (for tab-completion)."""
-    return __all__
+    """List the module's members and the cleopatra specs it forwards."""
+    return lazy_dir(globals(), _CLEO_EXPORTS)
