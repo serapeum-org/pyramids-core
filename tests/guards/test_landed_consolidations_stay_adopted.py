@@ -133,3 +133,25 @@ def test_the_analysis_engine_has_no_band_check_of_its_own():
         f"engines/analysis.py calls validate_band_index at only {calls} site(s), and 10 or more "
         f"adopted it. A method that stopped has very likely written the check out again."
     )
+
+
+def test_a_dotted_operation_path_is_resolved_in_one_place():
+    """Only `base/_engine_path.py` may walk a path such as `"spatial.crop"` to its method.
+
+    Three modules did, each in its own way, and none said which part of a wrong path was wrong
+    (#2060). The two shapes they used are pinned, with the import that replaced them.
+    """
+    walkers = sorted(
+        path
+        for path, text in _sources().items()
+        if ("attrgetter(" in text or 'method_name.split(".")' in text)
+        and not path.endswith("base/_engine_path.py")
+    )
+    assert walkers == [], (
+        f"these modules walk a dotted operation path themselves: {walkers}. "
+        f"Call resolve_operation or call_operation from base/_engine_path.py."
+    )
+    for module in ("dataset/collection.py", "netcdf/netcdf.py", "processing/runner.py"):
+        assert "from pyramids.base._engine_path import" in _read(module), (
+            f"src/pyramids/{module} no longer imports the shared resolver."
+        )

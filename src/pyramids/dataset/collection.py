@@ -23,6 +23,7 @@ from pyramids import _io
 from pyramids.base._cf_history import CFHistoryMixin, stamps_history
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
+from pyramids.base._engine_path import call_operation
 from pyramids.base._errors import (
     AlignmentError,
     DriverNotExistError,
@@ -647,31 +648,6 @@ def _unpack_lazy_timestep(
     return apply_unpack(stored, scale, offset)
 
 
-def _engine_call(method_name: str, dataset: Dataset, *args: Any, **kwargs: Any) -> Any:
-    """Resolve a dotted engine path on `dataset` and call it.
-
-    Module-level so it stays picklable for `dask`. The compute backend's `delayed` seam
-    pickles this callable to the worker **by reference**, so a bound engine method cannot go
-    in its place: `_Engine.__reduce__` reduces any engine to a `_Placeholder`, which carries
-    none of the engine's methods, so the graph fails on the worker under the `processes` and
-    `distributed` schedulers while passing under the threaded default. `ops/reproject.py`'s
-    `_align_sync` exists for the same reason (#1698).
-
-    Args:
-        method_name: Dotted engine path to resolve, e.g. `"spatial.crop"`.
-        dataset: The timestep to resolve it on and call it against.
-        *args: Positional arguments forwarded to the resolved method.
-        **kwargs: Keyword arguments forwarded to the resolved method.
-
-    Returns:
-        Whatever the resolved engine method returns.
-    """
-    bound: Any = dataset
-    for part in method_name.split("."):
-        bound = getattr(bound, part)
-    return bound(*args, **kwargs)
-
-
 def _named_op(method_name: str, *args: Any, **kwargs: Any):
     """A per-timestep callable that dispatches `Dataset.<method_name>`.
 
@@ -687,6 +663,9 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     caller could act on (#1690, #1698). Always name the engine path, never the bare
     attribute: the bare form resolves to the deprecated facade.
 
+    What goes into the graph is :func:`~pyramids.base._engine_path.call_operation` with the
+    dataset and the path, because a bound engine method does not survive the trip to a worker.
+
     Args:
         method_name: Dotted engine path to call on each timestep (`"spatial.crop"`,
             `"spatial.align"`, `"spatial.to_crs"`, `"analysis.apply"`).
@@ -699,10 +678,10 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
 
     def per_step(dataset: Dataset, do_compute: bool) -> Any:
         if do_compute:
-            return _engine_call(method_name, dataset, *args, **kwargs)
+            return call_operation(dataset, method_name, *args, **kwargs)
         return require_backend_method(
             "delayed", "DatasetCollection operations (compute=False)"
-        )(_engine_call, method_name, dataset, *args, **kwargs)
+        )(call_operation, dataset, method_name, *args, **kwargs)
 
     return per_step
 

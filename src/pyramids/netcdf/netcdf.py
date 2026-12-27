@@ -10,7 +10,6 @@ import gc
 import itertools
 import logging
 import math
-import operator
 import os
 import re
 import sys
@@ -41,6 +40,7 @@ from pyramids.base._dtypes import (
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
 )
+from pyramids.base._engine_path import resolve_operation
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._packing import (
     _is_identity_packing,
@@ -8160,14 +8160,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Apply a spatial operation to every gridded variable in the container.
 
         Only variables carrying both spatial axes are cropped / reprojected.
-        Non-spatial auxiliary variables (e.g. ERA5's ``expver`` / ``number``,
-        which have no ``y`` / ``x`` axes) can't go through the raster op, so they
+        Non-spatial auxiliary variables (e.g. ERA5's `expver` / `number`,
+        which have no `y` / `x` axes) can't go through the raster op, so they
         are **carried through unchanged** into the result rather than crashing the
         fan-out.
 
         Args:
-            operation: Name of the Dataset method to call (e.g. "crop").
-            op_kwargs: Keyword arguments to pass to the method.
+            operation: What to call on each variable: a method of the variable (`"crop"`) or
+                the dotted path to one on an engine (`"analysis.clip"`), as
+                :func:`~pyramids.base._engine_path.resolve_operation` reads it.
+            op_kwargs: Keyword arguments to pass to the operation.
+            path: Write the result to this file instead of building it in memory.
+            warn_demoted: Whether to warn about a variable that is carried through although it
+                looks like a grid.
+            value_preserving: `False` for an operation that changes values, such as `clip`.
 
         Returns:
             NetCDFBase: New container with the operation applied to every gridded
@@ -8175,7 +8181,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Raises:
             ValueError: If the container has no data variables, or none of them
-                are spatial (have both ``y`` / ``x`` axes).
+                are spatial (have both `y` / `x` axes).
+            AttributeError: `operation` leads nowhere. The message says which part is wrong.
         """
         names = self.variable_names
         if not names:
@@ -8321,9 +8328,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         result = None
         for var_name in spatial_vars:
             var = self._require_raster_variable(var_name)
-            # `attrgetter`, not `getattr`, so a dotted engine path resolves too
-            # (e.g. `analysis.clip`); a plain name like `crop` is unchanged.
-            var_result = operator.attrgetter(operation)(var)(**op_kwargs)
+            var_result = resolve_operation(var, operation)(**op_kwargs)
             # to_crs returns a VRT — materialize before the source goes
             # out of scope. read_array also squeezes singleton-band 3-D
             # variables to 2-D, so re-expand when the variable carried a

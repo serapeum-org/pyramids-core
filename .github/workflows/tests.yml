@@ -202,6 +202,14 @@ jobs:
             paths: "tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py tests/netcdf/ugrid/test_kerchunk_lazy_e2e.py"
             markexpr: "lazy and not live"
             strict: ""
+          # lazy_workers: a stack-wide operation computed by dask worker processes (#2060). A graph
+          # that carries something a worker cannot unpickle passes under the threaded default, so
+          # only this shows it. It needs the plugin, as mesh_lazy does.
+          - name: lazy_workers
+            env: e2e
+            paths: "tests/dataset/collection/test_collection_lazy_e2e.py"
+            markexpr: "lazy and not live"
+            strict: ""
           # benchmark_smoke: execute every benchmark body ONCE, with timing disabled. This is the
           # pull-request guard the #1865 move did not by itself provide. The suite now lives under
           # tests/ so a sweep of the tree reaches it, but `-m "not benchmark"` keeps it out of every
