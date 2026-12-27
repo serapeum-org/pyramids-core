@@ -225,8 +225,10 @@ class EagerRead(ReadStrategy):
             every band without re-parsing its dimensions here.
             """
             if window is None:
-                return io._ds._iloc(index).ReadAsArray()
-            return io._read_block(index, window)
+                plane = io._ds._iloc(index).ReadAsArray()
+            else:
+                plane = io._read_block(index, window)
+            return plane
 
         # `_stack_bands` owns what `band=None` means: every band stacked on a leading
         # axis, or band 0 read flat on a single-band raster.
