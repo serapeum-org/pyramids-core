@@ -673,13 +673,6 @@ class TestIoAndTerrainSpellingsAgree:
         assert written[0], "the pyramid must hold at least one tile"
         assert written[0] == written[1]
 
-    def test_the_xyz_table_is_identical(self):
-        """`ds.terrain.to_xyz` returns the table `ds.io.to_xyz` does."""
-        dem = _dem_3857(no_data_value=100.0)
-        table = dem.terrain.to_xyz()
-        assert len(table) == 3, "the no-data cell is dropped"
-        assert table.equals(dem.io.to_xyz())
-
 
 class TestDerivedZoom:
     """`max_zoom=None` takes the top level from the source's pixel size."""

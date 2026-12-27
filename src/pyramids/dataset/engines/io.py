@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
+from osgeo_utils import gdal2xyz
 from pandas import DataFrame
 
 from pyramids._io import new_vsimem_path, read_vsi_bytes
@@ -274,8 +275,8 @@ class _IO(_Engine["Dataset"]):
 
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
     `get_block_arrangement`), the writes (`write_array`, `write_target`,
-    `write_lock`, `to_file`, `to_bytes`, plus `to_xyz` and `to_terrain_rgb`,
-    which delegate to `ds.terrain`), the block-wise passes
+    `write_lock`, `to_file`, `to_bytes`, `to_xyz`, and `to_terrain_rgb`,
+    which delegates to `ds.terrain`), the block-wise passes
     (`stream_transform`, `stream_reduce`) and the overview family
     (`overview_count`, `create_overviews`, `recreate_overviews`, `get_overview`,
     `get_overview_dataset`, `read_overview_array`). The same-named facades on `Dataset` were
@@ -3585,7 +3586,13 @@ class _IO(_Engine["Dataset"]):
         Returns:
             DataFrame/File:
                 DataFrame with columns: lon, lat, band_1, band_2,... . If a path is provided the data will be saved to
-                disk as a .xyz file
+                disk as a .xyz file. `lon` and `lat` are the cell centre in the raster's own CRS, and the band values
+                are the stored ones, not unpacked. Cells that are no-data in every selected band are left out, except
+                where the no-data value is `nan`, which matches nothing.
+
+        Raises:
+            TypeError: `bands` is a `bool` or a `str`.
+            ValueError: `bands` is empty or holds an out-of-range index.
 
         Examples:
             - First we will create a dataset from a float32 array with values between 1 and 10, and then we will
@@ -3625,7 +3632,53 @@ class _IO(_Engine["Dataset"]):
 
                 ```
         """
-        return self._ds.terrain.to_xyz(bands=bands, path=path)
+        ds = self._ds
+        selected = normalize_band_selection(
+            bands, ds.band_count, caller="Dataset.to_xyz"
+        )
+        if path is not None:
+            # The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII
+            # writer, exponent/precision formatting and streaming are out of scope here).
+            # `gdal2xyz` numbers bands from 1; the public `bands=` is 0-based, so shift.
+            gdal2xyz.gdal2xyz(
+                ds.raster,
+                str(path),
+                skip_nodata=True,
+                return_np_arrays=False,
+                band_nums=[b + 1 for b in selected],
+            )
+            return None
+        # DataFrame path: the shared flattener, reproducing `gdal2xyz` exactly —
+        #   * `unpack=False` keeps the raw stored counts in the native dtype;
+        #   * cell-centre lon/lat via the full (rotation-aware) affine, matching
+        #     `gt[0] + (col + 0.5) * gt[1] + (row + 0.5) * gt[2]`;
+        #   * skip a cell only when EVERY selected band is nodata there (gdal2xyz's
+        #     whole-pixel `array_equal(src_nodata, pixel)` test), and skip nothing at all
+        #     when any selected band lacks a nodata value.
+        # The match holds while the bands share one storage dtype, as in every raster
+        # `from_array` builds and every GTiff. On a mixed one, such as a VRT of an int16
+        # and a float32 file, the values come back in the bands' common dtype, where
+        # `gdal2xyz` casts every band to the dtype of the raster's first one.
+        values, rows, cols = self._flatten_cells(selected, unpack=False)
+        nodata = [ds.no_data_value[b] for b in selected]
+        if None not in nodata:
+            # Cast the sentinels to the values' dtype exactly as gdal2xyz does
+            # (`np.asarray(src_nodata, dtype=np_dt)`); a NaN sentinel on an integer
+            # raster raises here, matching gdal2xyz — a malformed raster, not a path
+            # this reconstruction is meant to smooth over.
+            sentinels = np.asarray(nodata, dtype=values.dtype)
+            keep = ~np.all(values == sentinels, axis=1)
+            values, rows, cols = values[keep], rows[keep], cols[keep]
+        # Cell-centre lon/lat for the kept cells only — `apply` is element-wise, so this
+        # is identical to masking after, but it never computes or holds coordinates for
+        # dropped nodata cells (matters on a sparse raster).
+        xs, ys = ds.transform.apply(cols, rows, center=True)
+        band_names = [ds.band_names[b] for b in selected]
+        df = pd.DataFrame(columns=["lon", "lat"] + band_names)
+        df["lon"] = xs
+        df["lat"] = ys
+        df[band_names] = values
+        return df
 
     def to_terrain_rgb(
         self,

@@ -1211,7 +1211,7 @@ class Dataset(RasterBase):
 
     @property
     def terrain(self) -> _Terrain:
-        """Terrain engine: slope, aspect, hillshade, terrain-RGB and XYZ export (`ds.terrain`)."""
+        """Terrain engine: slope, aspect, hillshade and terrain-RGB export (`ds.terrain`)."""
         return _Terrain(self)
 
     @property
