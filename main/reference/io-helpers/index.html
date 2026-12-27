@@ -4864,7 +4864,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pyramids.base._utils.reshape_as_image" class="md-nav__link">
+  <a href="#pyramids.base._band_layout.reshape_as_image" class="md-nav__link">
     <span class="md-ellipsis">
       
         reshape_as_image
@@ -4875,7 +4875,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids.base._utils.reshape_as_raster" class="md-nav__link">
+  <a href="#pyramids.base._band_layout.reshape_as_raster" class="md-nav__link">
     <span class="md-ellipsis">
       
         reshape_as_raster
@@ -8099,7 +8099,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pyramids.base._utils.reshape_as_image" class="md-nav__link">
+  <a href="#pyramids.base._band_layout.reshape_as_image" class="md-nav__link">
     <span class="md-ellipsis">
       
         reshape_as_image
@@ -8110,7 +8110,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids.base._utils.reshape_as_raster" class="md-nav__link">
+  <a href="#pyramids.base._band_layout.reshape_as_raster" class="md-nav__link">
     <span class="md-ellipsis">
       
         reshape_as_raster
@@ -8270,7 +8270,20 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1661">1661</a></span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1648">1648</a></span>
+<span class="normal"><a href="#__codelineno-0-1649">1649</a></span>
+<span class="normal"><a href="#__codelineno-0-1650">1650</a></span>
+<span class="normal"><a href="#__codelineno-0-1651">1651</a></span>
+<span class="normal"><a href="#__codelineno-0-1652">1652</a></span>
+<span class="normal"><a href="#__codelineno-0-1653">1653</a></span>
+<span class="normal"><a href="#__codelineno-0-1654">1654</a></span>
+<span class="normal"><a href="#__codelineno-0-1655">1655</a></span>
+<span class="normal"><a href="#__codelineno-0-1656">1656</a></span>
+<span class="normal"><a href="#__codelineno-0-1657">1657</a></span>
+<span class="normal"><a href="#__codelineno-0-1658">1658</a></span>
+<span class="normal"><a href="#__codelineno-0-1659">1659</a></span>
+<span class="normal"><a href="#__codelineno-0-1660">1660</a></span>
+<span class="normal"><a href="#__codelineno-0-1661">1661</a></span>
 <span class="normal"><a href="#__codelineno-0-1662">1662</a></span>
 <span class="normal"><a href="#__codelineno-0-1663">1663</a></span>
 <span class="normal"><a href="#__codelineno-0-1664">1664</a></span>
@@ -8367,130 +8380,117 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <span class="normal"><a href="#__codelineno-0-1755">1755</a></span>
 <span class="normal"><a href="#__codelineno-0-1756">1756</a></span>
 <span class="normal"><a href="#__codelineno-0-1757">1757</a></span>
-<span class="normal"><a href="#__codelineno-0-1758">1758</a></span>
-<span class="normal"><a href="#__codelineno-0-1759">1759</a></span>
-<span class="normal"><a href="#__codelineno-0-1760">1760</a></span>
-<span class="normal"><a href="#__codelineno-0-1761">1761</a></span>
-<span class="normal"><a href="#__codelineno-0-1762">1762</a></span>
-<span class="normal"><a href="#__codelineno-0-1763">1763</a></span>
-<span class="normal"><a href="#__codelineno-0-1764">1764</a></span>
-<span class="normal"><a href="#__codelineno-0-1765">1765</a></span>
-<span class="normal"><a href="#__codelineno-0-1766">1766</a></span>
-<span class="normal"><a href="#__codelineno-0-1767">1767</a></span>
-<span class="normal"><a href="#__codelineno-0-1768">1768</a></span>
-<span class="normal"><a href="#__codelineno-0-1769">1769</a></span>
-<span class="normal"><a href="#__codelineno-0-1770">1770</a></span>
-<span class="normal"><a href="#__codelineno-0-1771">1771</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1661" name="__codelineno-0-1661"></a><span class="k">class</span><span class="w"> </span><span class="nc">MemoryFile</span><span class="p">:</span>
-<a id="__codelineno-0-1662" name="__codelineno-0-1662"></a><span class="w">    </span><span class="sd">"""An in-memory, VSI-backed raster file handle with deterministic cleanup.</span>
-<a id="__codelineno-0-1663" name="__codelineno-0-1663"></a>
-<a id="__codelineno-0-1664" name="__codelineno-0-1664"></a><span class="sd">    Wraps a GDAL ``/vsimem/`` path so a raster can be built or staged in memory</span>
-<a id="__codelineno-0-1665" name="__codelineno-0-1665"></a><span class="sd">    and handed to code that needs a filesystem-like path, then read back as bytes</span>
-<a id="__codelineno-0-1666" name="__codelineno-0-1666"></a><span class="sd">    or opened as a :class:`~pyramids.dataset.Dataset`. The backing buffer is</span>
-<a id="__codelineno-0-1667" name="__codelineno-0-1667"></a><span class="sd">    unlinked when the handle is closed (or when the object is garbage-collected,</span>
-<a id="__codelineno-0-1668" name="__codelineno-0-1668"></a><span class="sd">    via :func:`weakref.finalize`).</span>
+<span class="normal"><a href="#__codelineno-0-1758">1758</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1648" name="__codelineno-0-1648"></a><span class="k">class</span><span class="w"> </span><span class="nc">MemoryFile</span><span class="p">:</span>
+<a id="__codelineno-0-1649" name="__codelineno-0-1649"></a><span class="w">    </span><span class="sd">"""An in-memory, VSI-backed raster file handle with deterministic cleanup.</span>
+<a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>
+<a id="__codelineno-0-1651" name="__codelineno-0-1651"></a><span class="sd">    Wraps a GDAL ``/vsimem/`` path so a raster can be built or staged in memory</span>
+<a id="__codelineno-0-1652" name="__codelineno-0-1652"></a><span class="sd">    and handed to code that needs a filesystem-like path, then read back as bytes</span>
+<a id="__codelineno-0-1653" name="__codelineno-0-1653"></a><span class="sd">    or opened as a :class:`~pyramids.dataset.Dataset`. The backing buffer is</span>
+<a id="__codelineno-0-1654" name="__codelineno-0-1654"></a><span class="sd">    unlinked when the handle is closed (or when the object is garbage-collected,</span>
+<a id="__codelineno-0-1655" name="__codelineno-0-1655"></a><span class="sd">    via :func:`weakref.finalize`).</span>
+<a id="__codelineno-0-1656" name="__codelineno-0-1656"></a>
+<a id="__codelineno-0-1657" name="__codelineno-0-1657"></a><span class="sd">    It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids</span>
+<a id="__codelineno-0-1658" name="__codelineno-0-1658"></a><span class="sd">    :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see</span>
+<a id="__codelineno-0-1659" name="__codelineno-0-1659"></a><span class="sd">    :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.</span>
+<a id="__codelineno-0-1660" name="__codelineno-0-1660"></a>
+<a id="__codelineno-0-1661" name="__codelineno-0-1661"></a><span class="sd">    Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or</span>
+<a id="__codelineno-0-1662" name="__codelineno-0-1662"></a><span class="sd">    :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which</span>
+<a id="__codelineno-0-1663" name="__codelineno-0-1663"></a><span class="sd">    does not target VSI paths). :attr:`name` is still a real ``/vsimem/`` path for</span>
+<a id="__codelineno-0-1664" name="__codelineno-0-1664"></a><span class="sd">    GDAL/VSI-aware consumers that accept one.</span>
+<a id="__codelineno-0-1665" name="__codelineno-0-1665"></a>
+<a id="__codelineno-0-1666" name="__codelineno-0-1666"></a><span class="sd">    An in-memory dataset opened from a ``MemoryFile`` should be consumed before the</span>
+<a id="__codelineno-0-1667" name="__codelineno-0-1667"></a><span class="sd">    ``MemoryFile`` is closed (closing unlinks the shared buffer), and such datasets</span>
+<a id="__codelineno-0-1668" name="__codelineno-0-1668"></a><span class="sd">    are not picklable.</span>
 <a id="__codelineno-0-1669" name="__codelineno-0-1669"></a>
-<a id="__codelineno-0-1670" name="__codelineno-0-1670"></a><span class="sd">    It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids</span>
-<a id="__codelineno-0-1671" name="__codelineno-0-1671"></a><span class="sd">    :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see</span>
-<a id="__codelineno-0-1672" name="__codelineno-0-1672"></a><span class="sd">    :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.</span>
-<a id="__codelineno-0-1673" name="__codelineno-0-1673"></a>
-<a id="__codelineno-0-1674" name="__codelineno-0-1674"></a><span class="sd">    Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or</span>
-<a id="__codelineno-0-1675" name="__codelineno-0-1675"></a><span class="sd">    :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which</span>
-<a id="__codelineno-0-1676" name="__codelineno-0-1676"></a><span class="sd">    does not target VSI paths). :attr:`name` is still a real ``/vsimem/`` path for</span>
-<a id="__codelineno-0-1677" name="__codelineno-0-1677"></a><span class="sd">    GDAL/VSI-aware consumers that accept one.</span>
-<a id="__codelineno-0-1678" name="__codelineno-0-1678"></a>
-<a id="__codelineno-0-1679" name="__codelineno-0-1679"></a><span class="sd">    An in-memory dataset opened from a ``MemoryFile`` should be consumed before the</span>
-<a id="__codelineno-0-1680" name="__codelineno-0-1680"></a><span class="sd">    ``MemoryFile`` is closed (closing unlinks the shared buffer), and such datasets</span>
-<a id="__codelineno-0-1681" name="__codelineno-0-1681"></a><span class="sd">    are not picklable.</span>
-<a id="__codelineno-0-1682" name="__codelineno-0-1682"></a>
-<a id="__codelineno-0-1683" name="__codelineno-0-1683"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1684" name="__codelineno-0-1684"></a><span class="sd">        data: Optional raster bytes to stage immediately. When ``None`` (default)</span>
-<a id="__codelineno-0-1685" name="__codelineno-0-1685"></a><span class="sd">            the handle just reserves a ``/vsimem/`` path to be written by other code.</span>
-<a id="__codelineno-0-1686" name="__codelineno-0-1686"></a><span class="sd">        suffix: File-name suffix for the minted path (controls the format GDAL infers).</span>
-<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a>
-<a id="__codelineno-0-1688" name="__codelineno-0-1688"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1689" name="__codelineno-0-1689"></a><span class="sd">        - Stage bytes and open them as a Dataset:</span>
-<a id="__codelineno-0-1690" name="__codelineno-0-1690"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1691" name="__codelineno-0-1691"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1692" name="__codelineno-0-1692"></a><span class="sd">            &gt;&gt;&gt; from pyramids import MemoryFile</span>
-<a id="__codelineno-0-1693" name="__codelineno-0-1693"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-1694" name="__codelineno-0-1694"></a><span class="sd">            &gt;&gt;&gt; ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)</span>
-<a id="__codelineno-0-1695" name="__codelineno-0-1695"></a><span class="sd">            &gt;&gt;&gt; data = Dataset.from_array(np.ones((1, 3, 4), np.float32), geo_ref=ref).io.to_bytes()</span>
-<a id="__codelineno-0-1696" name="__codelineno-0-1696"></a><span class="sd">            &gt;&gt;&gt; with MemoryFile(data) as mf:</span>
-<a id="__codelineno-0-1697" name="__codelineno-0-1697"></a><span class="sd">            ...     mf.open().shape</span>
-<a id="__codelineno-0-1698" name="__codelineno-0-1698"></a><span class="sd">            (1, 3, 4)</span>
-<a id="__codelineno-0-1699" name="__codelineno-0-1699"></a>
-<a id="__codelineno-0-1700" name="__codelineno-0-1700"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1701" name="__codelineno-0-1701"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1702" name="__codelineno-0-1702"></a>
-<a id="__codelineno-0-1703" name="__codelineno-0-1703"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-<a id="__codelineno-0-1704" name="__codelineno-0-1704"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1705" name="__codelineno-0-1705"></a>        <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1706" name="__codelineno-0-1706"></a>        <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1707" name="__codelineno-0-1707"></a>        <span class="n">suffix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">".tif"</span><span class="p">,</span>
-<a id="__codelineno-0-1708" name="__codelineno-0-1708"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1709" name="__codelineno-0-1709"></a>        <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
-<a id="__codelineno-0-1710" name="__codelineno-0-1710"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
-<a id="__codelineno-0-1711" name="__codelineno-0-1711"></a>                <span class="sa">f</span><span class="s2">"data must be bytes-like or None, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span>
-<a id="__codelineno-0-1712" name="__codelineno-0-1712"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span> <span class="o">=</span> <span class="n">new_vsimem_path</span><span class="p">(</span><span class="n">suffix</span><span class="p">)</span>
-<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">False</span>
-<a id="__codelineno-0-1715" name="__codelineno-0-1715"></a>        <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1716" name="__codelineno-0-1716"></a>            <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
-<a id="__codelineno-0-1717" name="__codelineno-0-1717"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">finalize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">silent_unlink</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
+<a id="__codelineno-0-1670" name="__codelineno-0-1670"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1671" name="__codelineno-0-1671"></a><span class="sd">        data: Optional raster bytes to stage immediately. When ``None`` (default)</span>
+<a id="__codelineno-0-1672" name="__codelineno-0-1672"></a><span class="sd">            the handle just reserves a ``/vsimem/`` path to be written by other code.</span>
+<a id="__codelineno-0-1673" name="__codelineno-0-1673"></a><span class="sd">        suffix: File-name suffix for the minted path (controls the format GDAL infers).</span>
+<a id="__codelineno-0-1674" name="__codelineno-0-1674"></a>
+<a id="__codelineno-0-1675" name="__codelineno-0-1675"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1676" name="__codelineno-0-1676"></a><span class="sd">        - Stage bytes and open them as a Dataset:</span>
+<a id="__codelineno-0-1677" name="__codelineno-0-1677"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1678" name="__codelineno-0-1678"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1679" name="__codelineno-0-1679"></a><span class="sd">            &gt;&gt;&gt; from pyramids import MemoryFile</span>
+<a id="__codelineno-0-1680" name="__codelineno-0-1680"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-1681" name="__codelineno-0-1681"></a><span class="sd">            &gt;&gt;&gt; ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)</span>
+<a id="__codelineno-0-1682" name="__codelineno-0-1682"></a><span class="sd">            &gt;&gt;&gt; data = Dataset.from_array(np.ones((1, 3, 4), np.float32), geo_ref=ref).io.to_bytes()</span>
+<a id="__codelineno-0-1683" name="__codelineno-0-1683"></a><span class="sd">            &gt;&gt;&gt; with MemoryFile(data) as mf:</span>
+<a id="__codelineno-0-1684" name="__codelineno-0-1684"></a><span class="sd">            ...     mf.open().shape</span>
+<a id="__codelineno-0-1685" name="__codelineno-0-1685"></a><span class="sd">            (1, 3, 4)</span>
+<a id="__codelineno-0-1686" name="__codelineno-0-1686"></a>
+<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1688" name="__codelineno-0-1688"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1689" name="__codelineno-0-1689"></a>
+<a id="__codelineno-0-1690" name="__codelineno-0-1690"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<a id="__codelineno-0-1691" name="__codelineno-0-1691"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1692" name="__codelineno-0-1692"></a>        <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1693" name="__codelineno-0-1693"></a>        <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1694" name="__codelineno-0-1694"></a>        <span class="n">suffix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">".tif"</span><span class="p">,</span>
+<a id="__codelineno-0-1695" name="__codelineno-0-1695"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1696" name="__codelineno-0-1696"></a>        <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
+<a id="__codelineno-0-1697" name="__codelineno-0-1697"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+<a id="__codelineno-0-1698" name="__codelineno-0-1698"></a>                <span class="sa">f</span><span class="s2">"data must be bytes-like or None, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span>
+<a id="__codelineno-0-1699" name="__codelineno-0-1699"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1700" name="__codelineno-0-1700"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_path</span> <span class="o">=</span> <span class="n">new_vsimem_path</span><span class="p">(</span><span class="n">suffix</span><span class="p">)</span>
+<a id="__codelineno-0-1701" name="__codelineno-0-1701"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">False</span>
+<a id="__codelineno-0-1702" name="__codelineno-0-1702"></a>        <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1703" name="__codelineno-0-1703"></a>            <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
+<a id="__codelineno-0-1704" name="__codelineno-0-1704"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">finalize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">silent_unlink</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
+<a id="__codelineno-0-1705" name="__codelineno-0-1705"></a>
+<a id="__codelineno-0-1706" name="__codelineno-0-1706"></a>    <span class="nd">@property</span>
+<a id="__codelineno-0-1707" name="__codelineno-0-1707"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="__codelineno-0-1708" name="__codelineno-0-1708"></a><span class="w">        </span><span class="sd">"""The ``/vsimem/`` path (usable anywhere GDAL accepts a path)."""</span>
+<a id="__codelineno-0-1709" name="__codelineno-0-1709"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1710" name="__codelineno-0-1710"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_path</span>
+<a id="__codelineno-0-1711" name="__codelineno-0-1711"></a>
+<a id="__codelineno-0-1712" name="__codelineno-0-1712"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
+<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a><span class="w">        </span><span class="sd">"""Open the in-memory file as a pyramids :class:`~pyramids.dataset.Dataset`."""</span>
+<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1715" name="__codelineno-0-1715"></a>        <span class="c1"># Local import breaks the pyramids.dataset &lt;-&gt; pyramids._io import cycle</span>
+<a id="__codelineno-0-1716" name="__codelineno-0-1716"></a>        <span class="c1"># (dataset.py imports _io at module load).</span>
+<a id="__codelineno-0-1717" name="__codelineno-0-1717"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-0-1718" name="__codelineno-0-1718"></a>
-<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a>    <span class="nd">@property</span>
-<a id="__codelineno-0-1720" name="__codelineno-0-1720"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-1721" name="__codelineno-0-1721"></a><span class="w">        </span><span class="sd">"""The ``/vsimem/`` path (usable anywhere GDAL accepts a path)."""</span>
-<a id="__codelineno-0-1722" name="__codelineno-0-1722"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1723" name="__codelineno-0-1723"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_path</span>
-<a id="__codelineno-0-1724" name="__codelineno-0-1724"></a>
-<a id="__codelineno-0-1725" name="__codelineno-0-1725"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
-<a id="__codelineno-0-1726" name="__codelineno-0-1726"></a><span class="w">        </span><span class="sd">"""Open the in-memory file as a pyramids :class:`~pyramids.dataset.Dataset`."""</span>
+<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a>        <span class="k">return</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
+<a id="__codelineno-0-1720" name="__codelineno-0-1720"></a>
+<a id="__codelineno-0-1721" name="__codelineno-0-1721"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1722" name="__codelineno-0-1722"></a><span class="w">        </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
+<a id="__codelineno-0-1723" name="__codelineno-0-1723"></a>
+<a id="__codelineno-0-1724" name="__codelineno-0-1724"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1725" name="__codelineno-0-1725"></a><span class="sd">            data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
+<a id="__codelineno-0-1726" name="__codelineno-0-1726"></a><span class="sd">        """</span>
 <a id="__codelineno-0-1727" name="__codelineno-0-1727"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1728" name="__codelineno-0-1728"></a>        <span class="c1"># Local import breaks the pyramids.dataset &lt;-&gt; pyramids._io import cycle</span>
-<a id="__codelineno-0-1729" name="__codelineno-0-1729"></a>        <span class="c1"># (dataset.py imports _io at module load).</span>
-<a id="__codelineno-0-1730" name="__codelineno-0-1730"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
+<a id="__codelineno-0-1728" name="__codelineno-0-1728"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
+<a id="__codelineno-0-1729" name="__codelineno-0-1729"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"data must be bytes-like, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+<a id="__codelineno-0-1730" name="__codelineno-0-1730"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
 <a id="__codelineno-0-1731" name="__codelineno-0-1731"></a>
-<a id="__codelineno-0-1732" name="__codelineno-0-1732"></a>        <span class="k">return</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
-<a id="__codelineno-0-1733" name="__codelineno-0-1733"></a>
-<a id="__codelineno-0-1734" name="__codelineno-0-1734"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="w">        </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
-<a id="__codelineno-0-1736" name="__codelineno-0-1736"></a>
-<a id="__codelineno-0-1737" name="__codelineno-0-1737"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1738" name="__codelineno-0-1738"></a><span class="sd">            data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
-<a id="__codelineno-0-1739" name="__codelineno-0-1739"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1740" name="__codelineno-0-1740"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1741" name="__codelineno-0-1741"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
-<a id="__codelineno-0-1742" name="__codelineno-0-1742"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"data must be bytes-like, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-<a id="__codelineno-0-1743" name="__codelineno-0-1743"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
-<a id="__codelineno-0-1744" name="__codelineno-0-1744"></a>
-<a id="__codelineno-0-1745" name="__codelineno-0-1745"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
-<a id="__codelineno-0-1746" name="__codelineno-0-1746"></a><span class="w">        </span><span class="sd">"""Return the current encoded bytes of the in-memory file.</span>
-<a id="__codelineno-0-1747" name="__codelineno-0-1747"></a>
-<a id="__codelineno-0-1748" name="__codelineno-0-1748"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-1749" name="__codelineno-0-1749"></a><span class="sd">            FileNotFoundError: Nothing has been written to the handle yet.</span>
-<a id="__codelineno-0-1750" name="__codelineno-0-1750"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1751" name="__codelineno-0-1751"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1752" name="__codelineno-0-1752"></a>        <span class="k">return</span> <span class="n">read_vsi_bytes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
-<a id="__codelineno-0-1753" name="__codelineno-0-1753"></a>
-<a id="__codelineno-0-1754" name="__codelineno-0-1754"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1755" name="__codelineno-0-1755"></a><span class="w">        </span><span class="sd">"""Unlink the backing ``/vsimem/`` buffer (idempotent)."""</span>
-<a id="__codelineno-0-1756" name="__codelineno-0-1756"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
-<a id="__codelineno-0-1757" name="__codelineno-0-1757"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span><span class="p">()</span>
-<a id="__codelineno-0-1758" name="__codelineno-0-1758"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="__codelineno-0-1759" name="__codelineno-0-1759"></a>
-<a id="__codelineno-0-1760" name="__codelineno-0-1760"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_check_open</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1761" name="__codelineno-0-1761"></a><span class="w">        </span><span class="sd">"""Raise if the handle has been closed."""</span>
-<a id="__codelineno-0-1762" name="__codelineno-0-1762"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
-<a id="__codelineno-0-1763" name="__codelineno-0-1763"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"MemoryFile is closed."</span><span class="p">)</span>
-<a id="__codelineno-0-1764" name="__codelineno-0-1764"></a>
-<a id="__codelineno-0-1765" name="__codelineno-0-1765"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MemoryFile</span><span class="p">:</span>
-<a id="__codelineno-0-1766" name="__codelineno-0-1766"></a><span class="w">        </span><span class="sd">"""Enter the context, returning the handle."""</span>
-<a id="__codelineno-0-1767" name="__codelineno-0-1767"></a>        <span class="k">return</span> <span class="bp">self</span>
-<a id="__codelineno-0-1768" name="__codelineno-0-1768"></a>
-<a id="__codelineno-0-1769" name="__codelineno-0-1769"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1770" name="__codelineno-0-1770"></a><span class="w">        </span><span class="sd">"""Close the handle on context exit."""</span>
-<a id="__codelineno-0-1771" name="__codelineno-0-1771"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+<a id="__codelineno-0-1732" name="__codelineno-0-1732"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+<a id="__codelineno-0-1733" name="__codelineno-0-1733"></a><span class="w">        </span><span class="sd">"""Return the current encoded bytes of the in-memory file.</span>
+<a id="__codelineno-0-1734" name="__codelineno-0-1734"></a>
+<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="sd">        Raises:</span>
+<a id="__codelineno-0-1736" name="__codelineno-0-1736"></a><span class="sd">            FileNotFoundError: Nothing has been written to the handle yet.</span>
+<a id="__codelineno-0-1737" name="__codelineno-0-1737"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1738" name="__codelineno-0-1738"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1739" name="__codelineno-0-1739"></a>        <span class="k">return</span> <span class="n">read_vsi_bytes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
+<a id="__codelineno-0-1740" name="__codelineno-0-1740"></a>
+<a id="__codelineno-0-1741" name="__codelineno-0-1741"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1742" name="__codelineno-0-1742"></a><span class="w">        </span><span class="sd">"""Unlink the backing ``/vsimem/`` buffer (idempotent)."""</span>
+<a id="__codelineno-0-1743" name="__codelineno-0-1743"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
+<a id="__codelineno-0-1744" name="__codelineno-0-1744"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span><span class="p">()</span>
+<a id="__codelineno-0-1745" name="__codelineno-0-1745"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>
+<a id="__codelineno-0-1746" name="__codelineno-0-1746"></a>
+<a id="__codelineno-0-1747" name="__codelineno-0-1747"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_check_open</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1748" name="__codelineno-0-1748"></a><span class="w">        </span><span class="sd">"""Raise if the handle has been closed."""</span>
+<a id="__codelineno-0-1749" name="__codelineno-0-1749"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
+<a id="__codelineno-0-1750" name="__codelineno-0-1750"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"MemoryFile is closed."</span><span class="p">)</span>
+<a id="__codelineno-0-1751" name="__codelineno-0-1751"></a>
+<a id="__codelineno-0-1752" name="__codelineno-0-1752"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MemoryFile</span><span class="p">:</span>
+<a id="__codelineno-0-1753" name="__codelineno-0-1753"></a><span class="w">        </span><span class="sd">"""Enter the context, returning the handle."""</span>
+<a id="__codelineno-0-1754" name="__codelineno-0-1754"></a>        <span class="k">return</span> <span class="bp">self</span>
+<a id="__codelineno-0-1755" name="__codelineno-0-1755"></a>
+<a id="__codelineno-0-1756" name="__codelineno-0-1756"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1757" name="__codelineno-0-1757"></a><span class="w">        </span><span class="sd">"""Close the handle on context exit."""</span>
+<a id="__codelineno-0-1758" name="__codelineno-0-1758"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -8545,21 +8545,21 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1725">1725</a></span>
-<span class="normal"><a href="#__codelineno-0-1726">1726</a></span>
-<span class="normal"><a href="#__codelineno-0-1727">1727</a></span>
-<span class="normal"><a href="#__codelineno-0-1728">1728</a></span>
-<span class="normal"><a href="#__codelineno-0-1729">1729</a></span>
-<span class="normal"><a href="#__codelineno-0-1730">1730</a></span>
-<span class="normal"><a href="#__codelineno-0-1731">1731</a></span>
-<span class="normal"><a href="#__codelineno-0-1732">1732</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1725" name="__codelineno-0-1725"></a><span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
-<a id="__codelineno-0-1726" name="__codelineno-0-1726"></a><span class="w">    </span><span class="sd">"""Open the in-memory file as a pyramids :class:`~pyramids.dataset.Dataset`."""</span>
-<a id="__codelineno-0-1727" name="__codelineno-0-1727"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1728" name="__codelineno-0-1728"></a>    <span class="c1"># Local import breaks the pyramids.dataset &lt;-&gt; pyramids._io import cycle</span>
-<a id="__codelineno-0-1729" name="__codelineno-0-1729"></a>    <span class="c1"># (dataset.py imports _io at module load).</span>
-<a id="__codelineno-0-1730" name="__codelineno-0-1730"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
-<a id="__codelineno-0-1731" name="__codelineno-0-1731"></a>
-<a id="__codelineno-0-1732" name="__codelineno-0-1732"></a>    <span class="k">return</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1712">1712</a></span>
+<span class="normal"><a href="#__codelineno-0-1713">1713</a></span>
+<span class="normal"><a href="#__codelineno-0-1714">1714</a></span>
+<span class="normal"><a href="#__codelineno-0-1715">1715</a></span>
+<span class="normal"><a href="#__codelineno-0-1716">1716</a></span>
+<span class="normal"><a href="#__codelineno-0-1717">1717</a></span>
+<span class="normal"><a href="#__codelineno-0-1718">1718</a></span>
+<span class="normal"><a href="#__codelineno-0-1719">1719</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1712" name="__codelineno-0-1712"></a><span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
+<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a><span class="w">    </span><span class="sd">"""Open the in-memory file as a pyramids :class:`~pyramids.dataset.Dataset`."""</span>
+<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1715" name="__codelineno-0-1715"></a>    <span class="c1"># Local import breaks the pyramids.dataset &lt;-&gt; pyramids._io import cycle</span>
+<a id="__codelineno-0-1716" name="__codelineno-0-1716"></a>    <span class="c1"># (dataset.py imports _io at module load).</span>
+<a id="__codelineno-0-1717" name="__codelineno-0-1717"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
+<a id="__codelineno-0-1718" name="__codelineno-0-1718"></a>
+<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a>    <span class="k">return</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8613,25 +8613,25 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1734">1734</a></span>
-<span class="normal"><a href="#__codelineno-0-1735">1735</a></span>
-<span class="normal"><a href="#__codelineno-0-1736">1736</a></span>
-<span class="normal"><a href="#__codelineno-0-1737">1737</a></span>
-<span class="normal"><a href="#__codelineno-0-1738">1738</a></span>
-<span class="normal"><a href="#__codelineno-0-1739">1739</a></span>
-<span class="normal"><a href="#__codelineno-0-1740">1740</a></span>
-<span class="normal"><a href="#__codelineno-0-1741">1741</a></span>
-<span class="normal"><a href="#__codelineno-0-1742">1742</a></span>
-<span class="normal"><a href="#__codelineno-0-1743">1743</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1734" name="__codelineno-0-1734"></a><span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="w">    </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
-<a id="__codelineno-0-1736" name="__codelineno-0-1736"></a>
-<a id="__codelineno-0-1737" name="__codelineno-0-1737"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1738" name="__codelineno-0-1738"></a><span class="sd">        data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
-<a id="__codelineno-0-1739" name="__codelineno-0-1739"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1740" name="__codelineno-0-1740"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1741" name="__codelineno-0-1741"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
-<a id="__codelineno-0-1742" name="__codelineno-0-1742"></a>        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"data must be bytes-like, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-<a id="__codelineno-0-1743" name="__codelineno-0-1743"></a>    <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1721">1721</a></span>
+<span class="normal"><a href="#__codelineno-0-1722">1722</a></span>
+<span class="normal"><a href="#__codelineno-0-1723">1723</a></span>
+<span class="normal"><a href="#__codelineno-0-1724">1724</a></span>
+<span class="normal"><a href="#__codelineno-0-1725">1725</a></span>
+<span class="normal"><a href="#__codelineno-0-1726">1726</a></span>
+<span class="normal"><a href="#__codelineno-0-1727">1727</a></span>
+<span class="normal"><a href="#__codelineno-0-1728">1728</a></span>
+<span class="normal"><a href="#__codelineno-0-1729">1729</a></span>
+<span class="normal"><a href="#__codelineno-0-1730">1730</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1721" name="__codelineno-0-1721"></a><span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="nb">bytearray</span> <span class="o">|</span> <span class="nb">memoryview</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1722" name="__codelineno-0-1722"></a><span class="w">    </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
+<a id="__codelineno-0-1723" name="__codelineno-0-1723"></a>
+<a id="__codelineno-0-1724" name="__codelineno-0-1724"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1725" name="__codelineno-0-1725"></a><span class="sd">        data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
+<a id="__codelineno-0-1726" name="__codelineno-0-1726"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1727" name="__codelineno-0-1727"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1728" name="__codelineno-0-1728"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
+<a id="__codelineno-0-1729" name="__codelineno-0-1729"></a>        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"data must be bytes-like, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+<a id="__codelineno-0-1730" name="__codelineno-0-1730"></a>    <span class="n">gdal</span><span class="o">.</span><span class="n">FileFromMemBuffer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8677,21 +8677,21 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1745">1745</a></span>
-<span class="normal"><a href="#__codelineno-0-1746">1746</a></span>
-<span class="normal"><a href="#__codelineno-0-1747">1747</a></span>
-<span class="normal"><a href="#__codelineno-0-1748">1748</a></span>
-<span class="normal"><a href="#__codelineno-0-1749">1749</a></span>
-<span class="normal"><a href="#__codelineno-0-1750">1750</a></span>
-<span class="normal"><a href="#__codelineno-0-1751">1751</a></span>
-<span class="normal"><a href="#__codelineno-0-1752">1752</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1745" name="__codelineno-0-1745"></a><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
-<a id="__codelineno-0-1746" name="__codelineno-0-1746"></a><span class="w">    </span><span class="sd">"""Return the current encoded bytes of the in-memory file.</span>
-<a id="__codelineno-0-1747" name="__codelineno-0-1747"></a>
-<a id="__codelineno-0-1748" name="__codelineno-0-1748"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-1749" name="__codelineno-0-1749"></a><span class="sd">        FileNotFoundError: Nothing has been written to the handle yet.</span>
-<a id="__codelineno-0-1750" name="__codelineno-0-1750"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1751" name="__codelineno-0-1751"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
-<a id="__codelineno-0-1752" name="__codelineno-0-1752"></a>    <span class="k">return</span> <span class="n">read_vsi_bytes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1732">1732</a></span>
+<span class="normal"><a href="#__codelineno-0-1733">1733</a></span>
+<span class="normal"><a href="#__codelineno-0-1734">1734</a></span>
+<span class="normal"><a href="#__codelineno-0-1735">1735</a></span>
+<span class="normal"><a href="#__codelineno-0-1736">1736</a></span>
+<span class="normal"><a href="#__codelineno-0-1737">1737</a></span>
+<span class="normal"><a href="#__codelineno-0-1738">1738</a></span>
+<span class="normal"><a href="#__codelineno-0-1739">1739</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1732" name="__codelineno-0-1732"></a><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+<a id="__codelineno-0-1733" name="__codelineno-0-1733"></a><span class="w">    </span><span class="sd">"""Return the current encoded bytes of the in-memory file.</span>
+<a id="__codelineno-0-1734" name="__codelineno-0-1734"></a>
+<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-1736" name="__codelineno-0-1736"></a><span class="sd">        FileNotFoundError: Nothing has been written to the handle yet.</span>
+<a id="__codelineno-0-1737" name="__codelineno-0-1737"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1738" name="__codelineno-0-1738"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
+<a id="__codelineno-0-1739" name="__codelineno-0-1739"></a>    <span class="k">return</span> <span class="n">read_vsi_bytes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_path</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8714,15 +8714,15 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1754">1754</a></span>
-<span class="normal"><a href="#__codelineno-0-1755">1755</a></span>
-<span class="normal"><a href="#__codelineno-0-1756">1756</a></span>
-<span class="normal"><a href="#__codelineno-0-1757">1757</a></span>
-<span class="normal"><a href="#__codelineno-0-1758">1758</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1754" name="__codelineno-0-1754"></a><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1755" name="__codelineno-0-1755"></a><span class="w">    </span><span class="sd">"""Unlink the backing ``/vsimem/`` buffer (idempotent)."""</span>
-<a id="__codelineno-0-1756" name="__codelineno-0-1756"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
-<a id="__codelineno-0-1757" name="__codelineno-0-1757"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span><span class="p">()</span>
-<a id="__codelineno-0-1758" name="__codelineno-0-1758"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1741">1741</a></span>
+<span class="normal"><a href="#__codelineno-0-1742">1742</a></span>
+<span class="normal"><a href="#__codelineno-0-1743">1743</a></span>
+<span class="normal"><a href="#__codelineno-0-1744">1744</a></span>
+<span class="normal"><a href="#__codelineno-0-1745">1745</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1741" name="__codelineno-0-1741"></a><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1742" name="__codelineno-0-1742"></a><span class="w">    </span><span class="sd">"""Unlink the backing ``/vsimem/`` buffer (idempotent)."""</span>
+<a id="__codelineno-0-1743" name="__codelineno-0-1743"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span><span class="p">:</span>
+<a id="__codelineno-0-1744" name="__codelineno-0-1744"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_finalizer</span><span class="p">()</span>
+<a id="__codelineno-0-1745" name="__codelineno-0-1745"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_closed</span> <span class="o">=</span> <span class="kc">True</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8745,11 +8745,11 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1765">1765</a></span>
-<span class="normal"><a href="#__codelineno-0-1766">1766</a></span>
-<span class="normal"><a href="#__codelineno-0-1767">1767</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1765" name="__codelineno-0-1765"></a><span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MemoryFile</span><span class="p">:</span>
-<a id="__codelineno-0-1766" name="__codelineno-0-1766"></a><span class="w">    </span><span class="sd">"""Enter the context, returning the handle."""</span>
-<a id="__codelineno-0-1767" name="__codelineno-0-1767"></a>    <span class="k">return</span> <span class="bp">self</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1752">1752</a></span>
+<span class="normal"><a href="#__codelineno-0-1753">1753</a></span>
+<span class="normal"><a href="#__codelineno-0-1754">1754</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1752" name="__codelineno-0-1752"></a><span class="k">def</span><span class="w"> </span><span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MemoryFile</span><span class="p">:</span>
+<a id="__codelineno-0-1753" name="__codelineno-0-1753"></a><span class="w">    </span><span class="sd">"""Enter the context, returning the handle."""</span>
+<a id="__codelineno-0-1754" name="__codelineno-0-1754"></a>    <span class="k">return</span> <span class="bp">self</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8772,11 +8772,11 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/base/_io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1769">1769</a></span>
-<span class="normal"><a href="#__codelineno-0-1770">1770</a></span>
-<span class="normal"><a href="#__codelineno-0-1771">1771</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1769" name="__codelineno-0-1769"></a><span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1770" name="__codelineno-0-1770"></a><span class="w">    </span><span class="sd">"""Close the handle on context exit."""</span>
-<a id="__codelineno-0-1771" name="__codelineno-0-1771"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1756">1756</a></span>
+<span class="normal"><a href="#__codelineno-0-1757">1757</a></span>
+<span class="normal"><a href="#__codelineno-0-1758">1758</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1756" name="__codelineno-0-1756"></a><span class="k">def</span><span class="w"> </span><span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">exc</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1757" name="__codelineno-0-1757"></a><span class="w">    </span><span class="sd">"""Close the handle on context exit."""</span>
+<a id="__codelineno-0-1758" name="__codelineno-0-1758"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8797,10 +8797,10 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <div class="doc doc-object doc-function">
 
 
-<h3 id="pyramids.base._utils.reshape_as_image" class="doc doc-heading"><a href="#pyramids.base._utils.reshape_as_image" class="toclink">
-            <code class="highlight language-python"><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_utils</span><span class="o">.</span><span class="n">reshape_as_image</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span></code>
+<h3 id="pyramids.base._band_layout.reshape_as_image" class="doc doc-heading"><a href="#pyramids.base._band_layout.reshape_as_image" class="toclink">
+            <code class="highlight language-python"><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_band_layout</span><span class="o">.</span><span class="n">reshape_as_image</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span></code>
 
-</a><a href="#pyramids.base._utils.reshape_as_image" class="headerlink" title="Permanent link">#</a></h3>
+</a><a href="#pyramids.base._band_layout.reshape_as_image" class="headerlink" title="Permanent link">#</a></h3>
 
 
     <div class="doc doc-contents first">
@@ -8896,7 +8896,7 @@ gain a band axis first, e.g. <code>arr[None]</code>).</p>
     <ul>
 <li>Move the band axis last for display:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">reshape_as_image</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._band_layout</span><span class="w"> </span><span class="kn">import</span> <span class="n">reshape_as_image</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reshape_as_image</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">)))</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
 </code></pre></div></li>
@@ -8904,78 +8904,78 @@ gain a band axis first, e.g. <code>arr[None]</code>).</p>
 
 
             <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/pyramids/base/_utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-2007">2007</a></span>
-<span class="normal"><a href="#__codelineno-0-2008">2008</a></span>
-<span class="normal"><a href="#__codelineno-0-2009">2009</a></span>
-<span class="normal"><a href="#__codelineno-0-2010">2010</a></span>
-<span class="normal"><a href="#__codelineno-0-2011">2011</a></span>
-<span class="normal"><a href="#__codelineno-0-2012">2012</a></span>
-<span class="normal"><a href="#__codelineno-0-2013">2013</a></span>
-<span class="normal"><a href="#__codelineno-0-2014">2014</a></span>
-<span class="normal"><a href="#__codelineno-0-2015">2015</a></span>
-<span class="normal"><a href="#__codelineno-0-2016">2016</a></span>
-<span class="normal"><a href="#__codelineno-0-2017">2017</a></span>
-<span class="normal"><a href="#__codelineno-0-2018">2018</a></span>
-<span class="normal"><a href="#__codelineno-0-2019">2019</a></span>
-<span class="normal"><a href="#__codelineno-0-2020">2020</a></span>
-<span class="normal"><a href="#__codelineno-0-2021">2021</a></span>
-<span class="normal"><a href="#__codelineno-0-2022">2022</a></span>
-<span class="normal"><a href="#__codelineno-0-2023">2023</a></span>
-<span class="normal"><a href="#__codelineno-0-2024">2024</a></span>
-<span class="normal"><a href="#__codelineno-0-2025">2025</a></span>
-<span class="normal"><a href="#__codelineno-0-2026">2026</a></span>
-<span class="normal"><a href="#__codelineno-0-2027">2027</a></span>
-<span class="normal"><a href="#__codelineno-0-2028">2028</a></span>
-<span class="normal"><a href="#__codelineno-0-2029">2029</a></span>
-<span class="normal"><a href="#__codelineno-0-2030">2030</a></span>
-<span class="normal"><a href="#__codelineno-0-2031">2031</a></span>
-<span class="normal"><a href="#__codelineno-0-2032">2032</a></span>
-<span class="normal"><a href="#__codelineno-0-2033">2033</a></span>
-<span class="normal"><a href="#__codelineno-0-2034">2034</a></span>
-<span class="normal"><a href="#__codelineno-0-2035">2035</a></span>
-<span class="normal"><a href="#__codelineno-0-2036">2036</a></span>
-<span class="normal"><a href="#__codelineno-0-2037">2037</a></span>
-<span class="normal"><a href="#__codelineno-0-2038">2038</a></span>
-<span class="normal"><a href="#__codelineno-0-2039">2039</a></span>
-<span class="normal"><a href="#__codelineno-0-2040">2040</a></span>
-<span class="normal"><a href="#__codelineno-0-2041">2041</a></span>
-<span class="normal"><a href="#__codelineno-0-2042">2042</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2007" name="__codelineno-0-2007"></a><span class="k">def</span><span class="w"> </span><span class="nf">reshape_as_image</span><span class="p">(</span><span class="n">arr</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<a id="__codelineno-0-2008" name="__codelineno-0-2008"></a><span class="w">    </span><span class="sd">"""Reshape a band-first ``(bands, rows, cols)`` array to band-last ``(rows, cols, bands)``.</span>
-<a id="__codelineno-0-2009" name="__codelineno-0-2009"></a>
-<a id="__codelineno-0-2010" name="__codelineno-0-2010"></a><span class="sd">    pyramids and GDAL use the band-first layout (``Dataset.read_array`` returns</span>
-<a id="__codelineno-0-2011" name="__codelineno-0-2011"></a><span class="sd">    ``(bands, rows, cols)``), while matplotlib / PIL and most image tooling expect</span>
-<a id="__codelineno-0-2012" name="__codelineno-0-2012"></a><span class="sd">    the band-last ``(rows, cols, bands)`` layout. This is the inverse of</span>
-<a id="__codelineno-0-2013" name="__codelineno-0-2013"></a><span class="sd">    :func:`reshape_as_raster`. Masked arrays are preserved.</span>
-<a id="__codelineno-0-2014" name="__codelineno-0-2014"></a>
-<a id="__codelineno-0-2015" name="__codelineno-0-2015"></a><span class="sd">    Returns a view with permuted strides (no copy); wrap it in</span>
-<a id="__codelineno-0-2016" name="__codelineno-0-2016"></a><span class="sd">    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.</span>
-<a id="__codelineno-0-2017" name="__codelineno-0-2017"></a>
-<a id="__codelineno-0-2018" name="__codelineno-0-2018"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-2019" name="__codelineno-0-2019"></a><span class="sd">        arr: A 3-D ``(bands, rows, cols)`` array.</span>
-<a id="__codelineno-0-2020" name="__codelineno-0-2020"></a>
-<a id="__codelineno-0-2021" name="__codelineno-0-2021"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-2022" name="__codelineno-0-2022"></a><span class="sd">        np.ndarray: The same data viewed as ``(rows, cols, bands)``.</span>
-<a id="__codelineno-0-2023" name="__codelineno-0-2023"></a>
-<a id="__codelineno-0-2024" name="__codelineno-0-2024"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-2025" name="__codelineno-0-2025"></a><span class="sd">        ValueError: If ``arr`` is not 3-D (a single-band ``(rows, cols)`` array must</span>
-<a id="__codelineno-0-2026" name="__codelineno-0-2026"></a><span class="sd">            gain a band axis first, e.g. ``arr[None]``).</span>
-<a id="__codelineno-0-2027" name="__codelineno-0-2027"></a>
-<a id="__codelineno-0-2028" name="__codelineno-0-2028"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-2029" name="__codelineno-0-2029"></a><span class="sd">        - Move the band axis last for display:</span>
-<a id="__codelineno-0-2030" name="__codelineno-0-2030"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-2031" name="__codelineno-0-2031"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2032" name="__codelineno-0-2032"></a><span class="sd">            &gt;&gt;&gt; from pyramids.base._utils import reshape_as_image</span>
-<a id="__codelineno-0-2033" name="__codelineno-0-2033"></a><span class="sd">            &gt;&gt;&gt; reshape_as_image(np.zeros((3, 4, 5))).shape</span>
-<a id="__codelineno-0-2034" name="__codelineno-0-2034"></a><span class="sd">            (4, 5, 3)</span>
-<a id="__codelineno-0-2035" name="__codelineno-0-2035"></a>
-<a id="__codelineno-0-2036" name="__codelineno-0-2036"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-2037" name="__codelineno-0-2037"></a><span class="sd">    """</span>
-<a id="__codelineno-0-2038" name="__codelineno-0-2038"></a>    <span class="k">if</span> <span class="n">arr</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
-<a id="__codelineno-0-2039" name="__codelineno-0-2039"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-2040" name="__codelineno-0-2040"></a>            <span class="sa">f</span><span class="s2">"expected a 3-D (bands, rows, cols) array, got ndim=</span><span class="si">{</span><span class="n">arr</span><span class="o">.</span><span class="n">ndim</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-2041" name="__codelineno-0-2041"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2042" name="__codelineno-0-2042"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">moveaxis</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+              <summary>Source code in <code>src/pyramids/base/_band_layout.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-10">10</a></span>
+<span class="normal"><a href="#__codelineno-0-11">11</a></span>
+<span class="normal"><a href="#__codelineno-0-12">12</a></span>
+<span class="normal"><a href="#__codelineno-0-13">13</a></span>
+<span class="normal"><a href="#__codelineno-0-14">14</a></span>
+<span class="normal"><a href="#__codelineno-0-15">15</a></span>
+<span class="normal"><a href="#__codelineno-0-16">16</a></span>
+<span class="normal"><a href="#__codelineno-0-17">17</a></span>
+<span class="normal"><a href="#__codelineno-0-18">18</a></span>
+<span class="normal"><a href="#__codelineno-0-19">19</a></span>
+<span class="normal"><a href="#__codelineno-0-20">20</a></span>
+<span class="normal"><a href="#__codelineno-0-21">21</a></span>
+<span class="normal"><a href="#__codelineno-0-22">22</a></span>
+<span class="normal"><a href="#__codelineno-0-23">23</a></span>
+<span class="normal"><a href="#__codelineno-0-24">24</a></span>
+<span class="normal"><a href="#__codelineno-0-25">25</a></span>
+<span class="normal"><a href="#__codelineno-0-26">26</a></span>
+<span class="normal"><a href="#__codelineno-0-27">27</a></span>
+<span class="normal"><a href="#__codelineno-0-28">28</a></span>
+<span class="normal"><a href="#__codelineno-0-29">29</a></span>
+<span class="normal"><a href="#__codelineno-0-30">30</a></span>
+<span class="normal"><a href="#__codelineno-0-31">31</a></span>
+<span class="normal"><a href="#__codelineno-0-32">32</a></span>
+<span class="normal"><a href="#__codelineno-0-33">33</a></span>
+<span class="normal"><a href="#__codelineno-0-34">34</a></span>
+<span class="normal"><a href="#__codelineno-0-35">35</a></span>
+<span class="normal"><a href="#__codelineno-0-36">36</a></span>
+<span class="normal"><a href="#__codelineno-0-37">37</a></span>
+<span class="normal"><a href="#__codelineno-0-38">38</a></span>
+<span class="normal"><a href="#__codelineno-0-39">39</a></span>
+<span class="normal"><a href="#__codelineno-0-40">40</a></span>
+<span class="normal"><a href="#__codelineno-0-41">41</a></span>
+<span class="normal"><a href="#__codelineno-0-42">42</a></span>
+<span class="normal"><a href="#__codelineno-0-43">43</a></span>
+<span class="normal"><a href="#__codelineno-0-44">44</a></span>
+<span class="normal"><a href="#__codelineno-0-45">45</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-10" name="__codelineno-0-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">reshape_as_image</span><span class="p">(</span><span class="n">arr</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11"></a><span class="w">    </span><span class="sd">"""Reshape a band-first ``(bands, rows, cols)`` array to band-last ``(rows, cols, bands)``.</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12"></a>
+<a id="__codelineno-0-13" name="__codelineno-0-13"></a><span class="sd">    pyramids and GDAL use the band-first layout (``Dataset.read_array`` returns</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14"></a><span class="sd">    ``(bands, rows, cols)``), while matplotlib / PIL and most image tooling expect</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15"></a><span class="sd">    the band-last ``(rows, cols, bands)`` layout. This is the inverse of</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16"></a><span class="sd">    :func:`reshape_as_raster`. Masked arrays are preserved.</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17"></a>
+<a id="__codelineno-0-18" name="__codelineno-0-18"></a><span class="sd">    Returns a view with permuted strides (no copy); wrap it in</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19"></a><span class="sd">    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20"></a>
+<a id="__codelineno-0-21" name="__codelineno-0-21"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22"></a><span class="sd">        arr: A 3-D ``(bands, rows, cols)`` array.</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23"></a>
+<a id="__codelineno-0-24" name="__codelineno-0-24"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25"></a><span class="sd">        np.ndarray: The same data viewed as ``(rows, cols, bands)``.</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26"></a>
+<a id="__codelineno-0-27" name="__codelineno-0-27"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28"></a><span class="sd">        ValueError: If ``arr`` is not 3-D (a single-band ``(rows, cols)`` array must</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29"></a><span class="sd">            gain a band axis first, e.g. ``arr[None]``).</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30"></a>
+<a id="__codelineno-0-31" name="__codelineno-0-31"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32"></a><span class="sd">        - Move the band axis last for display:</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35"></a><span class="sd">            &gt;&gt;&gt; from pyramids.base._band_layout import reshape_as_image</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36"></a><span class="sd">            &gt;&gt;&gt; reshape_as_image(np.zeros((3, 4, 5))).shape</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37"></a><span class="sd">            (4, 5, 3)</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38"></a>
+<a id="__codelineno-0-39" name="__codelineno-0-39"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40"></a><span class="sd">    """</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41"></a>    <span class="k">if</span> <span class="n">arr</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43"></a>            <span class="sa">f</span><span class="s2">"expected a 3-D (bands, rows, cols) array, got ndim=</span><span class="si">{</span><span class="n">arr</span><span class="o">.</span><span class="n">ndim</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44"></a>        <span class="p">)</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">moveaxis</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8985,10 +8985,10 @@ gain a band axis first, e.g. <code>arr[None]</code>).</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="pyramids.base._utils.reshape_as_raster" class="doc doc-heading"><a href="#pyramids.base._utils.reshape_as_raster" class="toclink">
-            <code class="highlight language-python"><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_utils</span><span class="o">.</span><span class="n">reshape_as_raster</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span></code>
+<h3 id="pyramids.base._band_layout.reshape_as_raster" class="doc doc-heading"><a href="#pyramids.base._band_layout.reshape_as_raster" class="toclink">
+            <code class="highlight language-python"><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_band_layout</span><span class="o">.</span><span class="n">reshape_as_raster</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span></code>
 
-</a><a href="#pyramids.base._utils.reshape_as_raster" class="headerlink" title="Permanent link">#</a></h3>
+</a><a href="#pyramids.base._band_layout.reshape_as_raster" class="headerlink" title="Permanent link">#</a></h3>
 
 
     <div class="doc doc-contents first">
@@ -9082,7 +9082,7 @@ pyramids use. Masked arrays are preserved.</p>
     <ul>
 <li>Move the band axis first for writing:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">reshape_as_raster</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._band_layout</span><span class="w"> </span><span class="kn">import</span> <span class="n">reshape_as_raster</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reshape_as_raster</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
 </code></pre></div></li>
@@ -9090,74 +9090,74 @@ pyramids use. Masked arrays are preserved.</p>
 
 
             <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/pyramids/base/_utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-2045">2045</a></span>
-<span class="normal"><a href="#__codelineno-0-2046">2046</a></span>
-<span class="normal"><a href="#__codelineno-0-2047">2047</a></span>
-<span class="normal"><a href="#__codelineno-0-2048">2048</a></span>
-<span class="normal"><a href="#__codelineno-0-2049">2049</a></span>
-<span class="normal"><a href="#__codelineno-0-2050">2050</a></span>
-<span class="normal"><a href="#__codelineno-0-2051">2051</a></span>
-<span class="normal"><a href="#__codelineno-0-2052">2052</a></span>
-<span class="normal"><a href="#__codelineno-0-2053">2053</a></span>
-<span class="normal"><a href="#__codelineno-0-2054">2054</a></span>
-<span class="normal"><a href="#__codelineno-0-2055">2055</a></span>
-<span class="normal"><a href="#__codelineno-0-2056">2056</a></span>
-<span class="normal"><a href="#__codelineno-0-2057">2057</a></span>
-<span class="normal"><a href="#__codelineno-0-2058">2058</a></span>
-<span class="normal"><a href="#__codelineno-0-2059">2059</a></span>
-<span class="normal"><a href="#__codelineno-0-2060">2060</a></span>
-<span class="normal"><a href="#__codelineno-0-2061">2061</a></span>
-<span class="normal"><a href="#__codelineno-0-2062">2062</a></span>
-<span class="normal"><a href="#__codelineno-0-2063">2063</a></span>
-<span class="normal"><a href="#__codelineno-0-2064">2064</a></span>
-<span class="normal"><a href="#__codelineno-0-2065">2065</a></span>
-<span class="normal"><a href="#__codelineno-0-2066">2066</a></span>
-<span class="normal"><a href="#__codelineno-0-2067">2067</a></span>
-<span class="normal"><a href="#__codelineno-0-2068">2068</a></span>
-<span class="normal"><a href="#__codelineno-0-2069">2069</a></span>
-<span class="normal"><a href="#__codelineno-0-2070">2070</a></span>
-<span class="normal"><a href="#__codelineno-0-2071">2071</a></span>
-<span class="normal"><a href="#__codelineno-0-2072">2072</a></span>
-<span class="normal"><a href="#__codelineno-0-2073">2073</a></span>
-<span class="normal"><a href="#__codelineno-0-2074">2074</a></span>
-<span class="normal"><a href="#__codelineno-0-2075">2075</a></span>
-<span class="normal"><a href="#__codelineno-0-2076">2076</a></span>
-<span class="normal"><a href="#__codelineno-0-2077">2077</a></span>
-<span class="normal"><a href="#__codelineno-0-2078">2078</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2045" name="__codelineno-0-2045"></a><span class="k">def</span><span class="w"> </span><span class="nf">reshape_as_raster</span><span class="p">(</span><span class="n">arr</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<a id="__codelineno-0-2046" name="__codelineno-0-2046"></a><span class="w">    </span><span class="sd">"""Reshape a band-last ``(rows, cols, bands)`` array to band-first ``(bands, rows, cols)``.</span>
-<a id="__codelineno-0-2047" name="__codelineno-0-2047"></a>
-<a id="__codelineno-0-2048" name="__codelineno-0-2048"></a><span class="sd">    The inverse of :func:`reshape_as_image`: converts image-style ``(rows, cols,</span>
-<a id="__codelineno-0-2049" name="__codelineno-0-2049"></a><span class="sd">    bands)`` arrays back to the band-first ``(bands, rows, cols)`` layout GDAL and</span>
-<a id="__codelineno-0-2050" name="__codelineno-0-2050"></a><span class="sd">    pyramids use. Masked arrays are preserved.</span>
-<a id="__codelineno-0-2051" name="__codelineno-0-2051"></a>
-<a id="__codelineno-0-2052" name="__codelineno-0-2052"></a><span class="sd">    Returns a view with permuted strides (no copy); wrap it in</span>
-<a id="__codelineno-0-2053" name="__codelineno-0-2053"></a><span class="sd">    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.</span>
-<a id="__codelineno-0-2054" name="__codelineno-0-2054"></a>
-<a id="__codelineno-0-2055" name="__codelineno-0-2055"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-2056" name="__codelineno-0-2056"></a><span class="sd">        arr: A 3-D ``(rows, cols, bands)`` array.</span>
-<a id="__codelineno-0-2057" name="__codelineno-0-2057"></a>
-<a id="__codelineno-0-2058" name="__codelineno-0-2058"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-2059" name="__codelineno-0-2059"></a><span class="sd">        np.ndarray: The same data viewed as ``(bands, rows, cols)``.</span>
-<a id="__codelineno-0-2060" name="__codelineno-0-2060"></a>
-<a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">        ValueError: If ``arr`` is not 3-D.</span>
-<a id="__codelineno-0-2063" name="__codelineno-0-2063"></a>
-<a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-2065" name="__codelineno-0-2065"></a><span class="sd">        - Move the band axis first for writing:</span>
-<a id="__codelineno-0-2066" name="__codelineno-0-2066"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">            &gt;&gt;&gt; from pyramids.base._utils import reshape_as_raster</span>
-<a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">            &gt;&gt;&gt; reshape_as_raster(np.zeros((4, 5, 3))).shape</span>
-<a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">            (3, 4, 5)</span>
-<a id="__codelineno-0-2071" name="__codelineno-0-2071"></a>
-<a id="__codelineno-0-2072" name="__codelineno-0-2072"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">    """</span>
-<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a>    <span class="k">if</span> <span class="n">arr</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
-<a id="__codelineno-0-2075" name="__codelineno-0-2075"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-2076" name="__codelineno-0-2076"></a>            <span class="sa">f</span><span class="s2">"expected a 3-D (rows, cols, bands) array, got ndim=</span><span class="si">{</span><span class="n">arr</span><span class="o">.</span><span class="n">ndim</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-2077" name="__codelineno-0-2077"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2078" name="__codelineno-0-2078"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">moveaxis</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+              <summary>Source code in <code>src/pyramids/base/_band_layout.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-48">48</a></span>
+<span class="normal"><a href="#__codelineno-0-49">49</a></span>
+<span class="normal"><a href="#__codelineno-0-50">50</a></span>
+<span class="normal"><a href="#__codelineno-0-51">51</a></span>
+<span class="normal"><a href="#__codelineno-0-52">52</a></span>
+<span class="normal"><a href="#__codelineno-0-53">53</a></span>
+<span class="normal"><a href="#__codelineno-0-54">54</a></span>
+<span class="normal"><a href="#__codelineno-0-55">55</a></span>
+<span class="normal"><a href="#__codelineno-0-56">56</a></span>
+<span class="normal"><a href="#__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#__codelineno-0-66">66</a></span>
+<span class="normal"><a href="#__codelineno-0-67">67</a></span>
+<span class="normal"><a href="#__codelineno-0-68">68</a></span>
+<span class="normal"><a href="#__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#__codelineno-0-77">77</a></span>
+<span class="normal"><a href="#__codelineno-0-78">78</a></span>
+<span class="normal"><a href="#__codelineno-0-79">79</a></span>
+<span class="normal"><a href="#__codelineno-0-80">80</a></span>
+<span class="normal"><a href="#__codelineno-0-81">81</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-48" name="__codelineno-0-48"></a><span class="k">def</span><span class="w"> </span><span class="nf">reshape_as_raster</span><span class="p">(</span><span class="n">arr</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49"></a><span class="w">    </span><span class="sd">"""Reshape a band-last ``(rows, cols, bands)`` array to band-first ``(bands, rows, cols)``.</span>
+<a id="__codelineno-0-50" name="__codelineno-0-50"></a>
+<a id="__codelineno-0-51" name="__codelineno-0-51"></a><span class="sd">    The inverse of :func:`reshape_as_image`: converts image-style ``(rows, cols,</span>
+<a id="__codelineno-0-52" name="__codelineno-0-52"></a><span class="sd">    bands)`` arrays back to the band-first ``(bands, rows, cols)`` layout GDAL and</span>
+<a id="__codelineno-0-53" name="__codelineno-0-53"></a><span class="sd">    pyramids use. Masked arrays are preserved.</span>
+<a id="__codelineno-0-54" name="__codelineno-0-54"></a>
+<a id="__codelineno-0-55" name="__codelineno-0-55"></a><span class="sd">    Returns a view with permuted strides (no copy); wrap it in</span>
+<a id="__codelineno-0-56" name="__codelineno-0-56"></a><span class="sd">    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.</span>
+<a id="__codelineno-0-57" name="__codelineno-0-57"></a>
+<a id="__codelineno-0-58" name="__codelineno-0-58"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-59" name="__codelineno-0-59"></a><span class="sd">        arr: A 3-D ``(rows, cols, bands)`` array.</span>
+<a id="__codelineno-0-60" name="__codelineno-0-60"></a>
+<a id="__codelineno-0-61" name="__codelineno-0-61"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-62" name="__codelineno-0-62"></a><span class="sd">        np.ndarray: The same data viewed as ``(bands, rows, cols)``.</span>
+<a id="__codelineno-0-63" name="__codelineno-0-63"></a>
+<a id="__codelineno-0-64" name="__codelineno-0-64"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-65" name="__codelineno-0-65"></a><span class="sd">        ValueError: If ``arr`` is not 3-D.</span>
+<a id="__codelineno-0-66" name="__codelineno-0-66"></a>
+<a id="__codelineno-0-67" name="__codelineno-0-67"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-68" name="__codelineno-0-68"></a><span class="sd">        - Move the band axis first for writing:</span>
+<a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-70" name="__codelineno-0-70"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-71" name="__codelineno-0-71"></a><span class="sd">            &gt;&gt;&gt; from pyramids.base._band_layout import reshape_as_raster</span>
+<a id="__codelineno-0-72" name="__codelineno-0-72"></a><span class="sd">            &gt;&gt;&gt; reshape_as_raster(np.zeros((4, 5, 3))).shape</span>
+<a id="__codelineno-0-73" name="__codelineno-0-73"></a><span class="sd">            (3, 4, 5)</span>
+<a id="__codelineno-0-74" name="__codelineno-0-74"></a>
+<a id="__codelineno-0-75" name="__codelineno-0-75"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-76" name="__codelineno-0-76"></a><span class="sd">    """</span>
+<a id="__codelineno-0-77" name="__codelineno-0-77"></a>    <span class="k">if</span> <span class="n">arr</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
+<a id="__codelineno-0-78" name="__codelineno-0-78"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="__codelineno-0-79" name="__codelineno-0-79"></a>            <span class="sa">f</span><span class="s2">"expected a 3-D (rows, cols, bands) array, got ndim=</span><span class="si">{</span><span class="n">arr</span><span class="o">.</span><span class="n">ndim</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-80" name="__codelineno-0-80"></a>        <span class="p">)</span>
+<a id="__codelineno-0-81" name="__codelineno-0-81"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">moveaxis</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

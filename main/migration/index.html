@@ -8475,6 +8475,52 @@ every deprecated call site:</p>
 <p>This catches the deprecations; the hard behavior changes do <strong>not</strong> warn — search for them manually.</p>
 <h2 id="base"><a class="toclink" href="#base">base</a><a class="headerlink" href="#base" title="Permanent link">#</a></h2>
 <h3 id="unreleased"><a class="toclink" href="#unreleased">unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">#</a></h3>
+<p><strong><code>pyramids.base._utils</code> is removed.</strong> It is split into one module per concept, and the old path raises
+<code>ModuleNotFoundError</code>. It was a private module, but this guide used to point at it for <code>apply_unpack</code>, so update
+any import you have. No name or signature changed.</p>
+<table>
+<thead>
+<tr>
+<th>Import</th>
+<th>New module</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apply_unpack</code>, <code>carry_packing</code>, <code>carry_band_packing</code>, <code>write_packing</code></td>
+<td><code>pyramids.base._packing</code></td>
+</tr>
+<tr>
+<td><code>numpy_to_gdal_dtype</code>, <code>gdal_to_numpy_dtype</code>, <code>gdal_dtype_name</code>, <code>DTYPE_CONVERSION_DF</code> and the other type tables</td>
+<td><code>pyramids.base._dtypes</code></td>
+</tr>
+<tr>
+<td><code>resolve_resampling</code>, <code>INTERPOLATION_METHODS</code>, <code>DEFAULT_RESAMPLING</code>, <code>resolve_cog_predictor</code></td>
+<td><code>pyramids.base._resampling</code></td>
+</tr>
+<tr>
+<td><code>Catalog</code>, <code>get_catalog</code></td>
+<td><code>pyramids.base._catalog</code></td>
+</tr>
+<tr>
+<td><code>require_optional</code>, <code>extra_hint</code> and the <code>import_*</code> helpers</td>
+<td><code>pyramids.base._optional_deps</code></td>
+</tr>
+<tr>
+<td><code>color_name_to_gdal_constant</code>, <code>gdal_constant_to_color_name</code></td>
+<td><code>pyramids.base._color_interp</code></td>
+</tr>
+<tr>
+<td><code>reshape_as_image</code>, <code>reshape_as_raster</code></td>
+<td>import them from <code>pyramids</code></td>
+</tr>
+<tr>
+<td><code>ogr_ds_to_gdal_dataset</code></td>
+<td><code>pyramids.base._io</code></td>
+</tr>
+</tbody>
+</table>
+<p>A lazy backend should import <code>apply_unpack</code> from <code>pyramids.lazy_support</code>, which is unchanged.</p>
 <p><strong><code>RasterLike</code> and <code>SpatialObject</code> no longer require the raster operations.</strong> The structural types in
 <code>pyramids.base.protocols</code> declared twelve members that moved to the engines — <code>crop</code>, <code>to_crs</code>, <code>overlay</code>,
 <code>extract</code>, <code>read_array</code>, <code>to_file</code>, <code>change_no_data_value</code> and the overview family — so <code>Dataset</code> had
@@ -11055,10 +11101,10 @@ parameters (<code>coords</code>, <code>x_dim</code>, <code>y_dim</code>) into th
 <a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf._lazy</span><span class="w"> </span><span class="kn">import</span> <span class="n">_apply_unpack</span>
 <a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="c1"># After</span>
 <a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabeledArray</span>
-<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_unpack</span>  <span class="c1"># canonical home</span>
+<a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base._packing</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_unpack</span>  <span class="c1"># canonical home</span>
 </code></pre></div>
 <p>The <code>pyramids.netcdf._lazy.apply_unpack</code> / <code>_apply_unpack</code> re-export still resolves but is <strong>deprecated</strong> — import
-<code>apply_unpack</code> from <code>pyramids.base._utils</code>. The <code>_lazy</code> alias ships with the lazy layer and will leave core when that
+<code>apply_unpack</code> from <code>pyramids.base._packing</code>. The <code>_lazy</code> alias ships with the lazy layer and will leave core when that
 layer is extracted (see the lazy-plugin extraction plan, issue #1455).</p>
 <p>Also: the private modules <code>_kerchunk.py</code> -&gt; <code>_kerchunk_facade.py</code> and <code>_kerchunk_native.py</code> -&gt; <code>_kerchunk_builder.py</code>
 were renamed. They are internal — use <code>NetCDF.to_kerchunk</code> / <code>NetCDF.combine_kerchunk</code> rather than importing them.</p>

@@ -6494,6 +6494,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The plugin seams">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-rules-of-each-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The rules of each seam
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -7876,6 +7893,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The plugin seams">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-rules-of-each-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The rules of each seam
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -7954,8 +7988,8 @@ only the group name and never imports a plugin. A bare pyramids install therefor
 an optional backend is imported only when a source actually needs it.</p>
 <p>Already-published plugins are listed in the <a href="../plugins/">Plugins &amp; extensions catalog</a>.</p>
 <h2 id="the-plugin-seams"><a class="toclink" href="#the-plugin-seams">The plugin seams</a><a class="headerlink" href="#the-plugin-seams" title="Permanent link">#</a></h2>
-<p>Each seam is an entry-point group with a small, versioned contract and (for the driver seams) a <strong>conformance
-kit</strong> you can assert against in your own test suite. Pick the one that matches what you are adding:</p>
+<p>Each seam is an entry-point group with a small contract and a <strong>conformance kit</strong> you can assert against in your own
+test suite. Pick the one that matches what you are adding:</p>
 <table>
 <thead>
 <tr>
@@ -7982,10 +8016,17 @@ kit</strong> you can assert against in your own test suite. Pick the one that ma
 <td><a href="../reference/feature/writing-a-vector-driver/">Writing a vector driver</a></td>
 </tr>
 <tr>
+<td>A station / cross-section sampling format</td>
+<td><code>pyramids.sampling_drivers</code></td>
+<td><code>SamplingDriver</code> protocol</td>
+<td><code>pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms</code></td>
+<td>read the <code>SamplingDriver</code> protocol in <code>pyramids.feature._sampling_drivers</code></td>
+</tr>
+<tr>
 <td>An unstructured-mesh format</td>
 <td><code>pyramids.mesh_drivers</code></td>
 <td><code>MeshDriver</code> protocol</td>
-<td>—</td>
+<td><code>pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms</code></td>
 <td><a href="../reference/netcdf/ugrid/writing-a-mesh-driver/">Writing a mesh driver</a></td>
 </tr>
 <tr>
@@ -7998,24 +8039,120 @@ kit</strong> you can assert against in your own test suite. Pick the one that ma
 </tbody>
 </table>
 <p>The renderers a plugin registers show up in <a href="../reference/plot-backends/">Plot backends</a> once it is installed.</p>
-<p>A fifth seam, <code>pyramids.compute_backend</code>, is different in kind: it is a <strong>single-backend</strong> hook (one engine serves
+<p>A sixth seam, <code>pyramids.compute_backend</code>, is different in kind: it is a <strong>single-backend</strong> hook (one engine serves
 the whole lazy/dask layer, not a family of named drivers), contracted by the <code>ComputeBackend</code> protocol in
 <code>pyramids.base</code>. It is filled by <code>pyramids-lazy</code> (see the <a href="../plugins/">Plugins &amp; extensions catalog</a>); replacing
 it is an advanced, rarely needed task, so it has no author guide of its own — read the protocol and the plugin's
 source if you need to.</p>
-<p>A sixth seam, <code>pyramids.gdal_plugin_path</code>, is lower-level still: it contributes a directory of <strong>compiled GDAL
+<p>A seventh seam, <code>pyramids.gpu_backend</code>, is the GPU counterpart of the compute backend: a single-backend hook
+contracted by the <code>GpuBackend</code> protocol in <code>pyramids.base</code>, filled by <code>pyramids-cuda</code>. Unlike the compute backend
+it is <strong>optional at the point of use</strong>: with no GPU backend installed core runs on the CPU silently, and with one that
+is installed but unusable (it fails to load, or declares too old an <code>api_version</code>) it warns and runs on the CPU. Like
+<code>compute_backend</code>, it has no author guide of its own.</p>
+<p>An eighth seam, <code>pyramids.gdal_plugin_path</code>, is lower-level still: it contributes a directory of <strong>compiled GDAL
 driver plugins</strong> rather than Python code, so its contract is a path, not a protocol. A distribution registers the
 module that holds its <code>gdalplugins/</code> directory and pyramids appends it to <code>GDAL_DRIVER_PATH</code> before
 <code>gdal.AllRegister()</code>. Nothing is imported during discovery, and a companion can only <em>add</em> drivers — it can never
 shadow the version-locked ones the active <code>libgdal</code> was built with. The binaries must be built against that exact
 <code>libgdal</code>, which is a real constraint rather than a formality; see
 <a href="../reference/gdal-driver-plugins/">GDAL driver plugins</a>.</p>
-<p>A seventh seam, <code>pyramids.cli_commands</code>, adds <strong>subcommands to the <code>pyramids</code> CLI</strong>. Each entry point is an
+<p>A ninth seam, <code>pyramids.cli_commands</code>, adds <strong>subcommands to the <code>pyramids</code> CLI</strong>. Each entry point is an
 <code>add_&lt;domain&gt;_commands(sub)</code> callable that receives the top-level argparse subparsers action and registers its own
 verbs, so an installed plugin's commands appear under <code>pyramids</code> automatically. Discovery is failure-isolated — a
 plugin that fails to import or raises while registering is recorded and skipped rather than crashing the CLI — and
-<code>pyramids plugins list</code> reports what is installed and whether each plugin loaded. See the module docstring of
+<code>pyramids plugins list</code> reports every installed plugin and whether it could be imported. See the module docstring of
 <code>pyramids.cli_plugins</code> for the contract and a worked example.</p>
+<h3 id="the-rules-of-each-seam"><a class="toclink" href="#the-rules-of-each-seam">The rules of each seam</a><a class="headerlink" href="#the-rules-of-each-seam" title="Permanent link">#</a></h3>
+<p>The seams share the entry-point mechanism but <strong>not</strong> one contract, so check the row for the one you are
+writing. In particular, a driver must declare exactly the version pyramids speaks, while a backend may declare a newer
+one. A compute backend whose version is too old raises; a GPU backend whose version is too old is ignored with a
+warning.</p>
+<table>
+<thead>
+<tr>
+<th>Entry-point group</th>
+<th><code>api_version</code></th>
+<th>Optional abilities</th>
+<th>With none installed</th>
+<th>With a broken plugin</th>
+<th>Conformance kit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyramids.raster_drivers</code></td>
+<td>exactly 1</td>
+<td>declared in <code>capabilities</code></td>
+<td>the built-in reader is used</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.dataset.driver_conformance.assert_raster_driver_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.vector_drivers</code></td>
+<td>exactly 1</td>
+<td>declared in <code>capabilities</code></td>
+<td>the built-in reader is used</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.feature.driver_conformance.assert_vector_driver_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.sampling_drivers</code></td>
+<td>exactly 1</td>
+<td>declared in <code>capabilities</code></td>
+<td>raises</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.feature.sampling_driver_conformance.assert_sampling_driver_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.mesh_drivers</code></td>
+<td>exactly 1</td>
+<td>declared in <code>capabilities</code></td>
+<td>the built-in reader is used</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.netcdf.ugrid.mesh_driver_conformance.assert_mesh_driver_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.compute_backend</code></td>
+<td>2 or newer</td>
+<td>looked up by method name</td>
+<td>raises</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.base.backend_conformance.assert_compute_backend_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.plot_backends</code></td>
+<td>none</td>
+<td>none</td>
+<td>raises</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.base.plot_backend_conformance.assert_plot_backend_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.gpu_backend</code></td>
+<td>1 or newer</td>
+<td>looked up by method name</td>
+<td>runs on the CPU</td>
+<td>skipped with a warning</td>
+<td><code>pyramids.base.backend_conformance.assert_gpu_backend_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.gdal_plugin_path</code></td>
+<td>none</td>
+<td>none</td>
+<td>nothing changes</td>
+<td>skipped silently</td>
+<td><code>pyramids.base.gdal_plugin_conformance.assert_gdal_plugin_path_conforms</code></td>
+</tr>
+<tr>
+<td><code>pyramids.cli_commands</code></td>
+<td>none</td>
+<td>none</td>
+<td>nothing changes</td>
+<td>skipped, reported by <code>pyramids plugins list</code></td>
+<td><code>pyramids.cli_plugin_conformance.assert_cli_plugin_conforms</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="how-registration-works"><a class="toclink" href="#how-registration-works">How registration works</a><a class="headerlink" href="#how-registration-works" title="Permanent link">#</a></h2>
 <p>A plugin declares its entry points in its own <code>pyproject.toml</code> under the matching group. For example, a package
 that adds an Earth Engine raster driver:</p>

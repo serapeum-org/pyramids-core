@@ -8551,9 +8551,9 @@ explicit about it:</p>
 <li>anything else (Requester-Pays, <code>GDAL_HTTP_USERPWD</code>, <code>GS_*</code>/<code>AZURE_*</code>) <strong>cannot</strong>
     be carried in — the build <strong>warns</strong> and those assets should be read one at a
     time with <code>load_asset</code> or fetched with <code>download_item</code>.</li>
-<li><strong>Redaction everywhere</strong>: a pushed GDAL error handler scrubs the token out of
-  GDAL's <code>Can't open … Skipping it</code> stderr messages; <code>redact()</code> strips query
-  strings from pyramids' own exceptions/warnings; even <code>repr(ds)</code> is redacted.</li>
+<li><strong>Redaction</strong>: <code>redact_credentials()</code> masks the credentials in the hrefs that the
+  build's own exceptions and warnings name. A pushed GDAL error handler applies it to
+  GDAL's <code>Can't open … Skipping it</code> messages, and <code>repr(ds)</code> applies it too.</li>
 <li><strong>Exposure is called out</strong>: a returned mosaic Dataset carries live
   credentials — <code>to_file("m.vrt")</code> writes them into the VRT XML in cleartext,
   and pickling ships them. The docs say to treat such a mosaic as a secret and
