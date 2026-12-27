@@ -28,6 +28,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET  # nosec B405 - server XML; DoS accepted, no XXE
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import WFSError
 from pyramids.base._ogc_api import (
     DISCOVERY_HEADERS,
@@ -150,7 +151,7 @@ def from_wfs(
     endpoint: str,
     *,
     typename: str,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     output_crs: str | None = None,
     where: str | None = None,
     max_features: int | None = None,

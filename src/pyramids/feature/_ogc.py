@@ -39,6 +39,7 @@ import geopandas as gpd
 import pandas as pd
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox, seam_halves, validate_bbox
 from pyramids.base._ogc_api import gdal_http_config, not_advertised
 
@@ -136,9 +137,7 @@ def read_ogc_layer(
     # One window when the bbox does not wrap (or there is none), two when it does.
     # `seam_halves` hands a non-wrapping box back untouched, so the common path
     # stays a single request with the filters exactly as they were assembled.
-    windows: list[tuple[float, float, float, float] | None] = (
-        [None] if bbox is None else list(seam_halves(bbox))
-    )
+    windows: list[Bbox | None] = [None] if bbox is None else list(seam_halves(bbox))
     frames: list[gpd.GeoDataFrame] = []
     with gdal.config_options(config):
         for window in windows:
@@ -166,7 +165,7 @@ def read_ogc_layer(
 
 
 def read_kwargs(
-    bbox: tuple[float, float, float, float] | None,
+    bbox: Bbox | None,
     where: str | None,
     max_features: int | None,
 ) -> dict[str, Any]:

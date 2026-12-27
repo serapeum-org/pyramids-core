@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import OGCAPIError
 from pyramids.base._ogc_api import get_collections as _get_collections
 from pyramids.feature._ogc import read_kwargs as _read_kwargs
@@ -47,7 +48,7 @@ def from_ogc_features(
     endpoint: str,
     *,
     collection: str,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     output_crs: str | None = None,
     where: str | None = None,
     max_features: int | None = None,

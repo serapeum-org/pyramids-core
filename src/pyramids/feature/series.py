@@ -64,6 +64,7 @@ import numpy as np
 import pandas as pd
 from pyproj import CRS
 
+from pyramids.base._bbox import Bbox
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature.collection import FeatureCollection
 
@@ -1517,14 +1518,14 @@ class SamplingDataset:
         )
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """Extent covering every location of every kind, as ``(minx, miny, maxx, maxy)``.
+    def bounds(self) -> Bbox:
+        """Extent covering every location of every kind, as `(minx, miny, maxx, maxy)`.
 
         The union of both groups rather than either alone: a bbox covering only the stations would
         clip the cross-sections out of any later spatial query built from it.
 
         Returns:
-            tuple[float, float, float, float]: The extent.
+            Bbox: The extent.
 
         Examples:
             - The extent spans every location of every kind:

@@ -52,6 +52,7 @@ from pyproj.exceptions import CRSError as _PyprojCRSError
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import (
     CRSError,
     InvalidGeometryError,
@@ -374,7 +375,7 @@ class FeatureCollection(GeoDataFrame):
     @classmethod
     def from_bbox(
         cls,
-        bbox: tuple[float, float, float, float] | list[float],
+        bbox: Bbox | list[float],
         *,
         epsg: Any,
     ) -> FeatureCollection:
@@ -461,7 +462,7 @@ class FeatureCollection(GeoDataFrame):
     @classmethod
     def fishnet(
         cls,
-        bounds: tuple[float, float, float, float] | list[float],
+        bounds: Bbox | list[float],
         cell_size: float,
         *,
         crs: Any | None = None,
@@ -504,9 +505,7 @@ class FeatureCollection(GeoDataFrame):
             - :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`: the raster-aligned grid-cell
               equivalent (``geometry="polygon", values=False``).
         """
-        polygons, rows, cols = _tess.fishnet_cells(
-            cast(tuple[float, float, float, float], bounds), cell_size
-        )
+        polygons, rows, cols = _tess.fishnet_cells(cast(Bbox, bounds), cell_size)
         return cls(
             gpd.GeoDataFrame({"row": rows, "col": cols}, geometry=polygons, crs=crs)
         )
@@ -736,7 +735,7 @@ class FeatureCollection(GeoDataFrame):
         path: str | Path,
         *,
         layer: str | int | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         where: str | None = None,
         chunksize: int | None = None,
         tile_strategy: str = "auto",
@@ -901,7 +900,7 @@ class FeatureCollection(GeoDataFrame):
         path: str | Path,
         *,
         layer: str | int | None = None,
-        bbox: tuple[float, float, float, float] | Any = None,
+        bbox: Bbox | Any = None,
         mask: Any = None,
         rows: slice | int | None = None,
         columns: list[str] | None = None,
@@ -1688,7 +1687,7 @@ class FeatureCollection(GeoDataFrame):
         url: str,
         *,
         layer: str | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         zoom: int | None = None,
         output_crs: str | None = None,
         max_tiles: int = 1000,
@@ -1780,7 +1779,7 @@ class FeatureCollection(GeoDataFrame):
         endpoint: str,
         *,
         typename: str,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         output_crs: str | None = None,
         where: str | None = None,
         max_features: int | None = None,
@@ -1881,7 +1880,7 @@ class FeatureCollection(GeoDataFrame):
         endpoint: str,
         *,
         collection: str,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         output_crs: str | None = None,
         where: str | None = None,
         max_features: int | None = None,
@@ -2010,7 +2009,7 @@ class FeatureCollection(GeoDataFrame):
         *,
         layer: str | int | None = None,
         columns: list[str] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         where: str | None = None,
         batch_size: int | None = None,
     ) -> Any:
@@ -2058,7 +2057,7 @@ class FeatureCollection(GeoDataFrame):
         path: str | Path,
         *,
         columns: list[str] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         backend: str = "pandas",
         split_row_groups: bool | None = None,
         filters: list | None = None,
@@ -2079,8 +2078,8 @@ class FeatureCollection(GeoDataFrame):
 
         Requires the optional :mod:`pyarrow` dependency. Install with one of:
 
-        - PyPI: ``pip install 'pyramids-core[parquet]'``
-        - conda-forge: ``conda install -c conda-forge pyramids-parquet``
+        - PyPI: `pip install 'pyramids-core[parquet]'`
+        - conda-forge: `conda install -c conda-forge pyramids-parquet`
 
         Args:
             path (str | Path):
@@ -2091,7 +2090,7 @@ class FeatureCollection(GeoDataFrame):
                 layout makes this a true I/O win, unlike row-oriented
                 formats. `geometry` is always loaded. `None`
                 loads every column.
-            bbox (tuple[float, float, float, float] | None):
+            bbox (Bbox | None):
                 `(minx, miny, maxx, maxy)` spatial filter.
                 Forwarded to :func:`geopandas.read_parquet` which uses
                 the file's GeoParquet spatial-index metadata when
@@ -4330,7 +4329,7 @@ class FeatureCollection(GeoDataFrame):
         *,
         method: str = "idw",
         cell_size: float | None = None,
-        bounds: tuple[float, float, float, float] | None = None,
+        bounds: Bbox | None = None,
         power: float = 2.0,
         n_neighbors: int | None = None,
         nodata: float = -9999.0,

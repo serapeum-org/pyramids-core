@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import Point, Polygon
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import GeometryWarning
 from pyramids.feature import _h3
 from pyramids.feature import geometry as _geom
@@ -79,7 +80,7 @@ def interpolate_to_raster(
     *,
     method: str,
     cell_size: float | None,
-    bounds: tuple[float, float, float, float] | None,
+    bounds: Bbox | None,
     power: float,
     n_neighbors: int | None,
     nodata: float,
