@@ -1,24 +1,24 @@
-"""Tests for the private OGR bridge ``pyramids.feature._ogr``.
+"""Tests for the private OGR bridge `pyramids.feature._ogr`.
 
-The module exposes five internal helpers used by ``FeatureCollection``
+The module exposes five internal helpers used by `FeatureCollection`
 methods that need a GDAL/OGR object without leaking one into the
 public API:
 
-- ``_new_vsimem_path`` — generates unique ``/vsimem/`` paths.
-- ``as_datasource`` — context manager yielding an ``ogr.DataSource`` or
-  ``gdal.Dataset`` for a ``GeoDataFrame``.
-- ``as_vsimem_path`` — context manager yielding a ``/vsimem/`` path a
+- `_new_vsimem_path` — generates unique `/vsimem/` paths.
+- `as_datasource` — context manager yielding an `ogr.DataSource` or
+  `gdal.Dataset` for a `GeoDataFrame`.
+- `as_vsimem_path` — context manager yielding a `/vsimem/` path a
   GDAL API can read from.
-- ``datasource_to_gdf`` — materializes an OGR DataSource back into a
-  ``GeoDataFrame``.
-- ``scratch_layer`` — context manager yielding an empty in-memory layer for a
+- `datasource_to_gdf` — materializes an OGR DataSource back into a
+  `GeoDataFrame`.
+- `scratch_layer` — context manager yielding an empty in-memory layer for a
   GDAL algorithm to write to.
 
-These tests cover shape/uniqueness invariants, both ``gdal_dataset``
-toggles on ``as_datasource``, cleanup guarantees (paths unlinked even
-when the ``with`` block raises), path validity inside the ``with``
-block for ``as_vsimem_path``, and round-trip fidelity via a Polygonize-
-style OGR DataSource for ``datasource_to_gdf``.
+These tests cover shape/uniqueness invariants, both `gdal_dataset`
+toggles on `as_datasource`, cleanup guarantees (paths unlinked even
+when the `with` block raises), path validity inside the `with`
+block for `as_vsimem_path`, and round-trip fidelity via a Polygonize-
+style OGR DataSource for `datasource_to_gdf`.
 """
 
 from __future__ import annotations
