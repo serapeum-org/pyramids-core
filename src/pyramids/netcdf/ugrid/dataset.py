@@ -28,7 +28,6 @@ import cftime
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-import shapely
 
 from pyramids.base._deprecation import renamed_module_attributes
 
@@ -39,7 +38,6 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 from osgeo import gdal
 from pyproj import CRS
-from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
 from pyramids.base._array_ops import array_equals, array_identical
@@ -2063,43 +2061,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 self._require_mesh2d("the face spatial index")
             ).face_polygons
         elif location == "node":
-            # Vectorized point construction — meshes routinely have 1e5-1e7 nodes, so a per-node
-            # Python `Point(...)` loop is a hot spot (ARC-59). `list(...)` keeps the return type
-            # consistent with the face/edge branches (review N2).
-            geometries = list(shapely.points(self._mesh.node_x, self._mesh.node_y))
+            geometries = self._mesh._node_points()
         elif location == "edge":
-            if self._mesh.edge_node_connectivity is None:
+            edges = self._mesh.edge_node_connectivity
+            if edges is None:
                 raise ValueError("Edge connectivity not available.")
-            geometries = self._edge_linestrings(self._mesh.edge_node_connectivity)
+            geometries = self._mesh._edge_linestrings(edges)
         else:
             raise ValueError(f"Unknown location: {location}")
         return geometries
-
-    def _edge_linestrings(self, enc: Connectivity) -> Any:
-        """Build one LineString per edge, vectorized for standard 2-node edges (ARC-59)."""
-        node_idx = np.asarray(enc.data)
-        # A `None` fill means no sentinels are present, so the fast path is valid without an
-        # elementwise `node_idx != None` compare (which NumPy deprecates) (review N3).
-        no_fill = enc.fill_value is None or bool(np.all(node_idx != enc.fill_value))
-        if node_idx.ndim == 2 and node_idx.shape[1] == 2 and no_fill:
-            xs = self._mesh.node_x[node_idx]
-            ys = self._mesh.node_y[node_idx]
-            return list(shapely.linestrings(np.stack([xs, ys], axis=-1)))
-        # Rare ragged / filled edge connectivity: fall back to a per-edge build.
-        # See `Mesh1d._edge_linestrings`: a row with fewer than two real nodes is no
-        # edge, and GEOS refuses a one-point LineString, so such a row escaped as a raw
-        # GEOSException. An empty geometry keeps one row per declared edge.
-        return [
-            LineString(
-                [
-                    (self._mesh.node_x[n], self._mesh.node_y[n])
-                    for n in enc.get_element(i)
-                ]
-            )
-            if len(enc.get_element(i)) >= 2
-            else LineString()
-            for i in range(enc.n_elements)
-        ]
 
     @classmethod
     def from_arrays(

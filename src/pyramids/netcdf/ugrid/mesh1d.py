@@ -25,10 +25,8 @@ from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
-import shapely
 from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
-from shapely.geometry import LineString
 
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
@@ -911,31 +909,6 @@ class Mesh1d(MeshBase):
             crs=self._crs,
         )
 
-    def _edge_linestrings(self) -> list:
-        """Build one LineString per edge, vectorized for 2-node edges.
-
-        Mirrors :meth:`pyramids.netcdf.ugrid.dataset.MeshDataset._edge_linestrings`:
-        the standard clean (n_edge, 2) path is built with ``shapely.linestrings``;
-        a ragged / filled connectivity falls back to a per-edge build.
-        """
-        enc = self._edge_node_connectivity
-        node_idx = np.asarray(enc.data)
-        no_fill = enc.fill_value is None or bool(np.all(node_idx != enc.fill_value))
-        if node_idx.ndim == 2 and node_idx.shape[1] == 2 and no_fill:
-            xs = self._node_x[node_idx]
-            ys = self._node_y[node_idx]
-            return list(shapely.linestrings(np.stack([xs, ys], axis=-1)))
-        # A row with fewer than two real nodes describes no edge, and GEOS refuses a
-        # one-point LineString outright ("point array must contain 0 or >1 elements"), so it
-        # became a raw GEOSException out of a public method. An empty LineString is the same
-        # answer a fully padded row gets, which keeps one row per declared edge.
-        return [
-            LineString([(self._node_x[n], self._node_y[n]) for n in enc.get_element(i)])
-            if len(enc.get_element(i)) >= 2
-            else LineString()
-            for i in range(enc.n_elements)
-        ]
-
     def to_geodataframe(self, location: str = "edge") -> gpd.GeoDataFrame:
         """Convert the network to a GeoDataFrame.
 
@@ -956,9 +929,9 @@ class Mesh1d(MeshBase):
             ValueError: If ``location`` is neither ``"edge"`` nor ``"node"``.
         """
         if location == "edge":
-            geometries: list = self._edge_linestrings()
+            geometries = self._edge_linestrings(self._edge_node_connectivity)
         elif location == "node":
-            geometries = list(shapely.points(self._node_x, self._node_y))
+            geometries = self._node_points()
         else:
             raise ValueError(f"location must be 'edge' or 'node', got {location!r}.")
         gdf = gpd.GeoDataFrame(geometry=geometries)

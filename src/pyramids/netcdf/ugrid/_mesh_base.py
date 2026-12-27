@@ -11,7 +11,11 @@ from contextlib import suppress
 from typing import Any
 
 import numpy as np
+import shapely
 from pyproj import CRS
+from shapely.geometry import LineString
+
+from pyramids.netcdf.ugrid.connectivity import Connectivity
 
 
 class MeshBase:
@@ -100,3 +104,41 @@ class MeshBase:
                 parsed = CRS.from_wkt(wkt)
         if parsed is not None:
             self.crs = parsed
+
+    def _node_points(self) -> list:
+        """One Point per node.
+
+        Vectorized: meshes routinely have 1e5-1e7 nodes, so a per-node Python `Point(...)` loop
+        is a hot spot.
+        """
+        return list(shapely.points(self._node_x, self._node_y))
+
+    def _edge_linestrings(self, edges: Connectivity) -> list:
+        """One LineString per declared edge, through this mesh's nodes.
+
+        Args:
+            edges: The edge-node table of this mesh.
+
+        Returns:
+            list: One line per row of `edges`, in its order. A row with fewer than two real
+            nodes describes no edge and gives an empty line, so that the lines stay aligned with
+            the rows of an edge-located variable.
+        """
+        nodes = np.asarray(edges.data)
+        # A `None` fill means no sentinels are present, so no elementwise compare against it,
+        # which NumPy deprecates.
+        no_fill = edges.fill_value is None or bool(np.all(nodes != edges.fill_value))
+        if nodes.ndim == 2 and nodes.shape[1] == 2 and no_fill:
+            corners = np.stack([self._node_x[nodes], self._node_y[nodes]], axis=-1)
+            lines = list(shapely.linestrings(corners))
+        else:
+            # Rare ragged or filled table: one edge at a time. GEOS refuses a one-point
+            # LineString outright, so such a row would escape as a raw GEOSException.
+            rows = [edges.get_element(i) for i in range(edges.n_elements)]
+            lines = [
+                LineString([(self._node_x[n], self._node_y[n]) for n in row])
+                if len(row) >= 2
+                else LineString()
+                for row in rows
+            ]
+        return lines
