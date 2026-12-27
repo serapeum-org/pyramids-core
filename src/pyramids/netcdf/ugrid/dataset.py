@@ -5678,114 +5678,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         result._file_name = _shared_file_name([self, *parts])
         return result
 
-    def _glyph_with_crs(self, glyph: Any) -> Any:
-        """Tag a returned cleopatra ``MeshGlyph`` with the dataset CRS.
-
-        cleopatra's ``MeshGlyph`` takes no ``crs`` in ``__init__`` and the ``Mesh2d``
-        topology carries none, so the dataset is the only CRS source. Setting
-        ``glyph.crs`` lets a downstream ``glyph.add_tiles()`` / ``add_features()`` /
-        ``add_relief()`` default to the data CRS instead of cleopatra's EPSG:3857
-        fallback. The EPSG code is used when the CRS has one; a projected CRS with no
-        EPSG authority code (ESRI / custom projections) falls back to the CRS WKT,
-        which cleopatra's ``crs`` setter also accepts. An already-set ``glyph.crs`` is
-        left untouched.
-
-        Args:
-            glyph: The ``MeshGlyph`` returned by a cleopatra render call.
-
-        Returns:
-            The same glyph, with ``crs`` set to the dataset CRS (``self.epsg`` when it
-            has an EPSG code, else ``self.crs_wkt``) when the dataset has a CRS and the
-            glyph did not already carry one.
-        """
-        crs_source = self.epsg if self.epsg is not None else self.crs_wkt
-        if crs_source is not None and hasattr(glyph, "crs") and glyph.crs is None:
-            glyph.crs = crs_source
-        return glyph
-
-    def _vector_component(
-        self, variable_name: str, role: str, time_index: int
-    ) -> tuple[np.ndarray, str]:
-        """Read one vector component down to a single per-element array.
-
-        Shared by both halves of :meth:`plot_vector_field` so ``u`` and ``v`` are validated
-        and reduced identically -- the asymmetry of checking one and trusting the other is
-        how a mismatched pair reaches the renderer and is drawn in the wrong place.
-
-        The reduction itself is :meth:`_element_values`, the module's existing shared
-        reducer, rather than a second copy of it: that is what turns the variable's declared
-        no-data value into NaN (a fill reaching cleopatra as a real vector dominates the
-        colour scale and hides the real arrows) and what refuses a layered, non-per-element
-        variable by name. Only the checks the renderer needs on top -- the location, and the
-        step range -- live here.
-
-        Args:
-            variable_name: The variable to read.
-            role: ``"u"`` or ``"v"``, naming the component in any error.
-            time_index: Step to take along a temporal component's own time axis. Negative
-                indices count from the end, as elsewhere in numpy.
-
-        Returns:
-            tuple: The per-element values with gaps blanked to NaN, and the location they
-                sit on.
-
-        Raises:
-            KeyError: No variable is named ``variable_name``.
-            ValueError: The variable has no loaded data, sits on a location a vector cannot
-                be anchored at, is not per-element after the time collapse, or
-                ``time_index`` is outside its time axis.
-        """
-        var = self[variable_name]
-        if var.data is None:
-            raise ValueError(
-                f"plot_vector_field: {role} component {variable_name!r} has no loaded data "
-                f"to plot."
-            )
-        if var.location not in ("face", "node"):
-            raise ValueError(
-                f"plot_vector_field: {role} component {variable_name!r} is "
-                f"{var.location}-located, and a vector can only be anchored at a face "
-                f"centroid or a node. Supported locations: 'face', 'node'. Resolve an "
-                f"edge-located component to faces first."
-            )
-        shape = np.asarray(var.data).shape
-        if var.has_time:
-            axis = cast("int", var.time_axis_index)
-            if not -len(shape) <= axis < len(shape):
-                # `time_index` is derived from `dimensions` by name, so a variable declaring
-                # more axes than its data has yields an axis past the array's rank. Indexing
-                # `shape` with it raised a bare IndexError out of the very pre-check that
-                # exists to report this case well.
-                raise ValueError(
-                    f"plot_vector_field: {role} component {variable_name!r} declares a time "
-                    f"axis at position {axis} but its data has {len(shape)} axis/axes "
-                    f"{shape}; the variable's dimensions and its array disagree."
-                )
-            steps = shape[axis]
-            if not -steps <= time_index < steps:
-                raise ValueError(
-                    f"plot_vector_field: time_index {time_index} is outside "
-                    f"{variable_name!r}, which has {steps} step(s)."
-                )
-        # The rank is checked here rather than by catching the shared reducer's
-        # ValueError: that reducer also funnels `gaps_as_nan`, which raises ValueError for a
-        # dtype it cannot make float, and branding *that* as "not a single value per
-        # element" was a confidently false diagnosis of a variable that is 1-D.
-        collapsed_rank = len(shape) - 1 if var.has_time else len(shape)
-        if collapsed_rank != 1:
-            raise ValueError(
-                f"plot_vector_field: {role} component {variable_name!r} is not a single "
-                f"value per element, so it cannot be drawn as a vector field: it has "
-                f"{collapsed_rank} axes once the time axis is collapsed. A layered or "
-                f"otherwise multi-dimensional variable has no single per-element vector."
-            )
-        # `_element_values` resolves the name a second time rather than taking `var`. Left
-        # as is: `get_data` is a mapping lookup, so the two calls cannot see different
-        # objects, and threading `var` through would change the signature of a reducer five
-        # other members share.
-        _var, values = self._element_values(variable_name, time_index)
-        return values, var.location
-
     def _animate_impl(
         self,
         variable_name: str | None = None,
@@ -5833,8 +5725,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         labels = _variable_time_coord(var)
         # animate_mesh_data returns a matplotlib FuncAnimation; no glyph is exposed and
         # no basemap is drawn, so there is no CRS to tag (unlike plot / plot_outline, see
-        # _glyph_with_crs). If this ever hands back a glyph or composes a basemap, route
-        # it through _glyph_with_crs or issue #1560 reopens on this surface.
+        # `_MeshGlyph._glyph_with_crs`). If this ever hands back a glyph or composes a basemap,
+        # route it through there or issue #1560 reopens on this surface.
         return _ugrid_plot.animate_mesh_data(
             self._require_mesh2d("animate"),
             frames,

@@ -19,6 +19,7 @@ _CUSTOM_WKT = pyproj.CRS.from_proj4(
 matplotlib.use("Agg")
 
 from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
+from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph  # noqa: E402
 
 pytestmark = pytest.mark.plot
 
@@ -81,7 +82,7 @@ class TestGlyphCarriesDatasetCRS:
         class _Glyph:
             crs = None
 
-        tagged = MeshDataset._glyph_with_crs(_NoCrsDataset(), _Glyph())
+        tagged = _MeshGlyph(_NoCrsDataset())._glyph_with_crs(_Glyph())
         assert tagged.crs is None, f"expected glyph.crs is None, got {tagged.crs!r}"
 
     def test_non_glyph_render_result_is_left_untouched(self):
@@ -92,10 +93,10 @@ class TestGlyphCarriesDatasetCRS:
         """
         ds = _mesh(28992)
         sentinel = object()
-        assert ds._glyph_with_crs(sentinel) is sentinel, (
+        assert ds.glyph._glyph_with_crs(sentinel) is sentinel, (
             "non-glyph result must pass through untouched"
         )
-        assert ds._glyph_with_crs("sentinel") == "sentinel", (
+        assert ds.glyph._glyph_with_crs("sentinel") == "sentinel", (
             "a str render result (the shape test_plot.py patches _mesh_render with) must pass through"
         )
 
@@ -106,5 +107,5 @@ class TestGlyphCarriesDatasetCRS:
         class _Glyph:
             crs = 4326
 
-        tagged = ds._glyph_with_crs(_Glyph())
+        tagged = ds.glyph._glyph_with_crs(_Glyph())
         assert tagged.crs == 4326, f"explicit crs must be preserved, got {tagged.crs!r}"
