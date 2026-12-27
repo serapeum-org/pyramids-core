@@ -210,6 +210,32 @@ class TestTheMintedPathIsTracked:
 
         assert path not in _artifacts._VSIMEM_PATHS
 
+    def test_unregistering_removes_every_entry_for_the_path(self):
+        """A path registered twice would otherwise stay behind after its file is gone."""
+        path = mint_vsimem("cog")
+        _artifacts.register_vsimem(path)
+
+        unregister_vsimem(path)
+
+        assert path not in _artifacts._VSIMEM_PATHS
+
+    def test_losing_the_entry_to_a_finalizer_is_silent(self, monkeypatch):
+        """A finalizer may drop the same entry between the check and the removal."""
+
+        class Raced(list):
+            def __contains__(self, path):
+                seen = super().__contains__(path)
+                if seen:
+                    super().remove(path)
+                return seen
+
+        paths = Raced(["/vsimem/taken.tif", "/vsimem/kept.tif"])
+        monkeypatch.setattr(_artifacts, "_VSIMEM_PATHS", paths)
+
+        unregister_vsimem("/vsimem/taken.tif")
+
+        assert list(paths) == ["/vsimem/kept.tif"]
+
     def test_unregistering_an_unknown_path_is_silent(self):
         """It runs from failure handlers, where raising would mask the error.
 

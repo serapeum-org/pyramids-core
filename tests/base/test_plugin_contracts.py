@@ -192,6 +192,87 @@ def _kit(key):
     return getattr(importlib.import_module(module), attribute)
 
 
+def _check(key):
+    """Import the function of the same kit that returns the problems instead of raising them."""
+    module, _, attribute = PLUGIN_CONTRACTS[key].conformance_kit.rpartition(".")
+    name = attribute.replace("assert_", "check_").removesuffix("_conforms")
+    return getattr(importlib.import_module(module), name)
+
+
+def _raises(*args, **kwargs):
+    """Fail the way a plugin with a missing runtime does."""
+    raise OSError("no runtime")
+
+
+def _variant(plugin, **members):
+    """Return the plugin class with some members replaced."""
+    return type("Variant", (plugin,), members)
+
+
+_NEEDS_ARGUMENT = {"__init__": lambda self, required: None}
+
+# (seam, a plugin its kit must reject, the start or a distinctive part of each problem, in order)
+_PROBLEMS = [
+    (
+        "compute_backend",
+        object(),
+        ["does not implement ComputeBackend (missing: ", "declares api_version None"],
+    ),
+    (
+        "compute_backend",
+        _variant(_ComputeBackend, **_NEEDS_ARGUMENT),
+        ["cannot be constructed with no arguments: TypeError"],
+    ),
+    (
+        "gpu_backend",
+        object(),
+        [
+            "does not implement GpuBackend (missing: api_version, is_available)",
+            "declares api_version None; core needs >= 1",
+        ],
+    ),
+    ("gpu_backend", _raises, ["cannot be constructed with no arguments: OSError"]),
+    ("gpu_backend", _variant(_GpuBackend, api_version=True), ["api_version True"]),
+    ("gpu_backend", _variant(_GpuBackend, api_version="1"), ["api_version '1'"]),
+    (
+        "gpu_backend",
+        _variant(_GpuBackend, is_available=_raises),
+        ["is_available() raised OSError('no runtime')"],
+    ),
+    ("gdal_plugin_path", 5, ["must be a string, got 5"]),
+    ("gdal_plugin_path", "", ["module '' cannot be located"]),
+    (
+        "gdal_plugin_path",
+        "seam_demo_companion:../elsewhere",
+        ["subdirectory '../elsewhere' is not inside the package"],
+    ),
+    (
+        "gdal_plugin_path",
+        "seam_demo_companion:drivers",
+        ["the package has no 'drivers' directory"],
+    ),
+    ("gdal_plugin_path", "json", ["the package has no 'gdalplugins' directory"]),
+    ("cli_commands", "add", ["must load a callable, got 'add'"]),
+    ("cli_commands", _raises, ["raised while registering: OSError('no runtime')"]),
+    ("cli_commands", lambda sub: None, ["registered no command"]),
+    (
+        "sampling_drivers",
+        _variant(_Driver, api_version=2, can_open=_raises),
+        ["api_version 2", "can_open('') raised"],
+    ),
+    (
+        "mesh_drivers",
+        _variant(_MeshDriver, **_NEEDS_ARGUMENT),
+        ["cannot be constructed with no arguments: TypeError"],
+    ),
+    (
+        "mesh_drivers",
+        _variant(_MeshDriver, api_version=2, can_open=_raises),
+        ["api_version 2", "can_open('') raised"],
+    ),
+]
+
+
 @pytest.fixture
 def companion(tmp_path, monkeypatch):
     """Put a package that ships a `gdalplugins` directory on the path."""
@@ -238,6 +319,32 @@ class TestDescriptors:
         with pytest.raises(ValueError, match="backend seam"):
             EntryPointRegistry(PLUGIN_CONTRACTS["compute_backend"])
 
+    @pytest.mark.parametrize("key", [key for key in _LIVE if key.endswith("_drivers")])
+    def test_a_skipped_driver_is_blamed_on_its_own_hook(self, key):
+        """Four hooks share the loader, so only the label says which kind of plugin is broken."""
+        registry = EntryPointRegistry(PLUGIN_CONTRACTS[key])
+        entry = EntryPoint("demo", "no_such_module_xyz:Demo", registry.contract.group)
+        hook = key.removesuffix("_drivers").title()
+        with pytest.warns(RuntimeWarning, match=f"^{hook} driver 'demo'"):
+            assert registry.discover([entry]) == {}
+
+    @pytest.mark.parametrize(
+        "key, name, reader",
+        [
+            ("raster_drivers", "gdal", "GDAL reader"),
+            ("vector_drivers", "ogr", "OGR reader"),
+            ("mesh_drivers", "ugrid", "reader"),
+        ],
+    )
+    def test_a_reserved_name_says_what_it_identifies(self, key, name, reader):
+        registry = EntryPointRegistry(PLUGIN_CONTRACTS[key])
+        problem = registry.validate(_variant(_PLUGINS[key][0], name=name))
+        assert f"identify pyramids' built-in {reader} in listings" in problem
+
+    def test_a_seam_without_a_version_cannot_be_asked_for_one(self):
+        with pytest.raises(ValueError, match=r"pyramids\.cli_commands publishes no"):
+            _ = PLUGIN_CONTRACTS["cli_commands"].required_api_version
+
 
 @pytest.mark.parametrize("key", PLUGIN_CONTRACTS)
 class TestConformanceKits:
@@ -251,6 +358,49 @@ class TestConformanceKits:
             AssertionError, match=re.escape(PLUGIN_CONTRACTS[key].group)
         ):
             _kit(key)(_PLUGINS[key][1])
+
+
+@pytest.mark.parametrize(
+    "key, plugin, expected",
+    _PROBLEMS,
+    ids=[f"{key}-{problems[0]}" for key, _, problems in _PROBLEMS],
+)
+def test_a_kit_reports_each_problem_once(key, plugin, expected, companion):
+    """A plugin author reads these messages instead of finding the plugin missing at run time."""
+    found = _check(key)(plugin)
+    assert len(found) == len(expected), found
+    for message, part in zip(found, expected, strict=True):
+        assert part in message
+    with pytest.raises(AssertionError) as raised:
+        _kit(key)(plugin)
+    assert all(f"\n- {message}" in str(raised.value) for message in found)
+
+
+@pytest.mark.parametrize("key", PLUGIN_CONTRACTS)
+def test_a_conforming_plugin_has_no_problems(key, companion):
+    assert _check(key)(_PLUGINS[key][0]) == []
+
+
+@pytest.mark.parametrize(
+    "key, plugin",
+    [
+        ("compute_backend", _ComputeBackend()),
+        ("compute_backend", lambda: _ComputeBackend()),
+        ("gpu_backend", _GpuBackend()),
+        ("gpu_backend", lambda: _GpuBackend()),
+        ("mesh_drivers", _MeshDriver()),
+    ],
+    ids=[
+        "compute-object",
+        "compute-factory",
+        "gpu-object",
+        "gpu-factory",
+        "mesh-object",
+    ],
+)
+def test_a_kit_takes_every_form_an_entry_point_may_load(key, plugin):
+    """Core uses an object as it is and calls a factory, so the kit must do the same."""
+    assert _check(key)(plugin) == []
 
 
 @pytest.mark.parametrize("key", ["compute_backend", "gpu_backend"])

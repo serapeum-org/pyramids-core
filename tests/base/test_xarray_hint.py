@@ -41,3 +41,4 @@ class TestXarrayHint:
             call()
         assert f"xarray is required for {member}()" in str(raised.value)
         assert "pip install xarray" in str(raised.value)
+        assert "conda install -c conda-forge xarray" in str(raised.value)

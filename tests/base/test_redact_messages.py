@@ -60,8 +60,9 @@ class TestVersionIdIsDroppedAlone:
         ("AWSAccessKeyId=AKIAEXAMPLE&Expires=1&Signature=5f2b", "AKIAEXAMPLE"),
         ("X-Goog-Credential=me%40proj.iam&X-Goog-Signature=5f2b", "me%40proj"),
         ("GoogleAccessId=me@proj.iam&Expires=1&Signature=5f2b", "me@proj"),
+        ("AccessKey=AKIAEXAMPLE&Signature=5f2b", "AKIAEXAMPLE"),
     ],
-    ids=["s3-v4", "s3-v2", "gcs-v4", "gcs-v2"],
+    ids=["s3-v4", "s3-v2", "gcs-v4", "gcs-v2", "access-key"],
 )
 def test_a_presigned_url_hides_who_signed_it(query, hidden):
     redacted = redact_credentials(f"{_URL}?{query}")

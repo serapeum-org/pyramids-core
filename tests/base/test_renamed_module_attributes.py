@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 import warnings
 
 import pytest
@@ -62,6 +63,23 @@ class TestRenamedAttributes:
         assert new in message
         assert "will be removed in 0.100.0" in message
         assert _is_this_file(warning.filename), warning.filename
+
+    @pytest.mark.parametrize("module_name", sorted({entry[0] for entry in _RENAMED}))
+    def test_an_unknown_name_is_still_an_error(self, module_name):
+        """`hasattr` and `from module import name` both rely on the `AttributeError`."""
+        module = importlib.import_module(module_name)
+        message = f"module '{module_name}' has no attribute 'NoSuchName'"
+        with pytest.raises(AttributeError, match=re.escape(message)):
+            _ = module.NoSuchName
+
+    def test_the_old_network_submodule_still_serves_its_old_class(self, monkeypatch):
+        """Resolving to `mesh1d` instead would lose `ugrid.network.Network1d`."""
+        ugrid = importlib.import_module(_UGRID)
+        monkeypatch.delitem(vars(ugrid), "network", raising=False)
+        with pytest.warns(DeprecationWarning, match="network is renamed"):
+            network = ugrid.network
+        with pytest.warns(DeprecationWarning, match="Network1d is renamed"):
+            assert network.Network1d is ugrid.Mesh1d
 
     def test_the_old_network_submodule_blames_the_line_that_used_it(self, monkeypatch):
         ugrid = importlib.import_module(_UGRID)
