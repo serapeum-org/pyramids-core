@@ -1,30 +1,27 @@
-"""Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
+"""Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (`mesh.analysis`).
 
 Owns the per-element analysis family -- the cell-wise transforms (`apply` / `combine` / `calc` /
 `astype` / `round` / `clip` / `fillna` / `fill_domain` / `where` / `isin` /
 `isnull` / `notnull`), the rescalers (`normalize` / `percentile_stretch` /
 `match_histogram`), the
-value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
-(``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
-``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
-the sampling / extraction family (``sample`` / ``sample_line`` / ``sample_random`` / ``extract`` /
-``zonal_stats``), the domain descriptors (``get_histogram`` / ``domain_area`` /
-``count_domain_cells`` / ``masked_values``) and the whole-axis time reductions
-(``max`` / ``min`` / ``mean`` / ``std`` / ``sum`` / ``var``). It mirrors the raster ``Dataset``
+value comparisons (`equals` / `identical`), the focal (neighbourhood) aggregations
+(`focal_mean` / `focal_std` / `focal_apply`), the morphology / coverage helpers (`sieve` /
+`proximity` / `footprint`), the spatial fillers (`fill_na_spatial` / `laplace_interpolate`),
+the sampling / extraction family (`sample` / `sample_line` / `sample_random` / `extract` /
+`zonal_stats`), the domain descriptors (`get_histogram` / `domain_area` /
+`count_domain_cells` / `masked_values`) and the whole-axis time reductions
+(`max` / `min` / `mean` / `std` / `sum` / `var`). It mirrors the raster `Dataset`
 analysis surface. The spatial clip this engine used to carry was removed at 0.90.0 and its polygon
-path lives on ``mesh.spatial.crop``; ``clip`` here is the value clamp (#1687).
+path lives on `mesh.spatial.crop`; `clip` here is the value clamp (#1687).
 
 Most methods carry their body here, pulling what they need from the mesh-local kernels
 (:mod:`~pyramids.netcdf.ugrid.analysis`, :mod:`~pyramids.netcdf.ugrid.focal`,
 :mod:`~pyramids.netcdf.ugrid.fill`, :mod:`~pyramids.netcdf.ugrid.graph`,
 :mod:`~pyramids.netcdf.ugrid.vector_ops`, :mod:`~pyramids.netcdf.ugrid.spatial`) and the shared
 :mod:`pyramids.base._array_ops` / :mod:`pyramids.base._reductions`, none of which imports
-``ugrid.dataset``. A few (``equals`` / ``identical`` / ``masked_values``) lean on names defined in
-``ugrid.dataset`` -- the ``MeshDataset`` class itself for the runtime ``isinstance`` check, and the
-module-level ``_apply_active_mask`` helper -- so they cannot move their body here without a cycle;
-they keep their body on :class:`MeshDataset` as a ``_<name>_impl`` method and this engine delegates
-to it. The six reductions forward to the already-migrated ``mesh.selection.reduce`` engine, so they
-do not re-emit the selection family's deprecation warning.
+`ugrid.dataset`. `masked_values` still has its body on :class:`MeshDataset`, as
+`_masked_values_impl`, and is delegated to. The six reductions forward to the already-migrated
+`mesh.selection.reduce` engine, so they do not re-emit the selection family's deprecation warning.
 """
 
 from __future__ import annotations
@@ -40,6 +37,7 @@ import shapely
 from pandas import DataFrame
 
 from pyramids.base import _array_ops
+from pyramids.base._array_ops import array_equals, array_identical
 from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._errors import CRSError, NoDataCollisionWarning
 from pyramids.base._reductions import gaps_as_nan, reduce_by_label
@@ -58,6 +56,7 @@ if TYPE_CHECKING:
     from pyramids.feature import FeatureCollection
     from pyramids.feature.series import SamplingDataset
     from pyramids.netcdf.ugrid.dataset import MeshDataset
+    from pyramids.netcdf.ugrid.models import MeshVariable
 
 
 class _MeshAnalysis(_MeshEngine):
@@ -1110,7 +1109,7 @@ class _MeshAnalysis(_MeshEngine):
         # only names and values answered True for a unit quad against a ten-unit one, which is
         # a second relaxation this member never promised. Only the value-SHAPE comparison below
         # is relaxed, which is what "equals with broadcasting" means.
-        if not self._ds._mesh_equals(other):
+        if not self._mesh_equals(other):
             return False
         if self._ds.epsg != other.epsg:
             return False
@@ -1236,6 +1235,71 @@ class _MeshAnalysis(_MeshEngine):
             crs_wkt=stations.crs.to_wkt() if stations.crs is not None else None,
         )
 
+    def _mesh_equals(self, other: MeshDataset) -> bool:
+        """Compare mesh topology and coordinate arrays."""
+        mine, theirs = self._ds._mesh, other._mesh
+        return (
+            np.array_equal(mine.node_x, theirs.node_x)
+            and np.array_equal(mine.node_y, theirs.node_y)
+            and self._ds._same_topology_connectivity(mine, theirs)
+        )
+
+    @staticmethod
+    def _vars_value_equal(
+        vars_a: dict[str, MeshVariable],
+        vars_b: dict[str, MeshVariable],
+    ) -> bool:
+        """Compare variable values ignoring nodata/NaN positions."""
+        for name in vars_a:
+            va, vb = vars_a[name], vars_b[name]
+            if va.data is None and vb.data is None:
+                continue
+            if va.data is None or vb.data is None:
+                return False
+            if not array_equals(
+                np.asarray(va.data),
+                np.asarray(vb.data),
+                va.nodata,
+                vb.nodata,
+            ):
+                return False
+        return True
+
+    @staticmethod
+    def _nodata_matches(a, b) -> bool:
+        """Return True when two nodata sentinels are semantically equal."""
+        if a is None or b is None:
+            return a is b
+        if isinstance(a, float) and isinstance(b, float):
+            return a == b or (np.isnan(a) and np.isnan(b))
+        result: bool = a == b
+        return result
+
+    @staticmethod
+    def _vars_identical(
+        vars_a: dict[str, MeshVariable],
+        vars_b: dict[str, MeshVariable],
+    ) -> bool:
+        """Strict per-variable comparison (dtype, nodata, values)."""
+        for name in vars_a:
+            va, vb = vars_a[name], vars_b[name]
+            if not _MeshAnalysis._nodata_matches(va.nodata, vb.nodata):
+                return False
+            if va.data is None and vb.data is None:
+                continue
+            if va.data is None or vb.data is None:
+                return False
+            if not array_identical(np.asarray(va.data), np.asarray(vb.data)):
+                return False
+        return True
+
+    def _crs_identical(self, other: MeshDataset) -> bool:
+        """Semantic CRS comparison, falling back to WKT string."""
+        mine, theirs = self._ds.crs, other.crs
+        if mine is not None and theirs is not None:
+            return bool(mine == theirs)
+        return self._ds._crs_wkt == other._crs_wkt
+
     def equals(self, other: object) -> bool:
         """Value equality — same mesh, same variable values at non-missing positions.
 
@@ -1244,17 +1308,26 @@ class _MeshAnalysis(_MeshEngine):
         where either side is nodata/NaN).
 
         Args:
-            other: The object to compare against.  Returns ``False``
-                immediately if *other* is not a ``MeshDataset``.
+            other: The object to compare against. Returns `False`
+                immediately if *other* is not a `MeshDataset`.
 
         Returns:
-            ``True`` when the two datasets are value-equal.
+            `True` when the two datasets are value-equal.
 
         See Also:
             identical: Strict comparison that also checks dtype,
                 nodata sentinels, CRS WKT, and global attributes.
         """
-        return self._ds._equals_impl(other)
+        result = False
+        if isinstance(other, _MeshFacades):
+            mine, theirs = self._ds, cast("MeshDataset", other)
+            result = (
+                self._mesh_equals(theirs)
+                and mine.epsg == theirs.epsg
+                and set(mine._data_variables) == set(theirs._data_variables)
+                and self._vars_value_equal(mine._data_variables, theirs._data_variables)
+            )
+        return result
 
     def identical(self, other: object) -> bool:
         """Strict equality — same dtype, same values, same nodata, same attributes.
@@ -1264,17 +1337,33 @@ class _MeshAnalysis(_MeshEngine):
         it says when each step ran, not what the mesh holds.
 
         Args:
-            other: The object to compare against.  Returns ``False``
-                immediately if *other* is not a ``MeshDataset``.
+            other: The object to compare against. Returns `False`
+                immediately if *other* is not a `MeshDataset`.
 
         Returns:
-            ``True`` when the two datasets are bitwise-identical.
+            `True` when the two datasets are bitwise-identical.
 
         See Also:
             equals: Looser comparison that ignores nodata positions,
                 dtype differences, and attribute mismatches.
         """
-        return self._ds._identical_impl(other)
+        result = False
+        if isinstance(other, _MeshFacades):
+            mine, theirs = self._ds, cast("MeshDataset", other)
+            # Not `history`: its lines carry the time of day an operation ran, so the same steps
+            # taken twice would compare as different.
+            my_attributes, their_attributes = (
+                {k: v for k, v in ds._global_attributes.items() if k != "history"}
+                for ds in (mine, theirs)
+            )
+            result = (
+                self._mesh_equals(theirs)
+                and self._crs_identical(theirs)
+                and my_attributes == their_attributes
+                and set(mine._data_variables) == set(theirs._data_variables)
+                and self._vars_identical(mine._data_variables, theirs._data_variables)
+            )
+        return result
 
     def focal_mean(
         self,

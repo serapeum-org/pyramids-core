@@ -40,7 +40,6 @@ from osgeo import gdal
 from pyproj import CRS
 
 from pyramids.base import _timeseries
-from pyramids.base._array_ops import array_equals, array_identical
 from pyramids.base._cf_history import _utc_stamp, history_as_text
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
@@ -839,104 +838,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 np.asarray(theirs.edge_node_connectivity.data),
             )
         )
-
-    def _mesh_equals(self, other: MeshDataset) -> bool:
-        """Compare mesh topology and coordinate arrays."""
-        result = np.array_equal(self._mesh.node_x, other._mesh.node_x)
-        if result:
-            result = np.array_equal(self._mesh.node_y, other._mesh.node_y)
-        if result:
-            result = self._same_topology_connectivity(self._mesh, other._mesh)
-        return result
-
-    @staticmethod
-    def _vars_value_equal(
-        vars_a: dict[str, MeshVariable],
-        vars_b: dict[str, MeshVariable],
-    ) -> bool:
-        """Compare variable values ignoring nodata/NaN positions."""
-        for name in vars_a:
-            va, vb = vars_a[name], vars_b[name]
-            if va.data is None and vb.data is None:
-                continue
-            if va.data is None or vb.data is None:
-                return False
-            if not array_equals(
-                np.asarray(va.data),
-                np.asarray(vb.data),
-                va.nodata,
-                vb.nodata,
-            ):
-                return False
-        return True
-
-    def _equals_impl(self, other: object) -> bool:
-        """Implementation of :meth:`_MeshAnalysis.equals`; see that method for the contract."""
-        if not isinstance(other, MeshDataset):
-            return False
-        result = self._mesh_equals(other)
-        if result:
-            result = self.epsg == other.epsg
-        if result:
-            result = set(self._data_variables) == set(other._data_variables)
-        if result:
-            result = self._vars_value_equal(self._data_variables, other._data_variables)
-        return result
-
-    @staticmethod
-    def _nodata_matches(a, b) -> bool:
-        """Return True when two nodata sentinels are semantically equal."""
-        if a is None or b is None:
-            return a is b
-        if isinstance(a, float) and isinstance(b, float):
-            return a == b or (np.isnan(a) and np.isnan(b))
-        result: bool = a == b
-        return result
-
-    @staticmethod
-    def _vars_identical(
-        vars_a: dict[str, MeshVariable],
-        vars_b: dict[str, MeshVariable],
-    ) -> bool:
-        """Strict per-variable comparison (dtype, nodata, values)."""
-        for name in vars_a:
-            va, vb = vars_a[name], vars_b[name]
-            if not MeshDataset._nodata_matches(va.nodata, vb.nodata):
-                return False
-            if va.data is None and vb.data is None:
-                continue
-            if va.data is None or vb.data is None:
-                return False
-            if not array_identical(np.asarray(va.data), np.asarray(vb.data)):
-                return False
-        return True
-
-    def _crs_identical(self, other: MeshDataset) -> bool:
-        """Semantic CRS comparison, falling back to WKT string."""
-        if self.crs is not None and other.crs is not None:
-            return self.crs == other.crs
-        return self._crs_wkt == other._crs_wkt
-
-    def _identical_impl(self, other: object) -> bool:
-        """Implementation of :meth:`_MeshAnalysis.identical`; see that method for the contract."""
-        if not isinstance(other, MeshDataset):
-            return False
-        result = self._mesh_equals(other)
-        if result:
-            result = self._crs_identical(other)
-        if result:
-            # Not `history`: its lines carry the time of day an operation ran, so the same steps
-            # taken twice would compare as different.
-            mine, theirs = (
-                {k: v for k, v in ds._global_attributes.items() if k != "history"}
-                for ds in (self, other)
-            )
-            result = mine == theirs
-        if result:
-            result = set(self._data_variables) == set(other._data_variables)
-        if result:
-            result = self._vars_identical(self._data_variables, other._data_variables)
-        return result
 
     def _calculate_bbox(self) -> tuple[float, float, float, float]:
         """Return the mesh's bounding box as `(minx, miny, maxx, maxy)`.
