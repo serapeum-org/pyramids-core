@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, Any
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import MAX_PX
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
@@ -104,7 +105,7 @@ def _crs_element_tag(version: str) -> str:
 
 
 def _output_size(
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     size: tuple[int, int] | None,
     resolution: float | tuple[float, float] | None,
 ) -> tuple[int, int]:
@@ -171,42 +172,42 @@ def _output_size(
 
 
 def _seam_windows(
-    bbox: tuple[float, float, float, float], size: tuple[int, int]
-) -> list[tuple[tuple[float, float, float, float], tuple[int, int]]]:
-    """The one or two ``GetMap`` requests that together render ``bbox`` at ``size``.
+    bbox: Bbox, size: tuple[int, int]
+) -> list[tuple[Bbox, tuple[int, int]]]:
+    """The one or two `GetMap` requests that together render `bbox` at `size`.
 
     An ordinary bbox is one request, handed back untouched. A wrapping one must be
-    two, because ``GetMap`` cannot be asked for ``minx > maxx`` — and unlike the
+    two, because `GetMap` cannot be asked for `minx > maxx` — and unlike the
     other OGC readers a WMS request also carries an explicit **pixel** size, so the
-    requested ``width`` has to be divided between them. The rule:
+    requested `width` has to be divided between them. The rule:
 
-    1. The ground resolution is fixed first, at ``span / width`` over the *whole*
+    1. The ground resolution is fixed first, at `span / width` over the *whole*
        wrapping span — exactly the resolution a non-wrapping request of the same
        span and width would get. Both halves are then asked for at that one
        resolution, so it is uniform across the seam by construction.
     2. The seam is snapped to the nearest whole pixel boundary:
-       ``west_columns = round(west_span / res)``, and the east half takes the
-       remaining ``width - west_columns``. The two counts sum to ``width`` by
+       `west_columns = round(west_span / res)`, and the east half takes the
+       remaining `width - west_columns`. The two counts sum to `width` by
        definition, so the stitched raster is exactly as wide as was asked for.
     3. Snapping moves the requested window by at most half a pixel, so the halves
-       are asked for over the *snapped* boxes (``180 - west_columns * res .. 180``
-       and ``-180 .. -180 + east_columns * res``) rather than the raw ones. The
+       are asked for over the *snapped* boxes (`180 - west_columns * res .. 180`
+       and `-180 .. -180 + east_columns * res`) rather than the raw ones. The
        alternative — keeping the raw corners and letting each half round its own
-       width — leaves one pixel straddling the seam, which no single ``GetMap``
+       width — leaves one pixel straddling the seam, which no single `GetMap`
        can render, and gives the two halves subtly different resolutions.
 
     When the snap puts every column on one side (a sliver under half a pixel wide
-    on the other), the result is that one request at the full ``width``: the sliver
+    on the other), the result is that one request at the full `width`: the sliver
     was already unrenderable, and dropping it *is* the half-pixel snap rather than
     a second exception to it.
 
     Args:
-        bbox: The validated ``(minx, miny, maxx, maxy)``, possibly wrapping.
-        size: The requested output ``(width, height)`` in pixels.
+        bbox: The validated `(minx, miny, maxx, maxy)`, possibly wrapping.
+        size: The requested output `(width, height)` in pixels.
 
     Returns:
-        list[tuple[tuple[float, float, float, float], tuple[int, int]]]: One
-            ``(bbox, size)`` request, or two in west-to-east order.
+        list[tuple[Bbox, tuple[int, int]]]: One
+            `(bbox, size)` request, or two in west-to-east order.
 
     Raises:
         ValueError: `bbox` wraps but `size` is under two pixels wide, which cannot
@@ -287,7 +288,7 @@ def _wms_descriptor(
     crs: str,
     image_format: str,
     version: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     size: tuple[int, int],
     bands: int,
 ) -> str:
@@ -705,7 +706,7 @@ def from_wms(
     endpoint: str,
     *,
     layers: str | list[str] | tuple[str, ...],
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     size: tuple[int, int] | None,
     resolution: float | tuple[float, float] | None,
@@ -786,7 +787,7 @@ def from_wmts(
     endpoint: str,
     *,
     layer: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     tile_matrix_set: str | None,
     resolution: float | tuple[float, float] | None,

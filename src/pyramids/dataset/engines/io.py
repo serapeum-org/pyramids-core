@@ -31,6 +31,7 @@ from pyramids.base._artifacts import unregister_vsimem
 from pyramids.base._band_layout import (
     normalize_band_selection,
 )
+from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
 from pyramids.base._dtypes import (
@@ -488,7 +489,7 @@ class _IO(_Engine["Dataset"]):
         *,
         chunks: int | tuple | dict | str | None = None,
         lock: Any = None,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
         out_shape: tuple[int, int] | None = None,
         resampling: str = "nearest",

@@ -57,6 +57,7 @@ from osgeo import gdal
 from pyproj.exceptions import CRSError as _PyprojCRSError
 
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
 from pyramids.base._coverage import native_resolution as _native_resolution
@@ -442,7 +443,7 @@ def _getcoverage_url(
     endpoint: str,
     coverage: str,
     crs: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     version: str | None,
     wcs_format: str | None,
     resolution: float | tuple[float, float] | None,
@@ -620,7 +621,7 @@ class _DirectRequest(NamedTuple):
 
 def _collect_direct_parts(
     request: _DirectRequest,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     res: tuple[float, float] | None,
 ) -> tuple[list[Dataset], str | None, tuple[float, float] | None]:
     """Fetch every window through direct mode and report how to finalize them.
@@ -679,30 +680,30 @@ def _collect_direct_parts(
 
 
 def _snap_direct_halves(
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     res: tuple[float, float],
-) -> list[tuple[float, float, float, float]]:
+) -> list[Bbox]:
     """Put two direct-mode seam halves on one lattice by snapping each to `res`.
 
     The discovery path reads both halves off a single open coverage, so they share
     a lattice by construction, and the WMS path divides one pixel width between
-    them. Direct mode has neither: it issues two independent ``GetCoverage``
+    them. Direct mode has neither: it issues two independent `GetCoverage`
     requests and the server grids each from its own extent, so the west half's east
-    edge lands on 180 only by luck. A request of ``(170.3, -10, -170, 10)`` at
-    ``0.5`` degrees puts the seam 0.6 of a pixel out, and the alignment check then
+    edge lands on 180 only by luck. A request of `(170.3, -10, -170, 10)` at
+    `0.5` degrees puts the seam 0.6 of a pixel out, and the alignment check then
     refuses the pair.
 
-    Snapping each half outward to a whole number of ``res`` cells from the seam
+    Snapping each half outward to a whole number of `res` cells from the seam
     makes both edges land on the same lattice, so the halves abut exactly. It grows
     the request by under one cell per side, which is the same bargain
     :func:`pyramids.dataset._wms._seam_windows` strikes.
 
     Args:
-        windows: The two ``west < east`` halves, in west-to-east order.
-        res: The caller's ``(x_res, y_res)``, already normalised.
+        windows: The two `west < east` halves, in west-to-east order.
+        res: The caller's `(x_res, y_res)`, already normalised.
 
     Returns:
-        list[tuple[float, float, float, float]]: The snapped halves.
+        list[Bbox]: The snapped halves.
 
     Examples:
         - A west half that does not end on a cell boundary is widened until it
@@ -740,7 +741,7 @@ def _from_wcs_direct(
     dataset_cls: type[Dataset],
     endpoint: str,
     coverage: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     version: str | None,
     wcs_format: str | None,
@@ -782,7 +783,7 @@ def _from_wcs_direct(
 def _from_wcs_discovery(
     endpoint: str,
     coverage: str,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     crs: str,
     version: str | None,
     wcs_format: str | None,
@@ -908,7 +909,7 @@ def from_wcs(
     endpoint: str,
     *,
     coverage: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str = "EPSG:4326",
     output_crs: str | None = None,
     resolution: float | tuple[float, float] | None = None,

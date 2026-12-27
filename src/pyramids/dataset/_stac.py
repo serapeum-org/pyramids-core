@@ -48,7 +48,7 @@ from pyproj import Transformer
 from shapely.geometry import MultiPolygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
-from pyramids.base._bbox import split_lon_interval
+from pyramids.base._bbox import Bbox, split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
 from pyramids.base.crs import sr_from_user_input
@@ -641,7 +641,7 @@ def from_stac(
     asset: str | Sequence[str],
     *,
     patch_url: Callable[[str], str] | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     max_items: int | None = None,
     signer: Any = None,
     alternate: str | Sequence[str] | None = None,
@@ -2789,7 +2789,7 @@ def _point_aoi_bbox(
     edge_size: int,
     resolution: float,
     units: str,
-) -> tuple[int, tuple[float, float, float, float], tuple[float, float, float, float]]:
+) -> tuple[int, Bbox, Bbox]:
     """Compute the local-UTM EPSG, the UTM AOI, and the 4326 search bbox.
 
     The center `(lat, lon)` is reprojected to its local UTM, snapped to the

@@ -24,6 +24,7 @@ from osgeo import gdal
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES, X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._bbox import Bbox
 from pyramids.base._color_interp import (
     RGB_CHANNEL_INTERPS,
 )
@@ -2226,7 +2227,7 @@ class Dataset(RasterBase):
                 collected.add(value.strip().lower())
         return collected
 
-    def _own_extent(self) -> tuple[float, float, float, float] | None:
+    def _own_extent(self) -> Bbox | None:
         """Corner-to-corner extent in the raster's own coordinates, or ``None``.
 
         Read straight off the GDAL handle rather than through :attr:`bounds`,
@@ -2238,7 +2239,7 @@ class Dataset(RasterBase):
             no real geotransform (GDAL's identity default) and its extent
             therefore says nothing.
         """
-        result: tuple[float, float, float, float] | None = None
+        result: Bbox | None = None
         try:
             geotransform = self.raster.GetGeoTransform()
             columns, rows = self.raster.RasterXSize, self.raster.RasterYSize
@@ -4272,7 +4273,7 @@ class Dataset(RasterBase):
         endpoint: str,
         *,
         coverage: str,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: str = _DEFAULT_CRS,
         output_crs: str | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4486,7 +4487,7 @@ class Dataset(RasterBase):
         endpoint: str,
         *,
         layers: str | list[str] | tuple[str, ...],
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: str = _DEFAULT_CRS,
         size: tuple[int, int] | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4605,7 +4606,7 @@ class Dataset(RasterBase):
         endpoint: str,
         *,
         layer: str,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: str = _DEFAULT_CRS,
         tile_matrix_set: str | None = None,
         resolution: float | tuple[float, float] | None = None,
@@ -4707,7 +4708,7 @@ class Dataset(RasterBase):
         endpoint: str,
         *,
         coverage: str,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         output_crs: str | None = None,
         resolution: float | tuple[float, float] | None = None,
         coverage_crs: str | None = None,
@@ -5557,36 +5558,36 @@ class Dataset(RasterBase):
         cell_size: float | None = None,
         width: int | None = None,
         height: int | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         epsg: Any | None = None,
     ) -> Dataset:
-        """Interpolate scattered point samples onto a regular grid (``gdal.Grid``).
+        """Interpolate scattered point samples onto a regular grid (`gdal.Grid`).
 
-        The GDAL-native equivalent of ``gdal_grid`` — turns an irregular point
+        The GDAL-native equivalent of `gdal_grid` — turns an irregular point
         layer (gauge readings, soundings, station observations) into a
         continuous single-band raster. The output extent defaults to the points'
-        bounding box and the resolution is set by ``cell_size`` (or an explicit
-        ``width``/``height``).
+        bounding box and the resolution is set by `cell_size` (or an explicit
+        `width`/`height`).
 
         Args:
             points (FeatureCollection):
-                A point :class:`FeatureCollection` carrying ``value_column``.
+                A point :class:`FeatureCollection` carrying `value_column`.
             value_column (str):
                 Numeric attribute column to interpolate (the Z field).
             algorithm (str):
-                A ``gdal.Grid`` algorithm string. Defaults to inverse-distance
-                weighting (``"invdist:power=2.0:smoothing=0.0"``). Other options
-                include ``"invdistnn"``, ``"nearest"``, ``"linear"``, and
-                ``"average"``.
+                A `gdal.Grid` algorithm string. Defaults to inverse-distance
+                weighting (`"invdist:power=2.0:smoothing=0.0"`). Other options
+                include `"invdistnn"`, `"nearest"`, `"linear"`, and
+                `"average"`.
             cell_size (float | None):
                 Output pixel size in the points' CRS units. Required unless both
-                ``width`` and ``height`` are given.
+                `width` and `height` are given.
             width (int | None):
-                Output width in pixels. Overrides ``cell_size`` on the x axis.
+                Output width in pixels. Overrides `cell_size` on the x axis.
             height (int | None):
-                Output height in pixels. Overrides ``cell_size`` on the y axis.
-            bbox (tuple[float, float, float, float] | None):
-                ``(minx, miny, maxx, maxy)`` output extent. Defaults to the
+                Output height in pixels. Overrides `cell_size` on the y axis.
+            bbox (Bbox | None):
+                `(minx, miny, maxx, maxy)` output extent. Defaults to the
                 points' total bounds.
             epsg (int | None):
                 Output EPSG code. Defaults to the points' CRS.
@@ -5595,9 +5596,9 @@ class Dataset(RasterBase):
             Dataset: A single-band raster of the interpolated surface.
 
         Raises:
-            ValueError: ``value_column`` missing, output bounds degenerate, or
-                neither ``cell_size`` nor ``width``+``height`` provided.
-            FailedToSaveError: ``gdal.Grid`` produced no dataset.
+            ValueError: `value_column` missing, output bounds degenerate, or
+                neither `cell_size` nor `width`+`height` provided.
+            FailedToSaveError: `gdal.Grid` produced no dataset.
 
         Examples:
             - Inverse-distance interpolate four corner readings onto a 1-degree
@@ -5659,29 +5660,29 @@ class Dataset(RasterBase):
         cell_size: float | None = None,
         width: int | None = None,
         height: int | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         crs: Any = None,
         epsg: int | None = None,
     ) -> Dataset:
         """Interpolate raw coordinate arrays onto a grid — no geometry built.
 
-        The array-native sibling of :meth:`from_points`. Where ``from_points``
+        The array-native sibling of :meth:`from_points`. Where `from_points`
         takes a point :class:`~pyramids.feature.FeatureCollection` (a shapely
-        geometry per point), this takes raw ``x`` / ``y`` / ``z`` arrays straight
-        into ``gdal.Grid`` through an in-memory CSV, so a large sample table
+        geometry per point), this takes raw `x` / `y` / `z` arrays straight
+        into `gdal.Grid` through an in-memory CSV, so a large sample table
         (bathymetric soundings, a dense gauge network, a CSV of readings) never
         materialises a geometry object. Both share one gridding core, so the two
         differ only in how the points arrive.
 
-        ``gdal.Grid`` does not reproject: ``crs`` / ``epsg`` only label the output.
-        The grid is computed in the coordinates' own space, so ``cell_size`` and
-        ``bbox`` are in those units.
+        `gdal.Grid` does not reproject: `crs` / `epsg` only label the output.
+        The grid is computed in the coordinates' own space, so `cell_size` and
+        `bbox` are in those units.
 
         This is the low-level array entry, and like :meth:`from_points` it does not
         enforce the minimum-point-count or column-dtype policy that the higher-level
         :meth:`~pyramids.feature.FeatureCollection.interpolate_to_raster` applies --
-        gridding a single point is allowed. It does reject the inputs ``gdal.Grid``
-        cannot use: non-finite coordinates or ``bbox`` raise, non-finite values are
+        gridding a single point is allowed. It does reject the inputs `gdal.Grid`
+        cannot use: non-finite coordinates or `bbox` raise, non-finite values are
         dropped as missing readings, and an all-non-finite value array raises.
 
         Args:
@@ -5689,41 +5690,41 @@ class Dataset(RasterBase):
                 Point x-coordinates (anything :func:`numpy.asarray` reads as a 1-D
                 float array).
             y (Any):
-                Point y-coordinates, the same length as ``x``.
+                Point y-coordinates, the same length as `x`.
             z (Any):
-                The value to interpolate at each point, the same length as ``x``.
+                The value to interpolate at each point, the same length as `x`.
             algorithm (str):
-                A ``gdal.Grid`` algorithm string. Defaults to inverse-distance
-                weighting (``"invdist:power=2.0:smoothing=0.0"``); other options
-                include ``"invdistnn"``, ``"nearest"``, ``"linear"`` and
-                ``"average"``.
+                A `gdal.Grid` algorithm string. Defaults to inverse-distance
+                weighting (`"invdist:power=2.0:smoothing=0.0"`); other options
+                include `"invdistnn"`, `"nearest"`, `"linear"` and
+                `"average"`.
             cell_size (float | None):
                 Output pixel size in the coordinates' units. Required unless both
-                ``width`` and ``height`` are given.
+                `width` and `height` are given.
             width (int | None):
-                Output width in pixels. With ``height``, overrides ``cell_size``.
+                Output width in pixels. With `height`, overrides `cell_size`.
             height (int | None):
-                Output height in pixels. With ``width``, overrides ``cell_size``.
-            bbox (tuple[float, float, float, float] | None):
-                ``(minx, miny, maxx, maxy)`` output extent. Defaults to the arrays'
+                Output height in pixels. With `width`, overrides `cell_size`.
+            bbox (Bbox | None):
+                `(minx, miny, maxx, maxy)` output extent. Defaults to the arrays'
                 own min/max.
             crs (Any):
                 CRS the coordinates are in, to stamp on the output (any form
-                :func:`~pyramids.base.crs.sr_from_user_input` accepts), or ``None``.
-                Mutually informative with ``epsg``; ``epsg`` wins if both are given.
+                :func:`~pyramids.base.crs.sr_from_user_input` accepts), or `None`.
+                Mutually informative with `epsg`; `epsg` wins if both are given.
             epsg (int | None):
-                Output EPSG code. Takes precedence over ``crs``.
+                Output EPSG code. Takes precedence over `crs`.
 
         Returns:
             Dataset: A single-band raster of the interpolated surface.
 
         Raises:
-            ValueError: ``x`` / ``y`` / ``z`` are not 1-D of equal length, are
-                empty, a coordinate (``x`` or ``y``) or ``bbox`` is non-finite,
-                every ``z`` value is non-finite (nothing to interpolate), the bounds
-                are degenerate, ``cell_size`` is not positive, or neither
-                ``cell_size`` nor ``width`` + ``height`` was given.
-            FailedToSaveError: ``gdal.Grid`` produced no dataset.
+            ValueError: `x` / `y` / `z` are not 1-D of equal length, are
+                empty, a coordinate (`x` or `y`) or `bbox` is non-finite,
+                every `z` value is non-finite (nothing to interpolate), the bounds
+                are degenerate, `cell_size` is not positive, or neither
+                `cell_size` nor `width` + `height` was given.
+            FailedToSaveError: `gdal.Grid` produced no dataset.
 
         Examples:
             - Grid four corner readings onto a 1-degree grid straight from arrays:

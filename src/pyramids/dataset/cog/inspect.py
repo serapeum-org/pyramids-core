@@ -19,6 +19,7 @@ from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base.crs import epsg_of_crs
 from pyramids.dataset.cog._overviews import enumerate_overviews
 from pyramids.dataset.cog.validate import (
@@ -81,7 +82,7 @@ class COGInfo:
     band_count: int
     dtype: str
     crs_epsg: int | None
-    bounds: tuple[float, float, float, float]
+    bounds: Bbox
     resolution: tuple[float, float]
     compression: str | None
     predictor: str | None

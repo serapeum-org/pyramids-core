@@ -21,6 +21,7 @@ import numpy as np
 from osgeo import gdal, osr
 from pyproj.exceptions import ProjError
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import open_network_dataset, run_gdal_op
 from pyramids.base._domain import (
     INHERIT_NO_DATA,
@@ -121,20 +122,20 @@ _READABLE_RASTERS_HINT = (
 )
 
 
-def _validated_bbox(bbox: Sequence[float]) -> tuple[float, float, float, float]:
-    """Coerce `bbox` to four finite floats in ``(west, south, east, north)`` order.
+def _validated_bbox(bbox: Sequence[float]) -> Bbox:
+    """Coerce `bbox` to four finite floats in `(west, south, east, north)` order.
 
     Validated up front, and in one place, because every downstream consumer fails
     differently and late: a string of the right length is happily unpacked into four
-    coordinates, a ``NaN`` reaches the grid arithmetic and surfaces as ``cannot
-    convert float NaN to integer``, and an inverted bbox is rejected on one merge
+    coordinates, a `NaN` reaches the grid arithmetic and surfaces as `cannot
+    convert float NaN to integer`, and an inverted bbox is rejected on one merge
     path while GDAL silently normalises it on the other.
 
     Args:
         bbox: The caller's window, expected to be four numbers.
 
     Returns:
-        tuple[float, float, float, float]: ``(west, south, east, north)``.
+        Bbox: `(west, south, east, north)`.
 
     Raises:
         TypeError: `bbox` is a string or bytes, is not iterable, or holds a
@@ -222,26 +223,26 @@ def _match_longitude_convention(
 
 def _bbox_in_projection(
     bbox: Sequence[float], bbox_crs: int | str | None, projection: str
-) -> tuple[float, float, float, float]:
+) -> Bbox:
     """Express `bbox` in `projection`'s coordinates.
 
     Args:
-        bbox: ``(west, south, east, north)`` in `bbox_crs`, or already in
-            `projection` when `bbox_crs` is ``None``.
+        bbox: `(west, south, east, north)` in `bbox_crs`, or already in
+            `projection` when `bbox_crs` is `None`.
         bbox_crs: CRS the bbox is given in — any form
-            :meth:`pyproj.CRS.from_user_input` accepts. ``None`` means the bbox is
+            :meth:`pyproj.CRS.from_user_input` accepts. `None` means the bbox is
             already in the target CRS.
-        projection: The target CRS as WKT (a grid's ``GetProjection()``).
+        projection: The target CRS as WKT (a grid's `GetProjection()`).
 
     Returns:
-        tuple[float, float, float, float]: ``(west, south, east, north)`` in the
+        Bbox: `(west, south, east, north)` in the
         target CRS.
 
     Raises:
         TypeError: `bbox` is not four numbers.
         ValueError: The bbox is inverted, does not project to a finite extent, or
             crosses the antimeridian once reprojected. `transform_bounds` signals
-            that last case by returning ``west > east``, which would otherwise be
+            that last case by returning `west > east`, which would otherwise be
             read as a box spanning the long way round.
     """
     west, south, east, north = _validated_bbox(bbox)
@@ -404,8 +405,8 @@ def _restrict_grid(
 
 def _source_bounds(
     path: str | Path | gdal.Dataset,
-) -> tuple[float, float, float, float]:
-    """Return a source raster's ``(west, south, east, north)`` extent.
+) -> Bbox:
+    """Return a source raster's `(west, south, east, north)` extent.
 
     Used to skip sources that do not overlap a strip's latitude band during the
     tiled reduction. Accepts a path or an already-open dataset.
@@ -414,13 +415,13 @@ def _source_bounds(
         path: A source raster path/URL or an open :class:`gdal.Dataset`.
 
     Returns:
-        tuple[float, float, float, float]: The source extent as ``(west, south,
-        east, north)``.
+        Bbox: The source extent as `(west, south,
+        east, north)`.
 
     Raises:
         RuntimeError: The path could not be opened -- the message names the
-            source and chains GDAL's own error, which for a ``/vsicurl/`` or
-            ``/vsis3/`` source carries only the HTTP status and no URL.
+            source and chains GDAL's own error, which for a `/vsicurl/` or
+            `/vsis3/` source carries only the HTTP status and no URL.
     """
     if isinstance(path, gdal.Dataset):
         ds, opened = path, False
@@ -484,7 +485,7 @@ _NO_VALID_PIXELS = "no valid pixels found"
 _MAX_TILED_SOURCES = 512
 
 
-def _sources_tile_their_union(bounds: list[tuple[float, float, float, float]]) -> bool:
+def _sources_tile_their_union(bounds: list[Bbox]) -> bool:
     """Whether the sources cover every point of the area they span, leaving no gap.
 
     Answered from the footprints alone, without reading a pixel -- which is the
@@ -1999,7 +2000,7 @@ def _prepare_sources(
 
 
 def _source_misses_strip(
-    bounds: tuple[float, float, float, float],
+    bounds: Bbox,
     strip_lat: tuple[float, float],
     strip_bounds: Sequence[float],
 ) -> bool:
@@ -2123,7 +2124,7 @@ def _fold_into(
 
 def _reduce_strip(
     src_paths: list,
-    src_bounds: list[tuple[float, float, float, float]],
+    src_bounds: list[Bbox],
     strip_bounds: list[float],
     strip_lat: tuple[float, float],
     shape: tuple[int, int, int],

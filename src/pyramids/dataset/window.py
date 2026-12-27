@@ -19,6 +19,7 @@ from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.dataset.transform import GeoTransform
 
 
@@ -107,7 +108,7 @@ class Window:
     @classmethod
     def from_bounds(
         cls,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         geotransform: tuple[float, float, float, float, float, float],
     ) -> Window:
         """Build the pixel window covering a map-space bounding box.
@@ -234,8 +235,8 @@ class Window:
     def to_bounds(
         self,
         geotransform: tuple[float, float, float, float, float, float],
-    ) -> tuple[float, float, float, float]:
-        """Return the map-space ``(min_x, min_y, max_x, max_y)`` of this window.
+    ) -> Bbox:
+        """Return the map-space `(min_x, min_y, max_x, max_y)` of this window.
 
         Projects all four pixel corners (mirroring :meth:`from_bounds`): under a
         rotated or skewed geotransform the extent is not spanned by the
@@ -247,7 +248,7 @@ class Window:
             geotransform: The GDAL 6-tuple of the raster.
 
         Returns:
-            tuple[float, float, float, float]: The window's bounding box.
+            Bbox: The window's bounding box.
         """
         return GeoTransform(*geotransform).extent(
             self.cols, self.rows, col_off=self.col_off, row_off=self.row_off

@@ -18,7 +18,7 @@ from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal, osr
 from pyproj import Transformer
 
-from pyramids.base._bbox import split_antimeridian
+from pyramids.base._bbox import Bbox, split_antimeridian
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._domain import (
     fits_dtype,
@@ -109,7 +109,7 @@ def _resolve_resolution(
 
 
 def _validate_warp_bbox(
-    bbox: tuple[float, float, float, float] | None,
+    bbox: Bbox | None,
 ) -> None:
     """Validate a reprojection ``bbox`` -- length 4 and ``min < max`` on both axes.
 
@@ -224,9 +224,7 @@ def _check_lon_halves_concatenable(
         )
 
 
-def _split_lon_bbox(
-    bbox: tuple[float, float, float, float], lon_max: float, cell_x: float
-) -> list[tuple[float, float, float, float]]:
+def _split_lon_bbox(bbox: Bbox, lon_max: float, cell_x: float) -> list[Bbox]:
     """Split a geographic ``west > east`` bbox into ``west < east`` halves.
 
     Pure numeric core shared by the rectilinear and curvilinear crop paths. A
@@ -264,9 +262,7 @@ def _split_lon_bbox(
     return halves
 
 
-def _antimeridian_halves(
-    ds: RasterBase, bbox: tuple[float, float, float, float]
-) -> list[tuple[float, float, float, float]]:
+def _antimeridian_halves(ds: RasterBase, bbox: Bbox) -> list[Bbox]:
     """Split a ``west > east`` bbox using a rectilinear dataset's affine frame.
 
     Reads the grid's east edge and cell size from the affine ``bbox`` /
@@ -310,9 +306,7 @@ def _reaches_antimeridian_seam(ds: RasterBase) -> bool:
     return lon_max >= 180.0 - cell_x or lon_min <= -180.0 + cell_x
 
 
-def _require_antimeridian_seam(
-    ds: RasterBase, bbox: tuple[float, float, float, float]
-) -> None:
+def _require_antimeridian_seam(ds: RasterBase, bbox: Bbox) -> None:
     """Raise when a *wrapping* antimeridian bbox targets a grid that can't serve it.
 
     Guards the ``west > east`` reinterpretation. A contiguous (single-half) split —
@@ -339,7 +333,7 @@ def _require_antimeridian_seam(
 
 def _crop_seam_halves(
     ds: RasterBase,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crop_half: Any,
     merge_halves: Any,
 ) -> Any:
@@ -677,7 +671,7 @@ class _Spatial(_Engine["Dataset"]):
         maintain_alignment: bool = False,
         *,
         cell_size: float | tuple[float, float] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         multithread: bool = False,
         to_epsg: int | str | Any = None,
     ) -> Dataset:
@@ -907,7 +901,7 @@ class _Spatial(_Engine["Dataset"]):
         method: str = DEFAULT_RESAMPLING,
         *,
         cell_size: float | tuple[float, float] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
     ) -> Dataset:
         """The body of :meth:`warped_view`, without its deprecation warning.
 
@@ -2469,7 +2463,7 @@ class _Spatial(_Engine["Dataset"]):
     @staticmethod
     def _cutline_window_bounds(
         src: RasterBase, feature: FeatureCollection | GeoDataFrame
-    ) -> tuple[float, float, float, float] | None:
+    ) -> Bbox | None:
         """The source-grid window that contains every cell the cutline can touch.
 
         Returns `(west, south, east, north)` snapped to source pixel edges and grown by
@@ -2506,10 +2500,10 @@ class _Spatial(_Engine["Dataset"]):
             feature: The cutline.
 
         Returns:
-            tuple[float, float, float, float] | None:
+            Bbox | None:
                 The clipped window, or None to fall back.
         """
-        window: tuple[float, float, float, float] | None = None
+        window: Bbox | None = None
         geotransform = src._raster.GetGeoTransform()
         source_crs = src.crs
         north_up = GeoTransform(*geotransform).is_north_up
@@ -2529,7 +2523,7 @@ class _Spatial(_Engine["Dataset"]):
             if usable:
                 clipped = (
                     Window.from_bounds(
-                        cast("tuple[float, float, float, float]", envelope),
+                        cast("Bbox", envelope),
                         geotransform,
                     )
                     .buffer(1)
@@ -2648,47 +2642,47 @@ class _Spatial(_Engine["Dataset"]):
 
     def _crop_bbox_windowed(
         self,
-        bbox: tuple[float, float, float, float] | list[float],
+        bbox: Bbox | list[float],
         crs: Any,
     ) -> Dataset | None:
         """Crop an axis-aligned bbox by reading only its pixel window.
 
         The default bbox crop wraps the box in a one-row cutline and runs
-        ``gdal.Warp``; over a huge or ``/vsicurl`` source that is far heavier than
+        `gdal.Warp`; over a huge or `/vsicurl` source that is far heavier than
         a plain windowed read (#957). When the crop needs neither reprojection nor
         antimeridian handling, this reads just the AOI window straight from the
         source and rebuilds the geotransform, so a small crop out of a very large
         remote raster never triggers a full read.
 
         Semantics: the crop keeps **every pixel the box overlaps** — the cells from
-        ``floor`` of the west/north edges to ``ceil`` of the east/south edges in
+        `floor` of the west/north edges to `ceil` of the east/south edges in
         pixel space — the same all-touched convention :meth:`pyramids.dataset.engines.io._IO.read_array`
-        uses for its ``bbox=`` argument. The ``bbox=`` crop's warp fallback
+        uses for its `bbox=` argument. The `bbox=` crop's warp fallback
         (reprojection / rotated grids) is run with an all-touched cutline so it
-        keeps the same cells; only a user-supplied polygon ``mask=`` keeps GDAL's
+        keeps the same cells; only a user-supplied polygon `mask=` keeps GDAL's
         centre-containment default. The windowed read is passed through the same
         :meth:`_correct_wrap_cutline_error` trim, so an all-no-data crop raises the
         same "no valid pixels" error and interior all-no-data rows/cols drop the
         same way.
 
-        Eligibility (returns ``None`` to fall back to the warp path otherwise):
+        Eligibility (returns `None` to fall back to the warp path otherwise):
 
-        - the source is north-up (no rotation/shear, ``dx > 0``, ``dy < 0``);
+        - the source is north-up (no rotation/shear, `dx > 0`, `dy < 0`);
         - the bbox CRS equals the source CRS, so no reprojection is needed;
-        - the box is a normal ``west < east``, ``south < north`` quadruple that
+        - the box is a normal `west < east`, `south < north` quadruple that
           overlaps the source (a transposed or non-overlapping box is left to the
           warp path, which reports it with a clear error).
 
         Args:
-            bbox (tuple[float, float, float, float] | list[float]):
-                ``(west, south, east, north)`` in the CRS named by ``crs``.
+            bbox (Bbox | list[float]):
+                `(west, south, east, north)` in the CRS named by `crs`.
             crs (Any):
-                CRS of ``bbox`` — anything :func:`crs_equal` accepts (EPSG code,
+                CRS of `bbox` — anything :func:`crs_equal` accepts (EPSG code,
                 WKT/authority string).
 
         Returns:
             Dataset | None:
-                The windowed crop, or ``None`` when the fast path does not apply.
+                The windowed crop, or `None` when the fast path does not apply.
         """
         result: Dataset | None = None
         geotransform = self._ds._raster.GetGeoTransform()
@@ -3008,7 +3002,7 @@ class _Spatial(_Engine["Dataset"]):
 
     def _crop_antimeridian(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: Any,
         touch: bool,
     ) -> Dataset:
@@ -3063,7 +3057,7 @@ class _Spatial(_Engine["Dataset"]):
 
     def _crop_from_bbox(
         self,
-        bbox: tuple[float, float, float, float] | list[float],
+        bbox: Bbox | list[float],
         mask: GeoDataFrame | FeatureCollection | None,
         epsg: Any,
         touch: bool,
@@ -3076,14 +3070,14 @@ class _Spatial(_Engine["Dataset"]):
         wrapped in a one-row :class:`FeatureCollection` for the cutline warp.
 
         Args:
-            bbox (tuple[float, float, float, float] | list[float]):
-                ``(west, south, east, north)`` in the CRS named by ``epsg``.
+            bbox (Bbox | list[float]):
+                `(west, south, east, north)` in the CRS named by `epsg`.
             mask (GeoDataFrame | FeatureCollection | None):
-                The caller's ``mask`` argument, rejected here if also supplied.
+                The caller's `mask` argument, rejected here if also supplied.
             epsg (Any):
-                CRS for ``bbox``; defaults to the dataset's own CRS when ``None``.
+                CRS for `bbox`; defaults to the dataset's own CRS when `None`.
             touch (bool):
-                Forwarded to the fast path / warp (``True`` enables the fast path).
+                Forwarded to the fast path / warp (`True` enables the fast path).
 
         Returns:
             Dataset | FeatureCollection:
@@ -3091,7 +3085,7 @@ class _Spatial(_Engine["Dataset"]):
                 :class:`FeatureCollection` for the caller to warp.
 
         Raises:
-            ValueError: Both ``mask`` and ``bbox`` were supplied.
+            ValueError: Both `mask` and `bbox` were supplied.
         """
         if mask is not None:
             raise ValueError("crop accepts either `mask` or `bbox`, not both")
@@ -3111,7 +3105,7 @@ class _Spatial(_Engine["Dataset"]):
         if west > east and crs_geo and ds_geo:
             # bbox is validated 4-long above; tuple(bbox) loses that fixed arity
             # statically (it may start as a list), so restore it.
-            bbox_4 = cast(tuple[float, float, float, float], tuple(bbox))
+            bbox_4 = cast(Bbox, tuple(bbox))
             _require_antimeridian_seam(self._ds, bbox_4)
             return self._crop_antimeridian(bbox_4, crs, touch)
         # Fast path: an axis-aligned box in the source CRS is just a window, so read
@@ -3129,47 +3123,47 @@ class _Spatial(_Engine["Dataset"]):
         mask: GeoDataFrame | FeatureCollection | None = None,
         touch: bool = True,
         *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
     ) -> Dataset:
         """Crop dataset using a polygon mask, a raster mask, or a bbox tuple.
 
             Crop/Clip the Dataset object using a polygon/raster — or, as a
-            convenience, a plain ``(west, south, east, north)`` bbox tuple
+            convenience, a plain `(west, south, east, north)` bbox tuple
             in some EPSG (no need to wrap it in a :class:`FeatureCollection`
             by hand).
 
         Args:
             mask (GeoDataFrame | Dataset | None):
                 GeoDataFrame with a polygon geometry, or a Dataset object.
-                Mutually exclusive with ``bbox``; exactly one of the two must
+                Mutually exclusive with `bbox`; exactly one of the two must
                 be supplied.
             touch (bool):
                 Include the cells that touch the polygon, not only those that lie entirely inside the polygon mask.
                 Default is True.
-            bbox (tuple[float, float, float, float] | None, keyword-only):
-                ``(west, south, east, north)`` quadruple in the CRS named by
-                ``epsg``. Internally wrapped in a one-row
+            bbox (Bbox | list[float] | None, keyword-only):
+                `(west, south, east, north)` quadruple in the CRS named by
+                `epsg`. Internally wrapped in a one-row
                 :class:`FeatureCollection` and routed through the same polygon
-                path. Mutually exclusive with ``mask``. A *geographic* bbox with
-                ``west > east`` (the STAC convention for an antimeridian-crossing
-                area, e.g. ``(170, -10, -170, 10)``) is split at the 180°/360°
+                path. Mutually exclusive with `mask`. A *geographic* bbox with
+                `west > east` (the STAC convention for an antimeridian-crossing
+                area, e.g. `(170, -10, -170, 10)`) is split at the 180°/360°
                 seam, each half cropped, and the halves stitched into one
                 contiguous strip whose longitudes continue past the seam
-                (``170..190``). Works for ``-180..180`` and ``0..360`` grids.
-                Behaviour change: a *geographic* ``west > east`` bbox is read as
+                (`170..190`). Works for `-180..180` and `0..360` grids.
+                Behaviour change: a *geographic* `west > east` bbox is read as
                 the STAC antimeridian convention (rather than raising
-                ``bbox must satisfy west < east``) — but only when the dataset's
+                `bbox must satisfy west < east`) — but only when the dataset's
                 longitude extent actually reaches the 180 seam. On a *regional*
-                grid that does not reach the seam (e.g. Europe, lon ``-10..40``) a
-                ``west > east`` bbox cannot be a genuine crossing, so it raises a
+                grid that does not reach the seam (e.g. Europe, lon `-10..40`) a
+                `west > east` bbox cannot be a genuine crossing, so it raises a
                 clear error instead of silently returning a truncated crop —
-                catching a transposed / typo'd bbox. A *projected* ``west > east``
+                catching a transposed / typo'd bbox. A *projected* `west > east`
                 bbox is still validated and raises, since the antimeridian has no
                 meaning off a geographic CRS.
             epsg (Any, keyword-only):
-                CRS for ``bbox`` — anything ``geopandas`` accepts for ``crs=``
-                (EPSG int, ``"EPSG:4326"``, WKT, ``pyproj.CRS``). Defaults to
+                CRS for `bbox` — anything `geopandas` accepts for `crs=`
+                (EPSG int, `"EPSG:4326"`, WKT, `pyproj.CRS`). Defaults to
                 the dataset's own CRS, so a bbox in the dataset's native CRS
                 needs no extra argument; pass it explicitly for a bbox in a
                 different CRS (the standard reprojection path takes care of it).
@@ -3182,17 +3176,17 @@ class _Spatial(_Engine["Dataset"]):
             - If the mask is a dataset with multi-bands, the `crop` method will use the first band as the mask.
 
         Note:
-            A ``bbox`` crop keeps **every pixel the box overlaps** (the all-touched
-            convention :meth:`read_array` uses for ``bbox=``), which for a box not
+            A `bbox` crop keeps **every pixel the box overlaps** (the all-touched
+            convention :meth:`read_array` uses for `bbox=`), which for a box not
             aligned to pixel edges can be up to one pixel wider per side than a
-            polygon ``mask=`` crop (GDAL's centre-containment default). When the box
-            is axis-aligned in the dataset's own CRS (no ``epsg`` reprojection, no
-            antimeridian split, a north-up grid, ``touch=True``) it is cropped by
+            polygon `mask=` crop (GDAL's centre-containment default). When the box
+            is axis-aligned in the dataset's own CRS (no `epsg` reprojection, no
+            antimeridian split, a north-up grid, `touch=True`) it is cropped by
             reading only that pixel window straight from the source, so a small crop
-            out of a very large or ``/vsicurl`` raster reads only the AOI instead of
+            out of a very large or `/vsicurl` raster reads only the AOI instead of
             the full source. Ineligible cases (a reprojecting bbox, a rotated grid)
             fall back to the cutline warp, run all-touched so the result matches the
-            windowed path; ``touch=False`` keeps the entirely-inside cutline crop.
+            windowed path; `touch=False` keeps the entirely-inside cutline crop.
 
         Note:
             **The result declares the value its excluded cells hold, which is not
@@ -3206,29 +3200,29 @@ class _Spatial(_Engine["Dataset"]):
             A band that declares **nothing** depends on which mask is used, because
             the two routes are forced to decide different things:
 
-            - a raster ``mask`` writes the excluded cells itself, into an array with
+            - a raster `mask` writes the excluded cells itself, into an array with
               no way to hold "absent", so it derives a fill and declares it;
-            - a polygon / ``FeatureCollection`` mask lets GDAL fill them, so nothing
+            - a polygon / `FeatureCollection` mask lets GDAL fill them, so nothing
               forces the question and the source's own declaration -- none -- stands.
 
-            The ``bbox=`` windowed fast path excludes no cell inside the rectangle it
+            The `bbox=` windowed fast path excludes no cell inside the rectangle it
             reads, so it writes no fill and declares nothing new. The same box falling
             back to the cutline warp *does* exclude cells; two routes to one region can
-            therefore report a different ``no_data_value``, for a band whose sentinel
+            therefore report a different `no_data_value`, for a band whose sentinel
             was unstorable to begin with.
 
             `Int64` and `UInt64` are a further exception on the cutline route.
-            ``-dstnodata`` reaches GDAL as a C double, which a value beyond 2**53 does
+            `-dstnodata` reaches GDAL as a C double, which a value beyond 2**53 does
             not survive, so no fill is offered for one and the border is left
             undeclared.
 
         Raises:
             NoDataValueError: A band holds every candidate sentinel, so no value is
                 free to mark the cells the mask excludes. Note this does **not**
-                derive from ``ValueError``.
-            AlignmentError: A raster ``mask`` does not share the dataset's grid.
-            TypeError: ``mask`` is not a ``Dataset``, ``FeatureCollection`` or
-                ``GeoDataFrame``.
+                derive from `ValueError`.
+            AlignmentError: A raster `mask` does not share the dataset's grid.
+            TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
+                `GeoDataFrame`.
 
         Examples:
             - Crop the raster using a polygon mask.
@@ -3314,8 +3308,8 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
-            - Crop using a ``(west, south, east, north)`` bbox tuple instead of
-              a hand-built ``FeatureCollection`` (the bbox CRS defaults to the
+            - Crop using a `(west, south, east, north)` bbox tuple instead of
+              a hand-built `FeatureCollection` (the bbox CRS defaults to the
               dataset's own):
 
               ```python
@@ -3334,7 +3328,7 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
-            - Crop across the antimeridian with a ``west > east`` geographic bbox
+            - Crop across the antimeridian with a `west > east` geographic bbox
               (STAC convention); the two sides are stitched into one contiguous
               strip whose longitudes continue past the 180° seam:
 
@@ -3353,7 +3347,7 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
-            - Supplying both ``mask`` and ``bbox`` is rejected:
+            - Supplying both `mask` and `bbox` is rejected:
 
               ```python
               >>> import numpy as np

@@ -56,6 +56,7 @@ from urllib.parse import quote, urlunsplit
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
 from pyramids.base._coverage import open_network_dataset as _open_network_dataset
@@ -402,7 +403,7 @@ def _align_to_sizes(
 def _fetch_windows(
     connection: str,
     coverage: str,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     coverage_crs: str | None,
     res: tuple[float, float] | None,
     config: dict[str, str],
@@ -484,7 +485,7 @@ def from_ogc_coverages(
     endpoint: str,
     *,
     coverage: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     output_crs: str | None = None,
     resolution: float | tuple[float, float] | None = None,
     coverage_crs: str | None = None,
