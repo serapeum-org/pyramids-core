@@ -648,7 +648,7 @@ class TestClassicModeReopen:
             "ugrid__6v__1d5-2d1.nc",
         ],
     )
-    def test_a_threadsafe_read_matches_the_plain_one(self, name):
+    def test_a_thread_safe_read_matches_the_plain_one(self, name):
         """The reopen check compares files, not the geotransform derived from `lon`/`lat`.
 
         Test scenario:
@@ -660,7 +660,7 @@ class TestClassicModeReopen:
         path = Path("tests/data/netcdf") / name
         nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
         np.testing.assert_array_equal(
-            nc.io.read_array(threadsafe=True), nc.io.read_array()
+            nc.io.read_array(thread_safe=True), nc.io.read_array()
         )
 
     @pytest.mark.parametrize(

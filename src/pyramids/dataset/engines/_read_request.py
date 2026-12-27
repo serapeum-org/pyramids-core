@@ -1,7 +1,7 @@
 """The read-option request object for ``Dataset.read_array``.
 
 ``read_array`` accepts a dozen loosely-coupled options (``chunks``, ``out_shape``,
-``boundless``, ``threadsafe``, ``masked``, ``fill_value``, ``resampling`` …) whose
+``boundless``, ``thread_safe``, ``masked``, ``fill_value``, ``resampling`` …) whose
 *combinations* are what decide which read path runs and which pairings are
 rejected. Grouping them into one frozen value object lets the whole
 option-compatibility matrix live in a single ``__post_init__`` instead of being
@@ -38,7 +38,7 @@ class ReadRequest:
         masked: Whether to wrap the result as a masked array.
         unpack: Whether to apply each band's GDAL scale/offset
             (``raw * scale + offset``) to the read result.
-        threadsafe: Whether to read through a private per-thread handle.
+        thread_safe: Whether to read through a private per-thread handle.
 
     Examples:
         - A valid full eager read of band 0 passes the matrix and keeps its fields:
@@ -47,7 +47,7 @@ class ReadRequest:
             >>> req = ReadRequest(
             ...     band=0, chunks=None, lock=None, out_shape=None,
             ...     resampling="nearest", boundless=False, fill_value=None,
-            ...     masked=False, unpack=False, threadsafe=False,
+            ...     masked=False, unpack=False, thread_safe=False,
             ... )
             >>> req.band
             0
@@ -60,7 +60,7 @@ class ReadRequest:
             >>> ReadRequest(
             ...     band=0, chunks=None, lock=None, out_shape=None,
             ...     resampling="nearest", boundless=False, fill_value=5.0,
-            ...     masked=False, unpack=False, threadsafe=False,
+            ...     masked=False, unpack=False, thread_safe=False,
             ... )
             Traceback (most recent call last):
             ValueError: read_array(fill_value=...) only applies to boundless reads; pass boundless=True as well.
@@ -77,7 +77,7 @@ class ReadRequest:
     fill_value: float | None
     masked: bool
     unpack: bool
-    threadsafe: bool
+    thread_safe: bool
 
     def __post_init__(self) -> None:
         """Reject the option pairings that are never legal (see class docstring)."""
@@ -98,19 +98,19 @@ class ReadRequest:
                 "yet. Read boundless at native resolution and decimate the "
                 "result yourself."
             )
-        if self.boundless and self.threadsafe:
+        if self.boundless and self.thread_safe:
             raise NotImplementedError(
                 "read_array(boundless=True) is not supported together with "
-                "threadsafe=True; the boundless read uses the shared handle, "
+                "thread_safe=True; the boundless read uses the shared handle, "
                 "defeating the per-thread isolation. Read boundless without "
-                "threadsafe, or pad the result yourself."
+                "thread_safe, or pad the result yourself."
             )
-        if self.out_shape is not None and self.threadsafe:
+        if self.out_shape is not None and self.thread_safe:
             raise NotImplementedError(
                 "read_array(out_shape=...) is not supported together with "
-                "threadsafe=True; the decimated read uses the shared handle, "
+                "thread_safe=True; the decimated read uses the shared handle, "
                 "defeating the per-thread isolation. Read decimated without "
-                "threadsafe, or decimate a threadsafe full read yourself."
+                "thread_safe, or decimate a thread-safe full read yourself."
             )
         if (
             self.out_shape is None

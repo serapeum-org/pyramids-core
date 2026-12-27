@@ -138,12 +138,12 @@ class TestReadArrayUnpack:
             out.mask, packed_multi.io.read_array(masked=True, unpack=False).mask
         )
 
-    def test_threadsafe_unpacked(self, packed_single, tmp_path):
-        """A threadsafe read returns unpacked float64."""
+    def test_thread_safe_unpacked(self, packed_single, tmp_path):
+        """A thread-safe read returns unpacked float64."""
         path = tmp_path / "ts.tif"
         packed_single.io.to_file(str(path))
         ds = Dataset.read_file(str(path))
-        out = ds.io.read_array(band=0, threadsafe=True)
+        out = ds.io.read_array(band=0, thread_safe=True)
         assert out.dtype == np.float64
         np.testing.assert_allclose(
             out, ds.io.read_array(band=0, unpack=False) * 0.1 + 5.0

@@ -1,10 +1,10 @@
 """Tests for thread-safe parallel reads via per-thread GDAL handles.
 
-Covers `read_array(threadsafe=True)` on the eager path (serial equivalence,
+Covers `read_array(thread_safe=True)` on the eager path (serial equivalence,
 parallel disjoint and overlapping windows, racing first reads, vsimem
 support, MEM rejection, error-contract parity, handle identity per thread,
 close() releasing the manager) and the lazy path (`chunks=` with
-`threadsafe=True`, with and without an explicit lock, equality with the
+`thread_safe=True`, with and without an explicit lock, equality with the
 locked default).
 """
 
@@ -26,6 +26,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines import io as io_engine
 from pyramids.dataset.window import Window
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -46,32 +47,32 @@ def tiled_raster(tmp_path):
     return Dataset.read_file(path), arr
 
 
-class TestThreadsafeEagerReads:
-    """read_array(threadsafe=True) on the eager path."""
+class TestThreadSafeEagerReads:
+    """read_array(thread_safe=True) on the eager path."""
 
     def test_serial_equivalence(self, tiled_raster):
-        """A threadsafe read equals the default shared-handle read."""
+        """A thread-safe read equals the default shared-handle read."""
         ds, _ = tiled_raster
         np.testing.assert_array_equal(
-            ds.io.read_array(band=0, threadsafe=True),
+            ds.io.read_array(band=0, thread_safe=True),
             ds.io.read_array(band=0),
-            err_msg="threadsafe path must produce identical pixels",
+            err_msg="thread-safe path must produce identical pixels",
         )
 
     def test_window_object_accepted(self, tiled_raster):
-        """A Window object is accepted on the threadsafe path (regression: H1).
+        """A Window object is accepted on the thread-safe path (regression: H1).
 
         Test scenario:
-            ``read_array(window=Window(...), threadsafe=True)`` must produce the
+            ``read_array(window=Window(...), thread_safe=True)`` must produce the
             same pixels as the default path with the same Window, rather than
             raising "window must be a list of 4 integers".
         """
         ds, _ = tiled_raster
         win = Window(32, 64, 48, 16)
         np.testing.assert_array_equal(
-            ds.io.read_array(band=0, window=win, threadsafe=True),
+            ds.io.read_array(band=0, window=win, thread_safe=True),
             ds.io.read_array(band=0, window=win),
-            err_msg="threadsafe path must accept a Window like the default path",
+            err_msg="thread-safe path must accept a Window like the default path",
         )
 
     def test_parallel_disjoint_windows(self, tiled_raster):
@@ -85,7 +86,7 @@ class TestThreadsafeEagerReads:
         windows = [[c * 32, r * 32, 32, 32] for r in range(8) for c in range(8)]
 
         def read(window):
-            return window, ds.io.read_array(band=0, window=window, threadsafe=True)
+            return window, ds.io.read_array(band=0, window=window, thread_safe=True)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             for window, block in pool.map(read, windows):
@@ -106,7 +107,7 @@ class TestThreadsafeEagerReads:
         ds, _ = tiled_raster
 
         def read(_):
-            return ds.io.read_array(band=0, window=[10, 10, 100, 100], threadsafe=True)
+            return ds.io.read_array(band=0, window=[10, 10, 100, 100], thread_safe=True)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(read, range(32)))
@@ -128,7 +129,7 @@ class TestThreadsafeEagerReads:
 
         def read(_):
             barrier.wait()
-            return ds.io.read_array(band=0, window=[0, 0, 64, 64], threadsafe=True)
+            return ds.io.read_array(band=0, window=[0, 0, 64, 64], thread_safe=True)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(read, range(8)))
@@ -143,9 +144,9 @@ class TestThreadsafeEagerReads:
 
         Test scenario:
             The GDAL virtual filesystem is process-global, so vsimem paths
-            are reopenable and must be accepted by the threadsafe path.
+            are reopenable and must be accepted by the thread-safe path.
         """
-        path = "/vsimem/threadsafe_reads.tif"
+        path = "/vsimem/thread_safe_reads.tif"
         arr = np.arange(64, dtype="float32").reshape(8, 8)
         mem = Dataset.from_array(
             arr,
@@ -157,9 +158,9 @@ class TestThreadsafeEagerReads:
         ds = Dataset.read_file(path)
         try:
             np.testing.assert_array_equal(
-                ds.io.read_array(band=0, threadsafe=True),
+                ds.io.read_array(band=0, thread_safe=True),
                 arr,
-                err_msg="vsimem threadsafe read returned wrong pixels",
+                err_msg="vsimem thread-safe read returned wrong pixels",
             )
         finally:
             ds.close()
@@ -176,10 +177,10 @@ class TestThreadsafeEagerReads:
             geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
         )
         with pytest.raises(ValueError, match="reopenable path"):
-            mem.io.read_array(threadsafe=True)
+            mem.io.read_array(thread_safe=True)
 
     def test_multi_band_and_all_bands(self, tmp_path):
-        """threadsafe reads cover single-band, all-bands, and windowed forms."""
+        """thread-safe reads cover single-band, all-bands, and windowed forms."""
         path = str(tmp_path / "mb.tif")
         arr = np.stack([np.full((8, 8), i, dtype="float32") for i in range(3)])
         Dataset.from_array(
@@ -188,12 +189,14 @@ class TestThreadsafeEagerReads:
         ).io.to_file(path)
         ds = Dataset.read_file(path)
         np.testing.assert_array_equal(
-            ds.io.read_array(threadsafe=True), arr, err_msg="all-bands read wrong"
+            ds.io.read_array(thread_safe=True), arr, err_msg="all-bands read wrong"
         )
         np.testing.assert_array_equal(
-            ds.io.read_array(band=2, threadsafe=True), arr[2], err_msg="band read wrong"
+            ds.io.read_array(band=2, thread_safe=True),
+            arr[2],
+            err_msg="band read wrong",
         )
-        windowed = ds.io.read_array(window=[1, 1, 4, 3], threadsafe=True)
+        windowed = ds.io.read_array(window=[1, 1, 4, 3], thread_safe=True)
         assert windowed.shape == (3, 3, 4), f"windowed all-bands shape {windowed.shape}"
         np.testing.assert_array_equal(
             windowed,
@@ -202,18 +205,18 @@ class TestThreadsafeEagerReads:
         )
 
     def test_bbox_window_matches_default(self, tiled_raster):
-        """A bbox read on the threadsafe path equals the default path.
+        """A bbox read on the thread-safe path equals the default path.
 
         Test scenario:
             bbox is converted to a FeatureCollection window upstream; the
-            threadsafe path must resolve it identically to _read_block.
+            thread-safe path must resolve it identically to _read_block.
         """
         ds, _ = tiled_raster
         bbox = (10.0, 200.0, 42.0, 232.0)
         np.testing.assert_array_equal(
-            ds.io.read_array(band=0, bbox=bbox, threadsafe=True),
+            ds.io.read_array(band=0, bbox=bbox, thread_safe=True),
             ds.io.read_array(band=0, bbox=bbox),
-            err_msg="bbox threadsafe read diverged from the default path",
+            err_msg="bbox thread-safe read diverged from the default path",
         )
 
     def test_invalid_band_rejected_before_any_handle(self, tiled_raster):
@@ -225,48 +228,48 @@ class TestThreadsafeEagerReads:
         """
         ds, _ = tiled_raster
         with pytest.raises(ValueError, match="is out of range for a"):
-            ds.io.read_array(band=99, threadsafe=True)
+            ds.io.read_array(band=99, thread_safe=True)
         assert ds._thread_manager is None, "failed validation must not open handles"
 
     def test_invalid_window_type_rejected(self, tiled_raster):
         """A non-list window raises the same ValueError as _read_block."""
         ds, _ = tiled_raster
         with pytest.raises(ValueError, match="window must be a Window or a list"):
-            ds.io.read_array(band=0, window="0,0,4,4", threadsafe=True)
+            ds.io.read_array(band=0, window="0,0,4,4", thread_safe=True)
 
     def test_wrong_length_window_rejected(self, tiled_raster):
         """A 3-element window raises a clear length error, not an opaque GDAL one."""
         ds, _ = tiled_raster
         with pytest.raises(ValueError, match="list of 4 integers"):
-            ds.io.read_array(band=0, window=[0, 0, 4], threadsafe=True)
+            ds.io.read_array(band=0, window=[0, 0, 4], thread_safe=True)
 
-    def test_boundless_with_threadsafe_rejected(self, tiled_raster):
-        """boundless=True + threadsafe=True raises, not a silent shared-handle read (L4)."""
+    def test_boundless_with_thread_safe_rejected(self, tiled_raster):
+        """boundless=True + thread_safe=True raises, not a silent shared-handle read (L4)."""
         ds, _ = tiled_raster
-        with pytest.raises(NotImplementedError, match="boundless=True.*threadsafe"):
+        with pytest.raises(NotImplementedError, match="boundless=True.*thread_safe"):
             ds.io.read_array(
-                band=0, window=[0, 0, 4, 4], boundless=True, threadsafe=True
+                band=0, window=[0, 0, 4, 4], boundless=True, thread_safe=True
             )
 
-    def test_out_shape_with_threadsafe_rejected(self, tiled_raster):
-        """out_shape + threadsafe=True raises, not a silent shared-handle read (L12)."""
+    def test_out_shape_with_thread_safe_rejected(self, tiled_raster):
+        """out_shape + thread_safe=True raises, not a silent shared-handle read (L12)."""
         ds, _ = tiled_raster
-        with pytest.raises(NotImplementedError, match="out_shape.*threadsafe"):
-            ds.io.read_array(band=0, out_shape=(8, 8), threadsafe=True)
+        with pytest.raises(NotImplementedError, match="out_shape.*thread_safe"):
+            ds.io.read_array(band=0, out_shape=(8, 8), thread_safe=True)
 
     def test_out_of_bounds_window_contract(self, tiled_raster):
         """An OOB window raises OutOfBoundsError, matching the default path.
 
         Test scenario:
-            The threadsafe path translates GDAL's access-window error into
+            The thread-safe path translates GDAL's access-window error into
             the same domain exception _read_block raises.
         """
         ds, _ = tiled_raster
         with pytest.raises(OutOfBoundsError, match="out of the raster bounds"):
-            ds.io.read_array(band=0, window=[250, 250, 32, 32], threadsafe=True)
+            ds.io.read_array(band=0, window=[250, 250, 32, 32], thread_safe=True)
 
     def test_default_path_untouched(self, tiled_raster):
-        """threadsafe=False (default) never creates the per-thread manager."""
+        """thread_safe=False (default) never creates the per-thread manager."""
         ds, _ = tiled_raster
         ds.io.read_array(band=0)
         assert getattr(ds, "_thread_manager", None) is None, (
@@ -280,7 +283,7 @@ class TestThreadLocalManagerSemantics:
     def test_one_handle_per_thread(self, tiled_raster):
         """The same thread reuses its handle; different threads get their own."""
         ds, _ = tiled_raster
-        ds.io.read_array(band=0, threadsafe=True)
+        ds.io.read_array(band=0, thread_safe=True)
         manager = ds._thread_manager
         main_handle_1 = manager.acquire()
         main_handle_2 = manager.acquire()
@@ -312,12 +315,12 @@ class TestThreadLocalManagerSemantics:
             geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
         ).io.to_file(path)
         ds = Dataset.read_file(path)
-        ds.io.read_array(band=0, threadsafe=True)
+        ds.io.read_array(band=0, thread_safe=True)
         assert ds._thread_manager is not None, "read must have cached the manager"
         ds.close()
         assert ds._thread_manager is None, "close() must drop the manager"
         with pytest.raises(ValueError, match="closed Dataset"):
-            ds.io.read_array(band=0, threadsafe=True)
+            ds.io.read_array(band=0, thread_safe=True)
         assert ds._thread_manager is None, "a rejected read must not re-cache"
         os.remove(path)
 
@@ -325,7 +328,7 @@ class TestThreadLocalManagerSemantics:
         """close() releases handles opened by OTHER threads, not just the caller (H4).
 
         Test scenario:
-            A worker thread performs a threadsafe read (opening its own per-thread
+            A worker thread performs a thread-safe read (opening its own per-thread
             handle) and exits. ``close()`` must close that worker's handle too — the
             manager tracks every handle, not just the closing thread's — so the file
             becomes deletable (on Windows a lingering read handle locks the file).
@@ -338,7 +341,7 @@ class TestThreadLocalManagerSemantics:
         ds = Dataset.read_file(path)
 
         def worker():
-            ds.io.read_array(band=0, threadsafe=True)
+            ds.io.read_array(band=0, thread_safe=True)
 
         thread = threading.Thread(target=worker)
         thread.start()
@@ -381,23 +384,23 @@ class TestThreadLocalManagerSemantics:
         assert handle.RasterXSize == 256, "restored manager must reopen the file"
 
 
-class TestThreadsafeLazyReads:
-    """The lazy threadsafe path's MEM-rejection guard.
+class TestThreadSafeLazyReads:
+    """The lazy thread-safe path's MEM-rejection guard.
 
     Not ``lazy``-marked: this guard raises before any backend is reached (a MEM
     dataset has no reopenable path), so it runs in the plugin-free core env. The
-    actual dask wiring (chunks= + lock=False + threadsafe=True) lives in the
+    actual dask wiring (chunks= + lock=False + thread_safe=True) lives in the
     pyramids-lazy plugin's suite.
     """
 
     def test_mem_dataset_rejected_on_lazy_path(self):
-        """The lazy threadsafe path rejects MEM datasets too."""
+        """The lazy thread-safe path rejects MEM datasets too."""
         mem = Dataset.from_array(
             np.ones((8, 8)),
             geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
         )
         with pytest.raises(ValueError, match="reopenable path"):
-            mem.io.read_array(chunks=4, lock=False, threadsafe=True)
+            mem.io.read_array(chunks=4, lock=False, thread_safe=True)
 
 
 class TestReopenUsesTheProvedSource:
@@ -422,14 +425,14 @@ class TestReopenUsesTheProvedSource:
     def test_a_cosmetic_name_does_not_reopen_a_file_from_the_cwd(
         self, tmp_path, monkeypatch
     ):
-        """A threadsafe read never returns an unrelated raster's pixels.
+        """A thread-safe read never returns an unrelated raster's pixels.
 
         Test scenario:
             Issue #2003. `from_bytes(data, name="dem.tif")` stamps a cosmetic label, and
-            the threadsafe path handed that label straight to GDAL -- so with a `dem.tif`
+            the thread-safe path handed that label straight to GDAL -- so with a `dem.tif`
             sitting in the working directory it reopened THAT file and returned its
             pixels. Measured before the fix: the ordinary read gave 999.0 (the real data)
-            while the threadsafe read gave 111.0 (the decoy). `_reopenable_source`
+            while the thread-safe read gave 111.0 (the decoy). `_reopenable_source`
             already resolved the correct `/vsimem/` path; it simply was not consulted.
         """
         decoy = self._write(str(tmp_path / "dem.tif"), 111.0)
@@ -442,9 +445,9 @@ class TestReopenUsesTheProvedSource:
         assert plain == [999.0], (
             f"the ordinary read must see the real data, got {plain}"
         )
-        threadsafe = np.unique(dataset.io.read_array(threadsafe=True)).tolist()
-        assert threadsafe == [999.0], (
-            f"the threadsafe read must return the same raster, got {threadsafe} -- "
+        thread_safe = np.unique(dataset.io.read_array(thread_safe=True)).tolist()
+        assert thread_safe == [999.0], (
+            f"the thread-safe read must return the same raster, got {thread_safe} -- "
             f"111.0 means it reopened the decoy from the working directory"
         )
 
@@ -576,7 +579,7 @@ class TestReopenProbeFallsBackSafely:
 class TestReopenRefusalMessage:
     """The refusal names the reads that need a second handle, and why this one cannot."""
 
-    @pytest.mark.parametrize("kwargs", [{"threadsafe": True}, {"chunks": 4}])
+    @pytest.mark.parametrize("kwargs", [{"thread_safe": True}, {"chunks": 4}])
     def test_a_raster_with_no_path_says_so(self, kwargs):
         """A warped view is not an in-memory dataset, and the message does not call it one."""
         source = Dataset.from_array(
@@ -588,7 +591,7 @@ class TestReopenRefusalMessage:
             view.io.read_array(**kwargs)
         message = str(refusal.value)
         assert "chunks=" in message
-        assert "threadsafe=True" in message
+        assert "thread_safe=True" in message
         assert "it has no path of its own" in message
         assert "in-memory" not in message
 
@@ -600,7 +603,7 @@ class TestReopenRefusalMessage:
         assert raster.GetDescription() == path, "the raster must carry the file's name"
         dataset = Dataset(raster)
         with pytest.raises(ValueError, match="it has no path of its own"):
-            dataset.io.read_array(threadsafe=True)
+            dataset.io.read_array(thread_safe=True)
 
     def test_a_path_that_changed_is_quoted(self):
         """A file replaced by a different grid is named, so the caller knows which one."""
@@ -611,7 +614,7 @@ class TestReopenRefusalMessage:
             gdal.Unlink(path)
             driver.Create(path, 4, 4, 1, gdal.GDT_Float32).FlushCache()
             with pytest.raises(ValueError, match="no longer opens") as refusal:
-                dataset.io.read_array(threadsafe=True)
+                dataset.io.read_array(thread_safe=True)
             assert path in str(refusal.value)
         finally:
             dataset.close()
@@ -648,3 +651,42 @@ class TestLazyReadOfMixedBandTypes:
             dataset.close()
             for name in (path, *sources):
                 gdal.Unlink(name)
+
+
+class TestOldParameterName:
+    """`threadsafe=` is the old name of `thread_safe=`, and still works until 0.100.0."""
+
+    @pytest.fixture(params=["raster", "netCDF"])
+    def dataset(self, request, tiled_raster):
+        """A GeoTIFF, and a netCDF file, whose `io` engine overrides `read_array`."""
+        if request.param == "raster":
+            opened, _ = tiled_raster
+        else:
+            opened = NetCDFBase.read_file(
+                "tests/data/netcdf/coards__4v__1d3-3d1__y-desc.nc",
+                open_as_multi_dimensional=False,
+            )
+        yield opened
+        opened.close()
+
+    def test_the_old_name_reads_the_same_and_warns_once(self, dataset):
+        """The warning points at the caller's line, which is the one to change."""
+        with pytest.warns(DeprecationWarning, match="use `thread_safe=`") as caught:
+            old = dataset.io.read_array(threadsafe=True)
+        assert [w.filename for w in caught] == [__file__]
+        np.testing.assert_array_equal(old, dataset.io.read_array(thread_safe=True))
+
+    def test_the_old_name_still_reaches_the_reopen_check(self):
+        """`threadsafe=True` is honoured rather than swallowed: it needs a path too."""
+        memory = Dataset.from_array(
+            np.ones((4, 4)),
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        with pytest.warns(DeprecationWarning):
+            with pytest.raises(ValueError, match="reopenable path"):
+                memory.io.read_array(threadsafe=True)
+
+    def test_both_names_together_are_refused(self, dataset):
+        """There is no way to tell which one was meant."""
+        with pytest.raises(TypeError, match="both `thread_safe` and its old name"):
+            dataset.io.read_array(thread_safe=True, threadsafe=False)

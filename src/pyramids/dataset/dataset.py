@@ -3981,7 +3981,7 @@ class Dataset(RasterBase):
                 for this open **and captured on the returned dataset**, so it is
                 re-installed around its reads. Needed by the read paths that
                 open the file again instead of reusing this handle:
-                ``threadsafe=True`` per-thread handles, lazy ``chunks=`` reads
+                ``thread_safe=True`` per-thread handles, lazy ``chunks=`` reads
                 inside dask tasks, and unpickling on a worker.
                 :func:`pyramids.stac.load_asset` passes a signer's
                 ``gdal_env()`` here. It does **not** reach a VRT's source opens
@@ -3994,7 +3994,7 @@ class Dataset(RasterBase):
                 (``{"GEOREF_SOURCES": "INTERNAL"}``) or GDAL's native
                 ``["KEY=VALUE"]`` list. Forwarded to the driver and captured on
                 the returned :class:`Dataset`, so the paths that reopen the file
-                (``threadsafe=True`` handles, lazy ``chunks=`` reads, unpickle on
+                (``thread_safe=True`` handles, lazy ``chunks=`` reads, unpickle on
                 a worker) reopen with the same options. Default ``None``.
             warn_on_container:
                 When the path opens to a *container* — a raster with no bands of
@@ -4919,7 +4919,7 @@ class Dataset(RasterBase):
         Safe to call multiple times — subsequent calls after the first are no-ops.
 
         Also releases the per-thread file manager created by
-        ``read_array(threadsafe=True)``: the calling thread's handle is
+        ``read_array(thread_safe=True)``: the calling thread's handle is
         closed eagerly and the manager reference is dropped, so handles
         held by other (finished) threads are released with it. Without
         this, lingering read-only handles would keep the file locked on

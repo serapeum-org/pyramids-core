@@ -36,6 +36,7 @@ from pyramids.base._cf_history import (
     history_as_text,
     stamps_history,
 )
+from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._plot_backends import (
     forward_kwargs,
@@ -2548,6 +2549,7 @@ class _NetCDFIO(_IO):
     file-backed container) keeps the proven base ``_IO`` path unchanged.
     """
 
+    @renamed_arguments("0.100.0", threadsafe="thread_safe")
     def read_array(self, *args, **kwargs):
         """Route a lazy read of a path-less variable view to the MDArray reader.
 
@@ -11339,7 +11341,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Thread-safety: because the view shares the parent's `gdal.Dataset`
         (GDAL datasets are not thread-safe), do **not** read the parent and a
         view — or two views of the same store — concurrently from different
-        threads. The `read_array(threadsafe=True)` per-thread-handle path does
+        threads. The `read_array(thread_safe=True)` per-thread-handle path does
         not cover this shared multidimensional handle; for concurrent access,
         open the file independently per thread instead.
 

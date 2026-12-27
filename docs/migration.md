@@ -178,6 +178,10 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
+still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
+([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).
+
 **`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the
 default, used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask
 that holds no centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is

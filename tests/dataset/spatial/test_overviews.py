@@ -2321,7 +2321,7 @@ class TestGetOverviewDataset:
 
         Test scenario:
             `OpenEx(OVERVIEW_LEVEL=...)` alone yields a handle described by the
-            *parent's* path, so `threadsafe=`/`chunks=`/pickle would silently read the
+            *parent's* path, so `thread_safe=`/`chunks=`/pickle would silently read the
             full-resolution raster while the object reported the level's shape. The VRT
             wrapper leaves it pathless — expected: a plain read is correct, and each
             reopen-by-path route raises instead of returning parent pixels.
@@ -2340,7 +2340,7 @@ class TestGetOverviewDataset:
                 f"the lazy level must carry no path, got {overview.file_name!r}"
             )
             with pytest.raises(ValueError, match="reopenable path"):
-                overview.io.read_array(band=0, threadsafe=True)
+                overview.io.read_array(band=0, thread_safe=True)
             with pytest.raises(TypeError, match="no on-disk path"):
                 pickle.dumps(overview)
         finally:

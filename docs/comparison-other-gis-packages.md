@@ -119,7 +119,7 @@ spatial resample/warp is the `rioxarray` accessor's job.
 | STAC search / load / mosaic | ✓✓ `stac/`                                  | ✗ `→pystac-client` | ✗ `→stackstac` | ✗ `→stackstac`     |
 | Requester-pays / signing    | ✓ `Signer`                                  | ◐ `AWSSession`     | ✗ `→fsspec`    | ◐ rasterio session |
 | Lazy / Dask-backed arrays   | ✓ Dask `chunks=`                            | ✗ `→rioxarray`     | ✓✓✓ standard   | ✓✓✓ standard       |
-| Concurrent windowed reads   | ✓ `read_array(threadsafe=)`, `read_windows` | ✓✓                 | ✓ via Dask     | ✓ via Dask         |
+| Concurrent windowed reads   | ✓ `read_array(thread_safe=)`, `read_windows` | ✓✓                 | ✓ via Dask     | ✓ via Dask         |
 
 ### OGC web services
 

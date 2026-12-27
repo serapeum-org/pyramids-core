@@ -212,7 +212,7 @@ class RasterBase(ABC):
                 read-only handle.
             gdal_env: GDAL config (cloud credentials, HTTP knobs) this dataset was
                 opened with, captured so it is re-installed around every read that
-                reopens the file (``threadsafe=True`` handles, lazy ``chunks=``
+                reopens the file (``thread_safe=True`` handles, lazy ``chunks=``
                 reads, unpickle on a worker). Stored as a plain dict so it
                 survives pickling; ``None`` (default) captures nothing.
             open_options: GDAL open options this dataset was opened with, as a
@@ -233,7 +233,7 @@ class RasterBase(ABC):
         self._raster = src
         # Cloud credentials/config this dataset was opened with (a STAC signer's
         # gdal_env, say). Re-installed around the reads that do not go through
-        # the handle opened above: `threadsafe=True` opens one handle per
+        # the handle opened above: `thread_safe=True` opens one handle per
         # thread, a lazy `chunks=` read opens inside the dask task, and
         # unpickling on a worker re-opens from the path. Applied structurally by
         # the `@under_gdal_env` decorator on the engine read primitives. A plain
@@ -244,7 +244,7 @@ class RasterBase(ABC):
         # Falling back to the ambient config is what makes a pathless
         # `with CloudConfig(extra=env):` work for reads that happen *after* the
         # open returns -- `read_file(...)` then `read_array()`, a lazy chunk, a
-        # threadsafe reopen. The block cannot scope its credentials to a bucket
+        # thread-safe reopen. The block cannot scope its credentials to a bucket
         # because it does not know one; this dataset does, so it captures them
         # now and `_cloud_config` re-installs them against its own path on every
         # read (#983). An explicit `gdal_env=` still wins.
@@ -272,11 +272,11 @@ class RasterBase(ABC):
         # GDAL open options this dataset was opened with (a driver knob like
         # `L1B_MODE=DATASTRIP`). Stored as a tuple so it stays hashable for
         # the file-manager cache key and stable across pickling, and carried
-        # onto every reopen path the way `_gdal_env` is (threadsafe handles,
+        # onto every reopen path the way `_gdal_env` is (thread-safe handles,
         # lazy `chunks=` reads, unpickle) so a worker reopens with the same
         # driver behaviour (#1025).
         self._open_options: tuple[str, ...] = tuple(open_options or ())
-        # Per-thread file manager for read_array(threadsafe=True); created
+        # Per-thread file manager for read_array(thread_safe=True); created
         # lazily by the IO engine and released by close().
         self._thread_manager: ThreadLocalFileManager | None = None
         self._geotransform: tuple[float, float, float, float, float, float] = (
@@ -1019,9 +1019,9 @@ class RasterBase(ABC):
         processed block-by-block in constant memory.
 
         This iterator is **serial**: it reads each block through the shared
-        handle and does not accept ``threadsafe`` / ``chunks``. To read blocks
+        handle and does not accept ``thread_safe`` / ``chunks``. To read blocks
         in parallel, iterate :meth:`block_windows` and call
-        ``read_array(window=..., threadsafe=True)`` per window from worker
+        ``read_array(window=..., thread_safe=True)`` per window from worker
         threads instead.
 
         Args:

@@ -25,6 +25,7 @@ from pandas import DataFrame
 
 from pyramids._io import new_vsimem_path, read_vsi_bytes
 from pyramids.base._compute_backend import require_backend_method
+from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
 from pyramids.base._errors import (
     FailedToSaveError,
@@ -100,7 +101,7 @@ def _snap_index(value: float, tol: float = _GRID_SNAP_TOL) -> float:
 _THREAD_MANAGER_CREATION_LOCK = threading.Lock()
 """Guards the lazy creation of a Dataset's per-thread file manager.
 
-Without it, two threads making their first ``threadsafe=True`` read on the
+Without it, two threads making their first ``thread_safe=True`` read on the
 same Dataset could each build a :class:`ThreadLocalFileManager` and one
 would silently displace the other — harmless for correctness (each thread
 keeps a local reference for its in-flight read) but it discards the warm
@@ -295,6 +296,7 @@ class _IO(_Engine["Dataset"]):
     band statistics, a warp -- is comparing two different views of the raster.
     """
 
+    @renamed_arguments("0.100.0", threadsafe="thread_safe")
     @under_gdal_env
     def read_array(
         self,
@@ -311,7 +313,7 @@ class _IO(_Engine["Dataset"]):
         fill_value: float | None = None,
         masked: bool = False,
         unpack: bool = True,
-        threadsafe: bool = False,
+        thread_safe: bool = False,
         bbox_rounding: str = "cover",
         squeeze: bool = True,
     ) -> ArrayLike:
@@ -468,7 +470,7 @@ class _IO(_Engine["Dataset"]):
                 pixels inside it. The mask is built from **stored**
                 values, before `unpack` applies scale/offset, so a packed band
                 masks by its stored sentinel. Combining it with `chunks` or
-                `threadsafe=True` raises :class:`NotImplementedError`. Default is
+                `thread_safe=True` raises :class:`NotImplementedError`. Default is
                 `False` (plain array, unchanged behaviour).
             unpack (bool, keyword-only):
                 Return real-world values by applying each band's CF packing
@@ -488,7 +490,7 @@ class _IO(_Engine["Dataset"]):
                 selected band is packed the result is `float64`.
 
                 Composes with every read path (`window`, `bbox`,
-                `out_shape`, `boundless`, `masked`, `threadsafe`, and the
+                `out_shape`, `boundless`, `masked`, `thread_safe`, and the
                 lazy `chunks=` path, where the scaling stays lazy as `dask`
                 arithmetic). With `masked=True` the mask is built against
                 the stored counts, where the sentinel lives, and preserved;
@@ -496,7 +498,7 @@ class _IO(_Engine["Dataset"]):
                 **is** transformed along with everything else, so a stored
                 `-9999` appears as `-98.49` at `scale=0.01, offset=1.5`
                 (use `masked=True` to keep it out of the values).
-            threadsafe (bool, keyword-only):
+            thread_safe (bool, keyword-only):
                 Opt into per-thread GDAL handles so concurrent reads from
                 multiple threads never share a handle (same-handle
                 concurrent access is undefined behaviour in GDAL):
@@ -514,8 +516,9 @@ class _IO(_Engine["Dataset"]):
                 per-thread handles re-open that path, so they see the
                 on-disk state: when the dataset is open in update mode,
                 flush pending writes (e.g. `FlushCache`) before reading
-                with `threadsafe=True`. Default `False` (shared-handle
-                behaviour, unchanged).
+                with `thread_safe=True`. Default `False` (shared-handle
+                behaviour, unchanged). The old name `threadsafe=` still
+                works, with a `DeprecationWarning`, until 0.100.0.
             bbox_rounding (str, keyword-only):
                 How a geometry window (`bbox=`, or a polygon `window=`) is
                 snapped to whole pixels:
@@ -566,7 +569,7 @@ class _IO(_Engine["Dataset"]):
                 without a pixel window, or `fill_value` is given
                 without `boundless=True` or cannot be represented
                 in the band dtype, or `bbox_rounding` is neither
-                `"cover"` nor `"nearest"`, or `chunks` or `threadsafe=True`
+                `"cover"` nor `"nearest"`, or `chunks` or `thread_safe=True`
                 is given for a raster with no path that reopens to the same
                 grid.
             OptionalPackageDoesNotExist: If `chunks` is non-None and no
@@ -578,7 +581,7 @@ class _IO(_Engine["Dataset"]):
                 (decimate eagerly instead) or with `boundless=True`
                 (decimated boundless reads are not combined yet), or if
                 `masked=True` is combined with `chunks` (lazy masked reads
-                are not supported yet) or `threadsafe=True` (the mask band
+                are not supported yet) or `thread_safe=True` (the mask band
                 would be read from the shared handle). `masked=True` composes
                 with `out_shape=` and `boundless=True`.
             OutOfBoundsError: If a `bbox` / geometry `window` does not
@@ -762,7 +765,7 @@ class _IO(_Engine["Dataset"]):
             fill_value=fill_value,
             masked=masked,
             unpack=unpack,
-            threadsafe=threadsafe,
+            thread_safe=thread_safe,
         )
         # Resolve the bbox CRS only when a bbox is actually given. resolve_read_window
         # ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free
@@ -922,13 +925,13 @@ class _IO(_Engine["Dataset"]):
             else:
                 reason = "it has no path of its own"
             raise ValueError(
-                "read_array(chunks=...) and read_array(threadsafe=True) open the raster a "
+                "read_array(chunks=...) and read_array(thread_safe=True) open the raster a "
                 f"second time, so they need a reopenable path, and {reason}. Save it with "
                 "to_file() and read that file instead."
             )
         return path
 
-    def _threadsafe_eager_read(
+    def _thread_safe_eager_read(
         self,
         band: int | None,
         window: GeoDataFrame | list[int] | None,
@@ -959,7 +962,7 @@ class _IO(_Engine["Dataset"]):
         """
         if self._ds._raster is None:
             raise ValueError(
-                "read_array(threadsafe=True) on a closed Dataset; re-open "
+                "read_array(thread_safe=True) on a closed Dataset; re-open "
                 "it with Dataset.read_file first."
             )
         validate_band_index(band, self._ds.band_count)
@@ -1021,7 +1024,7 @@ class _IO(_Engine["Dataset"]):
                     # would re-open and re-lock the file post-close).
                     if self._ds._raster is None:
                         raise ValueError(
-                            "read_array(threadsafe=True) on a closed Dataset; "
+                            "read_array(thread_safe=True) on a closed Dataset; "
                             "re-open it with Dataset.read_file first."
                         )
                     manager = ThreadLocalFileManager(
@@ -1198,7 +1201,7 @@ class _IO(_Engine["Dataset"]):
         band: int | None,
         chunks: int | tuple | dict | str,
         lock: Any,
-        threadsafe: bool = False,
+        thread_safe: bool = False,
     ) -> Any:
         """Build a :class:`dask.array.Array` view over this dataset.
 
@@ -1225,9 +1228,9 @@ class _IO(_Engine["Dataset"]):
                 per-axis tuple, a dict, the string `"auto"`, or
                 `-1` for a single chunk).
             lock: `None` → :func:`default_lock` (or :class:`DummyLock`
-                when `threadsafe` is true); `False` → :class:`DummyLock`;
+                when `thread_safe` is true); `False` → :class:`DummyLock`;
                 otherwise passed through unchanged.
-            threadsafe: Use a :class:`ThreadLocalFileManager` (one handle
+            thread_safe: Use a :class:`ThreadLocalFileManager` (one handle
                 per worker thread) instead of the shared-handle
                 :class:`CachingFileManager`. Requires a reopenable path.
 
@@ -1260,8 +1263,8 @@ class _IO(_Engine["Dataset"]):
             shape = (self._ds.band_count, self._ds.rows, self._ds.columns)
             block_w, block_h = self._ds._block_size[0]
             previous_chunks = (1, block_h, block_w)
-        if lock is False or (lock is None and threadsafe):
-            # threadsafe chunk readers hold per-thread handles, so the
+        if lock is False or (lock is None and thread_safe):
+            # thread-safe chunk readers hold per-thread handles, so the
             # chunk lock serves no purpose unless the caller insists.
             effective_lock: Any = DummyLock()
         elif lock is None:
@@ -1275,7 +1278,7 @@ class _IO(_Engine["Dataset"]):
         # would deadlock. Using lock=False here delegates concurrency
         # control to the outer `with effective_lock` in
         # _io_module._read_chunk.
-        if threadsafe:
+        if thread_safe:
             # One read-only handle per worker thread: chunk reads never
             # contend, so lock=None resolved to DummyLock above. Reuse the
             # Dataset-cached manager so Dataset.close() can release the worker
@@ -1747,7 +1750,7 @@ class _IO(_Engine["Dataset"]):
         """Read many windows concurrently, preserving input order.
 
         Fans the windows across a thread pool, reading each through a per-thread
-        GDAL handle (:meth:`read_array` with ``threadsafe=True``). GDAL releases
+        GDAL handle (:meth:`read_array` with ``thread_safe=True``). GDAL releases
         the GIL during I/O, so this scales for I/O-bound reads (large/remote
         rasters). The dataset must be path-backed (on disk or ``/vsimem/``); a
         pure-MEM dataset cannot be reopened per thread.
@@ -1787,7 +1790,7 @@ class _IO(_Engine["Dataset"]):
 
         def _read_one(window: Window) -> np.typing.NDArray:
             return np.asarray(
-                self._ds.io.read_array(band=band, window=window, threadsafe=True)
+                self._ds.io.read_array(band=band, window=window, thread_safe=True)
             )
 
         # The pool threads do not inherit thread-local GDAL config, so a caller
@@ -4505,7 +4508,7 @@ class _IO(_Engine["Dataset"]):
         the parent handle and carries its own GDAL handle, which the caller owns and
         should `close()` — until it is closed it keeps the parent file open, so on
         Windows the file cannot be deleted. Neither form carries a path of its own, so
-        `read_array(threadsafe=True)`, `read_array(chunks=...)` and pickling it raise;
+        `read_array(thread_safe=True)`, `read_array(chunks=...)` and pickling it raise;
         call `to_file()` first if you need any of those. `create_overviews()` on the
         lazily described form raises `OverviewTargetError` for the same reason — a plain
         VRT has nowhere to put the external sidecar it would need — while the
@@ -4689,7 +4692,7 @@ class _IO(_Engine["Dataset"]):
         scales the geotransform itself. That dataset is then wrapped in a VRT, which is
         what makes the result **self-describing**: `OpenEx` alone returns a handle whose
         description is still the *parent's* path, so every pyramids path that reopens by
-        name — `read_array(threadsafe=True)`, `read_array(chunks=...)`, `__reduce__` —
+        name — `read_array(thread_safe=True)`, `read_array(chunks=...)`, `__reduce__` —
         would silently read the full-resolution raster while the object reported the
         level's shape. The VRT records `<OpenOptions><OOI key="OVERVIEW_LEVEL">` and
         carries no path of its own, so those shortcuts are structurally unavailable.

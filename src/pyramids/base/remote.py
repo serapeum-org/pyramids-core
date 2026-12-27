@@ -1540,7 +1540,7 @@ def ambient_store_config(
         object store, and re-install it per read. That reaches the methods
         carrying `@under_gdal_env` — `read_array`, `read_part`, `preview`,
         `point`, `read_tile`, `to_file`, `info`, `is_cog`, `validate_cog` — and
-        the reopen paths (threadsafe handles, lazy chunks, unpickle). Operations
+        the reopen paths (thread-safe handles, lazy chunks, unpickle). Operations
         that fan out their own GETs without that decorator, such as `crop`,
         `align`, `to_crs` and the `gdal.Warp`-backed ones, are **not** covered by
         this re-scope. Give those an explicit `path=`: a bucket scope is read by

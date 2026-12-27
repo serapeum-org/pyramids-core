@@ -15,7 +15,7 @@ passes to :meth:`ReadStrategy.read` alongside the request. The strategy order in
 :data:`READ_STRATEGIES` reproduces the original ``if/elif`` ladder exactly, so a
 multi-option input still resolves to the same path; the decimated and boundless
 paths now also honour ``masked=True`` (building the mask from their own read),
-while the remaining precondition errors — ``chunks`` or ``threadsafe`` with
+while the remaining precondition errors — ``chunks`` or ``thread_safe`` with
 ``masked``, ``chunks`` with a ``window`` — still fire from the same path.
 """
 
@@ -49,7 +49,7 @@ class ReadStrategy(ABC):
             >>> req = ReadRequest(
             ...     band=0, chunks=4, lock=None, out_shape=None,
             ...     resampling="nearest", boundless=False, fill_value=None,
-            ...     masked=False, unpack=False, threadsafe=False,
+            ...     masked=False, unpack=False, thread_safe=False,
             ... )
             >>> next(s for s in READ_STRATEGIES if s.matches(req)).backend
             'dask'
@@ -62,7 +62,7 @@ class ReadStrategy(ABC):
             >>> req = ReadRequest(
             ...     band=0, chunks=None, lock=None, out_shape=None,
             ...     resampling="nearest", boundless=False, fill_value=None,
-            ...     masked=False, unpack=False, threadsafe=False,
+            ...     masked=False, unpack=False, thread_safe=False,
             ... )
             >>> next(s for s in READ_STRATEGIES if s.matches(req)).backend
             'numpy'
@@ -119,7 +119,7 @@ class LazyRead(ReadStrategy):
         # ``matches`` only selected this path because a chunk spec was given.
         assert req.chunks is not None
         return io._lazy_read_array(
-            band=req.band, chunks=req.chunks, lock=req.lock, threadsafe=req.threadsafe
+            band=req.band, chunks=req.chunks, lock=req.lock, thread_safe=req.thread_safe
         )
 
 
@@ -174,25 +174,25 @@ class BoundlessRead(ReadStrategy):
         return io._boundless_read(req.band, window, req.fill_value, masked=req.masked)
 
 
-class ThreadsafeRead(ReadStrategy):
-    """Eager read via a private per-thread handle, selected by ``threadsafe=True``."""
+class ThreadSafeRead(ReadStrategy):
+    """Eager read via a private per-thread handle, selected by ``thread_safe=True``."""
 
     backend = "numpy"
 
     def matches(self, req: ReadRequest) -> bool:
         """Match when a per-thread isolated read was requested."""
-        return req.threadsafe
+        return req.thread_safe
 
     def read(self, io: _IO, req: ReadRequest, window: Any) -> Any:
         """Reject masked thread-safe reads, then read via the per-thread handle."""
         if req.masked:
             raise NotImplementedError(
-                "read_array(threadsafe=True) is not supported together "
+                "read_array(thread_safe=True) is not supported together "
                 "with masked=True; the mask band would be read from the "
                 "shared handle, defeating the per-thread isolation. Read "
-                "masked without threadsafe, or mask the result yourself."
+                "masked without thread_safe, or mask the result yourself."
             )
-        return io._threadsafe_eager_read(band=req.band, window=window)
+        return io._thread_safe_eager_read(band=req.band, window=window)
 
 
 class EagerRead(ReadStrategy):
@@ -242,13 +242,13 @@ READ_STRATEGIES: tuple[ReadStrategy, ...] = (
     LazyRead(),
     DecimatedRead(),
     BoundlessRead(),
-    ThreadsafeRead(),
+    ThreadSafeRead(),
     EagerRead(),
 )
 """The read paths in selection order (first :meth:`~ReadStrategy.matches` wins).
 
 The order reproduces ``read_array``'s original ``if chunks / elif out_shape / elif
-boundless / elif threadsafe / else`` ladder, so multi-option inputs still resolve
+boundless / elif thread_safe / else`` ladder, so multi-option inputs still resolve
 to the same path and raise the same precondition errors (the ones that remain
 after the decimated and boundless paths gained ``masked=True`` support).
 """
