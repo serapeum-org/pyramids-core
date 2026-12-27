@@ -78,6 +78,7 @@ from pyramids.base._ogc_api import not_advertised
 # and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
 # engine's longitude concatenation, which keeps the west half's geotransform so
 # longitude continues past the seam rather than jumping back to -180.
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
 
 if TYPE_CHECKING:
@@ -595,9 +596,4 @@ def from_ogc_coverages(
         for mem in mems[adopted:]:
             mem.Close()
 
-    if output_crs is not None:
-        ds = ds.spatial.to_crs(output_crs, method=resample)
-
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    return finish_read(ds, output_crs, resample, output)

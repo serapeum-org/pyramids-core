@@ -91,6 +91,7 @@ from pyramids.base.crs import crs_from_user_input
 # than reimplemented so a WCS / OGC API seam read and `Dataset.crop` produce the
 # same raster. Importing it here is not a cycle: `engines.spatial` pulls in
 # `Dataset` only under TYPE_CHECKING and through a function-local import.
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
 
 # Cap on how much of an HTTP-error body is inlined into a WCSError message; the
@@ -887,17 +888,10 @@ def _finalize(
             "reproject/resample requested but the returned coverage has no CRS to "
             "work from; pass coverage_crs=... so the raster carries a source CRS."
         )
-    if output_crs is not None:
-        target: str | None = output_crs
-    elif res:
+    target = output_crs
+    if target is None and res:
         target = native_wkt
-    else:
-        target = None
-    if target is not None:
-        ds = ds.spatial.to_crs(target, method=resample, cell_size=res)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    return finish_read(ds, target, resample, output, cell_size=res)
 
 
 def from_wcs(

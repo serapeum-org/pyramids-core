@@ -354,3 +354,26 @@ def test_the_stac_entry_points_resolve_their_option_objects():
     assert search.count("sortby=sortby") == 2 == search.count("resolve_options("), (
         "stac/search.py passes the search keywords on one by one; pass `criteria=` instead (#2048)."
     )
+
+
+def test_the_raster_ogc_readers_share_their_output_tail():
+    """Reprojecting and writing a fetched raster is done by `finish_read` only (#2049).
+
+    The WCS, WMS, WMTS and OGC API readers each composed it themselves. The inline form is a
+    `to_crs` or `to_file` call in a reader, so neither may appear in one.
+    """
+    calls = {
+        "dataset/_wcs.py": 1,
+        "dataset/_wms.py": 2,
+        "dataset/_ogc_coverages.py": 1,
+    }
+    for module, expected in calls.items():
+        text = _read(module)
+        inline = [call for call in (".to_crs(", ".to_file(") if call in text]
+        assert not inline, (
+            f"{module} calls {inline} itself; let `finish_read` reproject and write (#2049)."
+        )
+        found = text.count("finish_read(")
+        assert found == expected, (
+            f"{module} calls finish_read {found} time(s), not {expected}."
+        )

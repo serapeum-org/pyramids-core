@@ -65,6 +65,7 @@ from pyramids.base._errors import CoverageError, WMSError
 from pyramids.base._grid import grid_size
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import not_advertised
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset._subdataset import subdatasets_of
 
 if TYPE_CHECKING:
@@ -682,21 +683,6 @@ def _collect_halves(fetch: Any, windows: list[Any], seam_offset: float) -> gdal.
     return result
 
 
-def _reproject_tail(ds: Dataset, output_crs: str | None, resample: str) -> Dataset:
-    """Reproject the result into ``output_crs`` when one was requested.
-
-    Only a CRS change happens here — the requested ``resolution`` is already
-    applied upstream (WMS bakes it into the descriptor image size; WMTS applies it
-    in the windowed :func:`gdal.Translate`), so ``cell_size`` is deliberately not
-    passed: doing so would reinterpret the request/native-CRS resolution as an
-    ``output_crs`` cell size (a unit mismatch across e.g. degrees → metres) and, on
-    the WMTS path, resample the layer a second time.
-    """
-    if output_crs is not None:
-        ds = ds.spatial.to_crs(output_crs, method=resample)
-    return ds
-
-
 def from_wms(
     dataset_cls: type[Dataset],
     endpoint: str,
@@ -772,10 +758,9 @@ def from_wms(
         mem = _collect_halves(fetch, windows, 360.0)
 
     ds = dataset_cls(mem, access="write")
-    ds = _reproject_tail(ds, output_crs, resample)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    # `resolution` is not passed on: it was applied to the fetch, in the units of the
+    # request or of the layer, not of `output_crs`.
+    return finish_read(ds, output_crs, resample, output)
 
 
 def from_wmts(
@@ -881,10 +866,9 @@ def from_wmts(
 
     mem.SetSpatialRef(native_srs)
     ds = dataset_cls(mem, access="write")
-    ds = _reproject_tail(ds, output_crs, resample)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    # `resolution` is not passed on: it was applied to the fetch, in the units of the
+    # request or of the layer, not of `output_crs`.
+    return finish_read(ds, output_crs, resample, output)
 
 
 def _resolve_native_srs(src: gdal.Dataset, layer_crs: str | None):
