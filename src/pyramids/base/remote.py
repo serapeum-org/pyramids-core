@@ -1070,10 +1070,10 @@ def asset_read_env(
             GDAL (Zarr).
 
     Returns:
-        dict[str, str]: The options; empty when there are none to set. When the preset is added to a
-        mix of remote and local hrefs, `GDAL_DISABLE_READDIR_ON_OPEN` is left out, even if the
-        signer set it, because it would hide the `.aux.xml` and world file of the local ones. In
-        every other case the signer's options are kept as given.
+        dict[str, str]: The options; empty when there are none to set. A shared option the caller has
+        already set in GDAL's configuration is left out, so the caller's value stays in force. When
+        any href is local, `GDAL_DISABLE_READDIR_ON_OPEN` is left out as well, even if the signer
+        set it, because it would hide that file's `.aux.xml` and world file.
 
     Examples:
         - The signer's options are added to the shared ones:
@@ -1103,9 +1103,15 @@ def asset_read_env(
     remote = [is_remote(path) for path in paths]
     env = dict(gdal_env or {})
     if fast_read and any(remote):
-        env = {**remote_read_preset(), **env}
-        if not all(remote):
-            env.pop("GDAL_DISABLE_READDIR_ON_OPEN", None)
+        # An option the caller set, with `configure()` for example, is already in force.
+        shared = {
+            key: value
+            for key, value in remote_read_preset().items()
+            if gdal.GetConfigOption(key) is None
+        }
+        env = {**shared, **env}
+    if not all(remote):
+        env.pop("GDAL_DISABLE_READDIR_ON_OPEN", None)
     return env
 
 
