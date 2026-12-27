@@ -49,11 +49,6 @@ from at source-open time. Consequences to plan for:
   That function masks the value of each credential option it knows and drops an
   S3 `versionId`. The build's own exceptions and warnings name each href the
   same way, and `repr(ds)`, whose GDAL info lists every source, uses it too.
-* The masking covers an embedded bearer header everywhere. It does **not** cover
-  the token of a signed URL in GDAL's messages, in the `RuntimeError` that quotes
-  one when no source opens, or in `repr(ds)`: the source path holds that URL
-  percent-encoded, where the function does not see the token. Treat all three as
-  secret for a mosaic of signed URLs.
 * Prefer a short-lived token, and prefer a URL-signing signer where the provider
   offers one — a SAS token is scoped and expiring, a bearer token usually is not.
 """

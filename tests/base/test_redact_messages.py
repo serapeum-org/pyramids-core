@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from pyramids.base.remote import redact_credentials
+from pyramids.stac._vrt import _embed_source_options
 
 pytestmark = pytest.mark.core
 
@@ -68,3 +69,31 @@ def test_a_presigned_url_hides_who_signed_it(query, hidden):
     redacted = redact_credentials(f"{_URL}?{query}")
     assert hidden not in redacted
     assert "5f2b" not in redacted
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "sig=TOKEN",
+        "sv=2021&sig=TOKEN&se=2026",
+        "X-Amz-Credential=TOKEN%2F2026&X-Amz-Signature=TOKEN",
+        "sig=a%2BTOKEN%2F",
+    ],
+)
+def test_a_signed_url_inside_a_source_path_is_masked(query):
+    """A mosaic holds each source as a `/vsicurl?` path with the URL percent-encoded in it."""
+    source = _embed_source_options(f"{_URL}?{query}", None)
+    assert "TOKEN" in source, (
+        "the path no longer holds the token, so this test proves nothing"
+    )
+    message = redact_credentials(f"Can't open {source}. Skipping it")
+    assert "TOKEN" not in message
+    assert message.endswith("Skipping it")
+    assert "a.tif" in message
+
+
+def test_the_options_after_an_encoded_credential_survive():
+    text = (
+        "/vsicurl?url=https%3A%2F%2Fh%2Fa.tif%3Fsig%3DTOKEN%26sv%3D2021&empty_dir=yes"
+    )
+    assert redact_credentials(text) == text.replace("TOKEN", "<redacted>")

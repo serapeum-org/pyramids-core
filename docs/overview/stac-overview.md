@@ -275,9 +275,7 @@ explicit about it:
     time with `load_asset` or fetched with `download_item`.
 - **Redaction**: `redact_credentials()` masks the credentials in the hrefs that the
   build's own exceptions and warnings name. A pushed GDAL error handler applies it to
-  GDAL's `Can't open … Skipping it` messages, and `repr(ds)` applies it too. In a source
-  path that GDAL or `repr(ds)` quotes, it masks an embedded bearer header but not the
-  token of a signed URL, because the path holds that URL percent-encoded.
+  GDAL's `Can't open … Skipping it` messages, and `repr(ds)` applies it too.
 - **Exposure is called out**: a returned mosaic Dataset carries live
   credentials — `to_file("m.vrt")` writes them into the VRT XML in cleartext,
   and pickling ships them. The docs say to treat such a mosaic as a secret and

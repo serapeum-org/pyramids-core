@@ -911,6 +911,13 @@ substitution) rather than a word boundary: `\\b` also matched the tail of an
 unrelated name (`my_token=`, `bucket-key=`) and gained nothing in exchange, since
 a real option always follows a delimiter."""
 
+_ENCODED_CREDENTIAL_RE = re.compile(
+    r"(?i)(%3F|%26)("
+    + "|".join(_CREDENTIAL_OPTION_NAMES)
+    + r")%3D(?:(?!%26)[^&\s\"'])*"
+)
+"""Matches the same options in a percent-encoded URL, as in the `url=` of a `/vsicurl?` path."""
+
 # An S3 `versionId` is not a secret, but it only adds noise to a message, so it is dropped (#2015).
 # The value stops before a full stop that ends a sentence, because the redactor is given whole
 # messages. One pattern takes an option that others follow, with its `&`; the other takes the last
@@ -929,8 +936,8 @@ def redact_credentials(text: str) -> str:
     every log handler.
 
     An option is masked only when it follows a `?` or `&` and has a known credential name, such as
-    `sig`, `token` or `X-Amz-Signature`. These are left as they are: a `user:password@` part, an
-    option with any other name, and an option inside a percent-encoded URL (`%3Fsig%3D…`). An S3
+    `sig`, `token` or `X-Amz-Signature`. That includes a URL percent-encoded inside a `/vsicurl?`
+    path. A `user:password@` part and an option with any other name are left as they are. An S3
     `versionId` is dropped, because it is only noise in a message.
 
     Args:
@@ -983,6 +990,7 @@ def redact_credentials(text: str) -> str:
         # Error handlers call this, so it must not raise on `None` or a path object (#2015).
         return text
     masked = _CREDENTIAL_OPTION_RE.sub(r"\1=<redacted>", text)
+    masked = _ENCODED_CREDENTIAL_RE.sub(r"\1\2%3D<redacted>", masked)
     masked = _LEADING_VERSION_ID_RE.sub("", masked)
     return _LAST_VERSION_ID_RE.sub("", masked)
 
