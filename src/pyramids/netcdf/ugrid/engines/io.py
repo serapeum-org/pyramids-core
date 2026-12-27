@@ -326,7 +326,7 @@ class _MeshIO(_MeshEngine):
                 bounding rectangle; `Footprint(mode="data")` is the outline of the faces
                 `variable_name` holds data on, at any of its steps, or the rectangle again,
                 with a `RuntimeWarning`, when there are none or the mesh has no EPSG code. Its
-                `band` and `max_samples` do not apply.
+                `band` and `max_samples` are for rasters, and an outline refuses them.
             variable_name: The variable `Footprint(mode="data")` outlines (default: the only
                 one).
             time: `datetime`, `start_datetime` and `end_datetime` as one
@@ -340,7 +340,7 @@ class _MeshIO(_MeshEngine):
         Raises:
             KeyError: `Footprint(mode="data")` is asked for a variable the mesh does not have.
             ValueError: It is asked for a variable that is not on the faces, or for none by name
-                when the mesh has several.
+                when the mesh has several, or it sets `band` or `max_samples`.
 
         Examples:
             - A mesh with no dates, given one:

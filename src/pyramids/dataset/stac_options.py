@@ -168,9 +168,11 @@ class Footprint:
             dataset whose CRS has no EPSG authority code cannot be reprojected:
             `"data"` is then declined with a `RuntimeWarning` and the bbox
             path's world-extent fallback applies.
-        band: Zero-based band to footprint in `"data"` mode.
+        band: Zero-based band to footprint in `"data"` mode. Rasters only: a mesh
+            refuses it, and picks its data with `variable_name`.
         max_samples: Approximate pixel budget for the valid-pixel mask —
-            accuracy traded for speed — or `None` for an exact read.
+            accuracy traded for speed — or `None` for an exact read. Rasters only,
+            like `band`.
         simplify_tolerance: Douglas-Peucker tolerance **in degrees**, applied to
             the data footprint after reprojection, or `None` to keep every
             vertex.

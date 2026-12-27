@@ -4174,7 +4174,7 @@ def mesh_to_stac_item(
 
     Raises:
         ValueError: `time` or `asset` was given next to one of the keywords it stands
-            for.
+            for, or `Footprint(mode="data")` sets `band` or `max_samples`.
     """
     time = resolve_options(
         time,
@@ -4194,6 +4194,7 @@ def mesh_to_stac_item(
         asset_roles=asset_roles,
     )
     spec = Footprint() if footprint is None else footprint
+    _refuse_raster_options(spec)
     epsg = mesh.epsg
     native_bbox = [float(edge) for edge in mesh.total_bounds]
     geometry, bbox = _resolve_footprint(
@@ -4211,6 +4212,29 @@ def mesh_to_stac_item(
     return _item(
         item_id, geometry, bbox, properties, {asset.key: record}, stac_extensions
     )
+
+
+def _refuse_raster_options(spec: Footprint) -> None:
+    """Refuse an outline of a mesh that asks for a raster band or a pixel budget.
+
+    Args:
+        spec: The caller's footprint options.
+
+    Raises:
+        ValueError: `spec` outlines the data and sets `band` or `max_samples`. In `"bbox"`
+            mode neither is read, for a raster either, so they are let through there.
+    """
+    default = Footprint()
+    passed = [
+        f"{name}={getattr(spec, name)!r}"
+        for name in ("band", "max_samples")
+        if getattr(spec, name) != getattr(default, name)
+    ]
+    if spec.mode == "data" and passed:
+        raise ValueError(
+            f"Footprint option {', '.join(passed)} cannot be used on a mesh, which has no "
+            "bands or pixels; choose the data to outline with variable_name."
+        )
 
 
 def _covered_at_any_step(mesh: Any, variable_name: str | None) -> Any:

@@ -1456,6 +1456,11 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**A mesh refuses `Footprint(band=...)` and `Footprint(max_samples=...)`.** `mesh.io.to_stac_item` used to ignore both
+when it outlined the data (`mode="data"`), so the item looked as if they had been applied. They now raise `ValueError`.
+Remove them, and choose the data to outline with `variable_name`. A raster is not affected
+([#2047](https://github.com/serapeum-org/pyramids-core/issues/2047)).
+
 **The mesh methods follow the raster ones: gaps, time bins, names and return types.** `MeshDataset` and
 `NetCDFBase` now mean the same thing by a method they share, or a guard test records why not
 ([#1923](https://github.com/serapeum-org/pyramids-core/issues/1923),

@@ -112,3 +112,45 @@ class TestFallbackWarnings:
         assert (outline[0], rectangle[0]) == (__file__, __file__)
         assert outline[1].startswith("footprint='data' needs an EPSG code")
         assert "world extent" in rectangle[1]
+
+
+class TestRasterOnlyFootprintOptions:
+    """A mesh has no bands and no pixels, so it refuses the two options that pick or thin them."""
+
+    MESH = (5.0, 50.0, 1.0, 4326, [[1, GAP, 3]])
+
+    @pytest.mark.parametrize(
+        ("options", "named"),
+        [
+            pytest.param({"band": 3}, "band=3", id="band"),
+            pytest.param({"max_samples": 10}, "max_samples=10", id="max_samples"),
+            pytest.param(
+                {"band": 1, "max_samples": 2}, "band=1, max_samples=2", id="both"
+            ),
+        ],
+    )
+    def test_an_outline_with_one_is_refused(self, options, named):
+        """The error names what was passed and says what selects the data of a mesh.
+
+        Test scenario:
+            Both options were accepted and gave the item of a call without them.
+        """
+        footprint = Footprint(mode="data", **options)
+        with pytest.raises(ValueError, match=f"{named} .*variable_name"):
+            _mesh(*self.MESH).io.to_stac_item("a", footprint=footprint, **ITEM)
+
+    def test_the_options_that_apply_still_work(self):
+        """`simplify_tolerance`, `densify` and `precision` shape the outline of a mesh too."""
+        footprint = Footprint(
+            mode="data", simplify_tolerance=0.001, densify=0.5, precision=3
+        )
+        item = _mesh(*self.MESH).io.to_stac_item("a", footprint=footprint, **ITEM)
+        assert item["bbox"] == [5.0, 50.0, 8.0, 51.0]
+        assert item["geometry"]["type"] == "MultiPolygon"
+
+    @pytest.mark.parametrize("build", [_raster, _mesh], ids=["raster", "mesh"])
+    def test_the_rectangle_reads_neither(self, build):
+        """In `"bbox"` mode no data is outlined, so both kinds of dataset leave them unread."""
+        item = build(*self.MESH).io.to_stac_item
+        footprint = Footprint(mode="bbox", band=3, max_samples=10)
+        assert item("a", footprint=footprint, **ITEM) == item("a", **ITEM)
