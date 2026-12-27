@@ -116,3 +116,20 @@ def test_the_north_up_predicate_lives_only_on_the_geotransform():
         f"engines/spatial.py reads .is_north_up at only {spatial.count('.is_north_up')} site(s), "
         f"down from the 2 that adopted it."
     )
+
+
+def test_the_analysis_engine_has_no_band_check_of_its_own():
+    """`engines/analysis.py` must check a band index through `validate_band_index` only.
+
+    It carried a private `_require_band` beside the shared helper it already imported, with the
+    same condition and the same message (#2057).
+    """
+    analysis = _read("dataset/engines/analysis.py")
+    assert "def _require_band" not in analysis, (
+        "engines/analysis.py defines _require_band again. Call validate_band_index instead."
+    )
+    calls = analysis.count("validate_band_index(")
+    assert calls >= 10, (
+        f"engines/analysis.py calls validate_band_index at only {calls} site(s), and 10 or more "
+        f"adopted it. A method that stopped has very likely written the check out again."
+    )
