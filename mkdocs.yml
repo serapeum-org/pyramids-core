@@ -340,6 +340,7 @@ nav:
         - ADR-0005 Versioning docs: adr/0005-versioning-docs.md
         - ADR-0006 Docker image: adr/0006-docker-image.md
         - ADR-0007 Processing registry: adr/0007-processing-registry-approach.md
+        - ADR-0008 Engine ownership: adr/0008-engine-ownership.md
 
 extra:
   social:

@@ -7,7 +7,7 @@ future Dataset variant — LazyDataset, COGDataset, …) inherits. Owns the
 contract that subclasses must implement. The L-2 collaborator pattern
 (see :mod:`pyramids.dataset.engines`) attaches op families
 (`ds.io`, `ds.spatial`, etc.) to instances of subclasses; this base
-class provides the state they read through their weakref proxies.
+class provides the state they read through their reference to it.
 
 The module file is still named `abstract_dataset.py` for backwards
 compatibility with the module path; the class itself was renamed from

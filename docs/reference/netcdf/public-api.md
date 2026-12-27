@@ -21,7 +21,8 @@ members under [Cell-wise transforms](../dataset/analysis.md#cell-wise-transforms
 
 ## Where an operation lives, class by class
 
-The classes do not follow one rule, and that is deliberate:
+The classes do not follow one rule, and that is deliberate. The reasons are in
+[ADR-0008](../../adr/0008-engine-ownership.md).
 
 - **`Dataset`** has no forwarding method. An operation is reached through its engine only, `ds.spatial.crop(...)`,
   and the class itself keeps construction, properties and `plot`.
@@ -30,8 +31,9 @@ The classes do not follow one rule, and that is deliberate:
   spelling xarray users know, they are supported, and they are not deprecated.
 - **`MeshDataset`** follows `Dataset`: operations are on its engines, `mesh.spatial.crop(...)`. `plot` forwards, and
   the few operations the class does itself, such as `drop_sel` and `concat`, are not on an engine.
-- **`DatasetCollection`** is the other way round: its operations are its own methods, `collection.crop(...)`, and
-  accessors such as `collection.spatial` group those same methods.
+- **`DatasetCollection`** is the other way round for now: its operations are its own methods, `collection.crop(...)`,
+  and accessors such as `collection.spatial` group those same methods.
+- **`FeatureCollection`**, **`SamplingDataset`** and **`LabeledDataset`** have no accessors.
 
 A new operation goes on an engine. It gets a forwarding method on `NetCDFBase` only when it belongs with the ones
 there now, and it is then added to the list in `tests/guards/test_netcdf_forwarders_census.py`.
