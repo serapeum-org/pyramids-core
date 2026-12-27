@@ -2079,8 +2079,8 @@ class _Analysis(_Engine["Dataset"]):
         if not isinstance(other, RasterBase):
             raise TypeError(f"`other` must be a Dataset, got {type(other).__name__}")
         self._check_combinable(other, func, band)
-        # A fold's second operand is this dataset, as the engine's proxy no identity test can
-        # match, so the hook is told there is no other layout rather than handed one to compare.
+        # A fold's second operand is this dataset, so the hook is told there is no other layout
+        # rather than handed the same one to compare.
         layout_source = self._ds._combine_layout_source(None if folded else other, band)
 
         left, left_sentinels, left_domain = self._operand_arrays(self._ds, band)

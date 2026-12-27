@@ -119,6 +119,17 @@ def test_the_inferred_rgb_warning_points_at_the_caller(draw):
     assert implicit == [__file__]
 
 
+@pytest.mark.parametrize(
+    "option", ["rgb", "surface_reflectance", "cutoff", "percentile"]
+)
+@pytest.mark.parametrize("spelling", ["facade", "engine"])
+def test_a_colour_option_outside_rgb_options_is_refused(byte_raster, option, spelling):
+    """It has one place, and the message says which."""
+    plot = byte_raster.plot if spelling == "facade" else byte_raster.glyph.plot
+    with pytest.raises(TypeError, match=f"rgb_options={{'{option}': ...}}"):
+        plot(**{option: 2})
+
+
 class TestAnimate:
     """What `ds.glyph.animate` does with the bands it is given."""
 

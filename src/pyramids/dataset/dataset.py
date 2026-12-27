@@ -129,9 +129,7 @@ _COLLABORATOR_ATTRS = (
 
 # Registry of third-party accessors registered via `register_dataset_accessor`
 # (name -> accessor class), plus the set of names a registration must not shadow.
-# `_RESERVED_ACCESSOR_NAMES` is seeded from the built-in engines. Engines are
-# *instance* attributes (set in `__init__`), so they are invisible to
-# `hasattr(Dataset, name)` — the reserved set is how a name clash with them is caught.
+# `_RESERVED_ACCESSOR_NAMES` is seeded from the built-in engines.
 # The NetCDFBase-specific engine names are seeded here too so they are reserved even
 # before `pyramids.netcdf` is imported (that module's circular-import carveout means
 # importing `pyramids.dataset` alone does not pull it in); `pyramids.netcdf` re-adds
@@ -214,14 +212,13 @@ def _flush_prior_handle(prev: gdal.Dataset | None, src: gdal.Dataset) -> None:
 
 
 def _accessor_name_conflict(name: str) -> bool:
-    """Whether ``name`` would shadow an existing Dataset (or subclass) attribute.
+    """Whether `name` would shadow an existing Dataset (or subclass) attribute.
 
-    Rejects a name that is a reserved engine name (engines are *instance*
-    attributes set in ``__init__``, so they are invisible to ``hasattr``), or that
-    already exists as a class-level attribute/method/property on `Dataset` **or any
-    of its imported subclasses**. The subclass walk is what catches names defined
-    only on `NetCDFBase` / `Variable` / `NetCDF` (for example ``variable_names`` or
-    ``get_variable``) once ``pyramids.netcdf`` has been imported — checking only
+    Rejects a name that is reserved for an engine, or that already exists as a
+    class-level attribute/method/property on `Dataset` **or any of its imported
+    subclasses**. The subclass walk is what catches names defined
+    only on `NetCDFBase` / `Variable` / `NetCDF` (for example `variable_names` or
+    `get_variable`) once `pyramids.netcdf` has been imported — checking only
     `Dataset` would let such a name register and then shadow-split across the class
     hierarchy.
     """

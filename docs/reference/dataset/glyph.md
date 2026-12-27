@@ -9,8 +9,8 @@ flowchart LR
 ```
 
 `ds.glyph` holds every plotting operation of a raster. Drawing goes through
-[cleopatra](https://github.com/serapeum-org/cleopatra), which the `[viz]` extra installs, and each call returns
-cleopatra's own objects.
+[cleopatra](https://github.com/serapeum-org/cleopatra), which the `[viz]` extra installs. `plot` and `animate` return
+cleopatra's glyph, `histogram` and `vector_field` the matplotlib figure and axes with what was drawn.
 
 - `ds.plot(...)` and `ds.animate(...)` are the same calls on the dataset itself. Their arguments are documented on
   [`Dataset`](index.md).

@@ -13,6 +13,7 @@ over to `ds.bands`.
 
 from __future__ import annotations
 
+from dataclasses import fields
 from typing import TYPE_CHECKING, Any, Unpack, cast
 
 import numpy as np
@@ -93,6 +94,7 @@ class _Glyph(_Engine["Dataset"]):
         Raises:
             ValueError: `rgb_options` has an unknown key, or an argument that only matplotlib
                 takes was given with another backend.
+            TypeError: A colour option, such as `percentile`, was given outside `rgb_options`.
             OptionalPackageDoesNotExist: The backend is not installed.
         """
         if backend != "matplotlib":
@@ -119,6 +121,12 @@ class _Glyph(_Engine["Dataset"]):
             return cast(
                 "ArrayGlyph",
                 render_via_backend(self._ds, backend, **forwarded, **kwargs),
+            )
+        loose = [option.name for option in fields(RgbSpec) if option.name in kwargs]
+        if loose:
+            raise TypeError(
+                f"plot() takes {loose[0]!r} as rgb_options={{{loose[0]!r}: ...}}, not as a "
+                "keyword of its own."
             )
         rgb, surface_reflectance, cutoff, percentile = self._ds._unpack_rgb_options(
             rgb_options

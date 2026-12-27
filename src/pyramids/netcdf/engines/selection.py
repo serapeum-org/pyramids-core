@@ -7704,8 +7704,7 @@ def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
 
     Returns:
         NetCDFBase: A container without those dimensions, or a fresh container over the same store
-        when there is nothing of length one to drop — never the receiver, which inside an
-        engine is a weak proxy.
+        when there is nothing of length one to drop — never the receiver.
 
     Raises:
         ValueError: `dim` is not a band dimension of the container, or is not length one.
