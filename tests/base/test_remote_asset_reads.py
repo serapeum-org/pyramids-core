@@ -11,36 +11,40 @@ import pytest
 from osgeo import gdal
 
 from pyramids.base._configure import GDAL_CLOUD_DEFAULTS
+from pyramids.base.crs import sr_from_epsg
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import asset_read_config, remote_read_preset
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.dataset._stac import _read_config, _read_env
+from pyramids.dataset._read_settings import read_config, read_env
 from pyramids.dataset.cog.validate import validate
+from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.stac_options import AssetRead, GroupFusion, ReadTolerance
-from pyramids.stac import load_asset
-from pyramids.stac._vrt import _source_config
+from pyramids.stac import build_vrt_from_stac, load_asset
+from pyramids.stac._vrt import _embed_source_options, _source_config
 from pyramids.stac.signers import AWSRequesterPaysSigner
 
 pytestmark = pytest.mark.core
 
 
 class _CogServer(http.server.ThreadingHTTPServer):
-    """Serves one COG at any `.tif` path, after failing `failures` requests with a 503."""
+    """Serves one COG as each asset it lists, after failing `failures` requests with a 503."""
 
-    def __init__(self, body: bytes, failures: int = 0) -> None:
+    def __init__(self, body: bytes, failures: int = 0, ranges: bool = True) -> None:
         super().__init__(("127.0.0.1", 0), _CogHandler)
+        self.ranges, self.served = ranges, set()
         self.body, self.failures, self.requested = body, failures, []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
-    def item(self, *assets: str) -> dict:
+    def item(self, *assets: str, suffix: str = ".tif") -> dict:
         """Return a STAC item whose assets this server holds."""
         url = f"http://127.0.0.1:{self.server_address[1]}"
+        self.served |= {f"/{a}{suffix}" for a in assets}
         return {
             "id": "i",
             "properties": {"datetime": "2026-01-01T00:00:00Z"},
             "assets": {
                 a: {
-                    "href": f"{url}/{a}.tif",
+                    "href": f"{url}/{a}{suffix}",
                     "type": "image/tiff",
                     "raster:bands": [{"scale": 0.5, "offset": 0}],
                 }
@@ -53,26 +57,27 @@ class _CogHandler(http.server.BaseHTTPRequestHandler):
     """Answers HEAD and ranged GET requests for the server's COG."""
 
     def do_GET(self) -> None:  # noqa: N802
-        """Serve the COG, a scheduled 503, or a 404 for anything that is not a `.tif`."""
+        """Serve the COG, a scheduled 503, or a 404 for anything that is not an asset."""
         self.server.requested.append(self.path)
         if self.server.failures:
             self.server.failures -= 1
             self.send_error(503)
             return
-        if not self.path.endswith(".tif"):
+        if self.path not in self.server.served:
             self.send_error(404)
             return
         body, status = self.server.body, 200
         size = len(body)
         requested = self.headers.get("Range", "")
-        if requested.startswith("bytes="):
+        if self.server.ranges and requested.startswith("bytes="):
             first, _, last = requested[6:].partition("-")
             start, stop = int(first), min(int(last or size - 1), size - 1)
             body, status = body[start : stop + 1], 206
         self.send_response(status)
         if status == 206:
             self.send_header("Content-Range", f"bytes {start}-{stop}/{size}")
-        self.send_header("Accept-Ranges", "bytes")
+        if self.server.ranges:
+            self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if self.command == "GET":
@@ -94,13 +99,23 @@ def cog() -> bytes:
     return raster.cog.to_cog_bytes()
 
 
+@pytest.fixture(scope="module")
+def large_cog() -> bytes:
+    """A COG that does not fit in GDAL's first request, so reading it takes a second range."""
+    raster = Dataset.from_array(
+        np.random.default_rng(0).random((512, 512), dtype="float32"),
+        geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1 / 128, epsg=4326),
+    )
+    return raster.cog.to_cog_bytes()
+
+
 @pytest.fixture
-def serve(cog):
+def serve(cog, large_cog):
     """Start servers that stop when the test ends."""
     servers: list[_CogServer] = []
 
-    def start(failures: int = 0) -> _CogServer:
-        servers.append(_CogServer(cog, failures))
+    def start(failures: int = 0, ranges: bool = True) -> _CogServer:
+        servers.append(_CogServer(cog if ranges else large_cog, failures, ranges))
         return servers[-1]
 
     yield start
@@ -157,6 +172,30 @@ class TestTransientFailures:
         assert cube.iloc(0).io.read_array().shape[-2:] == (4, 4)
         assert server.failures == 0, "the read never reached the server"
 
+    def test_one_503_does_not_fail_the_pixels_of_a_mosaic(self, serve):
+        """The mosaic opens its sources again to read them, after the build's settings are gone."""
+        server = serve()
+        mosaic = build_vrt_from_stac([server.item("a")], "a")
+        gdal.VSICurlClearCache()
+        server.failures = 1
+        assert mosaic.io.read_array().shape == (4, 4)
+        assert server.failures == 0, "the read never reached the server"
+
+    def test_one_503_does_not_fail_a_merge(self, serve, tmp_path):
+        server = serve(failures=1)
+        sources = [a["href"] for a in server.item("a", "b")["assets"].values()]
+        merge_rasters(sources, tmp_path / "out.tif")
+        assert Dataset.read_file(tmp_path / "out.tif").shape == (1, 4, 4)
+        assert set(server.requested) == {"/a.tif", "/b.tif"}, "the merge asked for more"
+
+    def test_one_503_does_not_fail_an_asset_without_an_extension(self, serve):
+        """The declared type says it is a GeoTIFF, which is what `load_asset` goes by."""
+        server = serve(failures=1)
+        item = server.item("a", suffix="")
+        cube = DatasetCollection.from_stac([item], asset="a")
+        assert cube.iloc(0).io.read_array().shape[-2:] == (4, 4)
+        assert set(server.requested) == {"/a"}
+
     def test_the_retry_budget_ends_within_a_minute(self):
         """GDAL multiplies the wait by up to 2.5 after each attempt, so the count is what matters."""
         preset = remote_read_preset()
@@ -170,6 +209,61 @@ class TestTransientFailures:
             **remote_read_preset(),
             "GDAL_HTTP_MAX_RETRY": "10",
         }
+
+
+class TestSettingsTheCallerChose:
+    """An option the caller already set wins over the shared one."""
+
+    @pytest.fixture(autouse=True)
+    def _ten_retries(self):
+        with gdal.config_option("GDAL_HTTP_MAX_RETRY", "10"):
+            yield
+
+    def test_a_read_keeps_it(self):
+        with asset_read_config("https://h/a.tif"):
+            assert gdal.GetConfigOption("GDAL_HTTP_MAX_RETRY") == "10"
+            assert gdal.GetConfigOption("GDAL_HTTP_MULTIPLEX") == "YES"
+
+    def test_the_sources_of_a_mosaic_keep_it(self):
+        assert "max_retry=10&" in _embed_source_options("https://h/a.tif", None)
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_a_merge_reads_from_a_server_without_range_requests(serve, tmp_path, grouped):
+    """GDAL then downloads the whole file, as it does for any plain `http://` link."""
+    server = serve(ranges=False)
+    item = {**server.item("a"), "bbox": [0, 0, 4, 4]}
+    if grouped:
+        cube = DatasetCollection.from_stac([item], asset="a", groupby="solar_day")
+        assert cube.time_length == 1
+    else:
+        merge_rasters([item["assets"]["a"]["href"]], tmp_path / "out.tif")
+        assert Dataset.read_file(tmp_path / "out.tif").shape == (1, 512, 512)
+
+
+def test_a_source_that_cannot_be_opened_is_named_as_it_was_given(serve, tmp_path):
+    server = serve()
+    missing = f"http://127.0.0.1:{server.server_address[1]}/missing.tif"
+    with pytest.raises(RuntimeError, match=f"source 1/1 '{missing}': .*404"):
+        merge_rasters([missing], tmp_path / "out.tif")
+
+
+def test_a_grouped_read_keeps_the_sidecars_of_a_local_source(serve, tmp_path):
+    """The requester-pays signer sets the option that would hide them."""
+    server = serve()
+    local = gdal.GetDriverByName("PNG").CreateCopy(
+        str(tmp_path / "local.png"),
+        gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Byte),
+    )
+    local.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
+    local.SetProjection(sr_from_epsg(4326).ExportToWkt())
+    local = None
+    items = [{**server.item("a"), "bbox": [0, 0, 4, 4]} for _ in range(2)]
+    items[1]["assets"]["a"]["href"] = str(tmp_path / "local.png")
+    cube = DatasetCollection.from_stac(
+        items, asset="a", groupby="solar_day", signer=AWSRequesterPaysSigner()
+    )
+    assert cube.time_length == 1
 
 
 @pytest.mark.parametrize(
@@ -249,10 +343,10 @@ _PAYER = {"AWS_REQUEST_PAYER": "requester"}
 )
 def test_from_stac_uses_the_shared_settings_for_rasters_only(hrefs, expected):
     """Any other file may need the sidecar files that the settings hide, and must still open."""
-    assert _read_env(hrefs, _PAYER) == expected
+    assert read_env(hrefs, _PAYER) == expected
 
 
-@pytest.mark.parametrize("config", [asset_read_config, _read_config])
+@pytest.mark.parametrize("config", [asset_read_config, read_config])
 def test_the_signer_options_reach_the_threads_that_fetch_the_bytes(config):
     """GDAL fetches ranges on threads that see only options scoped to the asset's bucket."""
     with ThreadPoolExecutor(1) as pool, config("s3://bucket/a.tif", _PAYER):

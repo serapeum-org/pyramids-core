@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ from pyramids.base.remote import (
     signer_cloud_config,
 )
 from pyramids.dataset._driver import default_creation_options, resolve_output_driver
+from pyramids.dataset._read_settings import read_config
 from pyramids.dataset.dataset import Dataset
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature.bbox import normalise_longitude
@@ -435,10 +437,8 @@ def _source_bounds(
     return bounds
 
 
-# The signer -> CloudConfig helper now lives in pyramids.base.remote
-# (shared with pyramids.stac.load_asset so the rule lives in one place).
 # Kept as a module-level name because call sites and tests import
-# ``_cloud_config`` from here.
+# `_cloud_config` from here.
 _cloud_config = signer_cloud_config
 
 
@@ -1683,7 +1683,8 @@ def merge_rasters(
     # then fills only what identity does not cover (an endpoint, a region) and
     # cannot contribute half an identity -- an ambient access key signed
     # alongside a signer's session token.
-    with _cloud_config(signer, path=src_paths), ambient_store_config(src_paths):
+    signer_env = signer.gdal_env() if signer is not None else None
+    with read_config(src_paths, signer_env), ambient_store_config(src_paths):
         # Put every source on one CRS before compositing. The BuildVRT/Warp
         # mosaic below cannot reproject — it stitches pixel grids assuming a
         # shared CRS — so mismatched sources must be warped first or they would
@@ -1856,6 +1857,41 @@ def _as_srs(crs: int | str) -> osr.SpatialReference:
     return srs
 
 
+def _open_source(path: str, subject: str) -> gdal.Dataset:
+    """Open one source of a merge.
+
+    The link is converted as `Dataset.read_file` converts it: GDAL cannot open an `s3://` link, and
+    fails a plain `https://` one on the first 503 even with retries on. An `http(s)://` source that
+    cannot be opened that way is tried as written, because GDAL then downloads the whole file, which
+    also works on a server without range requests.
+
+    Args:
+        path: The source as the caller gave it, already signed.
+        subject: How to name the source in an error.
+
+    Returns:
+        The open dataset.
+
+    Raises:
+        RuntimeError: The source could not be opened either way. The message is that of the first
+            attempt.
+    """
+    dataset = None
+    try:
+        dataset = open_network_dataset(
+            _to_vsi(path), error=RuntimeError, subject=subject
+        )
+    except RuntimeError:
+        if path.lower().startswith(("http://", "https://")):
+            with contextlib.suppress(RuntimeError):
+                dataset = open_network_dataset(
+                    path, error=RuntimeError, subject=subject
+                )
+        if dataset is None:
+            raise
+    return dataset
+
+
 def _prepare_sources(
     src_paths: list[str],
     dst_crs: int | str | None,
@@ -1915,13 +1951,7 @@ def _prepare_sources(
         # /vsis3/ source GDAL's own message is just the HTTP status ("HTTP
         # response code: 403") and names nothing. The index says how far the
         # open got on a big mosaic.
-        # The link is converted as `Dataset.read_file` converts it. GDAL cannot open an `s3://`
-        # source, and a plain `https://` one fails after a single 503, even with retries on.
-        dataset = open_network_dataset(
-            _to_vsi(path),
-            error=RuntimeError,
-            subject=f"source {index + 1}/{len(src_paths)} {path!r}",
-        )
+        dataset = _open_source(path, f"source {index + 1}/{len(src_paths)} {path!r}")
         wkt = dataset.GetProjection()
         if not wkt:
             raise ValueError(
@@ -2442,7 +2472,8 @@ def stack_bands(
     # CloudConfig(...)` around this call, so both reach the VSICurl workers
     # (#983). The signer goes first so it claims the credential family.
     band_paths = [str(f) for f in files]
-    with _cloud_config(signer, path=band_paths), ambient_store_config(band_paths):
+    signer_env = signer.gdal_env() if signer is not None else None
+    with read_config(band_paths, signer_env), ambient_store_config(band_paths):
         result = Dataset.from_band_files(
             files,
             band_names=band_names,
