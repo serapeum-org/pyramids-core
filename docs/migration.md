@@ -178,6 +178,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`merge_rasters` accepts rotated rasters.** Tiles cut from one rotated grid used to fail, and now merge on that grid
+without resampling. A rotated raster beside north-up ones used to be left out of the mosaic, with only a GDAL warning,
+and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
+([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
+
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
 ([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).

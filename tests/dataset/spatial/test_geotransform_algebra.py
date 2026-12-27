@@ -394,43 +394,19 @@ class TestSubWindowTransformKeepsTheSkew:
         for site, geotransform in placed.items():
             assert geotransform == pytest.approx(expected), site
 
-    def test_merge_still_refuses_a_rotated_mosaic(self):
-        """`_restrict_grid` keeps refusing rotation; only the derivation changed.
-
-        Test scenario:
-            Issue #2009. The hand-rolled clip wrote literal zeros into gt[2] / gt[4],
-            and the guard exists BECAUSE of that -- the window could not have carried a
-            rotation even if one were supplied. `GeoTransform.translated` now carries
-            both terms, so the implementation reason for the refusal is gone; whether
-            the refusal itself should be lifted is a behaviour change and the
-            maintainer's decision, so this pins the current contract rather than
-            changing it. The derivation is proved on its own above, where the guard
-            cannot mask it.
-        """
-        sheared = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
-        with pytest.raises(ValueError, match="rotated or sheared mosaic") as excinfo:
-            _restrict_grid(
-                geotransform=sheared,
-                x_size=10,
-                y_size=10,
-                projection="EPSG:3857",
-                bbox=(2.0, 2.0, 6.0, 6.0),
-                bbox_crs=None,
-            )
-        assert "0.3" in str(excinfo.value), (
-            f"the message must name the skew terms it refused, got {excinfo.value}"
-        )
-        # The axis-aligned path is what every caller actually reaches, and it is
-        # unchanged by routing the derivation through the value object.
+    def test_the_merge_window_is_placed_the_same_way(self):
+        """`_restrict_grid` clips a rotated grid through the same derivation (#2009)."""
+        rotated = (0.0, 1.0, 0.3, 10.0, 0.3, -1.0)
         clipped, cols, rows = _restrict_grid(
-            geotransform=(0.0, 1.0, 0.0, 10.0, 0.0, -1.0),
+            geotransform=rotated,
             x_size=10,
             y_size=10,
             projection="EPSG:3857",
-            bbox=(2.0, 2.0, 6.0, 6.0),
+            bbox=(4.0, 6.0, 6.0, 8.0),
             bbox_crs=None,
         )
-        assert clipped == pytest.approx((2.0, 1.0, 0.0, 6.0, 0.0, -1.0)), (
-            f"the axis-aligned clip must not move, got {clipped}"
+        col, row = (
+            int(round(v[0]))
+            for v in GeoTransform(*rotated).invert(clipped[0], clipped[3])
         )
-        assert (cols, rows) == (4, 4), f"the clip must select 4x4, got {cols}x{rows}"
+        assert clipped == Window(col, row, cols, rows).transform(rotated)

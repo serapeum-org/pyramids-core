@@ -41,6 +41,7 @@ from pyramids.base.remote import (
 from pyramids.dataset._driver import default_creation_options, resolve_output_driver
 from pyramids.dataset.dataset import Dataset
 from pyramids.dataset.transform import GeoTransform
+from pyramids.dataset.window import Window
 from pyramids.feature.bbox import normalise_longitude
 from pyramids.feature.bbox import transform as bbox_transform
 
@@ -322,6 +323,9 @@ def _restrict_grid(
     the same area. Rounding inward would drop a partially-covered edge pixel the
     caller asked for.
 
+    On a rotated grid the clip is the smallest block of whole cells that holds all
+    four corners of the bbox, so it covers the bbox and some ground around it.
+
     Args:
         geotransform: The union grid's GDAL geotransform.
         x_size: Union grid width in pixels.
@@ -334,38 +338,25 @@ def _restrict_grid(
         tuple: ``(geotransform, x_size, y_size)`` for the clipped grid.
 
     Raises:
-        ValueError: The mosaic is rotated/sheared or has a zero pixel size; the bbox
-            selects no whole pixel; or it does not overlap the mosaic at all — a
-            silent empty output would look like a successful merge of nothing.
+        ValueError: The mosaic has a zero pixel size; the bbox selects no whole
+            pixel; or it does not overlap the mosaic at all — a silent empty output
+            would look like a successful merge of nothing.
         TypeError: `bbox` is not four numbers.
     """
     west, south, east, north = _bbox_in_projection(bbox, bbox_crs, projection)
-    origin_x, pixel_w, row_skew, origin_y, col_skew, pixel_h = (
-        float(v) for v in geotransform
-    )
-    # Defensive: gdal.BuildVRT produces an axis-aligned union grid, so a skewed
-    # geotransform should not reach here. Guard it anyway rather than silently
-    # mis-georeferencing, and do not imply that dropping the bbox would help — a
-    # rotated mosaic is not something merge_rasters handles either way.
-    if not GeoTransform(*geotransform).is_axis_aligned:
+    grid = GeoTransform(*(float(v) for v in geotransform))
+    if not grid.determinant:
         raise ValueError(
-            "cannot resolve a bbox against a rotated or sheared mosaic "
-            f"(geotransform skew terms {row_skew!r}, {col_skew!r}); the window would "
-            "be applied as if the grid were axis-aligned, mis-georeferencing the "
-            "output."
-        )
-    if not pixel_w or not pixel_h:
-        raise ValueError(
-            f"mosaic has a zero pixel size ({pixel_w!r}, {pixel_h!r}); "
-            "the bbox window cannot be resolved onto its grid."
+            f"mosaic has a zero pixel size ({grid.pixel_width!r}, "
+            f"{grid.pixel_height!r}); the bbox window cannot be resolved onto its grid."
         )
 
     # Put the window in the mosaic's longitude convention before measuring offsets
     # against it. A -180..180 window against a 0..360 mosaic otherwise overlaps only
     # partially, and the clamp below would quietly return that sliver as a success.
-    grid_edges = sorted((origin_x, origin_x + x_size * pixel_w))
+    grid_west, _, grid_east, _ = grid.extent(x_size, y_size)
     west, east = _match_longitude_convention(
-        west, east, projection, grid_edges[0], grid_edges[1]
+        west, east, projection, grid_west, grid_east
     )
     # Rewriting can itself put the window across the seam (a window spanning the prime
     # meridian becomes 350..10 in 0..360). Reject it for the same reason the
@@ -378,19 +369,20 @@ def _restrict_grid(
             "match). Split it either side of the seam and merge them separately."
         )
 
-    # Column/row offsets of the window's edges on the union grid. Divide by the signed
-    # pixel size so a south-up grid (`pixel_h > 0`) maps its edges the same way round;
-    # `min`/`max` then order them without assuming a north-up raster.
-    cols = sorted(((west - origin_x) / pixel_w, (east - origin_x) / pixel_w))
-    rows = sorted(((north - origin_y) / pixel_h, (south - origin_y) / pixel_h))
+    # Column/row offsets of the window's corners on the union grid. All four are needed
+    # on a rotated one, where two opposite corners do not bound the others. Ordering
+    # them by value assumes neither a north-up nor a south-up grid.
+    cols, rows = grid.invert(
+        np.array([west, east, west, east]), np.array([north, north, south, south])
+    )
 
     # Snap outward, but only past a real boundary: an edge that lands on a pixel line
     # to within float noise must not add a spurious row or column, which would both
     # widen the read and shift the output's origin off the caller's request.
-    col_start = int(np.floor(cols[0] + _GRID_SNAP_TOLERANCE))
-    col_stop = int(np.ceil(cols[1] - _GRID_SNAP_TOLERANCE))
-    row_start = int(np.floor(rows[0] + _GRID_SNAP_TOLERANCE))
-    row_stop = int(np.ceil(rows[1] - _GRID_SNAP_TOLERANCE))
+    col_start = int(np.floor(np.min(cols) + _GRID_SNAP_TOLERANCE))
+    col_stop = int(np.ceil(np.max(cols) - _GRID_SNAP_TOLERANCE))
+    row_start = int(np.floor(np.min(rows) + _GRID_SNAP_TOLERANCE))
+    row_stop = int(np.ceil(np.max(rows) - _GRID_SNAP_TOLERANCE))
 
     # Check for a collapsed window *before* clamping. The tolerance is applied inward
     # at both edges, so a box that starts on a pixel boundary and spans less than the
@@ -412,10 +404,17 @@ def _restrict_grid(
             "extent; nothing would be written."
         )
 
-    # `translated` carries the skew terms through. They are zero here, because the guard
-    # above refuses a rotated mosaic; whether it should keep doing so is open, see #2009.
-    moved = GeoTransform(*geotransform).translated(col_start, row_start)
-    clipped = (
+    width, height = col_stop - col_start, row_stop - row_start
+    clipped = _placed_at(grid, col_start, row_start)
+    return clipped, width, height
+
+
+def _placed_at(
+    grid: GeoTransform, col: int, row: int
+) -> tuple[float, float, float, float, float, float]:
+    """The GDAL six-tuple of a raster whose top-left cell is `grid`'s ``(col, row)``."""
+    moved = grid.translated(col, row)
+    return (
         moved.x_origin,
         moved.pixel_width,
         moved.row_rotation,
@@ -423,7 +422,251 @@ def _restrict_grid(
         moved.column_rotation,
         moved.pixel_height,
     )
-    return clipped, col_stop - col_start, row_stop - row_start
+
+
+def _is_rotated(dataset: gdal.Dataset) -> bool:
+    """Whether a raster's rows and columns run at an angle to the map axes."""
+    return not GeoTransform(*dataset.GetGeoTransform()).is_axis_aligned
+
+
+@dataclass(frozen=True)
+class _RotatedGrid:
+    """One rotated grid that every source lies on, cell for cell.
+
+    :func:`gdal.BuildVRT` skips a rotated source. A merge only has to know which cells
+    coincide, though, and on a shared grid the angle does not change that. So the
+    sources are merged by their column and row on the grid, as if it were north-up, and
+    the result is put back on the map. No cell is resampled.
+
+    Attributes:
+        transform: The grid, starting at the union's top-left cell.
+        columns: The union's width in cells.
+        rows: The union's height in cells.
+        projection: The sources' CRS as WKT.
+    """
+
+    transform: GeoTransform
+    columns: int
+    rows: int
+    projection: str
+
+    @classmethod
+    def shared_by(cls, sources: Sequence[gdal.Dataset]) -> _RotatedGrid | None:
+        """The rotated grid all `sources` are cut from, or `None` when there is none.
+
+        Args:
+            sources: Open rasters in one CRS.
+
+        Returns:
+            _RotatedGrid | None: The grid, sized to hold every source.
+        """
+        first = GeoTransform(*sources[0].GetGeoTransform())
+        blocks = [_cells_on(first, source) for source in sources]
+        placed = [block for block in blocks if block is not None]
+        shared = None
+        if not first.is_axis_aligned and len(placed) == len(sources):
+            left = min(block.col_off for block in placed)
+            top = min(block.row_off for block in placed)
+            shared = cls(
+                transform=first.translated(left, top),
+                columns=max(block.col_off + block.cols for block in placed) - left,
+                rows=max(block.row_off + block.rows for block in placed) - top,
+                projection=sources[0].GetProjection(),
+            )
+        return shared
+
+    def in_cells(self, source: gdal.Dataset) -> gdal.Dataset:
+        """`source` placed by its column and row on the grid instead of on the map."""
+        col, row = self._nearest_cell(*source.GetGeoTransform()[::3])
+        view = gdal.Translate("", source, format="VRT")
+        view.SetGeoTransform((col, 1.0, 0.0, -row, 0.0, -1.0))
+        view.SetProjection("")
+        return view
+
+    def bbox_in_cells(
+        self, bbox: Sequence[float], bbox_crs: int | str | None
+    ) -> tuple[int, int, int, int]:
+        """The cells `bbox` selects, as a ``(west, south, east, north)`` box of cells."""
+        clipped, width, height = _restrict_grid(
+            tuple(self.transform),
+            self.columns,
+            self.rows,
+            self.projection,
+            bbox,
+            bbox_crs,
+        )
+        col, row = self._nearest_cell(clipped[0], clipped[3])
+        return col, -(row + height), col + width, -row
+
+    def on_map(
+        self, cells: Sequence[float]
+    ) -> tuple[float, float, float, float, float, float]:
+        """The map geotransform of a raster placed in cells at the geotransform `cells`."""
+        return _placed_at(self.transform, round(cells[0]), round(-cells[3]))
+
+    def _nearest_cell(self, x: float, y: float) -> tuple[int, int]:
+        """The ``(column, row)`` whose top-left corner is at a map point."""
+        cols, rows = self.transform.invert(x, y)
+        return round(float(cols[0])), round(float(rows[0]))
+
+
+def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
+    """The block of `grid`'s cells that `source` is, or `None` when it is not one.
+
+    Every corner of the source has to fall on a corner of a cell. That settles the angle
+    and the cell size along with the position, at the far edge where a difference shows.
+    """
+    width, height = source.RasterXSize, source.RasterYSize
+    cols, rows = np.array([0, width, 0, width]), np.array([0, 0, height, height])
+    block = None
+    if grid.determinant:
+        own = GeoTransform(*source.GetGeoTransform())
+        found = np.stack(grid.invert(*own.apply(cols, rows)))
+        left, top = (round(float(value)) for value in found[:, 0])
+        expected = np.stack([cols + left, rows + top])
+        if np.allclose(found, expected, rtol=0, atol=_GRID_SNAP_TOLERANCE):
+            block = Window(left, top, width, height)
+    return block
+
+
+def _corner_marker(source: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> Any | None:
+    """The value that marks the empty corners left when `source` is straightened.
+
+    A rotated raster fills only part of its north-up box. Without a no-data value GDAL
+    leaves `0` in the rest, and those zeros would be merged over the other sources.
+
+    Args:
+        source: The rotated source.
+        sources: Every source of the merge. The value has to be unused in all of them,
+            because it can become the marker the mosaic declares.
+
+    Returns:
+        Any | None: The value, or `None` when `source` declares one of its own, which
+        GDAL then uses.
+
+    Raises:
+        ValueError: The data type has no value to spare.
+    """
+    dtype = _band_dtype([source])
+    marker = None
+    if source.GetRasterBand(1).GetNoDataValue() is None:
+        if np.issubdtype(dtype, np.floating):
+            marker = NAN
+        else:
+            declared = [s.GetRasterBand(1).GetNoDataValue() for s in sources]
+            preferred = [value for value in declared if value is not None]
+            ranges = [r for r in (_mosaic_value_range(s) for s in sources) if r]
+            low = min((r[0] for r in ranges), default=np.inf)
+            high = max((r[1] for r in ranges), default=-np.inf)
+            free = no_data_candidates(dtype, preferred)
+            marker = next((v for v in free if not low <= v <= high), None)
+            if marker is None:
+                raise ValueError(
+                    f"a rotated {dtype} source has to be straightened to be merged with "
+                    "these sources, and the corners that leaves cannot be marked: it "
+                    "declares no no-data value and the data uses every value that could "
+                    "serve. Declare one on the source, or store it in a wider type."
+                )
+    return marker
+
+
+def _straightened(
+    source: gdal.Dataset,
+    sources: Sequence[gdal.Dataset],
+    subject: str,
+    resample_alg: int,
+    n: float | int | str,
+    like: GeoTransform | None,
+) -> gdal.Dataset:
+    """A rotated source resampled onto a north-up grid.
+
+    Args:
+        source: The rotated source.
+        sources: Every source of the merge, for :func:`_corner_marker`.
+        subject: What to call the source in an error.
+        resample_alg: GDAL resampling constant.
+        n: The caller's no-data override, which replaces what the source declares.
+        like: A north-up grid whose cells the result has to line up with, or `None` to
+            let GDAL choose the cell size.
+
+    Returns:
+        gdal.Dataset: An in-memory warped VRT.
+
+    Raises:
+        RuntimeError: GDAL failed to warp the source.
+        ValueError: The empty corners cannot be marked.
+    """
+    override = _source_nodata(n)
+    marker = _corner_marker(source, sources) if override is None else override
+    placement: dict[str, Any] = {}
+    if like is not None:
+        west, south, east, north = _source_bounds(source)
+        cols, rows = like.invert(np.array([west, east]), np.array([north, south]))
+        near = np.floor([np.min(cols), np.min(rows)])
+        far = np.ceil([np.max(cols), np.max(rows)])
+        x, y = like.apply(np.array([near[0], far[0]]), np.array([near[1], far[1]]))
+        placement = {
+            "outputBounds": (np.min(x), np.min(y), np.max(x), np.max(y)),
+            "xRes": abs(like.pixel_width),
+            "yRes": abs(like.pixel_height),
+        }
+    options = gdal.WarpOptions(
+        format="VRT",
+        dstSRS=source.GetProjection(),
+        resampleAlg=resample_alg,
+        srcNodata=override,
+        dstNodata=marker,
+        **placement,
+    )
+    return run_gdal_op(
+        partial(gdal.Warp, "", source, options=options),
+        error=RuntimeError,
+        action="straightening the rotated source",
+        subject=subject,
+    )
+
+
+def _settle_rotation(
+    sources: list,
+    src_paths: list[str],
+    resampling: str,
+    n: float | int | str,
+) -> tuple[list, _RotatedGrid | None]:
+    """Turn rotated sources into ones the compositor can place.
+
+    Args:
+        sources: Open sources in one CRS.
+        src_paths: Their paths, for error messages.
+        resampling: The caller's resampling method, used only for a source that has to
+            be straightened.
+        n: The caller's no-data override.
+
+    Returns:
+        tuple[list, _RotatedGrid | None]: The sources to merge, and the rotated grid to
+        put the result back on. `sources` itself and `None` when nothing is rotated.
+        When every source lies on one rotated grid they come back placed by cell on it.
+        Otherwise the rotated ones come back north-up, lined up with the first source
+        that already was, and there is no grid to go back to.
+    """
+    settled, grid = sources, None
+    if any(_is_rotated(source) for source in sources):
+        grid = _RotatedGrid.shared_by(sources)
+        if grid is not None:
+            settled = [grid.in_cells(source) for source in sources]
+        else:
+            resample_alg = resolve_resampling(resampling)
+            upright = [s for s in sources if not _is_rotated(s)]
+            like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
+            settled = []
+            for index, (path, source) in enumerate(zip(src_paths, sources)):
+                if _is_rotated(source):
+                    subject = f"source {index + 1}/{len(src_paths)} {path!r}"
+                    source = _straightened(
+                        source, sources, subject, resample_alg, n, like
+                    )
+                    like = like or GeoTransform(*source.GetGeoTransform())
+                settled.append(source)
+    return settled, grid
 
 
 def _source_bounds(
@@ -1266,6 +1509,12 @@ def merge_rasters(
       *valid* value to each cell, and ``"mean"`` divides the total by that same
       count -- never by the number of sources merely overlapping the cell.
 
+    Rotated sources are accepted. When every source lies on one rotated grid, as tiles
+    cut from one rotated raster do, they are merged on that grid, without resampling.
+    Otherwise each rotated source is first resampled onto a north-up grid, lined up with
+    the first source that is north-up already. The corners that leaves empty are gaps:
+    where the source declares no no-data value, one its data does not use marks them.
+
     ``"median"`` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip
     reduction cannot do, and asking for it raises :class:`NotImplementedError`
@@ -1444,7 +1693,8 @@ def merge_rasters(
             ``"sum"``, and ``"rms"``.
             Prefer ``"bilinear"``/``"cubic"`` for continuous data (reflectance,
             DEM) to avoid the blockiness nearest introduces across reprojection.
-            Ignored when no source is reprojected.
+            Also used for a rotated source that has to be resampled onto a north-up
+            grid. Ignored when neither happens.
         signer (Any):
             Optional signer exposing ``sign_href(str) -> str`` and
             ``gdal_env() -> dict[str, str]`` (e.g. a
@@ -1479,6 +1729,9 @@ def merge_rasters(
             the reduction methods clip the union grid to it. Snapping outward onto
             whole pixels keeps the result a strict sub-grid, and resolving it once
             means both methods return the same grid for the same arguments.
+
+            On a rotated grid the window is the smallest block of whole cells that
+            holds all four corners of the bbox, so it covers some ground around it.
 
             A bbox must be ordered ``west < east`` and ``south < north``. A window
             crossing the antimeridian (``west > east``) is rejected rather than
@@ -1539,7 +1792,8 @@ def merge_rasters(
             (wrong length, non-finite, inverted, zero-area), crosses the
             antimeridian or the mosaic's longitude seam once reprojected, selects
             no whole pixel, does not overlap the mosaic, or cannot be projected
-            into its CRS.
+            into its CRS. Also when a rotated source has to be resampled, declares no
+            no-data value, and its data type has none to spare for the empty corners.
         RuntimeError: GDAL failed to open a source, reproject it, or build the
             source mosaic. When a source is at fault the message names it and
             its position in `src`, and chains GDAL's own error; any credential
@@ -1718,7 +1972,10 @@ def merge_rasters(
         requested = _requested_no_data(no_data_value)
         _validated_init(init)
         inheriting = requested is INHERIT_NO_DATA
-        sources, _keepalive = _prepare_sources(src_paths, dst_crs, resampling)
+        opened, _keepalive = _prepare_sources(src_paths, dst_crs, resampling, n)
+        sources, grid = _settle_rotation(opened, src_paths, resampling, n)
+        if grid is not None and bbox is not None:
+            bbox, bbox_crs = grid.bbox_in_cells(bbox, bbox_crs), None
         # Under its own name rather than rebound onto the parameter, so that
         # `no_data_value` keeps meaning "what the caller asked for" throughout --
         # including the sentinel, which `inheriting` above is the only reading of.
@@ -1727,8 +1984,14 @@ def merge_rasters(
             # Read it off the handles _prepare_sources already opened rather
             # than reopening: each open is billable under Requester-Pays.
             resolved_no_data = inherit_no_data(
-                [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
+                [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
             )
+            if resolved_no_data is None:
+                # Straightening a rotated source marks its empty corners, and that marker
+                # stands when no source declared one.
+                resolved_no_data = inherit_no_data(
+                    [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
+                )
 
         if method in _REDUCE_METHODS:
             # Pair each handle with its path so a failure on the reduce path
@@ -1759,7 +2022,7 @@ def merge_rasters(
                     stacklevel=2,
                 )
             _merge_reduce(
-                labelled, str(dst), method, resolved_no_data, n, bbox, bbox_crs
+                labelled, str(dst), method, resolved_no_data, n, bbox, bbox_crs, grid
             )
             return
 
@@ -1781,7 +2044,7 @@ def merge_rasters(
             subject=f"sources {src_paths!r}",
             hint=_READABLE_RASTERS_HINT,
         )
-        proj_win = None
+        proj_win = src_win = None
         if bbox is not None:
             # Resolve the window here, in the mosaic's own CRS, and hand Translate a
             # `projWin` that already lies on the mosaic's pixel boundaries -- rather
@@ -1809,6 +2072,19 @@ def merge_rasters(
                 clipped[0] + window_x * clipped[1],
                 clipped[3] + window_y * clipped[5],
             ]
+        if grid is not None:
+            cells = vrt_ds.GetGeoTransform()
+            if proj_win is not None:
+                # `projWin` has no meaning on a rotated grid, so name the cells instead.
+                src_win = [
+                    round(proj_win[0] - cells[0]),
+                    round(cells[3] - proj_win[1]),
+                    window_x,
+                    window_y,
+                ]
+                proj_win = None
+            vrt_ds.SetGeoTransform(grid.on_map(cells))
+            vrt_ds.SetProjection(grid.projection)
 
         # `projWin` is what stops the read at the window: without it GDAL has no
         # reason to restrict what it pulls through /vsicurl and materialises the
@@ -1838,6 +2114,7 @@ def merge_rasters(
             format=out_driver,
             creationOptions=default_creation_options(out_driver),
             projWin=proj_win,
+            srcWin=src_win,
             noData=("none" if resolved_no_data is None else str(resolved_no_data)),
         )
         out_ds = run_gdal_op(
@@ -1886,6 +2163,7 @@ def _prepare_sources(
     src_paths: list[str],
     dst_crs: int | str | None,
     resampling: str = DEFAULT_RESAMPLING,
+    n: float | int | str = "nan",
 ) -> tuple[list, list]:
     """Put every source on a single CRS before the mosaic is composited.
 
@@ -1911,6 +2189,8 @@ def _prepare_sources(
             case-insensitive (e.g. ``"nearest neighbor"`` (default),
             ``"bilinear"``, ``"average"``). Unused when no source is
             reprojected.
+        n: The caller's no-data override. Used only for a rotated source that is
+            reprojected, whose empty corners have to be marked.
 
     Returns:
         tuple[list, list]: ``(sources, keepalive)``. ``sources`` is the
@@ -1976,11 +2256,18 @@ def _prepare_sources(
         if srs.IsSame(target_srs):
             sources.append(dataset)
             continue
+        # Reprojecting straightens a rotated source too, and has to mark the corners
+        # that leaves empty (see `_corner_marker`).
+        corners = {}
+        if _is_rotated(dataset):
+            override = _source_nodata(n)
+            marker = _corner_marker(dataset, opened) if override is None else override
+            corners = {"srcNodata": override, "dstNodata": marker}
         # Built outside the thunk: a bad option is the caller's mistake, and
         # re-branding it would blame the source for an argument error. `partial`
         # rather than a lambda so nothing closes over the loop variable.
         warp_opts = gdal.WarpOptions(
-            format="VRT", dstSRS=target_wkt, resampleAlg=resample_alg
+            format="VRT", dstSRS=target_wkt, resampleAlg=resample_alg, **corners
         )
         warped = run_gdal_op(
             partial(gdal.Warp, "", dataset, options=warp_opts),
@@ -2206,6 +2493,7 @@ def _merge_reduce(
     n: float | int | str,
     bbox: Sequence[float] | None = None,
     bbox_crs: int | str | None = None,
+    grid: _RotatedGrid | None = None,
 ) -> None:
     """Merge sources by reducing overlapping pixels with min/max/sum/count/mean.
 
@@ -2247,6 +2535,8 @@ def _merge_reduce(
             because the output is sized from the union before the loop runs.
         bbox_crs: CRS of `bbox`, or ``None`` when it is already in the union grid's
             CRS (which is `dst_crs` when the caller passed one).
+        grid: The rotated grid the sources and `bbox` are placed on by cell, to put the
+            output back on the map; `None` when they are in map coordinates.
 
     Raises:
         RuntimeError: GDAL failed to build the union mosaic or to warp a source.
@@ -2310,8 +2600,8 @@ def _merge_reduce(
         hint="check the output path is writable",
         outcome="produced no output",
     )
-    out_ds.SetGeoTransform(geotransform)
-    out_ds.SetProjection(projection)
+    out_ds.SetGeoTransform(geotransform if grid is None else grid.on_map(geotransform))
+    out_ds.SetProjection(projection if grid is None else grid.projection)
     # `"count"` declares nothing, whatever was inherited or passed: its cells hold
     # a tally in 0..len(sources), so any marker inside that range masks real counts
     # -- and `0`, the standard no-data of Sentinel-2 and Landsat Collection 2, is
