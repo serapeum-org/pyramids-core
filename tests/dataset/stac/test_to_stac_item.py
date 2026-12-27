@@ -1543,7 +1543,7 @@ class TestStacItemDatetimeCarriesAnOffset:
         [
             (dt.datetime(2020, 1, 1, 12), "2020-01-01T12:00:00Z"),
             (
-                dt.datetime(2020, 1, 1, 12, tzinfo=dt.timezone.utc),
+                dt.datetime(2020, 1, 1, 12, tzinfo=dt.UTC),
                 "2020-01-01T12:00:00Z",
             ),
             (
@@ -1589,7 +1589,7 @@ class TestStacItemDatetimeCarriesAnOffset:
         Test scenario:
             Issue #1954's passthrough arm, widened in review round 1. An empty or blank
             string parses to `None`, a non-string is not a timestamp at all, and a string
-            that is not RFC 3339 makes `_parse_rfc3339` raise `ValueError` -- which this
+            that is not RFC 3339 makes `parse_rfc3339` raise `ValueError` -- which this
             function swallows, because such a string passed through before the rewrite and
             these arguments are typed `Any`. None of the four must be rewritten and none
             must raise, because `to_stac_item` relies on `None` reaching the STAC-valid

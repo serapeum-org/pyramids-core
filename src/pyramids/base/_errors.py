@@ -168,7 +168,7 @@ class StacError(_PyramidsError):
 class StacAssetError(StacError, KeyError):
     """A STAC asset is missing from an item, or carries no usable `href`.
 
-    Raised by the duck-typed STAC accessors (:mod:`pyramids.stac._item`) when a
+    Raised by the duck-typed STAC accessors (:mod:`pyramids.base._stac_item`) when a
     requested asset key is absent or the asset has no href.
 
     Multi-inherits from :class:`KeyError` so existing `except KeyError:`
@@ -179,7 +179,7 @@ class StacAssetError(StacError, KeyError):
 class UnsupportedAssetError(StacError, ValueError):
     """No pyramids reader matches a STAC asset's media type / extension.
 
-    Raised by :func:`pyramids.stac._loader._engine_for` when neither the
+    Raised by :func:`pyramids.base._stac_item.engine_for` when neither the
     asset's media type nor its href extension maps to a supported reader
     (GeoTIFF/COG, JPEG2000, NetCDFBase, GRIB, Zarr).
 

@@ -26,7 +26,7 @@ behaves exactly as before:
   packing, which the readers already unpack.
 * `cfg=` supplies per-asset metadata a thin catalog omits (`data_type`,
   `nodata`, `unit`) and resolves **band aliases** to real asset keys. See
-  :mod:`pyramids.stac._config` for the schema. The metadata half is GDAL-only
+  :mod:`pyramids.dataset._stac_config` for the schema. The metadata half is GDAL-only
   too, but unlike `rescale` nothing about a CF reader makes it redundant — so a
   `cfg` override resolving to a netCDF / Zarr / GRIB asset is reported with an
   `AssetMetadataWarning` rather than silently dropped. Aliases apply on every
@@ -35,7 +35,7 @@ behaves exactly as before:
 The last two cannot be stamped onto the opened handle — an asset is opened
 read-only, and a remote `/vsicurl` COG rejects every metadata setter — so they
 materialise a writable in-memory copy instead
-(:func:`pyramids.stac._config.materialise`).
+(:func:`pyramids.dataset._stac_config.materialise`).
 
 Everything is duck-typed — pyramids does **not** import or depend on pystac; the
 Item / Asset contract is read via `getattr` + dict lookup (`pystac.Asset` has
@@ -56,53 +56,24 @@ from typing import Any, cast
 from pyramids.base._errors import (
     AssetVerificationWarning,
     StacError,
-    UnsupportedAssetError,
 )
 from pyramids.base._ogc_api import USER_AGENT, http_error_detail, http_get_with_retry
 from pyramids.base._optional_deps import (
     import_zarr,
     lazy_backend_hint,
 )
+from pyramids.base._stac_item import engine_for, get_asset, preferred_asset_source
 from pyramids.base.remote import asset_read_config, redact_credentials
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.grib import open_grib
-from pyramids.netcdf import NetCDFBase
-from pyramids.stac._config import (
+from pyramids.dataset._stac_config import (
     AssetMetadataWarning,
     item_collection_id,
     materialise,
     resolve_alias,
     resolve_overrides,
 )
-from pyramids.stac._item import get_asset, preferred_asset_source
-
-_GEOTIFF_EXTS = (".tif", ".tiff")
-_JP2_EXTS = (".jp2", ".jpx")
-_NETCDF_EXTS = (".nc", ".nc4", ".cdf")
-_GRIB_EXTS = (".grib", ".grib2", ".grb", ".grb2")
-_ZARR_EXTS = (".zarr",)
-
-# Media-type prefix -> reader. Matched on a normalized lowercase *prefix* (via
-# str.startswith) rather than a bare substring, so a vendor media type that
-# merely contains e.g. "zarr" cannot mis-route (L4). The prefix sets are
-# disjoint, so iteration order is irrelevant. "image/tiff" as a prefix also
-# catches the COG profile string "image/tiff; application=geotiff; ...".
-_MEDIA_TYPE_ENGINES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("gdal", ("image/tiff", "image/geotiff", "image/vnd.stac.geotiff")),
-    ("gdal", ("image/jp2", "image/jpeg2000", "image/jpx")),
-    ("grib", ("application/wmo-grib2", "application/x-grib", "application/grib")),
-    ("netcdf", ("application/x-netcdf", "application/netcdf")),
-    ("zarr", ("application/vnd+zarr", "application/vnd.zarr", "application/zarr")),
-)
-
-# Href extension -> reader (fallback used when the media type is absent or
-# unrecognised). GDAL reads both GeoTIFF and JPEG2000.
-_EXTENSION_ENGINES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("grib", _GRIB_EXTS),
-    ("netcdf", _NETCDF_EXTS),
-    ("zarr", _ZARR_EXTS),
-    ("gdal", _GEOTIFF_EXTS + _JP2_EXTS),
-)
+from pyramids.grib import open_grib
+from pyramids.netcdf import NetCDFBase
 
 VERIFY_TIMEOUT = 10.0
 """Seconds a verification request may take before the asset counts as unreachable.
@@ -415,7 +386,7 @@ def _resolve_asset(
     """Resolve an item+key or a bare asset to `(href, media_type)`.
 
     Delegates to the shared duck-typed accessors in
-    :mod:`pyramids.stac._item` so this reader and
+    :mod:`pyramids.base._stac_item` so this reader and
     :func:`pyramids.dataset._stac._resolve_asset_href` interpret the STAC
     Item / Asset contract identically.
 
@@ -451,41 +422,6 @@ def _resolve_asset(
     return resolved
 
 
-def _engine_for(media_type: str | None, href: str) -> str:
-    """Pick a reader name from a media type, falling back to the href extension.
-
-    Args:
-        media_type: The asset's media type (may be `None`).
-        href: The asset href (used for the extension fallback).
-
-    Returns:
-        One of `"gdal"` (GeoTIFF/COG/JPEG2000), `"netcdf"`, `"grib"`, `"zarr"`.
-
-    Raises:
-        UnsupportedAssetError: Neither media type nor extension identifies a
-            reader (subclasses :class:`ValueError`).
-    """
-    mt = (media_type or "").lower().strip()
-    result: str | None = None
-    if mt:
-        for engine, prefixes in _MEDIA_TYPE_ENGINES:
-            if mt.startswith(prefixes):
-                result = engine
-                break
-    if result is None:
-        low = href.lower().split("?")[0].rstrip("/")
-        for engine, exts in _EXTENSION_ENGINES:
-            if low.endswith(exts):
-                result = engine
-                break
-    if result is None:
-        raise UnsupportedAssetError(
-            f"Cannot determine a reader for media_type={media_type!r} and "
-            f"href={href!r}; supported: GeoTIFF/COG, JPEG2000, NetCDFBase, GRIB, Zarr."
-        )
-    return result
-
-
 def _open_config(
     href: str, engine: str, gdal_env: dict[str, str] | None
 ) -> AbstractContextManager[Any]:
@@ -508,7 +444,7 @@ def _open_config(
 
     Args:
         href: The resolved (already signed) asset href.
-        engine: The reader chosen by :func:`_engine_for`.
+        engine: The reader chosen by :func:`engine_for`.
         gdal_env: The signer's already-resolved GDAL config, or `None`. The
             resolved mapping rather than the signer, because `gdal_env()` is a
             method a token-refreshing signer may answer differently on each
@@ -591,7 +527,7 @@ def which_engine(
             ```
     """
     href, media_type = _resolve_asset(item_or_asset, asset_key, alternate)
-    return _engine_for(media_type, href)
+    return engine_for(media_type, href)
 
 
 def resolved_href(
@@ -747,7 +683,7 @@ def load_asset(
             item omits (`data_type`, `nodata`, `unit`) and **band aliases**
             (`{"aliases": {"rededge": "B05"}}` makes `asset_key="rededge"` read
             the `B05` asset). Keyed by collection id, with a `"*"` section for
-            cross-collection defaults; :mod:`pyramids.stac._config` documents
+            cross-collection defaults; :mod:`pyramids.dataset._stac_config` documents
             the full schema. Overrides fill gaps only — a value the asset
             already declares is kept, and the skip warns unless the collection
             sets `warnings: "ignore"`. Applying one materialises a writable copy
@@ -755,7 +691,7 @@ def load_asset(
             when no override actually applies. The metadata overrides are
             **GDAL assets only**; a `nodata` / `data_type` / `unit` resolving to
             a netCDF / Zarr / GRIB asset cannot be applied and is reported with
-            an :class:`~pyramids.stac._config.AssetMetadataWarning` instead of
+            an :class:`~pyramids.dataset._stac_config.AssetMetadataWarning` instead of
             being dropped in silence. Aliases are honoured on every engine.
         collection_id: The collection `cfg` is read under. `None` (the default)
             takes it from the item (`item["collection"]` /
@@ -828,7 +764,7 @@ def load_asset(
         href = signer.sign_href(href)
     if verify:
         verify_asset(href, media_type, strict=verify_strict)
-    engine = _engine_for(media_type, href)
+    engine = engine_for(media_type, href)
     if cfg is not None and engine != "gdal":
         _warn_cfg_outside_gdal(item_or_asset, asset_key, cfg, collection_id, engine)
     signer_env = signer.gdal_env() if signer is not None else None
@@ -877,7 +813,7 @@ def _warn_cfg_outside_gdal(
         asset_key: The (already alias-resolved) asset key, or `None`.
         cfg: The `stac_cfg`-style mapping the caller supplied.
         collection_id: The resolved collection id, or `None`.
-        engine: The reader :func:`_engine_for` chose (never `"gdal"` here).
+        engine: The reader :func:`engine_for` chose (never `"gdal"` here).
 
     Raises:
         ValueError: `cfg` configures a `data_type` numpy does not know — the

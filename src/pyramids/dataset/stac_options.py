@@ -624,7 +624,7 @@ class AssetRead:
             `read_part` / `preview` / `read_tile` can no longer be served from a
             remote COG's overviews.
         cfg: Optional `stac_cfg`-style mapping (see
-            :mod:`pyramids.stac._config`) supplying per-asset metadata the items
+            :mod:`pyramids.dataset._stac_config`) supplying per-asset metadata the items
             omit (`data_type`, `nodata`, `unit`) and **band aliases**, so
             `asset="rededge"` can read the asset a catalog calls `"B05"`. Keyed
             by collection id — resolved per item from `item["collection"]` /
@@ -690,7 +690,7 @@ class AssetRead:
             ```
 
     See Also:
-        - pyramids.stac._config: the `stac_cfg` mapping shape `cfg` accepts.
+        - pyramids.dataset._stac_config: the `stac_cfg` mapping shape `cfg` accepts.
         - pyramids.dataset.DatasetCollection.from_stac: the entry point that consumes this group.
     """
 

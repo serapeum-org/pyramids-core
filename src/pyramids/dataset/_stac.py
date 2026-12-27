@@ -10,6 +10,12 @@ cube alive when a present asset turns out to be unreadable. Advanced
 features (geobox-tiled graph, auto-geobox derivation) are deliberately
 out of scope.
 
+This is the `pyramids.dataset` side of STAC: it turns resolved assets into
+datasets and collections, and describes a dataset as an Item. Reading the
+fields of an Item belongs in `pyramids.base._stac_item`, and everything that
+talks to a catalog in `pyramids.stac`. That package imports this one, so
+nothing here may import it at module scope (its docstring has the full rule).
+
 The implementation is fully duck-typed. pyramids does **not** import
 or depend on pystac; the STAC Item / Asset contract is interpreted
 via :func:`getattr` + dict lookup. Users typically build Items via
@@ -51,13 +57,35 @@ from pyramids.base._artifacts import artifact_dir
 from pyramids.base._bbox import Bbox, split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
+from pyramids.base._stac_extensions import (
+    geotransform_to_affine,
+    read_extension_metadata,
+)
+from pyramids.base._stac_item import (
+    format_rfc3339,
+    get_asset,
+    horizontal_bounds,
+    item_horizontal_bounds,
+    item_id,
+    item_properties,
+    parse_rfc3339,
+    preferred_asset_source,
+)
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import (
     redact_credentials,
 )
 from pyramids.dataset._read_settings import TypedHref, read_config, read_env
+from pyramids.dataset._stac_config import (
+    item_collection_id,
+    materialise,
+    resolve_alias,
+    resolve_overrides,
+)
+from pyramids.dataset.dataset import Dataset
 from pyramids.dataset.grid import Grid
+from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
@@ -103,7 +131,7 @@ def _resolve_asset_href(
     Supports both :class:`pystac.Asset` (`.href` attribute) and
     raw-dict STAC assets (`{"href": "..."}`) so callers can pass
     either a :class:`pystac.Item` or a plain JSON dict. Delegates to the
-    shared duck-typed accessors in :mod:`pyramids.stac._item` so this loader
+    shared duck-typed accessors in :mod:`pyramids.base._stac_item` so this loader
     and :func:`pyramids.stac._loader._resolve_asset` interpret the contract
     identically.
 
@@ -122,14 +150,6 @@ def _resolve_asset_href(
         StacAssetError: When `asset_key` is not present on the item, or when
             the asset exists but has no `href` (subclasses :class:`KeyError`).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle: dataset/__init__ loads collection -> _stac
-    # before Dataset is bound, and pyramids.stac.__init__ imports _loader, which
-    # imports pyramids.dataset.Dataset. Top-level importing pyramids.stac here
-    # would therefore fail mid-init. (Same carve-out as the DatasetCollection
-    # import in from_stac below.)
-    from pyramids.stac._item import get_asset, preferred_asset_source
-
     asset = get_asset(item, asset_key)
     href, media_type = preferred_asset_source(
         asset, alternate, item=item, asset_key=asset_key
@@ -147,17 +167,13 @@ def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None
     Args:
         item: A STAC Item (pystac object or raw dict).
         asset_key: The asset key, or the alias, the caller asked for.
-        cfg: The `stac_cfg`-style mapping (see :mod:`pyramids.stac._config`), or
+        cfg: The `stac_cfg`-style mapping (see :mod:`pyramids.dataset._stac_config`), or
             `None`.
 
     Returns:
         The real asset key and the item's collection id — `asset_key` unchanged
         and `None` when no `cfg` was given.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._config import item_collection_id, resolve_alias
-
     collection_id: str | None = None
     resolved = asset_key
     if cfg is not None:
@@ -261,11 +277,6 @@ def _materialise_asset(
         for the same reason: inferring it from a second open that may well
         succeed is what let the mixture through.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-    from pyramids.stac._config import materialise, resolve_overrides
-
     staged = _StagedAsset(href)
     overrides = resolve_overrides(
         item, asset_key, rescale=rescale, cfg=cfg, collection_id=collection_id
@@ -375,10 +386,6 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
         ValueError: When any horizontal coordinate falls outside
             `[-180, 180]` (longitude) / `[-90, 90]` (latitude).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import horizontal_bounds
-
     west, south, east, north = horizontal_bounds(bbox)
     lon_ok = -180.0 <= west <= 180.0 and -180.0 <= east <= 180.0
     lat_ok = -90.0 <= south <= 90.0 and -90.0 <= north <= 90.0
@@ -406,7 +413,7 @@ def _item_intersects_bbox(
     """Return True if `item.bbox` overlaps `bbox` (lon/lat box).
 
     Reads `item.bbox` through the shared duck-typed accessor
-    (:func:`pyramids.stac._item.item_horizontal_bounds`), so pystac Items and raw
+    (:func:`pyramids.base._stac_item.item_horizontal_bounds`), so pystac Items and raw
     JSON dicts are handled identically here and in the STAC readers. Both the
     query `bbox` and the item bbox may be 2D (4-element) or 3D (6-element) — only
     the horizontal extent is compared. Longitude overlap is antimeridian-aware (a
@@ -414,10 +421,6 @@ def _item_intersects_bbox(
     bbox, or with an empty one, are treated as intersecting (permissive default —
     the caller opted in to the bbox filter, not the item).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import horizontal_bounds, item_horizontal_bounds
-
     item_bounds = item_horizontal_bounds(item)
     if item_bounds is None:
         result = True
@@ -849,8 +852,7 @@ def from_stac(
 
     rewriter = _HrefRewriter(patch_url, signer, alternate)
 
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
+    # Inline because `pyramids.dataset.collection` imports this module.
     from pyramids.dataset.collection import DatasetCollection
 
     target_grid = _resolve_target_grid(grids.grid)
@@ -1067,10 +1069,6 @@ def _collect_time_attrs(
     Raises:
         TypeError: `properties` is not a bool / string / sequence of strings.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_properties
-
     attrs: list[dict[str, Any]] | None = None
     if properties is not False:
         keys = _property_keys(properties)
@@ -1108,12 +1106,6 @@ def _resolve_target_grid(grid: Grid | None) -> Any:
     crs, resolution, bounds = grid.crs, grid.resolution, grid.bounds
     assert crs is not None and resolution is not None and bounds is not None
 
-    import math
-
-    import numpy as np
-
-    from pyramids.dataset.dataset import Dataset
-
     minx, miny, maxx, maxy = (float(v) for v in bounds)
     minx = math.floor(minx / resolution) * resolution
     miny = math.floor(miny / resolution) * resolution
@@ -1150,7 +1142,7 @@ def _item_datetime(item: Any) -> _datetime_cls:
     """Return a STAC Item's datetime as a tz-aware :class:`datetime`.
 
     Reads `item.datetime` (pystac) or `properties["datetime"]` (raw JSON, via
-    the shared :func:`pyramids.stac._item.item_properties` accessor). An RFC
+    the shared :func:`pyramids.base._stac_item.item_properties` accessor). An RFC
     3339 string is parsed; a naive datetime is assumed to be UTC.
 
     Args:
@@ -1162,12 +1154,8 @@ def _item_datetime(item: Any) -> _datetime_cls:
     Raises:
         ValueError: The item carries neither `.datetime` nor
             `properties["datetime"]` — the error names the item via the shared
-            :func:`pyramids.stac._item.item_id` accessor.
+            :func:`pyramids.base._stac_item.item_id` accessor.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id, item_properties
-
     when = getattr(item, "datetime", None)
     if when is None:
         when = item_properties(item).get("datetime")
@@ -1186,7 +1174,7 @@ def _item_centroid_lon(item: Any) -> float:
     """Return the longitude of an item's bbox centroid (0.0 when no bbox).
 
     The bbox is read through the shared
-    :func:`pyramids.stac._item.item_horizontal_bounds` accessor, so pystac Items
+    :func:`pyramids.base._stac_item.item_horizontal_bounds` accessor, so pystac Items
     and raw JSON dicts behave identically. A box crossing the antimeridian
     (`west > east`) is averaged across the dateline rather than through the
     prime meridian.
@@ -1198,10 +1186,6 @@ def _item_centroid_lon(item: Any) -> float:
         The centroid longitude in degrees, normalised to `[-180, 180]`, or
         `0.0` when the item carries no bbox (no solar-day shift is applied).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_horizontal_bounds
-
     bounds = item_horizontal_bounds(item)
     if bounds is None:
         centroid = 0.0
@@ -1269,9 +1253,6 @@ def _resolve_groupby(
     Raises:
         ValueError: `groupby` is neither a string nor a callable.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id, item_properties
 
     def _by_property(item: Any, _key: str = str(groupby)) -> Hashable:
         """Group by the value of one item property — the non-reserved fallback.
@@ -1338,10 +1319,6 @@ def _group_key(item: Any, key_fn: Callable[[Any], Hashable]) -> Hashable:
             `ValueError` about grouping hid real programming errors in the
             callback, and swallowed `MemoryError` / `RecursionError` too.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id
-
     try:
         key = key_fn(item)
     except ValueError:
@@ -1534,10 +1511,6 @@ def _write_nodata_plane(
         ValueError: `spec` is `None` — a no-data plane needs a grid, and none is
             known.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     if spec is None:
         raise ValueError(
             "errors_as_nodata cannot synthesise a no-data plane: no reference grid "
@@ -1646,10 +1619,6 @@ def _fuse_group(
     Returns:
         The written raster's grid spec (see :func:`_grid_spec`).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     with read_config(hrefs, gdal_env):
         reference = Dataset.read_file(hrefs[0])
         accumulator = _nan_array(reference)
@@ -1692,10 +1661,6 @@ def _readable_hrefs(
         reference grid, taken from the first source that opened when none was
         known yet.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     readable: list[str] = []
     for href in hrefs:
         signed = _sign_href(href, signer)
@@ -1743,10 +1708,6 @@ def _single_asset_tolerant(
         ValueError: No href opened and no `grid=` was given, so no plane can be
             synthesised.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     failures = {} if known_unreadable is None else known_unreadable
     spec = None if reference is None else _grid_spec(reference)
     opened: list[str | None] = []
@@ -2073,10 +2034,6 @@ class _GroupMosaicWriter:
         Raises:
             ValueError: The group is empty and no reference grid is known.
         """
-        # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-        # pyramids.dataset import cycle (see _resolve_asset_href above).
-        from pyramids.dataset.merge import merge_rasters
-
         out_path = os.path.join(self.out_dir, f"{index:04d}_{_group_slug(key)}.tif")
         if self.errors_as_nodata:
             sources, self.spec = _readable_hrefs(
@@ -2294,10 +2251,6 @@ def _unreadable_source(
         The first `(href, exception)` that failed to open, or `None` when every
         source opens.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     failure: tuple[str, Exception] | None = None
     for href in hrefs:
         try:
@@ -2371,10 +2324,6 @@ def _eo_band_names(item: Any, asset_keys: list[str], cfg: Any) -> list[str]:
     Returns:
         One band name per requested asset, in band order, with no duplicates.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._extensions import read_extension_metadata
-
     names: list[str] = []
     for position, asset_key in enumerate(asset_keys):
         key, _collection_id = _asset_key_for(item, asset_key, cfg)
@@ -2550,9 +2499,6 @@ class _MultiAssetTimesteps:
             axis: The band axis describing names, alignment and resampling.
             gdal_env: Signer GDAL config installed around the stack's reads.
         """
-        # Lazy import to break the cycle (see _resolve_asset_href above).
-        from pyramids.dataset.dataset import Dataset
-
         out_path = os.path.join(self.out_dir, f"stac_item_{index}.tif")
         band_names = axis.names_for(item)
         with read_config(hrefs, gdal_env):
@@ -2939,6 +2885,7 @@ def from_point(
         lat, lon, edge_size, resolution, units
     )
 
+    # Inline because `pyramids.stac` imports `pyramids.dataset`, which imports this module.
     from pyramids.stac.search import search
 
     items = search(
@@ -3629,21 +3576,17 @@ def _to_iso(value: Any) -> Any:
         Any: `YYYY-MM-DDTHH:MM:SSZ` for a datetime or timestamp string, else `value`.
 
     """
-    # Function-scoped to break the pyramids.stac -> _loader -> pyramids.dataset cycle,
-    # the same reason the other `pyramids.stac` imports in this module are scoped.
-    from pyramids.stac._geoparquet import _format_rfc3339, _parse_rfc3339
-
     rendered = value
     if isinstance(value, (_datetime_cls, str)):
         try:
-            moment = _parse_rfc3339(value)
+            moment = parse_rfc3339(value)
         except ValueError:
             # A string that is not a timestamp passed through before this change, and
             # `to_stac_item` types these `Any`; raising here would turn a tolerated
             # oddity into a new failure mode.
             moment = None
         if moment is not None:
-            rendered = _format_rfc3339(moment)
+            rendered = format_rfc3339(moment)
     elif hasattr(value, "isoformat"):
         # A `datetime.date` is outside the documented contract but used to be serialised
         # by the duck-typed `hasattr` test this replaced. Narrowing to `isinstance` left
@@ -4120,10 +4063,6 @@ def to_stac_item(
 
             ```
     """
-    # Lazy import: pyramids.stac.* pulls _loader -> pyramids.dataset, which would
-    # cycle if imported at module load (see _resolve_asset_href above).
-    from pyramids.stac._extensions import geotransform_to_affine
-
     band_options = BandMetadata() if bands is None else bands
     footprint_options = Footprint() if footprint is None else footprint
     extension_options = StacExtensions() if extensions is None else extensions

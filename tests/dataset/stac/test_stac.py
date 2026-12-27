@@ -1193,9 +1193,9 @@ class TestFromStacMultiAssetUint16:
 class TestSharedItemAccessors:
     """The item readers route through the shared `stac._item` accessors.
 
-    `_stac.py` used to carry its own ``getattr``-then-dict resolvers for the
-    item id, ``properties`` and ``bbox``. They now delegate to
-    :mod:`pyramids.stac._item`, so both item shapes (pystac-like objects and
+    `_stac.py` used to carry its own `getattr`-then-dict resolvers for the
+    item id, `properties` and `bbox`. They now delegate to
+    :mod:`pyramids.base._stac_item`, so both item shapes (pystac-like objects and
     raw JSON dicts) must keep behaving identically.
     """
 

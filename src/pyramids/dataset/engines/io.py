@@ -76,8 +76,8 @@ from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
-    from pyramids.dataset._stac import BandMetadata, Footprint, StacExtensions
     from pyramids.dataset.dataset import Dataset
+    from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset._driver import resolve_output_driver
@@ -2424,7 +2424,7 @@ class _IO(_Engine["Dataset"]):
         Returns:
             dict: Plain STAC-JSON (pystac is not required).
         """
-        # Inline to avoid the dataset <-> stac import cycle at load time.
+        # Inline because `_stac` imports `dataset.dataset`, which imports this module.
         from pyramids.dataset._stac import to_stac_item
 
         return to_stac_item(

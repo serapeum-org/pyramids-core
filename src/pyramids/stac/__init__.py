@@ -99,6 +99,23 @@ signature is a flat wall of flags:
 - :class:`CubeProvenance` — what STAC metadata rides along on the built cube
   (the per-timestep property table, and `eo:bands`-derived band names).
 
+Where STAC code belongs, from the bottom up. Each layer imports only the ones above
+it in this list:
+
+- `pyramids.base._stac_item` and `pyramids.base._stac_extensions` read what an Item
+  or Asset says: its fields, bbox, times, media type and extension metadata. They
+  open nothing.
+- `pyramids.dataset` turns resolved assets into a `Dataset` or a
+  `DatasetCollection`, and describes a dataset as an Item. That is `_stac.py`,
+  `_stac_config.py` (rescaling and `stac_cfg` overrides) and `stac_options.py` (the
+  option objects above, which this package re-exports).
+- `pyramids.stac` is the catalog side: searching, signing, choosing a reader for an
+  asset, downloading and GeoParquet.
+
+So this package imports `pyramids.dataset`, and `pyramids.dataset` does not import
+this package. The one exception is `DatasetCollection.from_point`, which has to search
+a catalog and imports :func:`search` when it is called.
+
 Provider-specific signers that hardcode a single Earth-observation catalog
 (Microsoft Planetary Computer, NASA Earthdata, Copernicus CDSE) live in
 earthlens, which implements the :class:`Signer` protocol downstream.
@@ -106,6 +123,19 @@ earthlens, which implements the :class:`Signer` protocol downstream.
 
 from __future__ import annotations
 
+from pyramids.base._stac_extensions import (
+    affine_to_geotransform,
+    geotransform_to_affine,
+    parse_number,
+    read_extension_metadata,
+)
+from pyramids.base._stac_item import (
+    asset_alternate_href,
+    asset_field,
+    preferred_asset_href,
+    preferred_asset_source,
+)
+from pyramids.dataset._stac_config import AssetMetadataWarning
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
@@ -116,24 +146,11 @@ from pyramids.dataset.stac_options import (
     ReadTolerance,
     StacExtensions,
 )
-from pyramids.stac._config import AssetMetadataWarning
-from pyramids.stac._extensions import (
-    affine_to_geotransform,
-    geotransform_to_affine,
-    parse_number,
-    read_extension_metadata,
-)
 from pyramids.stac._geoparquet import (
     from_geoparquet,
     from_geoparquet_spec,
     to_geoparquet,
     to_geoparquet_spec,
-)
-from pyramids.stac._item import (
-    asset_alternate_href,
-    asset_field,
-    preferred_asset_href,
-    preferred_asset_source,
 )
 from pyramids.stac._loader import (
     AssetVerificationWarning,

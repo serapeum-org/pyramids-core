@@ -13,13 +13,12 @@ import pytest
 from osgeo import gdal, osr
 
 from pyramids.base._errors import StacAssetError, UnsupportedAssetError
-from pyramids.base.georeference import GeoReference
+from pyramids.base._stac_item import engine_for
 from pyramids.dataset import Dataset
+from pyramids.dataset._stac_config import AssetMetadataWarning
 from pyramids.netcdf import NetCDFBase
 from pyramids.stac import _loader
-from pyramids.stac._config import AssetMetadataWarning
 from pyramids.stac._loader import (
-    _engine_for,
     _resolve_asset,
     load_asset,
     resolved_href,
@@ -76,7 +75,7 @@ def grib_asset(tmp_path):
 
 
 class TestEngineFor:
-    """Tests for _engine_for dispatch."""
+    """Tests for engine_for dispatch."""
 
     @pytest.mark.parametrize(
         "media_type, href, expected",
@@ -105,7 +104,7 @@ class TestEngineFor:
         Test scenario:
             Each recognised media type maps to its reader.
         """
-        assert _engine_for(media_type, href) == expected, f"{media_type} misrouted"
+        assert engine_for(media_type, href) == expected, f"{media_type} misrouted"
 
     @pytest.mark.parametrize(
         "href, expected",
@@ -133,7 +132,7 @@ class TestEngineFor:
         Test scenario:
             Extension fallback ignores query strings and trailing slashes.
         """
-        assert _engine_for(None, href) == expected, f"{href} misrouted"
+        assert engine_for(None, href) == expected, f"{href} misrouted"
 
     def test_unknown_raises(self):
         """An unrecognised type and extension raise ValueError.
@@ -142,7 +141,7 @@ class TestEngineFor:
             Neither media type nor extension identifies a reader.
         """
         with pytest.raises(ValueError, match="Cannot determine a reader"):
-            _engine_for(None, "s3://b/data.unknown")
+            engine_for(None, "s3://b/data.unknown")
 
     def test_unknown_raises_unsupported_asset_error(self):
         """M2: the unknown-reader error is an UnsupportedAssetError.
@@ -152,7 +151,7 @@ class TestEngineFor:
             also a ValueError for back-compat).
         """
         with pytest.raises(UnsupportedAssetError, match="JPEG2000"):
-            _engine_for(None, "s3://b/data.unknown")
+            engine_for(None, "s3://b/data.unknown")
 
     @pytest.mark.parametrize("href", ["s3://b/x.jp2", "s3://b/x.JP2", "s3://b/x.jpx"])
     def test_jp2_extension_routes_to_gdal(self, href):
@@ -164,7 +163,7 @@ class TestEngineFor:
         Test scenario:
             Sentinel-2 L2A assets on AWS are JP2; they must dispatch to gdal.
         """
-        assert _engine_for(None, href) == "gdal", f"{href} should route to gdal"
+        assert engine_for(None, href) == "gdal", f"{href} should route to gdal"
 
     def test_substring_media_type_not_misrouted(self):
         """L4: a media type merely *containing* a reader token is not matched.
@@ -175,7 +174,7 @@ class TestEngineFor:
             mis-routing to the GRIB reader (the previous substring check did).
         """
         with pytest.raises(UnsupportedAssetError):
-            _engine_for("application/x-my-grib-index", "s3://b/data.bin")
+            engine_for("application/x-my-grib-index", "s3://b/data.bin")
 
 
 class TestResolveAsset:
@@ -302,7 +301,7 @@ class TestWhichEngine:
         """A COG asset reports the gdal engine.
 
         Test scenario:
-            `which_engine` mirrors `_engine_for` for a real asset dict.
+            `which_engine` mirrors `engine_for` for a real asset dict.
         """
         assert which_engine({"href": "s3://b/x.tif", "type": _COG_TYPE}) == "gdal"
 
