@@ -34,6 +34,9 @@ _TESTS_HOME_EXCEPTIONS: dict[str, str] = {}
 _ALLOWED_ROOT_FILES = {
     "__init__.py",
     "conftest.py",
+    # Cross-cutting like `_marks.py`: wired from tests/conftest.py and traces the extras gates
+    # for the whole tree, so it has no single owning subdir.
+    "_extras_tracer.py",
     "_marks.py",
     "_skip_guard.py",
     "_helpers.py",
