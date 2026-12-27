@@ -1,14 +1,13 @@
-"""The ``mesh.variables`` accessor owns the data-variable editing family; the flat facades agree.
+"""The `mesh.variables` accessor owns the data-variable editing family; the flat facades agree.
 
-Pins the ugrid engine-accessor migration (issue #1650): ``with_variable`` / ``attach_data`` /
-``rename_variable`` / ``drop_variables`` move onto a dedicated ``mesh.variables`` engine, mirroring
-the raster surface, and the flat ``mesh.with_variable`` / ``mesh.attach_data`` /
-``mesh.rename_variable`` / ``mesh.drop_variables`` methods become deprecating facades that delegate
+Pins the ugrid engine-accessor migration (issue #1650): `with_variable` / `attach_data` /
+`rename_variable` / `drop_variables` move onto a dedicated `mesh.variables` engine, mirroring
+the raster surface, and the flat `mesh.with_variable` / `mesh.attach_data` /
+`mesh.rename_variable` / `mesh.drop_variables` methods become deprecating facades that delegate
 to it, so both call forms do the same thing.
 
-``attach_data`` is the one method whose body stays on ``MeshDataset`` (as ``_attach_data_impl``)
-because it reads a results file through module-level helpers the engine cannot import without a
-cycle; the engine method delegates to it, which these tests pin.
+`attach_data` is the one method whose body stays on `MeshDataset` (as `_attach_data_impl`); the
+engine method delegates to it, which these tests pin.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ def test_accessor_is_a_variables_engine():
 
 
 def test_attach_data_accessor_delegates_to_the_dataset_impl(monkeypatch):
-    """``mesh.variables.attach_data`` routes through ``MeshDataset._attach_data_impl`` (the cycle break)."""
+    """`mesh.variables.attach_data` routes through `MeshDataset._attach_data_impl`."""
     mesh = _mesh()
     calls: list[tuple] = []
     monkeypatch.setattr(
