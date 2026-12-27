@@ -587,7 +587,8 @@ class TestReopenRefusalMessage:
         with pytest.raises(ValueError, match="reopenable path") as refusal:
             view.io.read_array(**kwargs)
         message = str(refusal.value)
-        assert "chunks=" in message and "threadsafe=True" in message
+        assert "chunks=" in message
+        assert "threadsafe=True" in message
         assert "it has no path of its own" in message
         assert "in-memory" not in message
 
@@ -597,8 +598,9 @@ class TestReopenRefusalMessage:
         raster = gdal.GetDriverByName("MEM").CreateCopy(path, gdal.Open(path))
         raster.GetRasterBand(1).Fill(999.0)
         assert raster.GetDescription() == path, "the raster must carry the file's name"
+        dataset = Dataset(raster)
         with pytest.raises(ValueError, match="it has no path of its own"):
-            Dataset(raster).io.read_array(threadsafe=True)
+            dataset.io.read_array(threadsafe=True)
 
     def test_a_path_that_changed_is_quoted(self):
         """A file replaced by a different grid is named, so the caller knows which one."""

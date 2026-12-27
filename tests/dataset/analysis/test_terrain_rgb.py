@@ -772,14 +772,16 @@ class TestGdalRefusals:
     def test_a_refused_write_raises(self, tmp_path, monkeypatch, kwargs, message):
         """Both the single raster and a tile report the file GDAL did not write."""
         self._refuse_png(monkeypatch)
+        dem = _dem_3857()
         with pytest.raises(FailedToSaveError, match=message):
-            _dem_3857().io.to_terrain_rgb(tmp_path / "out.png", **kwargs)
+            dem.io.to_terrain_rgb(tmp_path / "out.png", **kwargs)
 
     def test_a_refused_warp_raises(self, tmp_path, monkeypatch):
         """A tile GDAL cannot warp is reported by its zoom, column and row."""
         monkeypatch.setattr(gdal, "Warp", lambda *args, **kwargs: None)
+        dem = _dem_3857()
         with pytest.raises(FailedToSaveError, match="could not warp .* tile 12/"):
-            _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
+            dem.io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
 
     def test_a_failed_staging_copy_leaves_nothing_behind(self, tmp_path, monkeypatch):
         """The scratch directory goes even when the copy into it never happened."""
@@ -792,6 +794,7 @@ class TestGdalRefusals:
             raise RuntimeError("synthetic CreateCopy failure")
 
         monkeypatch.setattr(gdal.Driver, "CreateCopy", explode)
+        dem = _dem_3857()
         with pytest.raises(RuntimeError, match="synthetic CreateCopy failure"):
-            _dem_3857().io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
+            dem.io.to_terrain_rgb(tmp_path / "tiles", min_zoom=12)
         assert not scratch.exists()

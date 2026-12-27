@@ -675,6 +675,7 @@ class TestClassicModeReopen:
         nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
         nc.io.create_overviews(overview_levels=[2])
         overview = nc.io.get_overview_dataset(0)
-        parent_corner = (nc.geotransform[0], nc.geotransform[3])
-        assert (overview.geotransform[0], overview.geotransform[3]) == parent_corner
-        assert overview.bounds.total_bounds == pytest.approx(nc.bounds.total_bounds)
+        corner = (overview.geotransform[0], overview.geotransform[3])
+        assert corner == (nc.geotransform[0], nc.geotransform[3])
+        extent = overview.bounds.total_bounds
+        assert extent == pytest.approx(nc.bounds.total_bounds)
