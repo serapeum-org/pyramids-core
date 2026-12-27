@@ -676,15 +676,15 @@ class TestOldParameterName:
         assert [w.filename for w in caught] == [__file__]
         np.testing.assert_array_equal(old, dataset.io.read_array(thread_safe=True))
 
+    @pytest.mark.filterwarnings("ignore:.*use `thread_safe=`:DeprecationWarning")
     def test_the_old_name_still_reaches_the_reopen_check(self):
         """`threadsafe=True` is honoured rather than swallowed: it needs a path too."""
         memory = Dataset.from_array(
             np.ones((4, 4)),
             geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
         )
-        with pytest.warns(DeprecationWarning):
-            with pytest.raises(ValueError, match="reopenable path"):
-                memory.io.read_array(threadsafe=True)
+        with pytest.raises(ValueError, match="reopenable path"):
+            memory.io.read_array(threadsafe=True)
 
     def test_both_names_together_are_refused(self, dataset):
         """There is no way to tell which one was meant."""
