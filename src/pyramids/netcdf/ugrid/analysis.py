@@ -15,8 +15,16 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString
 
+from pyramids.base._optional_deps import require_optional
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
+
+#: Contouring borrows matplotlib's triangulation code. It draws nothing, so cleopatra is not needed.
+_MATPLOTLIB_HINT = (
+    "Contouring a mesh uses matplotlib. Install with one of:\n"
+    "  - PyPI:        pip install 'pyramids-core[viz]'\n"
+    "  - conda-forge: conda install -c conda-forge matplotlib-base"
+)
 
 
 def extract_points(
@@ -221,9 +229,9 @@ def _triangulated(
 
     Raises:
         ValueError: Every triangle touches a gap, so there is nothing to contour.
+        OptionalPackageDoesNotExist: matplotlib is not installed.
     """
-    import matplotlib.tri as mtri
-
+    mtri = require_optional("matplotlib.tri", _MATPLOTLIB_HINT, return_module=True)
     triangles = mesh.fan_triangles
     if location == "face":
         # Fans are laid out face after face, each face of `k` nodes giving `k - 2` triangles.
@@ -240,6 +248,16 @@ def _triangulated(
     triangulation.set_mask(masked)
     # A masked triangle is skipped, but matplotlib still refuses a non-finite node value.
     return triangulation, np.where(np.isnan(node_values), 0.0, node_values)
+
+
+def _contour_axes() -> Any:
+    """Axes to compute contours on.
+
+    The figure is made directly, not through pyplot: `plt.subplots()` opens a window under an
+    interactive backend, which is what a script gets by default.
+    """
+    figure = require_optional("matplotlib.figure", _MATPLOTLIB_HINT, return_module=True)
+    return figure.Figure().subplots()
 
 
 def contour_levels(
@@ -293,28 +311,23 @@ def contour_lines(
         mesh: The mesh topology.
         values: 1-D variable data (one value per element), a gap as NaN.
         levels: Contour levels (int for count, array for explicit).
-        location: ``"face"`` or ``"node"``.
+        location: `"face"` or `"node"`.
         crs: CRS to stamp on the result. The caller (`mesh.vector.contour`) passes the
             dataset's own CRS, so the single owner of the dataset's coordinate system is the
             dataset -- geometry exports no longer depend on the mesh carrying a duplicate
-            copy (D4). Falls back to ``mesh.crs`` when not given, for a direct caller.
+            copy (D4). Falls back to `mesh.crs` when not given, for a direct caller.
         attribute: The column holding each line's level.
 
     Returns:
         GeoDataFrame: Contour lines with their level in the `attribute` column.
+
+    Raises:
+        OptionalPackageDoesNotExist: matplotlib is not installed.
     """
-    from pyramids.base._optional_deps import (
-        require_cleopatra,
-    )
-
-    require_cleopatra()
-    import matplotlib.pyplot as plt
-
     triangulation, node_values = _triangulated(mesh, values, location)
     if levels is None:
         levels = 10
-    fig, ax = plt.subplots()
-    cs = ax.tricontour(triangulation, node_values, levels)
+    cs = _contour_axes().tricontour(triangulation, node_values, levels)
 
     geometries = []
     level_values = []
@@ -323,7 +336,6 @@ def contour_lines(
             if len(seg) >= 2:
                 geometries.append(LineString(seg))
                 level_values.append(float(level_val))
-    plt.close(fig)
 
     result = gpd.GeoDataFrame(
         {attribute: level_values},
@@ -394,20 +406,15 @@ def contour_bands(
     Returns:
         GeoDataFrame: One polygon per separate patch, with its band in `<attribute>_min` and
         `<attribute>_max`.
+
+    Raises:
+        OptionalPackageDoesNotExist: matplotlib is not installed.
     """
-    from pyramids.base._optional_deps import (
-        require_cleopatra,
-    )
-
-    require_cleopatra()
-    import matplotlib.pyplot as plt
-
     triangulation, node_values = _triangulated(mesh, values, location)
-    fig, ax = plt.subplots()
-    cs = ax.tricontourf(triangulation, node_values, 10 if levels is None else levels)
+    levels = 10 if levels is None else levels
+    cs = _contour_axes().tricontourf(triangulation, node_values, levels)
     edges = list(cs.levels)
     paths = cs.get_paths()
-    plt.close(fig)
 
     geometries, lower, upper = [], [], []
     for low, high, path in zip(edges[:-1], edges[1:], paths):

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from pyproj import CRS
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
+from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.netcdf.ugrid.analysis import contour_lines
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.models import MeshVariable
@@ -83,3 +86,29 @@ class TestContour:
         )
         with pytest.raises(ValueError, match="temporal"):
             ds.vector.contour(fixed_levels=3)
+
+
+@pytest.mark.parametrize("polygonize", [False, True], ids=["lines", "bands"])
+class TestContourDrawsNothing:
+    """The export computes geometry, so it needs no window and no plotting layer (#2056)."""
+
+    def test_it_opens_no_figure(self, monkeypatch, polygonize):
+        """`plt.figure` is what opens a window under an interactive backend.
+
+        The suite runs under Agg, where a figure that is opened and closed again leaves no trace.
+        """
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("the export opened a pyplot figure")
+
+        monkeypatch.setattr(plt, "figure", refuse)
+        assert len(_make_ds().vector.contour(3, polygonize=polygonize))
+
+    def test_it_runs_without_cleopatra(self, monkeypatch, polygonize):
+        monkeypatch.setitem(sys.modules, "cleopatra", None)
+        assert len(_make_ds().vector.contour(3, polygonize=polygonize))
+
+    def test_a_missing_matplotlib_is_named(self, monkeypatch, polygonize):
+        monkeypatch.setitem(sys.modules, "matplotlib.figure", None)
+        with pytest.raises(OptionalPackageDoesNotExist, match="matplotlib"):
+            _make_ds().vector.contour(3, polygonize=polygonize)
