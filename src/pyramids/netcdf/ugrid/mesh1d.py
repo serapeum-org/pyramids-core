@@ -30,6 +30,7 @@ from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString
 
+from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
@@ -52,7 +53,7 @@ if TYPE_CHECKING:
 _UNREACHED = -1
 
 
-class Mesh1d:
+class Mesh1d(MeshBase):
     """1D unstructured mesh topology: nodes + edges, no faces.
 
     The element is the edge, so there are no centroids, no areas, and **no** ``n_face`` --
@@ -122,8 +123,7 @@ class Mesh1d:
             and data cannot then be told apart. A signed table whose fill is already ``-1``
             is returned untouched, which is what both built-in constructors produce.
         """
-        self._node_x = np.asarray(node_x, dtype=np.float64)
-        self._node_y = np.asarray(node_y, dtype=np.float64)
+        super().__init__(node_x, node_y, crs)
         self._edge_node_connectivity = _normalised_connectivity(
             edge_node_connectivity,
             self._node_x.size,
@@ -132,7 +132,6 @@ class Mesh1d:
             "network",
         )
         self._directed = bool(directed)
-        self._crs = crs
         self._cached_node_tree: cKDTree | None = None
         self._cached_edge_tree: cKDTree | None = None
 
@@ -328,16 +327,6 @@ class Mesh1d:
         return object.__getattribute__(self, name)
 
     @property
-    def node_x(self) -> np.typing.NDArray:
-        """Node x-coordinates array (n_node,)."""
-        return self._node_x
-
-    @property
-    def node_y(self) -> np.typing.NDArray:
-        """Node y-coordinates array (n_node,)."""
-        return self._node_y
-
-    @property
     def edge_node_connectivity(self) -> Connectivity:
         """Edge-to-node connectivity array (n_edge, 2)."""
         return self._edge_node_connectivity
@@ -346,32 +335,6 @@ class Mesh1d:
     def directed(self) -> bool:
         """Whether edge orientation (from-node -> to-node) is meaningful."""
         return self._directed
-
-    @property
-    def crs(self) -> Any:
-        """The coordinate reference system object, or None."""
-        return self._crs
-
-    @crs.setter
-    def crs(self, value: PyProjCRS | None) -> None:
-        """Assign the CRS in place, mirroring :attr:`Mesh2d.crs`.
-
-        Without a setter, ``mesh.spatial.set_crs`` -- which stamps the resolved CRS back onto
-        the mesh through :func:`~pyramids.netcdf.ugrid.spatial.resolve_crs` -- failed on a 1D
-        mesh with "property 'crs' of 'Mesh1d' object has no setter" (issue #1652). Declaring a
-        CRS is a pure coordinate-system label and has nothing to do with faces, so it must work
-        on a 1D topology exactly as on a 2D one.
-        """
-        if value is not None and not isinstance(value, PyProjCRS):
-            raise TypeError(
-                f"crs must be a pyproj.CRS or None, got {type(value).__name__}"
-            )
-        self._crs = value
-
-    @property
-    def n_node(self) -> int:
-        """Number of nodes in the mesh."""
-        return len(self._node_x)
 
     @property
     def n_edge(self) -> int:
