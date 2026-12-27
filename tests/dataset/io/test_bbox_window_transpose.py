@@ -374,6 +374,11 @@ class TestBboxWindowFloatingPoint:
         got = np.squeeze(np.asarray(fine_raster.io.read_array(bbox=list(bbox))))
         np.testing.assert_array_equal(got, full[0:1, 3:4])
 
+    def test_grid_aligned_bbox_crops_to_one_column(self, fine_raster):
+        """`spatial.crop` keeps the single cell that bbox covers, as the windowed read does."""
+        cropped = fine_raster.spatial.crop(bbox=(0.15, -0.05, 0.20, 0.0))
+        assert np.ravel(cropped.io.read_array()).tolist() == [3.0]
+
 
 class TestBboxWindowClamping:
     """A partly-outside bbox reads the overlap; a fully-outside bbox raises (M1)."""

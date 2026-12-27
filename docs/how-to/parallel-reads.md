@@ -2,7 +2,7 @@
 
 For I/O-bound workloads — many windows of a large or remote raster — reading windows concurrently is a
 quick win. GDAL releases the GIL while it does I/O, so threads genuinely overlap. pyramids exposes this two
-ways: the low-level `read_array(threadsafe=True)` primitive, and the `read_windows` convenience that fans a
+ways: the low-level `read_array(thread_safe=True)` primitive, and the `read_windows` convenience that fans a
 list of windows across a thread pool for you.
 
 ## `read_windows` — the one-liner
@@ -16,14 +16,14 @@ blocks = ds.io.read_windows(windows, threads=8) # one ndarray per window, in inp
 ```
 
 `read_windows` submits each window to a `concurrent.futures.ThreadPoolExecutor`, reading every window
-through a **per-thread GDAL handle** (`read_array(threadsafe=True)`), and returns the results in the same
+through a **per-thread GDAL handle** (`read_array(thread_safe=True)`), and returns the results in the same
 order as the input windows. `threads=1` is exactly the sequential path.
 
 ## How the threading model works
 
 A single `gdal.Dataset` handle is **not** safe for concurrent calls. pyramids therefore opens one read-only
 handle **per thread**, keyed by the dataset's path (the `ThreadLocalFileManager` behind
-`read_array(threadsafe=True)`). That is why:
+`read_array(thread_safe=True)`). That is why:
 
 - The dataset must be **reopenable** — path-backed on disk or under `/vsimem/`. A pure in-memory (`MEM`)
   dataset has no path to reopen per thread and is rejected.

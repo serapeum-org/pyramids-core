@@ -23,7 +23,7 @@ from pyramids.dataset.engines._read_strategies import (
     EagerRead,
     LazyRead,
     ReadStrategy,
-    ThreadsafeRead,
+    ThreadSafeRead,
 )
 from pyramids.feature import FeatureCollection
 
@@ -49,7 +49,7 @@ def make_request(**overrides) -> ReadRequest:
         "fill_value": None,
         "masked": False,
         "unpack": True,
-        "threadsafe": False,
+        "thread_safe": False,
     }
     base.update(overrides)
     return ReadRequest(**base)
@@ -130,19 +130,19 @@ class TestLazyRead:
         )
 
     def test_delegates_to_lazy_read_array(self, mocker):
-        """A valid lazy read forwards band/chunks/lock/threadsafe to the helper.
+        """A valid lazy read forwards band/chunks/lock/thread_safe to the helper.
 
         Test scenario:
-            ``LazyRead.read`` calls ``io._lazy_read_array`` with the request's
+            `LazyRead.read` calls `io._lazy_read_array` with the request's
             options and returns its result unchanged.
         """
         io = mocker.Mock()
         io._lazy_read_array.return_value = "lazy-array"
-        req = make_request(band=2, chunks=8, lock="LK", threadsafe=True)
+        req = make_request(band=2, chunks=8, lock="LK", thread_safe=True)
         result = LazyRead().read(io, req, None)
         assert result == "lazy-array", "the helper's return must pass through"
         io._lazy_read_array.assert_called_once_with(
-            band=2, chunks=8, lock="LK", threadsafe=True
+            band=2, chunks=8, lock="LK", thread_safe=True
         )
 
     def test_rejects_window(self, mocker):
@@ -283,36 +283,36 @@ class TestBoundlessRead:
             strat.read(io, req, geom_window)
 
 
-class TestThreadsafeRead:
-    """``ThreadsafeRead`` (the ``threadsafe=True`` path)."""
+class TestThreadSafeRead:
+    """`ThreadSafeRead` (the `thread_safe=True` path)."""
 
     def test_backend_is_numpy(self):
         """The thread-safe path declares the ``numpy`` backend."""
-        assert ThreadsafeRead().backend == "numpy", "thread-safe reads are numpy-backed"
+        assert ThreadSafeRead().backend == "numpy", "thread-safe reads are numpy-backed"
 
-    @pytest.mark.parametrize("threadsafe, expected", [(True, True), (False, False)])
-    def test_matches_on_threadsafe(self, threadsafe, expected):
-        """``matches`` is true exactly when ``threadsafe`` is set."""
-        req = make_request(threadsafe=threadsafe)
-        assert ThreadsafeRead().matches(req) is expected, (
-            "matches must track threadsafe"
+    @pytest.mark.parametrize("thread_safe, expected", [(True, True), (False, False)])
+    def test_matches_on_thread_safe(self, thread_safe, expected):
+        """`matches` is true exactly when `thread_safe` is set."""
+        req = make_request(thread_safe=thread_safe)
+        assert ThreadSafeRead().matches(req) is expected, (
+            "matches must track thread_safe"
         )
 
-    def test_delegates_to_threadsafe_eager_read(self, mocker):
+    def test_delegates_to_thread_safe_eager_read(self, mocker):
         """Forwards band/window (by keyword) to the per-thread read helper."""
         io = mocker.Mock()
-        io._threadsafe_eager_read.return_value = "ts-array"
+        io._thread_safe_eager_read.return_value = "ts-array"
         window = Window(0, 0, 3, 3)
-        req = make_request(band=1, threadsafe=True)
-        result = ThreadsafeRead().read(io, req, window)
+        req = make_request(band=1, thread_safe=True)
+        result = ThreadSafeRead().read(io, req, window)
         assert result == "ts-array", "the helper's return must pass through"
-        io._threadsafe_eager_read.assert_called_once_with(band=1, window=window)
+        io._thread_safe_eager_read.assert_called_once_with(band=1, window=window)
 
     def test_rejects_masked(self, mocker):
-        """``masked`` with ``threadsafe`` raises ``NotImplementedError``."""
-        strat = ThreadsafeRead()
+        """`masked` with `thread_safe` raises `NotImplementedError`."""
+        strat = ThreadSafeRead()
         io = mocker.Mock()
-        req = make_request(threadsafe=True, masked=True)
+        req = make_request(thread_safe=True, masked=True)
         with pytest.raises(NotImplementedError, match="masked=True"):
             strat.read(io, req, None)
 
@@ -457,10 +457,10 @@ class TestStrategySelection:
             "boundless → BoundlessRead"
         )
 
-    def test_selects_threadsafe(self):
-        """A ``threadsafe`` request selects ``ThreadsafeRead``."""
-        req = make_request(threadsafe=True)
-        assert isinstance(select(req), ThreadsafeRead), "threadsafe → ThreadsafeRead"
+    def test_selects_thread_safe(self):
+        """A `thread_safe` request selects `ThreadSafeRead`."""
+        req = make_request(thread_safe=True)
+        assert isinstance(select(req), ThreadSafeRead), "thread_safe → ThreadSafeRead"
 
     def test_selects_eager_by_default(self):
         """A plain request falls through to ``EagerRead``."""
@@ -486,9 +486,9 @@ class TestStrategySelection:
             ({"chunks": 4}, LazyRead),
             ({"out_shape": (2, 2)}, DecimatedRead),
             ({"boundless": True}, BoundlessRead),
-            ({"threadsafe": True}, ThreadsafeRead),
+            ({"thread_safe": True}, ThreadSafeRead),
         ],
-        ids=["eager", "masked-eager", "lazy", "decimated", "boundless", "threadsafe"],
+        ids=["eager", "masked-eager", "lazy", "decimated", "boundless", "thread_safe"],
     )
     def test_unpack_does_not_change_strategy_selection(self, combo, expected):
         """``unpack`` never alters the matched path (which stays the combo's expected one).

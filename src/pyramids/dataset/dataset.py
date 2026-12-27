@@ -1218,7 +1218,7 @@ class Dataset(RasterBase):
 
     @property
     def terrain(self) -> _Terrain:
-        """Terrain engine: DEM derivatives -- slope, aspect, hillshade (``ds.terrain``)."""
+        """Terrain engine: slope, aspect, hillshade and terrain-RGB export (`ds.terrain`)."""
         return _Terrain(self)
 
     @property
@@ -2248,20 +2248,11 @@ class Dataset(RasterBase):
         # GDAL hands back the identity transform for a raster that has none; its
         # "extent" is then pixel indices, which must not veto anything.
         if geotransform and tuple(geotransform) != (0.0, 1.0, 0.0, 0.0, 0.0, 1.0):
-            # All four corners: with a rotated geotransform (non-zero gt[2] /
-            # gt[4]) the two diagonal corners do not bound the other two, and
-            # under a symmetric rotation they coincide -- collapsing the extent
-            # to a point, which silently disables the range check.
-            corners = [(0, 0), (columns, 0), (0, rows), (columns, rows)]
-            xs = [
-                geotransform[0] + col * geotransform[1] + row * geotransform[2]
-                for col, row in corners
-            ]
-            ys = [
-                geotransform[3] + col * geotransform[4] + row * geotransform[5]
-                for col, row in corners
-            ]
-            result = (min(xs), min(ys), max(xs), max(ys))
+            # `extent` takes all four corners, which matters on a rotated geotransform:
+            # the two diagonal corners do not bound the other two there. `GeoTransform`
+            # is a plain value object needing no collaborator, so it is safe to use from
+            # `_get_crs` during `RasterBase.__init__`.
+            result = GeoTransform(*geotransform).extent(columns, rows)
         return result
 
     def _get_epsg(self) -> int | None:
@@ -3936,42 +3927,42 @@ class Dataset(RasterBase):
     ) -> Dataset:
         """Open a raster from a path, URL, or archive member.
 
-        Plain local paths, ``/vsi*`` paths, and URL schemes
-        (``http(s)://``, ``s3://``, ``gs://``, ``az://``, ``abfs://`` / ``abfss://``,
-        ``file://``) are all accepted — URLs are transparently rewritten to
+        Plain local paths, `/vsi*` paths, and URL schemes
+        (`http(s)://`, `s3://`, `gs://`, `az://`, `abfs://` / `abfss://`,
+        `file://`) are all accepted — URLs are transparently rewritten to
         GDAL's virtual filesystem (GDAL fetches via HTTP range requests for
-        ``http(s)``). Compressed archives are detected from the extension; pass
-        ``vsi=`` to be explicit about it (e.g. an archive with an unusual
+        `http(s)`). Compressed archives are detected from the extension; pass
+        `vsi=` to be explicit about it (e.g. an archive with an unusual
         extension, or to open a specific member by index).
 
         Args:
             path (str | Path):
                 Path or URL of the file to open.
             read_only (bool):
-                File mode; set to ``False`` to open in update mode.
+                File mode; set to `False` to open in update mode.
             file_i (int):
-                Which member to open when ``path`` is (or is forced to be) a
-                multi-file archive. Default ``0``. Counts *file* members only,
+                Which member to open when `path` is (or is forced to be) a
+                multi-file archive. Default `0`. Counts *file* members only,
                 in archive order, so a directory entry does not consume an
                 index and a member inside a subdirectory has one. It counts
                 them the same way whether the archive was recognised by its
-                extension or forced with ``vsi=``: those two used to select
+                extension or forced with `vsi=`: those two used to select
                 from differently built lists, so one index named two different
                 members of one archive. A negative index is refused rather
                 than given Python's from-the-end meaning: it names a member of
                 an archive the caller has not listed, so it is far more likely
-                a bug than an intent. Zip and tar used to answer ``-1`` with
+                a bug than an intent. Zip and tar used to answer `-1` with
                 the last member while gzip refused it.
             driver (str | None):
                 Force a specific third-party raster driver registered in the
-                ``pyramids.raster_drivers`` entry-point group (see
+                `pyramids.raster_drivers` entry-point group (see
                 :mod:`pyramids.dataset._drivers`), bypassing GDAL — e.g. to read
                 an Earth Engine asset or a Sentinel product a plugin provides.
-                ``None`` (default) opens through GDAL, with two exceptions that
+                `None` (default) opens through GDAL, with two exceptions that
                 still reach a plugin on the bare path: a driver that *pre-empts*
                 GDAL for this source (declares the source's suffix/scheme in its
-                ``preempts`` and confirms it via ``can_open``) is tried **before**
-                GDAL, and a driver whose ``can_open`` claims the source is tried
+                `preempts` and confirms it via `can_open`) is tried **before**
+                GDAL, and a driver whose `can_open` claims the source is tried
                 **after** GDAL fails to recognise it. The pre-empt check consults
                 the driver registry, so a bare install does one cached entry-point
                 scan (finding nothing, then reused for every later read) rather
@@ -3980,38 +3971,38 @@ class Dataset(RasterBase):
                 :class:`~pyramids.base._errors.DriverNotExistError` when the named
                 driver is not installed.
             vsi (str | None):
-                Treat ``path`` as an archive of this kind and open member
-                ``file_i`` from inside it: ``"zip"``, ``"tar"`` (also
-                ``"tar.gz"`` / ``"tgz"``), ``"gzip"`` (also ``"gz"``), or
-                ``"auto"`` (infer from the extension). Default ``None`` —
-                ``path`` is opened directly / extension-sniffed as before.
+                Treat `path` as an archive of this kind and open member
+                `file_i` from inside it: `"zip"`, `"tar"` (also
+                `"tar.gz"` / `"tgz"`), `"gzip"` (also `"gz"`), or
+                `"auto"` (infer from the extension). Default `None` —
+                `path` is opened directly / extension-sniffed as before.
                 Works for archives reachable locally or over the network
-                (``/vsizip//vsicurl/…`` is built automatically) **provided the
+                (`/vsizip//vsicurl/…` is built automatically) **provided the
                 file name carries a recognised archive extension** — GDAL's
                 archive handlers key off the extension, so an extension-less
-                download URL must first be fetched and saved with a ``.zip``
-                name (or written to ``/vsimem/<name>.zip`` via
+                download URL must first be fetched and saved with a `.zip`
+                name (or written to `/vsimem/<name>.zip` via
                 :func:`osgeo.gdal.FileFromMemBuffer`).
             gdal_env (dict[str, str] | None):
                 Optional GDAL config (cloud credentials, HTTP knobs) installed
                 for this open **and captured on the returned dataset**, so it is
                 re-installed around its reads. Needed by the read paths that
                 open the file again instead of reusing this handle:
-                ``threadsafe=True`` per-thread handles, lazy ``chunks=`` reads
+                `thread_safe=True` per-thread handles, lazy `chunks=` reads
                 inside dask tasks, and unpickling on a worker.
                 :func:`pyramids.stac.load_asset` passes a signer's
-                ``gdal_env()`` here. It does **not** reach a VRT's source opens
+                `gdal_env()` here. It does **not** reach a VRT's source opens
                 — GDAL ignores the thread-local config there, so
                 :func:`pyramids.stac.build_vrt_from_stac` puts those credentials
-                in the source path instead. Default ``None`` — no extra config,
+                in the source path instead. Default `None` — no extra config,
                 nothing captured.
             open_options:
                 GDAL open options as a mapping
-                (``{"GEOREF_SOURCES": "INTERNAL"}``) or GDAL's native
-                ``["KEY=VALUE"]`` list. Forwarded to the driver and captured on
+                (`{"GEOREF_SOURCES": "INTERNAL"}`) or GDAL's native
+                `["KEY=VALUE"]` list. Forwarded to the driver and captured on
                 the returned :class:`Dataset`, so the paths that reopen the file
-                (``threadsafe=True`` handles, lazy ``chunks=`` reads, unpickle on
-                a worker) reopen with the same options. Default ``None``.
+                (`thread_safe=True` handles, lazy `chunks=` reads, unpickle on
+                a worker) reopen with the same options. Default `None`.
             warn_on_container:
                 When the path opens to a *container* — a raster with no bands of
                 its own whose payload is a set of nested subdatasets (NetCDF/HDF/
@@ -4019,35 +4010,35 @@ class Dataset(RasterBase):
                 :class:`~pyramids.errors.ContainerRasterWarning` naming the
                 subdatasets, instead of silently returning a 0-band dataset. Use
                 :attr:`subdatasets` to list them and :meth:`open_subdataset` to open
-                one. Set ``False`` to open a container quietly (callers that open
-                containers on purpose). Default ``True``.
+                one. Set `False` to open a container quietly (callers that open
+                containers on purpose). Default `True`.
 
         Returns:
             Dataset:
                 Opened dataset instance.
 
         Notes:
-            A single-raster ``.zarr`` store written by :meth:`to_zarr` is a GeoZarr store;
-            ``read_file`` routes it to :meth:`from_zarr` so its CRS, geotransform and band
+            A single-raster `.zarr` store written by :meth:`to_zarr` is a GeoZarr store;
+            `read_file` routes it to :meth:`from_zarr` so its CRS, geotransform and band
             roles are recovered (GDAL's generic Zarr driver drops that metadata, returning a
             georeferenceless raster). A cube store written by
-            :meth:`pyramids.dataset.DatasetCollection.to_zarr` is a 4-D ``(time, band, y,
-            x)`` stack, not a single raster, so ``read_file`` raises ``ValueError`` pointing
+            :meth:`pyramids.dataset.DatasetCollection.to_zarr` is a 4-D `(time, band, y,
+            x)` stack, not a single raster, so `read_file` raises `ValueError` pointing
             at :meth:`pyramids.dataset.DatasetCollection.from_zarr`. Only pyramids-written
-            GeoZarr stores are claimed: any other ``.zarr`` -- a foreign / xarray-written
-            store, a plain file that merely ends in ``.zarr``, or a remote store needing
+            GeoZarr stores are claimed: any other `.zarr` -- a foreign / xarray-written
+            store, a plain file that merely ends in `.zarr`, or a remote store needing
             credentials this call cannot forward -- falls through to GDAL and is read exactly
             as before. Because a GeoZarr store is read by :meth:`from_zarr`, the GDAL-only
-            arguments (``read_only`` / ``file_i`` / ``open_options`` / ``gdal_env``) do not
-            apply on that path and a non-default one warns; pass ``driver=`` or ``vsi=`` to
+            arguments (`read_only` / `file_i` / `open_options` / `gdal_env`) do not
+            apply on that path and a non-default one warns; pass `driver=` or `vsi=` to
             bypass the routing and open through GDAL directly.
 
         See Also:
             - :meth:`read_array`: read the values stored in a dataset band.
             - :meth:`from_bytes`: open a raster held in memory.
-            - :meth:`from_zarr`: open a single-raster GeoZarr store (what a ``.zarr`` path
-              routes to, with control over ``level`` / ``chunks`` / ``storage_options``).
-            - :attr:`gdal_env`: the config captured by ``gdal_env=``.
+            - :meth:`from_zarr`: open a single-raster GeoZarr store (what a `.zarr` path
+              routes to, with control over `level` / `chunks` / `storage_options`).
+            - :attr:`gdal_env`: the config captured by `gdal_env=`.
             - :meth:`pyramids.dataset.DatasetCollection.from_archive`: open
               *every* member of an archive as a temporal stack.
         """
@@ -4935,11 +4926,11 @@ class Dataset(RasterBase):
         Safe to call multiple times — subsequent calls after the first are no-ops.
 
         Also releases the per-thread file manager created by
-        ``read_array(threadsafe=True)``: the calling thread's handle is
+        `read_array(thread_safe=True)`: the calling thread's handle is
         closed eagerly and the manager reference is dropped, so handles
         held by other (finished) threads are released with it. Without
         this, lingering read-only handles would keep the file locked on
-        Windows after ``close()``.
+        Windows after `close()`.
         """
         if self._raster is not None:
             self._raster.FlushCache()

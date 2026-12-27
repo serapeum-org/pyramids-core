@@ -17,10 +17,22 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from osgeo import gdal
-
 from pyramids.base._bbox import Bbox
 from pyramids.dataset.transform import GeoTransform
+
+_GRID_SNAP_TOLERANCE = 1e-6
+"""Fraction of a pixel within which an edge counts as lying on a grid line.
+
+A bbox edge that is mathematically on a cell boundary can arrive slightly to either side
+of it, which flips the `floor` or `ceil` by a whole pixel. Edges are snapped by this
+amount first. Every place that turns an edge into a row or a column uses this one value,
+so a read, a crop, a merge and a rasterized vector select the same cells for one box.
+
+The noise is in map units and the tolerance is in pixels, so the finest grid decides.
+Corners near UTM northing 5.4e6, sent from EPSG:32633 to EPSG:4326 and back, return up to
+`1.9e-9` m off, which is `1.9e-8` of a 0.1 m pixel. `1e-9`, the earlier value, selected an
+extra row or column there for 34 boxes out of 41 (#2010).
+"""
 
 
 @dataclass(frozen=True)
@@ -513,14 +525,12 @@ class Window:
 
                 ```
         """
-        origin_x, origin_y = gdal.ApplyGeoTransform(
-            list(geotransform), float(self.col_off), float(self.row_off)
-        )
+        moved = GeoTransform(*geotransform).translated(self.col_off, self.row_off)
         return (
-            origin_x,
-            geotransform[1],
-            geotransform[2],
-            origin_y,
-            geotransform[4],
-            geotransform[5],
+            float(moved.x_origin),
+            moved.pixel_width,
+            moved.row_rotation,
+            float(moved.y_origin),
+            moved.column_rotation,
+            moved.pixel_height,
         )

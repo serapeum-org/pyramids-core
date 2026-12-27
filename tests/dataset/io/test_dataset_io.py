@@ -11,6 +11,7 @@ from pandas import DataFrame
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.window import Window
 
 pytestmark = pytest.mark.core
 
@@ -213,11 +214,20 @@ class TestNCtoGeoTIFF:
 
 class TestTiling:
     def test_window(self, raster_1band_coello_path):
+        """Tiling yields `Window` objects covering the raster in reading order.
+
+        Test scenario:
+            Updated for issue #2005. This asserted bare `(xoff, yoff, xsize, ysize)`
+            tuples; `_tile_offsets` now yields the `Window` value object, whose field
+            order is the same `(col_off, row_off, cols, rows)` these tuples used. The
+            tuple form is still asserted below, because `Window` unpacks -- which is why
+            every consumer kept working unchanged.
+        """
         dataset = Dataset.read_file(raster_1band_coello_path)
         tiles_details = dataset.io._tile_offsets(size=6)
         assert isinstance(tiles_details, GeneratorType)
         tiles_details_l = list(tiles_details)
-        assert tiles_details_l == [
+        expected = [
             (0, 0, 6, 6),
             (6, 0, 6, 6),
             (12, 0, 2, 6),
@@ -228,6 +238,13 @@ class TestTiling:
             (6, 12, 6, 1),
             (12, 12, 2, 1),
         ]
+        assert all(isinstance(w, Window) for w in tiles_details_l), (
+            f"every tile must be a Window, got {[type(w).__name__ for w in tiles_details_l]}"
+        )
+        assert [tuple(w) for w in tiles_details_l] == expected, (
+            f"tiles must cover the raster in reading order, got "
+            f"{[tuple(w) for w in tiles_details_l]}"
+        )
 
 
 class TestDistributedRead:  # unittest.TestCase

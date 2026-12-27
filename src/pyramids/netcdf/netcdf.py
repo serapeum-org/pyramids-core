@@ -37,6 +37,7 @@ from pyramids.base._cf_history import (
     history_as_text,
     stamps_history,
 )
+from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._dtypes import (
     gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
@@ -2553,6 +2554,7 @@ class _NetCDFIO(_IO):
     file-backed container) keeps the proven base ``_IO`` path unchanged.
     """
 
+    @renamed_arguments("0.100.0", threadsafe="thread_safe")
     def read_array(self, *args, **kwargs):
         """Route a lazy read of a path-less variable view to the MDArray reader.
 
@@ -9762,17 +9764,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             x_off: Column offset of the window in raster space.
             y_off: Row offset of the window in raster space.
         """
-        gt = self._geotransform
-        target.SetGeoTransform(
-            (
-                gt[0] + x_off * gt[1],
-                gt[1],
-                gt[2],
-                gt[3] + y_off * gt[5],
-                gt[4],
-                gt[5],
-            )
-        )
+        parent = GeoTransform(*self._geotransform)
+        target.SetGeoTransform(tuple(parent.translated(x_off, y_off)))
         source = self._raster
         if source is None:
             return
@@ -11353,7 +11346,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Thread-safety: because the view shares the parent's `gdal.Dataset`
         (GDAL datasets are not thread-safe), do **not** read the parent and a
         view — or two views of the same store — concurrently from different
-        threads. The `read_array(threadsafe=True)` per-thread-handle path does
+        threads. The `read_array(thread_safe=True)` per-thread-handle path does
         not cover this shared multidimensional handle; for concurrent access,
         open the file independently per thread instead.
 

@@ -2,7 +2,7 @@
 
 `Dataset.read_file(open_options=...)` forwards driver-specific open options to
 GDAL and captures them on the returned dataset, so the read paths that reopen
-the file rather than reuse the handle — `threadsafe=True` per-thread handles,
+the file rather than reuse the handle — `thread_safe=True` per-thread handles,
 lazy `chunks=` reads inside dask tasks, and unpickling on a worker — reopen with
 the same options. `GTiff`'s `GEOREF_SOURCES` gives an observable effect with no
 special fixture: `NONE` drops the internal georeference (identity geotransform),
@@ -21,7 +21,7 @@ import pytest
 from pyramids._io import normalize_open_options
 from pyramids._io import read_file as io_read_file
 from pyramids.base._file_manager import gdal_raster_open
-from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.dataset.engines import io as io_engine
 from pyramids.netcdf import NetCDFBase
 from tests._helpers import write_raster
@@ -120,11 +120,11 @@ class TestReadFileOpenOptions:
         assert reopened.open_options == ["GEOREF_SOURCES=NONE"]
         assert reopened.geotransform == _IDENTITY_GT, "options lost on reopen"
 
-    def test_options_survive_threadsafe_reopen(self, georeferenced_tif, mocker):
+    def test_options_survive_thread_safe_reopen(self, georeferenced_tif, mocker):
         """A per-thread reopen forwards the captured options to the opener.
 
         Test scenario:
-            `read_array(threadsafe=True)` reopens the file through the per-thread
+            `read_array(thread_safe=True)` reopens the file through the per-thread
             manager. `GEOREF_SOURCES` is inert for array values, so asserting the
             array alone cannot detect option loss on this path — instead spy on
             the reopen opener and prove it receives the captured options.
@@ -140,7 +140,7 @@ class TestReadFileOpenOptions:
             return real(*args, **kwargs)
 
         mocker.patch.object(io_engine, "gdal_raster_open", side_effect=spy)
-        result = np.asarray(dataset.io.read_array(threadsafe=True))
+        result = np.asarray(dataset.io.read_array(thread_safe=True))
         assert result.shape == (8, 8), f"unexpected shape {result.shape}"
         assert seen, "the per-thread reopen opener was never called"
         assert all(o == ("GEOREF_SOURCES=NONE",) for o in seen), seen
@@ -429,3 +429,31 @@ class TestNetCDFOpenOptions:
         )
         group = nc.get_group(nc.group_names[0])
         assert group.open_options == ["HONOUR_VALID_RANGE=NO"], "group view dropped it"
+
+
+class TestOverviewOfARasterOpenedWithOptions:
+    """An overview is a level of the raster as it was opened, options included."""
+
+    @pytest.mark.parametrize("option", ["GEOREF_SOURCES=NONE", "OVERVIEW_LEVEL=0"])
+    def test_the_level_belongs_to_the_opened_raster(self, tmp_path, option):
+        """Both options change the grid, so the level cannot be described from the bare file."""
+        path = str(tmp_path / "pyramid.tif")
+        cells = np.arange(64 * 64, dtype="float32").reshape(64, 64)
+        Dataset.from_array(
+            cells,
+            geo_ref=GeoReference(
+                geo=(500000.0, 10.0, 0.0, 5400000.0, 0.0, -10.0), epsg=32633
+            ),
+        ).io.to_file(path)
+        writable = Dataset.read_file(path, read_only=False)
+        writable.io.create_overviews(overview_levels=[2, 4])
+        writable.close()
+
+        dataset = Dataset.read_file(path, open_options=[option])
+        level = dataset.io.get_overview_dataset(0)
+        assert (level.rows, level.columns) == (dataset.rows // 2, dataset.columns // 2)
+        assert level.epsg == dataset.epsg
+        np.testing.assert_allclose(level.geotransform, dataset.transform.scaled(2, 2))
+        np.testing.assert_array_equal(
+            level.io.read_array(), dataset.io.read_overview_array(0, 0)
+        )

@@ -71,7 +71,7 @@ def _read_chunk(
             entered *inside* it via `acquire_context`. For the shared
             :class:`CachingFileManager` that pins the cache slot, so a
             concurrent chunk read on another file cannot LRU-evict and
-            close this handle mid-read; for the `threadsafe=True`
+            close this handle mid-read; for the `thread_safe=True`
             :class:`ThreadLocalFileManager` there is no shared cache to
             evict from and the context manager is a plain passthrough.
         band: Zero-based band index when reading one band, or

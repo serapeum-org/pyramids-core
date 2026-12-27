@@ -17,7 +17,9 @@ engine methods.
 
 from __future__ import annotations
 
+import shutil
 import sys
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -613,15 +615,71 @@ class TestVariableIOAccessorLazyRouting:
         """A lazy read whose owner has a file path is NOT routed to the variable reader.
 
         Test scenario:
-            The route is gated on an empty ``_file_name`` (a path-less variable view).
-            With a non-empty path the guard's false branch keeps the base ``_IO`` arm —
-            which needs the absent lazy backend and raises ``OptionalPackageDoesNotExist``
-            — so the variable-aware lazy reader is never reached. Pins the discriminator
+            The route is gated on an empty `_file_name` (a path-less variable view).
+            With a non-empty path the guard's false branch keeps the base `_IO` arm, so
+            the variable-aware lazy reader is never reached. Pins the discriminator
             against a future regression that would route every lazy read to the override.
+
+            Updated for issue #2003. The arm now refuses a source it cannot prove
+            reopenable before it reaches the absent lazy backend, so the error a
+            dask-less environment sees for this fixture changed from
+            `OptionalPackageDoesNotExist` to the reopen `ValueError` -- this fixture
+            monkeypatches a FAKE path onto an in-memory container, which is exactly the
+            cosmetic label that issue is about. What the test pins is unchanged: the base
+            `_IO` arm is taken and the override is not, whichever of the two it raises.
         """
         var = mdim_container.get_variable("values")
         monkeypatch.setattr(var, "_file_name", "fake.nc")
         with mock.patch.object(NetCDFBase, "_read_array_lazy_processed") as spy:
-            with pytest.raises(OptionalPackageDoesNotExist):
+            with pytest.raises((OptionalPackageDoesNotExist, ValueError)):
                 var.io.read_array(chunks="auto")
         spy.assert_not_called()
+
+
+class TestClassicModeReopen:
+    """A netCDF opened in classic mode can be reopened by name, whatever its axes say."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "coards__4v__1d3-3d1__y-desc.nc",
+            "none__4v__1d1-2d2-3d1__curv.nc",
+            "ugrid__1v__3d1.nc",
+            "ugrid__6v__1d5-2d1.nc",
+        ],
+    )
+    def test_a_thread_safe_read_matches_the_plain_one(self, name):
+        """The reopen check compares files, not the geotransform derived from `lon`/`lat`.
+
+        Test scenario:
+            `NetCDFBase.geotransform` comes from the coordinate arrays, so for these files
+            it differs from the one GDAL reports for the same handle (x origin 198.75
+            against -161.25 in the first). Comparing the reopened file with it refused a
+            read of a file that had not changed.
+        """
+        path = Path("tests/data/netcdf") / name
+        nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
+        np.testing.assert_array_equal(
+            nc.io.read_array(thread_safe=True), nc.io.read_array()
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        ["coards__4v__1d3-3d1__y-desc.nc", "none__4v__1d1-2d2-3d1__curv.nc"],
+    )
+    def test_an_overview_keeps_the_parent_georeferencing(self, name, tmp_path):
+        """An overview is placed where its parent is, not where GDAL alone would put it.
+
+        Test scenario:
+            A level described by file name takes GDAL's geotransform. For these files that
+            is not the parent's, so the level has to be copied out and stamped instead.
+        """
+        path = tmp_path / name
+        shutil.copy(Path("tests/data/netcdf") / name, path)
+        nc = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
+        nc.io.create_overviews(overview_levels=[2])
+        overview = nc.io.get_overview_dataset(0)
+        corner = (overview.geotransform[0], overview.geotransform[3])
+        assert corner == (nc.geotransform[0], nc.geotransform[3])
+        extent = overview.bounds.total_bounds
+        assert extent == pytest.approx(nc.bounds.total_bounds)

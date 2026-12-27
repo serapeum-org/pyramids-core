@@ -2,7 +2,7 @@
 
 A signed remote open (`pyramids.stac.load_asset` with a Requester-Pays or
 bearer signer) authenticates the handle it creates, but several read paths do
-not use that handle: `threadsafe=True` opens one per thread, a lazy `chunks=`
+not use that handle: `thread_safe=True` opens one per thread, a lazy `chunks=`
 read opens inside the dask task, and unpickling on a worker re-opens from the
 path. `Dataset.read_file(..., gdal_env=...)` captures the config so every one of
 those re-opens installs it again.
@@ -116,11 +116,11 @@ class TestGdalEnvOnReads:
         Dataset.read_file(tif, gdal_env=ENV).io.read_array(window=[0, 0, 2, 2])
         assert seen["payer"] == "requester", f"env not active during read: {seen}"
 
-    def test_threadsafe_read_installs_the_env(self, tif, monkeypatch):
+    def test_thread_safe_read_installs_the_env(self, tif, monkeypatch):
         """A per-thread re-open runs under the captured config.
 
         Test scenario:
-            `threadsafe=True` opens a fresh handle from the path — without the
+            `thread_safe=True` opens a fresh handle from the path — without the
             captured config that handle is built with no credentials.
         """
         seen = {}
@@ -131,9 +131,9 @@ class TestGdalEnvOnReads:
             return original(self, *args, **kwargs)
 
         monkeypatch.setattr(io_engine._IO, "_read_via_handle", spy)
-        Dataset.read_file(tif, gdal_env=ENV).io.read_array(threadsafe=True)
+        Dataset.read_file(tif, gdal_env=ENV).io.read_array(thread_safe=True)
         assert seen["payer"] == "requester", (
-            f"env not active in threadsafe read: {seen}"
+            f"env not active in thread-safe read: {seen}"
         )
 
     def test_unsigned_read_installs_nothing(self, tif, monkeypatch):

@@ -10,8 +10,6 @@ from __future__ import annotations
 import logging
 import math
 import pickle  # nosec B403 - PicklingError only, no load
-import shutil
-import tempfile
 import threading
 import warnings
 from collections.abc import Callable, Generator, Sequence
@@ -33,6 +31,7 @@ from pyramids.base._band_layout import (
 )
 from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_backend_method
+from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
 from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
@@ -53,9 +52,6 @@ from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
 )
-from pyramids.base._resampling import (
-    resolve_resampling,
-)
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
 from pyramids.base.protocols import ArrayLike, is_lazy
@@ -68,11 +64,9 @@ from pyramids.dataset.abstract_dataset import (
 from pyramids.dataset.cog.options import to_gdal_options
 from pyramids.dataset.engines.cog import (
     _RESAMPLING_ALG,
-    _WEB_MERCATOR_HALF_EXTENT,
-    _xyz_bounds_3857,
 )
 from pyramids.dataset.ops import io as _io_module
-from pyramids.dataset.window import Window
+from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
@@ -80,7 +74,6 @@ if TYPE_CHECKING:
     from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
-from pyramids.dataset._driver import resolve_output_driver
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._read_request import ReadRequest
 from pyramids.dataset.engines._read_strategies import READ_STRATEGIES
@@ -90,22 +83,15 @@ from pyramids.dataset.engines._validate import (
     window_out_of_bounds,
 )
 from pyramids.dataset.engines._write_target import WriteTarget
+from pyramids.dataset.terrain_options import TerrainEncoding, TilePyramidSpec
 
 _VSIMEM_PREFIX = "/vsimem/"
 # How much of an offending VRT description the refusal quotes back. An inline-XML
 # description is a whole document, so it is cut rather than dumped into the message.
 _DESCRIPTION_EXCERPT = 80
 
-_GRID_SNAP_TOL = 1e-9
-"""Fractional-pixel tolerance for snapping a bbox edge onto an exact cell boundary.
 
-`(coord - origin) / pixel` is IEEE-754 division, so an edge that sits exactly on a cell boundary
-often lands at `k - 1e-16` instead of the integer `k`. Snapping to the nearest integer within this
-tolerance before `floor`/`ceil` stops a grid-aligned bbox from leaking a neighbouring row/column.
-"""
-
-
-def _snap_index(value: float, tol: float = _GRID_SNAP_TOL) -> float:
+def _snap_index(value: float, tol: float = _GRID_SNAP_TOLERANCE) -> float:
     """Snap a fractional pixel index to the nearest integer when within `tol`, else return it as-is."""
     nearest = round(value)
     return float(nearest) if abs(value - nearest) <= tol else value
@@ -114,65 +100,13 @@ def _snap_index(value: float, tol: float = _GRID_SNAP_TOL) -> float:
 _THREAD_MANAGER_CREATION_LOCK = threading.Lock()
 """Guards the lazy creation of a Dataset's per-thread file manager.
 
-Without it, two threads making their first ``threadsafe=True`` read on the
+Without it, two threads making their first `thread_safe=True` read on the
 same Dataset could each build a :class:`ThreadLocalFileManager` and one
 would silently displace the other — harmless for correctness (each thread
 keeps a local reference for its in-flight read) but it discards the warm
 manager and re-opens handles. Creation is rare, so one process-wide lock
 is cheaper than a per-dataset one.
 """
-
-
-# Tiling reads the reprojected source once per tile per zoom level. Building a
-# pyramid on it lets GDAL answer a low-zoom tile from a decimated level instead
-# of resampling full-resolution pixels every time. "average" suits the
-# continuous elevation data terrain-RGB encodes.
-_OVERVIEW_RESAMPLING_FOR_TILES = "average"
-
-
-def _overview_levels_for_tiling(
-    width: int, height: int, tile_size: int
-) -> tuple[int, ...]:
-    """Decimation factors covering a raster down to roughly one tile.
-
-    A fixed ladder is either too short or too long: it bottoms out on a
-    continental raster -- the lowest zoom levels still resample from a level far
-    finer than they need -- and builds levels smaller than a single tile on a
-    small one. Halving until the coarsest level is about tile-sized gives each
-    zoom a level near its own resolution, whatever the raster's size.
-
-    Args:
-        width: Raster width in pixels.
-        height: Raster height in pixels.
-        tile_size: Edge of the output tiles, in pixels.
-
-    Returns:
-        tuple[int, ...]: Powers of two to hand to `BuildOverviews`, empty when
-            the raster already fits inside a tile.
-    """
-    levels: list[int] = []
-    factor = 2
-    while max(width, height) // factor >= tile_size:
-        levels.append(factor)
-        factor *= 2
-    return tuple(levels)
-
-
-def _validate_zoom_range(min_zoom: int, max_zoom: int | None) -> None:
-    """Reject a zoom range that cannot produce tiles.
-
-    Args:
-        min_zoom: Lowest XYZ zoom level requested.
-        max_zoom: Highest XYZ zoom level, or `None` to derive it from the
-            source resolution.
-
-    Raises:
-        ValueError: `min_zoom` is negative, or `max_zoom` is below it.
-    """
-    if min_zoom < 0:
-        raise ValueError(f"min_zoom must be >= 0, got {min_zoom}.")
-    if max_zoom is not None and max_zoom < min_zoom:
-        raise ValueError(f"max_zoom ({max_zoom}) must be >= min_zoom ({min_zoom}).")
 
 
 def _validate_out_shape(out_shape: Any) -> tuple[int, int]:
@@ -267,170 +201,28 @@ def _validate_fill_value(fill_value: float, dtype: np.dtype) -> None:
         )
 
 
-_TERRAIN_RGB_ENCODINGS = ("mapbox", "terrarium")
-"""Supported terrain-RGB elevation encodings (Mapbox Terrain-RGB / Mapzen Terrarium)."""
-
-
-def _encode_terrain_rgb(
-    elevation: np.ndarray,
-    *,
-    encoding: str,
-    base_val: float,
-    interval: float,
-) -> np.typing.NDArray:
-    """Pack a float elevation grid (metres) into a ``(3, rows, cols)`` uint8 RGB stack.
-
-    Mirrors the Mapbox Terrain-RGB and Mapzen Terrarium specs. Out-of-range
-    elevations are clamped to the encodable range rather than wrapping.
-
-    Args:
-        elevation: 2-D float array of heights in metres.
-        encoding: ``"mapbox"`` or ``"terrarium"``.
-        base_val: Mapbox base elevation that maps to RGB ``(0, 0, 0)``.
-        interval: Mapbox metres-per-encoded-unit (ignored for terrarium).
-
-    Returns:
-        np.ndarray: ``(3, rows, cols)`` ``uint8`` array of the R, G, B channels.
-
-    Examples:
-        - Mapbox-pack a single elevation and read back the byte triple:
-            ```python
-            >>> import numpy as np
-            >>> rgb = _encode_terrain_rgb(
-            ...     np.array([[0.0]]), encoding="mapbox",
-            ...     base_val=-10000.0, interval=0.1,
-            ... )
-            >>> rgb.shape
-            (3, 1, 1)
-            >>> tuple(int(v) for v in rgb[:, 0, 0])
-            (1, 134, 160)
-
-            ```
-        - Elevations above the encodable range clamp to white, not wrap:
-            ```python
-            >>> import numpy as np
-            >>> rgb = _encode_terrain_rgb(
-            ...     np.array([[1e12]]), encoding="mapbox",
-            ...     base_val=-10000.0, interval=0.1,
-            ... )
-            >>> tuple(int(v) for v in rgb[:, 0, 0])
-            (255, 255, 255)
-
-            ```
-        - Terrarium packs sea level as ``(128, 0, 0)``:
-            ```python
-            >>> import numpy as np
-            >>> rgb = _encode_terrain_rgb(
-            ...     np.array([[0.0]]), encoding="terrarium", base_val=0.0, interval=1.0
-            ... )
-            >>> tuple(int(v) for v in rgb[:, 0, 0])
-            (128, 0, 0)
-
-            ```
-    """
-    if encoding == "mapbox":
-        rounded = np.round((np.asarray(elevation, dtype=float) - base_val) / interval)
-        packed = cast(
-            "np.typing.NDArray[np.uint32]",
-            np.clip(rounded, 0, 2**24 - 1).astype(np.uint32),
-        )
-        red = ((packed >> 16) & 0xFF).astype(np.uint8)
-        green = ((packed >> 8) & 0xFF).astype(np.uint8)
-        blue = (packed & 0xFF).astype(np.uint8)
-    else:
-        # Terrarium: v = height + 32768, split into integer hi/lo bytes plus a
-        # 1/256-metre fractional byte. Clamp to the representable [-32768, 32768).
-        shifted = np.clip(
-            np.asarray(elevation, dtype=float) + 32768.0, 0.0, 65536.0 - 1.0 / 256.0
-        )
-        floor_shifted = np.floor(shifted)
-        red = np.floor(shifted / 256.0).astype(np.uint8)
-        green = (floor_shifted % 256.0).astype(np.uint8)
-        blue = np.floor((shifted - floor_shifted) * 256.0).astype(np.uint8)
-    return np.stack([red, green, blue], axis=0)
-
-
-def _terrain_rgba_stack(
-    elevation: np.ndarray,
-    nodata: float | None,
-    *,
-    encoding: str,
-    base_val: float,
-    interval: float,
-) -> np.typing.NDArray:
-    """Build the terrain-RGB(A) byte stack, adding an alpha band only when needed.
-
-    No-data pixels become fully transparent (alpha 0); when the source declares
-    no no-data value a plain 3-band RGB stack is returned.
-
-    Args:
-        elevation: 2-D float array of heights in metres.
-        nodata: The source no-data marker, or ``None`` when unset.
-        encoding: ``"mapbox"`` or ``"terrarium"``.
-        base_val: Mapbox base elevation (see :func:`_encode_terrain_rgb`).
-        interval: Mapbox metres-per-encoded-unit.
-
-    Returns:
-        np.ndarray: ``(3, rows, cols)`` RGB, or ``(4, rows, cols)`` RGBA when a
-        no-data value is present.
-
-    Examples:
-        - Without a no-data value the stack is plain 3-band RGB:
-            ```python
-            >>> import numpy as np
-            >>> stack = _terrain_rgba_stack(
-            ...     np.array([[100.0]]), None,
-            ...     encoding="mapbox", base_val=-10000.0, interval=0.1,
-            ... )
-            >>> stack.shape[0]
-            3
-
-            ```
-        - A no-data cell adds a 4th alpha band that is 0 there, 255 elsewhere:
-            ```python
-            >>> import numpy as np
-            >>> stack = _terrain_rgba_stack(
-            ...     np.array([[100.0, -9999.0]]), -9999.0,
-            ...     encoding="mapbox", base_val=-10000.0, interval=0.1,
-            ... )
-            >>> stack.shape[0]
-            4
-            >>> int(stack[3, 0, 0]), int(stack[3, 0, 1])
-            (255, 0)
-
-            ```
-    """
-    rgb = _encode_terrain_rgb(
-        elevation, encoding=encoding, base_val=base_val, interval=interval
-    )
-    if nodata is None:
-        return rgb
-    invalid = is_no_data(np.asarray(elevation, dtype=float), nodata)
-    alpha = np.where(invalid, 0, 255).astype(np.uint8)
-    return np.concatenate([rgb, alpha[np.newaxis, :, :]], axis=0)
-
-
 def _stack_bands(
     read_band: Callable[[int], Any], band: int | None, count: int
 ) -> np.typing.NDArray:
-    """Read one band, or every band into a ``(band, rows, cols)`` buffer.
+    """Read one band, or every band into a `(band, rows, cols)` buffer.
 
-    Both read paths -- the plain windowed read and the decimated one -- spelled
-    this out: `band is None` on a multi-band raster means every band stacked on
-    a leading axis, and anything else is a single band read flat, with `None`
-    on a single-band raster meaning band 0. Two copies of one rule about what
-    `band=None` means, and the squeeze-or-stack decision is the part a caller
-    is most likely to get subtly wrong.
+    This is the one place that says what `band=None` means, for the eager read, the
+    decimated read and the overview read alike: on a multi-band raster every band is
+    stacked on a leading axis, and anything else is a single band read flat, with
+    `None` on a single-band raster meaning band 0.
 
     Args:
         read_band: Reads one band by zero-based index. The caller closes over
-            its own window, decimation and resampling arguments, which is the
-            only thing that differed between the two sites.
+            its own window, decimation and resampling arguments.
         band: The band asked for, or `None` for "all of them".
         count: The raster's band count.
 
     Returns:
-        np.typing.NDArray: The stacked 3-D array, or the single band's 2-D one.
+        np.typing.NDArray: The stacked 3-D array, or the single band's 2-D one. Bands
+        of different types are stacked in their common type, as `np.stack` would.
+
+    Raises:
+        ValueError: The bands to stack do not all have the same shape.
 
     Examples:
         - `None` on a multi-band raster stacks, leading axis first:
@@ -454,7 +246,29 @@ def _stack_bands(
             ```
     """
     if band is None and count > 1:
-        result = np.stack([read_band(index) for index in range(count)], axis=0)
+        # Fill one buffer as the bands arrive. Collecting them first and stacking after
+        # would hold the whole raster twice.
+        plane = np.asarray(read_band(0))
+        dtypes = [plane.dtype]
+        result = np.empty((count, *plane.shape), dtype=plane.dtype)
+        result[0] = plane
+        for index in range(1, count):
+            # Let go of the last band before reading the next.
+            del plane
+            plane = np.asarray(read_band(index))
+            if plane.shape != result.shape[1:]:
+                raise ValueError(
+                    f"all bands must have the same shape to be stacked: band {index} is "
+                    f"{plane.shape}, band 0 is {result.shape[1:]}."
+                )
+            dtypes.append(plane.dtype)
+            dtype = np.result_type(*dtypes)
+            if dtype != result.dtype:
+                # A wider band: widen what is already read rather than cut this one down.
+                widened = np.empty(result.shape, dtype=dtype)
+                widened[:index] = result[:index]
+                result = widened
+            result[index] = plane
     else:
         # `read_band` reaches GDAL's untyped `ReadAsArray`, so the single-band
         # arm is `Any` where the stacked one is already an ndarray.
@@ -467,12 +281,12 @@ class _IO(_Engine["Dataset"]):
 
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
     `get_block_arrangement`), the writes (`write_array`, `write_target`,
-    `write_lock`, `to_file`, `to_bytes`,
-    `to_xyz`, `to_terrain_rgb`), the block-wise passes
+    `write_lock`, `to_file`, `to_bytes`, `to_xyz`, and `to_terrain_rgb`,
+    which delegates to `ds.terrain`), the block-wise passes
     (`stream_transform`, `stream_reduce`) and the overview family
     (`overview_count`, `create_overviews`, `recreate_overviews`, `get_overview`,
-    `get_overview_dataset`, `read_overview_array`). The same-named facades on ``Dataset`` were
-    removed at 0.90.0 (#1645), so the engine is now the only spelling.
+    `get_overview_dataset`, `read_overview_array`). The same-named facades on `Dataset` were
+    removed at 0.90.0 (#1645).
 
     By default `read_array` returns every cell of the band -- unpacked to
     physical units when the band declares CF packing, the stored values with
@@ -481,6 +295,7 @@ class _IO(_Engine["Dataset"]):
     band statistics, a warp -- is comparing two different views of the raster.
     """
 
+    @renamed_arguments("0.100.0", threadsafe="thread_safe")
     @under_gdal_env
     def read_array(
         self,
@@ -497,7 +312,7 @@ class _IO(_Engine["Dataset"]):
         fill_value: float | None = None,
         masked: bool = False,
         unpack: bool = True,
-        threadsafe: bool = False,
+        thread_safe: bool = False,
         bbox_rounding: str = "cover",
         squeeze: bool = True,
     ) -> ArrayLike:
@@ -654,7 +469,7 @@ class _IO(_Engine["Dataset"]):
                 pixels inside it. The mask is built from **stored**
                 values, before `unpack` applies scale/offset, so a packed band
                 masks by its stored sentinel. Combining it with `chunks` or
-                `threadsafe=True` raises :class:`NotImplementedError`. Default is
+                `thread_safe=True` raises :class:`NotImplementedError`. Default is
                 `False` (plain array, unchanged behaviour).
             unpack (bool, keyword-only):
                 Return real-world values by applying each band's CF packing
@@ -674,7 +489,7 @@ class _IO(_Engine["Dataset"]):
                 selected band is packed the result is `float64`.
 
                 Composes with every read path (`window`, `bbox`,
-                `out_shape`, `boundless`, `masked`, `threadsafe`, and the
+                `out_shape`, `boundless`, `masked`, `thread_safe`, and the
                 lazy `chunks=` path, where the scaling stays lazy as `dask`
                 arithmetic). With `masked=True` the mask is built against
                 the stored counts, where the sentinel lives, and preserved;
@@ -682,7 +497,7 @@ class _IO(_Engine["Dataset"]):
                 **is** transformed along with everything else, so a stored
                 `-9999` appears as `-98.49` at `scale=0.01, offset=1.5`
                 (use `masked=True` to keep it out of the values).
-            threadsafe (bool, keyword-only):
+            thread_safe (bool, keyword-only):
                 Opt into per-thread GDAL handles so concurrent reads from
                 multiple threads never share a handle (same-handle
                 concurrent access is undefined behaviour in GDAL):
@@ -700,8 +515,9 @@ class _IO(_Engine["Dataset"]):
                 per-thread handles re-open that path, so they see the
                 on-disk state: when the dataset is open in update mode,
                 flush pending writes (e.g. `FlushCache`) before reading
-                with `threadsafe=True`. Default `False` (shared-handle
-                behaviour, unchanged).
+                with `thread_safe=True`. Default `False` (shared-handle
+                behaviour, unchanged). The old name `threadsafe=` still
+                works, with a `DeprecationWarning`, until 0.100.0.
             bbox_rounding (str, keyword-only):
                 How a geometry window (`bbox=`, or a polygon `window=`) is
                 snapped to whole pixels:
@@ -739,7 +555,8 @@ class _IO(_Engine["Dataset"]):
                 :class:`dask.array.Array` otherwise (and a
                 :class:`numpy.ma.MaskedArray` when `masked=True`). The
                 values are physical and `float64` when `unpack=True` and a
-                selected band is packed, else the band's stored dtype. The
+                selected band is packed, else the band's stored dtype, or
+                the common one when several bands are read. The
                 instance attribute :attr:`_backend` records `"numpy"` or
                 `"dask"` after the call.
 
@@ -751,7 +568,9 @@ class _IO(_Engine["Dataset"]):
                 without a pixel window, or `fill_value` is given
                 without `boundless=True` or cannot be represented
                 in the band dtype, or `bbox_rounding` is neither
-                `"cover"` nor `"nearest"`.
+                `"cover"` nor `"nearest"`, or `chunks` or `thread_safe=True`
+                is given for a raster with no path that reopens to the same
+                grid.
             OptionalPackageDoesNotExist: If `chunks` is non-None and no
                 pyramids-lazy backend is installed to build the lazy read (or it
                 is too old to provide the raster reader).
@@ -761,7 +580,7 @@ class _IO(_Engine["Dataset"]):
                 (decimate eagerly instead) or with `boundless=True`
                 (decimated boundless reads are not combined yet), or if
                 `masked=True` is combined with `chunks` (lazy masked reads
-                are not supported yet) or `threadsafe=True` (the mask band
+                are not supported yet) or `thread_safe=True` (the mask band
                 would be read from the shared handle). `masked=True` composes
                 with `out_shape=` and `boundless=True`.
             OutOfBoundsError: If a `bbox` / geometry `window` does not
@@ -945,7 +764,7 @@ class _IO(_Engine["Dataset"]):
             fill_value=fill_value,
             masked=masked,
             unpack=unpack,
-            threadsafe=threadsafe,
+            thread_safe=thread_safe,
         )
         # Resolve the bbox CRS only when a bbox is actually given. resolve_read_window
         # ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free
@@ -1080,29 +899,38 @@ class _IO(_Engine["Dataset"]):
         return {"open_options": options} if options else None
 
     def _require_reopenable_path(self) -> str:
-        """Return the dataset's path if per-thread handles can reopen it.
+        """Return the path a second handle can reopen this dataset from.
 
-        Per-thread reads work by opening one read-only handle per thread from
-        the dataset's path. ``/vsimem/`` paths qualify (the virtual filesystem
-        is process-global); a pure MEM dataset (empty description) does not.
+        Thread-safe reads open one read-only handle per thread, and lazy reads open
+        one when the graph is computed. `/vsimem/` paths qualify (the virtual
+        filesystem is process-global); a raster with no path of its own, such as an
+        in-memory one or a warped view, does not.
 
         Returns:
             str: The reopenable path.
 
         Raises:
-            ValueError: The dataset has no reopenable path (in-memory MEM
-                dataset). Write it to disk or ``/vsimem/`` first.
+            ValueError: The dataset has no path, or its path no longer opens to the
+                same grid.
         """
-        path = self._ds._file_name
+        # Not `_file_name`, which is a label rather than an identity: given the one that
+        # `from_bytes(data, name="dem.tif")` stamps, GDAL would open whatever `dem.tif`
+        # sits in the working directory and return its pixels.
+        path = self._ds._reopenable_name()
         if not path:
+            description = self._ds.raster.GetDescription()
+            if description and self._ds.driver_type != "memory":
+                reason = f"{description!r} no longer opens to the same raster"
+            else:
+                reason = "it has no path of its own"
             raise ValueError(
-                "threadsafe reads need a reopenable path: this dataset is a "
-                "pure in-memory (MEM) dataset. Write it to disk or /vsimem/ "
-                "(e.g. to_file) first."
+                "read_array(chunks=...) and read_array(thread_safe=True) open the raster a "
+                f"second time, so they need a reopenable path, and {reason}. Save it with "
+                "to_file() and read that file instead."
             )
         return path
 
-    def _threadsafe_eager_read(
+    def _thread_safe_eager_read(
         self,
         band: int | None,
         window: GeoDataFrame | list[int] | None,
@@ -1133,7 +961,7 @@ class _IO(_Engine["Dataset"]):
         """
         if self._ds._raster is None:
             raise ValueError(
-                "read_array(threadsafe=True) on a closed Dataset; re-open "
+                "read_array(thread_safe=True) on a closed Dataset; re-open "
                 "it with Dataset.read_file first."
             )
         validate_band_index(band, self._ds.band_count)
@@ -1195,7 +1023,7 @@ class _IO(_Engine["Dataset"]):
                     # would re-open and re-lock the file post-close).
                     if self._ds._raster is None:
                         raise ValueError(
-                            "read_array(threadsafe=True) on a closed Dataset; "
+                            "read_array(thread_safe=True) on a closed Dataset; "
                             "re-open it with Dataset.read_file first."
                         )
                     manager = ThreadLocalFileManager(
@@ -1372,7 +1200,7 @@ class _IO(_Engine["Dataset"]):
         band: int | None,
         chunks: int | tuple | dict | str,
         lock: Any,
-        threadsafe: bool = False,
+        thread_safe: bool = False,
     ) -> Any:
         """Build a :class:`dask.array.Array` view over this dataset.
 
@@ -1384,8 +1212,8 @@ class _IO(_Engine["Dataset"]):
           otherwise;
         - chunks derived by
           :func:`dask.array.core.normalize_chunks` from
-          `self._ds._block_size[0]` (the on-disk ``(block_width,
-          block_height)`) as `previous_chunks``, so the default
+          `self._ds._block_size[0]` (the on-disk `(block_width,
+          block_height)`) as `previous_chunks`, so the default
           chunking already aligns with GDAL's internal tiles;
         - a module-level :func:`_io_module._read_chunk` task per block — a
           closure-free callable paired with a pickle-safe
@@ -1399,9 +1227,9 @@ class _IO(_Engine["Dataset"]):
                 per-axis tuple, a dict, the string `"auto"`, or
                 `-1` for a single chunk).
             lock: `None` → :func:`default_lock` (or :class:`DummyLock`
-                when `threadsafe` is true); `False` → :class:`DummyLock`;
+                when `thread_safe` is true); `False` → :class:`DummyLock`;
                 otherwise passed through unchanged.
-            threadsafe: Use a :class:`ThreadLocalFileManager` (one handle
+            thread_safe: Use a :class:`ThreadLocalFileManager` (one handle
                 per worker thread) instead of the shared-handle
                 :class:`CachingFileManager`. Requires a reopenable path.
 
@@ -1411,13 +1239,15 @@ class _IO(_Engine["Dataset"]):
         Raises:
             OptionalPackageDoesNotExist: When no pyramids-lazy backend is installed to assemble the
                 lazy read (or it is too old to provide the raster reader).
-            ValueError: If `band` is out of range.
+            ValueError: If `band` is out of range, or the dataset has no path that
+                reopens to the same grid.
         """
         validate_band_index(band, self._ds.band_count)
         single_band = band is not None or self._ds.band_count == 1
-        dtype = np.dtype(self._ds.numpy_dtype[0])
+        dtypes = self._ds.numpy_dtype
         if single_band:
             effective_band = 0 if band is None else band
+            dtype = np.dtype(dtypes[effective_band])
             shape: tuple[int, ...] = (self._ds.rows, self._ds.columns)
             block_w, block_h = self._ds._block_size[effective_band]
             previous_chunks: tuple[tuple[int, ...], ...] | tuple[int, ...] = (
@@ -1426,11 +1256,14 @@ class _IO(_Engine["Dataset"]):
             )
         else:
             effective_band = None
+            # The bands' common type, as in the plain read. The first band's own would
+            # cut a wider one down to it.
+            dtype = np.result_type(*dtypes)
             shape = (self._ds.band_count, self._ds.rows, self._ds.columns)
             block_w, block_h = self._ds._block_size[0]
             previous_chunks = (1, block_h, block_w)
-        if lock is False or (lock is None and threadsafe):
-            # threadsafe chunk readers hold per-thread handles, so the
+        if lock is False or (lock is None and thread_safe):
+            # thread-safe chunk readers hold per-thread handles, so the
             # chunk lock serves no purpose unless the caller insists.
             effective_lock: Any = DummyLock()
         elif lock is None:
@@ -1444,7 +1277,7 @@ class _IO(_Engine["Dataset"]):
         # would deadlock. Using lock=False here delegates concurrency
         # control to the outer `with effective_lock` in
         # _io_module._read_chunk.
-        if threadsafe:
+        if thread_safe:
             # One read-only handle per worker thread: chunk reads never
             # contend, so lock=None resolved to DummyLock above. Reuse the
             # Dataset-cached manager so Dataset.close() can release the worker
@@ -1458,7 +1291,10 @@ class _IO(_Engine["Dataset"]):
         else:
             manager = CachingFileManager(
                 gdal_raster_open,
-                self._ds._file_name,
+                # The same checked source as the thread-safe path. The file is opened
+                # when the graph is computed, possibly in another process, so a raster
+                # that cannot be reopened raises here, at the call.
+                self._require_reopenable_path(),
                 "read_only",
                 kwargs=self._reopen_open_options(),
                 lock=False,
@@ -1913,15 +1749,15 @@ class _IO(_Engine["Dataset"]):
         """Read many windows concurrently, preserving input order.
 
         Fans the windows across a thread pool, reading each through a per-thread
-        GDAL handle (:meth:`read_array` with ``threadsafe=True``). GDAL releases
+        GDAL handle (:meth:`read_array` with `thread_safe=True`). GDAL releases
         the GIL during I/O, so this scales for I/O-bound reads (large/remote
-        rasters). The dataset must be path-backed (on disk or ``/vsimem/``); a
+        rasters). The dataset must be path-backed (on disk or `/vsimem/`); a
         pure-MEM dataset cannot be reopened per thread.
 
         Args:
             windows: The :class:`Window` blocks to read.
-            band: Band index, or ``None`` for all bands (per :meth:`read_array`).
-            threads: Worker-thread count. ``1`` reads sequentially.
+            band: Band index, or `None` for all bands (per :meth:`read_array`).
+            threads: Worker-thread count. `1` reads sequentially.
 
         Returns:
             list[numpy.ndarray]: one array per input window, in the same order.
@@ -1953,7 +1789,7 @@ class _IO(_Engine["Dataset"]):
 
         def _read_one(window: Window) -> np.typing.NDArray:
             return np.asarray(
-                self._ds.io.read_array(band=band, window=window, threadsafe=True)
+                self._ds.io.read_array(band=band, window=window, thread_safe=True)
             )
 
         # The pool threads do not inherit thread-local GDAL config, so a caller
@@ -2923,7 +2759,7 @@ class _IO(_Engine["Dataset"]):
             unregister_vsimem(vsi_dir)
         return payload
 
-    def _tile_offsets(self, size: int = 256) -> Generator:
+    def _tile_offsets(self, size: int = 256) -> Generator[Window]:
         """Dataset square window size/offsets.
 
         Args:
@@ -2932,8 +2768,9 @@ class _IO(_Engine["Dataset"]):
                 256 means a 256x256 window. Default is 256.
 
         Yields:
-            tuple[int, int, int, int]:
-                (x-offset/column-index, y-offset/row-index, x-size, y-size).
+            Window:
+                One tile, row by row from the top left, with its column offset, row offset, columns and rows. Tiles
+                on the right and bottom edges are cut to the raster.
 
         Examples:
             - Generate 2x2 windows over a 3x5 dataset:
@@ -2949,8 +2786,15 @@ class _IO(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
               >>> tile_dimensions = list(dataset.io._tile_offsets(2))
-              >>> print(tile_dimensions)
-              [(0, 0, 2, 2), (2, 0, 2, 2), (4, 0, 1, 2), (0, 2, 2, 1), (2, 2, 2, 1), (4, 2, 1, 1)]
+              >>> len(tile_dimensions)
+              6
+              >>> for window in tile_dimensions[:3]:
+              ...     print(window)
+              Window(col_off=0, row_off=0, cols=2, rows=2)
+              Window(col_off=2, row_off=0, cols=2, rows=2)
+              Window(col_off=4, row_off=0, cols=1, rows=2)
+              >>> tuple(tile_dimensions[0])
+              (0, 0, 2, 2)
 
               ```
         """
@@ -2960,7 +2804,7 @@ class _IO(_Engine["Dataset"]):
             ysize = size if size + yoff <= rows else rows - yoff
             for xoff in range(0, cols, size):
                 xsize = size if size + xoff <= cols else cols - xoff
-                yield xoff, yoff, xsize, ysize
+                yield Window(xoff, yoff, xsize, ysize)
 
     def _tile_with_domain(
         self, band: int | None, window: list[int], *, unpack: bool
@@ -3568,8 +3412,15 @@ class _IO(_Engine["Dataset"]):
 
               ```python
               >>> tile_dimensions = list(dataset.io._tile_offsets(2))
-              >>> print(tile_dimensions)
-              [(0, 0, 2, 2), (2, 0, 2, 2), (4, 0, 1, 2), (0, 2, 2, 1), (2, 2, 2, 1), (4, 2, 1, 1)]
+              >>> len(tile_dimensions)
+              6
+              >>> for window in tile_dimensions[:3]:
+              ...     print(window)
+              Window(col_off=0, row_off=0, cols=2, rows=2)
+              Window(col_off=2, row_off=0, cols=2, rows=2)
+              Window(col_off=4, row_off=0, cols=1, rows=2)
+              >>> tuple(tile_dimensions[0])
+              (0, 0, 2, 2)
 
               ```
               ![get_tile](./../../_images/dataset/get_tile.png)
@@ -3742,7 +3593,13 @@ class _IO(_Engine["Dataset"]):
         Returns:
             DataFrame/File:
                 DataFrame with columns: lon, lat, band_1, band_2,... . If a path is provided the data will be saved to
-                disk as a .xyz file
+                disk as a .xyz file. `lon` and `lat` are the cell centre in the raster's own CRS, and the band values
+                are the stored ones, not unpacked. Cells that are no-data in every selected band are left out, except
+                where the no-data value is `nan`, which matches nothing.
+
+        Raises:
+            TypeError: `bands` is a `bool` or a `str`.
+            ValueError: `bands` is empty or holds an out-of-range index.
 
         Examples:
             - First we will create a dataset from a float32 array with values between 1 and 10, and then we will
@@ -3805,11 +3662,10 @@ class _IO(_Engine["Dataset"]):
         #   * skip a cell only when EVERY selected band is nodata there (gdal2xyz's
         #     whole-pixel `array_equal(src_nodata, pixel)` test), and skip nothing at all
         #     when any selected band lacks a nodata value.
-        # Assumes all selected bands share one storage dtype (always true for a raster
-        # pyramids builds — `from_array` is uniform and GTiff forbids mixed per-band
-        # dtypes). `values.dtype` is then GDAL's single read dtype, matching the one
-        # `gdal2xyz` casts every band to; on a hypothetical mixed-dtype handle the two
-        # could differ, but pyramids never constructs one.
+        # The match holds while the bands share one storage dtype, as in every raster
+        # `from_array` builds and every GTiff. On a mixed one, such as a VRT of an int16
+        # and a float32 file, the values come back in the bands' common dtype, where
+        # `gdal2xyz` casts every band to the dtype of the raster's first one.
         values, rows, cols = self._flatten_cells(selected, unpack=False)
         nodata = [ds.no_data_value[b] for b in selected]
         if None not in nodata:
@@ -3848,20 +3704,21 @@ class _IO(_Engine["Dataset"]):
         """Encode an elevation band into terrain-RGB raster or XYZ tiles.
 
         Packs a single-band DEM (heights in metres) into the R/G/B channels of
-        8-bit imagery so browser/GPU engines (MapLibre ``raster-dem``, deck.gl,
+        8-bit imagery so browser/GPU engines (MapLibre `raster-dem`, deck.gl,
         Cesium) can decode elevation and render 3-D terrain. The source is
         reprojected to Web Mercator (EPSG:3857) when it is not already.
 
-        Two encodings are supported (the decoder formulae are exact inverses):
+        Two encodings are supported (decoding gives the height back to within half an
+        `interval` for mapbox, and 1/256 m for terrarium):
 
-        - ``"mapbox"`` (Mapbox Terrain-RGB) — with
-          ``v = round((height - base_val) / interval)``: ``R = (v >> 16) & 255``,
-          ``G = (v >> 8) & 255``, ``B = v & 255``. Decode:
-          ``height = base_val + (R*65536 + G*256 + B) * interval``.
-        - ``"terrarium"`` (Mapzen) — with ``v = height + 32768``:
-          ``R = floor(v / 256)``, ``G = floor(v) % 256``,
-          ``B = floor((v - floor(v)) * 256)``. Decode:
-          ``height = (R*256 + G + B/256) - 32768``.
+        - `"mapbox"` (Mapbox Terrain-RGB) — with
+          `v = round((height - base_val) / interval)`: `R = (v >> 16) & 255`,
+          `G = (v >> 8) & 255`, `B = v & 255`. Decode:
+          `height = base_val + (R*65536 + G*256 + B) * interval`.
+        - `"terrarium"` (Mapzen) — with `v = height + 32768`:
+          `R = floor(v / 256)`, `G = floor(v) % 256`,
+          `B = floor((v - floor(v)) * 256)`. Decode:
+          `height = (R*256 + G + B/256) - 32768`.
 
         No-data pixels are written fully transparent (RGBA alpha 0); a source
         without a no-data value yields plain RGB. Elevations outside the
@@ -3880,50 +3737,52 @@ class _IO(_Engine["Dataset"]):
                 With `tiles=True` it is instead the root directory of the
                 `{z}/{x}/{y}.png` pyramid (created if missing) and no driver
                 is resolved from it.
-            encoding: ``"mapbox"`` (default) or ``"terrarium"``,
+            encoding: `"mapbox"` (default) or `"terrarium"`,
                 case-insensitive.
-            tiles: ``True`` (default) writes an XYZ PNG pyramid;
-                ``False`` writes one RGB(A) raster.
-            min_zoom: Lowest XYZ zoom to write. Default ``0``.
-            max_zoom: Highest XYZ zoom. ``None`` (default) derives it from the
+            tiles: `True` (default) writes an XYZ PNG pyramid;
+                `False` writes one RGB(A) raster.
+            min_zoom: Lowest XYZ zoom to write. Default `0`.
+            max_zoom: Highest XYZ zoom. `None` (default) derives it from the
                 source pixel size.
-            tile_size: Tile edge in pixels. Default ``256``.
-            base_val: Mapbox base elevation mapping to RGB ``(0, 0, 0)``.
-                Default ``-10000.0``. Ignored for terrarium.
-            interval: Mapbox metres-per-encoded-unit. Default ``0.1``. Ignored
+            tile_size: Tile edge in pixels. Default `256`.
+            base_val: Mapbox base elevation mapping to RGB `(0, 0, 0)`.
+                Default `-10000.0`. Ignored for terrarium.
+            interval: Mapbox metres-per-encoded-unit. Default `0.1`. Ignored
                 for terrarium.
             resampling: Resampling for reprojection / tile warping. Default
-                ``"bilinear"``. Governs the reprojection and the per-tile warp;
+                `"bilinear"`. Governs the reprojection and the per-tile warp;
                 the overview pyramid built for tiling always decimates with
-                ``"average"``, which suits continuous elevation.
-            band: Zero-based elevation band index. Default ``0``.
+                `"average"`, which suits continuous elevation.
+            band: Zero-based elevation band index. Default `0`.
 
         Returns:
-            Path: The written file (``tiles=False``) or the tile-root directory
-            (``tiles=True``).
+            Path: The written file (`tiles=False`) or the tile-root directory
+            (`tiles=True`).
 
         Notes:
-            With ``tiles=True`` the source is first copied to a temporary GTiff
+            With `tiles=True` the source is first copied to a temporary GTiff
             in the system temp directory and given an overview pyramid, then
             removed when the call returns. Tiling otherwise reads the source
             once per tile per zoom level, re-warping from the original every
             time. Budget disk -- not memory -- for roughly the size of the
             reprojected raster plus a third for its pyramid. Tiles below the
-            source's native zoom are resampled from those ``"average"``
+            source's native zoom are resampled from those `"average"`
             overviews, so their encoded elevations differ slightly from a warp
             of the full-resolution pixels.
 
         Raises:
-            ValueError: ``encoding`` is not ``"mapbox"``/``"terrarium"``,
-                ``resampling`` is unknown, ``interval <= 0`` (mapbox),
-                ``min_zoom < 0``, or ``max_zoom < min_zoom``.
+            ValueError: `encoding` is not `"mapbox"`/`"terrarium"`, `band` is
+                out of range, `resampling` is unknown, `interval <= 0` (mapbox),
+                or, with `tiles=True`, `min_zoom < 0` or `max_zoom < min_zoom`.
             DriverNotExistError: `tiles=False` and `path` has no extension,
                 or one the driver catalog does not know.
-            FailedToSaveError: The resolved driver refused the write.
+            RuntimeError: GDAL refused the write, for example because the
+                directory of a single output file does not exist.
+            FailedToSaveError: The same, when GDAL exceptions are switched off.
 
         Examples:
             - Encode a small DEM to a single terrain-RGB PNG (the write is
-              tagged ``+SKIP`` — it touches GDAL/disk):
+              tagged `+SKIP` — it touches GDAL/disk):
 
                 ```python
                 >>> import numpy as np
@@ -3939,329 +3798,22 @@ class _IO(_Engine["Dataset"]):
                 ```
 
         See Also:
-            - :meth:`to_xyz`: Export band values as a lon/lat point table.
-            - :meth:`to_cog`: Write a Cloud-Optimized GeoTIFF.
+            - `to_xyz`: Export band values as a lon/lat point table.
+            - `to_cog`: Write a Cloud-Optimized GeoTIFF.
         """
-        encoding = encoding.lower().strip()
-        if encoding not in _TERRAIN_RGB_ENCODINGS:
-            raise ValueError(
-                f"encoding must be one of {_TERRAIN_RGB_ENCODINGS}, got {encoding!r}."
-            )
-        if encoding == "mapbox" and interval <= 0:
-            raise ValueError(
-                f"interval must be positive for mapbox encoding, got {interval}."
-            )
-        if tiles:
-            # Ahead of the reprojection and the staging, so a bad zoom range
-            # costs nothing. `_terrain_rgb_tiles` re-checks once `max_zoom` is
-            # resolved from the source resolution.
-            _validate_zoom_range(min_zoom, max_zoom)
-        validate_band_index(band, self._ds.band_count)
-        # Validate the resampling name once (also reused by the per-tile warp).
-        resample_alg = resolve_resampling(resampling)
-        source = (
-            self._ds
-            if self._ds.epsg == 3857
-            else self._ds._to_crs(3857, method=resampling)
-        )
-        staged = None
-        scratch_dir: str | None = None
-        try:
-            if tiles:
-                # Tiling reads the source once per tile per zoom level. Two costs
-                # to remove: `to_crs` hands back a warped VRT that re-warps from
-                # the original on every read, and without a pyramid every
-                # low-zoom tile resamples full-resolution pixels.
-                #
-                # Staged on disk, not in /vsimem or MEM. Both of those are
-                # process memory, so either would hold the whole reprojected
-                # raster in the heap -- and `to_terrain_rgb` is most often
-                # pointed at a continental DEM, where that is an allocation
-                # failure rather than a slowdown. An on-disk GTiff streams, and
-                # carries its overviews in the same file. Applied whether or not
-                # a reprojection happened: a source already in EPSG:3857 needs
-                # the pyramid just as much, and skipping it left the common
-                # pre-prepared case paying full-resolution reads per tile.
-                scratch_dir = tempfile.mkdtemp(prefix="pyramids_terrain_rgb_")
-                scratch_path = str(Path(scratch_dir) / "source.tif")
-                staged = gdal.GetDriverByName("GTiff").CreateCopy(
-                    scratch_path, source.raster
+        return self._ds.terrain.to_terrain_rgb(
+            path,
+            encoding=TerrainEncoding(encoding, base_val=base_val, interval=interval),
+            pyramid=(
+                TilePyramidSpec(
+                    tile_size=tile_size, min_zoom=min_zoom, max_zoom=max_zoom
                 )
-                levels = _overview_levels_for_tiling(
-                    staged.RasterXSize, staged.RasterYSize, tile_size
-                )
-                if levels:
-                    staged.BuildOverviews(_OVERVIEW_RESAMPLING_FOR_TILES, list(levels))
-                source = self._ds.__class__(staged)
-                result = self._terrain_rgb_tiles(
-                    source,
-                    Path(path),
-                    band=band,
-                    encoding=encoding,
-                    base_val=base_val,
-                    interval=interval,
-                    min_zoom=min_zoom,
-                    max_zoom=max_zoom,
-                    tile_size=tile_size,
-                    resample_alg=resample_alg,
-                )
-            else:
-                result = self._terrain_rgb_single(
-                    source,
-                    Path(path),
-                    band=band,
-                    encoding=encoding,
-                    base_val=base_val,
-                    interval=interval,
-                )
-        finally:
-            if scratch_dir is not None:
-                # Close explicitly rather than relying on the refcount:
-                # Windows refuses to unlink a file GDAL still holds open, and on
-                # the failure path the propagating exception's traceback keeps
-                # the frame -- and any handle it names -- alive past this block.
-                # `ignore_errors` so a cleanup that still fails leaves a stray
-                # temp directory rather than replacing the exception the caller
-                # needs to see. The staging sits inside the `try` so a failure
-                # between the copy and the tiling -- an allocation failure in
-                # `CreateCopy`, an unsupported `BuildOverviews` -- is cleaned up
-                # too.
-                del source
-                if staged is not None:
-                    staged.Close()
-                    staged = None
-                shutil.rmtree(scratch_dir, ignore_errors=True)
-        return result
-
-    @staticmethod
-    def _terrain_byte_dataset(
-        stack: np.ndarray, geotransform: tuple, projection: str
-    ) -> gdal.Dataset:
-        """Build an in-memory Byte GDAL dataset from a ``(bands, rows, cols)`` stack."""
-        n_bands, rows, cols = stack.shape
-        mem = gdal.GetDriverByName("MEM").Create("", cols, rows, n_bands, gdal.GDT_Byte)
-        mem.SetGeoTransform(geotransform)
-        if projection:
-            mem.SetProjection(projection)
-        for index in range(n_bands):
-            mem.GetRasterBand(index + 1).WriteArray(stack[index])
-        if n_bands == 4:
-            mem.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
-        return mem
-
-    def _terrain_rgb_single(
-        self,
-        source: Dataset,
-        path: Path,
-        *,
-        band: int,
-        encoding: str,
-        base_val: float,
-        interval: float,
-    ) -> Path:
-        """Write one RGB(A) terrain raster in the format its extension names.
-
-        The heights are the band's physical values (`read_array`'s default), and the
-        gap is handed to the encoder as the sentinel in those units
-        (`_Analysis._physical_no_data`), so a packed DEM's gaps stay transparent.
-
-        Args:
-            source: The EPSG:3857 raster to encode.
-            path: Destination file; its extension selects the driver.
-            band: Zero-based elevation band index.
-            encoding: `"mapbox"` or `"terrarium"`.
-            base_val: Mapbox base elevation.
-            interval: Mapbox metres per encoded unit.
-
-        Returns:
-            Path: `path`, once written.
-
-        Raises:
-            DriverNotExistError: `path` has no extension, or one the driver catalog
-                does not know.
-            FailedToSaveError: The resolved driver refused the write.
-        """
-        elevation = np.asarray(source._read_array(band=band), dtype=float)
-        # The sentinel in the units `elevation` is in. The terrain encoder looks for it
-        # to make those cells transparent; the stored `-9999` is never present in a
-        # packed band's physical read, so the gap was encoded as opaque terrain.
-        stack = _terrain_rgba_stack(
-            elevation,
-            source.analysis._physical_no_data(band),
-            encoding=encoding,
-            base_val=base_val,
-            interval=interval,
-        )
-        mem = self._terrain_byte_dataset(
-            stack, source.geotransform, source.raster.GetProjection()
-        )
-        # From the extension for every format, not just PNG: `.jpg` fell into
-        # the GTiff branch and wrote a GTiff named .jpg. `for_copy` because
-        # this writes with CreateCopy, which PNG and JPEG support.
-        driver = resolve_output_driver(path, for_copy=True)
-        out = gdal.GetDriverByName(driver).CreateCopy(str(path), mem)
-        if out is None:
-            raise FailedToSaveError(
-                f"GDAL could not write the terrain-RGB raster to {path}."
-            )
-        out.FlushCache()
-        return path
-
-    def _terrain_rgb_tiles(
-        self,
-        source: Dataset,
-        path: Path,
-        *,
-        band: int,
-        encoding: str,
-        base_val: float,
-        interval: float,
-        min_zoom: int,
-        max_zoom: int | None,
-        tile_size: int,
-        resample_alg: int,
-    ) -> Path:
-        """Write an XYZ ``{z}/{x}/{y}.png`` terrain-RGB pyramid; return the root."""
-        gt = source.geotransform
-        west, north = gt[0], gt[3]
-        east = west + source.columns * gt[1]
-        south = north + source.rows * gt[5]
-        if max_zoom is None:
-            max_zoom = self._native_terrain_zoom(abs(gt[1]), tile_size, min_zoom)
-        _validate_zoom_range(min_zoom, max_zoom)
-        nodata = source.no_data_value[band]
-        path.mkdir(parents=True, exist_ok=True)
-        for zoom in range(min_zoom, max_zoom + 1):
-            for x, y in self._terrain_tile_indices(zoom, west, south, east, north):
-                self._write_terrain_tile(
-                    source,
-                    path,
-                    zoom,
-                    x,
-                    y,
-                    band=band,
-                    tile_size=tile_size,
-                    encoding=encoding,
-                    base_val=base_val,
-                    interval=interval,
-                    resample_alg=resample_alg,
-                    nodata=nodata,
-                )
-        return path
-
-    @staticmethod
-    def _native_terrain_zoom(pixel_size: float, tile_size: int, min_zoom: int) -> int:
-        """XYZ zoom whose tile resolution matches the pixel size (>= ``min_zoom``)."""
-        world = 2 * _WEB_MERCATOR_HALF_EXTENT
-        zoom = round(math.log2(world / (tile_size * pixel_size)))
-        return max(min_zoom, int(zoom))
-
-    @staticmethod
-    def _terrain_tile_indices(
-        zoom: int, west: float, south: float, east: float, north: float
-    ) -> Generator[tuple[int, int]]:
-        """Yield the ``(x, y)`` XYZ tile indices covering the 3857 bounds at `zoom`."""
-        n_tiles = 2**zoom
-        radius = _WEB_MERCATOR_HALF_EXTENT
-        span = (2 * radius) / n_tiles
-        # Pull the east/south edges in by a sliver so bounds that fall exactly on
-        # a tile boundary do not spill into an extra empty tile.
-        eps = span * 1e-9
-        x_min = max(0, int(math.floor((west + radius) / span)))
-        x_max = min(n_tiles - 1, int(math.floor((east - eps + radius) / span)))
-        y_min = max(0, int(math.floor((radius - north) / span)))
-        y_max = min(n_tiles - 1, int(math.floor((radius - south - eps) / span)))
-        for x in range(x_min, x_max + 1):
-            for y in range(y_min, y_max + 1):
-                yield x, y
-
-    def _write_terrain_tile(
-        self,
-        source: Dataset,
-        root: Path,
-        zoom: int,
-        x: int,
-        y: int,
-        *,
-        band: int,
-        tile_size: int,
-        encoding: str,
-        base_val: float,
-        interval: float,
-        resample_alg: int,
-        nodata: float | None,
-    ) -> None:
-        """Warp one XYZ tile from `source`, encode it, write `root/z/x/y.png`.
-
-        The warp moves the band's stored counts, so `nodata` -- the stored sentinel --
-        is its `dstNodata`. The warped tile is then unpacked with `source`'s own recipe
-        (`Dataset._effective_packing`) and handed to the encoder with the sentinel in
-        physical units, so a packed DEM is encoded as heights and its gaps -- with the
-        tile's area outside the raster, which the warp fills with `nodata` -- stay
-        transparent.
-
-        Args:
-            source: The staged EPSG:3857 raster.
-            root: Root directory of the tile pyramid.
-            zoom: Zoom level.
-            x: Tile column index.
-            y: Tile row index.
-            band: Zero-based elevation band index.
-            tile_size: Tile edge in pixels.
-            encoding: `"mapbox"` or `"terrarium"`.
-            base_val: Mapbox base elevation.
-            interval: Mapbox metres per encoded unit.
-            resample_alg: GDAL resampling constant for the warp.
-            nodata: The band's declared (stored) no-data value, or `None`.
-
-        Raises:
-            FailedToSaveError: GDAL could not warp the tile or write its PNG.
-        """
-        west, south, east, north = _xyz_bounds_3857(zoom, x, y)
-        warp_kwargs: dict[str, Any] = {
-            "format": "MEM",
-            "outputBounds": (west, south, east, north),
-            "width": tile_size,
-            "height": tile_size,
-            "resampleAlg": resample_alg,
-        }
-        if nodata is not None:
-            warp_kwargs["dstNodata"] = nodata
-        warped = gdal.Warp("", source.raster, **warp_kwargs)
-        if warped is None:
-            raise FailedToSaveError(
-                f"GDAL could not warp the terrain-RGB tile {zoom}/{x}/{y}."
-            )
-        # The warp moves stored counts (GDAL carries the band's scale through it), so the
-        # tile is unpacked here and matched against the sentinel in the same units --
-        # otherwise a packed DEM was encoded as counts, a hundred times the real height.
-        scale, offset = source._effective_packing(band)
-        elevation = np.asarray(
-            apply_unpack(
-                np.asarray(warped.GetRasterBand(band + 1).ReadAsArray(), dtype=float),
-                scale,
-                offset,
+                if tiles
+                else None
             ),
-            dtype=float,
+            resampling=resampling,
+            band=band,
         )
-        stack = _terrain_rgba_stack(
-            elevation,
-            source.analysis._physical_no_data(band),
-            encoding=encoding,
-            base_val=base_val,
-            interval=interval,
-        )
-        mem = self._terrain_byte_dataset(
-            stack, warped.GetGeoTransform(), warped.GetProjection()
-        )
-        tile_dir = root / str(zoom) / str(x)
-        tile_dir.mkdir(parents=True, exist_ok=True)
-        out = gdal.GetDriverByName("PNG").CreateCopy(str(tile_dir / f"{y}.png"), mem)
-        if out is None:
-            raise FailedToSaveError(
-                f"GDAL could not write terrain-RGB tile {zoom}/{x}/{y}.png."
-            )
-        out.FlushCache()
 
     @property
     def overview_count(self) -> list[int]:
@@ -4995,20 +4547,26 @@ class _IO(_Engine["Dataset"]):
         GDAL derives the scaled geotransform itself. Everything else is materialised
         into an in-memory `Dataset`, with the geotransform scaled here: a handle GDAL
         cannot reopen by name (a `from_array` raster with no path, a `NetCDFBase`
-        variable view), a name that no longer reopens to this grid, and any level GDAL
-        refuses to describe.
+        variable view), a name that no longer reopens to this grid, a netCDF whose
+        geotransform is not the one GDAL reports, and any level GDAL refuses to
+        describe.
+
+        The lazy form reads the file as it is on disk. Levels built into a GeoTIFF
+        opened with `read_only=False` are not there until that dataset is closed: until
+        then they read as no-data here, or as 0 where none is declared. Close and reopen
+        it before calling this.
 
         The result is a **read-only view** of the parent's pixels: it is detached from
         the parent handle and carries its own GDAL handle, which the caller owns and
         should `close()` — until it is closed it keeps the parent file open, so on
         Windows the file cannot be deleted. Neither form carries a path of its own, so
-        `read_array(threadsafe=True)` and pickling it raise, and `read_array(chunks=...)`
-        returns a graph that raises when it is computed; call `to_file()` first if you
-        need any of those. `create_overviews()` on the lazily described form raises
-        `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the
-        external sidecar it would need — while the materialised form builds its levels in
-        RAM and works. The `read_only` label stops pixel writes; metadata setters still work,
-        since a pathless handle cannot spill a PAM sidecar. A `NetCDFBase` variable view
+        `read_array(thread_safe=True)`, `read_array(chunks=...)` and pickling it raise;
+        call `to_file()` first if you need any of those. `create_overviews()` on the
+        lazily described form raises `OverviewTargetError` for the same reason — a plain
+        VRT has nowhere to put the external sidecar it would need — while the
+        materialised form builds its levels in RAM and works. The `read_only` label stops
+        pixel writes; metadata setters still work, since a pathless handle cannot spill a
+        PAM sidecar. A `NetCDFBase` variable view
         returns a plain `Dataset` — an overview level is an ordinary raster, not a
         NetCDFBase container — and only a real mapping of dataset metadata is carried, so a
         container's structured attributes stay behind. While the materialised form is
@@ -5052,7 +4610,7 @@ class _IO(_Engine["Dataset"]):
               decimation) as a `Dataset`:
               ```python
               >>> from pyramids.dataset import Dataset
-              >>> dataset = Dataset.read_file("dem.tif", read_only=False)  # doctest: +SKIP
+              >>> dataset = Dataset.read_file("dem.tif")  # doctest: +SKIP
               >>> dataset.io.create_overviews()  # doctest: +SKIP
               >>> overview = dataset.io.get_overview_dataset(overview_index=1)  # doctest: +SKIP
               >>> overview.cell_size  # doctest: +SKIP
@@ -5108,42 +4666,28 @@ class _IO(_Engine["Dataset"]):
         return overview
 
     def _reopenable_source(self) -> str | None:
-        """Return a name that provably reopens *this* raster, or `None`.
+        """Return a name an overview level can be described by, or `None`.
 
-        The lazy path describes the level by name, so the name has to be an identity,
-        not a label. `Dataset.file_name` is not: `from_bytes(data, name="dem.tif")`
-        stamps a cosmetic label, so trusting it hands back the overview of whatever
-        `dem.tif` happens to sit in the process's working directory — silently, with no
-        error. A classic `NETCDF:"/data/x.nc":tos` subdataset string mangles the same
-        way. GDAL's own description survives both, so start there, then prove it by
-        reopening and comparing the grid; anything that fails falls back to being
-        materialised, which is always correct.
+        `RasterBase._reopenable_name` finds a name that reopens to the same grid. A level
+        described by that name also takes its georeferencing from GDAL, so the name is
+        only usable when GDAL's geotransform is also this dataset's. `NetCDFBase` derives
+        its own from the coordinate arrays, and the two can differ.
+
+        The level is opened without the dataset's open options, so the name is checked
+        without them too.
 
         Returns:
             str | None: A name that reopens to the same grid, or `None` to materialise.
         """
-        description = self._ds.raster.GetDescription()
-        source = None
-        if description and self._ds.driver_type != "memory":
-            try:
-                with self._ds._cloud_config():
-                    candidate = gdal.OpenEx(description)
-            except RuntimeError:
-                candidate = None
-            if candidate is not None:
-                same_grid = (
-                    candidate.RasterXSize == self._ds.columns
-                    and candidate.RasterYSize == self._ds.rows
-                    and candidate.RasterCount == self._ds.band_count
-                    and np.allclose(
-                        candidate.GetGeoTransform(),
-                        tuple(self._ds.geotransform),
-                        rtol=0,
-                        atol=1e-9,
-                    )
-                )
-                source = description if same_grid else None
-        return source
+        name = self._ds._reopenable_name(with_open_options=False)
+        if name is not None and not np.allclose(
+            self._ds.raster.GetGeoTransform(),
+            tuple(self._ds.geotransform),
+            rtol=0,
+            atol=1e-9,
+        ):
+            name = None
+        return name
 
     def _carry_overview_metadata(self, overview: Dataset, selection: list[int]) -> None:
         """Copy the parent's per-band properties and dataset metadata onto a level.
@@ -5200,7 +4744,7 @@ class _IO(_Engine["Dataset"]):
         scales the geotransform itself. That dataset is then wrapped in a VRT, which is
         what makes the result **self-describing**: `OpenEx` alone returns a handle whose
         description is still the *parent's* path, so every pyramids path that reopens by
-        name — `read_array(threadsafe=True)`, `read_array(chunks=...)`, `__reduce__` —
+        name — `read_array(thread_safe=True)`, `read_array(chunks=...)`, `__reduce__` —
         would silently read the full-resolution raster while the object reported the
         level's shape. The VRT records `<OpenOptions><OOI key="OVERVIEW_LEVEL">` and
         carries no path of its own, so those shortcuts are structurally unavailable.
@@ -5247,13 +4791,14 @@ class _IO(_Engine["Dataset"]):
     def _overview_dataset_from_array(
         self, selection: list[int], band: int | None, overview_index: int
     ) -> Dataset:
-        """Materialise one overview level of a nameless raster into a new `Dataset`.
+        """Materialise one overview level into a new in-memory `Dataset`.
 
-        Only a handle GDAL cannot reopen by name reaches this path — a nameless `MEM`
-        raster, or a NetCDF variable view — so it cannot be described by a VRT. Reads
-        each selected band's overview directly rather than through
-        `read_overview_array`, whose all-bands branch sizes its buffer from overview 0
-        and so cannot serve a higher `overview_index`.
+        Used when the level cannot be described by name: `_reopenable_source` found no
+        usable name — a nameless `MEM` raster, a NetCDF variable view, a raster whose
+        georeferencing is not GDAL's — or GDAL refused to describe the level. Reads each
+        selected band's overview directly rather than through `read_overview_array`,
+        which unpacks a CF-packed band; the copy holds the stored values, as the VRT form
+        does.
 
         Args:
             selection: The 0-based band indices to read.
@@ -5410,18 +4955,6 @@ class _IO(_Engine["Dataset"]):
                 raise ValueError(
                     "Some bands do not have overviews, please create overviews first"
                 )
-            # read the array from the first overview to get the size of the array.
-            ovr_arr = np.asarray(self.get_overview(0, 0).ReadAsArray())
-            arr: np.ndarray = np.ones(
-                (
-                    self._ds.band_count,
-                    ovr_arr.shape[0],
-                    ovr_arr.shape[1],
-                ),
-                dtype=self._ds.numpy_dtype[0],
-            )
-            for i in range(self._ds.band_count):
-                arr[i, :, :] = self.get_overview(i, overview_index).ReadAsArray()
         else:
             validate_band_index(band, self._ds.band_count)
             if band is None:
@@ -5430,12 +4963,18 @@ class _IO(_Engine["Dataset"]):
                 raise ValueError(
                     f"band {band} has no overviews, please create overviews first"
                 )
-            arr = np.asarray(self.get_overview(band, overview_index).ReadAsArray())
+        # `_stack_bands` sizes the stack from the planes it reads, so it always has the
+        # shape of the level that was asked for.
+        arr = _stack_bands(
+            lambda index: self.get_overview(index, overview_index).ReadAsArray(),
+            band,
+            self._ds.band_count,
+        )
         # Physical units, like `read_array`. `_Analysis._read_plot_array` routes
         # `plot(overview=True)` through here, so leaving it in stored counts drew the
-        # same raster on two different colour scales depending on that flag. The
-        # all-bands branch above allocates at the stored dtype and fills it band by
-        # band, so the transform is applied once, at the end, over the whole stack.
+        # same raster on two different colour scales depending on that flag.
+        # `_stack_bands` returns stored counts, so the transform is applied once, over
+        # the whole stack.
         return np.asarray(
             self._apply_scale_offset(arr, band if arr.ndim == 2 else None)
         )

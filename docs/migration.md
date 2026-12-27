@@ -195,6 +195,21 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**One tolerance decides when an edge is on a grid line: a millionth of a cell.** `io.read_array(bbox=...)`,
+`spatial.crop(bbox=...)` and `Dataset.from_features(snap_to_template=True)` used a billionth, and `merge_rasters` a
+millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
+error, and a box exactly on the grid could come back with an extra row or column. An edge less than a millionth of a
+cell past a line now counts as on it ([#2010](https://github.com/serapeum-org/pyramids-core/issues/2010)).
+
+**`merge_rasters` accepts rotated rasters.** Tiles cut from one rotated grid used to fail, and now merge on that grid
+without resampling. A rotated raster beside north-up ones used to be left out of the mosaic, with only a GDAL warning,
+and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
+([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
+
+**`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
+still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
+([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).
+
 **`vector.to_geodataframe(mask=...)` takes every cell the mask overlaps, without a warning.** `touch=True`, the
 default, used to do nothing: the cells were those whose centre the mask holds, as with `touch=False`. A small mask
 that holds no centre raised, and now gives the cells it is in. Pass `touch=False` for the old rows. `spatial.crop` is

@@ -11,14 +11,14 @@ package's existing driver table, rather than a hardcoded map. Two failures are
 kept distinct, because they need different answers from the caller:
 
 * the catalog has never heard of the extension -> :class:`DriverNotExistError`
-* the driver exists but cannot ``Create`` -> :class:`FileFormatNotSupportedError`
+* the driver exists but cannot `Create` -> :class:`FileFormatNotSupportedError`
 
 The second case is real: `PNG` and `JP2OpenJPEG` are write-by-copy only, so a
 constructor that builds with `Create` — `Dataset.from_array`,
 `Dataset.create_empty` — cannot produce them. That is the *default* gate, not
 the whole story: the package has as many write paths that go through
 `CreateCopy` or `gdal.Translate` (`Dataset.copy`, `Dataset.to_file`,
-`Vectorize.translate`, `Bands.change_no_data_value`, `IO.to_terrain_rgb`), and
+`Vectorize.translate`, `Bands.change_no_data_value`, `Terrain.to_terrain_rgb`), and
 those copy a copy-only format perfectly well. They pass `for_copy=True` to
 skip the `Create` check while keeping the extension lookup and its
 unknown-format error identical, so one resolver serves both kinds of writer and

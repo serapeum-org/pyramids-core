@@ -39,7 +39,7 @@ def make_request(**overrides) -> ReadRequest:
         "fill_value": None,
         "masked": False,
         "unpack": True,
-        "threadsafe": False,
+        "thread_safe": False,
     }
     base.update(overrides)
     return ReadRequest(**base)
@@ -75,7 +75,7 @@ class TestReadRequest:
             {"chunks": 4},
             {"out_shape": (4, 4), "resampling": "bilinear"},
             {"boundless": True, "fill_value": 0},
-            {"threadsafe": True},
+            {"thread_safe": True},
         ):
             assert make_request(unpack=False, **combo).unpack is False, (
                 f"unpack should round-trip alongside {combo}"
@@ -154,23 +154,23 @@ class TestReadRequest:
         with pytest.raises(NotImplementedError, match="out_shape"):
             make_request(boundless=True, out_shape=(4, 4))
 
-    def test_boundless_with_threadsafe_raises_not_implemented(self):
-        """``boundless`` + ``threadsafe`` is a ``NotImplementedError`` (guard 4).
+    def test_boundless_with_thread_safe_raises_not_implemented(self):
+        """`boundless` + `thread_safe` is a `NotImplementedError` (guard 4).
 
         Test scenario:
             The boundless read uses the shared handle, defeating isolation.
         """
-        with pytest.raises(NotImplementedError, match="threadsafe=True"):
-            make_request(boundless=True, threadsafe=True)
+        with pytest.raises(NotImplementedError, match="thread_safe=True"):
+            make_request(boundless=True, thread_safe=True)
 
-    def test_out_shape_with_threadsafe_raises_not_implemented(self):
-        """``out_shape`` + ``threadsafe`` is a ``NotImplementedError`` (guard 5).
+    def test_out_shape_with_thread_safe_raises_not_implemented(self):
+        """`out_shape` + `thread_safe` is a `NotImplementedError` (guard 5).
 
         Test scenario:
             The decimated read uses the shared handle, defeating isolation.
         """
-        with pytest.raises(NotImplementedError, match="threadsafe=True"):
-            make_request(out_shape=(4, 4), threadsafe=True)
+        with pytest.raises(NotImplementedError, match="thread_safe=True"):
+            make_request(out_shape=(4, 4), thread_safe=True)
 
     def test_resampling_without_out_shape_raises_value_error(self):
         """A non-nearest ``resampling`` without ``out_shape`` is a ``ValueError`` (guard 6).
@@ -195,18 +195,18 @@ class TestReadRequest:
             "resampling should round-trip with out_shape"
         )
 
-    def test_ordering_boundless_out_shape_beats_threadsafe(self):
+    def test_ordering_boundless_out_shape_beats_thread_safe(self):
         """A multiply-invalid request raises the earliest-checked guard.
 
         Test scenario:
-            ``boundless`` + ``out_shape`` + ``threadsafe`` trips guard 3
-            (out_shape) before guard 4 (threadsafe), so the ``out_shape`` message
+            `boundless` + `out_shape` + `thread_safe` trips guard 3
+            (out_shape) before guard 4 (thread_safe), so the `out_shape` message
             wins — matching the original inline check order.
         """
         with pytest.raises(NotImplementedError, match="out_shape") as exc:
-            make_request(boundless=True, out_shape=(4, 4), threadsafe=True)
-        assert "threadsafe" not in str(exc.value), (
-            f"guard 3 (out_shape) must fire before guard 4 (threadsafe): {exc.value}"
+            make_request(boundless=True, out_shape=(4, 4), thread_safe=True)
+        assert "thread_safe" not in str(exc.value), (
+            f"guard 3 (out_shape) must fire before guard 4 (thread_safe): {exc.value}"
         )
 
     def test_ordering_fill_value_beats_resampling(self):
