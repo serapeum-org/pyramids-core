@@ -172,6 +172,17 @@ def configure(
             'YES'
 
             ```
+        - The options stay set for the whole process. Clear the ones you no longer want:
+            ```python
+            >>> from osgeo import gdal
+            >>> from pyramids import configure
+            >>> applied = configure(cloud_defaults=True, aws={"aws_unsigned": True})
+            >>> for option in applied:
+            ...     gdal.SetConfigOption(option, None)
+            >>> print(gdal.GetConfigOption("GDAL_HTTP_MAX_RETRY"))
+            None
+
+            ```
     """
     env: dict[str, str] = {}
     if cloud_defaults:
