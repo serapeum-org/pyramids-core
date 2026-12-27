@@ -235,3 +235,25 @@ def test_the_vector_metadata_readers_share_one_path_check():
         assert f'_resolve_vector_path(path, "{caller}")' in read, (
             f"feature/_read.py: {caller} no longer resolves its path with `_resolve_vector_path`."
         )
+
+
+def test_scratch_vector_layers_come_from_the_ogr_bridge():
+    """Only `feature/_ogr.py` creates an in-memory OGR datasource (#2045).
+
+    `scratch_layer` closes the datasource when its block ends. A datasource created by hand is
+    released whenever its last reference goes, which nothing states or checks.
+    """
+    creators = sorted(
+        p for p, text in _sources().items() if ".CreateDataSource(" in text
+    )
+    assert creators == ["src/pyramids/feature/_ogr.py"], (
+        f"an OGR datasource is created by hand in {creators}. Use `scratch_layer` from "
+        f"pyramids.feature._ogr (#2045)."
+    )
+
+    vectorize = _read("dataset/engines/vectorize.py")
+    calls = vectorize.count("_feature_ogr.scratch_layer(")
+    assert calls == 2, (
+        f"engines/vectorize.py uses scratch_layer {calls} time(s), not the 2 of polygonize and "
+        f"contour."
+    )

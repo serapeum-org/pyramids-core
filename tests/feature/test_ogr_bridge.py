@@ -1,6 +1,6 @@
 """Tests for the private OGR bridge ``pyramids.feature._ogr``.
 
-The module exposes four internal helpers used by ``FeatureCollection``
+The module exposes five internal helpers used by ``FeatureCollection``
 methods that need a GDAL/OGR object without leaking one into the
 public API:
 
@@ -11,6 +11,8 @@ public API:
   GDAL API can read from.
 - ``datasource_to_gdf`` — materializes an OGR DataSource back into a
   ``GeoDataFrame``.
+- ``scratch_layer`` — context manager yielding an empty in-memory layer for a
+  GDAL algorithm to write to.
 
 These tests cover shape/uniqueness invariants, both ``gdal_dataset``
 toggles on ``as_datasource``, cleanup guarantees (paths unlinked even
@@ -21,6 +23,7 @@ style OGR DataSource for ``datasource_to_gdf``.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 
@@ -38,6 +41,7 @@ from pyramids.feature._ogr import (
     as_datasource,
     as_vsimem_path,
     datasource_to_gdf,
+    scratch_layer,
 )
 
 pytestmark = pytest.mark.core
@@ -845,3 +849,59 @@ class TestReadFileHealingCrs:
         empty = gpd.GeoDataFrame(geometry=[])
         with pytest.raises(PyprojCRSError):
             FeatureCollection(empty, crs="not-a-crs")
+
+
+class TestScratchLayer:
+    """`scratch_layer` yields an empty in-memory layer and closes it on exit."""
+
+    @pytest.fixture
+    def srs(self) -> osr.SpatialReference:
+        """UTM zone 36N."""
+        reference = osr.SpatialReference()
+        reference.ImportFromEPSG(32636)
+        return reference
+
+    def test_the_layer_has_the_requested_name_crs_and_type(self, srs):
+        """The name, SRS and geometry type reach the only layer of the datasource."""
+        with scratch_layer("lines", srs=srs, geom_type=ogr.wkbLineString) as (
+            datasource,
+            layer,
+        ):
+            assert datasource.GetLayerCount() == 1
+            assert layer.GetName() == "lines"
+            assert layer.GetGeomType() == ogr.wkbLineString
+            assert layer.GetSpatialRef().GetAuthorityCode(None) == "32636"
+            assert layer.GetFeatureCount() == 0
+
+    def test_the_defaults_match_a_bare_create_layer(self):
+        """Without a type the layer accepts any geometry, and without an SRS it has none."""
+        with scratch_layer("any", srs=None) as (_, layer):
+            assert layer.GetGeomType() == ogr.wkbUnknown
+            assert layer.GetSpatialRef() is None
+
+    def test_features_can_be_read_back_inside_the_block(self, srs):
+        """What was written to the layer reaches `datasource_to_gdf`."""
+        with scratch_layer("points", srs=srs) as (datasource, layer):
+            layer.CreateField(ogr.FieldDefn("v", ogr.OFTInteger))
+            feature = ogr.Feature(layer.GetLayerDefn())
+            feature.SetField("v", 7)
+            feature.SetGeometry(ogr.CreateGeometryFromWkt("POINT (1 2)"))
+            layer.CreateFeature(feature)
+            gdf = datasource_to_gdf(datasource)
+        assert gdf["v"].tolist() == [7]
+        assert gdf.geometry.iloc[0].equals(Point(1, 2))
+        assert gdf.crs.to_epsg() == 32636
+
+    @pytest.mark.parametrize("fails", [False, True])
+    def test_the_handles_are_closed_on_exit(self, fails):
+        """The datasource is closed on exit, also when the block raises."""
+        kept = []
+        with contextlib.suppress(KeyError):
+            with scratch_layer("x", srs=None) as (datasource, layer):
+                kept += [datasource, layer]
+                if fails:
+                    raise KeyError("body")
+        with pytest.raises(TypeError):
+            kept[0].GetLayerCount()
+        with pytest.raises(TypeError):
+            kept[1].GetFeatureCount()
