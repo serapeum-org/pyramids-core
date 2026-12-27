@@ -4069,3 +4069,155 @@ class TestReprojectedCorners:
         written = gdal.Open(str(out))
         assert not written.GetRasterBand(1).GetMaskFlags() & gdal.GMF_PER_DATASET
         assert not list(tmp_path.glob("out.tif.*"))
+
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_band_names_and_metadata_are_kept(self, tmp_path, method):
+        """The mosaic is still read by band name after a source was reprojected."""
+        sources = [
+            self._tile(tmp_path, name, epsg, west, np.full((2, 40, 40), value, "int16"))
+            for name, epsg, west, value in (
+                ("a.tif", 32632, 760000, 5),
+                ("b.tif", 32633, 330000, 7),
+            )
+        ]
+        for source in sources:
+            raster = gdal.Open(source, gdal.GA_Update)
+            for index, name in enumerate(("B04", "B08")):
+                band = raster.GetRasterBand(index + 1)
+                band.SetDescription(name)
+                band.SetMetadataItem("wavelength", str(600 + 200 * index))
+            band = raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, method=method, dst_crs=32634)
+        assert Dataset.read_file(out).band_names == ["B04", "B08"]
+        written = gdal.Open(out)
+        assert [
+            written.GetRasterBand(band).GetMetadataItem("wavelength") for band in (1, 2)
+        ] == ["600", "800"]
+
+    @pytest.mark.filterwarnings("ignore::UserWarning")
+    @pytest.mark.parametrize(
+        "kind, declared, override",
+        [
+            ("uint8", float("nan"), "nan"),
+            ("int16", float("nan"), "nan"),
+            ("uint8", -9999, "nan"),
+            ("uint8", None, -9999),
+            ("int16", None, 99999),
+        ],
+    )
+    @pytest.mark.parametrize("method, expected", [("last", {5, 7}), ("min", {5})])
+    def test_a_value_the_band_cannot_store_marks_nothing(
+        self, tmp_path, kind, declared, override, method, expected
+    ):
+        """No cell can hold it, corners included, so they are masked instead."""
+        sources = [
+            self._tile(
+                tmp_path, name, epsg, west, np.full((40, 40), value, kind), declared
+            )
+            for name, epsg, west, value in (
+                ("a.tif", 32632, 760000, 5),
+                ("b.tif", 32633, 330000, 7),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, method=method, n=override)
+        cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert set(np.unique(cells).tolist()) == expected
+
+    def test_a_full_box_is_not_searched_for_a_marker(self, tmp_path, recwarn):
+        """EPSG:4326 to EPSG:3857 needs no tilt, so no corner is empty and none is declared."""
+        path = str(tmp_path / "full.tif")
+        raster = gdal.GetDriverByName("GTiff").Create(path, 64, 64, 1, gdal.GDT_Byte)
+        raster.SetProjection(sr_from_epsg(4326).ExportToWkt())
+        raster.SetGeoTransform((10, 0.01, 0, 1, 0, -0.01))
+        raster.GetRasterBand(1).WriteArray(
+            np.resize(np.arange(256, dtype="uint8"), (64, 64))
+        )
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters([path], out, dst_crs=3857)
+        assert Dataset.read_file(out).no_data_value == (None,)
+        assert not [w for w in recwarn if "use every value" in str(w.message)]
+
+    def test_an_alpha_band_already_marks_the_corners(self, tmp_path):
+        """A grey and alpha raster is merged on its own alpha, and keeps two bands."""
+        sources = []
+        for name, epsg, west, value in (
+            ("a.tif", 32632, 760000, 5),
+            ("b.tif", 32633, 330000, 7),
+        ):
+            cells = np.stack([np.full((40, 40), v, "uint8") for v in (value, 255)])
+            sources.append(self._tile(tmp_path, name, epsg, west, cells))
+            raster = gdal.Open(sources[-1], gdal.GA_Update)
+            raster.GetRasterBand(2).SetColorInterpretation(gdal.GCI_AlphaBand)
+            raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        grey, alpha = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert set(np.unique(grey).tolist()) == {5, 7}
+        assert set(np.unique(alpha).tolist()) == {255}
+
+    def test_the_override_replaces_what_a_reprojected_source_declares(self, tmp_path):
+        """With `n=-2` a declared `-9999` is data to the merge, and still what is declared."""
+        holes = np.full((40, 40), 7, dtype="float32")
+        holes[15:25, 15:25] = -9999
+        sources = [
+            self._tile(
+                tmp_path, "a.tif", 32632, 760000, np.full((40, 40), 5, "float32"), -9999
+            ),
+            self._tile(tmp_path, "b.tif", 32633, 330000, holes, -9999),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, n=-2)
+        merged = Dataset.read_file(out)
+        assert merged.no_data_value == (-9999,)
+        cells = merged.io.read_array(bbox=self.BOX)
+        assert set(np.unique(cells).tolist()) == {-9999, 5, 7}
+
+
+class TestMasksThatCameWithAFile:
+    """A mask in a source file is passed on to the mosaic, as it was before #2054."""
+
+    @pytest.mark.filterwarnings("ignore:.*use every value:UserWarning")
+    @pytest.mark.parametrize("grid", [_UPRIGHT, _ROTATED], ids=["north-up", "rotated"])
+    def test_the_masked_cells_stay_masked(self, tmp_path, grid):
+        """Two tiles of one grid, 25 cells masked in each, give a mosaic with 50."""
+        sources = []
+        for index in range(2):
+            path = str(tmp_path / f"{index}.tif")
+            raster = gdal.GetDriverByName("GTiff").Create(
+                path, 32, 32, 1, gdal.GDT_Byte
+            )
+            raster.SetProjection(sr_from_epsg(32633).ExportToWkt())
+            raster.SetGeoTransform(tuple(GeoTransform(*grid).translated(32 * index, 0)))
+            raster.GetRasterBand(1).WriteArray(
+                np.resize(np.arange(256, dtype="uint8"), (32, 32))
+            )
+            raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+            valid = np.full((32, 32), 255, dtype="uint8")
+            valid[5:10, 5:10] = 0
+            raster.GetRasterBand(1).GetMaskBand().WriteArray(valid)
+            raster = None
+            sources.append(path)
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        assert Dataset.read_file(out).io.read_array(masked=True).mask.sum() == 50
+
+    def test_a_masked_hole_is_marked_after_reprojecting(self, tmp_path):
+        """The box is full to its edges here, so the only gap is the hole of the file's mask."""
+        path = str(tmp_path / "hole.tif")
+        raster = gdal.GetDriverByName("GTiff").Create(path, 64, 64, 1, gdal.GDT_Byte)
+        raster.SetProjection(sr_from_epsg(4326).ExportToWkt())
+        raster.SetGeoTransform((10, 0.01, 0, 1, 0, -0.01))
+        raster.GetRasterBand(1).Fill(5)
+        raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+        valid = np.full((64, 64), 255, dtype="uint8")
+        valid[20:40, 20:40] = 0
+        raster.GetRasterBand(1).GetMaskBand().WriteArray(valid)
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters([path], out, dst_crs=3857)
+        cells = Dataset.read_file(out).io.read_array(masked=True)
+        assert cells.mask[30, 30]
+        assert set(np.unique(cells.compressed()).tolist()) == {5}

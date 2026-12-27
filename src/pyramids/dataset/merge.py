@@ -501,6 +501,14 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
     return block
 
 
+_CORNERS_DOMAIN = "PYRAMIDS_MERGE"
+"""Metadata domain in which :func:`_warped` notes that a mask is its own.
+
+The mask of a source file has to be told apart from it. The name of the in-memory view
+cannot do that: GDAL saves a VRT under its name, over the source file if they are equal.
+"""
+
+
 def _warped(
     source: gdal.Dataset,
     subject: str,
@@ -510,10 +518,10 @@ def _warped(
 ) -> gdal.Dataset:
     """Warp a source, with the corners it does not reach left as gaps.
 
-    A raster seldom fills the north-up box it is warped into. Where it declares no
-    no-data value GDAL writes `0` in the rest, and those zeros would be merged as data.
-    Such a source gets a mask instead, which every merge method honours. A mask needs no
-    spare value, so it works for a byte raster that uses all 256.
+    A raster seldom fills the north-up box it is warped into. Where no value marks its
+    holes GDAL writes `0` in the rest, and those zeros would be merged as data. Such a
+    source gets a mask instead, which every merge method honours. A mask needs no spare
+    value, so it works for a byte raster that uses all 256.
 
     Args:
         source: The raster to warp.
@@ -523,21 +531,25 @@ def _warped(
         **options: Passed on to :func:`gdal.WarpOptions`.
 
     Returns:
-        gdal.Dataset: An in-memory VRT with the source's bands and no-data values.
+        gdal.Dataset: An in-memory VRT with the source's bands, names and metadata.
 
     Raises:
         RuntimeError: GDAL failed to warp the source.
     """
     bands = range(1, source.RasterCount + 1)
-    declared = [source.GetRasterBand(band).GetNoDataValue() for band in bands]
+    override = _source_nodata(n)
+    marker = override
+    if marker is None:
+        marker = source.GetRasterBand(1).GetNoDataValue()
     last = source.GetRasterBand(source.RasterCount)
     has_alpha = last.GetColorInterpretation() == gdal.GCI_AlphaBand
-    override = _source_nodata(n)
-    masked = override is None and declared[0] is None and not has_alpha
+    # A value the band cannot store marks no cell, so it cannot mark the corners.
+    marks = marker is not None and fits_dtype(marker, _band_dtype([source]))
+    masked = not marks and not has_alpha
     warp_opts = gdal.WarpOptions(
         format="VRT",
-        srcNodata=override,
-        dstNodata=override,
+        srcNodata=override if marks else "None",
+        dstNodata=override if marks else None,
         dstAlpha=masked,
         **options,
     )
@@ -558,25 +570,46 @@ def _warped(
             action=action,
             subject=subject,
         )
-    elif override is not None:
-        # The override marks the holes for the merge. It is not something the source
-        # declares, so the mosaic must not inherit it.
-        for band, value in zip(bands, declared):
-            if value is None:
-                warped.GetRasterBand(band).DeleteNoDataValue()
-            else:
-                warped.GetRasterBand(band).SetNoDataValue(value)
+        origin = "FILE" if _is_masked(source) else "CORNERS"
+        warped.SetMetadataItem("MASK", origin, _CORNERS_DOMAIN)
+        # GDAL carries these through a warp only when the band count stays the same.
+        for band in bands:
+            view, original = warped.GetRasterBand(band), source.GetRasterBand(band)
+            view.SetDescription(original.GetDescription())
+            view.SetMetadata(original.GetMetadata())
     return warped
 
 
 def _is_masked(source: gdal.Dataset) -> bool:
-    """Whether a source carries a mask of its own rather than a no-data value."""
+    """Whether a source carries a mask rather than a no-data value."""
     return bool(source.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET)
 
 
-def _has_empty_corners(source: gdal.Dataset) -> bool:
-    """Whether :func:`_warped` masked this source, as opposed to the file being masked."""
-    return _is_masked(source) and not source.GetDescription()
+def _is_masked_by_warp(source: gdal.Dataset) -> bool:
+    """Whether :func:`_warped` made the mask, as opposed to it being in the file."""
+    return source.GetMetadataItem("MASK", _CORNERS_DOMAIN) is not None
+
+
+def _has_gaps(source: gdal.Dataset) -> bool:
+    """Whether a source that :func:`_warped` masked has cells without data.
+
+    What a warp leaves empty lies outside the raster, so it reaches the edge of the box,
+    and reading the mask along the four edges finds it without reading the raster. A mask
+    that was in the file can have a hole anywhere, so such a source counts as having one.
+    """
+    origin = source.GetMetadataItem("MASK", _CORNERS_DOMAIN)
+    gaps = bool(origin == "FILE")
+    if origin == "CORNERS":
+        mask = source.GetRasterBand(1).GetMaskBand()
+        width, height = source.RasterXSize, source.RasterYSize
+        edges = (
+            (0, 0, width, 1),
+            (0, height - 1, width, 1),
+            (0, 0, 1, height),
+            (width - 1, 0, 1, height),
+        )
+        gaps = any(bool((mask.ReadAsArray(*edge) == 0).any()) for edge in edges)
+    return gaps
 
 
 def _straightened(
@@ -1301,7 +1334,8 @@ def _storable_marker(
        source to prove it unused -- reading a whole mosaic to mark nothing -- so
        the answer is no marker. :func:`gdal.BuildVRT` composites axis-aligned
        footprints, so :func:`_sources_tile_their_union` settles this from the
-       geotransforms alone.
+       geotransforms alone. A source that was reprojected or straightened may not
+       fill its footprint, and :func:`_has_gaps` tells whether it does.
     4. **Which value can the dtype store that the data does not use?** The survey
        runs only here. `init` is offered to it as the *preferred* candidate rather
        than taken on trust: a numeric `init` the data already holds would
@@ -1314,7 +1348,7 @@ def _storable_marker(
     marker exists to cover really do hold it.
 
     Args:
-        ordered: The compositor inputs, in z-order. ``ordered[0]`` decides the
+        ordered: The compositor inputs, in z-order. `ordered[0]` decides the
             dtype: :func:`gdal.BuildVRT` gives the mosaic the first source's band
             type and skips any source that disagrees, so this is the mosaic's own
             type rather than an approximation of it.
@@ -1380,6 +1414,7 @@ def _storable_marker(
           resolving what the sources declare without regard to what the output can
           store.
         - :func:`_sources_tile_their_union`: Answers question 3.
+        - :func:`_has_gaps`: Its other half, for a source that was warped.
         - :func:`_unused_marker`: Answers question 4.
     """
     dtype = _band_dtype(ordered)
@@ -1397,7 +1432,7 @@ def _storable_marker(
         marker = NAN
     elif (
         inherited is None
-        and not any(_has_empty_corners(handle) for handle in ordered)
+        and not any(_has_gaps(handle) for handle in ordered)
         and _sources_tile_their_union([_source_bounds(handle) for handle in ordered])
     ):
         marker = None
@@ -1591,7 +1626,9 @@ def merge_rasters(
             `NaN`, the footprints decide. Sources that **tile their whole
             area** leave no pixel to mark, so nothing is declared and no pixel
             is read to settle it: two contiguous Int32 tiles declaring nothing
-            come back declaring nothing (measured). Sources that **leave a gap**
+            come back declaring nothing (measured). A tile that had to be
+            reprojected or straightened, and left a corner of its box empty,
+            does leave pixels to mark. Sources that **leave a gap**
             earn a sentinel the dtype can store and the mosaic's own cells do
             not use -- a numeric `init` first, then `-9999` where the dtype
             holds it, then the dtype's own extremes, an unsigned band offering
@@ -1965,13 +2002,13 @@ def merge_rasters(
         # Put every source on one CRS before compositing. The BuildVRT/Warp
         # mosaic below cannot reproject — it stitches pixel grids assuming a
         # shared CRS — so mismatched sources must be warped first or they would
-        # mis-align silently. `_keepalive` holds the in-memory warped VRTs so
-        # GDAL does not free them while the mosaic is built.
+        # mis-align silently. `opened` holds the files themselves, which the
+        # warped VRTs read from while the mosaic is built.
         requested = _requested_no_data(no_data_value)
         _validated_init(init)
         inheriting = requested is INHERIT_NO_DATA
-        opened, _keepalive = _prepare_sources(src_paths, dst_crs, resampling, n)
-        sources, grid = _settle_rotation(opened, src_paths, resampling, n)
+        sources, opened = _prepare_sources(src_paths, dst_crs, resampling, n)
+        sources, grid = _settle_rotation(sources, src_paths, resampling, n)
         if grid is not None and bbox is not None:
             bbox, bbox_crs = grid.bbox_in_cells(bbox, bbox_crs), None
         # Under its own name rather than rebound onto the parameter, so that
@@ -1979,10 +2016,10 @@ def merge_rasters(
         # including the sentinel, which `inheriting` above is the only reading of.
         resolved_no_data = requested
         if inheriting:
-            # Read it off the handles _prepare_sources already opened rather
-            # than reopening: each open is billable under Requester-Pays.
+            # Read it off the files as they were opened: a warped source need not
+            # declare it any more. Reopening is billable under Requester-Pays.
             resolved_no_data = inherit_no_data(
-                [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
+                [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
             )
 
         if method in _REDUCE_METHODS:
@@ -2067,8 +2104,13 @@ def _write_z_order(
         RuntimeError: GDAL failed to build or write the mosaic.
         ValueError: `bbox` selects nothing of the mosaic.
     """
+    # An override the band cannot store matches no cell. GDAL would clamp it to one that
+    # does, and ignore the masks, so it is told that nothing is no-data.
+    override: Any = _source_nodata(n)
+    if override is not None and not fits_dtype(override, _band_dtype(ordered)):
+        override = "None"
     vrt_opts = gdal.BuildVRTOptions(
-        srcNodata=_source_nodata(n),
+        srcNodata=override,
         VRTNodata=fill,
     )
     vrt_ds = run_gdal_op(
@@ -2147,7 +2189,7 @@ def _write_z_order(
     # A mask that only says which corners were empty has done its work by now. One that
     # came with a source file is passed on, as before.
     masked = [source for source in ordered if _is_masked(source)]
-    hide_mask = bool(masked) and all(_has_empty_corners(source) for source in masked)
+    hide_mask = bool(masked) and all(_is_masked_by_warp(source) for source in masked)
     translate_opts = gdal.TranslateOptions(
         format=out_driver,
         creationOptions=default_creation_options(out_driver),
@@ -2270,9 +2312,8 @@ def _prepare_sources(
         tuple[list, list]: `(sources, keepalive)`. `sources` is the
             per-source input to feed the compositor — open
             :class:`gdal.Dataset` handles (warped VRTs for reprojected sources,
-            plain opens otherwise). `keepalive` holds the same datasets so the
-            caller keeps them referenced (and prevents GDAL from freeing them)
-            until the mosaic is built.
+            plain opens otherwise). `keepalive` holds the files as they were
+            opened, which the warped VRTs read from until the mosaic is built.
 
     Raises:
         TypeError: `resampling` is not a string.
@@ -2336,7 +2377,7 @@ def _prepare_sources(
                 resampleAlg=resample_alg,
             )
         )
-    return sources, sources
+    return sources, opened
 
 
 def _source_misses_strip(
