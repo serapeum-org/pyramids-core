@@ -43,6 +43,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from xml.sax.saxutils import escape  # nosec B406 - output escaping only
 
 from osgeo import gdal
 
@@ -68,11 +69,6 @@ from pyramids.dataset._subdataset import subdatasets_of
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
-
-
-def _xml_escape(text: str) -> str:
-    """Minimal XML escaping for descriptor text nodes."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _layers_value(layers: str | list[str] | tuple[str, ...]) -> str:
@@ -306,11 +302,11 @@ def _wms_descriptor(
     return (
         "<GDAL_WMS>\n"
         '  <Service name="WMS">\n'
-        f"    <Version>{_xml_escape(version)}</Version>\n"
-        f"    <ServerUrl>{_xml_escape(endpoint)}</ServerUrl>\n"
-        f"    <Layers>{_xml_escape(layers)}</Layers>\n"
-        f"    <{crs_tag}>{_xml_escape(crs)}</{crs_tag}>\n"
-        f"    <ImageFormat>{_xml_escape(image_format)}</ImageFormat>\n"
+        f"    <Version>{escape(version)}</Version>\n"
+        f"    <ServerUrl>{escape(endpoint)}</ServerUrl>\n"
+        f"    <Layers>{escape(layers)}</Layers>\n"
+        f"    <{crs_tag}>{escape(crs)}</{crs_tag}>\n"
+        f"    <ImageFormat>{escape(image_format)}</ImageFormat>\n"
         "  </Service>\n"
         "  <DataWindow>\n"
         f"    <UpperLeftX>{minx}</UpperLeftX>\n"

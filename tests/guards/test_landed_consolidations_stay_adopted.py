@@ -192,3 +192,24 @@ def test_the_signatures_that_also_take_a_list_are_known():
         "the set of bbox parameters that also accept a list changed. If that is intended, convert "
         "the list at the boundary and update the counts; otherwise annotate the parameter `Bbox`."
     )
+
+
+def test_xml_text_is_escaped_by_the_standard_library():
+    """The WCS and WMS readers use `xml.sax.saxutils.escape`, not their own replacement chain (#2043).
+
+    Both had a private copy of the three replacements. The chain always replaces the ampersand by
+    its entity, so that entity in the source is what gives a hand-written escaper away.
+    """
+    offenders = sorted(path for path, text in _sources().items() if "&amp;" in text)
+    assert not offenders, (
+        f"these modules escape XML by hand: {offenders}. Import `escape` from xml.sax.saxutils, or "
+        f"`quoteattr` for an attribute value (#2043)."
+    )
+
+    for module, calls in (("dataset/_wcs.py", 5), ("dataset/_wms.py", 5)):
+        text = _read(module)
+        assert "from xml.sax.saxutils import escape  # nosec B406" in text, module
+        assert text.count("{escape(") == calls, (
+            f"{module} escapes {text.count('{escape(')} descriptor value(s), not {calls}. Every "
+            f"text value in the descriptor has to go through `escape`."
+        )

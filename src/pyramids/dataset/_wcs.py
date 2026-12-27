@@ -52,6 +52,7 @@ from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 from xml.etree import ElementTree as ET  # nosec B405 - server XML; DoS accepted, no XXE
+from xml.sax.saxutils import escape  # nosec B406 - output escaping only
 
 from osgeo import gdal
 from pyproj.exceptions import CRSError as _PyprojCRSError
@@ -390,23 +391,18 @@ def _service_descriptor(
     """Build the GDAL ``<WCS_GDAL>`` service-description XML for one coverage."""
     lines = [
         "<WCS_GDAL>",
-        f"  <ServiceURL>{_xml_escape(endpoint)}</ServiceURL>",
-        f"  <CoverageName>{_xml_escape(coverage)}</CoverageName>",
+        f"  <ServiceURL>{escape(endpoint)}</ServiceURL>",
+        f"  <CoverageName>{escape(coverage)}</CoverageName>",
     ]
     if version:
-        lines.append(f"  <Version>{_xml_escape(version)}</Version>")
+        lines.append(f"  <Version>{escape(version)}</Version>")
     if wcs_format:
-        lines.append(f"  <PreferredFormat>{_xml_escape(wcs_format)}</PreferredFormat>")
+        lines.append(f"  <PreferredFormat>{escape(wcs_format)}</PreferredFormat>")
     if extra_params:
         extra = "".join(f"&{k}={v}" for k, v in extra_params.items())
-        lines.append(f"  <GetCoverageExtra>{_xml_escape(extra)}</GetCoverageExtra>")
+        lines.append(f"  <GetCoverageExtra>{escape(extra)}</GetCoverageExtra>")
     lines.append("</WCS_GDAL>")
     return "\n".join(lines) + "\n"
-
-
-def _xml_escape(text: str) -> str:
-    """Minimal XML escaping for descriptor text nodes."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _open_service(descriptor: str, coverage: str) -> gdal.Dataset:

@@ -19,6 +19,7 @@ question, covered only by ``-m live``.
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -229,6 +230,14 @@ class TestWmsDescriptor:
         )
         assert "token=a&amp;b" in xml
         assert "&b" not in xml.replace("&amp;", "")
+
+    @pytest.mark.parametrize("text", ["a&b", "<x>", "a&amp;b", "it's \"it\"", "élan"])
+    def test_every_text_value_survives_an_xml_parser(self, text):
+        """A value with markup characters reads back from the descriptor as it was given."""
+        xml = _wms._wms_descriptor(text, text, text, text, "1.3.0", BBOX, (10, 10), 3)
+        service = ET.fromstring(xml).find("Service")
+        tags = ("ServerUrl", "Layers", "CRS", "ImageFormat")
+        assert [service.findtext(tag) for tag in tags] == [text] * 4
 
 
 class TestCrsElementTag:
