@@ -91,12 +91,7 @@ def _list_layers_cached(resolved_path: str) -> tuple[str, ...]:
 
 def list_layers(path: str | Path) -> list[str]:
     """List every vector-layer name in `path`, memoised (see FeatureCollection.list_layers)."""
-    path_str = str(path)
-    if not is_remote(path_str):
-        local = Path(path_str)
-        if not local.exists():
-            raise FileNotFoundError(f"list_layers: no file at {path_str!r}.")
-    resolved = str(_pyramids_io._parse_path(path))
+    resolved = _resolve_vector_path(path, "list_layers")
     return list(_list_layers_cached(resolved))
 
 

@@ -7,13 +7,14 @@ contents.
 
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 import geopandas as gpd
 import pytest
 from shapely.geometry import LineString, Point, Polygon, box
 
-from pyramids.feature import FeatureCollection
+from pyramids.feature import FeatureCollection, _read
 
 pytestmark = pytest.mark.core
 
@@ -127,6 +128,66 @@ class TestListLayers:
         layers = FeatureCollection.list_layers(two_layer_gpkg)
         assert set(layers) == {"rivers", "lakes"}
         assert not called, "list_layers triggered a full read"
+
+
+class TestMetadataReadersResolvePathsAlike:
+    """`list_layers`, `feature_count` and `feature_info` hand pyogrio the same path."""
+
+    @pytest.fixture
+    def opened(self, monkeypatch) -> list[str]:
+        """The paths handed to pyogrio, which is replaced so that no file or network is read."""
+        paths: list[str] = []
+
+        def layers(path):
+            paths.append(path)
+            return [["only", "Point"]]
+
+        def info(path, **_options):
+            paths.append(path)
+            return {"features": 1}
+
+        monkeypatch.setattr(_read.pyogrio, "list_layers", layers)
+        monkeypatch.setattr(_read.pyogrio, "read_info", info)
+        FeatureCollection.list_layers_cache_clear()
+        yield paths
+        FeatureCollection.list_layers_cache_clear()
+
+    @pytest.fixture
+    def folder(self, tmp_path: Path, monkeypatch) -> Path:
+        """A working directory holding `a.geojson` and `z.zip` with one member."""
+        (tmp_path / "a.geojson").write_text("{}")
+        with zipfile.ZipFile(tmp_path / "z.zip", "w") as archive:
+            archive.writestr("inner.geojson", "{}")
+        monkeypatch.chdir(tmp_path)
+        return tmp_path
+
+    @pytest.mark.parametrize(
+        ("path", "resolved"),
+        [
+            pytest.param("a.geojson", "a.geojson", id="local"),
+            pytest.param(Path("a.geojson"), "a.geojson", id="local-path-object"),
+            pytest.param("z.zip", "/vsizip/z.zip/inner.geojson", id="archive"),
+            pytest.param(
+                "/vsizip/z.zip/inner.geojson", "/vsizip/z.zip/inner.geojson", id="vsi"
+            ),
+            pytest.param("s3://b/a.gpkg", "/vsis3/b/a.gpkg", id="s3"),
+            pytest.param("https://h/a.gpkg", "/vsicurl/https://h/a.gpkg", id="https"),
+        ],
+    )
+    def test_every_kind_of_path(self, folder, opened, path, resolved):
+        """Local, archived and remote paths are rewritten the same way by all three."""
+        FeatureCollection.list_layers(path)
+        FeatureCollection.feature_count(path)
+        FeatureCollection.feature_info(path)
+        assert [p.replace("\\", "/") for p in opened] == [resolved] * 3
+
+    @pytest.mark.parametrize("reader", ["list_layers", "feature_count", "feature_info"])
+    def test_a_missing_file_is_reported_by_name(self, folder, opened, reader):
+        """The error names the method that was called and quotes the path."""
+        with pytest.raises(FileNotFoundError) as caught:
+            getattr(FeatureCollection, reader)("it's.gpkg")
+        assert str(caught.value) == f'{reader}: no file at "it\'s.gpkg".'
+        assert opened == []
 
 
 class TestListLayersCache:

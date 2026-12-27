@@ -213,3 +213,25 @@ def test_xml_text_is_escaped_by_the_standard_library():
             f"{module} escapes {text.count('{escape(')} descriptor value(s), not {calls}. Every "
             f"text value in the descriptor has to go through `escape`."
         )
+
+
+def test_the_vector_metadata_readers_share_one_path_check():
+    """`list_layers`, `feature_count` and `feature_info` resolve paths with one helper (#2044).
+
+    The helper raises the only `no file at` error in the package. A second one means a reader has
+    started checking its path itself.
+    """
+    raising = {
+        path: text.count(': no file at {')
+        for path, text in _sources().items()
+        if ': no file at {' in text
+    }
+    assert raising == {"src/pyramids/feature/_read.py": 1}, (
+        f"the missing-file check is written out in {raising}. Call `_resolve_vector_path` (#2044)."
+    )
+
+    read = _read("feature/_read.py")
+    for caller in ("list_layers", "feature_count", "feature_info"):
+        assert f'_resolve_vector_path(path, "{caller}")' in read, (
+            f"feature/_read.py: {caller} no longer resolves its path with `_resolve_vector_path`."
+        )
