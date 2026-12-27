@@ -4013,9 +4013,10 @@ class TestReprojectedCorners:
         """No spare value is needed: its one real zero is all the zeros there are."""
         over = np.resize(np.arange(1, 256, dtype="uint8"), (40, 40))
         over[20, 20] = 0
+        sources = self._zones(tmp_path, "uint8", over)
         out = str(tmp_path / "out.tif")
         with pytest.warns(UserWarning, match="use every value"):
-            merge_rasters(self._zones(tmp_path, "uint8", over), out)
+            merge_rasters(sources, out)
         cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
         assert (cells == 0).sum() <= 4
 
