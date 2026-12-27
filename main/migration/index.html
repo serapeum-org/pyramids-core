@@ -8695,6 +8695,18 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong>One tolerance decides when an edge is on a grid line: a millionth of a cell.</strong> <code>io.read_array(bbox=...)</code>,
+<code>spatial.crop(bbox=...)</code> and <code>Dataset.from_features(snap_to_template=True)</code> used a billionth, and <code>merge_rasters</code> a
+millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
+error, and a box exactly on the grid could come back with an extra row or column. An edge less than a millionth of a
+cell past a line now counts as on it (<a href="https://github.com/serapeum-org/pyramids-core/issues/2010">#2010</a>).</p>
+<p><strong><code>merge_rasters</code> accepts rotated rasters.</strong> Tiles cut from one rotated grid used to fail, and now merge on that grid
+without resampling. A rotated raster beside north-up ones used to be left out of the mosaic, with only a GDAL warning,
+and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2009">#2009</a>).</p>
+<p><strong><code>io.read_array(threadsafe=...)</code> is renamed <code>thread_safe=</code>.</strong> It matches the other parameter names. The old name
+still works and reads the same pixels, with a <code>DeprecationWarning</code>, until 0.100.0. Passing both raises <code>TypeError</code>
+(<a href="https://github.com/serapeum-org/pyramids-core/pull/2014">#2014</a>).</p>
 <p><strong><code>vector.to_geodataframe(mask=...)</code> takes every cell the mask overlaps, without a warning.</strong> <code>touch=True</code>, the
 default, used to do nothing: the cells were those whose centre the mask holds, as with <code>touch=False</code>. A small mask
 that holds no centre raised, and now gives the cells it is in. Pass <code>touch=False</code> for the old rows. <code>spatial.crop</code> is

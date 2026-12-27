@@ -8003,7 +8003,7 @@
 <h1 id="parallel-windowed-reads"><a class="toclink" href="#parallel-windowed-reads">Parallel windowed reads</a><a class="headerlink" href="#parallel-windowed-reads" title="Permanent link">#</a></h1>
 <p>For I/O-bound workloads — many windows of a large or remote raster — reading windows concurrently is a
 quick win. GDAL releases the GIL while it does I/O, so threads genuinely overlap. pyramids exposes this two
-ways: the low-level <code>read_array(threadsafe=True)</code> primitive, and the <code>read_windows</code> convenience that fans a
+ways: the low-level <code>read_array(thread_safe=True)</code> primitive, and the <code>read_windows</code> convenience that fans a
 list of windows across a thread pool for you.</p>
 <h2 id="read_windows-the-one-liner"><a class="toclink" href="#read_windows-the-one-liner"><code>read_windows</code> — the one-liner</a><a class="headerlink" href="#read_windows-the-one-liner" title="Permanent link">#</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">Window</span>
@@ -8013,12 +8013,12 @@ list of windows across a thread pool for you.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">blocks</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_windows</span><span class="p">(</span><span class="n">windows</span><span class="p">,</span> <span class="n">threads</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span> <span class="c1"># one ndarray per window, in input order</span>
 </code></pre></div>
 <p><code>read_windows</code> submits each window to a <code>concurrent.futures.ThreadPoolExecutor</code>, reading every window
-through a <strong>per-thread GDAL handle</strong> (<code>read_array(threadsafe=True)</code>), and returns the results in the same
+through a <strong>per-thread GDAL handle</strong> (<code>read_array(thread_safe=True)</code>), and returns the results in the same
 order as the input windows. <code>threads=1</code> is exactly the sequential path.</p>
 <h2 id="how-the-threading-model-works"><a class="toclink" href="#how-the-threading-model-works">How the threading model works</a><a class="headerlink" href="#how-the-threading-model-works" title="Permanent link">#</a></h2>
 <p>A single <code>gdal.Dataset</code> handle is <strong>not</strong> safe for concurrent calls. pyramids therefore opens one read-only
 handle <strong>per thread</strong>, keyed by the dataset's path (the <code>ThreadLocalFileManager</code> behind
-<code>read_array(threadsafe=True)</code>). That is why:</p>
+<code>read_array(thread_safe=True)</code>). That is why:</p>
 <ul>
 <li>The dataset must be <strong>reopenable</strong> — path-backed on disk or under <code>/vsimem/</code>. A pure in-memory (<code>MEM</code>)
   dataset has no path to reopen per thread and is rejected.</li>

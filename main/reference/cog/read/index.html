@@ -10898,7 +10898,8 @@ categorical-raster resampling guardrail
 <span class="normal"><a href="#__codelineno-0-1606">1606</a></span>
 <span class="normal"><a href="#__codelineno-0-1607">1607</a></span>
 <span class="normal"><a href="#__codelineno-0-1608">1608</a></span>
-<span class="normal"><a href="#__codelineno-0-1609">1609</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-226" name="__codelineno-0-226"></a><span class="k">class</span><span class="w"> </span><span class="nc">_COG</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
+<span class="normal"><a href="#__codelineno-0-1609">1609</a></span>
+<span class="normal"><a href="#__codelineno-0-1610">1610</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-226" name="__codelineno-0-226"></a><span class="k">class</span><span class="w"> </span><span class="nc">_COG</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
 <a id="__codelineno-0-227" name="__codelineno-0-227"></a><span class="w">    </span><span class="sd">"""Cloud Optimized GeoTIFF read/write/validate operations for `Dataset`.</span>
 <a id="__codelineno-0-228" name="__codelineno-0-228"></a>
 <a id="__codelineno-0-229" name="__codelineno-0-229"></a><span class="sd">    Owns the real implementations of `to_cog`, `is_cog` (property),</span>
@@ -11940,348 +11941,349 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1265" name="__codelineno-0-1265"></a>
 <a id="__codelineno-0-1266" name="__codelineno-0-1266"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-1267" name="__codelineno-0-1267"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1268" name="__codelineno-0-1268"></a>        <span class="n">gt0</span><span class="p">,</span> <span class="n">gt1</span><span class="p">,</span> <span class="n">gt2</span><span class="p">,</span> <span class="n">gt3</span><span class="p">,</span> <span class="n">gt4</span><span class="p">,</span> <span class="n">gt5</span> <span class="o">=</span> <span class="n">source_gt</span>
-<a id="__codelineno-0-1269" name="__codelineno-0-1269"></a>        <span class="k">return</span> <span class="p">(</span>
-<a id="__codelineno-0-1270" name="__codelineno-0-1270"></a>            <span class="n">gt0</span> <span class="o">+</span> <span class="n">req_xoff</span> <span class="o">*</span> <span class="n">gt1</span> <span class="o">+</span> <span class="n">req_yoff</span> <span class="o">*</span> <span class="n">gt2</span><span class="p">,</span>
-<a id="__codelineno-0-1271" name="__codelineno-0-1271"></a>            <span class="n">gt1</span> <span class="o">*</span> <span class="n">req_xsize</span> <span class="o">/</span> <span class="n">out_w</span><span class="p">,</span>
-<a id="__codelineno-0-1272" name="__codelineno-0-1272"></a>            <span class="n">gt2</span> <span class="o">*</span> <span class="n">req_ysize</span> <span class="o">/</span> <span class="n">out_h</span><span class="p">,</span>
-<a id="__codelineno-0-1273" name="__codelineno-0-1273"></a>            <span class="n">gt3</span> <span class="o">+</span> <span class="n">req_xoff</span> <span class="o">*</span> <span class="n">gt4</span> <span class="o">+</span> <span class="n">req_yoff</span> <span class="o">*</span> <span class="n">gt5</span><span class="p">,</span>
-<a id="__codelineno-0-1274" name="__codelineno-0-1274"></a>            <span class="n">gt4</span> <span class="o">*</span> <span class="n">req_xsize</span> <span class="o">/</span> <span class="n">out_w</span><span class="p">,</span>
-<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a>            <span class="n">gt5</span> <span class="o">*</span> <span class="n">req_ysize</span> <span class="o">/</span> <span class="n">out_h</span><span class="p">,</span>
-<a id="__codelineno-0-1276" name="__codelineno-0-1276"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1277" name="__codelineno-0-1277"></a>
-<a id="__codelineno-0-1278" name="__codelineno-0-1278"></a>    <span class="nd">@staticmethod</span>
-<a id="__codelineno-0-1279" name="__codelineno-0-1279"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_nodata_fill</span><span class="p">(</span><span class="n">band</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<a id="__codelineno-0-1280" name="__codelineno-0-1280"></a><span class="w">        </span><span class="sd">"""Pick a fill value for padding partial reads.</span>
-<a id="__codelineno-0-1281" name="__codelineno-0-1281"></a>
-<a id="__codelineno-0-1282" name="__codelineno-0-1282"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1283" name="__codelineno-0-1283"></a><span class="sd">            band: The GDAL band whose NoData value (if any) to use.</span>
-<a id="__codelineno-0-1284" name="__codelineno-0-1284"></a>
-<a id="__codelineno-0-1285" name="__codelineno-0-1285"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-1286" name="__codelineno-0-1286"></a><span class="sd">            float: The band's NoData value, else NaN for floating-point bands</span>
-<a id="__codelineno-0-1287" name="__codelineno-0-1287"></a><span class="sd">            and ``0`` for integer bands.</span>
-<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a>        <span class="n">nodata</span> <span class="o">=</span> <span class="n">band</span><span class="o">.</span><span class="n">GetNoDataValue</span><span class="p">()</span>
-<a id="__codelineno-0-1290" name="__codelineno-0-1290"></a>        <span class="k">if</span> <span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1291" name="__codelineno-0-1291"></a>            <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">nodata</span><span class="p">)</span>
-<a id="__codelineno-0-1292" name="__codelineno-0-1292"></a>        <span class="k">return</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">is_integer_gdal_dtype</span><span class="p">(</span><span class="n">band</span><span class="o">.</span><span class="n">DataType</span><span class="p">)</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>
-<a id="__codelineno-0-1293" name="__codelineno-0-1293"></a>
-<a id="__codelineno-0-1294" name="__codelineno-0-1294"></a>    <span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1295" name="__codelineno-0-1295"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">preview</span><span class="p">(</span>
-<a id="__codelineno-0-1296" name="__codelineno-0-1296"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1297" name="__codelineno-0-1297"></a>        <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1298" name="__codelineno-0-1298"></a>        <span class="n">max_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1024</span><span class="p">,</span>
-<a id="__codelineno-0-1299" name="__codelineno-0-1299"></a>        <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
-<a id="__codelineno-0-1300" name="__codelineno-0-1300"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1301" name="__codelineno-0-1301"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1302" name="__codelineno-0-1302"></a><span class="w">        </span><span class="sd">"""Read a whole-image thumbnail downsampled to `max_size` on the long edge.</span>
-<a id="__codelineno-0-1303" name="__codelineno-0-1303"></a>
-<a id="__codelineno-0-1304" name="__codelineno-0-1304"></a><span class="sd">        Pulls from a coarse overview when one exists, so previewing a huge COG</span>
-<a id="__codelineno-0-1305" name="__codelineno-0-1305"></a><span class="sd">        is cheap. The thumbnail is the same band at a coarser sampling, so it</span>
-<a id="__codelineno-0-1306" name="__codelineno-0-1306"></a><span class="sd">        answers in the same units as `read_array`: a CF-packed band</span>
-<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">        (`scale_factor` / `add_offset`) is unpacked to physical values.</span>
-<a id="__codelineno-0-1308" name="__codelineno-0-1308"></a>
-<a id="__codelineno-0-1309" name="__codelineno-0-1309"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1310" name="__codelineno-0-1310"></a><span class="sd">            max_size: Maximum pixels on the longer edge. Defaults to 1024.</span>
-<a id="__codelineno-0-1311" name="__codelineno-0-1311"></a><span class="sd">            resampling: Resampling method (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1312" name="__codelineno-0-1312"></a><span class="sd">            band: 0-based band index. `None` reads all bands.</span>
-<a id="__codelineno-0-1313" name="__codelineno-0-1313"></a>
-<a id="__codelineno-0-1314" name="__codelineno-0-1314"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-1315" name="__codelineno-0-1315"></a><span class="sd">            numpy.ndarray: The downsampled array, `(rows, cols)` or</span>
-<a id="__codelineno-0-1316" name="__codelineno-0-1316"></a><span class="sd">            `(bands, rows, cols)`, `float64` when a band that was read is packed. Pixel</span>
-<a id="__codelineno-0-1317" name="__codelineno-0-1317"></a><span class="sd">            values only — no transform, bounds, or CRS is attached to the</span>
-<a id="__codelineno-0-1318" name="__codelineno-0-1318"></a><span class="sd">            returned array.</span>
-<a id="__codelineno-0-1319" name="__codelineno-0-1319"></a>
-<a id="__codelineno-0-1320" name="__codelineno-0-1320"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-1321" name="__codelineno-0-1321"></a><span class="sd">            TypeError: `resampling` is not a string.</span>
-<a id="__codelineno-0-1322" name="__codelineno-0-1322"></a><span class="sd">            ValueError: Unknown `resampling`.</span>
-<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a>
-<a id="__codelineno-0-1324" name="__codelineno-0-1324"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">            - Build a 128px thumbnail of a single band:</span>
-<a id="__codelineno-0-1326" name="__codelineno-0-1326"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1330" name="__codelineno-0-1330"></a><span class="sd">                &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">                128</span>
-<a id="__codelineno-0-1332" name="__codelineno-0-1332"></a>
-<a id="__codelineno-0-1333" name="__codelineno-0-1333"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1334" name="__codelineno-0-1334"></a><span class="sd">            - A thumbnail of a CF-packed raster is in physical units:</span>
-<a id="__codelineno-0-1335" name="__codelineno-0-1335"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-1338" name="__codelineno-0-1338"></a><span class="sd">                &gt;&gt;&gt; packed = Dataset.from_array(</span>
-<a id="__codelineno-0-1339" name="__codelineno-0-1339"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
-<a id="__codelineno-0-1340" name="__codelineno-0-1340"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-1341" name="__codelineno-0-1341"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1342" name="__codelineno-0-1342"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
-<a id="__codelineno-0-1343" name="__codelineno-0-1343"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
-<a id="__codelineno-0-1344" name="__codelineno-0-1344"></a><span class="sd">                &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
-<a id="__codelineno-0-1345" name="__codelineno-0-1345"></a><span class="sd">                ((2, 2), 1.0)</span>
-<a id="__codelineno-0-1346" name="__codelineno-0-1346"></a>
-<a id="__codelineno-0-1347" name="__codelineno-0-1347"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1348" name="__codelineno-0-1348"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1349" name="__codelineno-0-1349"></a>        <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">rows</span>
-<a id="__codelineno-0-1350" name="__codelineno-0-1350"></a>        <span class="n">scale</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">)</span> <span class="o">/</span> <span class="n">max_size</span>
-<a id="__codelineno-0-1351" name="__codelineno-0-1351"></a>        <span class="k">if</span> <span class="n">scale</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
-<a id="__codelineno-0-1352" name="__codelineno-0-1352"></a>            <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span>
-<a id="__codelineno-0-1353" name="__codelineno-0-1353"></a>        <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-1354" name="__codelineno-0-1354"></a>            <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">width</span> <span class="o">/</span> <span class="n">scale</span><span class="p">)),</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">height</span> <span class="o">/</span> <span class="n">scale</span><span class="p">))</span>
-<a id="__codelineno-0-1355" name="__codelineno-0-1355"></a>        <span class="c1"># Delegate the decimated read to `read_array`: the same overview-based decimation and</span>
-<a id="__codelineno-0-1356" name="__codelineno-0-1356"></a>        <span class="c1"># the same physical-unit unpack, rather than a second ReadAsArray + _apply_scale_offset</span>
-<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a>        <span class="c1"># path. `preview` is the same band(s) at a coarser sampling, not a different quantity.</span>
-<a id="__codelineno-0-1358" name="__codelineno-0-1358"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
-<a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
-<a id="__codelineno-0-1360" name="__codelineno-0-1360"></a>                <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">out_shape</span><span class="o">=</span><span class="p">(</span><span class="n">out_h</span><span class="p">,</span> <span class="n">out_w</span><span class="p">),</span> <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span>
-<a id="__codelineno-0-1361" name="__codelineno-0-1361"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1362" name="__codelineno-0-1362"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1363" name="__codelineno-0-1363"></a>
-<a id="__codelineno-0-1364" name="__codelineno-0-1364"></a>    <span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1365" name="__codelineno-0-1365"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">point</span><span class="p">(</span>
-<a id="__codelineno-0-1366" name="__codelineno-0-1366"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1367" name="__codelineno-0-1367"></a>        <span class="n">x</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<a id="__codelineno-0-1368" name="__codelineno-0-1368"></a>        <span class="n">y</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a>        <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a>        <span class="n">point_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1371" name="__codelineno-0-1371"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="w">        </span><span class="sd">"""Sample band value(s) at a single coordinate.</span>
-<a id="__codelineno-0-1374" name="__codelineno-0-1374"></a>
-<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a><span class="sd">        The sample answers in the same units as `read_array`: a CF-packed band</span>
-<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a><span class="sd">        (`scale_factor` / `add_offset`) is unpacked, so `point` and</span>
-<a id="__codelineno-0-1377" name="__codelineno-0-1377"></a><span class="sd">        `read_array()[row, col]` agree. A no-data cell answers its stored</span>
-<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a><span class="sd">        sentinel transformed like any other value; compare against</span>
-<a id="__codelineno-0-1379" name="__codelineno-0-1379"></a><span class="sd">        `no_data_value` on an `unpack=False` read instead.</span>
-<a id="__codelineno-0-1380" name="__codelineno-0-1380"></a>
-<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a><span class="sd">        This is a convenience for one coordinate and delegates to</span>
-<a id="__codelineno-0-1382" name="__codelineno-0-1382"></a><span class="sd">        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
-<a id="__codelineno-0-1383" name="__codelineno-0-1383"></a><span class="sd">        `sample` directly (one batched read instead of one per point).</span>
-<a id="__codelineno-0-1384" name="__codelineno-0-1384"></a>
-<a id="__codelineno-0-1385" name="__codelineno-0-1385"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1386" name="__codelineno-0-1386"></a><span class="sd">            x: X / longitude / easting in `point_crs`.</span>
-<a id="__codelineno-0-1387" name="__codelineno-0-1387"></a><span class="sd">            y: Y / latitude / northing in `point_crs`.</span>
-<a id="__codelineno-0-1388" name="__codelineno-0-1388"></a><span class="sd">            point_crs: CRS of `(x, y)`, reprojected to the dataset CRS when it</span>
-<a id="__codelineno-0-1389" name="__codelineno-0-1389"></a><span class="sd">                differs. Defaults to `None`, meaning the coordinates are already</span>
-<a id="__codelineno-0-1390" name="__codelineno-0-1390"></a><span class="sd">                in the raster's own CRS, so nothing is transformed.</span>
-<a id="__codelineno-0-1391" name="__codelineno-0-1391"></a><span class="sd">            band: 0-based band index. `None` samples all bands.</span>
-<a id="__codelineno-0-1392" name="__codelineno-0-1392"></a>
-<a id="__codelineno-0-1393" name="__codelineno-0-1393"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-1394" name="__codelineno-0-1394"></a><span class="sd">            numpy.ndarray: A scalar 0-d array for a single band, or a</span>
-<a id="__codelineno-0-1395" name="__codelineno-0-1395"></a><span class="sd">            `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
-<a id="__codelineno-0-1396" name="__codelineno-0-1396"></a><span class="sd">            widened to `float64` when the band is CF-packed **or** has no no-data value</span>
-<a id="__codelineno-0-1397" name="__codelineno-0-1397"></a><span class="sd">            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
-<a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">            `NaN`). Pixel values only — no coordinate metadata is attached.</span>
-<a id="__codelineno-0-1399" name="__codelineno-0-1399"></a>
-<a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">            CRSError: An explicit `point_crs` was given but the raster has no</span>
-<a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">                CRS to transform into. Omit it to read in the raster's own</span>
-<a id="__codelineno-0-1403" name="__codelineno-0-1403"></a><span class="sd">                coordinates (ARC-26).</span>
-<a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">            OutOfBoundsError: The point falls outside the raster extent.</span>
-<a id="__codelineno-0-1405" name="__codelineno-0-1405"></a>
-<a id="__codelineno-0-1406" name="__codelineno-0-1406"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-1407" name="__codelineno-0-1407"></a><span class="sd">            - Sample all bands at a lon/lat coordinate:</span>
-<a id="__codelineno-0-1408" name="__codelineno-0-1408"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1409" name="__codelineno-0-1409"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1410" name="__codelineno-0-1410"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1411" name="__codelineno-0-1411"></a><span class="sd">                &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1412" name="__codelineno-0-1412"></a><span class="sd">                array([1234.], dtype=float32)</span>
-<a id="__codelineno-0-1413" name="__codelineno-0-1413"></a>
-<a id="__codelineno-0-1414" name="__codelineno-0-1414"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1415" name="__codelineno-0-1415"></a><span class="sd">            - On a CF-packed raster the sample matches the default `read_array`:</span>
-<a id="__codelineno-0-1416" name="__codelineno-0-1416"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1417" name="__codelineno-0-1417"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1418" name="__codelineno-0-1418"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-1419" name="__codelineno-0-1419"></a><span class="sd">                &gt;&gt;&gt; packed = Dataset.from_array(</span>
-<a id="__codelineno-0-1420" name="__codelineno-0-1420"></a><span class="sd">                ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
-<a id="__codelineno-0-1421" name="__codelineno-0-1421"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-1422" name="__codelineno-0-1422"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1423" name="__codelineno-0-1423"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
-<a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="sd">                &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
-<a id="__codelineno-0-1425" name="__codelineno-0-1425"></a><span class="sd">                (2.0, 2.0)</span>
-<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a>
-<a id="__codelineno-0-1427" name="__codelineno-0-1427"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1429" name="__codelineno-0-1429"></a>        <span class="c1"># `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one</span>
-<a id="__codelineno-0-1430" name="__codelineno-0-1430"></a>        <span class="c1"># pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)</span>
-<a id="__codelineno-0-1431" name="__codelineno-0-1431"></a>        <span class="c1"># rather than keep a second implementation. `point` keeps its own singular error wording (the</span>
-<a id="__codelineno-0-1432" name="__codelineno-0-1432"></a>        <span class="c1"># CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface</span>
-<a id="__codelineno-0-1433" name="__codelineno-0-1433"></a>        <span class="c1"># sample's plural "points" messages; the reproject + read still happen in sample.</span>
-<a id="__codelineno-0-1434" name="__codelineno-0-1434"></a>        <span class="k">if</span> <span class="n">point_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1435" name="__codelineno-0-1435"></a>            <span class="n">require_crs_spec</span><span class="p">(</span>
-<a id="__codelineno-0-1436" name="__codelineno-0-1436"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"sample a point given in another CRS"</span>
-<a id="__codelineno-0-1437" name="__codelineno-0-1437"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1438" name="__codelineno-0-1438"></a>        <span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-0-1439" name="__codelineno-0-1439"></a>            <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
-<a id="__codelineno-0-1440" name="__codelineno-0-1440"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
-<a id="__codelineno-0-1441" name="__codelineno-0-1441"></a>                    <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"x"</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="s2">"y"</span><span class="p">:</span> <span class="p">[</span><span class="n">y</span><span class="p">]}),</span>
-<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a>                    <span class="n">points_crs</span><span class="o">=</span><span class="n">point_crs</span><span class="p">,</span>
-<a id="__codelineno-0-1443" name="__codelineno-0-1443"></a>                    <span class="n">bands</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
-<a id="__codelineno-0-1444" name="__codelineno-0-1444"></a>                    <span class="n">on_out_of_bounds</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">,</span>
-<a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>                <span class="p">)</span>
-<a id="__codelineno-0-1446" name="__codelineno-0-1446"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1447" name="__codelineno-0-1447"></a>        <span class="k">except</span> <span class="n">OutOfBoundsError</span><span class="p">:</span>
-<a id="__codelineno-0-1448" name="__codelineno-0-1448"></a>            <span class="k">raise</span> <span class="n">OutOfBoundsError</span><span class="p">(</span>
-<a id="__codelineno-0-1449" name="__codelineno-0-1449"></a>                <span class="sa">f</span><span class="s2">"point (</span><span class="si">{</span><span class="n">x</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">y</span><span class="si">}</span><span class="s2">) in crs </span><span class="si">{</span><span class="n">point_crs</span><span class="si">}</span><span class="s2"> is outside the raster extent"</span>
-<a id="__codelineno-0-1450" name="__codelineno-0-1450"></a>            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
-<a id="__codelineno-0-1451" name="__codelineno-0-1451"></a>        <span class="c1"># sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;</span>
-<a id="__codelineno-0-1452" name="__codelineno-0-1452"></a>        <span class="c1"># point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.</span>
-<a id="__codelineno-0-1453" name="__codelineno-0-1453"></a>        <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(())</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-<a id="__codelineno-0-1454" name="__codelineno-0-1454"></a>
-<a id="__codelineno-0-1455" name="__codelineno-0-1455"></a>    <span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1456" name="__codelineno-0-1456"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read_tile</span><span class="p">(</span>
-<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1458" name="__codelineno-0-1458"></a>        <span class="n">z</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1459" name="__codelineno-0-1459"></a>        <span class="n">x</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1460" name="__codelineno-0-1460"></a>        <span class="n">y</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>        <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>        <span class="n">tilesize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
-<a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>        <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
-<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1465" name="__codelineno-0-1465"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1466" name="__codelineno-0-1466"></a><span class="w">        </span><span class="sd">"""Read a Web-Mercator XYZ/slippy-map tile.</span>
-<a id="__codelineno-0-1467" name="__codelineno-0-1467"></a>
-<a id="__codelineno-0-1468" name="__codelineno-0-1468"></a><span class="sd">        Computes the EPSG:3857 bounds of tile `(z, x, y)` from the closed-form</span>
-<a id="__codelineno-0-1469" name="__codelineno-0-1469"></a><span class="sd">        Web-Mercator formula and delegates to :meth:`read_part` at `tilesize`</span>
-<a id="__codelineno-0-1470" name="__codelineno-0-1470"></a><span class="sd">        resolution — no extra tiling dependency needed.</span>
-<a id="__codelineno-0-1471" name="__codelineno-0-1471"></a>
-<a id="__codelineno-0-1472" name="__codelineno-0-1472"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1473" name="__codelineno-0-1473"></a><span class="sd">            z: Zoom level.</span>
-<a id="__codelineno-0-1474" name="__codelineno-0-1474"></a><span class="sd">            x: Tile column index.</span>
-<a id="__codelineno-0-1475" name="__codelineno-0-1475"></a><span class="sd">            y: Tile row index (origin top-left / north-west).</span>
-<a id="__codelineno-0-1476" name="__codelineno-0-1476"></a><span class="sd">            tilesize: Output tile size in pixels (square). Defaults to 256.</span>
-<a id="__codelineno-0-1477" name="__codelineno-0-1477"></a><span class="sd">            resampling: Resampling method (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1478" name="__codelineno-0-1478"></a><span class="sd">            band: 0-based band index. `None` reads all bands.</span>
-<a id="__codelineno-0-1479" name="__codelineno-0-1479"></a>
-<a id="__codelineno-0-1480" name="__codelineno-0-1480"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">            numpy.ndarray: A `(tilesize, tilesize)` or</span>
-<a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">            `(bands, tilesize, tilesize)` array, in physical units like</span>
-<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">            `read_array` (`float64` when a band read is CF-packed). Pixel values</span>
-<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">            only — the tile's georeferencing is defined by its `(z, x, y)`, not</span>
-<a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">            attached to the array; edge tiles are NoData-padded and unpacked in</span>
-<a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">            the same units as inner ones (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1487" name="__codelineno-0-1487"></a>
-<a id="__codelineno-0-1488" name="__codelineno-0-1488"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-1489" name="__codelineno-0-1489"></a><span class="sd">            OutOfBoundsError: The tile does not intersect the raster.</span>
-<a id="__codelineno-0-1490" name="__codelineno-0-1490"></a>
-<a id="__codelineno-0-1491" name="__codelineno-0-1491"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-1492" name="__codelineno-0-1492"></a><span class="sd">            - Read the zoom-0 world tile of a global COG:</span>
-<a id="__codelineno-0-1493" name="__codelineno-0-1493"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1494" name="__codelineno-0-1494"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1495" name="__codelineno-0-1495"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1496" name="__codelineno-0-1496"></a><span class="sd">                &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1497" name="__codelineno-0-1497"></a><span class="sd">                &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
-<a id="__codelineno-0-1498" name="__codelineno-0-1498"></a><span class="sd">                (256, 256)</span>
-<a id="__codelineno-0-1499" name="__codelineno-0-1499"></a>
-<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a>        <span class="n">bounds</span> <span class="o">=</span> <span class="n">_xyz_bounds_3857</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
-<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
-<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a>            <span class="n">bounds</span><span class="p">,</span>
-<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a>            <span class="n">dst_width</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
-<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a>            <span class="n">dst_height</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
-<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a>            <span class="n">bbox_crs</span><span class="o">=</span><span class="mi">3857</span><span class="p">,</span>
-<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a>            <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span><span class="p">,</span>
-<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a>            <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
-<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1511" name="__codelineno-0-1511"></a>
-<a id="__codelineno-0-1512" name="__codelineno-0-1512"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_reproject_bbox</span><span class="p">(</span>
-<a id="__codelineno-0-1513" name="__codelineno-0-1513"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">bbox</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">bbox_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
-<a id="__codelineno-0-1514" name="__codelineno-0-1514"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
-<a id="__codelineno-0-1515" name="__codelineno-0-1515"></a><span class="w">        </span><span class="sd">"""Reproject a bbox into the dataset CRS, returning its envelope.</span>
-<a id="__codelineno-0-1516" name="__codelineno-0-1516"></a>
-<a id="__codelineno-0-1517" name="__codelineno-0-1517"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1518" name="__codelineno-0-1518"></a><span class="sd">            bbox: `(min_x, min_y, max_x, max_y)` in `bbox_crs`.</span>
-<a id="__codelineno-0-1519" name="__codelineno-0-1519"></a><span class="sd">            bbox_crs: CRS of `bbox`. `None` (default) means the bbox is already</span>
-<a id="__codelineno-0-1520" name="__codelineno-0-1520"></a><span class="sd">                in the raster's own coordinates.</span>
-<a id="__codelineno-0-1521" name="__codelineno-0-1521"></a>
-<a id="__codelineno-0-1522" name="__codelineno-0-1522"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-1523" name="__codelineno-0-1523"></a><span class="sd">            `(min_x, min_y, max_x, max_y)` in the dataset CRS. When</span>
-<a id="__codelineno-0-1524" name="__codelineno-0-1524"></a><span class="sd">            `bbox_crs` already matches the dataset EPSG the bbox is</span>
-<a id="__codelineno-0-1525" name="__codelineno-0-1525"></a><span class="sd">            returned unchanged.</span>
-<a id="__codelineno-0-1526" name="__codelineno-0-1526"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1527" name="__codelineno-0-1527"></a>        <span class="n">min_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">,</span> <span class="n">max_x</span><span class="p">,</span> <span class="n">max_y</span> <span class="o">=</span> <span class="n">bbox</span>
-<a id="__codelineno-0-1528" name="__codelineno-0-1528"></a>        <span class="n">envelope</span> <span class="o">=</span> <span class="n">bbox</span>
-<a id="__codelineno-0-1529" name="__codelineno-0-1529"></a>        <span class="c1"># `None` means the caller named no CRS, so the bbox is already in the</span>
-<a id="__codelineno-0-1530" name="__codelineno-0-1530"></a>        <span class="c1"># raster's own coordinates and there is nothing to transform (ARC-26).</span>
-<a id="__codelineno-0-1531" name="__codelineno-0-1531"></a>        <span class="c1"># An *explicit* bbox_crs goes through `require_crs_spec`, so a raster</span>
-<a id="__codelineno-0-1532" name="__codelineno-0-1532"></a>        <span class="c1"># with no CRS reports the mismatch rather than silently ignoring the</span>
-<a id="__codelineno-0-1533" name="__codelineno-0-1533"></a>        <span class="c1"># argument.</span>
-<a id="__codelineno-0-1534" name="__codelineno-0-1534"></a>        <span class="k">if</span> <span class="n">bbox_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1535" name="__codelineno-0-1535"></a>            <span class="n">target</span> <span class="o">=</span> <span class="n">require_crs_spec</span><span class="p">(</span>
-<a id="__codelineno-0-1536" name="__codelineno-0-1536"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"read a bbox window in another CRS"</span>
-<a id="__codelineno-0-1537" name="__codelineno-0-1537"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1538" name="__codelineno-0-1538"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="n">crs_equal</span><span class="p">(</span><span class="n">bbox_crs</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
-<a id="__codelineno-0-1539" name="__codelineno-0-1539"></a>                <span class="n">transformer</span> <span class="o">=</span> <span class="n">_cached_transformer</span><span class="p">(</span><span class="n">bbox_crs</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
-<a id="__codelineno-0-1540" name="__codelineno-0-1540"></a>                <span class="n">corners</span> <span class="o">=</span> <span class="p">[</span>
-<a id="__codelineno-0-1541" name="__codelineno-0-1541"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">min_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">),</span>
-<a id="__codelineno-0-1542" name="__codelineno-0-1542"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">min_x</span><span class="p">,</span> <span class="n">max_y</span><span class="p">),</span>
-<a id="__codelineno-0-1543" name="__codelineno-0-1543"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">max_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">),</span>
-<a id="__codelineno-0-1544" name="__codelineno-0-1544"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">max_x</span><span class="p">,</span> <span class="n">max_y</span><span class="p">),</span>
-<a id="__codelineno-0-1545" name="__codelineno-0-1545"></a>                <span class="p">]</span>
-<a id="__codelineno-0-1546" name="__codelineno-0-1546"></a>                <span class="n">xs</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">corners</span><span class="p">]</span>
-<a id="__codelineno-0-1547" name="__codelineno-0-1547"></a>                <span class="n">ys</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">corners</span><span class="p">]</span>
-<a id="__codelineno-0-1548" name="__codelineno-0-1548"></a>                <span class="n">envelope</span> <span class="o">=</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">min</span><span class="p">(</span><span class="n">ys</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">ys</span><span class="p">))</span>
-<a id="__codelineno-0-1549" name="__codelineno-0-1549"></a>        <span class="k">return</span> <span class="n">envelope</span>
-<a id="__codelineno-0-1550" name="__codelineno-0-1550"></a>
-<a id="__codelineno-0-1551" name="__codelineno-0-1551"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_warn_if_categorical_with_averaging</span><span class="p">(</span>
-<a id="__codelineno-0-1552" name="__codelineno-0-1552"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">overview_resampling</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-<a id="__codelineno-0-1553" name="__codelineno-0-1553"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1554" name="__codelineno-0-1554"></a><span class="w">        </span><span class="sd">"""Emit a `UserWarning` if an averaging resampler is used on categorical data.</span>
-<a id="__codelineno-0-1555" name="__codelineno-0-1555"></a>
-<a id="__codelineno-0-1556" name="__codelineno-0-1556"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1557" name="__codelineno-0-1557"></a><span class="sd">            overview_resampling: The resampling method requested by the</span>
-<a id="__codelineno-0-1558" name="__codelineno-0-1558"></a><span class="sd">                caller. Case-insensitive. Only averaging-family methods</span>
-<a id="__codelineno-0-1559" name="__codelineno-0-1559"></a><span class="sd">                (`average`, `bilinear`, `cubic`, `cubicspline`,</span>
-<a id="__codelineno-0-1560" name="__codelineno-0-1560"></a><span class="sd">                `lanczos`) trigger the check.</span>
-<a id="__codelineno-0-1561" name="__codelineno-0-1561"></a><span class="sd">            band: GDAL band whose dtype/colour-table decides "categorical".</span>
-<a id="__codelineno-0-1562" name="__codelineno-0-1562"></a><span class="sd">                Defaults to band 1 of the backing raster; a pre-processed</span>
-<a id="__codelineno-0-1563" name="__codelineno-0-1563"></a><span class="sd">                (cast/subset) band is passed when those options are used so</span>
-<a id="__codelineno-0-1564" name="__codelineno-0-1564"></a><span class="sd">                the check reflects the *output* dtype (PB-4).</span>
-<a id="__codelineno-0-1565" name="__codelineno-0-1565"></a>
-<a id="__codelineno-0-1566" name="__codelineno-0-1566"></a><span class="sd">        Warns:</span>
-<a id="__codelineno-0-1567" name="__codelineno-0-1567"></a><span class="sd">            UserWarning: When `overview_resampling` is an averaging</span>
-<a id="__codelineno-0-1568" name="__codelineno-0-1568"></a><span class="sd">                method and the source has a color table OR integer</span>
-<a id="__codelineno-0-1569" name="__codelineno-0-1569"></a><span class="sd">                dtype — both strong signals of categorical data.</span>
-<a id="__codelineno-0-1570" name="__codelineno-0-1570"></a>
-<a id="__codelineno-0-1571" name="__codelineno-0-1571"></a><span class="sd">        Note:</span>
-<a id="__codelineno-0-1572" name="__codelineno-0-1572"></a><span class="sd">            Silent when `overview_resampling` is `nearest` or</span>
-<a id="__codelineno-0-1573" name="__codelineno-0-1573"></a><span class="sd">            `mode` (both category-safe) or when the source is</span>
-<a id="__codelineno-0-1574" name="__codelineno-0-1574"></a><span class="sd">            floating-point and has no color table (continuous data).</span>
-<a id="__codelineno-0-1575" name="__codelineno-0-1575"></a>
-<a id="__codelineno-0-1576" name="__codelineno-0-1576"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-1577" name="__codelineno-0-1577"></a><span class="sd">            - Integer dataset + averaging method emits a warning:</span>
-<a id="__codelineno-0-1578" name="__codelineno-0-1578"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1579" name="__codelineno-0-1579"></a><span class="sd">                &gt;&gt;&gt; import warnings  # doctest: +SKIP</span>
-<a id="__codelineno-0-1580" name="__codelineno-0-1580"></a><span class="sd">                &gt;&gt;&gt; with warnings.catch_warnings(record=True) as caught:  # doctest: +SKIP</span>
-<a id="__codelineno-0-1581" name="__codelineno-0-1581"></a><span class="sd">                ...     warnings.simplefilter("always")</span>
-<a id="__codelineno-0-1582" name="__codelineno-0-1582"></a><span class="sd">                ...     byte_ds.cog._warn_if_categorical_with_averaging("average")</span>
-<a id="__codelineno-0-1583" name="__codelineno-0-1583"></a><span class="sd">                ...     [str(w.message) for w in caught if issubclass(w.category, UserWarning)]</span>
-<a id="__codelineno-0-1584" name="__codelineno-0-1584"></a><span class="sd">                ['overview_resampling=\\'average\\' averages pixel values, ...']</span>
-<a id="__codelineno-0-1585" name="__codelineno-0-1585"></a>
-<a id="__codelineno-0-1586" name="__codelineno-0-1586"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1587" name="__codelineno-0-1587"></a><span class="sd">            - Nearest resampling is always silent:</span>
-<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-1589" name="__codelineno-0-1589"></a><span class="sd">                &gt;&gt;&gt; with warnings.catch_warnings(record=True) as caught:  # doctest: +SKIP</span>
-<a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="sd">                ...     warnings.simplefilter("always")</span>
-<a id="__codelineno-0-1591" name="__codelineno-0-1591"></a><span class="sd">                ...     byte_ds.cog._warn_if_categorical_with_averaging("nearest")</span>
-<a id="__codelineno-0-1592" name="__codelineno-0-1592"></a><span class="sd">                ...     len(caught)</span>
-<a id="__codelineno-0-1593" name="__codelineno-0-1593"></a><span class="sd">                0</span>
-<a id="__codelineno-0-1594" name="__codelineno-0-1594"></a>
-<a id="__codelineno-0-1595" name="__codelineno-0-1595"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-1596" name="__codelineno-0-1596"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1597" name="__codelineno-0-1597"></a>        <span class="k">if</span> <span class="n">overview_resampling</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_AVERAGING_RESAMPLERS</span><span class="p">:</span>
-<a id="__codelineno-0-1598" name="__codelineno-0-1598"></a>            <span class="k">return</span>
-<a id="__codelineno-0-1599" name="__codelineno-0-1599"></a>        <span class="n">first_band</span> <span class="o">=</span> <span class="n">band</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_raster</span><span class="o">.</span><span class="n">GetRasterBand</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-<a id="__codelineno-0-1600" name="__codelineno-0-1600"></a>        <span class="n">has_color_table</span> <span class="o">=</span> <span class="n">first_band</span><span class="o">.</span><span class="n">GetColorTable</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-<a id="__codelineno-0-1601" name="__codelineno-0-1601"></a>        <span class="n">is_integer</span> <span class="o">=</span> <span class="n">is_integer_gdal_dtype</span><span class="p">(</span><span class="n">first_band</span><span class="o">.</span><span class="n">DataType</span><span class="p">)</span>
-<a id="__codelineno-0-1602" name="__codelineno-0-1602"></a>        <span class="k">if</span> <span class="n">has_color_table</span> <span class="ow">or</span> <span class="n">is_integer</span><span class="p">:</span>
-<a id="__codelineno-0-1603" name="__codelineno-0-1603"></a>            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-1604" name="__codelineno-0-1604"></a>                <span class="sa">f</span><span class="s2">"overview_resampling=</span><span class="si">{</span><span class="n">overview_resampling</span><span class="si">!r}</span><span class="s2"> averages pixel "</span>
-<a id="__codelineno-0-1605" name="__codelineno-0-1605"></a>                <span class="s2">"values, which corrupts categorical rasters (land cover, IDs). "</span>
-<a id="__codelineno-0-1606" name="__codelineno-0-1606"></a>                <span class="s2">"Use overview_resampling='nearest' or 'mode' instead."</span><span class="p">,</span>
-<a id="__codelineno-0-1607" name="__codelineno-0-1607"></a>                <span class="ne">UserWarning</span><span class="p">,</span>
-<a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1268" name="__codelineno-0-1268"></a>        <span class="n">window</span> <span class="o">=</span> <span class="n">Window</span><span class="p">(</span><span class="n">req_xoff</span><span class="p">,</span> <span class="n">req_yoff</span><span class="p">,</span> <span class="n">req_xsize</span><span class="p">,</span> <span class="n">req_ysize</span><span class="p">)</span>
+<a id="__codelineno-0-1269" name="__codelineno-0-1269"></a>        <span class="n">gt0</span><span class="p">,</span> <span class="n">gt1</span><span class="p">,</span> <span class="n">gt2</span><span class="p">,</span> <span class="n">gt3</span><span class="p">,</span> <span class="n">gt4</span><span class="p">,</span> <span class="n">gt5</span> <span class="o">=</span> <span class="n">window</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">source_gt</span><span class="p">)</span>
+<a id="__codelineno-0-1270" name="__codelineno-0-1270"></a>        <span class="k">return</span> <span class="p">(</span>
+<a id="__codelineno-0-1271" name="__codelineno-0-1271"></a>            <span class="n">gt0</span><span class="p">,</span>
+<a id="__codelineno-0-1272" name="__codelineno-0-1272"></a>            <span class="n">gt1</span> <span class="o">*</span> <span class="n">req_xsize</span> <span class="o">/</span> <span class="n">out_w</span><span class="p">,</span>
+<a id="__codelineno-0-1273" name="__codelineno-0-1273"></a>            <span class="n">gt2</span> <span class="o">*</span> <span class="n">req_ysize</span> <span class="o">/</span> <span class="n">out_h</span><span class="p">,</span>
+<a id="__codelineno-0-1274" name="__codelineno-0-1274"></a>            <span class="n">gt3</span><span class="p">,</span>
+<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a>            <span class="n">gt4</span> <span class="o">*</span> <span class="n">req_xsize</span> <span class="o">/</span> <span class="n">out_w</span><span class="p">,</span>
+<a id="__codelineno-0-1276" name="__codelineno-0-1276"></a>            <span class="n">gt5</span> <span class="o">*</span> <span class="n">req_ysize</span> <span class="o">/</span> <span class="n">out_h</span><span class="p">,</span>
+<a id="__codelineno-0-1277" name="__codelineno-0-1277"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1278" name="__codelineno-0-1278"></a>
+<a id="__codelineno-0-1279" name="__codelineno-0-1279"></a>    <span class="nd">@staticmethod</span>
+<a id="__codelineno-0-1280" name="__codelineno-0-1280"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_nodata_fill</span><span class="p">(</span><span class="n">band</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<a id="__codelineno-0-1281" name="__codelineno-0-1281"></a><span class="w">        </span><span class="sd">"""Pick a fill value for padding partial reads.</span>
+<a id="__codelineno-0-1282" name="__codelineno-0-1282"></a>
+<a id="__codelineno-0-1283" name="__codelineno-0-1283"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1284" name="__codelineno-0-1284"></a><span class="sd">            band: The GDAL band whose NoData value (if any) to use.</span>
+<a id="__codelineno-0-1285" name="__codelineno-0-1285"></a>
+<a id="__codelineno-0-1286" name="__codelineno-0-1286"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-1287" name="__codelineno-0-1287"></a><span class="sd">            float: The band's NoData value, else NaN for floating-point bands</span>
+<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">            and ``0`` for integer bands.</span>
+<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1290" name="__codelineno-0-1290"></a>        <span class="n">nodata</span> <span class="o">=</span> <span class="n">band</span><span class="o">.</span><span class="n">GetNoDataValue</span><span class="p">()</span>
+<a id="__codelineno-0-1291" name="__codelineno-0-1291"></a>        <span class="k">if</span> <span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1292" name="__codelineno-0-1292"></a>            <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">nodata</span><span class="p">)</span>
+<a id="__codelineno-0-1293" name="__codelineno-0-1293"></a>        <span class="k">return</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">is_integer_gdal_dtype</span><span class="p">(</span><span class="n">band</span><span class="o">.</span><span class="n">DataType</span><span class="p">)</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>
+<a id="__codelineno-0-1294" name="__codelineno-0-1294"></a>
+<a id="__codelineno-0-1295" name="__codelineno-0-1295"></a>    <span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1296" name="__codelineno-0-1296"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">preview</span><span class="p">(</span>
+<a id="__codelineno-0-1297" name="__codelineno-0-1297"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1298" name="__codelineno-0-1298"></a>        <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1299" name="__codelineno-0-1299"></a>        <span class="n">max_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1024</span><span class="p">,</span>
+<a id="__codelineno-0-1300" name="__codelineno-0-1300"></a>        <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
+<a id="__codelineno-0-1301" name="__codelineno-0-1301"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1302" name="__codelineno-0-1302"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1303" name="__codelineno-0-1303"></a><span class="w">        </span><span class="sd">"""Read a whole-image thumbnail downsampled to `max_size` on the long edge.</span>
+<a id="__codelineno-0-1304" name="__codelineno-0-1304"></a>
+<a id="__codelineno-0-1305" name="__codelineno-0-1305"></a><span class="sd">        Pulls from a coarse overview when one exists, so previewing a huge COG</span>
+<a id="__codelineno-0-1306" name="__codelineno-0-1306"></a><span class="sd">        is cheap. The thumbnail is the same band at a coarser sampling, so it</span>
+<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">        answers in the same units as `read_array`: a CF-packed band</span>
+<a id="__codelineno-0-1308" name="__codelineno-0-1308"></a><span class="sd">        (`scale_factor` / `add_offset`) is unpacked to physical values.</span>
+<a id="__codelineno-0-1309" name="__codelineno-0-1309"></a>
+<a id="__codelineno-0-1310" name="__codelineno-0-1310"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1311" name="__codelineno-0-1311"></a><span class="sd">            max_size: Maximum pixels on the longer edge. Defaults to 1024.</span>
+<a id="__codelineno-0-1312" name="__codelineno-0-1312"></a><span class="sd">            resampling: Resampling method (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1313" name="__codelineno-0-1313"></a><span class="sd">            band: 0-based band index. `None` reads all bands.</span>
+<a id="__codelineno-0-1314" name="__codelineno-0-1314"></a>
+<a id="__codelineno-0-1315" name="__codelineno-0-1315"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-1316" name="__codelineno-0-1316"></a><span class="sd">            numpy.ndarray: The downsampled array, `(rows, cols)` or</span>
+<a id="__codelineno-0-1317" name="__codelineno-0-1317"></a><span class="sd">            `(bands, rows, cols)`, `float64` when a band that was read is packed. Pixel</span>
+<a id="__codelineno-0-1318" name="__codelineno-0-1318"></a><span class="sd">            values only — no transform, bounds, or CRS is attached to the</span>
+<a id="__codelineno-0-1319" name="__codelineno-0-1319"></a><span class="sd">            returned array.</span>
+<a id="__codelineno-0-1320" name="__codelineno-0-1320"></a>
+<a id="__codelineno-0-1321" name="__codelineno-0-1321"></a><span class="sd">        Raises:</span>
+<a id="__codelineno-0-1322" name="__codelineno-0-1322"></a><span class="sd">            TypeError: `resampling` is not a string.</span>
+<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a><span class="sd">            ValueError: Unknown `resampling`.</span>
+<a id="__codelineno-0-1324" name="__codelineno-0-1324"></a>
+<a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-1326" name="__codelineno-0-1326"></a><span class="sd">            - Build a 128px thumbnail of a single band:</span>
+<a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1330" name="__codelineno-0-1330"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">                &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1332" name="__codelineno-0-1332"></a><span class="sd">                128</span>
+<a id="__codelineno-0-1333" name="__codelineno-0-1333"></a>
+<a id="__codelineno-0-1334" name="__codelineno-0-1334"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1335" name="__codelineno-0-1335"></a><span class="sd">            - A thumbnail of a CF-packed raster is in physical units:</span>
+<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1338" name="__codelineno-0-1338"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-1339" name="__codelineno-0-1339"></a><span class="sd">                &gt;&gt;&gt; packed = Dataset.from_array(</span>
+<a id="__codelineno-0-1340" name="__codelineno-0-1340"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
+<a id="__codelineno-0-1341" name="__codelineno-0-1341"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
+<a id="__codelineno-0-1342" name="__codelineno-0-1342"></a><span class="sd">                ... )</span>
+<a id="__codelineno-0-1343" name="__codelineno-0-1343"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1344" name="__codelineno-0-1344"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
+<a id="__codelineno-0-1345" name="__codelineno-0-1345"></a><span class="sd">                &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
+<a id="__codelineno-0-1346" name="__codelineno-0-1346"></a><span class="sd">                ((2, 2), 1.0)</span>
+<a id="__codelineno-0-1347" name="__codelineno-0-1347"></a>
+<a id="__codelineno-0-1348" name="__codelineno-0-1348"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1349" name="__codelineno-0-1349"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1350" name="__codelineno-0-1350"></a>        <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">rows</span>
+<a id="__codelineno-0-1351" name="__codelineno-0-1351"></a>        <span class="n">scale</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">)</span> <span class="o">/</span> <span class="n">max_size</span>
+<a id="__codelineno-0-1352" name="__codelineno-0-1352"></a>        <span class="k">if</span> <span class="n">scale</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+<a id="__codelineno-0-1353" name="__codelineno-0-1353"></a>            <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span>
+<a id="__codelineno-0-1354" name="__codelineno-0-1354"></a>        <span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-0-1355" name="__codelineno-0-1355"></a>            <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">width</span> <span class="o">/</span> <span class="n">scale</span><span class="p">)),</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">height</span> <span class="o">/</span> <span class="n">scale</span><span class="p">))</span>
+<a id="__codelineno-0-1356" name="__codelineno-0-1356"></a>        <span class="c1"># Delegate the decimated read to `read_array`: the same overview-based decimation and</span>
+<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a>        <span class="c1"># the same physical-unit unpack, rather than a second ReadAsArray + _apply_scale_offset</span>
+<a id="__codelineno-0-1358" name="__codelineno-0-1358"></a>        <span class="c1"># path. `preview` is the same band(s) at a coarser sampling, not a different quantity.</span>
+<a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+<a id="__codelineno-0-1360" name="__codelineno-0-1360"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
+<a id="__codelineno-0-1361" name="__codelineno-0-1361"></a>                <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">out_shape</span><span class="o">=</span><span class="p">(</span><span class="n">out_h</span><span class="p">,</span> <span class="n">out_w</span><span class="p">),</span> <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span>
+<a id="__codelineno-0-1362" name="__codelineno-0-1362"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1363" name="__codelineno-0-1363"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1364" name="__codelineno-0-1364"></a>
+<a id="__codelineno-0-1365" name="__codelineno-0-1365"></a>    <span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1366" name="__codelineno-0-1366"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">point</span><span class="p">(</span>
+<a id="__codelineno-0-1367" name="__codelineno-0-1367"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1368" name="__codelineno-0-1368"></a>        <span class="n">x</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a>        <span class="n">y</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a>        <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1371" name="__codelineno-0-1371"></a>        <span class="n">point_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1373" name="__codelineno-0-1373"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1374" name="__codelineno-0-1374"></a><span class="w">        </span><span class="sd">"""Sample band value(s) at a single coordinate.</span>
+<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a>
+<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a><span class="sd">        The sample answers in the same units as `read_array`: a CF-packed band</span>
+<a id="__codelineno-0-1377" name="__codelineno-0-1377"></a><span class="sd">        (`scale_factor` / `add_offset`) is unpacked, so `point` and</span>
+<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a><span class="sd">        `read_array()[row, col]` agree. A no-data cell answers its stored</span>
+<a id="__codelineno-0-1379" name="__codelineno-0-1379"></a><span class="sd">        sentinel transformed like any other value; compare against</span>
+<a id="__codelineno-0-1380" name="__codelineno-0-1380"></a><span class="sd">        `no_data_value` on an `unpack=False` read instead.</span>
+<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a>
+<a id="__codelineno-0-1382" name="__codelineno-0-1382"></a><span class="sd">        This is a convenience for one coordinate and delegates to</span>
+<a id="__codelineno-0-1383" name="__codelineno-0-1383"></a><span class="sd">        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
+<a id="__codelineno-0-1384" name="__codelineno-0-1384"></a><span class="sd">        `sample` directly (one batched read instead of one per point).</span>
+<a id="__codelineno-0-1385" name="__codelineno-0-1385"></a>
+<a id="__codelineno-0-1386" name="__codelineno-0-1386"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1387" name="__codelineno-0-1387"></a><span class="sd">            x: X / longitude / easting in `point_crs`.</span>
+<a id="__codelineno-0-1388" name="__codelineno-0-1388"></a><span class="sd">            y: Y / latitude / northing in `point_crs`.</span>
+<a id="__codelineno-0-1389" name="__codelineno-0-1389"></a><span class="sd">            point_crs: CRS of `(x, y)`, reprojected to the dataset CRS when it</span>
+<a id="__codelineno-0-1390" name="__codelineno-0-1390"></a><span class="sd">                differs. Defaults to `None`, meaning the coordinates are already</span>
+<a id="__codelineno-0-1391" name="__codelineno-0-1391"></a><span class="sd">                in the raster's own CRS, so nothing is transformed.</span>
+<a id="__codelineno-0-1392" name="__codelineno-0-1392"></a><span class="sd">            band: 0-based band index. `None` samples all bands.</span>
+<a id="__codelineno-0-1393" name="__codelineno-0-1393"></a>
+<a id="__codelineno-0-1394" name="__codelineno-0-1394"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-1395" name="__codelineno-0-1395"></a><span class="sd">            numpy.ndarray: A scalar 0-d array for a single band, or a</span>
+<a id="__codelineno-0-1396" name="__codelineno-0-1396"></a><span class="sd">            `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
+<a id="__codelineno-0-1397" name="__codelineno-0-1397"></a><span class="sd">            widened to `float64` when the band is CF-packed **or** has no no-data value</span>
+<a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
+<a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">            `NaN`). Pixel values only — no coordinate metadata is attached.</span>
+<a id="__codelineno-0-1400" name="__codelineno-0-1400"></a>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">        Raises:</span>
+<a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">            CRSError: An explicit `point_crs` was given but the raster has no</span>
+<a id="__codelineno-0-1403" name="__codelineno-0-1403"></a><span class="sd">                CRS to transform into. Omit it to read in the raster's own</span>
+<a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">                coordinates (ARC-26).</span>
+<a id="__codelineno-0-1405" name="__codelineno-0-1405"></a><span class="sd">            OutOfBoundsError: The point falls outside the raster extent.</span>
+<a id="__codelineno-0-1406" name="__codelineno-0-1406"></a>
+<a id="__codelineno-0-1407" name="__codelineno-0-1407"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-1408" name="__codelineno-0-1408"></a><span class="sd">            - Sample all bands at a lon/lat coordinate:</span>
+<a id="__codelineno-0-1409" name="__codelineno-0-1409"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1410" name="__codelineno-0-1410"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1411" name="__codelineno-0-1411"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1412" name="__codelineno-0-1412"></a><span class="sd">                &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1413" name="__codelineno-0-1413"></a><span class="sd">                array([1234.], dtype=float32)</span>
+<a id="__codelineno-0-1414" name="__codelineno-0-1414"></a>
+<a id="__codelineno-0-1415" name="__codelineno-0-1415"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1416" name="__codelineno-0-1416"></a><span class="sd">            - On a CF-packed raster the sample matches the default `read_array`:</span>
+<a id="__codelineno-0-1417" name="__codelineno-0-1417"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1418" name="__codelineno-0-1418"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1419" name="__codelineno-0-1419"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-1420" name="__codelineno-0-1420"></a><span class="sd">                &gt;&gt;&gt; packed = Dataset.from_array(</span>
+<a id="__codelineno-0-1421" name="__codelineno-0-1421"></a><span class="sd">                ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
+<a id="__codelineno-0-1422" name="__codelineno-0-1422"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
+<a id="__codelineno-0-1423" name="__codelineno-0-1423"></a><span class="sd">                ... )</span>
+<a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1425" name="__codelineno-0-1425"></a><span class="sd">                &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
+<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">                (2.0, 2.0)</span>
+<a id="__codelineno-0-1427" name="__codelineno-0-1427"></a>
+<a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1429" name="__codelineno-0-1429"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1430" name="__codelineno-0-1430"></a>        <span class="c1"># `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one</span>
+<a id="__codelineno-0-1431" name="__codelineno-0-1431"></a>        <span class="c1"># pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)</span>
+<a id="__codelineno-0-1432" name="__codelineno-0-1432"></a>        <span class="c1"># rather than keep a second implementation. `point` keeps its own singular error wording (the</span>
+<a id="__codelineno-0-1433" name="__codelineno-0-1433"></a>        <span class="c1"># CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface</span>
+<a id="__codelineno-0-1434" name="__codelineno-0-1434"></a>        <span class="c1"># sample's plural "points" messages; the reproject + read still happen in sample.</span>
+<a id="__codelineno-0-1435" name="__codelineno-0-1435"></a>        <span class="k">if</span> <span class="n">point_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1436" name="__codelineno-0-1436"></a>            <span class="n">require_crs_spec</span><span class="p">(</span>
+<a id="__codelineno-0-1437" name="__codelineno-0-1437"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"sample a point given in another CRS"</span>
+<a id="__codelineno-0-1438" name="__codelineno-0-1438"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1439" name="__codelineno-0-1439"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-0-1440" name="__codelineno-0-1440"></a>            <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+<a id="__codelineno-0-1441" name="__codelineno-0-1441"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
+<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a>                    <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"x"</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="s2">"y"</span><span class="p">:</span> <span class="p">[</span><span class="n">y</span><span class="p">]}),</span>
+<a id="__codelineno-0-1443" name="__codelineno-0-1443"></a>                    <span class="n">points_crs</span><span class="o">=</span><span class="n">point_crs</span><span class="p">,</span>
+<a id="__codelineno-0-1444" name="__codelineno-0-1444"></a>                    <span class="n">bands</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
+<a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>                    <span class="n">on_out_of_bounds</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">,</span>
+<a id="__codelineno-0-1446" name="__codelineno-0-1446"></a>                <span class="p">)</span>
+<a id="__codelineno-0-1447" name="__codelineno-0-1447"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1448" name="__codelineno-0-1448"></a>        <span class="k">except</span> <span class="n">OutOfBoundsError</span><span class="p">:</span>
+<a id="__codelineno-0-1449" name="__codelineno-0-1449"></a>            <span class="k">raise</span> <span class="n">OutOfBoundsError</span><span class="p">(</span>
+<a id="__codelineno-0-1450" name="__codelineno-0-1450"></a>                <span class="sa">f</span><span class="s2">"point (</span><span class="si">{</span><span class="n">x</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">y</span><span class="si">}</span><span class="s2">) in crs </span><span class="si">{</span><span class="n">point_crs</span><span class="si">}</span><span class="s2"> is outside the raster extent"</span>
+<a id="__codelineno-0-1451" name="__codelineno-0-1451"></a>            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+<a id="__codelineno-0-1452" name="__codelineno-0-1452"></a>        <span class="c1"># sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;</span>
+<a id="__codelineno-0-1453" name="__codelineno-0-1453"></a>        <span class="c1"># point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.</span>
+<a id="__codelineno-0-1454" name="__codelineno-0-1454"></a>        <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(())</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-0-1455" name="__codelineno-0-1455"></a>
+<a id="__codelineno-0-1456" name="__codelineno-0-1456"></a>    <span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read_tile</span><span class="p">(</span>
+<a id="__codelineno-0-1458" name="__codelineno-0-1458"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1459" name="__codelineno-0-1459"></a>        <span class="n">z</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1460" name="__codelineno-0-1460"></a>        <span class="n">x</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>        <span class="n">y</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>        <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>        <span class="n">tilesize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
+<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>        <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
+<a id="__codelineno-0-1465" name="__codelineno-0-1465"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1466" name="__codelineno-0-1466"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1467" name="__codelineno-0-1467"></a><span class="w">        </span><span class="sd">"""Read a Web-Mercator XYZ/slippy-map tile.</span>
+<a id="__codelineno-0-1468" name="__codelineno-0-1468"></a>
+<a id="__codelineno-0-1469" name="__codelineno-0-1469"></a><span class="sd">        Computes the EPSG:3857 bounds of tile `(z, x, y)` from the closed-form</span>
+<a id="__codelineno-0-1470" name="__codelineno-0-1470"></a><span class="sd">        Web-Mercator formula and delegates to :meth:`read_part` at `tilesize`</span>
+<a id="__codelineno-0-1471" name="__codelineno-0-1471"></a><span class="sd">        resolution — no extra tiling dependency needed.</span>
+<a id="__codelineno-0-1472" name="__codelineno-0-1472"></a>
+<a id="__codelineno-0-1473" name="__codelineno-0-1473"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1474" name="__codelineno-0-1474"></a><span class="sd">            z: Zoom level.</span>
+<a id="__codelineno-0-1475" name="__codelineno-0-1475"></a><span class="sd">            x: Tile column index.</span>
+<a id="__codelineno-0-1476" name="__codelineno-0-1476"></a><span class="sd">            y: Tile row index (origin top-left / north-west).</span>
+<a id="__codelineno-0-1477" name="__codelineno-0-1477"></a><span class="sd">            tilesize: Output tile size in pixels (square). Defaults to 256.</span>
+<a id="__codelineno-0-1478" name="__codelineno-0-1478"></a><span class="sd">            resampling: Resampling method (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1479" name="__codelineno-0-1479"></a><span class="sd">            band: 0-based band index. `None` reads all bands.</span>
+<a id="__codelineno-0-1480" name="__codelineno-0-1480"></a>
+<a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">            numpy.ndarray: A `(tilesize, tilesize)` or</span>
+<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">            `(bands, tilesize, tilesize)` array, in physical units like</span>
+<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">            `read_array` (`float64` when a band read is CF-packed). Pixel values</span>
+<a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">            only — the tile's georeferencing is defined by its `(z, x, y)`, not</span>
+<a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">            attached to the array; edge tiles are NoData-padded and unpacked in</span>
+<a id="__codelineno-0-1487" name="__codelineno-0-1487"></a><span class="sd">            the same units as inner ones (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1488" name="__codelineno-0-1488"></a>
+<a id="__codelineno-0-1489" name="__codelineno-0-1489"></a><span class="sd">        Raises:</span>
+<a id="__codelineno-0-1490" name="__codelineno-0-1490"></a><span class="sd">            OutOfBoundsError: The tile does not intersect the raster.</span>
+<a id="__codelineno-0-1491" name="__codelineno-0-1491"></a>
+<a id="__codelineno-0-1492" name="__codelineno-0-1492"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-1493" name="__codelineno-0-1493"></a><span class="sd">            - Read the zoom-0 world tile of a global COG:</span>
+<a id="__codelineno-0-1494" name="__codelineno-0-1494"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1495" name="__codelineno-0-1495"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1496" name="__codelineno-0-1496"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1497" name="__codelineno-0-1497"></a><span class="sd">                &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1498" name="__codelineno-0-1498"></a><span class="sd">                &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
+<a id="__codelineno-0-1499" name="__codelineno-0-1499"></a><span class="sd">                (256, 256)</span>
+<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a>
+<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a>        <span class="n">bounds</span> <span class="o">=</span> <span class="n">_xyz_bounds_3857</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
+<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a>            <span class="n">bounds</span><span class="p">,</span>
+<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a>            <span class="n">dst_width</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
+<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a>            <span class="n">dst_height</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
+<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a>            <span class="n">bbox_crs</span><span class="o">=</span><span class="mi">3857</span><span class="p">,</span>
+<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a>            <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span><span class="p">,</span>
+<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>            <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
+<a id="__codelineno-0-1511" name="__codelineno-0-1511"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1512" name="__codelineno-0-1512"></a>
+<a id="__codelineno-0-1513" name="__codelineno-0-1513"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_reproject_bbox</span><span class="p">(</span>
+<a id="__codelineno-0-1514" name="__codelineno-0-1514"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">bbox</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">bbox_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+<a id="__codelineno-0-1515" name="__codelineno-0-1515"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<a id="__codelineno-0-1516" name="__codelineno-0-1516"></a><span class="w">        </span><span class="sd">"""Reproject a bbox into the dataset CRS, returning its envelope.</span>
+<a id="__codelineno-0-1517" name="__codelineno-0-1517"></a>
+<a id="__codelineno-0-1518" name="__codelineno-0-1518"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1519" name="__codelineno-0-1519"></a><span class="sd">            bbox: `(min_x, min_y, max_x, max_y)` in `bbox_crs`.</span>
+<a id="__codelineno-0-1520" name="__codelineno-0-1520"></a><span class="sd">            bbox_crs: CRS of `bbox`. `None` (default) means the bbox is already</span>
+<a id="__codelineno-0-1521" name="__codelineno-0-1521"></a><span class="sd">                in the raster's own coordinates.</span>
+<a id="__codelineno-0-1522" name="__codelineno-0-1522"></a>
+<a id="__codelineno-0-1523" name="__codelineno-0-1523"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-1524" name="__codelineno-0-1524"></a><span class="sd">            `(min_x, min_y, max_x, max_y)` in the dataset CRS. When</span>
+<a id="__codelineno-0-1525" name="__codelineno-0-1525"></a><span class="sd">            `bbox_crs` already matches the dataset EPSG the bbox is</span>
+<a id="__codelineno-0-1526" name="__codelineno-0-1526"></a><span class="sd">            returned unchanged.</span>
+<a id="__codelineno-0-1527" name="__codelineno-0-1527"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1528" name="__codelineno-0-1528"></a>        <span class="n">min_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">,</span> <span class="n">max_x</span><span class="p">,</span> <span class="n">max_y</span> <span class="o">=</span> <span class="n">bbox</span>
+<a id="__codelineno-0-1529" name="__codelineno-0-1529"></a>        <span class="n">envelope</span> <span class="o">=</span> <span class="n">bbox</span>
+<a id="__codelineno-0-1530" name="__codelineno-0-1530"></a>        <span class="c1"># `None` means the caller named no CRS, so the bbox is already in the</span>
+<a id="__codelineno-0-1531" name="__codelineno-0-1531"></a>        <span class="c1"># raster's own coordinates and there is nothing to transform (ARC-26).</span>
+<a id="__codelineno-0-1532" name="__codelineno-0-1532"></a>        <span class="c1"># An *explicit* bbox_crs goes through `require_crs_spec`, so a raster</span>
+<a id="__codelineno-0-1533" name="__codelineno-0-1533"></a>        <span class="c1"># with no CRS reports the mismatch rather than silently ignoring the</span>
+<a id="__codelineno-0-1534" name="__codelineno-0-1534"></a>        <span class="c1"># argument.</span>
+<a id="__codelineno-0-1535" name="__codelineno-0-1535"></a>        <span class="k">if</span> <span class="n">bbox_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1536" name="__codelineno-0-1536"></a>            <span class="n">target</span> <span class="o">=</span> <span class="n">require_crs_spec</span><span class="p">(</span>
+<a id="__codelineno-0-1537" name="__codelineno-0-1537"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"read a bbox window in another CRS"</span>
+<a id="__codelineno-0-1538" name="__codelineno-0-1538"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1539" name="__codelineno-0-1539"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="n">crs_equal</span><span class="p">(</span><span class="n">bbox_crs</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
+<a id="__codelineno-0-1540" name="__codelineno-0-1540"></a>                <span class="n">transformer</span> <span class="o">=</span> <span class="n">_cached_transformer</span><span class="p">(</span><span class="n">bbox_crs</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+<a id="__codelineno-0-1541" name="__codelineno-0-1541"></a>                <span class="n">corners</span> <span class="o">=</span> <span class="p">[</span>
+<a id="__codelineno-0-1542" name="__codelineno-0-1542"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">min_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">),</span>
+<a id="__codelineno-0-1543" name="__codelineno-0-1543"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">min_x</span><span class="p">,</span> <span class="n">max_y</span><span class="p">),</span>
+<a id="__codelineno-0-1544" name="__codelineno-0-1544"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">max_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">),</span>
+<a id="__codelineno-0-1545" name="__codelineno-0-1545"></a>                    <span class="n">transformer</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">max_x</span><span class="p">,</span> <span class="n">max_y</span><span class="p">),</span>
+<a id="__codelineno-0-1546" name="__codelineno-0-1546"></a>                <span class="p">]</span>
+<a id="__codelineno-0-1547" name="__codelineno-0-1547"></a>                <span class="n">xs</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">corners</span><span class="p">]</span>
+<a id="__codelineno-0-1548" name="__codelineno-0-1548"></a>                <span class="n">ys</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">corners</span><span class="p">]</span>
+<a id="__codelineno-0-1549" name="__codelineno-0-1549"></a>                <span class="n">envelope</span> <span class="o">=</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">min</span><span class="p">(</span><span class="n">ys</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">ys</span><span class="p">))</span>
+<a id="__codelineno-0-1550" name="__codelineno-0-1550"></a>        <span class="k">return</span> <span class="n">envelope</span>
+<a id="__codelineno-0-1551" name="__codelineno-0-1551"></a>
+<a id="__codelineno-0-1552" name="__codelineno-0-1552"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_warn_if_categorical_with_averaging</span><span class="p">(</span>
+<a id="__codelineno-0-1553" name="__codelineno-0-1553"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">overview_resampling</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-0-1554" name="__codelineno-0-1554"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1555" name="__codelineno-0-1555"></a><span class="w">        </span><span class="sd">"""Emit a `UserWarning` if an averaging resampler is used on categorical data.</span>
+<a id="__codelineno-0-1556" name="__codelineno-0-1556"></a>
+<a id="__codelineno-0-1557" name="__codelineno-0-1557"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-1558" name="__codelineno-0-1558"></a><span class="sd">            overview_resampling: The resampling method requested by the</span>
+<a id="__codelineno-0-1559" name="__codelineno-0-1559"></a><span class="sd">                caller. Case-insensitive. Only averaging-family methods</span>
+<a id="__codelineno-0-1560" name="__codelineno-0-1560"></a><span class="sd">                (`average`, `bilinear`, `cubic`, `cubicspline`,</span>
+<a id="__codelineno-0-1561" name="__codelineno-0-1561"></a><span class="sd">                `lanczos`) trigger the check.</span>
+<a id="__codelineno-0-1562" name="__codelineno-0-1562"></a><span class="sd">            band: GDAL band whose dtype/colour-table decides "categorical".</span>
+<a id="__codelineno-0-1563" name="__codelineno-0-1563"></a><span class="sd">                Defaults to band 1 of the backing raster; a pre-processed</span>
+<a id="__codelineno-0-1564" name="__codelineno-0-1564"></a><span class="sd">                (cast/subset) band is passed when those options are used so</span>
+<a id="__codelineno-0-1565" name="__codelineno-0-1565"></a><span class="sd">                the check reflects the *output* dtype (PB-4).</span>
+<a id="__codelineno-0-1566" name="__codelineno-0-1566"></a>
+<a id="__codelineno-0-1567" name="__codelineno-0-1567"></a><span class="sd">        Warns:</span>
+<a id="__codelineno-0-1568" name="__codelineno-0-1568"></a><span class="sd">            UserWarning: When `overview_resampling` is an averaging</span>
+<a id="__codelineno-0-1569" name="__codelineno-0-1569"></a><span class="sd">                method and the source has a color table OR integer</span>
+<a id="__codelineno-0-1570" name="__codelineno-0-1570"></a><span class="sd">                dtype — both strong signals of categorical data.</span>
+<a id="__codelineno-0-1571" name="__codelineno-0-1571"></a>
+<a id="__codelineno-0-1572" name="__codelineno-0-1572"></a><span class="sd">        Note:</span>
+<a id="__codelineno-0-1573" name="__codelineno-0-1573"></a><span class="sd">            Silent when `overview_resampling` is `nearest` or</span>
+<a id="__codelineno-0-1574" name="__codelineno-0-1574"></a><span class="sd">            `mode` (both category-safe) or when the source is</span>
+<a id="__codelineno-0-1575" name="__codelineno-0-1575"></a><span class="sd">            floating-point and has no color table (continuous data).</span>
+<a id="__codelineno-0-1576" name="__codelineno-0-1576"></a>
+<a id="__codelineno-0-1577" name="__codelineno-0-1577"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-1578" name="__codelineno-0-1578"></a><span class="sd">            - Integer dataset + averaging method emits a warning:</span>
+<a id="__codelineno-0-1579" name="__codelineno-0-1579"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1580" name="__codelineno-0-1580"></a><span class="sd">                &gt;&gt;&gt; import warnings  # doctest: +SKIP</span>
+<a id="__codelineno-0-1581" name="__codelineno-0-1581"></a><span class="sd">                &gt;&gt;&gt; with warnings.catch_warnings(record=True) as caught:  # doctest: +SKIP</span>
+<a id="__codelineno-0-1582" name="__codelineno-0-1582"></a><span class="sd">                ...     warnings.simplefilter("always")</span>
+<a id="__codelineno-0-1583" name="__codelineno-0-1583"></a><span class="sd">                ...     byte_ds.cog._warn_if_categorical_with_averaging("average")</span>
+<a id="__codelineno-0-1584" name="__codelineno-0-1584"></a><span class="sd">                ...     [str(w.message) for w in caught if issubclass(w.category, UserWarning)]</span>
+<a id="__codelineno-0-1585" name="__codelineno-0-1585"></a><span class="sd">                ['overview_resampling=\\'average\\' averages pixel values, ...']</span>
+<a id="__codelineno-0-1586" name="__codelineno-0-1586"></a>
+<a id="__codelineno-0-1587" name="__codelineno-0-1587"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">            - Nearest resampling is always silent:</span>
+<a id="__codelineno-0-1589" name="__codelineno-0-1589"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="sd">                &gt;&gt;&gt; with warnings.catch_warnings(record=True) as caught:  # doctest: +SKIP</span>
+<a id="__codelineno-0-1591" name="__codelineno-0-1591"></a><span class="sd">                ...     warnings.simplefilter("always")</span>
+<a id="__codelineno-0-1592" name="__codelineno-0-1592"></a><span class="sd">                ...     byte_ds.cog._warn_if_categorical_with_averaging("nearest")</span>
+<a id="__codelineno-0-1593" name="__codelineno-0-1593"></a><span class="sd">                ...     len(caught)</span>
+<a id="__codelineno-0-1594" name="__codelineno-0-1594"></a><span class="sd">                0</span>
+<a id="__codelineno-0-1595" name="__codelineno-0-1595"></a>
+<a id="__codelineno-0-1596" name="__codelineno-0-1596"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-1597" name="__codelineno-0-1597"></a><span class="sd">        """</span>
+<a id="__codelineno-0-1598" name="__codelineno-0-1598"></a>        <span class="k">if</span> <span class="n">overview_resampling</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_AVERAGING_RESAMPLERS</span><span class="p">:</span>
+<a id="__codelineno-0-1599" name="__codelineno-0-1599"></a>            <span class="k">return</span>
+<a id="__codelineno-0-1600" name="__codelineno-0-1600"></a>        <span class="n">first_band</span> <span class="o">=</span> <span class="n">band</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_raster</span><span class="o">.</span><span class="n">GetRasterBand</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-0-1601" name="__codelineno-0-1601"></a>        <span class="n">has_color_table</span> <span class="o">=</span> <span class="n">first_band</span><span class="o">.</span><span class="n">GetColorTable</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+<a id="__codelineno-0-1602" name="__codelineno-0-1602"></a>        <span class="n">is_integer</span> <span class="o">=</span> <span class="n">is_integer_gdal_dtype</span><span class="p">(</span><span class="n">first_band</span><span class="o">.</span><span class="n">DataType</span><span class="p">)</span>
+<a id="__codelineno-0-1603" name="__codelineno-0-1603"></a>        <span class="k">if</span> <span class="n">has_color_table</span> <span class="ow">or</span> <span class="n">is_integer</span><span class="p">:</span>
+<a id="__codelineno-0-1604" name="__codelineno-0-1604"></a>            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+<a id="__codelineno-0-1605" name="__codelineno-0-1605"></a>                <span class="sa">f</span><span class="s2">"overview_resampling=</span><span class="si">{</span><span class="n">overview_resampling</span><span class="si">!r}</span><span class="s2"> averages pixel "</span>
+<a id="__codelineno-0-1606" name="__codelineno-0-1606"></a>                <span class="s2">"values, which corrupts categorical rasters (land cover, IDs). "</span>
+<a id="__codelineno-0-1607" name="__codelineno-0-1607"></a>                <span class="s2">"Use overview_resampling='nearest' or 'mode' instead."</span><span class="p">,</span>
+<a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>                <span class="ne">UserWarning</span><span class="p">,</span>
+<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a>                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+<a id="__codelineno-0-1610" name="__codelineno-0-1610"></a>            <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -14228,8 +14230,7 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/dataset/engines/cog.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1294">1294</a></span>
-<span class="normal"><a href="#__codelineno-0-1295">1295</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1295">1295</a></span>
 <span class="normal"><a href="#__codelineno-0-1296">1296</a></span>
 <span class="normal"><a href="#__codelineno-0-1297">1297</a></span>
 <span class="normal"><a href="#__codelineno-0-1298">1298</a></span>
@@ -14296,75 +14297,76 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 <span class="normal"><a href="#__codelineno-0-1359">1359</a></span>
 <span class="normal"><a href="#__codelineno-0-1360">1360</a></span>
 <span class="normal"><a href="#__codelineno-0-1361">1361</a></span>
-<span class="normal"><a href="#__codelineno-0-1362">1362</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1294" name="__codelineno-0-1294"></a><span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1295" name="__codelineno-0-1295"></a><span class="k">def</span><span class="w"> </span><span class="nf">preview</span><span class="p">(</span>
-<a id="__codelineno-0-1296" name="__codelineno-0-1296"></a>    <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1297" name="__codelineno-0-1297"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1298" name="__codelineno-0-1298"></a>    <span class="n">max_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1024</span><span class="p">,</span>
-<a id="__codelineno-0-1299" name="__codelineno-0-1299"></a>    <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
-<a id="__codelineno-0-1300" name="__codelineno-0-1300"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1301" name="__codelineno-0-1301"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1302" name="__codelineno-0-1302"></a><span class="w">    </span><span class="sd">"""Read a whole-image thumbnail downsampled to `max_size` on the long edge.</span>
-<a id="__codelineno-0-1303" name="__codelineno-0-1303"></a>
-<a id="__codelineno-0-1304" name="__codelineno-0-1304"></a><span class="sd">    Pulls from a coarse overview when one exists, so previewing a huge COG</span>
-<a id="__codelineno-0-1305" name="__codelineno-0-1305"></a><span class="sd">    is cheap. The thumbnail is the same band at a coarser sampling, so it</span>
-<a id="__codelineno-0-1306" name="__codelineno-0-1306"></a><span class="sd">    answers in the same units as `read_array`: a CF-packed band</span>
-<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">    (`scale_factor` / `add_offset`) is unpacked to physical values.</span>
-<a id="__codelineno-0-1308" name="__codelineno-0-1308"></a>
-<a id="__codelineno-0-1309" name="__codelineno-0-1309"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1310" name="__codelineno-0-1310"></a><span class="sd">        max_size: Maximum pixels on the longer edge. Defaults to 1024.</span>
-<a id="__codelineno-0-1311" name="__codelineno-0-1311"></a><span class="sd">        resampling: Resampling method (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1312" name="__codelineno-0-1312"></a><span class="sd">        band: 0-based band index. `None` reads all bands.</span>
-<a id="__codelineno-0-1313" name="__codelineno-0-1313"></a>
-<a id="__codelineno-0-1314" name="__codelineno-0-1314"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1315" name="__codelineno-0-1315"></a><span class="sd">        numpy.ndarray: The downsampled array, `(rows, cols)` or</span>
-<a id="__codelineno-0-1316" name="__codelineno-0-1316"></a><span class="sd">        `(bands, rows, cols)`, `float64` when a band that was read is packed. Pixel</span>
-<a id="__codelineno-0-1317" name="__codelineno-0-1317"></a><span class="sd">        values only — no transform, bounds, or CRS is attached to the</span>
-<a id="__codelineno-0-1318" name="__codelineno-0-1318"></a><span class="sd">        returned array.</span>
-<a id="__codelineno-0-1319" name="__codelineno-0-1319"></a>
-<a id="__codelineno-0-1320" name="__codelineno-0-1320"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-1321" name="__codelineno-0-1321"></a><span class="sd">        TypeError: `resampling` is not a string.</span>
-<a id="__codelineno-0-1322" name="__codelineno-0-1322"></a><span class="sd">        ValueError: Unknown `resampling`.</span>
-<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a>
-<a id="__codelineno-0-1324" name="__codelineno-0-1324"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">        - Build a 128px thumbnail of a single band:</span>
-<a id="__codelineno-0-1326" name="__codelineno-0-1326"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">            &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1330" name="__codelineno-0-1330"></a><span class="sd">            &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">            128</span>
-<a id="__codelineno-0-1332" name="__codelineno-0-1332"></a>
-<a id="__codelineno-0-1333" name="__codelineno-0-1333"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1334" name="__codelineno-0-1334"></a><span class="sd">        - A thumbnail of a CF-packed raster is in physical units:</span>
-<a id="__codelineno-0-1335" name="__codelineno-0-1335"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-1338" name="__codelineno-0-1338"></a><span class="sd">            &gt;&gt;&gt; packed = Dataset.from_array(</span>
-<a id="__codelineno-0-1339" name="__codelineno-0-1339"></a><span class="sd">            ...     np.full((4, 4), 100, dtype="int16"),</span>
-<a id="__codelineno-0-1340" name="__codelineno-0-1340"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-1341" name="__codelineno-0-1341"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1342" name="__codelineno-0-1342"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
-<a id="__codelineno-0-1343" name="__codelineno-0-1343"></a><span class="sd">            &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
-<a id="__codelineno-0-1344" name="__codelineno-0-1344"></a><span class="sd">            &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
-<a id="__codelineno-0-1345" name="__codelineno-0-1345"></a><span class="sd">            ((2, 2), 1.0)</span>
-<a id="__codelineno-0-1346" name="__codelineno-0-1346"></a>
-<a id="__codelineno-0-1347" name="__codelineno-0-1347"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1348" name="__codelineno-0-1348"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1349" name="__codelineno-0-1349"></a>    <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">rows</span>
-<a id="__codelineno-0-1350" name="__codelineno-0-1350"></a>    <span class="n">scale</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">)</span> <span class="o">/</span> <span class="n">max_size</span>
-<a id="__codelineno-0-1351" name="__codelineno-0-1351"></a>    <span class="k">if</span> <span class="n">scale</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
-<a id="__codelineno-0-1352" name="__codelineno-0-1352"></a>        <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span>
-<a id="__codelineno-0-1353" name="__codelineno-0-1353"></a>    <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-1354" name="__codelineno-0-1354"></a>        <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">width</span> <span class="o">/</span> <span class="n">scale</span><span class="p">)),</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">height</span> <span class="o">/</span> <span class="n">scale</span><span class="p">))</span>
-<a id="__codelineno-0-1355" name="__codelineno-0-1355"></a>    <span class="c1"># Delegate the decimated read to `read_array`: the same overview-based decimation and</span>
-<a id="__codelineno-0-1356" name="__codelineno-0-1356"></a>    <span class="c1"># the same physical-unit unpack, rather than a second ReadAsArray + _apply_scale_offset</span>
-<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a>    <span class="c1"># path. `preview` is the same band(s) at a coarser sampling, not a different quantity.</span>
-<a id="__codelineno-0-1358" name="__codelineno-0-1358"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
-<a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
-<a id="__codelineno-0-1360" name="__codelineno-0-1360"></a>            <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">out_shape</span><span class="o">=</span><span class="p">(</span><span class="n">out_h</span><span class="p">,</span> <span class="n">out_w</span><span class="p">),</span> <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span>
-<a id="__codelineno-0-1361" name="__codelineno-0-1361"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1362" name="__codelineno-0-1362"></a>    <span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-1362">1362</a></span>
+<span class="normal"><a href="#__codelineno-0-1363">1363</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1295" name="__codelineno-0-1295"></a><span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1296" name="__codelineno-0-1296"></a><span class="k">def</span><span class="w"> </span><span class="nf">preview</span><span class="p">(</span>
+<a id="__codelineno-0-1297" name="__codelineno-0-1297"></a>    <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1298" name="__codelineno-0-1298"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1299" name="__codelineno-0-1299"></a>    <span class="n">max_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1024</span><span class="p">,</span>
+<a id="__codelineno-0-1300" name="__codelineno-0-1300"></a>    <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
+<a id="__codelineno-0-1301" name="__codelineno-0-1301"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1302" name="__codelineno-0-1302"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1303" name="__codelineno-0-1303"></a><span class="w">    </span><span class="sd">"""Read a whole-image thumbnail downsampled to `max_size` on the long edge.</span>
+<a id="__codelineno-0-1304" name="__codelineno-0-1304"></a>
+<a id="__codelineno-0-1305" name="__codelineno-0-1305"></a><span class="sd">    Pulls from a coarse overview when one exists, so previewing a huge COG</span>
+<a id="__codelineno-0-1306" name="__codelineno-0-1306"></a><span class="sd">    is cheap. The thumbnail is the same band at a coarser sampling, so it</span>
+<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">    answers in the same units as `read_array`: a CF-packed band</span>
+<a id="__codelineno-0-1308" name="__codelineno-0-1308"></a><span class="sd">    (`scale_factor` / `add_offset`) is unpacked to physical values.</span>
+<a id="__codelineno-0-1309" name="__codelineno-0-1309"></a>
+<a id="__codelineno-0-1310" name="__codelineno-0-1310"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1311" name="__codelineno-0-1311"></a><span class="sd">        max_size: Maximum pixels on the longer edge. Defaults to 1024.</span>
+<a id="__codelineno-0-1312" name="__codelineno-0-1312"></a><span class="sd">        resampling: Resampling method (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1313" name="__codelineno-0-1313"></a><span class="sd">        band: 0-based band index. `None` reads all bands.</span>
+<a id="__codelineno-0-1314" name="__codelineno-0-1314"></a>
+<a id="__codelineno-0-1315" name="__codelineno-0-1315"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1316" name="__codelineno-0-1316"></a><span class="sd">        numpy.ndarray: The downsampled array, `(rows, cols)` or</span>
+<a id="__codelineno-0-1317" name="__codelineno-0-1317"></a><span class="sd">        `(bands, rows, cols)`, `float64` when a band that was read is packed. Pixel</span>
+<a id="__codelineno-0-1318" name="__codelineno-0-1318"></a><span class="sd">        values only — no transform, bounds, or CRS is attached to the</span>
+<a id="__codelineno-0-1319" name="__codelineno-0-1319"></a><span class="sd">        returned array.</span>
+<a id="__codelineno-0-1320" name="__codelineno-0-1320"></a>
+<a id="__codelineno-0-1321" name="__codelineno-0-1321"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-1322" name="__codelineno-0-1322"></a><span class="sd">        TypeError: `resampling` is not a string.</span>
+<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a><span class="sd">        ValueError: Unknown `resampling`.</span>
+<a id="__codelineno-0-1324" name="__codelineno-0-1324"></a>
+<a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1326" name="__codelineno-0-1326"></a><span class="sd">        - Build a 128px thumbnail of a single band:</span>
+<a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1330" name="__codelineno-0-1330"></a><span class="sd">            &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">            &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1332" name="__codelineno-0-1332"></a><span class="sd">            128</span>
+<a id="__codelineno-0-1333" name="__codelineno-0-1333"></a>
+<a id="__codelineno-0-1334" name="__codelineno-0-1334"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1335" name="__codelineno-0-1335"></a><span class="sd">        - A thumbnail of a CF-packed raster is in physical units:</span>
+<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1338" name="__codelineno-0-1338"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-1339" name="__codelineno-0-1339"></a><span class="sd">            &gt;&gt;&gt; packed = Dataset.from_array(</span>
+<a id="__codelineno-0-1340" name="__codelineno-0-1340"></a><span class="sd">            ...     np.full((4, 4), 100, dtype="int16"),</span>
+<a id="__codelineno-0-1341" name="__codelineno-0-1341"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
+<a id="__codelineno-0-1342" name="__codelineno-0-1342"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1343" name="__codelineno-0-1343"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1344" name="__codelineno-0-1344"></a><span class="sd">            &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
+<a id="__codelineno-0-1345" name="__codelineno-0-1345"></a><span class="sd">            &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
+<a id="__codelineno-0-1346" name="__codelineno-0-1346"></a><span class="sd">            ((2, 2), 1.0)</span>
+<a id="__codelineno-0-1347" name="__codelineno-0-1347"></a>
+<a id="__codelineno-0-1348" name="__codelineno-0-1348"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1349" name="__codelineno-0-1349"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1350" name="__codelineno-0-1350"></a>    <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">rows</span>
+<a id="__codelineno-0-1351" name="__codelineno-0-1351"></a>    <span class="n">scale</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">)</span> <span class="o">/</span> <span class="n">max_size</span>
+<a id="__codelineno-0-1352" name="__codelineno-0-1352"></a>    <span class="k">if</span> <span class="n">scale</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+<a id="__codelineno-0-1353" name="__codelineno-0-1353"></a>        <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span>
+<a id="__codelineno-0-1354" name="__codelineno-0-1354"></a>    <span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-0-1355" name="__codelineno-0-1355"></a>        <span class="n">out_w</span><span class="p">,</span> <span class="n">out_h</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">width</span> <span class="o">/</span> <span class="n">scale</span><span class="p">)),</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">height</span> <span class="o">/</span> <span class="n">scale</span><span class="p">))</span>
+<a id="__codelineno-0-1356" name="__codelineno-0-1356"></a>    <span class="c1"># Delegate the decimated read to `read_array`: the same overview-based decimation and</span>
+<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a>    <span class="c1"># the same physical-unit unpack, rather than a second ReadAsArray + _apply_scale_offset</span>
+<a id="__codelineno-0-1358" name="__codelineno-0-1358"></a>    <span class="c1"># path. `preview` is the same band(s) at a coarser sampling, not a different quantity.</span>
+<a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+<a id="__codelineno-0-1360" name="__codelineno-0-1360"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
+<a id="__codelineno-0-1361" name="__codelineno-0-1361"></a>            <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">out_shape</span><span class="o">=</span><span class="p">(</span><span class="n">out_h</span><span class="p">,</span> <span class="n">out_w</span><span class="p">),</span> <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span>
+<a id="__codelineno-0-1362" name="__codelineno-0-1362"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1363" name="__codelineno-0-1363"></a>    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -14596,8 +14598,7 @@ coordinates (ARC-26).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/dataset/engines/cog.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1364">1364</a></span>
-<span class="normal"><a href="#__codelineno-0-1365">1365</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1365">1365</a></span>
 <span class="normal"><a href="#__codelineno-0-1366">1366</a></span>
 <span class="normal"><a href="#__codelineno-0-1367">1367</a></span>
 <span class="normal"><a href="#__codelineno-0-1368">1368</a></span>
@@ -14685,96 +14686,97 @@ coordinates (ARC-26).</p>
 <span class="normal"><a href="#__codelineno-0-1450">1450</a></span>
 <span class="normal"><a href="#__codelineno-0-1451">1451</a></span>
 <span class="normal"><a href="#__codelineno-0-1452">1452</a></span>
-<span class="normal"><a href="#__codelineno-0-1453">1453</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1364" name="__codelineno-0-1364"></a><span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1365" name="__codelineno-0-1365"></a><span class="k">def</span><span class="w"> </span><span class="nf">point</span><span class="p">(</span>
-<a id="__codelineno-0-1366" name="__codelineno-0-1366"></a>    <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1367" name="__codelineno-0-1367"></a>    <span class="n">x</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<a id="__codelineno-0-1368" name="__codelineno-0-1368"></a>    <span class="n">y</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a>    <span class="n">point_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1371" name="__codelineno-0-1371"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1372" name="__codelineno-0-1372"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="w">    </span><span class="sd">"""Sample band value(s) at a single coordinate.</span>
-<a id="__codelineno-0-1374" name="__codelineno-0-1374"></a>
-<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a><span class="sd">    The sample answers in the same units as `read_array`: a CF-packed band</span>
-<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a><span class="sd">    (`scale_factor` / `add_offset`) is unpacked, so `point` and</span>
-<a id="__codelineno-0-1377" name="__codelineno-0-1377"></a><span class="sd">    `read_array()[row, col]` agree. A no-data cell answers its stored</span>
-<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a><span class="sd">    sentinel transformed like any other value; compare against</span>
-<a id="__codelineno-0-1379" name="__codelineno-0-1379"></a><span class="sd">    `no_data_value` on an `unpack=False` read instead.</span>
-<a id="__codelineno-0-1380" name="__codelineno-0-1380"></a>
-<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a><span class="sd">    This is a convenience for one coordinate and delegates to</span>
-<a id="__codelineno-0-1382" name="__codelineno-0-1382"></a><span class="sd">    :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
-<a id="__codelineno-0-1383" name="__codelineno-0-1383"></a><span class="sd">    `sample` directly (one batched read instead of one per point).</span>
-<a id="__codelineno-0-1384" name="__codelineno-0-1384"></a>
-<a id="__codelineno-0-1385" name="__codelineno-0-1385"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1386" name="__codelineno-0-1386"></a><span class="sd">        x: X / longitude / easting in `point_crs`.</span>
-<a id="__codelineno-0-1387" name="__codelineno-0-1387"></a><span class="sd">        y: Y / latitude / northing in `point_crs`.</span>
-<a id="__codelineno-0-1388" name="__codelineno-0-1388"></a><span class="sd">        point_crs: CRS of `(x, y)`, reprojected to the dataset CRS when it</span>
-<a id="__codelineno-0-1389" name="__codelineno-0-1389"></a><span class="sd">            differs. Defaults to `None`, meaning the coordinates are already</span>
-<a id="__codelineno-0-1390" name="__codelineno-0-1390"></a><span class="sd">            in the raster's own CRS, so nothing is transformed.</span>
-<a id="__codelineno-0-1391" name="__codelineno-0-1391"></a><span class="sd">        band: 0-based band index. `None` samples all bands.</span>
-<a id="__codelineno-0-1392" name="__codelineno-0-1392"></a>
-<a id="__codelineno-0-1393" name="__codelineno-0-1393"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1394" name="__codelineno-0-1394"></a><span class="sd">        numpy.ndarray: A scalar 0-d array for a single band, or a</span>
-<a id="__codelineno-0-1395" name="__codelineno-0-1395"></a><span class="sd">        `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
-<a id="__codelineno-0-1396" name="__codelineno-0-1396"></a><span class="sd">        widened to `float64` when the band is CF-packed **or** has no no-data value</span>
-<a id="__codelineno-0-1397" name="__codelineno-0-1397"></a><span class="sd">        (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
-<a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">        `NaN`). Pixel values only — no coordinate metadata is attached.</span>
-<a id="__codelineno-0-1399" name="__codelineno-0-1399"></a>
-<a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">        CRSError: An explicit `point_crs` was given but the raster has no</span>
-<a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">            CRS to transform into. Omit it to read in the raster's own</span>
-<a id="__codelineno-0-1403" name="__codelineno-0-1403"></a><span class="sd">            coordinates (ARC-26).</span>
-<a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">        OutOfBoundsError: The point falls outside the raster extent.</span>
-<a id="__codelineno-0-1405" name="__codelineno-0-1405"></a>
-<a id="__codelineno-0-1406" name="__codelineno-0-1406"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1407" name="__codelineno-0-1407"></a><span class="sd">        - Sample all bands at a lon/lat coordinate:</span>
-<a id="__codelineno-0-1408" name="__codelineno-0-1408"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1409" name="__codelineno-0-1409"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1410" name="__codelineno-0-1410"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1411" name="__codelineno-0-1411"></a><span class="sd">            &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1412" name="__codelineno-0-1412"></a><span class="sd">            array([1234.], dtype=float32)</span>
-<a id="__codelineno-0-1413" name="__codelineno-0-1413"></a>
-<a id="__codelineno-0-1414" name="__codelineno-0-1414"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1415" name="__codelineno-0-1415"></a><span class="sd">        - On a CF-packed raster the sample matches the default `read_array`:</span>
-<a id="__codelineno-0-1416" name="__codelineno-0-1416"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1417" name="__codelineno-0-1417"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-1418" name="__codelineno-0-1418"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-1419" name="__codelineno-0-1419"></a><span class="sd">            &gt;&gt;&gt; packed = Dataset.from_array(</span>
-<a id="__codelineno-0-1420" name="__codelineno-0-1420"></a><span class="sd">            ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
-<a id="__codelineno-0-1421" name="__codelineno-0-1421"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-1422" name="__codelineno-0-1422"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1423" name="__codelineno-0-1423"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
-<a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="sd">            &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
-<a id="__codelineno-0-1425" name="__codelineno-0-1425"></a><span class="sd">            (2.0, 2.0)</span>
-<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a>
-<a id="__codelineno-0-1427" name="__codelineno-0-1427"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1429" name="__codelineno-0-1429"></a>    <span class="c1"># `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one</span>
-<a id="__codelineno-0-1430" name="__codelineno-0-1430"></a>    <span class="c1"># pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)</span>
-<a id="__codelineno-0-1431" name="__codelineno-0-1431"></a>    <span class="c1"># rather than keep a second implementation. `point` keeps its own singular error wording (the</span>
-<a id="__codelineno-0-1432" name="__codelineno-0-1432"></a>    <span class="c1"># CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface</span>
-<a id="__codelineno-0-1433" name="__codelineno-0-1433"></a>    <span class="c1"># sample's plural "points" messages; the reproject + read still happen in sample.</span>
-<a id="__codelineno-0-1434" name="__codelineno-0-1434"></a>    <span class="k">if</span> <span class="n">point_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1435" name="__codelineno-0-1435"></a>        <span class="n">require_crs_spec</span><span class="p">(</span>
-<a id="__codelineno-0-1436" name="__codelineno-0-1436"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"sample a point given in another CRS"</span>
-<a id="__codelineno-0-1437" name="__codelineno-0-1437"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1438" name="__codelineno-0-1438"></a>    <span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-0-1439" name="__codelineno-0-1439"></a>        <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
-<a id="__codelineno-0-1440" name="__codelineno-0-1440"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
-<a id="__codelineno-0-1441" name="__codelineno-0-1441"></a>                <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"x"</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="s2">"y"</span><span class="p">:</span> <span class="p">[</span><span class="n">y</span><span class="p">]}),</span>
-<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a>                <span class="n">points_crs</span><span class="o">=</span><span class="n">point_crs</span><span class="p">,</span>
-<a id="__codelineno-0-1443" name="__codelineno-0-1443"></a>                <span class="n">bands</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
-<a id="__codelineno-0-1444" name="__codelineno-0-1444"></a>                <span class="n">on_out_of_bounds</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">,</span>
-<a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1446" name="__codelineno-0-1446"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1447" name="__codelineno-0-1447"></a>    <span class="k">except</span> <span class="n">OutOfBoundsError</span><span class="p">:</span>
-<a id="__codelineno-0-1448" name="__codelineno-0-1448"></a>        <span class="k">raise</span> <span class="n">OutOfBoundsError</span><span class="p">(</span>
-<a id="__codelineno-0-1449" name="__codelineno-0-1449"></a>            <span class="sa">f</span><span class="s2">"point (</span><span class="si">{</span><span class="n">x</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">y</span><span class="si">}</span><span class="s2">) in crs </span><span class="si">{</span><span class="n">point_crs</span><span class="si">}</span><span class="s2"> is outside the raster extent"</span>
-<a id="__codelineno-0-1450" name="__codelineno-0-1450"></a>        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
-<a id="__codelineno-0-1451" name="__codelineno-0-1451"></a>    <span class="c1"># sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;</span>
-<a id="__codelineno-0-1452" name="__codelineno-0-1452"></a>    <span class="c1"># point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.</span>
-<a id="__codelineno-0-1453" name="__codelineno-0-1453"></a>    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(())</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-1453">1453</a></span>
+<span class="normal"><a href="#__codelineno-0-1454">1454</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1365" name="__codelineno-0-1365"></a><span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1366" name="__codelineno-0-1366"></a><span class="k">def</span><span class="w"> </span><span class="nf">point</span><span class="p">(</span>
+<a id="__codelineno-0-1367" name="__codelineno-0-1367"></a>    <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1368" name="__codelineno-0-1368"></a>    <span class="n">x</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a>    <span class="n">y</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1371" name="__codelineno-0-1371"></a>    <span class="n">point_crs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1374" name="__codelineno-0-1374"></a><span class="w">    </span><span class="sd">"""Sample band value(s) at a single coordinate.</span>
+<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a>
+<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a><span class="sd">    The sample answers in the same units as `read_array`: a CF-packed band</span>
+<a id="__codelineno-0-1377" name="__codelineno-0-1377"></a><span class="sd">    (`scale_factor` / `add_offset`) is unpacked, so `point` and</span>
+<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a><span class="sd">    `read_array()[row, col]` agree. A no-data cell answers its stored</span>
+<a id="__codelineno-0-1379" name="__codelineno-0-1379"></a><span class="sd">    sentinel transformed like any other value; compare against</span>
+<a id="__codelineno-0-1380" name="__codelineno-0-1380"></a><span class="sd">    `no_data_value` on an `unpack=False` read instead.</span>
+<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a>
+<a id="__codelineno-0-1382" name="__codelineno-0-1382"></a><span class="sd">    This is a convenience for one coordinate and delegates to</span>
+<a id="__codelineno-0-1383" name="__codelineno-0-1383"></a><span class="sd">    :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
+<a id="__codelineno-0-1384" name="__codelineno-0-1384"></a><span class="sd">    `sample` directly (one batched read instead of one per point).</span>
+<a id="__codelineno-0-1385" name="__codelineno-0-1385"></a>
+<a id="__codelineno-0-1386" name="__codelineno-0-1386"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1387" name="__codelineno-0-1387"></a><span class="sd">        x: X / longitude / easting in `point_crs`.</span>
+<a id="__codelineno-0-1388" name="__codelineno-0-1388"></a><span class="sd">        y: Y / latitude / northing in `point_crs`.</span>
+<a id="__codelineno-0-1389" name="__codelineno-0-1389"></a><span class="sd">        point_crs: CRS of `(x, y)`, reprojected to the dataset CRS when it</span>
+<a id="__codelineno-0-1390" name="__codelineno-0-1390"></a><span class="sd">            differs. Defaults to `None`, meaning the coordinates are already</span>
+<a id="__codelineno-0-1391" name="__codelineno-0-1391"></a><span class="sd">            in the raster's own CRS, so nothing is transformed.</span>
+<a id="__codelineno-0-1392" name="__codelineno-0-1392"></a><span class="sd">        band: 0-based band index. `None` samples all bands.</span>
+<a id="__codelineno-0-1393" name="__codelineno-0-1393"></a>
+<a id="__codelineno-0-1394" name="__codelineno-0-1394"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1395" name="__codelineno-0-1395"></a><span class="sd">        numpy.ndarray: A scalar 0-d array for a single band, or a</span>
+<a id="__codelineno-0-1396" name="__codelineno-0-1396"></a><span class="sd">        `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
+<a id="__codelineno-0-1397" name="__codelineno-0-1397"></a><span class="sd">        widened to `float64` when the band is CF-packed **or** has no no-data value</span>
+<a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">        (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
+<a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">        `NaN`). Pixel values only — no coordinate metadata is attached.</span>
+<a id="__codelineno-0-1400" name="__codelineno-0-1400"></a>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">        CRSError: An explicit `point_crs` was given but the raster has no</span>
+<a id="__codelineno-0-1403" name="__codelineno-0-1403"></a><span class="sd">            CRS to transform into. Omit it to read in the raster's own</span>
+<a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">            coordinates (ARC-26).</span>
+<a id="__codelineno-0-1405" name="__codelineno-0-1405"></a><span class="sd">        OutOfBoundsError: The point falls outside the raster extent.</span>
+<a id="__codelineno-0-1406" name="__codelineno-0-1406"></a>
+<a id="__codelineno-0-1407" name="__codelineno-0-1407"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1408" name="__codelineno-0-1408"></a><span class="sd">        - Sample all bands at a lon/lat coordinate:</span>
+<a id="__codelineno-0-1409" name="__codelineno-0-1409"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1410" name="__codelineno-0-1410"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1411" name="__codelineno-0-1411"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1412" name="__codelineno-0-1412"></a><span class="sd">            &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1413" name="__codelineno-0-1413"></a><span class="sd">            array([1234.], dtype=float32)</span>
+<a id="__codelineno-0-1414" name="__codelineno-0-1414"></a>
+<a id="__codelineno-0-1415" name="__codelineno-0-1415"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1416" name="__codelineno-0-1416"></a><span class="sd">        - On a CF-packed raster the sample matches the default `read_array`:</span>
+<a id="__codelineno-0-1417" name="__codelineno-0-1417"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1418" name="__codelineno-0-1418"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-1419" name="__codelineno-0-1419"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-1420" name="__codelineno-0-1420"></a><span class="sd">            &gt;&gt;&gt; packed = Dataset.from_array(</span>
+<a id="__codelineno-0-1421" name="__codelineno-0-1421"></a><span class="sd">            ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
+<a id="__codelineno-0-1422" name="__codelineno-0-1422"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
+<a id="__codelineno-0-1423" name="__codelineno-0-1423"></a><span class="sd">            ... )</span>
+<a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1425" name="__codelineno-0-1425"></a><span class="sd">            &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
+<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">            (2.0, 2.0)</span>
+<a id="__codelineno-0-1427" name="__codelineno-0-1427"></a>
+<a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1429" name="__codelineno-0-1429"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1430" name="__codelineno-0-1430"></a>    <span class="c1"># `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one</span>
+<a id="__codelineno-0-1431" name="__codelineno-0-1431"></a>    <span class="c1"># pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)</span>
+<a id="__codelineno-0-1432" name="__codelineno-0-1432"></a>    <span class="c1"># rather than keep a second implementation. `point` keeps its own singular error wording (the</span>
+<a id="__codelineno-0-1433" name="__codelineno-0-1433"></a>    <span class="c1"># CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface</span>
+<a id="__codelineno-0-1434" name="__codelineno-0-1434"></a>    <span class="c1"># sample's plural "points" messages; the reproject + read still happen in sample.</span>
+<a id="__codelineno-0-1435" name="__codelineno-0-1435"></a>    <span class="k">if</span> <span class="n">point_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1436" name="__codelineno-0-1436"></a>        <span class="n">require_crs_spec</span><span class="p">(</span>
+<a id="__codelineno-0-1437" name="__codelineno-0-1437"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="s2">"sample a point given in another CRS"</span>
+<a id="__codelineno-0-1438" name="__codelineno-0-1438"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1439" name="__codelineno-0-1439"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-0-1440" name="__codelineno-0-1440"></a>        <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+<a id="__codelineno-0-1441" name="__codelineno-0-1441"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span>
+<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a>                <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"x"</span><span class="p">:</span> <span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="s2">"y"</span><span class="p">:</span> <span class="p">[</span><span class="n">y</span><span class="p">]}),</span>
+<a id="__codelineno-0-1443" name="__codelineno-0-1443"></a>                <span class="n">points_crs</span><span class="o">=</span><span class="n">point_crs</span><span class="p">,</span>
+<a id="__codelineno-0-1444" name="__codelineno-0-1444"></a>                <span class="n">bands</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
+<a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>                <span class="n">on_out_of_bounds</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">,</span>
+<a id="__codelineno-0-1446" name="__codelineno-0-1446"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1447" name="__codelineno-0-1447"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1448" name="__codelineno-0-1448"></a>    <span class="k">except</span> <span class="n">OutOfBoundsError</span><span class="p">:</span>
+<a id="__codelineno-0-1449" name="__codelineno-0-1449"></a>        <span class="k">raise</span> <span class="n">OutOfBoundsError</span><span class="p">(</span>
+<a id="__codelineno-0-1450" name="__codelineno-0-1450"></a>            <span class="sa">f</span><span class="s2">"point (</span><span class="si">{</span><span class="n">x</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">y</span><span class="si">}</span><span class="s2">) in crs </span><span class="si">{</span><span class="n">point_crs</span><span class="si">}</span><span class="s2"> is outside the raster extent"</span>
+<a id="__codelineno-0-1451" name="__codelineno-0-1451"></a>        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+<a id="__codelineno-0-1452" name="__codelineno-0-1452"></a>    <span class="c1"># sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;</span>
+<a id="__codelineno-0-1453" name="__codelineno-0-1453"></a>    <span class="c1"># point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.</span>
+<a id="__codelineno-0-1454" name="__codelineno-0-1454"></a>    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(())</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">result</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -15019,8 +15021,7 @@ resolution — no extra tiling dependency needed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/dataset/engines/cog.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1455">1455</a></span>
-<span class="normal"><a href="#__codelineno-0-1456">1456</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1456">1456</a></span>
 <span class="normal"><a href="#__codelineno-0-1457">1457</a></span>
 <span class="normal"><a href="#__codelineno-0-1458">1458</a></span>
 <span class="normal"><a href="#__codelineno-0-1459">1459</a></span>
@@ -15074,62 +15075,63 @@ resolution — no extra tiling dependency needed.</p>
 <span class="normal"><a href="#__codelineno-0-1507">1507</a></span>
 <span class="normal"><a href="#__codelineno-0-1508">1508</a></span>
 <span class="normal"><a href="#__codelineno-0-1509">1509</a></span>
-<span class="normal"><a href="#__codelineno-0-1510">1510</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1455" name="__codelineno-0-1455"></a><span class="nd">@under_gdal_env</span>
-<a id="__codelineno-0-1456" name="__codelineno-0-1456"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_tile</span><span class="p">(</span>
-<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a>    <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-1458" name="__codelineno-0-1458"></a>    <span class="n">z</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1459" name="__codelineno-0-1459"></a>    <span class="n">x</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1460" name="__codelineno-0-1460"></a>    <span class="n">y</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>    <span class="o">*</span><span class="p">,</span>
-<a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>    <span class="n">tilesize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
-<a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>    <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
-<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-1465" name="__codelineno-0-1465"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
-<a id="__codelineno-0-1466" name="__codelineno-0-1466"></a><span class="w">    </span><span class="sd">"""Read a Web-Mercator XYZ/slippy-map tile.</span>
-<a id="__codelineno-0-1467" name="__codelineno-0-1467"></a>
-<a id="__codelineno-0-1468" name="__codelineno-0-1468"></a><span class="sd">    Computes the EPSG:3857 bounds of tile `(z, x, y)` from the closed-form</span>
-<a id="__codelineno-0-1469" name="__codelineno-0-1469"></a><span class="sd">    Web-Mercator formula and delegates to :meth:`read_part` at `tilesize`</span>
-<a id="__codelineno-0-1470" name="__codelineno-0-1470"></a><span class="sd">    resolution — no extra tiling dependency needed.</span>
-<a id="__codelineno-0-1471" name="__codelineno-0-1471"></a>
-<a id="__codelineno-0-1472" name="__codelineno-0-1472"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1473" name="__codelineno-0-1473"></a><span class="sd">        z: Zoom level.</span>
-<a id="__codelineno-0-1474" name="__codelineno-0-1474"></a><span class="sd">        x: Tile column index.</span>
-<a id="__codelineno-0-1475" name="__codelineno-0-1475"></a><span class="sd">        y: Tile row index (origin top-left / north-west).</span>
-<a id="__codelineno-0-1476" name="__codelineno-0-1476"></a><span class="sd">        tilesize: Output tile size in pixels (square). Defaults to 256.</span>
-<a id="__codelineno-0-1477" name="__codelineno-0-1477"></a><span class="sd">        resampling: Resampling method (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1478" name="__codelineno-0-1478"></a><span class="sd">        band: 0-based band index. `None` reads all bands.</span>
-<a id="__codelineno-0-1479" name="__codelineno-0-1479"></a>
-<a id="__codelineno-0-1480" name="__codelineno-0-1480"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">        numpy.ndarray: A `(tilesize, tilesize)` or</span>
-<a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">        `(bands, tilesize, tilesize)` array, in physical units like</span>
-<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">        `read_array` (`float64` when a band read is CF-packed). Pixel values</span>
-<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">        only — the tile's georeferencing is defined by its `(z, x, y)`, not</span>
-<a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">        attached to the array; edge tiles are NoData-padded and unpacked in</span>
-<a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">        the same units as inner ones (see :meth:`read_part`).</span>
-<a id="__codelineno-0-1487" name="__codelineno-0-1487"></a>
-<a id="__codelineno-0-1488" name="__codelineno-0-1488"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-1489" name="__codelineno-0-1489"></a><span class="sd">        OutOfBoundsError: The tile does not intersect the raster.</span>
-<a id="__codelineno-0-1490" name="__codelineno-0-1490"></a>
-<a id="__codelineno-0-1491" name="__codelineno-0-1491"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-1492" name="__codelineno-0-1492"></a><span class="sd">        - Read the zoom-0 world tile of a global COG:</span>
-<a id="__codelineno-0-1493" name="__codelineno-0-1493"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-1494" name="__codelineno-0-1494"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-1495" name="__codelineno-0-1495"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1496" name="__codelineno-0-1496"></a><span class="sd">            &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
-<a id="__codelineno-0-1497" name="__codelineno-0-1497"></a><span class="sd">            &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
-<a id="__codelineno-0-1498" name="__codelineno-0-1498"></a><span class="sd">            (256, 256)</span>
-<a id="__codelineno-0-1499" name="__codelineno-0-1499"></a>
-<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a>    <span class="n">bounds</span> <span class="o">=</span> <span class="n">_xyz_bounds_3857</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
-<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
-<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a>        <span class="n">bounds</span><span class="p">,</span>
-<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a>        <span class="n">dst_width</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
-<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a>        <span class="n">dst_height</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
-<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a>        <span class="n">bbox_crs</span><span class="o">=</span><span class="mi">3857</span><span class="p">,</span>
-<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a>        <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span><span class="p">,</span>
-<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a>        <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
-<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>    <span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-1510">1510</a></span>
+<span class="normal"><a href="#__codelineno-0-1511">1511</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1456" name="__codelineno-0-1456"></a><span class="nd">@under_gdal_env</span>
+<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_tile</span><span class="p">(</span>
+<a id="__codelineno-0-1458" name="__codelineno-0-1458"></a>    <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-1459" name="__codelineno-0-1459"></a>    <span class="n">z</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1460" name="__codelineno-0-1460"></a>    <span class="n">x</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>    <span class="n">y</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>    <span class="n">tilesize</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
+<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>    <span class="n">resampling</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
+<a id="__codelineno-0-1465" name="__codelineno-0-1465"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-1466" name="__codelineno-0-1466"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">:</span>
+<a id="__codelineno-0-1467" name="__codelineno-0-1467"></a><span class="w">    </span><span class="sd">"""Read a Web-Mercator XYZ/slippy-map tile.</span>
+<a id="__codelineno-0-1468" name="__codelineno-0-1468"></a>
+<a id="__codelineno-0-1469" name="__codelineno-0-1469"></a><span class="sd">    Computes the EPSG:3857 bounds of tile `(z, x, y)` from the closed-form</span>
+<a id="__codelineno-0-1470" name="__codelineno-0-1470"></a><span class="sd">    Web-Mercator formula and delegates to :meth:`read_part` at `tilesize`</span>
+<a id="__codelineno-0-1471" name="__codelineno-0-1471"></a><span class="sd">    resolution — no extra tiling dependency needed.</span>
+<a id="__codelineno-0-1472" name="__codelineno-0-1472"></a>
+<a id="__codelineno-0-1473" name="__codelineno-0-1473"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1474" name="__codelineno-0-1474"></a><span class="sd">        z: Zoom level.</span>
+<a id="__codelineno-0-1475" name="__codelineno-0-1475"></a><span class="sd">        x: Tile column index.</span>
+<a id="__codelineno-0-1476" name="__codelineno-0-1476"></a><span class="sd">        y: Tile row index (origin top-left / north-west).</span>
+<a id="__codelineno-0-1477" name="__codelineno-0-1477"></a><span class="sd">        tilesize: Output tile size in pixels (square). Defaults to 256.</span>
+<a id="__codelineno-0-1478" name="__codelineno-0-1478"></a><span class="sd">        resampling: Resampling method (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1479" name="__codelineno-0-1479"></a><span class="sd">        band: 0-based band index. `None` reads all bands.</span>
+<a id="__codelineno-0-1480" name="__codelineno-0-1480"></a>
+<a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">        numpy.ndarray: A `(tilesize, tilesize)` or</span>
+<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">        `(bands, tilesize, tilesize)` array, in physical units like</span>
+<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">        `read_array` (`float64` when a band read is CF-packed). Pixel values</span>
+<a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">        only — the tile's georeferencing is defined by its `(z, x, y)`, not</span>
+<a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">        attached to the array; edge tiles are NoData-padded and unpacked in</span>
+<a id="__codelineno-0-1487" name="__codelineno-0-1487"></a><span class="sd">        the same units as inner ones (see :meth:`read_part`).</span>
+<a id="__codelineno-0-1488" name="__codelineno-0-1488"></a>
+<a id="__codelineno-0-1489" name="__codelineno-0-1489"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-1490" name="__codelineno-0-1490"></a><span class="sd">        OutOfBoundsError: The tile does not intersect the raster.</span>
+<a id="__codelineno-0-1491" name="__codelineno-0-1491"></a>
+<a id="__codelineno-0-1492" name="__codelineno-0-1492"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-1493" name="__codelineno-0-1493"></a><span class="sd">        - Read the zoom-0 world tile of a global COG:</span>
+<a id="__codelineno-0-1494" name="__codelineno-0-1494"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-1495" name="__codelineno-0-1495"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
+<a id="__codelineno-0-1496" name="__codelineno-0-1496"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
+<a id="__codelineno-0-1497" name="__codelineno-0-1497"></a><span class="sd">            &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1498" name="__codelineno-0-1498"></a><span class="sd">            &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
+<a id="__codelineno-0-1499" name="__codelineno-0-1499"></a><span class="sd">            (256, 256)</span>
+<a id="__codelineno-0-1500" name="__codelineno-0-1500"></a>
+<a id="__codelineno-0-1501" name="__codelineno-0-1501"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-1502" name="__codelineno-0-1502"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1503" name="__codelineno-0-1503"></a>    <span class="n">bounds</span> <span class="o">=</span> <span class="n">_xyz_bounds_3857</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-0-1504" name="__codelineno-0-1504"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
+<a id="__codelineno-0-1505" name="__codelineno-0-1505"></a>        <span class="n">bounds</span><span class="p">,</span>
+<a id="__codelineno-0-1506" name="__codelineno-0-1506"></a>        <span class="n">dst_width</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
+<a id="__codelineno-0-1507" name="__codelineno-0-1507"></a>        <span class="n">dst_height</span><span class="o">=</span><span class="n">tilesize</span><span class="p">,</span>
+<a id="__codelineno-0-1508" name="__codelineno-0-1508"></a>        <span class="n">bbox_crs</span><span class="o">=</span><span class="mi">3857</span><span class="p">,</span>
+<a id="__codelineno-0-1509" name="__codelineno-0-1509"></a>        <span class="n">resampling</span><span class="o">=</span><span class="n">resampling</span><span class="p">,</span>
+<a id="__codelineno-0-1510" name="__codelineno-0-1510"></a>        <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
+<a id="__codelineno-0-1511" name="__codelineno-0-1511"></a>    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
