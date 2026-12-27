@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import http.server
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.base._configure import GDAL_CLOUD_DEFAULTS
 from pyramids.base.georeference import GeoReference
-from pyramids.base.remote import remote_read_preset
+from pyramids.base.remote import asset_read_config, remote_read_preset
 from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset._stac import _read_config, _read_env
 from pyramids.dataset.cog.validate import validate
-from pyramids.dataset.stac_options import GroupFusion, ReadTolerance
+from pyramids.dataset.stac_options import AssetRead, GroupFusion, ReadTolerance
 from pyramids.stac import load_asset
 from pyramids.stac._vrt import _source_config
 from pyramids.stac.signers import AWSRequesterPaysSigner
@@ -36,7 +39,12 @@ class _CogServer(http.server.ThreadingHTTPServer):
             "id": "i",
             "properties": {"datetime": "2026-01-01T00:00:00Z"},
             "assets": {
-                a: {"href": f"{url}/{a}.tif", "type": "image/tiff"} for a in assets
+                a: {
+                    "href": f"{url}/{a}.tif",
+                    "type": "image/tiff",
+                    "raster:bands": [{"scale": 0.5, "offset": 0}],
+                }
+                for a in assets
             },
         }
 
@@ -104,16 +112,50 @@ def serve(cog):
 class TestTransientFailures:
     """One 503 is retried, and a dead server is given up on in seconds."""
 
-    @pytest.mark.parametrize("api", ["validate", "load_asset", "from_stac"])
-    def test_one_503_does_not_fail_the_read(self, serve, api):
+    @pytest.mark.parametrize("api", ["validate", "load_asset"])
+    def test_one_503_does_not_fail_an_open(self, serve, api):
         server = serve(failures=1)
         item = server.item("a")
         if api == "validate":
             assert validate("/vsicurl/" + item["assets"]["a"]["href"]).is_valid
-        elif api == "load_asset":
-            assert load_asset(item, "a").shape == (1, 4, 4)
         else:
-            assert DatasetCollection.from_stac([item], asset="a").time_length == 1
+            assert load_asset(item, "a").shape == (1, 4, 4)
+
+    @pytest.mark.parametrize(
+        "asset, options",
+        [
+            ("a", {}),
+            (["a", "b"], {}),
+            ("a", {"groupby": "solar_day"}),
+            (
+                "a",
+                {
+                    "groupby": "solar_day",
+                    "fusion": GroupFusion(fuse_func=lambda dst, src: None),
+                },
+            ),
+        ],
+        ids=["default", "two-assets", "grouped", "fused"],
+    )
+    def test_one_503_does_not_fail_from_stac(self, serve, asset, options):
+        server = serve(failures=1)
+        item = {**server.item(*asset), "bbox": [0, 0, 4, 4]}
+        cube = DatasetCollection.from_stac([item], asset=asset, **options)
+        assert cube.time_length == 1
+        assert server.failures == 0, "the read never reached the server"
+
+    @pytest.mark.parametrize("tolerant", [False, True])
+    def test_one_503_does_not_fail_a_later_read(self, serve, tolerant):
+        """The collection reads its files after `from_stac` returns, so it keeps the settings."""
+        server = serve()
+        tolerance = ReadTolerance(errors_as_nodata=tolerant)
+        cube = DatasetCollection.from_stac(
+            [server.item("a")], asset="a", tolerance=tolerance
+        )
+        gdal.VSICurlClearCache()
+        server.failures = 1
+        assert cube.iloc(0).io.read_array().shape[-2:] == (4, 4)
+        assert server.failures == 0, "the read never reached the server"
 
     def test_the_retry_budget_ends_within_a_minute(self):
         """GDAL multiplies the wait by up to 2.5 after each attempt, so the count is what matters."""
@@ -144,8 +186,26 @@ class TestTransientFailures:
                 "fusion": GroupFusion(fuse_func=lambda dst, src: None),
             },
         ),
+        (
+            ("a",),
+            {
+                "groupby": "solar_day",
+                "tolerance": ReadTolerance(errors_as_nodata=True),
+            },
+        ),
+        (("a", "b"), {"tolerance": ReadTolerance(errors_as_nodata=True)}),
+        (("a",), {"read": AssetRead(rescale=True)}),
     ],
-    ids=["default", "tolerant", "two-assets", "grouped", "fused"],
+    ids=[
+        "default",
+        "tolerant",
+        "two-assets",
+        "grouped",
+        "fused",
+        "grouped-tolerant",
+        "two-assets-tolerant",
+        "rescaled",
+    ],
 )
 def test_from_stac_asks_only_for_the_assets(serve, assets, options):
     """Without the shared settings, each open also lists the directory and probes for sidecars."""
@@ -155,6 +215,40 @@ def test_from_stac_asks_only_for_the_assets(serve, assets, options):
     cube = DatasetCollection.from_stac([item], asset=asset, **options)
     cube.iloc(0).io.read_array()
     assert set(server.requested) == {f"/{a}.tif" for a in assets}
+
+
+_PAYER = {"AWS_REQUEST_PAYER": "requester"}
+
+
+@pytest.mark.parametrize(
+    "hrefs, expected",
+    [
+        ("https://h/a.tif", {**remote_read_preset(), **_PAYER}),
+        ("https://h/a.nc", _PAYER),
+        ("https://h/a.grib2", _PAYER),
+        ("https://h/a.zarr", _PAYER),
+        (["https://h/a.tif", "https://h/b.nc"], _PAYER),
+        (["https://h/a.tif", "b.tif"], {**remote_read_preset(readdir=False), **_PAYER}),
+        (["a.tif", "b.tif"], _PAYER),
+    ],
+    ids=["raster", "netcdf", "grib", "zarr", "raster-and-netcdf", "mixed", "local"],
+)
+def test_from_stac_uses_the_shared_settings_for_rasters_only(hrefs, expected):
+    """A NetCDF or GRIB file may need the sidecar files that the settings hide."""
+    assert _read_env(hrefs, _PAYER) == expected
+
+
+@pytest.mark.parametrize("config", [asset_read_config, _read_config])
+def test_the_signer_options_reach_the_threads_that_fetch_the_bytes(config):
+    """GDAL fetches ranges on threads that see only options scoped to the asset's bucket."""
+    with ThreadPoolExecutor(1) as pool, config("s3://bucket/a.tif", _PAYER):
+        payer, other = (
+            pool.submit(
+                gdal.GetPathSpecificOption, f"/vsis3/{name}/a.tif", "AWS_REQUEST_PAYER"
+            ).result()
+            for name in ("bucket", "unrelated")
+        )
+    assert (payer, other) == ("requester", None)
 
 
 @pytest.mark.parametrize(

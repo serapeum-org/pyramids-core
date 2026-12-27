@@ -36,6 +36,7 @@ from pyramids.base._resampling import (
     resolve_resampling,
 )
 from pyramids.base.remote import (
+    _to_vsi,
     ambient_store_config,
     redact_credentials,
     signer_cloud_config,
@@ -1914,8 +1915,10 @@ def _prepare_sources(
         # /vsis3/ source GDAL's own message is just the HTTP status ("HTTP
         # response code: 403") and names nothing. The index says how far the
         # open got on a big mosaic.
+        # The link is converted as `Dataset.read_file` converts it. GDAL does not retry a plain
+        # `https://` source, and cannot open an `s3://` one.
         dataset = open_network_dataset(
-            path,
+            _to_vsi(path),
             error=RuntimeError,
             subject=f"source {index + 1}/{len(src_paths)} {path!r}",
         )
