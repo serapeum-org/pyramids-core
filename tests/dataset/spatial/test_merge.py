@@ -3883,15 +3883,22 @@ class TestRotatedSources:
         assert set(np.unique(cells).tolist()) <= both
         assert (cells != 7).sum() > 0
 
-    def test_corners_that_cannot_be_marked_are_refused(self, tmp_path):
-        """A byte raster using all 256 values has none to spare for its corners."""
+    def test_a_byte_raster_that_uses_every_value_is_accepted(self, tmp_path):
+        """Its corners are masked, so it needs no spare value, and they overwrite nothing."""
         full = np.arange(256, dtype="uint8").reshape(16, 16)
+        below = np.full((40, 40), 9, dtype="uint8")
         sources = [
-            self._tile(tmp_path, "u.tif", _UPRIGHT, full, 0, 0, no_data=None),
-            self._tile(tmp_path, "r.tif", _ROTATED, full, 0, 0, no_data=None),
+            self._tile(tmp_path, "u.tif", _UPRIGHT, below, 0, 0, no_data=None),
+            self._tile(tmp_path, "r.tif", _ROTATED, full, 5, 25, no_data=None),
         ]
-        with pytest.raises(ValueError, match="corners that leaves cannot be marked"):
-            merge_rasters(sources, str(tmp_path / "out.tif"))
+        out = str(tmp_path / "out.tif")
+        with pytest.warns(UserWarning, match="use every value"):
+            merge_rasters(sources, out)
+        cells = Dataset.read_file(out).io.read_array(
+            bbox=(500000.0, 5399600.0, 500400.0, 5400000.0)
+        )
+        assert (cells == 0).sum() <= 2
+        assert np.unique(cells).size > 100
 
     def test_the_no_data_override_marks_the_corners_too(self, tmp_path):
         """`n=` replaces what a source declares, so the corners have to carry it."""
@@ -3946,3 +3953,119 @@ class TestRotatedSources:
             merged = Dataset.read_file(out)
             assert (merged.rows, merged.columns) == (col + 4, 3 * col + 4), col
             merged.close()
+
+
+class TestReprojectedCorners:
+    """The corners a reprojected source leaves empty are gaps, not zeros (#2054)."""
+
+    BOX = (761000, 5361000, 799000, 5399000)
+
+    @staticmethod
+    def _tile(folder, name, epsg, west, cells, no_data=None):
+        """Write `cells` as a raster of 1 km cells; `(bands, rows, cols)` or `(rows, cols)`."""
+        cells = np.atleast_3d(cells.T).T
+        path = str(folder / name)
+        raster = gdal.GetDriverByName("GTiff").Create(
+            path, *cells.shape[::-1], numpy_to_gdal_dtype(cells)
+        )
+        raster.SetProjection(sr_from_epsg(epsg).ExportToWkt())
+        raster.SetGeoTransform((west, 1000, 0, 5400000, 0, -1000))
+        for index, band in enumerate(cells):
+            raster.GetRasterBand(index + 1).WriteArray(band)
+            if no_data is not None:
+                raster.GetRasterBand(index + 1).SetNoDataValue(no_data)
+        raster.FlushCache()
+        return path
+
+    def _zones(self, folder, kind, over=None):
+        """A tile of `5` in UTM zone 32, and one of `7` in zone 33 that overlaps it."""
+        over = np.full((40, 40), 7, dtype=kind) if over is None else over
+        return [
+            self._tile(
+                folder, "a.tif", 32632, 760000, np.full((40, 40), 5, dtype=kind)
+            ),
+            self._tile(folder, "b.tif", 32633, 330000, over),
+        ]
+
+    @pytest.mark.parametrize("kind", ["float32", "int16", "uint8"])
+    @pytest.mark.parametrize(
+        "method, expected",
+        [
+            ("last", {5, 7}),
+            ("first", {5}),
+            ("min", {5}),
+            ("max", {5, 7}),
+            ("sum", {5, 12}),
+            ("mean", {5, 6}),
+            ("count", {1, 2}),
+        ],
+    )
+    def test_only_values_from_the_sources_are_merged(
+        self, tmp_path, kind, method, expected
+    ):
+        """Inside the first tile every cell comes from it, the second, or both."""
+        out = str(tmp_path / "out.tif")
+        merge_rasters(self._zones(tmp_path, kind), out, method=method)
+        cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert set(np.unique(cells).tolist()) == expected
+
+    def test_a_byte_raster_that_uses_every_value_is_merged_too(self, tmp_path):
+        """No spare value is needed: its one real zero is all the zeros there are."""
+        over = np.resize(np.arange(1, 256, dtype="uint8"), (40, 40))
+        over[20, 20] = 0
+        out = str(tmp_path / "out.tif")
+        with pytest.warns(UserWarning, match="use every value"):
+            merge_rasters(self._zones(tmp_path, "uint8", over), out)
+        cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert (cells == 0).sum() <= 4
+
+    @pytest.mark.parametrize("kind", ["float32", "int16", "uint8"])
+    def test_a_single_source_declares_its_corners(self, tmp_path, kind):
+        """Its box has no gap beside it, but the corners are gaps and are declared."""
+        source = self._tile(
+            tmp_path, "a.tif", 32632, 760000, np.full((40, 40), 5, dtype=kind)
+        )
+        out = str(tmp_path / "out.tif")
+        merge_rasters([source], out, dst_crs=32633)
+        merged = Dataset.read_file(out)
+        cells = merged.io.read_array(masked=True)
+        assert set(np.unique(cells.compressed()).tolist()) == {5}
+        assert cells.mask.sum() > 0
+
+    def test_every_band_is_masked(self, tmp_path):
+        """A three-band source keeps its three bands, each without false zeros."""
+        shape = (3, 40, 40)
+        offsets = np.array([0, 10, 20], dtype="int16").reshape(3, 1, 1)
+        sources = [
+            self._tile(
+                tmp_path, "a.tif", 32632, 760000, np.full(shape, 5, "int16") + offsets
+            ),
+            self._tile(
+                tmp_path, "b.tif", 32633, 330000, np.full(shape, 7, "int16") + offsets
+            ),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert [set(np.unique(band).tolist()) for band in cells] == [
+            {5, 7},
+            {15, 17},
+            {25, 27},
+        ]
+
+    @pytest.mark.parametrize("method, expected", [("last", {5, 7}), ("min", {5})])
+    def test_the_no_data_override_covers_the_corners(self, tmp_path, method, expected):
+        """`n=` marks them for the merge, and is not declared on the mosaic."""
+        out = str(tmp_path / "out.tif")
+        merge_rasters(self._zones(tmp_path, "float32"), out, method=method, n=-2)
+        merged = Dataset.read_file(out)
+        assert set(np.unique(merged.io.read_array(bbox=self.BOX)).tolist()) == expected
+        assert merged.no_data_value[0] != -2
+
+    def test_no_mask_is_left_on_the_mosaic(self, tmp_path):
+        """The mask is a means to merge, not something the output carries."""
+        out = tmp_path / "out.tif"
+        merge_rasters(self._zones(tmp_path, "int16"), str(out))
+        written = gdal.Open(str(out))
+        assert not written.GetRasterBand(1).GetMaskFlags() & gdal.GMF_PER_DATASET
+        assert not list(tmp_path.glob("out.tif.*"))

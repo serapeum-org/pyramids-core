@@ -501,50 +501,86 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
     return block
 
 
-def _corner_marker(source: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> Any | None:
-    """The value that marks the empty corners left when `source` is straightened.
+def _warped(
+    source: gdal.Dataset,
+    subject: str,
+    action: str,
+    n: float | int | str,
+    **options: Any,
+) -> gdal.Dataset:
+    """Warp a source, with the corners it does not reach left as gaps.
 
-    A rotated raster fills only part of its north-up box. Without a no-data value GDAL
-    leaves `0` in the rest, and those zeros would be merged over the other sources.
+    A raster seldom fills the north-up box it is warped into. Where it declares no
+    no-data value GDAL writes `0` in the rest, and those zeros would be merged as data.
+    Such a source gets a mask instead, which every merge method honours. A mask needs no
+    spare value, so it works for a byte raster that uses all 256.
 
     Args:
-        source: The rotated source.
-        sources: Every source of the merge. The value has to be unused in all of them,
-            because it can become the marker the mosaic declares.
+        source: The raster to warp.
+        subject: What to call the source in an error.
+        action: What the warp is for, in an error.
+        n: The caller's no-data override, which replaces what the source declares.
+        **options: Passed on to :func:`gdal.WarpOptions`.
 
     Returns:
-        Any | None: The value, or `None` when `source` declares one of its own, which
-        GDAL then uses.
+        gdal.Dataset: An in-memory VRT with the source's bands and no-data values.
 
     Raises:
-        ValueError: The data type has no value to spare.
+        RuntimeError: GDAL failed to warp the source.
     """
-    dtype = _band_dtype([source])
-    marker = None
-    if source.GetRasterBand(1).GetNoDataValue() is None:
-        if np.issubdtype(dtype, np.floating):
-            marker = NAN
-        else:
-            declared = [s.GetRasterBand(1).GetNoDataValue() for s in sources]
-            preferred = [value for value in declared if value is not None]
-            ranges = [r for r in (_mosaic_value_range(s) for s in sources) if r]
-            low = min((r[0] for r in ranges), default=np.inf)
-            high = max((r[1] for r in ranges), default=-np.inf)
-            free = no_data_candidates(dtype, preferred)
-            marker = next((v for v in free if not low <= v <= high), None)
-            if marker is None:
-                raise ValueError(
-                    f"a rotated {dtype} source has to be straightened to be merged with "
-                    "these sources, and the corners that leaves cannot be marked: it "
-                    "declares no no-data value and the data uses every value that could "
-                    "serve. Declare one on the source, or store it in a wider type."
-                )
-    return marker
+    bands = range(1, source.RasterCount + 1)
+    declared = [source.GetRasterBand(band).GetNoDataValue() for band in bands]
+    last = source.GetRasterBand(source.RasterCount)
+    has_alpha = last.GetColorInterpretation() == gdal.GCI_AlphaBand
+    override = _source_nodata(n)
+    masked = override is None and declared[0] is None and not has_alpha
+    warp_opts = gdal.WarpOptions(
+        format="VRT",
+        srcNodata=override,
+        dstNodata=override,
+        dstAlpha=masked,
+        **options,
+    )
+    warped = run_gdal_op(
+        partial(gdal.Warp, "", source, options=warp_opts),
+        error=RuntimeError,
+        action=action,
+        subject=subject,
+    )
+    if masked:
+        # The alpha band becomes the mask of the others, so the band count is unchanged.
+        view_opts = gdal.TranslateOptions(
+            format="VRT", bandList=list(bands), maskBand=len(bands) + 1
+        )
+        warped = run_gdal_op(
+            partial(gdal.Translate, "", warped, options=view_opts),
+            error=RuntimeError,
+            action=action,
+            subject=subject,
+        )
+    elif override is not None:
+        # The override marks the holes for the merge. It is not something the source
+        # declares, so the mosaic must not inherit it.
+        for band, value in zip(bands, declared):
+            if value is None:
+                warped.GetRasterBand(band).DeleteNoDataValue()
+            else:
+                warped.GetRasterBand(band).SetNoDataValue(value)
+    return warped
+
+
+def _is_masked(source: gdal.Dataset) -> bool:
+    """Whether a source carries a mask of its own rather than a no-data value."""
+    return bool(source.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET)
+
+
+def _has_empty_corners(source: gdal.Dataset) -> bool:
+    """Whether :func:`_warped` masked this source, as opposed to the file being masked."""
+    return _is_masked(source) and not source.GetDescription()
 
 
 def _straightened(
     source: gdal.Dataset,
-    sources: Sequence[gdal.Dataset],
     subject: str,
     resample_alg: int,
     n: float | int | str,
@@ -554,7 +590,6 @@ def _straightened(
 
     Args:
         source: The rotated source.
-        sources: Every source of the merge, for :func:`_corner_marker`.
         subject: What to call the source in an error.
         resample_alg: GDAL resampling constant.
         n: The caller's no-data override, which replaces what the source declares.
@@ -566,10 +601,7 @@ def _straightened(
 
     Raises:
         RuntimeError: GDAL failed to warp the source.
-        ValueError: The empty corners cannot be marked.
     """
-    override = _source_nodata(n)
-    marker = _corner_marker(source, sources) if override is None else override
     placement: dict[str, Any] = {}
     if like is not None:
         west, south, east, north = _source_bounds(source)
@@ -582,19 +614,14 @@ def _straightened(
             "xRes": abs(like.pixel_width),
             "yRes": abs(like.pixel_height),
         }
-    options = gdal.WarpOptions(
-        format="VRT",
+    return _warped(
+        source,
+        subject,
+        "straightening the rotated source",
+        n,
         dstSRS=source.GetProjection(),
         resampleAlg=resample_alg,
-        srcNodata=override,
-        dstNodata=marker,
         **placement,
-    )
-    return run_gdal_op(
-        partial(gdal.Warp, "", source, options=options),
-        error=RuntimeError,
-        action="straightening the rotated source",
-        subject=subject,
     )
 
 
@@ -634,9 +661,7 @@ def _settle_rotation(
             for index, (path, source) in enumerate(zip(src_paths, sources)):
                 if _is_rotated(source):
                     subject = f"source {index + 1}/{len(src_paths)} {path!r}"
-                    source = _straightened(
-                        source, sources, subject, resample_alg, n, like
-                    )
+                    source = _straightened(source, subject, resample_alg, n, like)
                     like = like or GeoTransform(*source.GetGeoTransform())
                 settled.append(source)
     return settled, grid
@@ -1370,8 +1395,10 @@ def _storable_marker(
         marker = inherited
     elif inherited is None and _is_nan_spelling(init) and fits_dtype(NAN, dtype):
         marker = NAN
-    elif inherited is None and _sources_tile_their_union(
-        [_source_bounds(handle) for handle in ordered]
+    elif (
+        inherited is None
+        and not any(_has_empty_corners(handle) for handle in ordered)
+        and _sources_tile_their_union([_source_bounds(handle) for handle in ordered])
     ):
         marker = None
     else:
@@ -1483,8 +1510,8 @@ def merge_rasters(
     Rotated sources are accepted. When every source lies on one rotated grid, as tiles
     cut from one rotated raster do, they are merged on that grid, without resampling.
     Otherwise each rotated source is first resampled onto a north-up grid, lined up with
-    the first source that is north-up already. The corners that leaves empty are gaps:
-    where the source declares no no-data value, one its data does not use marks them.
+    the first source that is north-up already. The corners that resampling or
+    reprojecting a source leaves empty are gaps, like the pixels no source covers.
 
     `"median"` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip
@@ -1763,8 +1790,7 @@ def merge_rasters(
             (wrong length, non-finite, inverted, zero-area), crosses the
             antimeridian or the mosaic's longitude seam once reprojected, selects
             no whole pixel, does not overlap the mosaic, or cannot be projected
-            into its CRS. Also when a rotated source has to be resampled, declares no
-            no-data value, and its data type has none to spare for the empty corners.
+            into its CRS.
         RuntimeError: GDAL failed to open a source, reproject it, or build the
             source mosaic. When a source is at fault the message names it and
             its position in `src`, and chains GDAL's own error; any credential
@@ -1955,7 +1981,9 @@ def merge_rasters(
         if inheriting:
             # Read it off the handles _prepare_sources already opened rather
             # than reopening: each open is billable under Requester-Pays.
-            resolved_no_data = inherit_no_data(_declared_no_data(opened, sources))
+            resolved_no_data = inherit_no_data(
+                [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
+            )
 
         if method in _REDUCE_METHODS:
             # Pair each handle with its path so a failure on the reduce path
@@ -2116,9 +2144,14 @@ def _write_z_order(
     # `_storable_marker` found the data using every value it could have
     # chosen (and said so); inheriting nothing otherwise yields a marker
     # rather than removing one.
+    # A mask that only says which corners were empty has done its work by now. One that
+    # came with a source file is passed on, as before.
+    masked = [source for source in ordered if _is_masked(source)]
+    hide_mask = bool(masked) and all(_has_empty_corners(source) for source in masked)
     translate_opts = gdal.TranslateOptions(
         format=out_driver,
         creationOptions=default_creation_options(out_driver),
+        maskBand="none" if hide_mask else None,
         projWin=proj_win,
         srcWin=src_win,
         noData=("none" if no_data_value is None else str(no_data_value)),
@@ -2133,18 +2166,6 @@ def _write_z_order(
     out_ds.FlushCache()
     out_ds = None
     vrt_ds = None
-
-
-def _declared_no_data(opened: list, sources: list) -> list:
-    """The band-1 no-data values a mosaic of `opened` can inherit.
-
-    Straightening a rotated source marks its empty corners, so `sources` can declare a
-    value that `opened` does not. It counts only when no source declared one itself.
-    """
-    declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
-    if all(value is None for value in declared):
-        declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in sources]
-    return declared
 
 
 def _as_srs(crs: int | str) -> osr.SpatialReference:
@@ -2242,8 +2263,8 @@ def _prepare_sources(
             case-insensitive (e.g. `"nearest neighbor"` (default),
             `"bilinear"`, `"average"`). Unused when no source is
             reprojected.
-        n: The caller's no-data override. Used only for a rotated source that is
-            reprojected, whose empty corners have to be marked.
+        n: The caller's no-data override, for the corners a reprojected source leaves
+            empty.
 
     Returns:
         tuple[list, list]: `(sources, keepalive)`. `sources` is the
@@ -2305,26 +2326,16 @@ def _prepare_sources(
         if srs.IsSame(target_srs):
             sources.append(dataset)
             continue
-        # Reprojecting straightens a rotated source too, and has to mark the corners
-        # that leaves empty (see `_corner_marker`).
-        corners = {}
-        if _is_rotated(dataset):
-            override = _source_nodata(n)
-            marker = _corner_marker(dataset, opened) if override is None else override
-            corners = {"srcNodata": override, "dstNodata": marker}
-        # Built outside the thunk: a bad option is the caller's mistake, and
-        # re-branding it would blame the source for an argument error. `partial`
-        # rather than a lambda so nothing closes over the loop variable.
-        warp_opts = gdal.WarpOptions(
-            format="VRT", dstSRS=target_wkt, resampleAlg=resample_alg, **corners
+        sources.append(
+            _warped(
+                dataset,
+                f"source {index + 1}/{len(src_paths)} {path!r}",
+                "reprojecting to the target CRS",
+                n,
+                dstSRS=target_wkt,
+                resampleAlg=resample_alg,
+            )
         )
-        warped = run_gdal_op(
-            partial(gdal.Warp, "", dataset, options=warp_opts),
-            error=RuntimeError,
-            action="reprojecting to the target CRS",
-            subject=f"source {index + 1}/{len(src_paths)} {path!r}",
-        )
-        sources.append(warped)
     return sources, sources
 
 
