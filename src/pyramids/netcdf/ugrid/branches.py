@@ -31,7 +31,7 @@ from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 
 from pyramids.netcdf.cf import write_global_attributes
-from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_network1d
 from pyramids.netcdf.ugrid.linear_referencing import place_nodes_on_network
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d

@@ -28,15 +28,13 @@ import numpy as np
 from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
 
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
 )
-from pyramids.netcdf.ugrid.dataset import (
-    MeshDataset,
-    _read_object_through_driver,
-)
+from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     UGRID_CONVENTIONS,

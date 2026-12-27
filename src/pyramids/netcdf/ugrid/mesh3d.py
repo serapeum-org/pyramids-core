@@ -26,9 +26,9 @@ from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 
 from pyramids.netcdf.cf import write_global_attributes
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import Connectivity
-from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_3d_topology
 from pyramids.netcdf.ugrid.models import DEFAULT_MESH3D_NAME, UGRID_CONVENTIONS
 
