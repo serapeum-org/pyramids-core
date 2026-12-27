@@ -13,6 +13,7 @@ import numpy as np
 from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 
+from pyramids.base._bbox import Bbox
 from pyramids.netcdf._mdim import read_unpacked
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
@@ -270,7 +271,7 @@ class Mesh2d:
         return result
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
+    def bounds(self) -> Bbox:
         """Mesh bounding box as (xmin, ymin, xmax, ymax)."""
         result = (
             float(self._node_x.min()),

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pyproj import Transformer
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import CRSError
 from pyramids.base.crs import (
@@ -83,7 +84,7 @@ class _MeshSpatial(_MeshEngine):
         mask: Any = None,
         touch: bool = True,
         *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: int | None = None,
     ) -> MeshDataset:
         """Crop the mesh to a polygon mask or a bbox — the unstructured-mesh analogue of crop.

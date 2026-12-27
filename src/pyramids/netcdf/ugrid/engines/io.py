@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pandas import DataFrame
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_compute_backend
 from pyramids.dataset._stac import mesh_to_stac_item
 from pyramids.netcdf.ugrid import interop_xarray as _interop
@@ -372,7 +373,7 @@ class _MeshIO(_MeshEngine):
         variable_name: str,
         cell_size: float,
         method: str = "nearest",
-        bounds: tuple[float, float, float, float] | None = None,
+        bounds: Bbox | None = None,
         epsg: int | None = None,
         nodata: float = -9999.0,
     ) -> Dataset:

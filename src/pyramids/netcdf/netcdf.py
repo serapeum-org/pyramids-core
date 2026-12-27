@@ -31,6 +31,7 @@ from pyramids.base._axes import (
     X_AXIS_NAMES_ORDERED,
     Y_AXIS_NAMES_ORDERED,
 )
+from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import (
     CFHistoryMixin,
     history_as_text,
@@ -6100,7 +6101,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         window: list[int] | None = None,
         unpack: bool = True,
         *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
         chunks: Any = None,
         lock: Any = None,
@@ -6579,7 +6580,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _resolve_bbox_to_window(
         self,
         window: Any,
-        bbox: tuple[float, float, float, float] | list[float] | None,
+        bbox: Bbox | list[float] | None,
         epsg: Any,
         chunks: Any,
     ) -> Any:
@@ -9369,7 +9370,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         path: str | Path | None = None,
         *,
         cell_size: float | tuple[float, float] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: Bbox | None = None,
         multithread: bool = False,
         to_epsg: int | str | Any = None,
     ) -> NetCDFBase:
@@ -15983,11 +15984,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _reproject_bbox_envelope(
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         src_crs: int | str,
         dst_srs: Any,
         densify: int,
-    ) -> tuple[float, float, float, float]:
+    ) -> Bbox:
         """Reproject a bbox into the store's native CRS and return its envelope.
 
         Densifies each edge before transforming so the projected envelope
