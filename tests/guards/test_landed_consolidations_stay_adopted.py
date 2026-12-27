@@ -142,3 +142,53 @@ def test_the_seam_split_lives_only_in_base_bbox():
         f"dataset/_stac.py calls split_lon_interval {stac.count('split_lon_interval(')} time(s), "
         f"not the 2 of its longitude-overlap test."
     )
+
+
+def test_the_bbox_tuple_is_spelled_only_where_it_is_declared():
+    """Every signature names `Bbox`; only `base/_bbox.py` spells the four floats out (#2041).
+
+    A signature that spells the tuple looks like all the others, so one that accepts more than they
+    do goes unnoticed. The lines are joined before the search, so a wrapped annotation counts too.
+    """
+    raw = "tuple[float,float,float,float]"
+    offenders = []
+    for path, text in _sources().items():
+        if raw not in "".join(text.split()) or path.endswith("base/_bbox.py"):
+            continue
+        lines = [
+            number
+            for number, line in enumerate(text.splitlines(), start=1)
+            if raw in "".join(line.split())
+        ]
+        offenders += [f"{path}:{number}" for number in lines] or [f"{path} (wrapped)"]
+    assert not offenders, (
+        f"the bbox tuple is spelled out at {sorted(offenders)}. Import `Bbox` from "
+        f"pyramids.base._bbox instead (#2041)."
+    )
+
+
+def test_the_signatures_that_also_take_a_list_are_known():
+    """A bbox parameter that accepts a list too is a decision, so a new one has to be recorded here.
+
+    `base/_bbox.py` says which members accept `Bbox | list[float]` and why. The counts are the ones
+    measured when #2041 landed.
+    """
+    widened = {
+        path.removeprefix("src/pyramids/"): text.count(": Bbox | list[float]")
+        for path, text in _sources().items()
+        if ": Bbox | list[float]" in text
+    }
+    assert widened == {
+        "dataset/collection.py": 1,
+        "dataset/engines/io.py": 1,
+        "dataset/engines/spatial.py": 3,
+        "feature/_read.py": 1,
+        "feature/collection.py": 2,
+        "netcdf/engines/selection.py": 4,
+        "netcdf/netcdf.py": 2,
+        "netcdf/ugrid/engines/selection.py": 1,
+        "netcdf/ugrid/engines/spatial.py": 1,
+    }, (
+        "the set of bbox parameters that also accept a list changed. If that is intended, convert "
+        "the list at the boundary and update the counts; otherwise annotate the parameter `Bbox`."
+    )
