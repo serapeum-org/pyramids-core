@@ -177,37 +177,21 @@ class _Bands(_Engine["Dataset"]):
             applied = False
         return applied
 
-    def _iloc(self, i: int) -> gdal.Band:
-        """Access a GDAL Band by 0-based index.
-
-        The returned band object is only valid while the parent dataset
-        is open. Do not store the band reference — use it immediately
-        and discard it.
+    def _iloc(self, i: int, *, whole: bool = False) -> gdal.Band:
+        """Access a GDAL Band by 0-based index; see `RasterBase._iloc`.
 
         Args:
-            i (int):
-                Band index (0-based).
+            i: Band index (0-based).
+            whole: The caller reads all of the band at full size, or only asks about it.
 
         Returns:
-            gdal.Band:
-                Gdal Band.
+            gdal.Band: GDAL band object, valid while the dataset is open.
 
         Raises:
             IndexError: If the index is negative or out of bounds.
             RuntimeError: If the dataset has been closed.
         """
-        # RuntimeError (via _require_open) is intentional here: the dataset is
-        # *closed*, not read-only, so ReadOnlyError would be misleading.
-        self._ds._require_open()
-        if i < 0:
-            raise IndexError("negative index not supported")
-
-        if i > self._ds.band_count - 1:
-            raise IndexError(
-                f"index {i} is out of bounds for axis 0 with size {self._ds.band_count}"
-            )
-        band = self._ds.raster.GetRasterBand(i + 1)
-        return band
+        return self._ds._iloc(i, whole=whole)
 
     def get_attribute_table(self, band: int = 0) -> DataFrame:
         """Get the attribute table for a given band.
@@ -797,7 +781,7 @@ class _Bands(_Engine["Dataset"]):
         """Band colors."""
         color_dict = {}
         for i in range(self._ds.band_count):
-            band_color = self._iloc(i).GetColorInterpretation()
+            band_color = self._iloc(i, whole=True).GetColorInterpretation()
             band_color = band_color if band_color is not None else 0
             color_dict[i] = gdal_constant_to_color_name(band_color)
         return color_dict
@@ -1089,7 +1073,7 @@ class _Bands(_Engine["Dataset"]):
         """
         scale_list = []
         for i in range(self._ds.band_count):
-            band_scale = self._iloc(i).GetScale()
+            band_scale = self._iloc(i, whole=True).GetScale()
             scale_list.append(band_scale if band_scale is not None else 1.0)
         return scale_list
 
@@ -1113,7 +1097,7 @@ class _Bands(_Engine["Dataset"]):
         """
         offset_list = []
         for i in range(self._ds.band_count):
-            band_offset = self._iloc(i).GetOffset()
+            band_offset = self._iloc(i, whole=True).GetOffset()
             offset_list.append(band_offset if band_offset is not None else 0)
         return offset_list
 
@@ -1715,7 +1699,7 @@ class _Bands(_Engine["Dataset"]):
         )
         row = 0
         for band in band_iter:
-            color_table = self._ds.raster.GetRasterBand(band + 1).GetRasterColorTable()
+            color_table = self._iloc(band, whole=True).GetRasterColorTable()
             if color_table is None:
                 continue  # band has no colour palette (the common case) — skip it
             for i in range(color_table.GetCount()):

@@ -9776,12 +9776,15 @@ def _rewrapped_container(nc: NetCDFBase) -> NetCDFBase:
 
 
 def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
-    """`nc` under its own layout again, without reading a single band.
+    """`nc` under its own layout again, over the same raster.
 
     The answer to a squeeze that drops nothing. It is not `nc` itself, so that the result is an
     object of its own, but a fresh wrapper over the **same** raster, so no cells are copied and
     the result still reads as whatever `nc` reads as: a store variable keeps its lazy read, and
     a variable already rebuilt in memory stays rebuilt.
+
+    The exception is a variable that repeats a dimension. GDAL cannot read a part of its raster,
+    and the new wrapper would not know, so the two share the copy that `nc.raster` makes.
 
     Args:
         nc: The variable.
@@ -9792,8 +9795,6 @@ def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
     # Local import breaks the netcdf.py <-> engines.selection cycle, as `subset` does.
     from pyramids.netcdf.netcdf import Variable
 
-    # `nc.raster`: the wrapper does not know that the raster is a view, so it has to be one that
-    # any part can be read of.
     shared = Variable(nc.raster, access=nc._access, open_as_multi_dimensional=False)
     result = nc._preserve_netcdf_metadata(shared)
     result._rebuilt_in_memory = nc._rebuilt_in_memory
@@ -10242,10 +10243,11 @@ def _read_selected_bands(nc: NetCDFBase, band_indices: list[int]) -> np.typing.N
     :meth:`Selection.sel`.
     """
     if len(band_indices) == 1:
-        return cast("np.typing.NDArray", nc._iloc(band_indices[0]).ReadAsArray())
+        band = nc._iloc(band_indices[0], whole=True)
+        return cast("np.typing.NDArray", band.ReadAsArray())
     selected: np.typing.NDArray = np.empty(
         (len(band_indices), nc.rows, nc.columns), dtype=nc.numpy_dtype[0]
     )
     for out_i, band_index in enumerate(band_indices):
-        selected[out_i, :, :] = nc._iloc(band_index).ReadAsArray()
+        selected[out_i, :, :] = nc._iloc(band_index, whole=True).ReadAsArray()
     return selected

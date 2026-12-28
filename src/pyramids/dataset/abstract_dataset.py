@@ -865,14 +865,13 @@ class RasterBase(ABC):
         self._require_open()
         return cast("dict[str, str] | list[str]", self._raster.GetMetadata(domain))
 
-    def _iloc(self, i: int) -> gdal.Band:
+    def _iloc(self, i: int, *, whole: bool = False) -> gdal.Band:
         """Access a GDAL Band by 0-based index.
 
         Hosted on `RasterBase` so any collaborator can resolve
         `self._ds._iloc(i)` through its back-reference to the dataset,
         without `RasterBase` having to know about the collaborators. The
-        `Bands` collaborator keeps an identical `_iloc` of its own for its
-        internal calls (`engines/bands.py`); the two bodies are equivalent.
+        `_iloc` of the `Bands` collaborator is this one.
 
         The returned band object is only valid while the parent dataset
         is open. Do not store the band reference — use it immediately
@@ -880,6 +879,11 @@ class RasterBase(ABC):
 
         Args:
             i: Band index (0-based).
+            whole: The caller reads all of the band at full size, or only asks
+                about it. The band is then the one the dataset holds. Otherwise
+                it is a band of `raster`, which for a NetCDF variable that
+                repeats a dimension is a copy of every band in memory, since
+                GDAL cannot read a part of the original.
 
         Returns:
             gdal.Band: GDAL band object.
@@ -895,7 +899,8 @@ class RasterBase(ABC):
             raise IndexError(
                 f"index {i} is out of bounds for axis 0 with size {self.band_count}"
             )
-        return self.raster.GetRasterBand(i + 1)
+        raster = self._raster if whole else self.raster
+        return raster.GetRasterBand(i + 1)
 
     @property
     def block_size(self) -> list[tuple[int, int]]:
