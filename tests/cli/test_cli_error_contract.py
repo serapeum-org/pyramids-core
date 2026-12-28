@@ -599,6 +599,35 @@ def test_the_other_name_of_a_verb_is_checked_too(verb, inputs, tmp_path):
     assert (outcome, token in stderr) == ("handled", True), stderr.strip()[:300]
 
 
+def test_the_band_after_the_last_one_is_refused(inputs, capsys):
+    """A raster with three bands has no band 3, though it is the third.
+
+    Args:
+        inputs: Paths of the valid inputs.
+        capsys: Captures stderr.
+    """
+    argv = ["raster", "advanced", "blocks", inputs["raster"], "--band"]
+    assert main([*argv, "2"]) == 0
+    assert main([*argv, "3"]) == 1
+    expected = "error: band 3 is out of range for a 3-band raster\n"
+    assert capsys.readouterr().err == expected
+
+
+def test_a_statistic_that_needs_another_option_is_not_offered(inputs, tmp_path, capsys):
+    """`rolling` has no flag for the level of a quantile, so it does not list `quantile`.
+
+    Args:
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the output.
+        capsys: Captures stderr.
+    """
+    argv = ["collection", "analytics", "rolling", inputs["stack"], str(tmp_path / "o")]
+    assert main([*argv, "--window", "2", "--how", "quantile"]) == 1
+    listed, _, given = capsys.readouterr().err.partition(", got ")
+    assert "'median'" in listed and "quantile" not in listed
+    assert given == "'quantile'\n"
+
+
 def _verbs_whose_var_reads(sentence: str) -> dict[str, list]:
     """Map each verb that documents `--var` with `sentence` to an argv that leaves it out."""
     found = {}

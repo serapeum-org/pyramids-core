@@ -349,6 +349,8 @@ class TestOwnFlags:
         actions = _fetch_parser(command)._actions
         box = next(a for a in actions if "--bbox" in a.option_strings)
         assert f"in {crs}" in box.help
+        offers_crs = any("--crs" in a.option_strings for a in actions)
+        assert offers_crs == ("--crs" in crs)
 
     @pytest.mark.parametrize("command", ["wms", "wcs", "wmts"])
     def test_the_box_can_be_in_another_crs(self, command, calls, tmp_path):
