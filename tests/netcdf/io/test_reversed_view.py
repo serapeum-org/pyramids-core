@@ -127,6 +127,36 @@ def test_whole_bands_come_from_the_rows_as_stored(
     assert not variable._md_view_materialized, "the variable was copied into memory"
 
 
+def test_polygons_are_those_of_the_band_as_drawn(variable, as_drawn):
+    """GDAL could not read a chunked band from south to north: `arrayStartIdx[1] ... < 0`."""
+    polygons = variable.vector.to_polygons(band=1)
+    expected = as_drawn.vector.to_polygons(band=1)
+    assert len(polygons) == len(expected) > 100
+    assert polygons.drop(columns="geometry").equals(expected.drop(columns="geometry"))
+    assert polygons.geometry.geom_equals(expected.geometry).all()
+    assert polygons.crs == expected.crs
+    assert not variable._md_view_materialized, "the other bands were copied too"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"distance_units": "GEO"},
+        {"target_values": [5], "max_distance": 2, "nodata": -1},
+    ],
+    ids=["cells", "degrees", "targets"],
+)
+def test_proximity_is_that_of_the_band_as_drawn(variable, as_drawn, options):
+    """It failed on the same layouts as the polygons."""
+    distance = variable.analysis.proximity(band=1, **options)
+    expected = as_drawn.analysis.proximity(band=1, **options)
+    np.testing.assert_array_equal(distance.read_array(), expected.read_array())
+    assert distance.geotransform == pytest.approx(expected.geotransform)
+    assert distance.epsg == expected.epsg
+    assert not variable._md_view_materialized, "the other bands were copied too"
+
+
 def test_the_rows_as_stored_are_opened_once(tmp_path, monkeypatch):
     """GDAL builds every band to open them, so once per band took 34 s for 400 bands."""
     path = _write(tmp_path / "reversed.nc", ("lat",), None)

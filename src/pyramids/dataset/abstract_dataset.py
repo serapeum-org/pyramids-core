@@ -923,6 +923,25 @@ class RasterBase(ABC):
         band = self._iloc(index, whole=True)
         return cast(np.ndarray, (band.GetMaskBand() if mask else band).ReadAsArray())
 
+    def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
+        """One band that a GDAL algorithm can read any part of, with the raster it is in.
+
+        A hook, for the same variables as `_read_whole_band`: GDAL cannot always read a part of
+        such a band, and an algorithm reads its band in parts.
+
+        Args:
+            index: Band index (0-based).
+
+        Returns:
+            tuple[gdal.Dataset, gdal.Band]: The raster and the band. Keep the raster for as long
+            as the band is used: the band does not outlive it.
+
+        Raises:
+            IndexError: If the index is negative or out of bounds.
+            RuntimeError: If the dataset has been closed.
+        """
+        return self.raster, self._iloc(index)
+
     @property
     def block_size(self) -> list[tuple[int, int]]:
         """Block Size.

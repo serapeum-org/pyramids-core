@@ -5236,7 +5236,7 @@ class _Analysis(_Engine["Dataset"]):
         if max_distance is not None and max_distance < 0:
             raise ValueError(f"max_distance must be >= 0, got {max_distance}.")
 
-        src_band = self._ds.raster.GetRasterBand(band + 1)
+        _raster, src_band = self._ds._band_for_gdal(band)
         out_ds = gdal.GetDriverByName("MEM").Create(
             "", self._ds.columns, self._ds.rows, 1, gdal.GDT_Float32
         )

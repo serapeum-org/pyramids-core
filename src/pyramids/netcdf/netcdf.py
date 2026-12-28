@@ -10099,6 +10099,28 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             band = band.GetMaskBand()
         return self._turned(band.ReadAsArray())
 
+    def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
+        """One band that a GDAL algorithm can read any part of; see `RasterBase._band_for_gdal`.
+
+        A chunked band that is shown from south to north cannot be read in parts: GDAL raises
+        `arrayStartIdx[1] + (count[1]-1) * arrayStep[1] < 0`. The band of a reversed view is
+        therefore copied into a raster of its own. The other bands are not.
+        """
+        if not self._is_reversed_view():
+            return super()._band_for_gdal(index)
+        values = self._read_whole_band(index)
+        shown = self._iloc(index, whole=True)
+        alone = gdal.GetDriverByName("MEM").Create(
+            "", self.columns, self.rows, 1, shown.DataType
+        )
+        alone.SetGeoTransform(self._geotransform)
+        alone.SetProjection(self.crs or "")
+        band = alone.GetRasterBand(1)
+        if shown.GetNoDataValue() is not None:
+            band.SetNoDataValue(shown.GetNoDataValue())
+        band.WriteArray(values)
+        return alone, band
+
     def _is_reversed_view(self) -> bool:
         """Whether the backing raster is a view that shows the file's rows or columns reversed."""
         return bool(

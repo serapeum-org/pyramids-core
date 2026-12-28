@@ -447,7 +447,7 @@ class _Vector(_Engine["Dataset"]):
     """
 
     def _band_to_polygon(self, band: int, col_name: str) -> GeoDataFrame:
-        gdal_band = self._ds.raster.GetRasterBand(band + 1)
+        _raster, gdal_band = self._ds._band_for_gdal(band)
         srs = sr_from_wkt(self._ds.crs)
 
         with _feature_ogr.scratch_layer(col_name, srs=srs) as (dst_ds, dst_layer):
