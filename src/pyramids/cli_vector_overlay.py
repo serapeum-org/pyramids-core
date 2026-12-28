@@ -220,14 +220,18 @@ def _cmd_vector_overlay(args: argparse.Namespace) -> int:
 
 
 def _cmd_vector_dissolve(args: argparse.Namespace) -> int:
-    """Handle ``pyramids vector dissolve`` — merge features, optionally grouped.
+    """Handle `pyramids vector dissolve` — merge features, optionally grouped.
 
     Args:
-        args: Parsed args with ``src``, ``output``, ``by``, ``aggfunc``, ``layer``,
-            ``overwrite``.
+        args: Parsed args with `src`, `output`, `by`, `aggfunc`, `layer`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--by` is not a column, or `--aggfunc` is not an aggregation that pandas
+            knows.
     """
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc.

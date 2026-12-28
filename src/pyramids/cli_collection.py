@@ -714,7 +714,18 @@ def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_rolling(args: argparse.Namespace) -> int:
-    """Handle `pyramids collection analytics rolling` — moving-window reduction."""
+    """Handle `pyramids collection analytics rolling` — moving-window reduction.
+
+    Args:
+        args: Parsed args with the open options, `output`, `window`, `how`, `center`,
+            `min_periods`, `driver` and `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--how` is not a statistic this command can compute.
+    """
     if args.how not in _ROLLING_STATISTICS:
         raise ValueError(
             f"--how must be one of {_ROLLING_STATISTICS}, got {args.how!r}"

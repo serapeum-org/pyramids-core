@@ -191,18 +191,21 @@ def _cmd_to_dataframe(args: argparse.Namespace) -> int:
 
 
 def _cmd_to_polygons(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster export polygons`` — dissolve equal-valued regions to polygons.
+    """Handle `pyramids raster export polygons` — dissolve equal-valued regions to polygons.
 
-    Unlike ``pyramids raster shapes`` (one feature per cell), this merges connected
+    Unlike `pyramids raster shapes` (one feature per cell), this merges connected
     equal-valued cells into one polygon per region and writes them to a vector
-    file whose driver follows the extension (or ``--driver``).
+    file whose driver follows the extension (or `--driver`).
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``band``, ``driver``,
-            ``overwrite``.
+        args: Parsed args with `input`, `output`, `band`, `driver`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: The raster has no band `--band`.
     """
     refuse_existing(args.output, args.overwrite)
     driver = resolve_vector_driver(args.output, args.driver)
@@ -258,6 +261,9 @@ def _cmd_to_image(args: argparse.Namespace) -> int:
 
     Returns:
         int: `0` on success.
+
+    Raises:
+        ValueError: The raster has no band `--band`, or `--cmap` is not a known colormap.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)

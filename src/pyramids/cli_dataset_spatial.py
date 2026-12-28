@@ -344,17 +344,20 @@ def _cmd_transect(args: argparse.Namespace) -> int:
 def _cmd_extract(args: argparse.Namespace) -> int:
     """Handle `pyramids raster extract` — pull a raster's values (optionally at points).
 
-    Reads every cell value (``Dataset.extract``), dropping no-data and any
-    ``--exclude-value``; with ``--mask`` (a point vector) it reads the values at
+    Reads every cell value (`Dataset.extract`), dropping no-data and any
+    `--exclude-value`; with `--mask` (a point vector) it reads the values at
     those points instead. The result (one row per band) is written as CSV or
-    printed with ``--json``.
+    printed with `--json`.
 
     Args:
-        args: Parsed arguments with ``input``, ``output``, ``band``,
-            ``exclude_value``, ``mask``, ``json``, and ``overwrite``.
+        args: Parsed arguments with `input`, `output`, `band`,
+            `exclude_value`, `mask`, `json`, and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: The raster has no band `--band`.
     """
     if not args.json:
         _refuse_existing(args.output, args.overwrite)
