@@ -21,6 +21,7 @@ FULL = [[1] * 5] * 2
 SEAM_3832 = 3339584.7237979
 #: Ten degrees of longitude in EPSG:3832, which is centred on 150 E.
 TEN_3832 = 1113194.9079327358
+ARC_SECONDS = np.ones((1, 43200))
 WIDE = {columns: [[1] * columns] * 2 for columns in (28, 34, 36)}
 
 #: West edge, north edge, cell size, EPSG code, cells, and the west and east of the right bbox.
@@ -44,6 +45,8 @@ RASTERS = {
     "two-turns-away": (541.0, 2.0, 1.0, 4326, FULL, -179.0, -174.0),
     "global-0-to-360": (0.0, 90.0, 60.0, 4326, [[1] * 6] * 3, -180.0, 180.0),
     "global-centred-cells": (-0.5, 90.0, 60.0, 4326, [[1] * 6] * 3, -180.0, 180.0),
+    # 43200 cells of a rounded 30 arc-seconds, which add up to 359.99999856 degrees.
+    "global-rounded-cells": (0.0, 1.0, 0.0083333333, 4326, ARC_SECONDS, -180.0, 180.0),
     "0-to-360-without-europe": (20.0, 60.0, 40.0, 4326, [[1] * 8] * 3, 20.0, -20.0),
     "pacific-280-wide": (
         -14 * TEN_3832,
@@ -219,8 +222,14 @@ def test_a_rectangle_centred_on_the_pole_keeps_its_item(epsg, size, middle, bbox
         (3031, (28, 12), 0.0, (1, 8), (-156.801409, 156.801409)),
         (32661, (17, 13), 2e6, (9, 0), (-142.594643, 142.594643)),
         (3031, (28, 12), 0.0, (1, 3), (-156.801409, 156.801409)),
+        (3031, (28, 12), 0.0, (10, 1), (-156.801409, 156.801409)),
     ],
-    ids=["gap-inside", "gap-at-the-edge", "outline-that-cannot-be-cut"],
+    ids=[
+        "gap-inside",
+        "gap-at-the-edge",
+        "outline-that-cannot-be-cut",
+        "gap-further-in",
+    ],
 )
 def test_an_outline_centred_on_the_pole_loses_nothing_to_the_cut(
     epsg, shape_, middle, gap, bbox
@@ -233,6 +242,17 @@ def test_an_outline_centred_on_the_pole_loses_nothing_to_the_cut(
     item = _item(_raster(west, north, 25000.0, epsg, cells), "data")
     assert item["bbox"][::2] == pytest.approx(bbox, abs=1e-5)
     assert np.abs(_longitudes(item["geometry"])).max() <= 180.0
+    # The latitudes are those of the shells, which a gap around the pole can pass.
+    polygons = shapely.get_parts(shape(item["geometry"]))
+    south, north = shapely.total_bounds(polygons)[1::2]
+    assert item["bbox"][1::2] == pytest.approx((south, north), abs=1e-5)
+
+
+def test_a_centre_with_the_longitude_of_a_corner_does_not_cut():
+    """The point that decides is rounded like the corners, so it does not lie beside them by 5e-7."""
+    raster = _raster(-75000.0, 525000.0, 25000.0, 3408, np.ones((28, 12)))
+    item = _item(raster, "bbox")
+    assert item["bbox"][::2] == pytest.approx((-171.869898, 156.801409), abs=1e-5)
 
 
 @pytest.mark.parametrize("mode", ["bbox", "data"])

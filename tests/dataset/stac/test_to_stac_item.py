@@ -1138,7 +1138,7 @@ class TestSeamTurnsNonFinite:
         assert (
             _seam_turns(self.OUTLINE, np.array([0.0, 120.0, -120.0, 0.0]), 3031) is None
         )
-        lonlat = Polygon([(10.0, -80.0), (120.0, -80.0), (120.0, -70.0)])
+        lonlat = Polygon([(-120.0, -80.0), (120.0, -80.0), (10.0, -70.0)])
         inside = lonlat.representative_point()
         assert _cut_around_pole(lonlat, inside, 3031, 6) is None
 
