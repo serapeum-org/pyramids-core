@@ -54,7 +54,7 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
-from pyramids.base._reductions import REDUCERS
+from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
@@ -89,7 +89,7 @@ _HELP_TIMES = (
     "comma-separated timestamps, one per timestep (default: the stack's own time axis)"
 )
 # A quantile needs a level, which the command has no flag for.
-_ROLLING_STATISTICS = sorted(REDUCERS.keys() - {"quantile"})
+_ROLLING_STATISTICS = sorted((REDUCERS.keys() | COUNTING_REDUCERS) - {"quantile"})
 _HELP_TIME_OP = "reduction to apply (mean, sum, min, max, std, median, ...)"
 _HELP_SKIPNA_C = "propagate NaN instead of ignoring it within the reduction"
 

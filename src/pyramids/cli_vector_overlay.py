@@ -234,12 +234,13 @@ def _cmd_vector_dissolve(args: argparse.Namespace) -> int:
             knows.
     """
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
-    # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc.
+    # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc. geopandas also
+    # raises AttributeError, for a layer without geometry, so the message is passed on as it is.
     try:
         with map_lookup_errors():
             result = fc.dissolve(by=args.by, aggfunc=args.aggfunc)
     except AttributeError as exc:
-        raise ValueError(f"--aggfunc: {exc}") from exc
+        raise ValueError(str(exc)) from exc
     return _write_collection(args, result, fc.crs)
 
 

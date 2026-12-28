@@ -44,12 +44,15 @@ from shapely.geometry import Point, box
 
 from pyramids import cli
 from pyramids._cli_shared import HELP_VAR, HELP_VAR_OVER_TIME
+from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import _build_parser, main
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
+from tests.cli.conftest import assert_one_line_error
 
 pytestmark = pytest.mark.core
 
@@ -330,8 +333,9 @@ _REQUIRED = {
     **dict.fromkeys(("--bbox", "--rect", "--bounds"), ["1", "1", "3", "3"]),
     "--calendar": ["noleap"],
     "--dim": ["time"],
-    "--window": ["2"],
+    "--window": ["3"],
     "--coords": ["0", "0", "1", "1"],
+    "--like": ["{raster}"],
     "--line": ["0,0;4,4"],
     "--n": ["5"],
     "--p0": ["1", "1"],
@@ -532,7 +536,9 @@ def inputs(tmp_path_factory) -> dict[str, str]:
             mesh[variable].dimensions = ("time", "mesh2d_nFaces")
             mesh[variable].attributes = {
                 **mesh[variable].attributes,
-                "time_values": [0, 1, 2],
+                "time_values": list(np.arange("2000-01-01", 3, dtype="M8[D]")),
+                TIME_UNITS_ATTR: "days since 2000-01-01",
+                TIME_CALENDAR_ATTR: "standard",
             }
         mesh.io.to_file(paths[name])
     paths["table"].write_text("x,y,value\n0,0,1\n1,0,2\n0,1,3\n", encoding="utf-8")
@@ -613,6 +619,37 @@ def test_the_band_after_the_last_one_is_refused(inputs, capsys):
     assert capsys.readouterr().err == expected
 
 
+@pytest.mark.parametrize(
+    "how", sorted((REDUCERS.keys() | COUNTING_REDUCERS) - {"quantile"})
+)
+def test_rolling_takes_every_statistic_the_library_computes(how, inputs, tmp_path):
+    """The check of `--how` must not refuse a statistic that works.
+
+    Args:
+        how: The statistic.
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the output.
+    """
+    argv = ["collection", "analytics", "rolling", inputs["stack"], str(tmp_path / "o")]
+    assert main([*argv, "--window", "2", "--how", how]) == 0
+
+
+def test_a_layer_without_geometry_is_not_blamed_on_aggfunc(inputs, tmp_path, capsys):
+    """geopandas raises the same type for this as pandas does for an unknown function.
+
+    Args:
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the output.
+        capsys: Captures stderr.
+    """
+    output = str(tmp_path / "o.geojson")
+    argv = ["vector", "overlay", "dissolve", inputs["table"], output, "--by", "value"]
+    rc = main(argv)
+    err = capsys.readouterr().err
+    assert_one_line_error(rc, err)
+    assert "--aggfunc" not in err
+
+
 def test_a_statistic_that_needs_another_option_is_not_offered(inputs, tmp_path, capsys):
     """`rolling` has no flag for the level of a quantile, so it does not list `quantile`.
 
@@ -664,7 +701,7 @@ def test_the_help_of_var_says_what_happens_without_it(
     for number, (verb, argv) in enumerate(verbs.items()):
         out = tmp_path / f"out{number}"
         outcome, stderr = _classify([part.format(**pairs, out=out) for part in argv])
-        if ("'w'" in stderr) != refuses:
+        if ("'w'" in stderr) != refuses or (outcome == "rc=0") == refuses:
             wrong[verb] = (outcome, stderr.strip()[-200:])
     assert not wrong
 
