@@ -221,25 +221,25 @@ def _add_service(
 
 
 def _add_window(
-    parser: argparse.ArgumentParser, *, required: bool = True, any_crs: bool = True
+    parser: argparse.ArgumentParser, *, required: bool = True, crs: str | None = None
 ) -> None:
     """Declare `--bbox`, and `--crs` for a reader that takes the box in any CRS.
 
     Args:
         parser: The parser to extend.
         required: Whether the box must be given.
-        any_crs: Whether the reader takes a box that is not lon/lat.
+        crs: Names the CRS of the box for a reader that takes no other. Left out, the
+            command gets `--crs`.
     """
-    reads = "in the CRS of --crs" if any_crs else "lon/lat"
     parser.add_argument(
         "--bbox",
         nargs=4,
         type=float,
         required=required,
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
-        help=f"request window ({reads})",
+        help=f"request window, in {crs or 'the CRS of --crs'}",
     )
-    if any_crs:
+    if crs is None:
         parser.add_argument("--crs", help=f"CRS of --bbox (default: {OgcWindow.crs})")
 
 
@@ -347,7 +347,7 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
         output_help=HELP_DST_RASTER,
     )
     cov.add_argument("--coverage", required=True, help="coverage identifier")
-    _add_window(cov, any_crs=False)
+    _add_window(cov, crs="lon/lat")
     _add_resolution(cov, units="the coverage's native CRS units, approximately")
     cov.add_argument("--coverage-crs", help=_HELP_COVERAGE_CRS)
     _add_output_crs(cov)
@@ -357,7 +357,9 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
     wfs = fsub.add_parser("wfs", help="pull WFS features to a vector file")
     _add_service(wfs, endpoint_help="WFS endpoint URL", output_help=HELP_DST_VECTOR)
     wfs.add_argument("--typename", required=True, help="feature type name")
-    _add_window(wfs, required=False, any_crs=False)
+    _add_window(
+        wfs, required=False, crs="the layer's own CRS (often, but not always, lon/lat)"
+    )
     _add_output_crs(wfs)
     wfs.add_argument("--driver", help=HELP_DRIVER)
     _add_version(wfs)

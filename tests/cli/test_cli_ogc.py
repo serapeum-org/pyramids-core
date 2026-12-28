@@ -299,6 +299,25 @@ class TestOwnFlags:
         assert service.timeout == 0.0
         assert keywords["bbox"].resolution == 0.0
 
+    @pytest.mark.parametrize(
+        "command, crs",
+        [
+            *((command, "the CRS of --crs") for command in ("wms", "wcs", "wmts")),
+            ("ogc-coverages", "lon/lat"),
+            ("wfs", "the layer's own CRS"),
+        ],
+    )
+    def test_help_says_which_crs_the_box_is_in(self, command, crs):
+        """The readers differ, and a box in the wrong CRS selects nothing without an error.
+
+        Args:
+            command: The subcommand.
+            crs: How the help names the CRS of `--bbox`.
+        """
+        actions = _fetch_parser(command)._actions
+        box = next(a for a in actions if "--bbox" in a.option_strings)
+        assert f"in {crs}" in box.help
+
     @pytest.mark.parametrize("command", ["wms", "wcs", "wmts"])
     def test_the_box_can_be_in_another_crs(self, command, calls, tmp_path):
         """`--crs` is carried by the window object.

@@ -35,7 +35,7 @@ pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--coverage` | **required** | coverage identifier |
-| `--bbox` | **required** | request window (lon/lat) |
+| `--bbox` | **required** | request window, in lon/lat |
 | `--resolution` | optional | output pixel size in the coverage's native CRS units, approximately |
 | `--coverage-crs` | optional | coverage CRS when the service omits one or names an unknown one |
 | `--output-crs` | optional | reproject the result to this CRS |
@@ -60,7 +60,7 @@ pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--coverage` | **required** | coverage identifier |
-| `--bbox` | **required** | request window (in the CRS of --crs) |
+| `--bbox` | **required** | request window, in the CRS of --crs |
 | `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
 | `--resolution` | optional | output pixel size in units of --output-crs, or of the coverage's own CRS without it |
 | `--coverage-crs` | optional | coverage CRS when the service omits one or names an unknown one |
@@ -88,7 +88,7 @@ pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--typename` | **required** | feature type name |
-| `--bbox` | optional | request window (lon/lat) |
+| `--bbox` | optional | request window, in the layer's own CRS (often, but not always, lon/lat) |
 | `--output-crs` | optional | reproject the result to this CRS |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--version` | optional | protocol version to request, e.g. 1.0.0 |
@@ -112,7 +112,7 @@ pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--layers` | **required** | WMS layer name |
-| `--bbox` | **required** | request window (in the CRS of --crs) |
+| `--bbox` | **required** | request window, in the CRS of --crs |
 | `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
 | `--size` | optional | output pixel size |
 | `--resolution` | optional | output pixel size in units of --crs |
@@ -139,7 +139,7 @@ pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--layer` | **required** | WMTS layer identifier |
-| `--bbox` | **required** | request window (in the CRS of --crs) |
+| `--bbox` | **required** | request window, in the CRS of --crs |
 | `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
 | `--tile-matrix-set` | optional | tile-matrix-set id to pin |
 | `--resolution` | optional | output pixel size in the layer's native CRS units |
