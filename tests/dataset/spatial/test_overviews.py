@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.io import _DESCRIPTION_EXCERPT, _IO
 from pyramids.errors import OverviewTargetError, PyramidsError, ReadOnlyError
@@ -2528,13 +2529,18 @@ class TestGetOverviewDataset:
             np.arange(4096, dtype="float32").reshape(64, 64)
         )
         raster = None
-        dataset = Dataset.read_file(path, read_only=False)
+        builder = Dataset.read_file(path, read_only=False)
+        builder.io.create_overviews(overview_levels=[2])
+        builder.close()
+        dataset = Dataset.read_file(path)
         overview = None
         try:
-            dataset.io.create_overviews(overview_levels=[2])
             overview = dataset.io.get_overview_dataset(overview_index=0)
             assert overview.driver_type == "vrt", (
                 f"/vsimem/ should stay lazy, got driver {overview.driver_type}"
+            )
+            np.testing.assert_array_equal(
+                overview.io.read_array(), dataset.io.read_overview_array(0, 0)
             )
         finally:
             if overview is not None:
@@ -3016,3 +3022,58 @@ class TestOverviewArrayStacksEveryLevel:
         assert block.ndim == 2, (
             f"a single-band block read must be flat too, got {block.shape}"
         )
+
+
+class TestOverviewOfLevelsNotInTheFileYet:
+    """A level is right from the moment it is built, before the dataset is closed (#2055)."""
+
+    @pytest.fixture(params=["disk", "vsimem"])
+    def path(self, request, tmp_path):
+        """A 64 x 64 GeoTIFF of `7`, on disk or in GDAL's virtual memory."""
+        path = str(tmp_path / "fresh.tif")
+        if request.param == "vsimem":
+            path = "/vsimem/fresh_overviews.tif"
+        raster = gdal.GetDriverByName("GTiff").Create(path, 64, 64, 1, gdal.GDT_Float32)
+        raster.SetGeoTransform((0.0, 1.0, 0.0, 64.0, 0.0, -1.0))
+        raster.SetProjection(sr_from_epsg(32633).ExportToWkt())
+        raster.GetRasterBand(1).Fill(7)
+        raster.GetRasterBand(1).SetNoDataValue(-9999)
+        raster = None
+        yield path
+        if request.param == "vsimem":
+            gdal.Unlink(path)
+
+    @staticmethod
+    def _level(dataset):
+        """The first level's values and driver, as `get_overview_dataset` gives them."""
+        level = dataset.io.get_overview_dataset(0)
+        found = np.unique(level.io.read_array()).tolist(), level.driver_type
+        level.close()
+        return found
+
+    def test_a_level_just_built_holds_the_data(self, path):
+        """The file has no pixels for it yet, so it is copied from the open dataset."""
+        dataset = Dataset.read_file(path, read_only=False)
+        dataset.io.create_overviews(overview_levels=[2])
+        assert self._level(dataset) == ([7.0], "memory")
+        dataset.close()
+        reopened = Dataset.read_file(path)
+        assert self._level(reopened) == ([7.0], "vrt")
+        reopened.close()
+
+    def test_levels_already_in_the_file_are_read_from_it(self, path):
+        """Opening it for writing alone does not cost a copy of the level."""
+        builder = Dataset.read_file(path, read_only=False)
+        builder.io.create_overviews(overview_levels=[2])
+        builder.close()
+        dataset = Dataset.read_file(path, read_only=False)
+        assert self._level(dataset) == ([7.0], "vrt")
+        dataset.close()
+
+    def test_a_sidecar_is_read_from_the_file(self, path):
+        """A read-only dataset writes its levels to an `.ovr` file at once."""
+        dataset = Dataset.read_file(path)
+        dataset.io.create_overviews(overview_levels=[2])
+        assert self._level(dataset) == ([7.0], "vrt")
+        dataset.close()
+        gdal.Unlink(f"{path}.ovr")
