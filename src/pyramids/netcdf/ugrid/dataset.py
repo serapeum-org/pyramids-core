@@ -667,7 +667,7 @@ class MeshDataset(_MeshFacades):
             except NoMeshTopologyError as error:
                 refused[name] = error
         if not result:
-            raise next(iter(refused.values()))
+            raise NoMeshTopologyError(" ".join(str(why) for why in refused.values()))
         carried = {
             mesh._topology_info.coordinate_space
             for mesh in result.values()

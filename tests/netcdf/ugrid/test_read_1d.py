@@ -338,7 +338,8 @@ class TestBranchLayer:
         net.to_file(tmp_path / "model.nc", network=_branches())
         back = MeshDataset.read_file(tmp_path / "model.nc")
         assert back.mesh.node_x.tolist() == NODE_X.tolist()
-        assert back.crs is None and back.network.n_branch == 1
+        assert back.crs is None
+        assert back.network.n_branch == 1
 
     def test_read_all_answers_the_mesh_alone(self, path):
         """The layer has no edges of its own, and the mesh already carries it, so nothing is lost."""

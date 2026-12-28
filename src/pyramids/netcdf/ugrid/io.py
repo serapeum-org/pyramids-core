@@ -238,17 +238,34 @@ def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
         if isinstance(mesh_ref, str) and mesh_ref not in scanned_names:
             referenced_meshes[mesh_ref] = None
 
-    hidden = scan.hidden
-    in_file_order = [name for name in hidden if name in referenced_meshes]
-    for mesh_name in dict.fromkeys([*in_file_order, *referenced_meshes]):
-        md_arr = scan.open(mesh_name)
-        if md_arr is not None and "node_coordinates" in _read_attributes(md_arr):
-            mesh_arrays[mesh_name] = md_arr
-    for name in hidden:
-        attrs = {} if name in mesh_arrays else scan.attrs_of(name)
-        if is_mesh_topology(attrs) and attrs.get("topology_dimension") == 1:
-            mesh_arrays[name] = scan.open(name)
+    mesh_arrays.update(_hidden_topology_arrays(scan, referenced_meshes))
     return mesh_arrays
+
+
+def _hidden_topology_arrays(
+    scan: _MeshArrayScan, referenced: dict[str, None]
+) -> dict[str, gdal.MDArray]:
+    """The topology variables GDAL does not list, mapped to their opened arrays.
+
+    Args:
+        scan: One-pass scan of the root group's arrays and their attributes.
+        referenced: The names that variables give in their `mesh` attribute, in order.
+
+    Returns:
+        dict: First the referenced ones, in file order, then every other 1D topology.
+    """
+    found: dict[str, gdal.MDArray] = {}
+    hidden = scan.hidden
+    in_file_order = [name for name in hidden if name in referenced]
+    for name in dict.fromkeys([*in_file_order, *referenced]):
+        md_arr = scan.open(name)
+        if md_arr is not None and "node_coordinates" in _read_attributes(md_arr):
+            found[name] = md_arr
+    for name in hidden:
+        attrs = {} if name in found else scan.attrs_of(name)
+        if is_mesh_topology(attrs) and attrs.get("topology_dimension") == 1:
+            found[name] = scan.open(name)
+    return found
 
 
 def _find_array_by_cf_role(scan: _MeshArrayScan, role: str) -> str | None:

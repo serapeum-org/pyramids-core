@@ -177,8 +177,9 @@ class TestNetcdfFallback:
             Mesh1d.read_file(netcdf_path, driver=driver)
         message = str(caught.value)
         assert message.startswith("The built-in UGRID reader cannot read")
-        assert "installed" not in message and "net1d" not in message
-        assert plugin.sniffed == [] and plugin.read_calls == []
+        assert "installed" not in message
+        assert "net1d" not in message
+        assert (plugin.sniffed, plugin.read_calls) == ([], [])
 
     @pytest.mark.parametrize(
         "driver",
