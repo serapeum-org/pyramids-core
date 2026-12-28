@@ -996,13 +996,15 @@ def _create_multi_band_dims(
     dimension, whatever name the store gives it.
     """
     made: dict[tuple[str, int], Any] = {}
+    taken: set[str] = set()
     for i, axis in enumerate(zip(names, map(int, sizes))):
         if axis in made:
             continue
         dim_name, size = axis
         labelled = values_map.get(dim_name) is not None
-        if labelled and any(dim_name == name for name, _ in made):
+        if labelled and dim_name in taken:
             raise one_name_for_two(dim_name)
+        taken.add(dim_name)
         made[axis] = _create_band_dimension(
             nc,
             rg,
