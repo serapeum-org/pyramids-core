@@ -2,10 +2,10 @@
 
 The model could represent 2-D faces (Mesh2d), 1-D edges (Mesh1d/Network) and a layered 2-D
 footprint (VolumeTopology), but not a genuinely 3-D *unstructured* mesh of arbitrary cells
-(tet/prism/hex/mixed) with a cell->node connectivity and no 2-D footprint. ``Mesh3d`` adds
-that: node x/y/z, a ragged ``cell_node_connectivity`` written as ``topology_dimension: 3``
-``volume_node_connectivity``, an optional per-cell element-type tag, and a CRS. Reading a
-3-D mesh is a driver's concern (the built-in reader builds a Mesh2d whatever a file declares).
+(tet/prism/hex/mixed) with a cell->node connectivity and no 2-D footprint. `Mesh3d` adds
+that: node x/y/z, a ragged `cell_node_connectivity` written as `topology_dimension: 3`
+`volume_node_connectivity`, an optional per-cell element-type tag, and a CRS. Reading a
+3-D mesh is a driver's concern (the built-in reader builds a Mesh1d or a Mesh2d).
 """
 
 from __future__ import annotations

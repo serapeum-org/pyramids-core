@@ -29,10 +29,12 @@ back = MeshDataset.read_file("river.nc")     # back.mesh is a Mesh1d
 - **A branch layer comes along.** A file can hold a `network1d` layer beside the mesh, for example one written with
   `to_file(network=...)`. The mesh is read, and the layer is its `network`.
 - **A plugin comes first in `Mesh1d.read_file`.** If an installed `pyramids.mesh_drivers` plugin claims the file, it
-  reads it. `driver="ugrid"` asks for the built-in reader.
+  reads it. `driver="ugrid"` asks for the built-in reader, also where the plugin fails.
 - **Nodes without x and y need a plugin.** D-Flow FM can store the nodes as a branch and an offset only. The built-in
   reader says so instead of guessing, and `MeshDataset.read_file` then asks an installed plugin. A file that lists x and
   y as well, such as a D-Flow FM map file, is read without one.
+- **The branch and offset of each node are not kept.** The built-in reader takes x and y from such a file and leaves out
+  where each node lies on its branch, so writing the mesh again loses that. Name a plugin with `driver=` to keep it.
 - `directed=True` is not stored, because UGRID has no attribute for it. A mesh reads back undirected.
 
 **Branch+offset node geometry.** A D-Flow FM / D-HYDRO 1D network stores its computational nodes as
