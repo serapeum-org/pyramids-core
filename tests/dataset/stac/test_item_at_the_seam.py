@@ -140,6 +140,13 @@ def test_the_bbox_is_the_extent_of_the_raster(name, options):
     assert shape(item["geometry"]).is_valid
 
 
+@pytest.mark.parametrize("epsg", [8857, 8859])
+def test_a_world_map_covers_every_longitude(epsg):
+    """The corners of an Equal Earth world map lie outside the globe, and its item is still global."""
+    raster = _raster(-17243959.06, 8392927.6, 839292.76, epsg, np.ones((20, 41)))
+    assert _item(raster, "bbox")["bbox"] == [-180.0, -90.0, 180.0, 90.0]
+
+
 @pytest.mark.parametrize("options", ["data", "densified"])
 @pytest.mark.parametrize("epsg", [32660, 32601, 3832, 4326])
 def test_the_geometry_covers_the_cells_and_nothing_else(epsg, options):
