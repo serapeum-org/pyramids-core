@@ -32,7 +32,7 @@ from pyramids.base._domain import (
 from pyramids.base._dtypes import (
     gdal_to_numpy_type,
 )
-from pyramids.base._packing import STORED_VALUE_TAGS
+from pyramids.base._packing import STORED_VALUE_TAGS, _is_identity_packing
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
@@ -545,10 +545,14 @@ def _carry_band_info(
         )
 
 
+def _bands(source: gdal.Dataset) -> list[gdal.Band]:
+    """The bands of a raster, in order."""
+    return [source.GetRasterBand(i) for i in range(1, source.RasterCount + 1)]
+
+
 def _band_layout(source: gdal.Dataset) -> list[tuple[int, int]]:
     """The type and colour of each band; `BuildVRT` skips a source that differs in them."""
-    bands = (source.GetRasterBand(i) for i in range(1, source.RasterCount + 1))
-    return [(band.DataType, band.GetColorInterpretation()) for band in bands]
+    return [(band.DataType, band.GetColorInterpretation()) for band in _bands(source)]
 
 
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
@@ -1872,7 +1876,8 @@ def merge_rasters(
         agree on. Statistics are always left out. The reduction methods write new
         values, so they also leave out what describes the stored ones, such as
         `scale_factor` and `_FillValue`, and what names another variable of a
-        netCDF source, such as `grid_mapping`. `"count"` leaves out `units` too.
+        netCDF source, such as `grid_mapping`. They leave out `units` for
+        `"count"`, and for packed sources, whose stored counts they combine.
 
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
@@ -2799,17 +2804,18 @@ def _merge_reduce(
     if no_data_value is not None and method != "count":
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
-    # Before the cells, so that a GeoTIFF is not rewritten for it. A tally has no unit.
-    _carry_band_info(
-        out_ds,
-        [
-            gdal.Open(source.handle)
-            if isinstance(source.handle, str)
-            else source.handle
-            for source in sources
-        ],
-        _NOT_REDUCED | ({"units"} if method == "count" else set()),
+    # Before the cells, so that a GeoTIFF is not rewritten for it. A tally has no unit, and
+    # packed sources are reduced as stored, while `units` names what they decode to.
+    tiles = [
+        gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
+        for source in sources
+    ]
+    unitless = method == "count" or not all(
+        _is_identity_packing(band.GetScale(), band.GetOffset())
+        for tile in tiles
+        for band in _bands(tile)
     )
+    _carry_band_info(out_ds, tiles, _NOT_REDUCED | ({"units"} if unitless else set()))
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
         ysize = min(_MERGE_STRIP_ROWS, y_size - yoff)

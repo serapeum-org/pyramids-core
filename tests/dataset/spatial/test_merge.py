@@ -4319,7 +4319,7 @@ class TestBandNamesAndMetadata:
         self, tmp_path, method
     ):
         """It writes new cells and its own marker, and a tally has no unit."""
-        stored = {"_FillValue": "3", "scale_factor": "0.01", "VALID_MIN": "1"}
+        stored = {"_FillValue": "3", "missing_value": "3", "VALID_MIN": "1"}
         kept = {"units": "K", "wavelength": "600"}
         tiles = [
             self._tile(tmp_path, name, left, metadata={**stored, **kept})
@@ -4330,6 +4330,22 @@ class TestBandNamesAndMetadata:
         if method == "count":
             del kept["units"]
         assert self._read(out) == (["B04", "B08"], [kept, kept])
+
+    @pytest.mark.parametrize("packing", [(0.1, 0.0), (1.0, 5.0)])
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
+    def test_a_reduction_of_packed_tiles_has_no_unit(self, tmp_path, method, packing):
+        """It holds the stored counts, and `units` names what they decode to."""
+        tiles = []
+        for name, left in (("a.tif", 0), ("b.tif", 2)):
+            described = {"units": "K", "wavelength": "600"}
+            tiles.append(self._tile(tmp_path, name, left, metadata=described))
+            raster = gdal.Open(tiles[-1], gdal.GA_Update)
+            raster.GetRasterBand(2).SetScale(packing[0])
+            raster.GetRasterBand(2).SetOffset(packing[1])
+            raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        assert self._read(out)[1] == [{"wavelength": "600"}, {"wavelength": "600"}]
 
     @pytest.mark.parametrize("method", ["last", "min"])
     def test_a_netcdf_mosaic_keeps_its_crs(self, tmp_path, method):
