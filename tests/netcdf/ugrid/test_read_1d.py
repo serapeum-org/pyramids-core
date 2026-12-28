@@ -519,7 +519,7 @@ class TestDFlowFM:
         """Neither the branch numbers nor the coarse graph stand in for the mesh."""
         registered()
         path = _dflowfm_file(tmp_path / "net.nc", x_and_y=False, results=results)
-        with pytest.raises(NoMeshTopologyError, match="no x and y") as caught:
+        with pytest.raises(NoMeshTopologyError, match="lists no x and y") as caught:
             MeshDataset.read_file(path)
         assert "driver plugin" in str(caught.value)
         with pytest.raises(UnsupportedMeshFormatError, match="no x and y"):
@@ -539,8 +539,9 @@ class TestDFlowFM:
     def test_the_built_in_reader_has_no_eager_mode(self, tmp_path, registered, read):
         """`lazy=False` is refused for a mesh that this reader builds, whatever is installed."""
         registered(_Plugin(dataset=True))
+        path = _dflowfm_file(tmp_path / "map.nc")
         with pytest.raises(TypeError, match="lazy=False is not supported"):
-            read(_dflowfm_file(tmp_path / "map.nc"), lazy=False)
+            read(path, lazy=False)
 
     def test_the_surface_of_a_coupled_file_stays_the_default(self, tmp_path):
         """Only variables on the surface refer to a mesh here, so a plain read gave that mesh."""

@@ -283,8 +283,9 @@ class Mesh1d(MeshBase):
         other = " MeshDataset.mesh_names lists the other meshes of the file, if any."
         if not (topo_info.node_x_var and topo_info.node_y_var):
             raise NoMeshTopologyError(
-                f"{problem}the file has no x and y for its nodes. A file that gives them by "
-                f"branch and offset only, as D-Flow FM can, needs a mesh driver plugin.{other}"
+                f"{problem}its node_coordinates attribute lists no x and y. A mesh that places "
+                f"its nodes by branch and offset only, as D-Flow FM can, needs a mesh driver "
+                f"plugin.{other}"
             )
         edges = cls._read_connectivity(
             rg, topo_info.edge_node_var, "edge_node_connectivity"
