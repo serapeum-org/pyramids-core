@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from numbers import Number, Real
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Unpack, cast
+from typing import TYPE_CHECKING, Any, Literal, Unpack, cast
 
 import geopandas as gpd
 import numpy as np
@@ -5591,6 +5591,8 @@ class Dataset(RasterBase):
         bbox: Bbox | None = None,
         crs: Any = None,
         epsg: int | None = None,
+        metric: Literal["planar", "spherical"] = "planar",
+        max_distance: float | None = None,
     ) -> Dataset:
         """Interpolate raw coordinate arrays onto a grid — no geometry built.
 
@@ -5600,11 +5602,17 @@ class Dataset(RasterBase):
         into `gdal.Grid` through an in-memory CSV, so a large sample table
         (bathymetric soundings, a dense gauge network, a CSV of readings) never
         materialises a geometry object. Both share one gridding core, so the two
-        differ only in how the points arrive.
+        differ only in how the points arrive, and in the spherical search below, which
+        only this one offers.
 
         `gdal.Grid` does not reproject: `crs` / `epsg` only label the output.
         The grid is computed in the coordinates' own space, so `cell_size` and
         `bbox` are in those units.
+
+        Distances are compared in those units too, and that is wrong for longitude and
+        latitude: at 50 degrees north a degree of longitude is 71 km and a degree of
+        latitude 111 km, and the two sides of the dateline look 360 degrees apart. For
+        such points use `algorithm="nearest"` with `metric="spherical"`.
 
         This is the low-level array entry, and like :meth:`from_points` it does not
         enforce the minimum-point-count or column-dtype policy that the higher-level
@@ -5642,16 +5650,30 @@ class Dataset(RasterBase):
                 Mutually informative with `epsg`; `epsg` wins if both are given.
             epsg (int | None):
                 Output EPSG code. Takes precedence over `crs`.
+            metric (Literal["planar", "spherical"]):
+                How distances are compared. `"planar"` (the default) takes the coordinates
+                as they are, which gives a wrong nearest point for longitude and latitude.
+                `"spherical"` finds the point that is closest on the ground, across the
+                dateline and around the poles too. It needs `algorithm="nearest"` and a
+                geographic `crs` / `epsg`, and the earth is taken as a sphere.
+            max_distance (float | None):
+                With `metric="spherical"`, the longest distance in metres at which a point
+                still gives a pixel its value. A pixel with no point that close is no data.
+                `None` (the default) fills every pixel.
 
         Returns:
-            Dataset: A single-band raster of the interpolated surface.
+            Dataset: A single-band raster of the interpolated surface. With
+            `metric="spherical"` its no-data value is `NaN`, otherwise it has none.
 
         Raises:
             ValueError: `x` / `y` / `z` are not 1-D of equal length, are
                 empty, a coordinate (`x` or `y`) or `bbox` is non-finite,
                 every `z` value is non-finite (nothing to interpolate), the bounds
                 are degenerate, `cell_size` is not positive, or neither
-                `cell_size` nor `width` + `height` was given.
+                `cell_size` nor `width` + `height` was given. Also when
+                `metric="spherical"` comes with another algorithm, without a geographic CRS
+                or with a latitude beyond a pole, and when `max_distance` is not positive
+                or comes without it.
             FailedToSaveError: `gdal.Grid` produced no dataset.
 
         Examples:
@@ -5683,6 +5705,32 @@ class Dataset(RasterBase):
 
                 ```
 
+            - The nearest point on the ground, at 50 degrees north. The first point is 7.1 km
+              from the pixel and the second 8.9 km, but the second is closer in degrees:
+                ```python
+                >>> from pyramids.dataset import Dataset
+                >>> pixel = {
+                ...     "algorithm": "nearest",
+                ...     "cell_size": 0.1,
+                ...     "bbox": (9.95, 49.95, 10.05, 50.05),
+                ...     "epsg": 4326,
+                ... }
+                >>> x, y, z = [10.1, 10.0], [50.0, 50.08], [1.0, 2.0]
+                >>> Dataset.from_point_arrays(x, y, z, **pixel).io.read_array().item()
+                2.0
+                >>> ds = Dataset.from_point_arrays(
+                ...     x, y, z, **pixel, metric="spherical"
+                ... )
+                >>> ds.io.read_array().item()
+                1.0
+                >>> ds = Dataset.from_point_arrays(
+                ...     x, y, z, **pixel, metric="spherical", max_distance=7000
+                ... )
+                >>> ds.io.read_array().item()
+                nan
+
+                ```
+
         See Also:
             - :meth:`from_points`: the same gridding from a point
               :class:`~pyramids.feature.FeatureCollection`.
@@ -5705,6 +5753,8 @@ class Dataset(RasterBase):
             height=height,
             bbox=bbox,
             output_srs=output_srs,
+            metric=metric,
+            max_distance=max_distance,
         )
 
     @classmethod
