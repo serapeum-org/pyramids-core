@@ -993,8 +993,9 @@ class _ColSeries(_CollectionEngine):
         :class:`~pyramids.dataset.Dataset`.
 
         Gaps (`NaN` and the collection's declared sentinel) are excluded per pixel; a pixel
-        with fewer than 4 valid steps comes back `NaN` on every band. The whole stack is read
-        into memory and reduced with numpy — no `[lazy]` extra is needed.
+        with fewer than 4 valid steps comes back `NaN` for `tau`, `p_value` and `direction`,
+        and with fewer than 2 for `sens_slope` too. The whole stack is read into memory and
+        reduced with numpy — no `[lazy]` extra is needed.
 
         Args:
             times: Per-timestep timestamps, length `time_length`, anything
@@ -1725,7 +1726,7 @@ class _ColSeries(_CollectionEngine):
             geotransform / CRS and a `NaN` no-data value.
 
         Examples:
-            - Compare each step with the previous one via `coll - coll.shift(1)`:
+            - Put each step's previous value next to it (:meth:`diff` subtracts the two):
                 ```python
                 >>> coll.series.shift(1)  # doctest: +SKIP
                 ```
