@@ -72,7 +72,9 @@ _DEFERRED_METHODS = {
 # Band metadata that a reduction leaves out even when its sources agree on it. It writes new
 # values, so what describes the stored ones is wrong. And a mosaic does not have the other
 # variables of a netCDF source: with the `grid_mapping` of one it would lose its CRS.
-_NOT_REDUCED = STORED_VALUE_TAGS.union(_CF_REFERENCE_ATTRS)
+_NOT_REDUCED = STORED_VALUE_TAGS.union(
+    _CF_REFERENCE_ATTRS, ("cell_measures", "_unsigned")
+)
 
 # Rows per strip for every reduction method. The union grid is reduced one
 # full-width strip at a time so peak memory is O(strip) rather than O(grid).
@@ -512,6 +514,7 @@ def _carry_band_info(
     target: gdal.Dataset,
     sources: Sequence[gdal.Dataset],
     dropped: Collection[str] = (),
+    names_only: bool = False,
 ) -> None:
     """Give the bands of `target` the names and metadata that all of `sources` share.
 
@@ -523,6 +526,7 @@ def _carry_band_info(
         target: The raster to describe. What its bands were called before is replaced.
         sources: The rasters it is made of. One with fewer bands is asked about those.
         dropped: Metadata keys to leave out as well, in lower case.
+        names_only: Leave out all metadata.
     """
     for index in range(1, target.RasterCount + 1):
         bands = [
@@ -538,7 +542,7 @@ def _carry_band_info(
             {
                 key: value
                 for key, value in first.items()
-                if not key.startswith("STATISTICS_")
+                if not (names_only or key.startswith("STATISTICS_"))
                 and key.lower() not in dropped
                 and all(other.get(key) == value for other in others)
             }
@@ -1895,8 +1899,8 @@ def merge_rasters(
         left out. The reduction methods write new values, so they also leave out
         what describes the stored ones, such as `scale_factor` and `_FillValue`,
         and what names another variable of a netCDF source, such as
-        `grid_mapping`. They leave out `units` for `"count"`, and for packed
-        sources, whose stored counts they combine.
+        `grid_mapping`. If a source is packed they leave out `units` too, as they
+        combine the stored counts. `"count"` keeps the names only.
 
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
@@ -2822,18 +2826,19 @@ def _merge_reduce(
     if no_data_value is not None and method != "count":
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
-    # Before the cells, so that a GeoTIFF is not rewritten for it. A tally has no unit, and
-    # packed sources are reduced as stored, while `units` names what they decode to.
+    # Before the cells, so that a GeoTIFF is not rewritten for it. Packed sources are reduced
+    # as stored, while `units` names what they decode to. No metadata is true of a tally.
     tiles = [
         gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
         for source in sources
     ]
-    unitless = method == "count" or not all(
+    unpacked = all(
         _is_identity_packing(band.GetScale(), band.GetOffset())
         for tile in tiles
         for band in _bands(tile)
     )
-    _carry_band_info(out_ds, tiles, _NOT_REDUCED | ({"units"} if unitless else set()))
+    dropped = _NOT_REDUCED if unpacked else _NOT_REDUCED | {"units"}
+    _carry_band_info(out_ds, tiles, dropped, names_only=method == "count")
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
         ysize = min(_MERGE_STRIP_ROWS, y_size - yoff)

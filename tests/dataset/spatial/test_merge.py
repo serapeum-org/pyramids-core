@@ -4220,6 +4220,7 @@ class TestBandNamesAndMetadata:
     """The mosaic's bands carry the names and metadata that every tile agrees on."""
 
     NAMES = ("B04", "B08")
+    METHODS = [method for method in merge_mod._MERGE_METHODS if method != "count"]
 
     @staticmethod
     def _tile(folder, name, left, names=NAMES, metadata=None, cells=None, epsg=4326):
@@ -4241,7 +4242,7 @@ class TestBandNamesAndMetadata:
         bands = [raster.GetRasterBand(index) for index in (1, 2)]
         return [b.GetDescription() for b in bands], [b.GetMetadata() for b in bands]
 
-    @pytest.mark.parametrize("method", merge_mod._MERGE_METHODS)
+    @pytest.mark.parametrize("method", METHODS)
     def test_they_are_kept_when_gdal_drops_them(self, tmp_path, monkeypatch, method):
         """`BuildVRT` copies neither before GDAL 3.13, which the Windows ARM64 wheel predates."""
         build = gdal.BuildVRT
@@ -4261,7 +4262,7 @@ class TestBandNamesAndMetadata:
         assert names == ["B04", "B08"]
         assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
 
-    @pytest.mark.parametrize("method", merge_mod._MERGE_METHODS)
+    @pytest.mark.parametrize("method", METHODS)
     def test_what_the_tiles_disagree_on_is_left_out(self, tmp_path, method):
         """A name or an item that is true of one tile only says nothing of the mosaic."""
         tiles = [
@@ -4325,12 +4326,13 @@ class TestBandNamesAndMetadata:
         assert expected != cells.mean()
         assert merged.analysis.stats().iloc[0]["mean"] == pytest.approx(expected)
 
-    @pytest.mark.parametrize("method", ["min", "max", "sum", "count", "mean"])
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
     def test_a_reduction_leaves_out_what_describes_stored_values(
         self, tmp_path, method
     ):
-        """It writes new cells and its own marker, and a tally has no unit."""
-        stored = {"_FillValue": "3", "missing_value": "3", "VALID_MIN": "1"}
+        """It writes new cells and its own marker, without the variables of a tile."""
+        stored = {"_FillValue": "3", "_Unsigned": "true", "VALID_MIN": "1"}
+        stored |= {"grid_mapping": "crs_x", "cell_measures": "area: cell_area"}
         kept = {"units": "K", "wavelength": "600"}
         tiles = [
             self._tile(tmp_path, name, left, metadata={**stored, **kept})
@@ -4338,9 +4340,18 @@ class TestBandNamesAndMetadata:
         ]
         out = str(tmp_path / "out.tif")
         merge_rasters(tiles, out, method=method)
-        if method == "count":
-            del kept["units"]
         assert self._read(out) == (["B04", "B08"], [kept, kept])
+
+    def test_a_tally_keeps_the_names_only(self, tmp_path):
+        """What describes the values of a tile, `flag_meanings` say, is untrue of a count."""
+        flags = {"units": "K", "flag_values": "1 2", "flag_meanings": "good bad"}
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0, metadata=flags),
+            self._tile(tmp_path, "b.tif", 2, metadata=flags),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="count")
+        assert self._read(out) == (["B04", "B08"], [{}, {}])
 
     @pytest.mark.parametrize("packing", [(0.1, 0.0), (1.0, 5.0)])
     @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
