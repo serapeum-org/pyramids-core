@@ -119,7 +119,11 @@ class LazyRead(ReadStrategy):
         # ``matches`` only selected this path because a chunk spec was given.
         assert req.chunks is not None
         return io._lazy_read_array(
-            band=req.band, chunks=req.chunks, lock=req.lock, thread_safe=req.thread_safe
+            band=req.band,
+            chunks=req.chunks,
+            lock=req.lock,
+            thread_safe=req.thread_safe,
+            squeeze=req.squeeze,
         )
 
 

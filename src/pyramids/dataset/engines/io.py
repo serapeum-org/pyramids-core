@@ -380,6 +380,10 @@ class _IO(_Engine["Dataset"]):
                 - A dict (e.g. `{0: 1, 1: 512, 2: 512}`) maps
                   dimension index to chunk size.
 
+                A tuple or a dict counts the axes of the array that is
+                returned. A raster with one band has two, and three with
+                `squeeze=False`.
+
                 When `chunks` is non-None and `dask` is not
                 installed, :class:`ImportError` is raised pointing at
                 `pyramids-lazy`. `window` is **not** supported
@@ -791,6 +795,7 @@ class _IO(_Engine["Dataset"]):
             masked=masked,
             unpack=unpack,
             thread_safe=thread_safe,
+            squeeze=squeeze,
         )
         # Resolve the bbox CRS only when a bbox is actually given. resolve_read_window
         # ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free
@@ -818,8 +823,8 @@ class _IO(_Engine["Dataset"]):
         # masked, or dask — unlike `masked`, which each strategy owns or rejects.
         if req.unpack:
             arr = self._apply_scale_offset(arr, req.band)
-        # Also after the dispatch, so that no read path can miss it. It comes last because
-        # the line above takes a 3-D array for a read of several bands.
+        # Also after the dispatch, so that no eager path can miss it. The lazy one has the
+        # axis by now, because its chunks are laid out on the shape.
         if not squeeze and band is None and arr.ndim == 2:
             arr = arr[np.newaxis]
         # arr is assembled through many untyped GDAL/dask branches inside the
@@ -1231,15 +1236,16 @@ class _IO(_Engine["Dataset"]):
         chunks: int | tuple | dict | str,
         lock: Any,
         thread_safe: bool = False,
+        squeeze: bool = True,
     ) -> Any:
         """Build a :class:`dask.array.Array` view over this dataset.
 
         Delegated helper for :meth:`read_array` so the eager branch
         stays free of dask imports. The built array has:
 
-        - shape `(rows, cols)` when `band` is an integer or the
-          dataset has a single band, and `(bands, rows, cols)`
-          otherwise;
+        - shape `(rows, cols)` when `band` is an integer, or when the
+          dataset has a single band and `squeeze` is true, and
+          `(bands, rows, cols)` otherwise;
         - chunks derived by
           :func:`dask.array.core.normalize_chunks` from
           `self._ds._block_size[0]` (the on-disk `(block_width,
@@ -1262,6 +1268,7 @@ class _IO(_Engine["Dataset"]):
             thread_safe: Use a :class:`ThreadLocalFileManager` (one handle
                 per worker thread) instead of the shared-handle
                 :class:`CachingFileManager`. Requires a reopenable path.
+            squeeze: Whether to drop the band axis of a dataset with a single band.
 
         Returns:
             dask.array.Array: A lazy array wrapping this dataset.
@@ -1273,7 +1280,7 @@ class _IO(_Engine["Dataset"]):
                 reopens to the same grid.
         """
         validate_band_index(band, self._ds.band_count)
-        single_band = band is not None or self._ds.band_count == 1
+        single_band = band is not None or (squeeze and self._ds.band_count == 1)
         dtypes = self._ds.numpy_dtype
         if single_band:
             effective_band = 0 if band is None else band
