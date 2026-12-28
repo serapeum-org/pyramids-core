@@ -127,9 +127,12 @@ class _PausingDict(dict):
 class _CollectingRegistry(weakref.WeakValueDictionary):
     """Asks for another lock during the lookup of `"outer"`, as a finalizer can."""
 
+    answered = False
+
     def get(self, key, default=None):
         if key == "outer":
             SerializableLock("from a finalizer")
+            self.answered = True
         return super().get(key, default)
 
 
@@ -182,7 +185,8 @@ class TestCrossThread:
 
     def test_a_finalizer_can_ask_for_a_lock_during_a_first_use(self, monkeypatch):
         """It runs on the thread that holds the guard, so the guard has to let it in."""
-        monkeypatch.setattr(_locks, "_LOCKS", _CollectingRegistry())
+        registry = _CollectingRegistry()
+        monkeypatch.setattr(_locks, "_LOCKS", registry)
         # A guard of its own, so that a thread stuck here does not block the other tests.
         guard = type(_locks._LOCKS_GUARD)()
         monkeypatch.setattr(_locks, "_LOCKS_GUARD", guard)
@@ -190,3 +194,4 @@ class TestCrossThread:
         thread.start()
         thread.join(timeout=5)
         assert not thread.is_alive()
+        assert registry.answered
