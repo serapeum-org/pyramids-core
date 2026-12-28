@@ -1518,7 +1518,8 @@ file. What changes for existing code:
 - **The first mesh is always the same one.** In a file with several meshes that keeps them in scalar variables, as
   D-Flow FM does, the order of the meshes changed from one run to the next, and with it the mesh that `read_file` took.
   It is now the order of the file.
-- `MeshDataset.read_all` leaves out a 1D mesh it cannot build, with a warning, instead of failing for the whole file.
+- `MeshDataset.read_all` asks an installed plugin for a 1D mesh it cannot build. If none reads it, that mesh is left out
+  with a warning, where one such mesh used to fail the whole file.
 - A mesh that names a coordinate variable the file does not hold, such as `mesh2d_edge_x`, is read without it. It used
   to raise `RuntimeError`.
 

@@ -280,7 +280,7 @@ class Mesh1d(MeshBase):
                 each edge.
         """
         problem = f"Cannot read the 1D mesh {topo_info.mesh_name!r}: "
-        other = " If the file holds another mesh, name it with mesh_name."
+        other = " MeshDataset.mesh_names lists the other meshes of the file, if any."
         if not (topo_info.node_x_var and topo_info.node_y_var):
             raise NoMeshTopologyError(
                 f"{problem}the file has no x and y for its nodes. A file that gives them by "

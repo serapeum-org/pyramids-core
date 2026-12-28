@@ -509,8 +509,8 @@ class MeshDataset(_MeshFacades):
                 # TUFLOW FV result. Only now, after the built-in read has failed, consult a
                 # driver claiming the suffix; if none does, the original error stands. `lazy`
                 # is forwarded to the driver, which may honour an eager read even though the
-                # built-in reader cannot. A genuine UGRID file with `lazy=False` raised
-                # TypeError inside `_read_ugrid_netcdf` instead, before reading any geometry.
+                # built-in reader cannot. A mesh that reader does build raised TypeError for
+                # `lazy=False` inside `_read_ugrid_netcdf` instead.
                 fallback = _netcdf_fallback_driver(path, driver)
                 if fallback is None:
                     raise
@@ -637,29 +637,35 @@ class MeshDataset(_MeshFacades):
 
     @classmethod
     def _read_every_ugrid_mesh(
-        cls, path: str | Path, wrap_unreadable: bool, lazy: bool
+        cls, path: str | Path, driver: str | None, wrap_unreadable: bool, lazy: bool
     ) -> dict[str, MeshDataset]:
-        """Read every mesh of a UGRID NetCDF file with the built-in reader.
+        """Read every mesh of a UGRID NetCDF file, starting with the built-in reader.
+
+        A mesh that reader cannot build is offered to a plugin that claims the file, as
+        :meth:`read_file` does.
 
         Args:
             path: Path to the file, or a GDAL virtual-filesystem name.
+            driver: The driver the caller named, or `None`. No plugin is asked if one was named.
             wrap_unreadable: As in :meth:`_read_ugrid_netcdf`.
             lazy: As in :meth:`_read_ugrid_netcdf`.
 
         Returns:
-            dict[str, MeshDataset]: Each topology name mapped to its dataset.
+            dict[str, MeshDataset]: Each topology name mapped to its dataset, in file order.
 
         Raises:
-            NoMeshTopologyError: The file declares no topology, or none this reader can build.
+            NoMeshTopologyError: The file declares no topology, or none the built-in reader can
+                build.
 
         Warns:
-            UserWarning: A mesh was left out, because this reader cannot build it. A branch layer
-                that another mesh carries as its :attr:`network` is not reported: it is in the
-                result.
+            UserWarning: A mesh was left out, because neither the built-in reader nor a plugin
+                reads it. A branch layer that another mesh carries as its :attr:`network` is not
+                reported: it is in the result.
         """
         result: dict[str, MeshDataset] = {}
-        refused: dict[str, NoMeshTopologyError] = {}
-        for name in cls._ugrid_netcdf_mesh_names(path, wrap_unreadable):
+        refused: dict[str, Exception] = {}
+        names = cls._ugrid_netcdf_mesh_names(path, wrap_unreadable)
+        for name in names:
             try:
                 result[name] = cls._read_ugrid_netcdf(path, name, wrap_unreadable, lazy)
             except NoMeshTopologyError as error:
@@ -671,10 +677,19 @@ class MeshDataset(_MeshFacades):
             for mesh in result.values()
             if mesh._topology_info is not None and mesh.network is not None
         }
-        for name, reason in refused.items():
-            if name not in carried:
-                warnings.warn(f"read_all() left out a mesh. {reason}", stacklevel=3)
-        return result
+        for name in [name for name in refused if name not in carried]:
+            try:
+                plugin = _netcdf_fallback_driver(path, driver)
+                if plugin is not None:
+                    result[name] = _read_through_driver(plugin, path, name, cls, lazy)
+            except UnsupportedMeshFormatError as error:
+                refused[name] = error
+            if name not in result:
+                warnings.warn(
+                    f"read_all() left out the mesh {name!r}. {refused[name]}",
+                    stacklevel=3,
+                )
+        return {name: result[name] for name in names if name in result}
 
     @property
     def mesh(self) -> Mesh2d | Mesh1d:
@@ -2875,8 +2890,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             edges is no mesh of its own; it is the :attr:`network` of the mesh that lies along it.
 
         Warns:
-            UserWarning: The built-in reader left out a 1D mesh that it cannot build, because the
-                file has no edges for it, or no x and y for its nodes.
+            UserWarning: A 1D mesh was left out. The built-in reader cannot build it, because the
+                file has no edges for it, or no x and y for its nodes, and no installed driver
+                reads it.
 
         Raises:
             FileNotFoundError: The file does not exist.
@@ -2906,7 +2922,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         result: dict[str, MeshDataset] = {}
         if selected is None:
             try:
-                result = cls._read_every_ugrid_mesh(path, not native, lazy)
+                result = cls._read_every_ugrid_mesh(path, driver, not native, lazy)
             except NoMeshTopologyError:
                 # The file opened as NetCDF but declares no UGRID topology this reader can build;
                 # fall back to a driver claiming the suffix, as read_file does. If none claims it,

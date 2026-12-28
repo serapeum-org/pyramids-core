@@ -499,13 +499,35 @@ class TestDFlowFM:
         assert MeshDataset.mesh_names(path) == ["network", "mesh2d", "mesh1d"]
         assert isinstance(MeshDataset.read_file(path).mesh, Mesh2d)
 
-    def test_read_all_warns_about_the_mesh_it_leaves_out(self, tmp_path):
+    def test_read_all_asks_a_plugin_for_the_mesh_it_cannot_build(
+        self, tmp_path, registered
+    ):
+        """The reader builds what it can, and a plugin the rest, in the order of the file."""
+        registered(_Plugin(dataset=True))
+        path = _dflowfm_file(tmp_path / "map.nc", x_and_y=False, surface=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            meshes = MeshDataset.read_all(path)
+        assert list(meshes) == MeshDataset.mesh_names(path)
+        assert meshes["mesh1d"].mesh.node_x.tolist() == [0.0, 9.0]
+        assert meshes["mesh2d"].n_face == 2
+
+    def test_read_all_says_why_a_plugin_failed(self, tmp_path, registered):
+        """A plugin that takes the file and cannot give a dataset costs that one mesh."""
+        registered(_Plugin(dataset=False))
+        path = _dflowfm_file(tmp_path / "map.nc", x_and_y=False)
+        with pytest.warns(UserWarning, match="'mesh1d'.*'plugin1d' driver read"):
+            assert list(MeshDataset.read_all(path)) == ["network"]
+
+    def test_read_all_warns_about_the_mesh_it_leaves_out(self, tmp_path, registered):
         """One mesh that needs a plugin does not take the others down with it."""
+        registered()
         options = {"x_and_y": False, "surface": True}
         path = _dflowfm_file(tmp_path / "map.nc", **options)
         with pytest.warns(UserWarning, match="'mesh1d'.*no x and y") as caught:
             meshes = MeshDataset.read_all(path)
         assert caught[0].filename == __file__
+        assert "with mesh_name" not in str(caught[0].message), "read_all takes none"
         assert list(meshes) == ["network", "mesh2d"]
         assert meshes["mesh2d"]["depth"].data.tolist() == [7.0, 8.0]
 
