@@ -183,6 +183,9 @@ class TestCrossThread:
     def test_a_finalizer_can_ask_for_a_lock_during_a_first_use(self, monkeypatch):
         """It runs on the thread that holds the guard, so the guard has to let it in."""
         monkeypatch.setattr(_locks, "_LOCKS", _CollectingRegistry())
+        # A guard of its own, so that a thread stuck here does not block the other tests.
+        guard = type(_locks._LOCKS_GUARD)()
+        monkeypatch.setattr(_locks, "_LOCKS_GUARD", guard)
         thread = threading.Thread(target=SerializableLock, args=("outer",), daemon=True)
         thread.start()
         thread.join(timeout=5)
