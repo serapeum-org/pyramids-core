@@ -160,6 +160,50 @@ def _resolve_size(
     return int(width), int(height)
 
 
+def _grid_planar(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    bounds: Bbox,
+    size: tuple[int, int],
+    srs: str | None,
+    algorithm: str,
+) -> gdal.Dataset:
+    """Grid the points with `gdal.Grid`, which compares coordinates as plain numbers.
+
+    Args:
+        x: Finite x-coordinates of the points.
+        y: Finite y-coordinates of the points, the same length as `x`.
+        z: The finite value of each point.
+        bounds: `(minx, miny, maxx, maxy)` of the output.
+        size: `(width, height)` of the output in pixels.
+        srs: The SRS string to stamp on the output, or `None`.
+        algorithm: A `gdal.Grid` algorithm string.
+
+    Returns:
+        gdal.Dataset: A single-band raster in memory.
+
+    Raises:
+        FailedToSaveError: `gdal.Grid` returned no dataset.
+    """
+    minx, miny, maxx, maxy = bounds
+    options = gdal.GridOptions(
+        format="MEM",
+        algorithm=algorithm,
+        zfield="z",
+        outputBounds=[minx, maxy, maxx, miny],
+        width=size[0],
+        height=size[1],
+        outputSRS=srs,
+    )
+    result = _grid_from_arrays(x, y, z, options)
+    if result is None:
+        raise FailedToSaveError(
+            f"gdal.Grid returned no dataset for algorithm {algorithm!r}."
+        )
+    return result
+
+
 def _check_metric(
     metric: str, max_distance: float | None, algorithm: str, output_srs: str | None
 ) -> None:
@@ -394,31 +438,11 @@ def grid_arrays(
                 "grid_arrays: every value is non-finite; nothing to interpolate."
             )
 
+    bounds, size = (minx, miny, maxx, maxy), (out_w, out_h)
     if metric == "spherical":
-        result = _grid_on_sphere(
-            xs,
-            ys,
-            zs,
-            (minx, miny, maxx, maxy),
-            (out_w, out_h),
-            output_srs,
-            max_distance,
-        )
+        result = _grid_on_sphere(xs, ys, zs, bounds, size, output_srs, max_distance)
     else:
-        options = gdal.GridOptions(
-            format="MEM",
-            algorithm=algorithm,
-            zfield="z",
-            outputBounds=[minx, maxy, maxx, miny],
-            width=out_w,
-            height=out_h,
-            outputSRS=output_srs,
-        )
-        result = _grid_from_arrays(xs, ys, zs, options)
-    if result is None:
-        raise FailedToSaveError(
-            f"gdal.Grid returned no dataset for algorithm {algorithm!r}."
-        )
+        result = _grid_planar(xs, ys, zs, bounds, size, output_srs, algorithm)
     return dataset_cls(result)
 
 
