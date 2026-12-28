@@ -3176,9 +3176,8 @@ def _pole_turns(lons: np.ndarray, inside: Any, epsg: int) -> np.ndarray:
         What to add to each longitude: 360 to the negative ones, or nothing.
     """
     ((middle, _),) = _transform_to_4326([(inside.x, inside.y)], epsg, 9)
-    west, east = np.nanmin(lons), np.nanmax(lons)
-    whole_globe = west <= -180.0 and east >= 180.0
-    cut = math.isfinite(middle) and not whole_globe and not west <= middle <= east
+    beside = not np.nanmin(lons) <= middle <= np.nanmax(lons)
+    cut = math.isfinite(middle) and beside
     return np.where(cut & (lons < 0.0), 360.0, 0.0)
 
 
@@ -3213,7 +3212,7 @@ def _seam_turns(
 
     lengths = np.hypot(*np.diff(points, axis=0).T)
     long = lengths > np.ptp(points, axis=0).max() / _LINE_STEPS
-    # The step from one ring to the next is not an edge.
+    # The step from one ring to the next is not an edge, so there is no need to follow it.
     long[firsts[1:] - 1] = False
     edges = np.flatnonzero(long)
     travelled = np.zeros(len(lengths))
