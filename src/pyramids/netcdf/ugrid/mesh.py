@@ -11,10 +11,8 @@ from typing import Any, cast
 
 import numpy as np
 from osgeo import gdal
-from pyproj import CRS as PyProjCRS
 
 from pyramids.base._bbox import Bbox
-from pyramids.netcdf._mdim import read_unpacked
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
@@ -995,13 +993,7 @@ class Mesh2d(MeshBase):
         Raises:
             ValueError: If required node coordinate arrays cannot be read.
         """
-        node_x = cls._read_coord_array(rg, topo_info.node_x_var)
-        node_y = cls._read_coord_array(rg, topo_info.node_y_var)
-        if node_x is None or node_y is None:
-            raise ValueError(
-                f"Cannot read node coordinate arrays: "
-                f"{topo_info.node_x_var}, {topo_info.node_y_var}"
-            )
+        node_x, node_y, crs = cls._read_nodes(rg, topo_info)
 
         face_node_conn = cls._read_connectivity(
             rg, topo_info.face_node_var, "face_node_connectivity"
@@ -1024,13 +1016,6 @@ class Mesh2d(MeshBase):
         edge_x = cls._read_coord_array(rg, topo_info.edge_x_var)
         edge_y = cls._read_coord_array(rg, topo_info.edge_y_var)
 
-        crs = None
-        if topo_info.crs_wkt:
-            try:
-                crs = PyProjCRS.from_wkt(topo_info.crs_wkt)
-            except Exception:
-                crs = None
-
         if face_node_conn is None:
             raise ValueError(
                 f"Cannot read face_node_connectivity for mesh '{topo_info.mesh_name}'."
@@ -1051,30 +1036,3 @@ class Mesh2d(MeshBase):
             crs=crs,
         )
         return result
-
-    @staticmethod
-    def _read_connectivity(
-        rg: gdal.Group, var_name: str | None, role: str
-    ) -> Connectivity | None:
-        """Read an optional UGRID connectivity array from a GDAL group.
-
-        Returns ``None`` when the variable name is empty or the array cannot be
-        opened, otherwise a :class:`Connectivity` tagged with ``role``.
-        """
-        conn = None
-        if var_name:
-            arr = rg.OpenMDArray(var_name)
-            if arr is not None:
-                conn = Connectivity._from_gdal_array(arr, role)
-        return conn
-
-    @staticmethod
-    def _read_coord_array(rg: gdal.Group, var_name: str | None) -> np.ndarray | None:
-        """Read a coordinate array from a GDAL group, as ``float64`` in physical units.
-
-        Returns ``None`` when the variable name is empty or the array cannot be
-        opened or read.
-        """
-        arr = rg.OpenMDArray(var_name) if var_name else None
-        values = None if arr is None else read_unpacked(arr)
-        return None if values is None else values.astype(np.float64)

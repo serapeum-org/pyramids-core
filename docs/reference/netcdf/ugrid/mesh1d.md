@@ -16,11 +16,24 @@ end. A network stores no elevation, so the outlet cannot be guessed; with no `ou
 lists the degree-1 nodes that are candidates. An edge whose two ends are the same distance from the
 outlet (an odd cycle) has no defensible direction and is refused by name.
 
-**Reads come from a driver.** `Mesh1d.read_file` dispatches to a registered
-`pyramids.mesh_drivers` plugin, including for a `.nc` network such as a D-Flow FM `_net.nc` file.
-There is no built-in route: the UGRID topology parser builds a `Mesh2d` whatever
-`topology_dimension` a file declares, so a network always comes from a plugin. Writing a network is
-still unimplemented, so it does not travel through `to_file`.
+**Reading and writing.** A 1D mesh with its results is a `MeshDataset`, and goes to UGRID NetCDF and back:
+
+```python
+river = MeshDataset.from_mesh1d(node_x, node_y, edges, data={"level": level}, data_locations={"level": "node"})
+river.io.to_file("river.nc")
+back = MeshDataset.read_file("river.nc")     # back.mesh is a Mesh1d
+```
+
+`Mesh1d.to_file` and `Mesh1d.read_file` do the same for the topology alone.
+
+- **A branch layer comes along.** A file can hold a `network1d` layer beside the mesh, for example one written with
+  `to_file(network=...)`. The mesh is read, and the layer is its `network`.
+- **A plugin comes first in `Mesh1d.read_file`.** If an installed `pyramids.mesh_drivers` plugin claims the file, it
+  reads it. `driver="ugrid"` asks for the built-in reader.
+- **Nodes without x and y need a plugin.** D-Flow FM can store the nodes as a branch and an offset only. The built-in
+  reader says so instead of guessing, and `MeshDataset.read_file` then asks an installed plugin. A file that lists x and
+  y as well, such as a D-Flow FM map file, is read without one.
+- `directed=True` is not stored, because UGRID has no attribute for it. A mesh reads back undirected.
 
 **Branch+offset node geometry.** A D-Flow FM / D-HYDRO 1D network stores its computational nodes as
 a branch index plus an along-branch offset (a chainage), not as explicit x/y. Turning that pair into

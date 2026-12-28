@@ -1627,11 +1627,10 @@ class TestNetwork1dEntryPoint:
     def test_network1d_read_file_on_a_netcdf_path_is_refused_clearly(
         self, ugrid_convention_nc_path, registered
     ):
-        """There is no built-in 1D NetCDF reader, so say that rather than failing obscurely.
+        """A surface mesh is no 1D network, so say that rather than failing obscurely.
 
-        pyramids' UGRID reader builds a `Mesh2d` whatever topology dimension a file declares,
-        so a 1D NetCDFBase has no native route. Since #1351 the fallback does consult a driver
-        claiming `.nc` first, so this is the case where none is installed.
+        A driver claiming `.nc` is asked first (#1351), then the built-in reader (#2099). Here no
+        driver is installed, and the built-in reader finds no 1D mesh in the file.
 
         Test scenario:
             With no driver registered, a `.nc` path raises `UnsupportedMeshFormatError`

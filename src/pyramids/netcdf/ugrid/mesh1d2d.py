@@ -283,28 +283,29 @@ class Mesh1d2d:
         """Read a coupled 1D2D model from a file, through a registered mesh driver (#1701).
 
         The 1D2D counterpart of :meth:`MeshDataset.read_file` and :meth:`Mesh1d.read_file`. A
-        coupled model -- a 1D network, a 2D surface mesh, and the ``link1d2d`` / UGRID
-        ``contacts`` that couple them -- is a plugin's concern: pyramids' built-in UGRID
-        reader builds a :class:`Mesh2d` whatever topology dimension a file declares, so a
-        :class:`Mesh1d2d` always comes from a driver (for example a D-Flow FM ``_net.nc``).
+        coupled model -- a 1D network, a 2D surface mesh, and the `link1d2d` / UGRID
+        `contacts` that couple them -- is a plugin's concern: pyramids' built-in UGRID
+        reader builds one mesh at a time and does not read the contacts, so a
+        :class:`Mesh1d2d` always comes from a driver (for example a D-Flow FM `_net.nc`).
+        :meth:`MeshDataset.read_all` reads the two meshes without them.
 
         Args:
             path: Path to the file.
-            mesh_name: Which topology to read, for a file declaring more than one. ``None``
+            mesh_name: Which topology to read, for a file declaring more than one. `None`
                 (the default) takes the driver's default.
-            driver: Name of a registered mesh driver to use, bypassing detection. ``None``
+            driver: Name of a registered mesh driver to use, bypassing detection. `None`
                 (the default) detects from the suffix. A reserved name (the built-in reader)
                 is refused -- it cannot build a coupled model.
             lazy: Forwarded to the driver verbatim.
             **options: Format-specific read settings, passed to the driver uninterpreted --
-                the read counterpart of the write path's ``**options`` (issue #1749).
+                the read counterpart of the write path's `**options` (issue #1749).
 
         Returns:
             Mesh1d2d: The coupled model the driver read.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            IsADirectoryError: ``path`` is a directory no installed driver claims.
+            IsADirectoryError: `path` is a directory no installed driver claims.
             UnsupportedMeshFormatError: No installed driver reads the file; the named driver
                 is the built-in reader; or the driver returned a different mesh type.
 

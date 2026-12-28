@@ -130,8 +130,8 @@ UGRID-conventional names only if you want `to_file()` to write a tidy NetCDF aft
 make them match what the writer actually emits.
 
 Return a [`Mesh1d`][pyramids.netcdf.ugrid.Mesh1d] for a file whose topology dimension is 1 —
-2DM's `E2L` line elements, or FLO-2D's and 3Di's 1D domains. `MeshDataset.read_file` refuses one
-rather than hand back the wrong type; `Mesh1d.read_file` is where it is read:
+2DM's `E2L` line elements, or FLO-2D's and 3Di's 1D domains. `MeshDataset.read_file` refuses a bare
+`Mesh1d` from a driver rather than hand back the wrong type; `Mesh1d.read_file` is where it is read:
 
 ```python
 from pyramids.netcdf.ugrid import Mesh1d
@@ -141,7 +141,11 @@ network = Mesh1d.read_file("channels.2dm")
 
 A driver may serve both: return a `Mesh1d` when the file declares `topology_dimension == 1` and
 a `MeshDataset` otherwise. Each entry point checks what it received and names the other one if it
-is the wrong shape.
+is the wrong shape. To return a 1D mesh with its results, wrap the `Mesh1d` in a `MeshDataset`.
+
+pyramids reads a 1D UGRID `.nc` file without a driver. A driver that claims `.nc` is still asked first by
+`Mesh1d.read_file`. `MeshDataset.read_file` asks it only for a file the built-in reader cannot build a mesh from: one
+without a topology, or a 1D one without edges or without x and y for its nodes.
 
 ### Five invariants — each fails silently
 

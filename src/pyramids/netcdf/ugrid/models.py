@@ -142,8 +142,9 @@ class MeshTopologyInfo:
     Attributes:
         mesh_name: Name of the topology variable (e.g., "mesh2d").
         topology_dimension: Mesh dimensionality (1=network, 2=surface, 3=volume).
-        node_x_var: Name of the node x-coordinate variable.
-        node_y_var: Name of the node y-coordinate variable.
+        node_x_var: Name of the node x-coordinate variable. Empty for a 1D mesh whose file
+            gives its nodes by branch and offset only.
+        node_y_var: Name of the node y-coordinate variable. Empty in the same case.
         face_node_var: Name of the face-node connectivity variable.
         edge_node_var: Name of the edge-node connectivity variable.
         face_edge_var: Name of the face-edge connectivity variable.
@@ -157,6 +158,8 @@ class MeshTopologyInfo:
         data_variables: Mapping of variable name to mesh location
             (e.g., {"water_level": "face"}).
         crs_wkt: Well-Known Text representation of the CRS, if available.
+        coordinate_space: Name of the branch layer a 1D mesh lies along (`"network1d"`), if it
+            declares one.
     """
 
     mesh_name: str
@@ -175,6 +178,7 @@ class MeshTopologyInfo:
     edge_y_var: str | None = None
     data_variables: dict[str, str] = field(default_factory=dict)
     crs_wkt: str | None = None
+    coordinate_space: str | None = None
 
 
 @dataclass(frozen=True)

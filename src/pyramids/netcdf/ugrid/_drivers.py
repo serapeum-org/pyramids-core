@@ -37,6 +37,7 @@ that it returned what its caller asked for.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
@@ -846,7 +847,7 @@ def _read_through_driver(
     return result
 
 
-def _no_driver_message(path: str | Path, type_label: str) -> str:
+def _no_driver_message(path: str | Path, type_label: str, builtin: str) -> str:
     """The error text for a file no installed driver reads as the thing asked for.
 
     Every line that tells the caller what to do has to be one they can follow for this file. A
@@ -858,6 +859,7 @@ def _no_driver_message(path: str | Path, type_label: str) -> str:
     Args:
         path: The file that could not be read.
         type_label: What it was to be read as, e.g. `"a 1D network"`.
+        builtin: Why the built-in reader did not read it, which follows "The built-in UGRID reader".
 
     Returns:
         str: The message.
@@ -890,11 +892,54 @@ def _no_driver_message(path: str | Path, type_label: str) -> str:
             f"  If this file holds a surface mesh rather than {type_label}, read it with "
             "MeshDataset.read_file."
         )
-    lines.append(
-        f"  The built-in UGRID reader is not a route to {type_label}: it builds a 2D mesh "
-        "whatever topology dimension a file declares."
-    )
+    lines.append(f"  The built-in UGRID reader {builtin}")
     return "\n".join(lines)
+
+
+def _read_through_builtin(
+    builtin: Callable[[str | Path, str | None], _MeshObject],
+    path: str | Path,
+    mesh_name: str | None,
+    type_label: str,
+    named: bool,
+    options: dict[str, Any],
+) -> _MeshObject:
+    """Read a file with the built-in reader, for a type that has one.
+
+    Args:
+        builtin: The reader, called with the path and the topology name.
+        path: The file to read.
+        mesh_name: Which topology to read, or `None` for the first.
+        type_label: What the file is read as, for the error message.
+        named: Whether the caller asked for this reader. A failure then says nothing of plugins,
+            as none was tried.
+        options: What the caller passed for a driver. This reader takes none.
+
+    Returns:
+        What the reader built.
+
+    Raises:
+        UnsupportedMeshFormatError: The reader cannot open the file, or finds nothing in it that
+            it can build. Its own reason is part of the message.
+        TypeError: `options` were given, and there is no driver to take them.
+    """
+    try:
+        result = builtin(path, mesh_name)
+    except (NoMeshTopologyError, RuntimeError) as error:
+        if named:
+            message = (
+                f"The built-in UGRID reader cannot read {path} as {type_label}. {error}"
+            )
+        else:
+            reason = f"did not read it either. {error}"
+            message = _no_driver_message(path, type_label, reason)
+        raise UnsupportedMeshFormatError(message) from error
+    if options:
+        raise TypeError(
+            f"read_file() got unexpected keyword argument(s) {sorted(options)}; format options "
+            f"need a driver, and the built-in UGRID reader handled this file."
+        )
+    return result
 
 
 def _read_object_through_driver(
@@ -905,22 +950,25 @@ def _read_object_through_driver(
     *,
     cls: type[_MeshObject],
     type_label: str,
+    builtin: Callable[[str | Path, str | None], _MeshObject] | None = None,
     **options: Any,
 ) -> _MeshObject:
-    """Resolve a mesh driver and read `path` as a `cls`, for the driver-only read entries.
+    """Resolve a mesh driver and read `path` as a `cls`, for the read entries a driver serves first.
 
     Shared by :meth:`Mesh1d.read_file`, :meth:`Network.read_file` (#1702),
-    :meth:`Mesh1d2d.read_file` (#1701) and :meth:`Mesh3d.read_file`. All are driver-only:
-    pyramids' built-in UGRID reader builds a :class:`Mesh2d` whatever topology dimension a file
-    declares, so anything else always comes from a plugin. A NetCDF suffix short-circuits ahead
-    of driver discovery, so the NetCDFBase fallback runs here at resolution time rather than
-    after a built-in read fails (there is none to fail).
+    :meth:`Mesh1d2d.read_file` (#1701) and :meth:`Mesh3d.read_file`. The last three are
+    driver-only: pyramids' built-in UGRID reader builds a :class:`Mesh1d` or a :class:`Mesh2d`, so
+    anything else always comes from a plugin. For a :class:`Mesh1d` the built-in reader answers
+    when no plugin does (#2099). The plugin stays first there, unlike in
+    :meth:`MeshDataset.read_file`: it was the only route, so whoever has one keeps the reader they
+    had. A NetCDF suffix short-circuits ahead of driver discovery, so the NetCDF fallback runs
+    here at resolution time.
 
     Args:
         path: The file to read.
         driver: Name of a registered mesh driver to use, or `None` to detect from the
-            suffix. A reserved name (the built-in reader) is refused -- it cannot build this
-            type.
+            suffix. A reserved name means the built-in reader, and is refused for a type that
+            reader cannot build.
         mesh_name: Which topology to read, for a file declaring more than one.
         lazy: Forwarded to the driver verbatim.
         **options: Format-specific read settings, forwarded to the driver uninterpreted
@@ -929,35 +977,48 @@ def _read_object_through_driver(
             returning a different mesh type is reported rather than handed back.
         type_label: A human-readable name for the thing being read, for the error messages
             (e.g. `"a standalone Network (1D branch layer)"`).
+        builtin: The built-in reader of this type, called with the path and `mesh_name`. `None`
+            (the default) for a type that has none.
 
     Returns:
-        The object the driver built, once its type has been checked.
+        The object the reader built. That of a driver is checked for its type.
 
     Raises:
         FileNotFoundError: The file does not exist.
         IsADirectoryError: `path` is a directory no installed driver claims.
-        UnsupportedMeshFormatError: A reserved driver name was given; no installed driver
-            reads the file; or the driver returned a different mesh type.
+        UnsupportedMeshFormatError: A reserved driver name was given for a type without a built-in
+            reader; nothing reads the file; or the driver returned a different mesh type.
+        TypeError: `options` were given for a file the built-in reader handled.
     """
     # Before anything about drivers: a path that does not exist is a missing file, whatever
     # reader was named.
     _require_existing_file(path)
-    if driver is not None and driver.strip().lower() in RESERVED_NAMES:
+    reserved = driver is not None and driver.strip().lower() in RESERVED_NAMES
+    if reserved and builtin is None:
         raise UnsupportedMeshFormatError(
             f"{driver!r} is a reserved name for pyramids' own built-in reading, not a "
             f"plugin, and it cannot produce a {cls.__name__}: the built-in UGRID reader "
-            f"builds a 2D mesh whatever topology dimension a file declares. Read {path} with "
-            f"MeshDataset.read_file to get that mesh, or name a plugin driver that reads this "
-            f"file as {type_label}."
+            f"builds a 1D or a 2D mesh. Read {path} with MeshDataset.read_file to get that "
+            f"mesh, or name a plugin driver that reads this file as {type_label}."
         )
-    selected, _native = _resolve_read_driver(path, driver, cls.__name__)
+    selected, native = _resolve_read_driver(path, driver, cls.__name__)
     if selected is None:
         selected = _netcdf_fallback_driver(path, driver, cls.__name__)
-    if selected is None:
-        if Path(path).is_dir():
-            raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
-        raise UnsupportedMeshFormatError(_no_driver_message(path, type_label))
-    return _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
+    if selected is not None:
+        result = _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
+    elif Path(path).is_dir():
+        raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
+    elif builtin is None:
+        reason = f"is not a route to {type_label}: it builds a 1D or a 2D mesh."
+        raise UnsupportedMeshFormatError(_no_driver_message(path, type_label, reason))
+    elif not native:
+        reason = f"reads {type_label} from a NetCDF file only."
+        raise UnsupportedMeshFormatError(_no_driver_message(path, type_label, reason))
+    else:
+        result = _read_through_builtin(
+            builtin, path, mesh_name, type_label, reserved, options
+        )
+    return result
 
 
 def _mesh_names_through_driver(driver: MeshDriver, path: str | Path) -> list[str]:

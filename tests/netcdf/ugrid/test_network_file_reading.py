@@ -1,9 +1,7 @@
-"""What the topology parser does with a declared `topology_dimension` other than 2.
+"""A file that declares `topology_dimension = 1` and has faces all the same.
 
-`network.py` explained the absence of a 1-D reader by saying the parser "recognises
-`topology_dimension == 2` meshes". It has no such check -- it records whatever dimension the
-file declares and builds a `Mesh2d` regardless. The absence is real, but it is `MeshDataset`
-always carrying a `Mesh2d` and there being no `Mesh1d` reader, not a parser filter.
+The parser records the dimension as given. The mesh is built from what the file holds: faces make a
+`Mesh2d`. A file of dimension 1 without faces is a real 1D mesh, and `test_read_1d.py` covers it.
 """
 
 import numpy as np
@@ -61,17 +59,9 @@ class TestDeclaredTopologyDimension:
         )
 
     def test_it_still_comes_back_as_a_mesh2d(self, one_dimensional_file):
-        """This is the real limitation: the reader has only one mesh type to build.
-
-        Test scenario:
-            `MeshDataset` carries a `Mesh2d`, and nothing maps a declared 1-D topology onto a
-            `Mesh1d`. A genuinely 1-D file -- edges and no faces -- would come back as a
-            face-less `Mesh2d` rather than a network, which is what makes `Mesh1d`
-            in-memory only.
-        """
+        """The faces decide, so a file that was read before #2099 is read the same way after it."""
         read_back = MeshDataset.read_file(str(one_dimensional_file))
 
         assert isinstance(read_back.mesh, Mesh2d), (
-            f"the reader builds a Mesh2d whatever the declared dimension, got "
-            f"{type(read_back.mesh).__name__}"
+            f"a file with faces should give a Mesh2d, got {type(read_back.mesh).__name__}"
         )

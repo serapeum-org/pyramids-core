@@ -358,33 +358,34 @@ class Network:
         """Read a standalone branch network from a file, through a mesh driver (#1702).
 
         The branch-layer counterpart of :meth:`Mesh1d.read_file`. pyramids' built-in UGRID
-        reader builds a :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever topology
-        dimension a file declares, so a ``network1d`` branch layer always comes from a plugin
-        driver that returns a :class:`Network`.
+        reader builds a mesh, so a `network1d` layer on its own comes from a plugin driver that
+        returns a :class:`Network`. The layer a 1D mesh lies along needs none:
+        :meth:`MeshDataset.read_file` attaches it as
+        :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network`.
 
         Args:
             path: Path to the file.
-            mesh_name: Which topology to read, for a file declaring more than one. ``None``
+            mesh_name: Which topology to read, for a file declaring more than one. `None`
                 (the default) takes the driver's default -- a file carrying both a network and
                 its discretisation names them separately.
-            driver: Name of a registered mesh driver to use, bypassing detection. ``None``
+            driver: Name of a registered mesh driver to use, bypassing detection. `None`
                 (the default) detects from the suffix. A reserved name (the built-in reader)
                 is refused -- it cannot build a network.
             lazy: Forwarded to the driver verbatim.
             **options: Format-specific read settings, passed to the driver uninterpreted --
-                the read counterpart of the write path's ``**options`` (issue #1749).
+                the read counterpart of the write path's `**options` (issue #1749).
 
         Returns:
             Network: The branch network the driver read.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            IsADirectoryError: ``path`` is a directory no installed driver claims.
+            IsADirectoryError: `path` is a directory no installed driver claims.
             UnsupportedMeshFormatError: No installed driver reads the file; the named driver
                 is the built-in reader; or the driver returned a different mesh type.
 
         Examples:
-            - Read a Deltares ``network1d`` branch layer, letting detection find the driver:
+            - Read a Deltares `network1d` branch layer, letting detection find the driver:
                 ```python
                 >>> from pyramids.netcdf.ugrid.branches import Network
                 >>> net = Network.read_file("FlowFM_net.nc")      # doctest: +SKIP

@@ -127,6 +127,7 @@ from pyramids.netcdf.ugrid.fill import _location_coords
 from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
     parse_layer_coordinate,
+    parse_network1d,
     parse_ugrid_topology,
     parse_volume_topology,
     write_boundary_node_strings,
@@ -291,14 +292,14 @@ class MeshDataset(_MeshFacades):
     """An unstructured mesh with data variables -- the mesh equivalent of the raster
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
 
-    Combines a mesh topology (:class:`~pyramids.netcdf.ugrid.mesh.Mesh2d`), data variables,
-    global attributes and a CRS into one object with GIS-aware operations. The UGRID NetCDF
-    convention is one format it reads and writes (:meth:`read_file` / :meth:`to_file`), not
-    its identity. Does NOT inherit from Dataset or RasterBase -- the raster paradigm does not
-    apply to unstructured meshes.
+    Combines a mesh topology (:class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` or
+    :class:`~pyramids.netcdf.ugrid.mesh1d.Mesh1d`), data variables, global attributes and a CRS
+    into one object with GIS-aware operations. The UGRID NetCDF convention is one format it reads
+    and writes (:meth:`read_file` / :meth:`to_file`), not its identity. Does NOT inherit from
+    Dataset or RasterBase -- the raster paradigm does not apply to unstructured meshes.
 
     Attributes:
-        _mesh: Mesh2d topology instance.
+        _mesh: The topology, a Mesh2d or a Mesh1d.
         _data_variables: Mapping of variable name to MeshVariable.
         _global_attributes: File-level NetCDF attributes.
         _topology_info: Parsed UGRID topology metadata.
@@ -402,43 +403,47 @@ class MeshDataset(_MeshFacades):
     ) -> MeshDataset:
         """Open a mesh file.
 
-        UGRID NetCDF is read here. Any other format — 2DM, Selafin, DFSU, XMDF, … — is read by a
-        third-party driver registered into the ``pyramids.mesh_drivers`` entry-point group. A
-        non-NetCDF suffix is dispatched by detection; a NetCDF suffix is read by the built-in
-        reader first, and only a file that opens but carries no UGRID topology falls back to a
-        driver claiming that suffix. Either way a successful UGRID read triggers no driver
-        discovery, so a ``.nc`` read still pays nothing.
+        UGRID NetCDF is read here, with a :class:`~pyramids.netcdf.ugrid.mesh1d.Mesh1d` or a
+        :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` as the file declares. Any other format — 2DM,
+        Selafin, DFSU, XMDF, … — is read by a third-party driver registered into the
+        `pyramids.mesh_drivers` entry-point group. A non-NetCDF suffix is dispatched by detection; a
+        NetCDF suffix is read by the built-in reader first, and only a file that opens but carries
+        no UGRID topology it can build falls back to a driver claiming that suffix. Either way a
+        successful UGRID read triggers no driver discovery, so a `.nc` read still pays nothing.
 
         Resolution order:
 
-        1. ``driver`` given — that driver, or an error. Never falls back.
-        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed
-           file opens but declares no UGRID topology, a registered driver claiming that suffix
-           is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are
-           reachable; discovery runs only after the built-in read has already failed.
-        3. Otherwise a registered driver claiming the suffix whose ``can_open`` accepts the file.
+        1. `driver` given — that driver, or an error. Never falls back.
+        2. A `/vsi` path or a NetCDF suffix — the built-in UGRID reader. If a file with that suffix
+           opens but declares no UGRID topology, or a 1D one without edges or without x and y for
+           its nodes, a registered driver claiming the suffix is tried before giving up, so 3Di,
+           TUFLOW FV and other NetCDF-based formats are reachable; discovery runs only after the
+           built-in read has already failed.
+        3. Otherwise a registered driver claiming the suffix whose `can_open` accepts the file.
         4. Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual
            suffix still opens exactly as it always did.
         5. That failed too — :class:`UnsupportedMeshFormatError`, naming what is installed.
 
         Args:
             path: Path to the file. A GDAL virtual-filesystem path
-                (``/vsimem/``, ``/vsizip/``, ``/vsicurl/``, …) is passed straight to GDAL
+                (`/vsimem/`, `/vsizip/`, `/vsicurl/`, …) is passed straight to GDAL
                 rather than checked on disk.
             mesh_name: Which topology to read, for a file declaring more than one (see
-                :meth:`mesh_names`). ``None`` (the default) takes the first.
+                :meth:`mesh_names`). `None` (the default) takes the first, passing over a branch
+                layer that a 1D mesh lies along: that one is attached to the mesh as
+                :attr:`network`.
             driver: Name of a registered **mesh** driver to use, bypassing detection — the
-                name a plugin declares, not a GDAL driver short name. ``None`` (the default)
+                name a plugin declares, not a GDAL driver short name. `None` (the default)
                 resolves as described above.
             lazy: Defer reading variable values until first access. Forwarded to the driver,
-                which honours it when it declares ``lazy_data``. The built-in UGRID reader is
-                always lazy, so it rejects ``lazy=False`` rather than ignoring it.
+                which honours it when it declares `lazy_data`. The built-in UGRID reader is
+                always lazy, so it rejects `lazy=False` rather than ignoring it.
             **options: Format-specific read settings, passed to whichever driver does the
-                reading uninterpreted -- the read counterpart of the write path's ``**options``
+                reading uninterpreted -- the read counterpart of the write path's `**options`
                 (issue #1749). A driver opts into the names it documents and ignores the rest;
                 the motivating case is a format that stores projected coordinates but declares
                 no authority, where only the caller knows the CRS. Options are accepted on
-                either driver route -- a named ``driver``, *and* the step-2 fallback, where a
+                either driver route -- a named `driver`, *and* the step-2 fallback, where a
                 driver reads a NetCDF file the built-in reader found no topology in. They are
                 refused only once the built-in UGRID reader has actually handled the file,
                 because it interprets no format options and accepting them would silently drop
@@ -450,12 +455,12 @@ class MeshDataset(_MeshFacades):
 
         Raises:
             FileNotFoundError: If the file does not exist.
-            DriverNotExistError: If ``driver`` names a driver that is not installed.
+            DriverNotExistError: If `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: If no installed driver reads the file, and the
                 built-in UGRID reader cannot either.
             IsADirectoryError: The path is a directory that no driver claims.
-            TypeError: ``lazy=False`` was asked of the built-in UGRID reader, which is always
-                lazy and so cannot honour it; or ``**options`` were given for a file the
+            TypeError: `lazy=False` was asked of the built-in UGRID reader, which is always
+                lazy and so cannot honour it; or `**options` were given for a file the
                 built-in UGRID reader went on to read successfully, naming the rejected
                 keywords. A driver-read file -- named or reached by fallback -- takes options
                 without complaint.
@@ -463,8 +468,31 @@ class MeshDataset(_MeshFacades):
                 own suffix. A file whose suffix no driver claimed is reported as
                 :class:`UnsupportedMeshFormatError` instead, so this is now the native
                 route only.
-            ValueError: If no UGRID topology is found in the file, or ``mesh_name`` names
-                a topology the file does not declare.
+            ValueError: If no UGRID topology is found in the file, or `mesh_name` names
+                a topology the file does not declare. Also for a 1D topology without an
+                `edge_node_connectivity`, or without x and y for its nodes, as D-Flow FM can
+                write it.
+
+        Examples:
+            - Write a river with its water levels, and read both back:
+                ```python
+                >>> import numpy as np, os, tempfile
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> river = MeshDataset.from_mesh1d(
+                ...     node_x=np.array([0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0]),
+                ...     edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+                ...     data={"level": np.array([1.0, 2.0, 3.0])},
+                ... )
+                >>> path = os.path.join(tempfile.mkdtemp(), "river.nc")
+                >>> river.io.to_file(path)
+                >>> back = MeshDataset.read_file(path)
+                >>> back.mesh_name, back.n_node, back.n_edge
+                ('mesh1d', 3, 2)
+                >>> back["level"].data.tolist()
+                [1.0, 2.0, 3.0]
+
+                ```
         """
         selected, native = _resolve_read_driver(path, driver)
         if selected is not None:
@@ -520,13 +548,13 @@ class MeshDataset(_MeshFacades):
 
         Args:
             path: Path to the file, or a GDAL virtual-filesystem name.
-            mesh_name: Which topology to read. ``None`` takes the first.
+            mesh_name: Which topology to read. `None` takes the first.
             wrap_unreadable: True when this call is step 4 of :meth:`read_file`'s resolution —
                 a file whose suffix no driver claimed. A failure then reports the installed
                 drivers rather than only GDAL's complaint, which would misleadingly suggest the
                 file is corrupt rather than unsupported.
             lazy: Defer variable values to first access. The built-in reader is always lazy, so
-                ``lazy=False`` is rejected with :class:`TypeError` once a topology is confirmed —
+                `lazy=False` is rejected with :class:`TypeError` once a topology is confirmed —
                 before any geometry is read. Defaults to True.
 
         Returns:
@@ -536,42 +564,14 @@ class MeshDataset(_MeshFacades):
             FileNotFoundError: If the file does not exist.
             UnsupportedMeshFormatError: If GDAL cannot open a file that reached here as a
                 fallback from driver detection.
-            NoMeshTopologyError: If the file opens but declares no UGRID topology. Subclasses
+            NoMeshTopologyError: If the file opens but declares no UGRID topology, or a 1D one
+                without edges, or without x and y for its nodes. Subclasses
                 :class:`ValueError`, and is what lets a caller fall back to a driver.
-            TypeError: If ``lazy=False``; the built-in reader has no eager mode.
-            ValueError: If ``mesh_name`` names a topology the file does not declare.
+            TypeError: If `lazy=False`; the built-in reader has no eager mode.
+            ValueError: If `mesh_name` names a topology the file does not declare.
         """
-        # A GDAL virtual-filesystem path (/vsimem/, /vsizip/, /vsicurl/, …) is not an OS path:
-        # `Path` would mangle the separators and `exists()` would always be False, so hand
-        # those straight to GDAL and let it report. `from_bytes` reads through /vsimem/.
-        target = str(path)
-        if target.startswith("/vsi"):
-            opened_name = target
-        else:
-            path = Path(path)
-            if not path.exists():
-                raise FileNotFoundError(
-                    f"File not found: {Path(path)}"
-                )  # pragma: no cover - `_require_existing_file` runs first on every public route
-            opened_name = str(path)
-
-        # GDAL exceptions are enabled package-wide (`Config` calls `gdal.UseExceptions()`),
-        # so a file no driver recognises normally raises RuntimeError from inside the binding.
-        # That is process-global state, though, and any dependency can call
-        # `gdal.DontUseExceptions()` -- after which OpenEx answers None and this guard is the
-        # difference between naming the file and an `AttributeError: 'NoneType' object has no
-        # attribute 'GetRootGroup'`.
-        ds = _open_multidim(opened_name, str(path), wrap_unreadable)
+        opened_name, ds, topologies = _open_topologies(path, wrap_unreadable)
         rg = ds.GetRootGroup()
-        if rg is None:  # pragma: no cover - no multidim driver answers None here
-            # Kept as a clear message rather than letting `parse_ugrid_topology(None)`
-            # raise an AttributeError, though every multidim driver that opens a file
-            # does expose a root group.
-            raise ValueError(f"Cannot get root group from: {path}")
-
-        topologies = parse_ugrid_topology(rg)
-        if not topologies:
-            raise NoMeshTopologyError(f"No UGRID mesh topology found in: {path}")
 
         if not lazy:
             # The built-in reader always defers variable values to first `.data` access and has
@@ -585,21 +585,8 @@ class MeshDataset(_MeshFacades):
                 "now."
             )
 
-        # A file may declare several meshes. The default stays the first one — changing that
-        # would silently alter every existing caller — but `mesh_name` picks any of them, and
-        # `read_all` reads them all. Without either, a multi-mesh file quietly dropped the rest.
-        if mesh_name is None:
-            topo_info = topologies[0]
-        else:
-            available = [topo.mesh_name for topo in topologies]
-            chosen = [topo for topo in topologies if topo.mesh_name == mesh_name]
-            if not chosen:
-                raise ValueError(
-                    f"No UGRID topology named {mesh_name!r} in {path}; it declares "
-                    f"{available}."
-                )
-            topo_info = chosen[0]
-        mesh = Mesh2d._from_gdal_group(rg, topo_info)
+        topo_info = _pick_topology(topologies, mesh_name, opened_name)
+        mesh, network = _read_mesh(rg, topo_info)
 
         # Resolve to an absolute path before threading it into the lazy variable loaders:
         # data reads are deferred to first `.data` access (PERF-3), which re-opens the file.
@@ -643,10 +630,52 @@ class MeshDataset(_MeshFacades):
             global_attributes=global_attrs,
             topology_info=topo_info,
             crs_wkt=topo_info.crs_wkt,
-            file_name=str(path),
+            file_name=opened_name,
             volume_topology=volume_topology,
             layer_coordinate=layer_coordinate,
+            network=network,
         )
+        return result
+
+    @classmethod
+    def _read_every_ugrid_mesh(
+        cls, path: str | Path, wrap_unreadable: bool, lazy: bool
+    ) -> dict[str, MeshDataset]:
+        """Read every mesh of a UGRID NetCDF file with the built-in reader.
+
+        Args:
+            path: Path to the file, or a GDAL virtual-filesystem name.
+            wrap_unreadable: As in :meth:`_read_ugrid_netcdf`.
+            lazy: As in :meth:`_read_ugrid_netcdf`.
+
+        Returns:
+            dict[str, MeshDataset]: Each topology name mapped to its dataset.
+
+        Raises:
+            NoMeshTopologyError: The file declares no topology, or none this reader can build.
+
+        Warns:
+            UserWarning: A mesh was left out, because this reader cannot build it. A branch layer
+                that another mesh carries as its :attr:`network` is not reported: it is in the
+                result.
+        """
+        result: dict[str, MeshDataset] = {}
+        refused: dict[str, NoMeshTopologyError] = {}
+        for name in cls._ugrid_netcdf_mesh_names(path, wrap_unreadable):
+            try:
+                result[name] = cls._read_ugrid_netcdf(path, name, wrap_unreadable, lazy)
+            except NoMeshTopologyError as error:
+                refused[name] = error
+        if not result:
+            raise next(iter(refused.values()))
+        carried = {
+            mesh._topology_info.coordinate_space
+            for mesh in result.values()
+            if mesh._topology_info is not None and mesh.network is not None
+        }
+        for name, reason in refused.items():
+            if name not in carried:
+                warnings.warn(f"read_all() left out a mesh. {reason}", stacklevel=3)
         return result
 
     @property
@@ -2378,20 +2407,21 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Dispatch mirrors :meth:`read_file` exactly, including the short-circuit that keeps a
         NetCDF suffix from triggering driver discovery. Every driver is asked, not only those
-        declaring ``multi_mesh``: a single-mesh format answers with a one-item list, which is
+        declaring `multi_mesh`: a single-mesh format answers with a one-item list, which is
         the right answer rather than an error.
 
         Args:
             path: Path to the file.
-            driver: Name of a registered driver to ask, bypassing detection. ``None`` (the
+            driver: Name of a registered driver to ask, bypassing detection. `None` (the
                 default) resolves as described above.
 
         Returns:
-            list[str]: One name per declared topology, in file order.
+            list[str]: One name per declared topology, in file order. A 1D topology that no
+            variable refers to comes last.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            DriverNotExistError: ``driver`` names a driver that is not installed.
+            DriverNotExistError: `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: No installed driver claims the suffix and the
                 built-in reader cannot open it either, or a driver failed or returned
                 something other than a list of topology names.
@@ -2423,7 +2453,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """List the topology names in a UGRID NetCDF file.
 
         Args:
-            path: Path to the ``.nc`` file.
+            path: Path to the `.nc` file.
             wrap_unreadable: True when this call is the fallback for a suffix no driver
                 claimed, so a failure reports the installed drivers rather than GDAL's
                 "not recognized" — the same treatment :meth:`read_file` gives it.
@@ -2435,46 +2465,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             FileNotFoundError: The file does not exist.
             UnsupportedMeshFormatError: GDAL cannot open a file that reached here as a
                 fallback from driver detection.
-            ValueError: The file declares no UGRID topology.
+            NoMeshTopologyError: The file declares no UGRID topology.
         """
-        target = str(path)
-        if not target.startswith("/vsi"):
-            resolved = Path(path)
-            if not resolved.exists():
-                raise FileNotFoundError(
-                    f"File not found: {Path(resolved)}"
-                )  # pragma: no cover - `_require_existing_file` runs first on every public route
-            target = str(resolved)
-        # See `read_file`: with GDAL exceptions on an unopenable file raises RuntimeError,
-        # but that setting is process-global and reversible, so the guard stays.
-        try:
-            dataset = gdal.OpenEx(
-                target, gdal.OF_MULTIDIM_RASTER | gdal.OF_VERBOSE_ERROR
-            )
-        except RuntimeError as error:
-            if not wrap_unreadable:
-                raise
-            if not target.startswith("/vsi") and Path(target).is_dir():
-                raise IsADirectoryError(
-                    f"Not a mesh file: {target} is a directory."
-                ) from error
-            suffix = "" if target.startswith("/vsi") else Path(target).suffix
-            raise UnsupportedMeshFormatError(
-                unsupported_format_message(str(path), suffix)
-            ) from error
-        if (
-            dataset is None
-        ):  # pragma: no cover - needs gdal.DontUseExceptions() process-wide
-            raise ValueError(f"GDAL cannot open file: {path}")
-        rg = dataset.GetRootGroup()
-        if rg is None:  # pragma: no cover - no multidim driver answers None here
-            # Kept as a clear message rather than letting `parse_ugrid_topology(None)`
-            # raise an AttributeError, though every multidim driver that opens a file
-            # does expose a root group.
-            raise ValueError(f"Cannot get root group from: {path}")
-        topologies = parse_ugrid_topology(rg)
-        if not topologies:
-            raise NoMeshTopologyError(f"No UGRID mesh topology found in: {path}")
+        _, _, topologies = _open_topologies(path, wrap_unreadable)
         return [topo.mesh_name for topo in topologies]
 
     @classmethod
@@ -2868,23 +2861,28 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Args:
             path: Path to the file.
             driver: Name of a registered **mesh** driver to use, bypassing detection.
-                ``None`` (the default) detects.
+                `None` (the default) detects.
             lazy: Defer reading variable values until first access. Forwarded to a driver,
                 which may honour an eager read; the built-in UGRID reader has no eager mode, so
-                ``lazy=False`` on a native read raises :class:`TypeError`, exactly as
+                `lazy=False` on a native read raises :class:`TypeError`, exactly as
                 :meth:`read_file` does. Without it a multi-topology third-party format could
                 only ever be read lazily.
             **options: Format-specific read settings, forwarded to the driver uninterpreted,
                 exactly as :meth:`read_file` forwards them (issue #1749). Every topology in the
-                file is read with the same set. A driver channel only -- see the ``TypeError``
+                file is read with the same set. A driver channel only -- see the `TypeError`
                 below for the built-in reader.
 
         Returns:
-            dict[str, MeshDataset]: Each topology name mapped to its dataset.
+            dict[str, MeshDataset]: Each topology name mapped to its dataset. A branch layer without
+            edges is no mesh of its own; it is the :attr:`network` of the mesh that lies along it.
+
+        Warns:
+            UserWarning: The built-in reader left out a 1D mesh that it cannot build, because the
+                file has no edges for it, or no x and y for its nodes.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            DriverNotExistError: ``driver`` names a driver that is not installed.
+            DriverNotExistError: `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: No installed driver reads the file and the built-in
                 reader cannot either — raised from :meth:`mesh_names`, which this delegates
                 to, so every error that method raises surfaces here too.
@@ -2892,14 +2890,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             RuntimeError: GDAL cannot open a file that reached the built-in reader by its own
                 suffix. GDAL exceptions are enabled package-wide, so the open failure
                 surfaces as GDAL's own error.
-            TypeError: ``lazy=False`` on a native (built-in UGRID) read, which has no eager
-                mode -- the same rejection :meth:`read_file` makes. Also raised when ``options``
+            TypeError: `lazy=False` on a native (built-in UGRID) read, which has no eager
+                mode -- the same rejection :meth:`read_file` makes. Also raised when `options`
                 were given but the **built-in** reader is what handled the file: it interprets
-                none, so accepting them would drop a caller's ``crs=`` on the floor -- the same
+                none, so accepting them would drop a caller's `crs=` on the floor -- the same
                 refusal :meth:`read_file` makes on its built-in path. A driver reached by
                 fallback is a driver read, so that route forwards the options instead of
                 raising.
-            ValueError: The file declares no UGRID topology.
+            ValueError: The file declares no UGRID topology, or none that can be read.
         """
         # Resolve once, for real. Passing a driver *name* through only short-circuited the
         # route where detection had found something: when nothing claimed the suffix the name
@@ -2907,38 +2905,28 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # -- measured at two `can_open` calls for one `read_all`, growing per topology.
         # Threading the resolved object through covers the fallback route too.
         selected, native = _resolve_read_driver(path, driver)
-        # Set in the native branch below; stays empty whenever a driver handles the file --
-        # resolved up front, or picked by the fallback -- in which case it is never read.
-        native_names: list[str] = []
+        result: dict[str, MeshDataset] = {}
         if selected is None:
             try:
-                native_names = cls._ugrid_netcdf_mesh_names(
-                    path, wrap_unreadable=not native
-                )
+                result = cls._read_every_ugrid_mesh(path, not native, lazy)
             except NoMeshTopologyError:
-                # The file opened as NetCDFBase but declares no UGRID topology; fall back to a
-                # driver claiming the suffix, as read_file does. If none claims it, the
-                # original error stands.
+                # The file opened as NetCDF but declares no UGRID topology this reader can build;
+                # fall back to a driver claiming the suffix, as read_file does. If none claims it,
+                # the original error stands.
                 selected = _netcdf_fallback_driver(path, driver)
                 if selected is None:
                     raise
-        if selected is None:
-            if options:
-                # The built-in reader interprets no format options, so accepting them here
-                # would drop a caller's `crs=` on the floor -- the same refusal `read_file`
-                # makes on its built-in path (issue #1749).
-                raise TypeError(
-                    f"read_all() got unexpected keyword argument(s) {sorted(options)}; "
-                    f"format options need a driver, and the built-in UGRID reader handled "
-                    f"this file."
-                )
-            result = {
-                name: cls._read_ugrid_netcdf(
-                    path, name, wrap_unreadable=not native, lazy=lazy
-                )
-                for name in native_names
-            }
-        else:
+            else:
+                if options:
+                    # The built-in reader interprets no format options, so accepting them here
+                    # would drop a caller's `crs=` on the floor -- the same refusal `read_file`
+                    # makes on its built-in path (issue #1749).
+                    raise TypeError(
+                        f"read_all() got unexpected keyword argument(s) {sorted(options)}; "
+                        f"format options need a driver, and the built-in UGRID reader handled "
+                        f"this file."
+                    )
+        if selected is not None:
             names = _mesh_names_through_driver(selected, path)
             result = {
                 name: _read_through_driver(selected, path, name, cls, lazy, **options)
@@ -3048,27 +3036,27 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def network(self) -> Network | None:
-        """The ``network1d`` branch layer this discretisation references, or ``None`` (#1752).
+        """The `network1d` branch layer this discretisation references, or `None` (#1752).
 
-        A 1D model is two topologies: the ``mesh1d`` discretisation and the ``network1d``
+        A 1D model is two topologies: the `mesh1d` discretisation and the `network1d`
         branch layer its nodes are placed along. Holding the branch layer here is what lets
         :meth:`_MeshIO.to_file` write both without the caller supplying it again -- before,
-        a dataset read from a 1D model could not write its own ``network1d`` back.
+        a dataset read from a 1D model could not write its own `network1d` back.
 
-        ``None`` for a 2D mesh, and for a 1D one whose source carried no branch layer. The
-        built-in UGRID reader never populates it, because it builds a
-        :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever dimension a file declares; a 1D
-        model is read through a driver, which can pass one here (and get it from
-        :func:`~pyramids.netcdf.ugrid.io.parse_network1d` rather than hand-rolling it).
+        `None` for a 2D mesh, and for a 1D one whose source carried no branch layer. The
+        built-in UGRID reader fills it from the layer that the mesh names in its
+        `coordinate_space` attribute, which is what :meth:`_MeshIO.to_file` writes. A driver can
+        pass one too, and get it from :func:`~pyramids.netcdf.ugrid.io.parse_network1d` rather than
+        hand-rolling it.
 
         Once set it travels with the dataset rather than only with a verbatim copy. Measured to
         survive :meth:`copy`, :meth:`set_global_attribute` / :meth:`delete_global_attribute`,
-        every variable and selection derivation that funnels through ``_rebuild``
-        (``variables.with_variable``, ``variables.drop_variables``, ``selection.isel``),
+        every variable and selection derivation that funnels through `_rebuild`
+        (`variables.with_variable`, `variables.drop_variables`, `selection.isel`),
         :meth:`concat`, and :meth:`_MeshSpatial.to_crs` -- the last of which **reprojects** its
         vertices rather than carrying them untouched, so the branch layer never sits in the old
-        CRS inside a dataset claiming the new one. Without the ``_rebuild`` leg a 1D model lost
-        its ``network1d`` the moment a variable was added or a time window selected, which is
+        CRS inside a dataset claiming the new one. Without the `_rebuild` leg a 1D model lost
+        its `network1d` the moment a variable was added or a time window selected, which is
         the defect issue #1752 was filed for.
 
         Returns:
@@ -3125,9 +3113,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ```
 
         See Also:
-            pyramids.netcdf.ugrid.io.parse_network1d: Rebuilds a ``Network`` from a file's
+            pyramids.netcdf.ugrid.io.parse_network1d: Rebuilds a `Network` from a file's
                 branch layer, for a driver to pass here.
-            pyramids.netcdf.ugrid.mesh1d.Mesh1d.to_file: Takes a ``network=`` directly, for a
+            pyramids.netcdf.ugrid.mesh1d.Mesh1d.to_file: Takes a `network=` directly, for a
                 network that was never read from a file.
         """
         return self._network
@@ -7053,6 +7041,133 @@ def _open_multidim(opened_name: str, reported: str, wrap_unreadable: bool) -> An
     if ds is None:  # pragma: no cover - needs gdal.DontUseExceptions() process-wide
         raise ValueError(f"GDAL cannot open file: {reported}")
     return ds
+
+
+def _open_topologies(
+    path: str | Path, wrap_unreadable: bool
+) -> tuple[str, Any, list[MeshTopologyInfo]]:
+    """Open a UGRID NetCDF file and parse every topology it declares.
+
+    Args:
+        path: Path to the file, or a GDAL virtual-filesystem name.
+        wrap_unreadable: As in :func:`_open_multidim`.
+
+    Returns:
+        tuple: The name the file was opened by, the GDAL dataset and the topologies, of which
+        there is at least one.
+
+    Raises:
+        FileNotFoundError: The file does not exist.
+        NoMeshTopologyError: The file declares no UGRID topology.
+    """
+    # A GDAL virtual-filesystem path (/vsimem/, /vsizip/, /vsicurl/, …) is not an OS path:
+    # `Path` would mangle the separators and `exists()` would always be False, so hand
+    # those straight to GDAL and let it report. `from_bytes` reads through /vsimem/.
+    opened_name = str(path)
+    if not opened_name.startswith("/vsi"):
+        opened_name = str(Path(path))
+        if not Path(path).exists():
+            raise FileNotFoundError(
+                f"File not found: {opened_name}"
+            )  # pragma: no cover - `_require_existing_file` runs first on every public route
+
+    ds = _open_multidim(opened_name, opened_name, wrap_unreadable)
+    rg = ds.GetRootGroup()
+    if rg is None:  # pragma: no cover - no multidim driver answers None here
+        # Kept as a clear message rather than letting `parse_ugrid_topology(None)`
+        # raise an AttributeError, though every multidim driver that opens a file
+        # does expose a root group.
+        raise ValueError(f"Cannot get root group from: {opened_name}")
+    topologies = parse_ugrid_topology(rg)
+    if not topologies:
+        raise NoMeshTopologyError(f"No UGRID mesh topology found in: {opened_name}")
+    return opened_name, ds, topologies
+
+
+def _is_1d(topo_info: MeshTopologyInfo) -> bool:
+    """Whether a topology is read as a `Mesh1d`.
+
+    A file that declares dimension 1 and faces all the same holds a surface mesh, and is read as one.
+    """
+    return topo_info.topology_dimension == 1 and not topo_info.face_node_var
+
+
+def _pick_topology(
+    topologies: list[MeshTopologyInfo],
+    mesh_name: str | None,
+    path: str,
+    only_1d: bool = False,
+) -> MeshTopologyInfo:
+    """Choose the topology to read: the named one, or the first mesh of the file.
+
+    A file may declare several meshes. The default stays the first one, as changing that would
+    silently alter every existing caller, but `mesh_name` picks any of them, and `read_all` reads
+    them all.
+
+    A branch layer that another mesh lies along (its `coordinate_space`) is passed over by default.
+    It comes first in the file, and it says where that mesh runs; it is not the mesh.
+
+    Args:
+        topologies: What the file declares, in order.
+        mesh_name: The name asked for, or `None`.
+        path: The file, named in the errors.
+        only_1d: Whether only a 1D mesh will do.
+
+    Returns:
+        MeshTopologyInfo: The topology to read.
+
+    Raises:
+        ValueError: The file declares no topology of that name.
+        NoMeshTopologyError: A 1D mesh is asked for, and there is none (of that name).
+    """
+    available = [topo.mesh_name for topo in topologies]
+    if mesh_name is None:
+        layers = {topo.coordinate_space for topo in topologies}
+        meshes = [topo for topo in topologies if topo.mesh_name not in layers]
+        candidates = meshes or topologies
+    else:
+        candidates = [topo for topo in topologies if topo.mesh_name == mesh_name]
+        if not candidates:
+            raise ValueError(
+                f"No UGRID topology named {mesh_name!r} in {path}; it declares "
+                f"{available}."
+            )
+    if only_1d:
+        candidates = [topo for topo in candidates if _is_1d(topo)]
+        if not candidates:
+            wrong = "" if mesh_name is None else f", and {mesh_name!r} is not one"
+            raise NoMeshTopologyError(
+                f"There is no 1D mesh to read in {path}: it declares {available}{wrong}. Read a "
+                f"2D mesh with MeshDataset.read_file."
+            )
+    return candidates[0]
+
+
+def _read_mesh(
+    rg: gdal.Group, topo_info: MeshTopologyInfo
+) -> tuple[Mesh2d | Mesh1d, Network | None]:
+    """Build the mesh a topology declares, and the branch layer it lies along.
+
+    Args:
+        rg: GDAL root group of the file.
+        topo_info: The parsed topology.
+
+    Returns:
+        tuple: A `Mesh1d` or a `Mesh2d`, by the dimension the file declares. Beside a `Mesh1d` the
+        branch layer it names, or `None` when it names none or the file does not hold it.
+    """
+    # Local import: `mesh1d` imports `MeshDataset` from this module (dataset <-> mesh1d).
+    from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+    mesh: Mesh2d | Mesh1d
+    network = None
+    if _is_1d(topo_info):
+        mesh = Mesh1d._from_gdal_group(rg, topo_info)
+        if topo_info.coordinate_space:
+            network = parse_network1d(rg, topo_info.coordinate_space)
+    else:
+        mesh = Mesh2d._from_gdal_group(rg, topo_info)
+    return mesh, network
 
 
 def _element_dimension_names(rg: gdal.Group, topo_info: MeshTopologyInfo) -> set[str]:

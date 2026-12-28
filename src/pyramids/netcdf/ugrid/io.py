@@ -92,6 +92,22 @@ class _MeshArrayScan:
         """Names of the arrays captured by the scan, in listing order."""
         return list(self._arrays)
 
+    @property
+    def hidden(self) -> list[str]:
+        """Names GDAL leaves out of its listing, in file order: a scalar, such as a topology variable.
+
+        A scalar that shares its name with a dimension is not among them. It is no topology, and
+        opening one makes GDAL fail with an HDF error on every later read of the file, as ADCIRC
+        output shows.
+        """
+        listed = self.rg.GetMDArrayNames(["SHOW_ALL=YES"]) or []
+        dimensions = {dim.GetName() for dim in self.rg.GetDimensions() or []}
+        return [
+            name
+            for name in listed
+            if name not in self._arrays and name not in dimensions
+        ]
+
     def open(self, name: str) -> gdal.MDArray | None:
         """Return a scanned array, falling back to a guarded open for names off the list."""
         arr = self._arrays.get(name)
@@ -120,6 +136,45 @@ def _split_coord_pair(attrs: dict, key: str) -> tuple[str | None, str | None]:
     return x, y
 
 
+#: How CF marks a coordinate variable as the x or the y one: its `axis`, or one of these standard names.
+_XY_STANDARD_NAMES = {
+    "X": ("projection_x_coordinate", "longitude", "grid_longitude"),
+    "Y": ("projection_y_coordinate", "latitude", "grid_latitude"),
+}
+
+
+def _network_coord_pair(
+    scan: _MeshArrayScan, attrs: dict, key: str
+) -> tuple[str | None, str | None]:
+    """The x and the y among the coordinates a 1D topology lists, or `(None, None)`.
+
+    A mesh that lies along a branch layer may list the branch number and the offset of each node
+    before x and y, or instead of them, as D-Flow FM does. The first two names are then no
+    position, so x and y are told by their CF attributes. Without those, the first two names are
+    taken only if the mesh names no branch layer (`coordinate_space`).
+
+    Args:
+        scan: One-pass scan of the root group's arrays and their attributes.
+        attrs: The attributes of the topology variable.
+        key: `"node_coordinates"` or `"edge_coordinates"`.
+
+    Returns:
+        tuple: The two variable names, or `(None, None)` when the file gives no x and y.
+    """
+    found: dict[str, str] = {}
+    listed = attrs.get(key)
+    for name in listed.split() if isinstance(listed, str) else []:
+        own = scan.attrs_of(name)
+        for axis, standard_names in _XY_STANDARD_NAMES.items():
+            if own.get("axis") == axis or own.get("standard_name") in standard_names:
+                found.setdefault(axis, name)
+    pair: tuple[str | None, str | None] = found.get("X"), found.get("Y")
+    if None in pair:
+        placed = "coordinate_space" in attrs
+        pair = (None, None) if placed else _split_coord_pair(attrs, key)
+    return pair
+
+
 def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
     """Detect and parse all UGRID mesh topologies from a GDAL root group.
 
@@ -130,7 +185,8 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
        `node_coordinates` attributes (older files without cf_role).
     3. Scalar check: GDAL may filter 0-dimensional arrays from
        `GetMDArrayNames()`. Explicitly try `OpenMDArray(name)` for
-       variable names found in other variables' `mesh` attributes.
+       variable names found in other variables' `mesh` attributes, and
+       for 1D topologies that no variable names.
 
     Args:
         rg: GDAL root group from a multidimensional NetCDF file.
@@ -138,6 +194,8 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
     Returns:
         List of MeshTopologyInfo, one per mesh found in the file.
         Most files have exactly one mesh. Empty list if no UGRID topology.
+        The order is that of the file, except that a 1D topology found only
+        because it is one comes last.
     """
     topologies: list[MeshTopologyInfo] = []
     scan = _MeshArrayScan(rg)
@@ -160,12 +218,17 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
 def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
     """Mesh-topology variables mapped to their (already-opened) MDArrays.
 
-    Includes variables tagged ``cf_role=mesh_topology`` or carrying the ``topology_dimension`` +
-    ``node_coordinates`` pair, plus externally-referenced meshes. Returning the opened arrays lets
+    Includes variables tagged `cf_role=mesh_topology` or carrying the `topology_dimension` +
+    `node_coordinates` pair, plus externally-referenced meshes. Returning the opened arrays lets
     the caller parse them without re-opening each one.
+
+    GDAL does not list a scalar topology variable, so one is found through the variables that name
+    it in their `mesh` attribute. A 1D file may have none: a D-Flow FM network file holds a mesh and
+    no results. A 1D topology is therefore looked up by itself as well, after the others.
     """
     mesh_arrays: dict[str, gdal.MDArray] = {}
-    referenced_meshes: set[str] = set()
+    # A dict for its order: with a set, the first mesh of a file changed from one run to the next.
+    referenced_meshes: dict[str, None] = {}
     scanned_names = scan.names
     for name in scanned_names:
         attrs = scan.attrs[name]
@@ -173,12 +236,18 @@ def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
             mesh_arrays[name] = scan.open(name)
         mesh_ref = attrs.get("mesh")
         if isinstance(mesh_ref, str) and mesh_ref not in scanned_names:
-            referenced_meshes.add(mesh_ref)
+            referenced_meshes[mesh_ref] = None
 
-    for mesh_name in referenced_meshes - set(mesh_arrays):
+    hidden = scan.hidden
+    in_file_order = [name for name in hidden if name in referenced_meshes]
+    for mesh_name in dict.fromkeys([*in_file_order, *referenced_meshes]):
         md_arr = scan.open(mesh_name)
         if md_arr is not None and "node_coordinates" in _read_attributes(md_arr):
             mesh_arrays[mesh_name] = md_arr
+    for name in hidden:
+        attrs = {} if name in mesh_arrays else scan.attrs_of(name)
+        if is_mesh_topology(attrs) and attrs.get("topology_dimension") == 1:
+            mesh_arrays[name] = scan.open(name)
     return mesh_arrays
 
 
@@ -326,6 +395,13 @@ def _parse_single_topology(
 
         face_x_var, face_y_var = _split_coord_pair(attrs, "face_coordinates")
         edge_x_var, edge_y_var = _split_coord_pair(attrs, "edge_coordinates")
+        if topo_dim == 1:
+            node_x, node_y = _network_coord_pair(scan, attrs, "node_coordinates")
+            # Empty rather than dropped: the reader can then say what this mesh lacks.
+            node_x_var, node_y_var = node_x or "", node_y or ""
+            edge_x_var, edge_y_var = _network_coord_pair(
+                scan, attrs, "edge_coordinates"
+            )
 
         data_variables: dict[str, str] = {}
         for var_name in scan.names:
@@ -354,6 +430,7 @@ def _parse_single_topology(
             edge_y_var=edge_y_var,
             data_variables=data_variables,
             crs_wkt=crs_wkt,
+            coordinate_space=cast(str | None, attrs.get("coordinate_space")),
         )
 
     return result

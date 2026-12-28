@@ -12,10 +12,13 @@ from typing import Any
 
 import numpy as np
 import shapely
+from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString
 
+from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.models import MeshTopologyInfo
 
 
 class MeshBase:
@@ -104,6 +107,59 @@ class MeshBase:
                 parsed = CRS.from_wkt(wkt)
         if parsed is not None:
             self.crs = parsed
+
+    @classmethod
+    def _read_nodes(
+        cls, rg: gdal.Group, topo_info: MeshTopologyInfo
+    ) -> tuple[np.typing.NDArray, np.typing.NDArray, CRS | None]:
+        """Read the nodes a file declares for a mesh, and their CRS.
+
+        Args:
+            rg: GDAL root group of the file.
+            topo_info: The parsed topology, which names the coordinate variables.
+
+        Returns:
+            tuple: The x and the y of every node, and the CRS. The CRS is `None` when the file
+            declares none, or one that cannot be parsed.
+
+        Raises:
+            ValueError: A coordinate variable cannot be read.
+        """
+        node_x = cls._read_coord_array(rg, topo_info.node_x_var)
+        node_y = cls._read_coord_array(rg, topo_info.node_y_var)
+        if node_x is None or node_y is None:
+            raise ValueError(
+                f"Cannot read node coordinate arrays: "
+                f"{topo_info.node_x_var}, {topo_info.node_y_var}"
+            )
+        crs = None
+        if topo_info.crs_wkt:
+            with suppress(Exception):
+                crs = CRS.from_wkt(topo_info.crs_wkt)
+        return node_x, node_y, crs
+
+    @staticmethod
+    def _read_connectivity(
+        rg: gdal.Group, var_name: str | None, role: str
+    ) -> Connectivity | None:
+        """Read an optional UGRID connectivity array from a GDAL group.
+
+        Returns `None` when the variable name is empty or the array cannot be
+        opened, otherwise a :class:`Connectivity` tagged with `role`.
+        """
+        arr = open_mdarray(rg, var_name) if var_name else None
+        return None if arr is None else Connectivity._from_gdal_array(arr, role)
+
+    @staticmethod
+    def _read_coord_array(rg: gdal.Group, var_name: str | None) -> np.ndarray | None:
+        """Read a coordinate array from a GDAL group, as `float64` in physical units.
+
+        Returns `None` when the variable name is empty or the array cannot be
+        opened or read.
+        """
+        arr = open_mdarray(rg, var_name) if var_name else None
+        values = None if arr is None else read_unpacked(arr)
+        return None if values is None else values.astype(np.float64)
 
     def _node_points(self) -> list:
         """One Point per node.

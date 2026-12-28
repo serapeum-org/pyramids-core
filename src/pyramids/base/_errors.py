@@ -458,10 +458,11 @@ class UnsupportedMeshFormatError(FileFormatNotSupportedError):
 
 
 class NoMeshTopologyError(_PyramidsError, ValueError):
-    """A file opened as NetCDFBase but declares no UGRID mesh topology.
+    """A file opened as NetCDFBase but has no UGRID mesh the built-in reader can build.
 
     Raised by the built-in reader when GDAL opens a file but it carries no
-    UGRID topology at all -- as a 3Di or TUFLOW FV `.nc` result does. Its own
+    UGRID topology at all -- as a 3Di or TUFLOW FV `.nc` result does -- or a 1D
+    topology without edges, or without x and y for its nodes. Its own
     subtype rather than a bare `ValueError` so `MeshDataset.read_file` can fall
     back to a driver claiming the NetCDF suffix on **this** failure alone,
     without also catching a wrong `mesh_name` or a GDAL open error.

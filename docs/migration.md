@@ -1506,6 +1506,22 @@ drop step 0, and `drop_isel(4)` step 1. An index outside the time axis now raise
 read `True` and `False` as positions 1 and 0, so `drop_isel([True, False, False])` dropped steps 0 and 1. Pass
 `np.flatnonzero(mask)`.
 
+**A 1D UGRID file can be read without a plugin.** `MeshDataset.read_file` on a file with a 1D mesh, such as the one
+`to_file` writes for a river, used to raise `ValueError: Cannot read face_node_connectivity`. It now returns the mesh as
+a `Mesh1d`, with its variables and its `network1d` branch layer
+([#2099](https://github.com/serapeum-org/pyramids-core/issues/2099)). `Mesh1d.read_file` reads the topology of the same
+file. What changes for existing code:
+
+- `Mesh1d.read_file(path, driver="ugrid")` reads with the built-in reader, where it used to be refused. Without a
+  `driver`, an installed plugin that claims the file still comes first.
+- `MeshDataset.mesh_names` also lists a 1D mesh that no variable in the file refers to, after the others.
+- **The first mesh is always the same one.** In a file with several meshes that keeps them in scalar variables, as
+  D-Flow FM does, the order of the meshes changed from one run to the next, and with it the mesh that `read_file` took.
+  It is now the order of the file.
+- `MeshDataset.read_all` leaves out a 1D mesh it cannot build, with a warning, instead of failing for the whole file.
+- A mesh that names a coordinate variable the file does not hold, such as `mesh2d_edge_x`, is read without it. It used
+  to raise `RuntimeError`.
+
 **A mesh refuses `Footprint(band=...)` and `Footprint(max_samples=...)`.** `mesh.io.to_stac_item` used to ignore both
 when it outlined the data (`mode="data"`), so the item looked as if they had been applied. They now raise `ValueError`.
 Remove them, and choose the data to outline with `variable_name`. A raster is not affected
