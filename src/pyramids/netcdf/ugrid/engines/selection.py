@@ -1,24 +1,23 @@
-"""Selection / reduction engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.selection``).
+"""Selection / reduction engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (`mesh.selection`).
 
-Owns the largest mesh capability family -- the label/position selectors (``sel`` / ``isel`` /
-``sel_layer`` / ``isel_layer`` / ``collapse_layer``), the along-time reductions and scans
-(``reduce`` / ``coarsen`` / ``rolling`` / ``cumsum`` / ``cumprod`` / ``diff`` / ``argmax`` /
-``argmin`` / ``idxmax`` / ``idxmin`` / ``weighted`` / ``rank``), the calculus family
-(``differentiate`` / ``integrate`` / ``cumulative_integrate``), the gap / reshape helpers
-(``dropna`` / ``ffill`` / ``bfill`` / ``interpolate_na`` / ``shift`` / ``sortby`` / ``squeeze`` /
-``head`` / ``tail`` / ``thin``), the fits (``polyfit`` / ``curvefit``) and the calendar /
-time-axis relabelling (``convert_calendar`` / ``interp_calendar`` / ``interp_like`` /
-``interp_time``). It mirrors the raster selection/reduction surface; the flat ``mesh.<name>``
+Owns the largest mesh capability family -- the label/position selectors (`sel` / `isel` /
+`sel_layer` / `isel_layer` / `collapse_layer`), the along-time reductions and scans
+(`reduce` / `coarsen` / `rolling` / `cumsum` / `cumprod` / `diff` / `argmax` /
+`argmin` / `idxmax` / `idxmin` / `weighted` / `rank`), the calculus family
+(`differentiate` / `integrate` / `cumulative_integrate`), the gap / reshape helpers
+(`dropna` / `ffill` / `bfill` / `interpolate_na` / `shift` / `sortby` / `squeeze` /
+`head` / `tail` / `thin`), the fits (`polyfit` / `curvefit`) and the calendar /
+time-axis relabelling (`convert_calendar` / `interp_calendar` / `interp_like` /
+`interp_time`). It mirrors the raster selection/reduction surface; the flat `mesh.<name>`
 methods remain as deprecating facades that delegate here.
 
-Several methods lean on module-level helpers that live in ``ugrid.dataset`` (the reduction
-grouping, the static-variable rebuild, the per-variable time coordinate, the calendar planners)
-or on constants defined there; those methods cannot move their body into this module without a
-cycle (``dataset`` imports this engine for its ``selection`` accessor), so they keep their body
-on :class:`MeshDataset` as a ``_<name>_impl`` method and this engine delegates to it. The rest
-carry their body here, pulling what they need from :mod:`pyramids.base._reductions`,
-:mod:`pyramids.base._timeseries` and the mesh-local :mod:`pyramids.netcdf.ugrid._facades`
-helpers, none of which imports ``ugrid.dataset``.
+Several methods lean on module-level helpers that live in `ugrid.dataset` (the reduction grouping,
+the time-stamp conversions) or on constants defined there; those methods cannot move their body
+into this module without a cycle (`dataset` imports this engine for its `selection` accessor), so
+they keep their body on :class:`MeshDataset` as a `_<name>_impl` method and this engine delegates
+to it. The rest carry their body here, pulling what they need from
+:mod:`pyramids.base._reductions`, :mod:`pyramids.base._timeseries` and the mesh-local
+:mod:`pyramids.netcdf.ugrid._facades` helpers, none of which imports `ugrid.dataset`.
 """
 
 from __future__ import annotations

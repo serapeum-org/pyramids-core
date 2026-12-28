@@ -200,6 +200,12 @@ claim to cover almost the whole globe, and the item of a global grid with longit
 width. A mesh was affected too. Their `bbox` and `geometry` are now right, so publish such items again. Items of
 rasters away from the meridian are unchanged ([#2071](https://github.com/serapeum-org/pyramids-core/issues/2071)).
 
+**`merge_rasters` no longer writes false zeros around a reprojected raster.** When a file declares no no-data value, or
+one its data type cannot store (`NaN` in an integer file), the corners that reprojecting leaves empty used to be merged
+as `0`. They overwrote other tiles, won every `min`, and pulled `mean` down. They are gaps now, and a mosaic with such
+corners declares a no-data value for them. Rebuild a mosaic that was made from such tiles in different CRSs
+([#2054](https://github.com/serapeum-org/pyramids-core/issues/2054)).
+
 **One tolerance decides when an edge is on a grid line: a millionth of a cell.** `io.read_array(bbox=...)`,
 `spatial.crop(bbox=...)` and `Dataset.from_features(snap_to_template=True)` used a billionth, and `merge_rasters` a
 millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding

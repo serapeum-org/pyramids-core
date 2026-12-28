@@ -495,11 +495,13 @@ class TestTheSameCallMeansTheSameThing:
 #: The option lists each side declares for itself (#2037): the name, the cube's module and the
 #: mesh's. They are kept apart because the two trees are, and equal because the API is one.
 TWIN_OPTIONS = [
-    ("_BOUNDARIES", cube_selection, mesh_dataset),
     ("_DIFF_LABELS", cube_selection, mesh_selection),
-    ("_INTERP_KINDS", cube_selection, mesh_dataset),
     ("_ROLLING_EXP_HOWS", cube_selection, mesh_selection),
 ]
+
+#: The option lists the mesh takes from the cube (#2061). Its dataset module already imported
+#: `_INTERP_MIN_POINTS`, the table keyed on `_INTERP_KINDS`, so a second copy kept nothing apart.
+SHARED_OPTIONS = ["_BOUNDARIES", "_INTERP_KINDS"]
 
 
 def _declared_at(module, name: str) -> str:
@@ -518,6 +520,14 @@ class TestTheOptionListsAgree:
         assert getattr(cube, name) == getattr(mesh_side, name), (
             f"{name} differs between {_declared_at(cube, name)} and "
             f"{_declared_at(mesh_side, name)}"
+        )
+
+    @pytest.mark.parametrize("name", SHARED_OPTIONS)
+    def test_a_shared_list_is_not_declared_again(self, name):
+        """Comparing values would pass for a copy, which can then drift."""
+        assert getattr(mesh_dataset, name) is getattr(cube_selection, name), (
+            f"{name} is declared again at {_declared_at(mesh_dataset, name)}. Import it from "
+            "netcdf/engines/selection.py."
         )
 
     @pytest.mark.parametrize(

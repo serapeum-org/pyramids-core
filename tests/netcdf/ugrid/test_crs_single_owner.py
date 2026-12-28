@@ -23,7 +23,7 @@ def _square_mesh(epsg: int | None = None) -> MeshDataset:
 class TestCrsSingleOwner:
     """Every geometry export reads the dataset CRS, so they all agree -- even across derivations."""
 
-    @pytest.mark.plot  # contour_* goes through require_cleopatra; fails extras-free without this
+    @pytest.mark.plot  # contour_* needs matplotlib, which the viz extra brings
     def test_from_arrays_drives_contour_from_the_dataset_crs(self):
         """``from_arrays(epsg=)`` gives the dataset a CRS, so contour is not CRS-less."""
         ds = _square_mesh(epsg=4326)

@@ -4138,6 +4138,8 @@ class _IO(_Engine["Dataset"]):
         # Build overviews using nearest neighbor resampling
         # NEAREST is the resampling method used. Other methods include AVERAGE, GAUSS, etc.
         self._ds.raster.BuildOverviews(resampling_method, overview_levels)
+        # A read-only dataset writes them to an `.ovr` file straight away.
+        self._ds._unwritten_overviews = self._ds._access != "read_only"
 
     def recreate_overviews(self, resampling_method: str = "nearest") -> None:
         """Recreate overviews for the dataset.
@@ -4573,10 +4575,8 @@ class _IO(_Engine["Dataset"]):
         geotransform is not the one GDAL reports, and any level GDAL refuses to
         describe.
 
-        The lazy form reads the file as it is on disk. Levels built into a GeoTIFF
-        opened with `read_only=False` are not there until that dataset is closed: until
-        then they read as no-data here, or as 0 where none is declared. Close and reopen
-        it before calling this.
+        Levels built into a file opened with `read_only=False` are not in the file until
+        that dataset is closed, so until then they are copied into memory too.
 
         The result is a **read-only view** of the parent's pixels: it is detached from
         the parent handle and carries its own GDAL handle, which the caller owns and
@@ -4696,12 +4696,15 @@ class _IO(_Engine["Dataset"]):
         its own from the coordinate arrays, and the two can differ.
 
         The level is opened without the dataset's open options, so the name is checked
-        without them too.
+        without them too. Levels this dataset has built and not written yet are only on
+        the open handle, so the file cannot give them.
 
         Returns:
             str | None: A name that reopens to the same grid, or `None` to materialise.
         """
-        name = self._ds._reopenable_name(with_open_options=False)
+        name = None
+        if not self._ds._unwritten_overviews:
+            name = self._ds._reopenable_name(with_open_options=False)
         if name is not None and not np.allclose(
             self._ds.raster.GetGeoTransform(),
             tuple(self._ds.geotransform),

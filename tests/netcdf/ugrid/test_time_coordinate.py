@@ -178,7 +178,7 @@ class TestFittedDimensionNames:
 
     def test_existing_names_have_only_the_time_axis_replaced(self):
         """A variable read from a file carries real dimension names, which must survive."""
-        from pyramids.netcdf.ugrid.dataset import _fitted_dimensions
+        from pyramids.netcdf.ugrid.models import _fitted_dimensions
 
         ds = _temporal_mesh()
         var = ds["depth"]
@@ -191,7 +191,7 @@ class TestFittedDimensionNames:
     def test_names_are_synthesised_when_the_variable_carries_none(self):
         """A variable a driver built may have no names, so they are invented - and none of them
         may match the time-name patterns, or the fallback bug comes straight back."""
-        from pyramids.netcdf.ugrid.dataset import _fitted_dimensions
+        from pyramids.netcdf.ugrid.models import _fitted_dimensions
 
         ds = MeshDataset.from_arrays(
             node_x=_NODE_X,
@@ -208,7 +208,7 @@ class TestFittedDimensionNames:
     def test_a_middle_axis_gets_a_placeholder_name(self):
         """A layered fit is 3-D, so the axis between the fit axis and the elements needs a
         name of its own - and it must not look like a time axis either."""
-        from pyramids.netcdf.ugrid.dataset import _fitted_dimensions
+        from pyramids.netcdf.ugrid.models import _fitted_dimensions
 
         ds = MeshDataset.from_arrays(
             node_x=_NODE_X,

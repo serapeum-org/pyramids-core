@@ -30,7 +30,7 @@ from pyproj import CRS as PyProjCRS
 from shapely.geometry import LineString
 
 from pyramids.netcdf.cf import write_global_attributes
-from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_1d2d
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d

@@ -12,8 +12,10 @@ is a silently wrong answer rather than a crash.
 
 import numpy as np
 import pytest
+import shapely
 
-from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid import Mesh2d, MeshDataset
+from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
@@ -218,15 +220,10 @@ class TestHalfPaddedRow:
 
 
 class TestMeshEdgeLinestringsHalfPaddedRow:
-    """`MeshDataset._edge_linestrings` has the identical fallback and the identical defect."""
+    """A surface mesh with a half-padded edge table exports it as a network does."""
 
     def test_a_one_node_edge_row_becomes_empty(self):
-        """The mesh-side converter must not raise either.
-
-        Test scenario:
-            The two implementations mirror each other, so fixing one and leaving the other is
-            the sibling problem this review round keeps finding.
-        """
+        """The mesh-side converter must not raise either."""
         mesh = MeshDataset.from_arrays(
             node_x=np.array([0.0, 1.0, 1.0, 0.0]),
             node_y=np.array([0.0, 0.0, 1.0, 1.0]),
@@ -250,3 +247,73 @@ class TestMeshEdgeLinestringsHalfPaddedRow:
             f"a row with one real node describes no edge, got "
             f"{frame.geometry.iloc[1].wkt}"
         )
+
+
+class TestAMeshAndANetworkDrawTheSameEdges:
+    """`MeshDataset` and `Mesh1d` export one set of nodes and edges alike (#2062)."""
+
+    NODES = (np.array([0.0, 1.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0, 1.0]))
+
+    @staticmethod
+    def _both(edges, fill) -> tuple[MeshDataset, Mesh1d]:
+        """A surface mesh and a network on the same nodes, with the same edge table."""
+
+        def table() -> Connectivity:
+            return Connectivity(np.array(edges), fill, "edge_node_connectivity", 0)
+
+        nodes = TestAMeshAndANetworkDrawTheSameEdges.NODES
+        faces = Connectivity(np.array([[0, 1, 2, 3]]), -1, "face_node_connectivity", 0)
+        mesh = Mesh2d(*nodes, faces, edge_node_connectivity=table())
+        dataset = MeshDataset(mesh=mesh, data_variables={}, global_attributes={})
+        return dataset, Mesh1d(*nodes, table())
+
+    @pytest.mark.parametrize(
+        ("edges", "fill", "expected"),
+        [
+            (
+                [[2, 3], [0, 1]],
+                -1,
+                ["LINESTRING (1 1, 0 1)", "LINESTRING (0 0, 1 0)"],
+            ),
+            ([[1, 3]], None, ["LINESTRING (1 0, 0 1)"]),
+            (
+                [[0, 1], [2, -1], [-1, -1], [3, 0]],
+                -1,
+                [
+                    "LINESTRING (0 0, 1 0)",
+                    "LINESTRING EMPTY",
+                    "LINESTRING EMPTY",
+                    "LINESTRING (0 1, 0 0)",
+                ],
+            ),
+            (np.empty((0, 2), dtype=int), -1, []),
+        ],
+        ids=["two edges", "one edge, no fill", "padded rows", "no edges"],
+    )
+    def test_edges(self, edges, fill, expected):
+        """One line per declared row, in order; a row with fewer than two nodes is empty."""
+        dataset, network = self._both(edges, fill)
+        assert [line.wkt for line in dataset._build_geometries("edge")] == expected
+        assert [
+            line.wkt for line in network.to_geodataframe("edge").geometry
+        ] == expected
+
+    def test_nodes(self):
+        dataset, network = self._both([[0, 1]], -1)
+        expected = ["POINT (0 0)", "POINT (1 0)", "POINT (1 1)", "POINT (0 1)"]
+        assert [point.wkt for point in dataset._build_geometries("node")] == expected
+        assert [
+            point.wkt for point in network.to_geodataframe("node").geometry
+        ] == expected
+
+    @pytest.mark.parametrize(
+        ("location", "builder"),
+        [("edge", "_edge_linestrings"), ("node", "_node_points")],
+    )
+    def test_there_is_one_builder(self, monkeypatch, location, builder):
+        """Both exports reach the one on the base class, so a fix to it reaches both."""
+        dataset, network = self._both([[0, 1]], -1)
+        point = shapely.Point(7, 7)
+        monkeypatch.setattr(MeshBase, builder, lambda *args: [point])
+        assert dataset._build_geometries(location) == [point]
+        assert network.to_geodataframe(location).geometry.tolist() == [point]

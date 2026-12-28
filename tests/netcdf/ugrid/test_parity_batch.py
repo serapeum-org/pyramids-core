@@ -14,7 +14,7 @@ import pytest
 
 import pyramids.netcdf.ugrid.dataset as mesh_module
 from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
-from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid import MeshDataset, _drivers
 from pyramids.netcdf.ugrid._drivers import UnsupportedMeshFormatError
 from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
 
@@ -730,7 +730,7 @@ class TestOpenMfdataset:
             capabilities = frozenset({"read", "read_data", "needs_mesh"})
 
         monkeypatch.setattr(
-            mesh_module, "mesh_drivers", lambda: {"results_only": _ResultsOnly()}
+            _drivers, "mesh_drivers", lambda: {"results_only": _ResultsOnly()}
         )
 
         def _boom():
