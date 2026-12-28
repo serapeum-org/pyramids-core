@@ -19,11 +19,21 @@ def _seven(values: np.ndarray) -> np.ndarray:
     return values * 0 + 7
 
 
+@pytest.fixture(params=["as read", "copied", "computed"])
+def made(request):
+    """How the variable was made: only the first kind is a view of its file."""
+    return {
+        "as read": lambda variable: variable,
+        "copied": lambda variable: variable.copy(),
+        "computed": lambda variable: variable + 1,
+    }[request.param]
+
+
 @pytest.fixture(params=["one band dimension", "two band dimensions"])
-def variable(request, tmp_path):
-    """A variable of 3 steps, or `temperature` on 4 times and 3 levels, read from a file."""
+def variable(request, made, tmp_path):
+    """A variable of 3 steps, or `temperature` on 4 times and 3 levels."""
     if request.param == "two band dimensions":
-        return NetCDF.read_file(FIXTURE).get_variable("temperature")
+        return made(NetCDF.read_file(FIXTURE).get_variable("temperature"))
     path = tmp_path / "steps.nc"
     NetCDF.from_array(
         np.arange(3 * 4 * 5.0).reshape(3, 4, 5),
@@ -31,7 +41,7 @@ def variable(request, tmp_path):
         variable_name="v",
         dims=ExtraDimensions(name="step", values=[1.0, 2.0, 3.0]),
     ).to_file(str(path))
-    return NetCDF.read_file(path).get_variable("v")
+    return made(NetCDF.read_file(path).get_variable("v"))
 
 
 def test_the_variable_is_what_the_call_returns_when_not_in_place(variable):
@@ -45,6 +55,7 @@ def test_the_variable_is_what_the_call_returns_when_not_in_place(variable):
     assert variable.read_array(window=[0, 0, 2, 3]).shape == (3, 2)
     assert variable._band_dim_names == expected._band_dim_names == ()
     assert variable._band_dim_sizes == expected._band_dim_sizes == ()
+    assert variable.dimension_names == expected.dimension_names
     with pytest.raises(ValueError, match="at least one non-spatial dimension"):
         variable.isel(time=0)
 
@@ -57,8 +68,17 @@ def test_what_follows_works_on_the_one_band(variable, tmp_path):
     assert np.nanmax(variable.resample(2.0).read_array()) == 7
     path = tmp_path / "saved.nc"
     variable.to_file(str(path))
-    saved = NetCDF.read_file(path).get_variable(variable._source_var_name)
+    container = NetCDF.read_file(path)
+    saved = container.get_variable(container.variable_names[0])
     assert np.nanmax(saved.read_array()) == 7
+
+
+def test_the_band_that_is_left_can_be_labelled(variable):
+    """It was refused: `time` was taken for an axis of the grid, because it was still listed."""
+    variable.analysis.apply(_seven, band=1, inplace=True)
+    labelled = variable.expand_dims("time")
+    assert labelled._band_dim_names == ("time",)
+    assert labelled.read_array(squeeze=False).shape[0] == 1
 
 
 def test_the_labels_stay_when_every_band_does(variable):
@@ -68,3 +88,27 @@ def test_the_labels_stay_when_every_band_does(variable):
     assert (variable._band_dim_names, variable._band_dim_sizes) == (names, sizes)
     assert variable.read_array(squeeze=False).shape[: len(sizes)] == sizes
     assert variable.isel(**{names[0]: 1}).read_array().max() == 7
+
+
+@pytest.mark.parametrize("names", [("step",), ()], ids=["one", "two"])
+def test_a_band_added_in_place_leaves_the_labels_that_still_hold(names):
+    """One label per band names the first bands still. Two per band cannot shape one band more."""
+    values = np.arange(3 * 4 * 5.0).reshape((3, 4, 5) if names else (3, 1, 4, 5))
+    dims = [("step", [1.0, 2.0, 3.0]), ("level", [500.0])][: 1 if names else 2]
+    variable = (
+        NetCDF.from_array(
+            values,
+            geo_ref=GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326),
+            variable_name="v",
+            dims=ExtraDimensions(dims=dims),
+        )
+        .get_variable("v")
+        .copy()
+    )
+    variable.bands.add_band(np.full((4, 5), 7.0), inplace=True)
+    assert variable._band_dim_names == names
+    assert variable.read_array().shape == (4, 4, 5)
+    if names:
+        np.testing.assert_array_equal(
+            variable.isel(step=1).read_array().squeeze(), values[1]
+        )

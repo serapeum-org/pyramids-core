@@ -3276,7 +3276,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         A variable whose raster is replaced also stops being a view of its file: it counts as
         copied (`_md_view_materialized`), so a later window read keeps the values of `src`. If `src`
         has another number of bands, as after `apply(band=0, inplace=True)`, the labels of the old
-        bands are dropped.
+        bands are dropped, unless they still name its first bands (`_labels_fit`).
 
         The rebuild measures its geotransform and cell size from `src`, which is not the grid a
         collapsed spatial axis was stamped with, so `_restore_stamped_grid` runs once the
@@ -3318,7 +3318,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # raster is not the one `get_variable` built, and the replaced one must not be kept alive.
             "_store_raster": self._store_raster if src is self._store_raster else None,
         }
-        other_bands = self._is_subset and src.RasterCount != self._band_count
+        labels_fit = src.RasterCount == self._band_count or self._labels_fit(
+            src.RasterCount
+        )
         # Rebuild via the concrete subclass (NetCDF / Variable) so an
         # in-place update never downgrades the instance's type back to the base NetCDFBase.
         new = type(self)(
@@ -3334,8 +3336,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         _flush_prior_handle(self._raster, src)
         self.__dict__.update(new.__dict__)
         self.__dict__.update(preserved)
-        if other_bands:
+        if not labels_fit:
             self._drop_band_dimensions(self)
+            # What is listed here names the axes of the source, band axes included.
+            self._md_array_dims = []
         self._restore_stamped_grid()
         # An engine stored on the instance would point at the discarded `new`. The accessors
         # store none; see `Dataset._update_inplace`.
@@ -13011,6 +13015,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         cube._variable_attrs = {}
         cube._scale = None
         cube._offset = None
+
+    def _labels_fit(self, bands: int) -> bool:
+        """Whether the band labels still describe a raster with another number of bands.
+
+        One label per band goes on naming the first bands when a band is added. With two band
+        dimensions a band has a label from each, and one band more does not fit their grid.
+        """
+        return len(self._band_dim_names) == 1 and bands > self._band_dim_sizes[0]
 
     @staticmethod
     def _drop_band_dimensions(cube: NetCDFBase) -> None:
