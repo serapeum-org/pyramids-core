@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import warnings
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -32,6 +32,7 @@ from pyramids.base._domain import (
 from pyramids.base._dtypes import (
     gdal_to_numpy_type,
 )
+from pyramids.base._packing import STORED_VALUE_TAGS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
@@ -45,6 +46,7 @@ from pyramids.base.remote import (
 from pyramids.dataset._driver import default_creation_options, resolve_output_driver
 from pyramids.dataset._read_settings import read_config
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.ops._geobox_zarr import _CF_REFERENCE_ATTRS
 from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 from pyramids.feature.bbox import normalise_longitude
@@ -66,6 +68,11 @@ _DEFERRED_METHODS = {
         "Use method='mean' for a central value, or 'min'/'max' for an envelope."
     )
 }
+
+# Band metadata that a reduction leaves out even when its sources agree on it. It writes new
+# values, so what describes the stored ones is wrong. And a mosaic does not have the other
+# variables of a netCDF source: with the `grid_mapping` of one it would lose its CRS.
+_NOT_REDUCED = STORED_VALUE_TAGS.union(_CF_REFERENCE_ATTRS)
 
 # Rows per strip for every reduction method. The union grid is reduced one
 # full-width strip at a time so peak memory is O(strip) rather than O(grid).
@@ -501,7 +508,11 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
     return block
 
 
-def _carry_band_info(target: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> None:
+def _carry_band_info(
+    target: gdal.Dataset,
+    sources: Sequence[gdal.Dataset],
+    dropped: Collection[str] = (),
+) -> None:
     """Give the bands of `target` the names and metadata that all of `sources` share.
 
     These are the rules of :func:`gdal.BuildVRT`, which only applies them from GDAL 3.13
@@ -510,10 +521,15 @@ def _carry_band_info(target: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> N
 
     Args:
         target: The raster to describe. What its bands were called before is replaced.
-        sources: The rasters it is made of, each with at least the bands of `target`.
+        sources: The rasters it is made of. One with fewer bands is asked about those.
+        dropped: Metadata keys to leave out as well, in lower case.
     """
     for index in range(1, target.RasterCount + 1):
-        bands = [source.GetRasterBand(index) for source in sources]
+        bands = [
+            source.GetRasterBand(index)
+            for source in sources
+            if index <= source.RasterCount
+        ]
         names = {band.GetDescription() for band in bands}
         first, *others = [band.GetMetadata() for band in bands]
         view = target.GetRasterBand(index)
@@ -523,6 +539,7 @@ def _carry_band_info(target: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> N
                 key: value
                 for key, value in first.items()
                 if not key.startswith("STATISTICS_")
+                and key.lower() not in dropped
                 and all(other.get(key) == value for other in others)
             }
         )
@@ -1851,6 +1868,12 @@ def merge_rasters(
         real `0` (or the type's minimum for Int32) and be folded into the
         result as data.
 
+        Each band keeps its name, and every metadata item, that all merged sources
+        agree on. Statistics are always left out. The reduction methods write new
+        values, so they also leave out what describes the stored ones, such as
+        `scale_factor` and `_FillValue`, and what names another variable of a
+        netCDF source, such as `grid_mapping`. `"count"` leaves out `units` too.
+
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
             implemented, and refused rather than approximated.
@@ -2749,6 +2772,17 @@ def _merge_reduce(
     if no_data_value is not None and method != "count":
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
+    # Before the cells, so that a GeoTIFF is not rewritten for it. A tally has no unit.
+    _carry_band_info(
+        out_ds,
+        [
+            gdal.Open(source.handle)
+            if isinstance(source.handle, str)
+            else source.handle
+            for source in sources
+        ],
+        _NOT_REDUCED | ({"units"} if method == "count" else set()),
+    )
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
         ysize = min(_MERGE_STRIP_ROWS, y_size - yoff)

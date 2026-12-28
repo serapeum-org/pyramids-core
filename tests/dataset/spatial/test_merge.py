@@ -4222,10 +4222,10 @@ class TestBandNamesAndMetadata:
     NAMES = ("B04", "B08")
 
     @staticmethod
-    def _tile(folder, name, left, names=NAMES, metadata=None, cells=None):
+    def _tile(folder, name, left, names=NAMES, metadata=None, cells=None, epsg=4326):
         """Write a two-band 4x4 tile whose first column is `left`, on a shared grid."""
         cells = np.full((2, 4, 4), left, "int16") if cells is None else cells
-        path = write_raster(folder / name, cells, (left, 4))
+        path = write_raster(folder / name, cells, (left, 4), epsg=epsg)
         raster = gdal.Open(path, gdal.GA_Update)
         for index, title in enumerate(names):
             band = raster.GetRasterBand(index + 1)
@@ -4241,7 +4241,7 @@ class TestBandNamesAndMetadata:
         bands = [raster.GetRasterBand(index) for index in (1, 2)]
         return [b.GetDescription() for b in bands], [b.GetMetadata() for b in bands]
 
-    @pytest.mark.parametrize("method", ["first", "last"])
+    @pytest.mark.parametrize("method", merge_mod._MERGE_METHODS)
     def test_they_are_kept_when_gdal_drops_them(self, tmp_path, monkeypatch, method):
         """`BuildVRT` copies neither before GDAL 3.13, which the Windows ARM64 wheel predates."""
         build = gdal.BuildVRT
@@ -4261,7 +4261,7 @@ class TestBandNamesAndMetadata:
         assert names == ["B04", "B08"]
         assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
 
-    @pytest.mark.parametrize("method", ["first", "last"])
+    @pytest.mark.parametrize("method", merge_mod._MERGE_METHODS)
     def test_what_the_tiles_disagree_on_is_left_out(self, tmp_path, method):
         """A name or an item that is true of one tile only says nothing of the mosaic."""
         tiles = [
@@ -4292,7 +4292,7 @@ class TestBandNamesAndMetadata:
         assert names == ["B04", "B08"]
         assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
 
-    @pytest.mark.parametrize("method", ["first", "last"])
+    @pytest.mark.parametrize("method", ["first", "last", "sum"])
     def test_statistics_the_tiles_share_are_left_out(self, tmp_path, method):
         """Two tiles with the same mean overlap into a mosaic with another one."""
         cells = np.tile(np.array([0, 0, 9, 9], "int16"), (2, 4, 1))
@@ -4308,6 +4308,45 @@ class TestBandNamesAndMetadata:
         expected = merged.io.read_array(band=0).mean()
         assert expected != cells.mean()
         assert merged.analysis.stats().iloc[0]["mean"] == pytest.approx(expected)
+
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "count", "mean"])
+    def test_a_reduction_leaves_out_what_describes_stored_values(
+        self, tmp_path, method
+    ):
+        """It writes new cells and its own marker, and a tally has no unit."""
+        stored = {"_FillValue": "3", "scale_factor": "0.01", "VALID_MIN": "1"}
+        kept = {"units": "K", "wavelength": "600"}
+        tiles = [
+            self._tile(tmp_path, name, left, metadata={**stored, **kept})
+            for name, left in (("a.tif", 0), ("b.tif", 2))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        if method == "count":
+            del kept["units"]
+        assert self._read(out) == (["B04", "B08"], [kept, kept])
+
+    @pytest.mark.parametrize("method", ["last", "min"])
+    def test_a_netcdf_mosaic_keeps_its_crs(self, tmp_path, method):
+        """`grid_mapping` names the CRS variable of the tile's own file, not the mosaic's."""
+        tiles = [
+            self._tile(
+                tmp_path, name, left, metadata={"grid_mapping": "crs_x"}, epsg=32632
+            )
+            for name, left in (("a.tif", 0), ("b.tif", 2))
+        ]
+        out = str(tmp_path / "out.nc")
+        merge_rasters(tiles, out, method=method)
+        assert "32632" in gdal.Open(f'NETCDF:"{out}":Band1').GetProjection()
+
+    def test_a_tile_with_fewer_bands_has_a_say_in_those(self, tmp_path):
+        """A reduction accepts one, so describing the mosaic must not fail on it."""
+        one = write_raster(tmp_path / "b.tif", np.full((4, 4), 2, "int16"), (2, 4))
+        out = str(tmp_path / "out.tif")
+        merge_rasters([self._tile(tmp_path, "a.tif", 0), one], out, method="min")
+        names, metadata = self._read(out)
+        assert names == ["", "B08"]
+        assert metadata == [{}, {"wavelength": "800"}]
 
 
 class TestMasksThatCameWithAFile:

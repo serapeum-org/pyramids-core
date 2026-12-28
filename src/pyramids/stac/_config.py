@@ -64,6 +64,7 @@ import numpy as np
 
 from pyramids.base._errors import AssetMetadataWarning
 from pyramids.base._packing import (
+    STORED_VALUE_TAGS,
     _is_identity_packing,
     apply_unpack,
 )
@@ -86,46 +87,6 @@ SECTION_KEYS = ("assets", "aliases", "warnings")
 Every one is optional — a section may configure only aliases, or only a
 `warnings` policy. A key that is *present* and not one of these is a typo
 nothing will ever read, which :func:`resolve_asset_metadata` reports.
-"""
-
-_STORED_VALUE_TAGS = frozenset(
-    {
-        "scale_factor",
-        "add_offset",
-        "_fillvalue",
-        "missing_value",
-        "valid_min",
-        "valid_max",
-        "valid_range",
-        "statistics_minimum",
-        "statistics_maximum",
-        "statistics_mean",
-        "statistics_stddev",
-        "statistics_valid_percent",
-        "statistics_approximate",
-        "statistics_excluded_values",
-        "statistics_skipfactorx",
-        "statistics_skipfactory",
-    }
-)
-"""Band-metadata tags that describe a band's *stored* values, matched casefolded.
-
-:func:`_carry_identity` drops these rather than copying them onto a rebuilt
-raster, because the rebuild changes exactly what they describe:
-
-* `scale_factor` / `add_offset` say how to decode raw counts, and the rebuilt
-  raster's pixels are already decoded (its own GDAL scale/offset are identity,
-  so keeping the CF pair would leave the result contradicting itself);
-* `_FillValue` / `missing_value` name the stored sentinel, which the rebuild
-  replaces with the resolved no-data value (`NaN` once a packing is applied);
-* CF `valid_min` / `valid_max` / `valid_range` are expressed in the stored
-  data's own units and type;
-* GDAL's `STATISTICS_*` are computed over the stored counts, so a cast, a
-  packing, or a new no-data value all invalidate them.
-
-Everything else — `units` (which names the unit the packing decodes *to*),
-`WAVELENGTH`, `BANDWIDTH`, `DESCRIPTION`, a driver's own band tags — identifies
-what the band *is* and stays true, so it is carried verbatim.
 """
 
 
@@ -730,7 +691,7 @@ def _band_identity(metadata: Mapping[str, str]) -> dict[str, str]:
         metadata: One band's default-domain metadata, as the source declares it.
 
     Returns:
-        The same mapping without any key in :data:`_STORED_VALUE_TAGS` (matched
+        The same mapping without any key in :data:`~pyramids.base._packing.STORED_VALUE_TAGS` (matched
         without regard to case, since drivers spell CF tags inconsistently).
 
     Examples:
@@ -747,7 +708,7 @@ def _band_identity(metadata: Mapping[str, str]) -> dict[str, str]:
     return {
         key: value
         for key, value in metadata.items()
-        if key.lower() not in _STORED_VALUE_TAGS
+        if key.lower() not in STORED_VALUE_TAGS
     }
 
 
@@ -769,7 +730,7 @@ def _carry_identity(source: Any, target: Any, units: list[str] | None) -> None:
        multi-asset or `eo:bands`-named raster; without them the result's bands
        come back as `Band_1`, `Band_2`, with no wavelength or description. Only
        the tags that describe what a band **is** travel: every key in
-       :data:`_STORED_VALUE_TAGS` describes the *source's stored values*
+       :data:`~pyramids.base._packing.STORED_VALUE_TAGS` describes the *source's stored values*
        instead — how to decode them (`scale_factor` / `add_offset`), which one
        means "missing" (`_FillValue` / `missing_value`), what range they span
        (`valid_*`) and how they are distributed (`STATISTICS_*`) — and the
@@ -924,7 +885,7 @@ def materialise(
     since a CRS with no EPSG code cannot travel as `epsg`), band names, per-band
     metadata and band units back onto the result. The per-band metadata is
     filtered first: the tags that describe the source's *stored* values rather
-    than the band's identity (:data:`_STORED_VALUE_TAGS` — the CF
+    than the band's identity (:data:`~pyramids.base._packing.STORED_VALUE_TAGS` — the CF
     `scale_factor` / `add_offset` pair, `_FillValue` / `missing_value`,
     `valid_*` and GDAL's `STATISTICS_*`) are dropped, so the result never
     re-publishes a decode instruction for pixels it has already decoded.

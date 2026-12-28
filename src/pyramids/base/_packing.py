@@ -1,4 +1,4 @@
-"""CF packing: the scale and offset of stored values."""
+"""CF packing: the scale and offset of stored values, and the tags that describe them."""
 
 from __future__ import annotations
 
@@ -8,6 +8,41 @@ from typing import Any
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+STORED_VALUE_TAGS = frozenset(
+    {
+        "scale_factor",
+        "add_offset",
+        "_fillvalue",
+        "missing_value",
+        "valid_min",
+        "valid_max",
+        "valid_range",
+        "statistics_minimum",
+        "statistics_maximum",
+        "statistics_mean",
+        "statistics_stddev",
+        "statistics_valid_percent",
+        "statistics_approximate",
+        "statistics_excluded_values",
+        "statistics_skipfactorx",
+        "statistics_skipfactory",
+    }
+)
+"""Band-metadata tags that describe a band's *stored* values, in lower case.
+
+Compare a tag without regard to case, since drivers spell the CF ones inconsistently. An
+operation that writes new values drops these, because it changes exactly what they describe:
+
+* `scale_factor` / `add_offset` say how to decode the stored counts;
+* `_FillValue` / `missing_value` name the stored sentinel;
+* CF `valid_min` / `valid_max` / `valid_range` are expressed in the stored data's own units
+  and type;
+* GDAL's `STATISTICS_*` are computed over the stored values.
+
+Everything else (`units`, which names the unit the packing decodes *to*, `WAVELENGTH`,
+`BANDWIDTH`, `DESCRIPTION`, a driver's own band tags) identifies what the band *is*.
+"""
 
 
 def _is_identity_packing(
