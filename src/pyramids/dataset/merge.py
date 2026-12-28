@@ -1891,11 +1891,12 @@ def merge_rasters(
         result as data.
 
         Each band keeps its name, and every metadata item, that all merged sources
-        agree on. Statistics are always left out. The reduction methods write new
-        values, so they also leave out what describes the stored ones, such as
-        `scale_factor` and `_FillValue`, and what names another variable of a
-        netCDF source, such as `grid_mapping`. They leave out `units` for
-        `"count"`, and for packed sources, whose stored counts they combine.
+        agree on; a netCDF file has no place for the name. Statistics are always
+        left out. The reduction methods write new values, so they also leave out
+        what describes the stored ones, such as `scale_factor` and `_FillValue`,
+        and what names another variable of a netCDF source, such as
+        `grid_mapping`. They leave out `units` for `"count"`, and for packed
+        sources, whose stored counts they combine.
 
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
