@@ -201,7 +201,7 @@ pyramids mesh extract [-h] --like LIKE [--var VAR] [--method METHOD] [--overwrit
 | option | | description |
 |---|---|---|
 | `--like` | **required** | template raster whose grid/CRS the output adopts |
-| `--var` | optional | mesh variable to rasterize; required when the mesh has >1 data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--method` | optional | rasterization method (default: nearest) |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -434,7 +434,8 @@ pyramids mesh advanced bfill [-h] [--overwrite] [--limit LIMIT] [--dim DIM] file
 block-reduce the time axis by a window
 
 ```text
-pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR] [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q] file output
+pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR]
+                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q] file output
 ```
 
 | argument | | description |
@@ -1683,7 +1684,8 @@ pyramids mesh analysis weighted [-h] --var VAR [--how HOW] [--time-index TIME_IN
 combine one variable of two meshes element by element
 
 ```text
-pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR] [--overwrite] file other output
+pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR] [--overwrite] file
+                               other output
 ```
 
 | argument | | description |
@@ -1703,7 +1705,8 @@ pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,su
 a variable's series at each feature, as CSV
 
 ```text
-pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}] [--overwrite] file output
+pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}] [--overwrite] file
+                                      output
 ```
 
 | argument | | description |
@@ -2471,7 +2474,7 @@ pyramids mesh plot plot-histogram [-h] [--var VAR] [--bins BINS] [--dpi DPI] [--
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to histogram (default: the only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--bins` | optional | number of bins (default 15) |
 | `--dpi` | optional | output DPI (default: 150) |
 | `--overwrite` | optional | replace the output if it already exists |

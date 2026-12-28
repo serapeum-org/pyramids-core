@@ -133,7 +133,9 @@ pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEM
 crop every timestep to a mask or bbox
 
 ```text
-pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] [--overwrite] glob output
+pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT]
+                         (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] [--overwrite] glob
+                         output
 ```
 
 | argument | | description |
@@ -176,7 +178,9 @@ pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEM
 mosaic every timestep into one raster
 
 ```text
-pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox MINX MINY MAXX MAXY] [--bbox-crs BBOX_CRS] [--overwrite] glob output
+pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT]
+                          [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA]
+                          [--bbox MINX MINY MAXX MAXY] [--bbox-crs BBOX_CRS] [--overwrite] glob output
 ```
 
 | argument | | description |

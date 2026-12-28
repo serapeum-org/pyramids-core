@@ -27,6 +27,7 @@ from pyramids._cli_shared import (
     HELP_DST_IMAGE,
     HELP_OVERWRITE,
     HELP_SRC_MESH,
+    HELP_VAR,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -224,7 +225,7 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
     m_hist.add_argument(
         "--var",
         default=None,
-        help="mesh variable to histogram (default: the only data variable)",
+        help=HELP_VAR,
     )
     m_hist.add_argument(
         "--bins", type=int, default=15, help="number of bins (default 15)"

@@ -209,8 +209,7 @@ def _add_service(
         "--auth",
         nargs=2,
         metavar=("USER", "PASSWORD"),
-        help="credentials for HTTP Basic auth; set `auth` in the config file to keep "
-        "them out of the shell history",
+        help="credentials for HTTP Basic auth; the config file can hold them instead",
     )
     parser.add_argument(
         "--timeout",

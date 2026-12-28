@@ -18,6 +18,7 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_MESH,
     HELP_OVERWRITE,
+    HELP_VAR,
     emit,
     info_print,
     json_safe,
@@ -164,7 +165,7 @@ def add_ugrid_commands(sub: argparse._SubParsersAction) -> None:
     )
     m_ex.add_argument(
         "--var",
-        help="mesh variable to rasterize; required when the mesh has >1 data variable",
+        help=HELP_VAR,
     )
     m_ex.add_argument(
         "--method", default="nearest", help="rasterization method (default: nearest)"

@@ -306,7 +306,9 @@ pyramids raster combine [-h] --op {add,divide,maximum,minimum,multiply,subtract}
 trace iso-value contours into a vector file
 
 ```text
-pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE] [--attribute ATTRIBUTE] [--polygonize] [--band BAND] [--driver DRIVER] [--overwrite] input output
+pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE]
+                        [--attribute ATTRIBUTE] [--polygonize] [--band BAND] [--driver DRIVER] [--overwrite] input
+                        output
 ```
 
 | argument | | description |
@@ -816,7 +818,8 @@ pyramids raster plot-vector-field [-h] [--u-band U_BAND] [--v-band V_BAND] [--ki
 distance-to-target raster
 
 ```text
-pyramids raster proximity [-h] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}] [--max-distance MAX_DISTANCE] [--nodata NODATA] [--band BAND] [--overwrite] input output
+pyramids raster proximity [-h] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}]
+                          [--max-distance MAX_DISTANCE] [--nodata NODATA] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |

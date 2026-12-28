@@ -36,7 +36,9 @@ Reached directly as `pyramids fetch <verb>`.
 read an OGC API Coverages subset to a raster
 
 ```text
-pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
+pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE
+                             --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS]
+                             [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
 ```
 
 | argument | | description |
@@ -46,7 +48,7 @@ pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--
 
 | option | | description |
 |---|---|---|
-| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--auth` | optional | credentials for HTTP Basic auth; the config file can hold them instead |
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--coverage` | **required** | coverage identifier |
@@ -61,7 +63,10 @@ pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--
 pull a WCS coverage window to a raster
 
 ```text
-pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--crs CRS] [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--wcs-format WCS_FORMAT] [--version VERSION] endpoint output
+pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE
+                   --bbox MINX MINY MAXX MAXY [--crs CRS] [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS]
+                   [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--wcs-format WCS_FORMAT] [--version VERSION]
+                   endpoint output
 ```
 
 | argument | | description |
@@ -71,7 +76,7 @@ pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 
 | option | | description |
 |---|---|---|
-| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--auth` | optional | credentials for HTTP Basic auth; the config file can hold them instead |
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--coverage` | **required** | coverage identifier |
@@ -89,7 +94,9 @@ pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 pull WFS features to a vector file
 
 ```text
-pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --typename TYPENAME [--bbox MINX MINY MAXX MAXY] [--output-crs OUTPUT_CRS] [--driver DRIVER] [--version VERSION] endpoint output
+pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --typename TYPENAME
+                   [--bbox MINX MINY MAXX MAXY] [--output-crs OUTPUT_CRS] [--driver DRIVER] [--version VERSION]
+                   endpoint output
 ```
 
 | argument | | description |
@@ -99,7 +106,7 @@ pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 
 | option | | description |
 |---|---|---|
-| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--auth` | optional | credentials for HTTP Basic auth; the config file can hold them instead |
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--typename` | **required** | feature type name |
@@ -113,7 +120,9 @@ pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 render a WMS map window to a raster
 
 ```text
-pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layers LAYERS --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION) [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--version VERSION] endpoint output
+pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layers LAYERS
+                   --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION)
+                   [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--version VERSION] endpoint output
 ```
 
 | argument | | description |
@@ -123,7 +132,7 @@ pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 
 | option | | description |
 |---|---|---|
-| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--auth` | optional | credentials for HTTP Basic auth; the config file can hold them instead |
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--layers` | **required** | WMS layer name |
@@ -140,7 +149,10 @@ pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite]
 crop a WMTS tile-pyramid window to a raster
 
 ```text
-pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET] [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
+pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layer LAYER
+                    --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET]
+                    [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE]
+                    endpoint output
 ```
 
 | argument | | description |
@@ -150,7 +162,7 @@ pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite
 
 | option | | description |
 |---|---|---|
-| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--auth` | optional | credentials for HTTP Basic auth; the config file can hold them instead |
 | `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--layer` | **required** | WMTS layer identifier |
