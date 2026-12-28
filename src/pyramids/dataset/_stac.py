@@ -2784,6 +2784,50 @@ def _point_aoi_bbox(
     return epsg, utm_bbox, (min(lons), min(lats), max(lons), max(lats))
 
 
+#: The shape of one end of a search range: a year, a month, a day or a timestamp. It is looser than
+#: what `pystac-client` reads, so it never refuses a date the search would have accepted.
+_SEARCH_DATE = re.compile(r"\d{4}(-\d{2}){0,2}([Tt][\d:.]+([Zz]|[-+][\d:]+)?)?$")
+
+
+def _check_search_dates(**dates: Any) -> None:
+    """Refuse a date that cannot be one end of a search range, naming the argument.
+
+    :func:`from_point` joins its two dates with a `/`. In the joined range a date written
+    `2021/06/01` only shows up as "too many datetime components", so each is checked on its own
+    first.
+
+    Args:
+        **dates: The dates, by the name of the argument each came from. `..` and an empty
+            string leave that end of the range open.
+
+    Raises:
+        ValueError: A date does not have the shape of one.
+
+    Examples:
+        - A day and an open end are both fine:
+            ```python
+            >>> from pyramids.dataset._stac import _check_search_dates
+            >>> _check_search_dates(start_date="2021-06-01", end_date="..")
+
+            ```
+        - The error names the date that is wrong:
+            ```python
+            >>> from pyramids.dataset._stac import _check_search_dates
+            >>> _check_search_dates(start_date="2021/06/01", end_date="2021-06-10")
+            Traceback (most recent call last):
+                ...
+            ValueError: start_date must be YYYY-MM-DD or an RFC 3339 timestamp, got '2021/06/01'
+
+            ```
+    """
+    for name, date in dates.items():
+        text = str(date)
+        if text not in ("", "..") and not _SEARCH_DATE.match(text):
+            raise ValueError(
+                f"{name} must be YYYY-MM-DD or an RFC 3339 timestamp, got {date!r}"
+            )
+
+
 class PointCubeOptions(TypedDict, total=False):
     """The keywords :func:`from_point` only passes on to the cube build.
 
@@ -2858,7 +2902,8 @@ def from_point(
     Raises:
         TypeError: When `options` holds a name other than `align` or
             `alternate`.
-        ValueError: When `units` is invalid, or the search yields no items.
+        ValueError: When `units`, `start_date` or `end_date` is invalid, or the
+            search yields no items.
         OptionalPackageDoesNotExist: When `pystac-client` (the `[stac]` extra)
             is not installed.
 
@@ -2887,6 +2932,7 @@ def from_point(
     utm_epsg, utm_bbox, bbox_4326 = _point_aoi_bbox(
         lat, lon, edge_size, resolution, units
     )
+    _check_search_dates(start_date=start_date, end_date=end_date)
 
     # Inline because `pyramids.stac` imports `pyramids.dataset`, which imports this module.
     from pyramids.stac.search import search
