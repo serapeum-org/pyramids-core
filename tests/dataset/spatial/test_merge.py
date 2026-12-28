@@ -4488,6 +4488,19 @@ class TestPackedSources:
         assert merged.io.read_array() == pytest.approx(np.array([[1.0, 20.0, 20.0]]))
         assert merged.geotransform[0] == 0
 
+    @pytest.mark.parametrize("method", ["last", "min"])
+    def test_the_warning_about_markers_names_the_line_of_the_caller(
+        self, tmp_path, recwarn, method
+    ):
+        """It is for whoever chose the tiles, not for a line of the package."""
+        tiles = [
+            self._tile(tmp_path, name, np.array([[7, gap]], "int16"), no_data=gap)
+            for name, gap in (("a.tif", -1), ("b.tif", -2))
+        ]
+        merge_rasters(tiles, str(tmp_path / "out.tif"), method=method)
+        blamed = [w.filename for w in recwarn if "disagree" in str(w.message)]
+        assert blamed == [__file__]
+
     def test_markers_that_are_not_used_are_not_compared(self, tmp_path, recwarn):
         """Each tile goes by its own, and the mosaic declares neither of the two."""
         tiles = [

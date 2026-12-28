@@ -563,6 +563,32 @@ def _is_packed(source: gdal.Dataset) -> bool:
     )
 
 
+def _markers_to_inherit(
+    method: str, sources: Sequence[gdal.Dataset], opened: Sequence[gdal.Dataset]
+) -> list[float | None]:
+    """The no-data values that a mosaic can inherit, for :func:`inherit_no_data`.
+
+    A reduction writes Float64, so it can declare `NaN`, which no real cell holds. It does
+    so when no source declares anything, and when one is packed: what that declares is a
+    count, which a decoded value can be equal to.
+
+    Args:
+        method: The merge method.
+        sources: What is merged, reprojected where needed.
+        opened: The files as they were opened. A reprojected source need not declare its
+            no-data value any more, and to open one again costs under Requester-Pays.
+
+    Returns:
+        list[float | None]: What each file declares, or `NaN` alone.
+    """
+    declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
+    if method in _REDUCE_METHODS and (
+        all(value is None for value in declared) or any(map(_is_packed, sources))
+    ):
+        declared = [float("nan")]
+    return declared
+
+
 def _footprint(source: gdal.Dataset) -> gdal.Dataset:
     """A blank raster on the grid of `source`, for :func:`gdal.BuildVRT` to measure.
 
@@ -2158,15 +2184,9 @@ def merge_rasters(
         # `no_data_value` keeps meaning "what the caller asked for" throughout --
         # including the sentinel, which `inheriting` above is the only reading of.
         resolved_no_data = requested
-        if inheriting and method in _REDUCE_METHODS and any(map(_is_packed, sources)):
-            # What a packed source declares is a count, which a decoded value can be
-            # equal to. No value is equal to NaN, and the reduction writes Float64.
-            resolved_no_data = float("nan")
-        elif inheriting:
-            # Read it off the files as they were opened: a warped source need not
-            # declare it any more. Reopening is billable under Requester-Pays.
+        if inheriting:
             resolved_no_data = inherit_no_data(
-                [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
+                _markers_to_inherit(method, sources, opened)
             )
 
         if method in _REDUCE_METHODS:
@@ -2176,11 +2196,6 @@ def merge_rasters(
                 _Source(f"{index + 1}/{len(src_paths)} {path!r}", handle)
                 for index, (path, handle) in enumerate(zip(src_paths, sources))
             ]
-            if inheriting and resolved_no_data is None:
-                # Nothing to inherit. The reduction writes Float64, so NaN is
-                # storable and no real cell can hold it -- the same rule the
-                # z-order path applies, answered by the dtype it writes.
-                resolved_no_data = float("nan")
             if (
                 method == "count"
                 and not inheriting
