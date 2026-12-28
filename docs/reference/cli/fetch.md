@@ -12,6 +12,21 @@ suggestion.
 - `wms` — render a WMS map window to a raster
 - `wmts` — crop a WMTS tile-pyramid window to a raster
 
+## Credentials
+
+A service behind HTTP Basic auth takes `--auth USER PASSWORD`. To keep the password out of the shell history, put it in
+a `pyramids.yaml` instead, next to any other option you do not want to repeat:
+
+```yaml
+fetch:
+  wcs:
+    auth: ["user", "password"]
+    timeout: 120
+```
+
+The entry belongs to the command, not to a host: `pyramids fetch wcs` sends these credentials to every endpoint it is
+given. Run it with `pyramids --no-config fetch wcs ...` for a service that should not see them.
+
 ## Core verbs
 
 Reached directly as `pyramids fetch <verb>`.
