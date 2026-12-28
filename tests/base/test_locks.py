@@ -12,6 +12,7 @@ locking primitives:
 
 from __future__ import annotations
 
+import contextlib
 import pickle
 import threading
 import weakref
@@ -108,20 +109,28 @@ class TestDefaultLock:
         assert not lk.locked()
 
 
-class _PausingRegistry(weakref.WeakValueDictionary):
-    """Holds each lookup until a second thread has looked up too, or a second has passed."""
+class _PausingDict(dict):
+    """Holds each store until a second thread stores too, or half a second has passed."""
 
     def __init__(self):
         super().__init__()
         self.barrier = threading.Barrier(2)
+        self.stores = 0
+
+    def __setitem__(self, key, value):
+        self.stores += 1
+        with contextlib.suppress(threading.BrokenBarrierError):
+            self.barrier.wait(timeout=0.5)
+        super().__setitem__(key, value)
+
+
+class _CollectingRegistry(weakref.WeakValueDictionary):
+    """Asks for another lock during the lookup of `"outer"`, as a finalizer can."""
 
     def get(self, key, default=None):
-        found = super().get(key, default)
-        try:
-            self.barrier.wait(timeout=1)
-        except threading.BrokenBarrierError:
-            pass
-        return found
+        if key == "outer":
+            SerializableLock("from a finalizer")
+        return super().get(key, default)
 
 
 class TestCrossThread:
@@ -157,7 +166,10 @@ class TestCrossThread:
         self, make, monkeypatch
     ):
         """Neither thread stores a mutex between the lookup and the store of the other (#2106)."""
-        monkeypatch.setattr(_locks, "_LOCKS", _PausingRegistry())
+        registry = weakref.WeakValueDictionary()
+        # The dict that a weak dictionary keeps its references in, however they are stored.
+        registry.data = _PausingDict()
+        monkeypatch.setattr(_locks, "_LOCKS", registry)
         made = []
         threads = [threading.Thread(target=lambda: made.append(make())) for _ in "ab"]
         for thread in threads:
@@ -166,3 +178,12 @@ class TestCrossThread:
             thread.join()
         first, second = made
         assert first.lock is second.lock
+        assert registry.data.stores == 1
+
+    def test_a_finalizer_can_ask_for_a_lock_during_a_first_use(self, monkeypatch):
+        """It runs on the thread that holds the guard, so the guard has to let it in."""
+        monkeypatch.setattr(_locks, "_LOCKS", _CollectingRegistry())
+        thread = threading.Thread(target=SerializableLock, args=("outer",), daemon=True)
+        thread.start()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
