@@ -3362,14 +3362,14 @@ def _split_at_seam(
 
     Args:
         geom: A shapely geometry whose longitudes run continuously across the
-            seam (so some of them exceed +180 or fall below -180).
+            seam, so that some of them exceed +180. None may be below -180.
         precision: Decimal places to round the emitted coordinates to.
 
     Returns:
         A `(geometry, bbox)` tuple whose geometry is a `MultiPolygon` and whose
         bbox follows the RFC 7946 antimeridian convention (`west > east`), or
-        `None` when the geometry turns out to sit wholly on one side of the
-        seam (nothing to split).
+        `None` when the geometry has no area on one of the sides, so that there is
+        nothing to split.
     """
     coords = shapely.get_coordinates(geom)
     miny, maxy = float(coords[:, 1].min()), float(coords[:, 1].max())
@@ -3416,7 +3416,7 @@ def _whole_turn(geom: Any) -> Any:
 
 
 def _turns_into_range(lon: Any) -> Any:
-    """The whole turns that bring a longitude, or each of an array, to -180 up to 180."""
+    """The whole turns that bring a longitude, or each of an array, into `[-180, 180)`."""
     return -360.0 * np.floor((lon + 180.0) / 360.0)
 
 
@@ -3431,6 +3431,10 @@ def _split_antimeridian(
     globe. A footprint that lies wholly on the far side is moved by whole turns, and
     one that is a whole turn wide, such as a global grid from 0 to 360, is folded
     into the range from -180 to 180. Any other footprint is returned untouched.
+
+    A part can be so small that it rounds to a line or a point. It has no area to cut, so
+    the geometry leaves it out, but the bbox still includes it. When the whole footprint
+    is that small, each vertex is moved into range by itself.
 
     That a footprint crosses shows in its longitudes alone, because both sources of
     one make them run on: a lon/lat grid is stored that way, and
