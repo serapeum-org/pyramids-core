@@ -16,6 +16,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection, _stac
 from pyramids.dataset._stac import (
     _bbox_ring,
+    _cut_around_pole,
     _encode_nodata,
     _seam_turns,
     _split_antimeridian,
@@ -1134,8 +1135,12 @@ class TestSeamTurnsNonFinite:
             "_transform_to_4326",
             lambda points, *_: [(float("nan"), 0.0)] * len(points),
         )
-        turns = _seam_turns(self.OUTLINE, np.array([0.0, 120.0, -120.0, 0.0]), 3031)
-        assert not turns.any(), f"the ring must stay as it is, got {turns}"
+        assert (
+            _seam_turns(self.OUTLINE, np.array([0.0, 120.0, -120.0, 0.0]), 3031) is None
+        )
+        lonlat = Polygon([(10.0, -80.0), (120.0, -80.0), (120.0, -70.0)])
+        inside = lonlat.representative_point()
+        assert _cut_around_pole(lonlat, inside, 3031, 6) is None
 
     @pytest.mark.parametrize("unknown", [float("nan"), float("inf"), float("-inf")])
     def test_a_vertex_without_a_longitude_moves_no_other(self, unknown):

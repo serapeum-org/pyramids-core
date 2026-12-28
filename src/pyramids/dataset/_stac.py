@@ -99,6 +99,7 @@ from pyramids.dataset.stac_options import (
     ReadTolerance,
     StacExtensions,
 )
+from pyramids.feature.bbox import normalise_longitude
 from pyramids.utm import utm_epsg
 
 if TYPE_CHECKING:
@@ -3029,15 +3030,10 @@ def _footprint_4326(
         bbox = [-180.0, -90.0, 180.0, 90.0]
         geometry = _bbox_ring(bbox)
     else:
-        corners = _native_bbox_ring(native_bbox)
-        ring = np.asarray(_transform_to_4326(corners, int(epsg), precision))
-        ring[:, 0] += _seam_turns(Polygon(corners), ring[:, 0], int(epsg))
-        points = [
-            [round(lon, precision), round(lat, precision)] for lon, lat in ring.tolist()
-        ]
-        lons, lats = zip(*points, strict=True)
-        geometry = {"type": "Polygon", "coordinates": [points]}
-        bbox = [min(lons), min(lats), max(lons), max(lats)]
+        rectangle = Polygon(_native_bbox_ring(native_bbox))
+        geometry, bbox = _lonlat_footprint(
+            rectangle, int(epsg), precision, inside=rectangle.representative_point()
+        )
     return geometry, bbox
 
 
@@ -3160,30 +3156,7 @@ def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.
     return travelled
 
 
-def _pole_turns(lons: np.ndarray, inside: Any, epsg: int) -> np.ndarray:
-    """The turns for an outline that goes once around a pole.
-
-    Such an outline covers every longitude, so no cut at the antimeridian describes it
-    exactly. It is cut there when a point inside it has a longitude that lies outside
-    those of the vertices, and left as it is otherwise.
-
-    Args:
-        lons: The longitudes of the vertices, between -180 and 180.
-        inside: A point inside the outline, in the native CRS.
-        epsg: The EPSG code of the native CRS.
-
-    Returns:
-        What to add to each longitude: 360 to the negative ones, or nothing.
-    """
-    ((middle, _),) = _transform_to_4326([(inside.x, inside.y)], epsg, 9)
-    beside = not np.nanmin(lons) <= middle <= np.nanmax(lons)
-    cut = math.isfinite(middle) and beside
-    return np.where(cut & (lons < 0.0), 360.0, 0.0)
-
-
-def _seam_turns(
-    native: Any, lons: np.ndarray, epsg: int, inside: Any = None
-) -> np.ndarray:
+def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray | None:
     """The whole turns that make the longitudes of an outline run on across the antimeridian.
 
     Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
@@ -3196,14 +3169,11 @@ def _seam_turns(
         native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
         lons: The longitudes of its vertices.
         epsg: The EPSG code of the native CRS.
-        inside: A point inside the outline, in the native CRS. `None` takes the
-            representative point of `native`.
 
     Returns:
         What to add to each longitude, a multiple of 360. All zero when the longitudes
-        run on already, as those of a lon/lat grid do. A ring that goes once around a
-        pole ends a whole turn from where it began, so it cannot run on, and
-        :func:`_pole_turns` decides.
+        run on already, as those of a lon/lat grid do. `None` when a ring goes once
+        around a pole: it ends a whole turn from where it began, so it cannot run on.
     """
     points = shapely.get_coordinates(native)
     rings, polygons = shapely.get_rings(shapely.get_parts(native), return_index=True)
@@ -3223,13 +3193,12 @@ def _seam_turns(
     turns = np.append(0.0, np.cumsum(_whole_turns(travelled - np.diff(lons))))
     turns -= np.repeat(turns[firsts], sizes)
 
-    if turns[firsts + sizes - 1].any():
-        turns = _pole_turns(lons, inside or native.representative_point(), epsg)
-    else:
-        turns += np.repeat(
+    result = None
+    if not turns[firsts + sizes - 1].any():
+        result = turns + np.repeat(
             _ring_turns(points, lons + turns, firsts, polygons, epsg), sizes
         )
-    return turns
+    return result
 
 
 def _ring_turns(
@@ -3271,24 +3240,82 @@ def _ring_turns(
     return turns
 
 
-def _run_on_across_seam(native: Any, lonlat: Any, epsg: int, inside: Any) -> Any:
-    """Return a reprojected outline with longitudes that run on across the antimeridian.
+def _cut_around_pole(
+    geom: Any, inside: Any, epsg: int, precision: int
+) -> tuple[dict[str, Any], list[float]] | None:
+    """Cut an outline that goes once around a pole at the antimeridian, where that is possible.
+
+    Such an outline covers every longitude, so no cut describes it exactly. It is cut when
+    a point inside it has a longitude that lies outside those of its vertices, and when
+    the cut leaves an area on both sides. The outline of a rectangle centred on the pole,
+    for one, has no area in lon/lat at all.
 
     Args:
-        native: The outline in its native CRS.
-        lonlat: The same outline in lon/lat, vertex for vertex.
-        epsg: The EPSG code of the native CRS.
+        geom: The outline in lon/lat, with every longitude between -180 and 180.
         inside: A point inside the outline, in the native CRS.
+        epsg: The EPSG code of the native CRS.
+        precision: Decimal places to round the emitted coordinates to.
 
     Returns:
-        `lonlat` itself when its longitudes run on already.
+        The `(geometry, bbox)` of :func:`_split_at_seam`, or `None` to leave the outline
+        as it is.
     """
-    turns = _seam_turns(native, shapely.get_coordinates(lonlat)[:, 0], epsg, inside)
-    if turns.any():
-        lonlat = shapely.transform(
-            lonlat, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
+    # Rounded like the outline, for a point that has the longitude of a vertex.
+    ((middle, _),) = _transform_to_4326([(inside.x, inside.y)], epsg, precision)
+    west, _, east, _ = geom.bounds
+    result = None
+    if math.isfinite(middle) and not west <= middle <= east:
+        lifted = shapely.transform(
+            geom,
+            lambda c: np.column_stack([c[:, 0] + 360.0 * (c[:, 0] < 0.0), c[:, 1]]),
         )
-    return lonlat
+        # Rings that cross each other can make the cut impossible. They are not repaired
+        # here, because that would drop the parts of the outline that have no area.
+        with contextlib.suppress(shapely.errors.GEOSException):
+            result = _split_at_seam(lifted, precision)
+    return result
+
+
+def _lonlat_footprint(
+    native: Any,
+    epsg: int,
+    precision: int,
+    *,
+    inside: Any,
+    simplify_tolerance: float | None = None,
+) -> tuple[dict[str, Any], list[float]]:
+    """Reproject an outline to EPSG:4326, with longitudes that run on across the antimeridian.
+
+    Args:
+        native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
+        epsg: The EPSG code of the native CRS.
+        precision: Decimal places to round the reprojected coordinates to.
+        inside: A point inside the outline, in the native CRS. It decides whether an
+            outline around a pole is cut.
+        simplify_tolerance: Douglas-Peucker tolerance in degrees, or `None`.
+
+    Returns:
+        The GeoJSON geometry and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the outline crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut. An outline around a pole is cut here already.
+    """
+    geom = _reproject_geometry_4326(native, epsg, precision)
+    turns = _seam_turns(native, shapely.get_coordinates(geom)[:, 0], epsg)
+    if turns is not None and turns.any():
+        geom = shapely.transform(
+            geom, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
+        )
+    if simplify_tolerance is not None:
+        # After the turns, because it would drop vertices of a ring that still jumps.
+        geom = geom.simplify(simplify_tolerance, preserve_topology=True)
+    footprint = None
+    if turns is None:
+        footprint = _cut_around_pole(geom, inside, epsg, precision)
+    if footprint is None:
+        # Of the shells only. Around a pole a gap can reach further than its shell.
+        bounds = [round(float(v), precision) for v in geom.bounds]
+        footprint = _geojson_geometry(geom, precision), bounds
+    return footprint
 
 
 def _polygon_parts(geom: Any) -> list[Any]:
@@ -3408,6 +3435,30 @@ def _whole_turn(geom: Any) -> Any:
     return shapely.union_all(parts)
 
 
+def _flat_footprint(
+    outline: Any, bbox: list[float], precision: int
+) -> tuple[dict[str, Any], list[float]]:
+    """Bring an outline without area into range, vertex by vertex.
+
+    A raster that is small for the number of decimals can round to a line or a point.
+    There is nothing to cut then, but its bbox can still cross the antimeridian.
+
+    Args:
+        outline: The outline in lon/lat, with longitudes that may run past +/-180.
+        bbox: Its `[w, s, e, n]` bbox.
+        precision: Decimal places to round the emitted coordinates to.
+
+    Returns:
+        The `(geometry, bbox)` with every longitude from -180 up to 180.
+    """
+    west, south, east, north = bbox
+    geom = shapely.transform(
+        outline, lambda c: np.column_stack([(c[:, 0] + 180.0) % 360.0 - 180.0, c[:, 1]])
+    )
+    in_range = normalise_longitude((west, south, east, north))
+    return _geojson_geometry(geom, precision), [round(v, precision) for v in in_range]
+
+
 def _split_antimeridian(
     geometry: dict[str, Any], bbox: list[float], precision: int
 ) -> tuple[dict[str, Any], list[float]]:
@@ -3437,19 +3488,29 @@ def _split_antimeridian(
     west, _, east, _ = bbox
     result = (geometry, bbox)
     if (west < -180.0 or east > 180.0) and math.isfinite(east - west):
-        # Whole turns first, so that the footprint starts inside the range and only its
-        # east side can still be outside.
-        offset = -360.0 * math.floor((west + 180.0) / 360.0)
-        geom = _repaired(_shift_lon(shape(geometry), offset))
-        split = None
-        # A global grid can fall short of 360 by the rounding of its cell size.
-        if east - west >= 360.0 - 1e-6:
-            geom = _whole_turn(geom)
-        elif east + offset > 180.0:
-            split = _split_at_seam(geom, precision)
-        if split is None:
-            split = _geojson_geometry(geom, precision), _rounded_bounds(geom, precision)
-        result = split
+        outline = shape(geometry)
+        geom = _repaired(outline)
+        if geom.is_empty:
+            result = _flat_footprint(outline, bbox, precision)
+        else:
+            # Measured again, because the repair drops the parts without area.
+            west, _, east, _ = geom.bounds
+            # Whole turns first, so that the footprint starts inside the range and only
+            # its east side can still be outside.
+            offset = -360.0 * math.floor((west + 180.0) / 360.0)
+            geom = _shift_lon(geom, offset)
+            split = None
+            # A global grid can fall short of 360 by the rounding of its cell size.
+            if east - west >= 360.0 - 1e-6:
+                geom = _whole_turn(geom)
+            elif east + offset > 180.0:
+                split = _split_at_seam(geom, precision)
+            if split is None:
+                split = (
+                    _geojson_geometry(geom, precision),
+                    _rounded_bounds(geom, precision),
+                )
+            result = split
     return result
 
 
@@ -3479,13 +3540,13 @@ def _outline_footprint_4326(
     inside = native.representative_point()
     if densify:
         native = shapely.segmentize(native, max_segment_length=densify)
-    geom = _reproject_geometry_4326(native, int(epsg), precision)
-    # Before simplifying, which would otherwise drop vertices of a ring that jumps.
-    geom = _run_on_across_seam(native, geom, int(epsg), inside)
-    if simplify_tolerance is not None:
-        geom = geom.simplify(simplify_tolerance, preserve_topology=True)
-    bounds = [round(float(v), precision) for v in geom.bounds]
-    return _geojson_geometry(geom, precision), bounds
+    return _lonlat_footprint(
+        native,
+        int(epsg),
+        precision,
+        inside=inside,
+        simplify_tolerance=simplify_tolerance,
+    )
 
 
 def _to_iso(value: Any) -> Any:

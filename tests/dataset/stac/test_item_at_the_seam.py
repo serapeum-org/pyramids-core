@@ -194,6 +194,58 @@ def test_a_rectangle_around_the_pole_keeps_its_item(epsg, west, north, shape_, b
     assert published[::2] == pytest.approx(bbox, abs=1e-5)
 
 
+@pytest.mark.parametrize(
+    ("epsg", "size", "middle", "bbox"),
+    [
+        (3408, 25067.525, 0.0, (-135.0, 77.221307, 135.0, 77.221307)),
+        (3571, 5e4, 0.0, (-135.0, 64.449675, 135.0, 64.449675)),
+        (5936, 5e4, 2e6, (-105.0, 64.916412, 165.0, 64.916412)),
+        (3031, 5e4, 0.0, (-135.0, -64.386164, 135.0, -64.386164)),
+    ],
+)
+def test_a_rectangle_centred_on_the_pole_keeps_its_item(epsg, size, middle, bbox):
+    """All four corners have one latitude, so the outline has no area and there is nothing to cut."""
+    raster = _raster(
+        middle - 40 * size, middle + 40 * size, size, epsg, np.ones((80, 80))
+    )
+    item = _item(raster, "bbox")
+    assert item["bbox"] == pytest.approx(bbox, abs=1e-5)
+    assert item["geometry"]["type"] == "Polygon"
+
+
+@pytest.mark.parametrize(
+    ("epsg", "shape_", "middle", "gap", "bbox"),
+    [
+        (3031, (28, 12), 0.0, (1, 8), (-156.801409, 156.801409)),
+        (32661, (17, 13), 2e6, (9, 0), (-142.594643, 142.594643)),
+        (3031, (28, 12), 0.0, (1, 3), (-156.801409, 156.801409)),
+    ],
+    ids=["gap-inside", "gap-at-the-edge", "outline-that-cannot-be-cut"],
+)
+def test_an_outline_centred_on_the_pole_loses_nothing_to_the_cut(
+    epsg, shape_, middle, gap, bbox
+):
+    """Where an outline around the pole has nothing on one side of the line, all of it is kept."""
+    (rows, columns), (row, column) = shape_, gap
+    cells = np.ones(shape_)
+    cells[row : row + 4, column : column + 6] = GAP
+    west, north = middle - columns * 12500.0, middle + rows * 12500.0
+    item = _item(_raster(west, north, 25000.0, epsg, cells), "data")
+    assert item["bbox"][::2] == pytest.approx(bbox, abs=1e-5)
+    assert np.abs(_longitudes(item["geometry"])).max() <= 180.0
+
+
+@pytest.mark.parametrize("mode", ["bbox", "data"])
+def test_an_outline_that_rounds_to_a_line_still_crosses(mode):
+    """A strip of 10 m cells has no height in three decimals, and its box still names both sides."""
+    x, y = Transformer.from_crs(4326, 32760, always_xy=True).transform(180.0, -16.8)
+    raster = _raster(x - 150.0, y, 10.0, 32760, np.ones((1, 30)))
+    footprint = Footprint(mode=mode, precision=3)
+    item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
+    assert item["bbox"][::2] == [179.999, -179.999]
+    assert np.abs(_longitudes(item["geometry"])).max() <= 180.0
+
+
 def test_a_gap_close_to_a_long_edge_can_be_cut():
     """An edge that is not densified becomes a chord, and a gap next to it can lie outside.
 
