@@ -1190,7 +1190,7 @@ class TestFromStacMultiAssetUint16:
 
 
 class TestSharedItemAccessors:
-    """The item readers route through the shared `stac._item` accessors.
+    """The item readers route through the shared `base._stac_item` accessors.
 
     `_stac.py` used to carry its own `getattr`-then-dict resolvers for the
     item id, `properties` and `bbox`. They now delegate to

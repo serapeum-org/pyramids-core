@@ -3146,7 +3146,7 @@ def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.
 
     Returns:
         The degrees of each line, positive to the east. `nan` when a point of the line
-        is outside the projection's domain.
+        cannot be reprojected.
     """
     steps = np.linspace(0.0, 1.0, _LINE_STEPS + 1)[:, None]
     lines = starts[:, None] + steps * (ends - starts)[:, None]
@@ -3168,7 +3168,7 @@ def _pole_turns(lons: np.ndarray, inside: Any, epsg: int) -> np.ndarray:
     those of the vertices, and left as it is otherwise.
 
     Args:
-        lons: The longitudes of the vertices, each within one turn.
+        lons: The longitudes of the vertices, between -180 and 180.
         inside: A point inside the outline, in the native CRS.
         epsg: The EPSG code of the native CRS.
 
@@ -3194,15 +3194,16 @@ def _seam_turns(
 
     Args:
         native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
-        lons: The longitudes of its vertices, each within one turn.
+        lons: The longitudes of its vertices.
         epsg: The EPSG code of the native CRS.
         inside: A point inside the outline, in the native CRS. `None` takes the
             representative point of `native`.
 
     Returns:
-        What to add to each longitude, a multiple of 360. All zero when the outline does
-        not cross the antimeridian. A ring that goes once around a pole ends a whole turn
-        from where it began, so it cannot run on, and :func:`_pole_turns` decides.
+        What to add to each longitude, a multiple of 360. All zero when the longitudes
+        run on already, as those of a lon/lat grid do. A ring that goes once around a
+        pole ends a whole turn from where it began, so it cannot run on, and
+        :func:`_pole_turns` decides.
     """
     points = shapely.get_coordinates(native)
     rings, polygons = shapely.get_rings(shapely.get_parts(native), return_index=True)
@@ -3280,7 +3281,7 @@ def _run_on_across_seam(native: Any, lonlat: Any, epsg: int, inside: Any) -> Any
         inside: A point inside the outline, in the native CRS.
 
     Returns:
-        `lonlat` itself when it does not cross the antimeridian.
+        `lonlat` itself when its longitudes run on already.
     """
     turns = _seam_turns(native, shapely.get_coordinates(lonlat)[:, 0], epsg, inside)
     if turns.any():
@@ -3413,11 +3414,11 @@ def _split_antimeridian(
     """Bring an EPSG:4326 footprint whose longitudes run past +/-180 back into range.
 
     GeoJSON cannot carry a ring that wraps +/-180, so a crossing footprint is
-    cut at the seam into a two-part `MultiPolygon` and its bbox is emitted with
+    cut at the seam into a `MultiPolygon` and its bbox is emitted with
     `west > east` (RFC 7946 section 5.2) rather than collapsed to the whole
-    globe. A footprint that lies wholly on the far side is moved by one turn, and
-    one that is a whole turn wide, such as a global grid from 0 to 360, is emitted
-    from -180 to 180. Any other footprint is returned untouched.
+    globe. A footprint that lies wholly on the far side is moved by whole turns, and
+    one that is a whole turn wide, such as a global grid from 0 to 360, is folded
+    into the range from -180 to 180. Any other footprint is returned untouched.
 
     That a footprint crosses shows in its longitudes alone, because both sources of
     one make them run on: a lon/lat grid is stored that way, and
@@ -3430,7 +3431,8 @@ def _split_antimeridian(
 
     Returns:
         A `(geometry, bbox)` tuple with every longitude in `[-180, 180]`. The bbox has
-        `west > east` when the footprint crosses the antimeridian.
+        `west > east` when the footprint crosses the antimeridian. A footprint with a
+        vertex that could not be reprojected comes back as it is.
     """
     west, _, east, _ = bbox
     result = (geometry, bbox)

@@ -196,9 +196,10 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 ### unreleased
 
 **`to_stac_item` publishes a different `bbox` for some rasters.** Items of rasters at the 180 degree meridian could
-claim to cover almost the whole globe, and the item of a global grid with longitudes from 0 to 360 had a box of zero
-width. A mesh was affected too. Their `bbox` and `geometry` are now right, so publish such items again. Items of
-rasters away from the meridian are unchanged ([#2071](https://github.com/serapeum-org/pyramids-core/issues/2071)).
+claim to cover almost the whole globe. The item of a global raster that starts at another meridian, such as a grid from
+0 to 360 or one in EPSG:3832, had a box of zero width. A mesh was affected too. Their `bbox` and `geometry` are now
+right, so publish such items again. Items of rasters away from the meridian are unchanged
+([#2071](https://github.com/serapeum-org/pyramids-core/issues/2071)).
 
 **`merge_rasters` no longer writes false zeros around a reprojected raster.** When a file declares no no-data value, or
 one its data type cannot store (`NaN` in an integer file), the corners that reprojecting leaves empty used to be merged
