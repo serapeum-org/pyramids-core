@@ -41,11 +41,12 @@ EUMETSAT), tile-matrix-set naming — live in the downstream consumer, which cal
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from xml.sax.saxutils import escape  # nosec B406 - output escaping only
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import MAX_PX
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
@@ -63,15 +64,12 @@ from pyramids.base._errors import CoverageError, WMSError
 from pyramids.base._grid import grid_size
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import not_advertised
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset._subdataset import subdatasets_of
 
 if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
-
-
-def _xml_escape(text: str) -> str:
-    """Minimal XML escaping for descriptor text nodes."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _layers_value(layers: str | list[str] | tuple[str, ...]) -> str:
@@ -104,7 +102,7 @@ def _crs_element_tag(version: str) -> str:
 
 
 def _output_size(
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     size: tuple[int, int] | None,
     resolution: float | tuple[float, float] | None,
 ) -> tuple[int, int]:
@@ -171,42 +169,42 @@ def _output_size(
 
 
 def _seam_windows(
-    bbox: tuple[float, float, float, float], size: tuple[int, int]
-) -> list[tuple[tuple[float, float, float, float], tuple[int, int]]]:
-    """The one or two ``GetMap`` requests that together render ``bbox`` at ``size``.
+    bbox: Bbox, size: tuple[int, int]
+) -> list[tuple[Bbox, tuple[int, int]]]:
+    """The one or two `GetMap` requests that together render `bbox` at `size`.
 
     An ordinary bbox is one request, handed back untouched. A wrapping one must be
-    two, because ``GetMap`` cannot be asked for ``minx > maxx`` — and unlike the
+    two, because `GetMap` cannot be asked for `minx > maxx` — and unlike the
     other OGC readers a WMS request also carries an explicit **pixel** size, so the
-    requested ``width`` has to be divided between them. The rule:
+    requested `width` has to be divided between them. The rule:
 
-    1. The ground resolution is fixed first, at ``span / width`` over the *whole*
+    1. The ground resolution is fixed first, at `span / width` over the *whole*
        wrapping span — exactly the resolution a non-wrapping request of the same
        span and width would get. Both halves are then asked for at that one
        resolution, so it is uniform across the seam by construction.
     2. The seam is snapped to the nearest whole pixel boundary:
-       ``west_columns = round(west_span / res)``, and the east half takes the
-       remaining ``width - west_columns``. The two counts sum to ``width`` by
+       `west_columns = round(west_span / res)`, and the east half takes the
+       remaining `width - west_columns`. The two counts sum to `width` by
        definition, so the stitched raster is exactly as wide as was asked for.
     3. Snapping moves the requested window by at most half a pixel, so the halves
-       are asked for over the *snapped* boxes (``180 - west_columns * res .. 180``
-       and ``-180 .. -180 + east_columns * res``) rather than the raw ones. The
+       are asked for over the *snapped* boxes (`180 - west_columns * res .. 180`
+       and `-180 .. -180 + east_columns * res`) rather than the raw ones. The
        alternative — keeping the raw corners and letting each half round its own
-       width — leaves one pixel straddling the seam, which no single ``GetMap``
+       width — leaves one pixel straddling the seam, which no single `GetMap`
        can render, and gives the two halves subtly different resolutions.
 
     When the snap puts every column on one side (a sliver under half a pixel wide
-    on the other), the result is that one request at the full ``width``: the sliver
+    on the other), the result is that one request at the full `width`: the sliver
     was already unrenderable, and dropping it *is* the half-pixel snap rather than
     a second exception to it.
 
     Args:
-        bbox: The validated ``(minx, miny, maxx, maxy)``, possibly wrapping.
-        size: The requested output ``(width, height)`` in pixels.
+        bbox: The validated `(minx, miny, maxx, maxy)`, possibly wrapping.
+        size: The requested output `(width, height)` in pixels.
 
     Returns:
-        list[tuple[tuple[float, float, float, float], tuple[int, int]]]: One
-            ``(bbox, size)`` request, or two in west-to-east order.
+        list[tuple[Bbox, tuple[int, int]]]: One
+            `(bbox, size)` request, or two in west-to-east order.
 
     Raises:
         ValueError: `bbox` wraps but `size` is under two pixels wide, which cannot
@@ -287,7 +285,7 @@ def _wms_descriptor(
     crs: str,
     image_format: str,
     version: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     size: tuple[int, int],
     bands: int,
 ) -> str:
@@ -305,11 +303,11 @@ def _wms_descriptor(
     return (
         "<GDAL_WMS>\n"
         '  <Service name="WMS">\n'
-        f"    <Version>{_xml_escape(version)}</Version>\n"
-        f"    <ServerUrl>{_xml_escape(endpoint)}</ServerUrl>\n"
-        f"    <Layers>{_xml_escape(layers)}</Layers>\n"
-        f"    <{crs_tag}>{_xml_escape(crs)}</{crs_tag}>\n"
-        f"    <ImageFormat>{_xml_escape(image_format)}</ImageFormat>\n"
+        f"    <Version>{escape(version)}</Version>\n"
+        f"    <ServerUrl>{escape(endpoint)}</ServerUrl>\n"
+        f"    <Layers>{escape(layers)}</Layers>\n"
+        f"    <{crs_tag}>{escape(crs)}</{crs_tag}>\n"
+        f"    <ImageFormat>{escape(image_format)}</ImageFormat>\n"
         "  </Service>\n"
         "  <DataWindow>\n"
         f"    <UpperLeftX>{minx}</UpperLeftX>\n"
@@ -685,38 +683,17 @@ def _collect_halves(fetch: Any, windows: list[Any], seam_offset: float) -> gdal.
     return result
 
 
-def _reproject_tail(ds: Dataset, output_crs: str | None, resample: str) -> Dataset:
-    """Reproject the result into ``output_crs`` when one was requested.
-
-    Only a CRS change happens here — the requested ``resolution`` is already
-    applied upstream (WMS bakes it into the descriptor image size; WMTS applies it
-    in the windowed :func:`gdal.Translate`), so ``cell_size`` is deliberately not
-    passed: doing so would reinterpret the request/native-CRS resolution as an
-    ``output_crs`` cell size (a unit mismatch across e.g. degrees → metres) and, on
-    the WMTS path, resample the layer a second time.
-    """
-    if output_crs is not None:
-        ds = ds.spatial.to_crs(output_crs, method=resample)
-    return ds
-
-
 def from_wms(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     layers: str | list[str] | tuple[str, ...],
-    bbox: tuple[float, float, float, float],
-    crs: str,
+    window: OgcWindow,
     size: tuple[int, int] | None,
-    resolution: float | tuple[float, float] | None,
     image_format: str,
     version: str,
     bands: int,
-    output_crs: str | None,
-    output: str | Path | None,
-    resample: str,
-    auth: tuple[str, str] | None,
-    timeout: float,
+    output: OgcOutput,
 ) -> Dataset:
     """Render a WMS ``GetMap`` window and return a :class:`Dataset`.
 
@@ -742,17 +719,16 @@ def from_wms(
             ``crs`` is projected (see :func:`~pyramids.base._coverage.check_seam_bbox`).
         WMSError: the server could not be reached or returned a non-raster body.
     """
-    minx, miny, maxx, maxy = _validate_bbox(bbox, allow_antimeridian=True)
-    window = (minx, miny, maxx, maxy)
+    box, crs = _validate_bbox(window.bbox, allow_antimeridian=True), window.crs
     layers_value = _layers_value(layers)
-    _check_seam_bbox(window, crs)
-    windows = _seam_windows(window, _output_size(window, size, resolution))
-    config = _gdal_http_config(auth, timeout)
+    _check_seam_bbox(box, crs)
+    windows = _seam_windows(box, _output_size(box, size, window.resolution))
+    config = _gdal_http_config(service.auth, service.timeout)
 
     def fetch(request: Any) -> gdal.Dataset:
         """Render one ``(bbox, size)`` window through its own ``GetMap``."""
         descriptor = _wms_descriptor(
-            endpoint,
+            service.endpoint,
             layers_value,
             crs,
             image_format,
@@ -775,27 +751,20 @@ def from_wms(
         mem = _collect_halves(fetch, windows, 360.0)
 
     ds = dataset_cls(mem, access="write")
-    ds = _reproject_tail(ds, output_crs, resample)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    # `resolution` is not passed on: it was applied to the fetch, in the units of the
+    # request or of the layer, not of `output_crs`.
+    return finish_read(ds, output)
 
 
 def from_wmts(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     layer: str,
-    bbox: tuple[float, float, float, float],
-    crs: str,
+    window: OgcWindow,
     tile_matrix_set: str | None,
-    resolution: float | tuple[float, float] | None,
     layer_crs: str | None,
-    output_crs: str | None,
-    output: str | Path | None,
-    resample: str,
-    auth: tuple[str, str] | None,
-    timeout: float,
+    output: OgcOutput,
 ) -> Dataset:
     """Crop a WMTS layer to ``bbox`` and return a :class:`Dataset`.
 
@@ -817,13 +786,14 @@ def from_wmts(
         WMSError: the server could not be reached, the layer is unknown, or the
             tile read failed.
     """
-    minx, miny, maxx, maxy = _validate_bbox(bbox, allow_antimeridian=True)
-    window = (minx, miny, maxx, maxy)
-    _check_seam_bbox(window, crs)
-    res = _resolution_pair(resolution)
-    halves = _seam_halves(window)
+    bbox, crs = window.bbox, window.crs
+    box = _validate_bbox(bbox, allow_antimeridian=True)
+    _check_seam_bbox(box, crs)
+    res = _resolution_pair(window.resolution)
+    halves = _seam_halves(box)
+    endpoint = service.endpoint
     connection = _wmts_connection(endpoint, layer, tile_matrix_set)
-    config = _gdal_http_config(auth, timeout)
+    config = _gdal_http_config(service.auth, service.timeout)
     with gdal.config_options(config):
         try:
             src = _open(connection, layer, "WMTS")
@@ -872,27 +842,26 @@ def from_wmts(
 
             def crop_half(projwin: Any) -> gdal.Dataset:
                 """Window one already-projected half out of the pyramid."""
-                return _translate_window(src, projwin, layer, half_res, resample)
+                return _translate_window(src, projwin, layer, half_res, output.resample)
 
             # The seam offset is only measured when there is a seam to check: the
             # whole-world transform it needs is meaningless (and can be non-finite)
             # for a layer whose CRS does not span both meridians.
-            offset = _seam_offset(window, crs, native_srs) if split else 0.0
+            offset = _seam_offset(box, crs, native_srs) if split else 0.0
             mem = _collect_halves(crop_half, [pw for _, pw in windows], offset)
         finally:
             src = None
 
     mem.SetSpatialRef(native_srs)
     ds = dataset_cls(mem, access="write")
-    ds = _reproject_tail(ds, output_crs, resample)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    # `resolution` is not passed on: it was applied to the fetch, in the units of the
+    # request or of the layer, not of `output_crs`.
+    return finish_read(ds, output)
 
 
 def _resolve_native_srs(src: gdal.Dataset, layer_crs: str | None):
     """Resolve the WMTS layer's native CRS, re-branding CoverageError as WMSError."""
     try:
-        return _resolve_native_srs_neutral(src, layer_crs)
+        return _resolve_native_srs_neutral(src, layer_crs, what="layer")
     except CoverageError as exc:
         raise WMSError(str(exc)) from exc

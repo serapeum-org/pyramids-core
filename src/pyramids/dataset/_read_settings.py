@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager
 from typing import Any
 
 from pyramids.base._errors import UnsupportedAssetError
+from pyramids.base._stac_item import engine_for
 from pyramids.base.remote import asset_read_env, cloud_config_from_env
 
 
@@ -52,13 +53,10 @@ def read_env(
         dict[str, str]: The options to install around the read, or to store on a collection that
         reads the hrefs later.
     """
-    # Imported here because `pyramids.stac` imports `pyramids.dataset`.
-    from pyramids.stac._loader import _engine_for
-
     paths = [hrefs] if isinstance(hrefs, str) else hrefs
     try:
         fast_read = all(
-            _engine_for(getattr(path, "media_type", None), path) == "gdal"
+            engine_for(getattr(path, "media_type", None), path) == "gdal"
             for path in paths
         )
     except UnsupportedAssetError:

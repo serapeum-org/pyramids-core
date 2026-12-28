@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import FailedToSaveError
 from pyramids.feature import _ogr as _feature_ogr
 
@@ -155,7 +156,7 @@ def grid_arrays(
     cell_size: float | None = None,
     width: int | None = None,
     height: int | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     output_srs: str | None = None,
 ) -> Dataset:
     """Grid raw coordinate arrays with ``gdal.Grid`` — no geometry ever built.
@@ -269,7 +270,7 @@ def grid_points(
     cell_size: float | None = None,
     width: int | None = None,
     height: int | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     epsg: Any | None = None,
 ) -> Dataset:
     """Interpolate a point layer's ``value_column`` onto a grid with ``gdal.Grid``.

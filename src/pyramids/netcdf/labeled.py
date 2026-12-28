@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import FailedToSaveError
 from pyramids.base._optional_deps import (
     extra_hint,
@@ -1072,7 +1073,7 @@ class LabeledDataset:
 
     def select_bbox(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         lon: str = "longitude",
         lat: str = "latitude",
@@ -1108,7 +1109,7 @@ class LabeledDataset:
 
     def sel_bbox(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         lon: str = "longitude",
         lat: str = "latitude",

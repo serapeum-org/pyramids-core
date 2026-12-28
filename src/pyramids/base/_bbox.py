@@ -4,14 +4,16 @@
 `pyproj.Transformer.transform_bounds`, with the latitudes clamped when the
 destination is geographic.
 
-`split_antimeridian` severs a `west > east` bbox at the 180 degree seam.
+`split_antimeridian` severs a `west > east` bbox at the 180 degree seam, and
+`split_lon_interval` is the rule it applies, for a caller that has only the two
+longitudes.
 
-Both live under `base` rather than in `feature.bbox` because the coverage
+They live under `base` rather than in `feature.bbox` because the coverage
 readers need them, and `base` importing `feature` inverts the layering -- it
 also pulled geopandas into any process that touched `base._coverage`. Nothing
 here needs shapely or geopandas, only pyproj, so the move costs those callers
-nothing. `pyramids.feature.bbox` re-exports both, so the names callers already
-use still resolve.
+nothing. `pyramids.feature.bbox` re-exports `transform` and `split_antimeridian`,
+so the names callers already use still resolve.
 
 `split_antimeridian` moved down for the same reason `transform` did: the OGC
 readers refused a wrapping bbox that `Dataset.crop` already splits, and fixing
@@ -24,6 +26,11 @@ from pyproj import Transformer
 
 from pyramids.base.crs import crs_from_user_input
 
+#: The four edges of a box, `(west, south, east, north)` or `(minx, miny, maxx, maxy)`.
+#:
+#: Signatures use this name instead of spelling the tuple out. `crop`, `read_array`, `subset`,
+#: `from_bbox` and `fishnet` accept `Bbox | list[float]` on purpose: a box read from a STAC item,
+#: GeoJSON or a JSON config is a list, and these are the members it is usually passed to.
 Bbox = tuple[float, float, float, float]
 
 
@@ -94,6 +101,45 @@ def transform(
     return (minx, miny, maxx, maxy)
 
 
+def split_lon_interval(west: float, east: float) -> list[tuple[float, float]]:
+    """Split a longitude interval into segments that do not wrap.
+
+    An interval with `west > east` crosses the 180 deg meridian and covers
+    `west..180` and `-180..east`. Any other interval, including one of zero
+    width on the meridian, is a single segment.
+
+    Args:
+        west: Western longitude in degrees.
+        east: Eastern longitude in degrees.
+
+    Returns:
+        One `(west, east)` pair, or two for a crossing interval with the part
+        that ends at 180 first.
+
+    Examples:
+        - An interval that does not cross the antimeridian is one segment:
+            ```python
+            >>> split_lon_interval(-10.0, 10.0)
+            [(-10.0, 10.0)]
+
+            ```
+        - A crossing interval is cut at the meridian:
+            ```python
+            >>> split_lon_interval(170.0, -170.0)
+            [(170.0, 180.0), (-180.0, -170.0)]
+
+            ```
+
+    See Also:
+        split_antimeridian: The same cut for a whole bbox.
+    """
+    if west <= east:
+        segments = [(west, east)]
+    else:
+        segments = [(west, 180.0), (-180.0, east)]
+    return segments
+
+
 def split_antimeridian(bbox: Bbox) -> list[Bbox]:
     """Split a bbox into one or two bboxes, severing the antimeridian.
 
@@ -129,11 +175,12 @@ def split_antimeridian(bbox: Bbox) -> list[Bbox]:
             [10.0, 10.0]
 
             ```
+
+    See Also:
+        split_lon_interval: The same cut for a bare pair of longitudes.
     """
     west, south, east, north = bbox
-    if west <= east:
-        return [(west, south, east, north)]
     return [
-        (west, south, 180.0, north),
-        (-180.0, south, east, north),
+        (seg_west, south, seg_east, north)
+        for seg_west, seg_east in split_lon_interval(west, east)
     ]

@@ -1,9 +1,9 @@
-"""Unit tests for pyramids.stac._item (shared duck-typed STAC accessors, H1/M5).
+"""Unit tests for pyramids.base._stac_item (shared duck-typed STAC accessors, H1/M5).
 
 These accessors back both :func:`pyramids.stac._loader._resolve_asset` and
 :func:`pyramids.dataset._stac._resolve_asset_href`, so they must interpret a
 STAC Item / Asset identically whether it is a raw JSON dict or a pystac-like
-object (attribute access + ``extra_fields``).
+object (attribute access + `extra_fields`).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from pyramids.base._errors import StacAssetError, StacError, UnsupportedAssetError
-from pyramids.stac._item import (
+from pyramids.base._stac_item import (
     asset_field,
     asset_href,
     asset_media_type,
@@ -34,26 +34,26 @@ class TestItemId:
     """Tests for item_id."""
 
     def test_dict_id(self):
-        """A dict item's id is read from the ``id`` key.
+        """A dict item's id is read from the `id` key.
 
         Test scenario:
-            ``{"id": "scene-1"}`` → ``"scene-1"``.
+            `{"id": "scene-1"}` → `"scene-1"`.
         """
         assert item_id({"id": "scene-1"}) == "scene-1"
 
     def test_attribute_id(self):
-        """A pystac-like item exposes ``.id``.
+        """A pystac-like item exposes `.id`.
 
         Test scenario:
-            An object with an ``id`` attribute resolves to it.
+            An object with an `id` attribute resolves to it.
         """
         assert item_id(SimpleNamespace(id="abc")) == "abc"
 
     def test_missing_id_placeholder(self):
-        """A missing id falls back to ``"?"``.
+        """A missing id falls back to `"?"`.
 
         Test scenario:
-            A dict without ``id`` yields the placeholder.
+            A dict without `id` yields the placeholder.
         """
         assert item_id({"assets": {}}) == "?"
 
@@ -62,16 +62,16 @@ class TestItemProperties:
     """Tests for item_properties."""
 
     def test_dict_properties(self):
-        """Item-level extension fields come from ``properties``.
+        """Item-level extension fields come from `properties`.
 
         Test scenario:
-            ``proj:epsg`` under ``properties`` is returned.
+            `proj:epsg` under `properties` is returned.
         """
         props = item_properties({"properties": {"proj:epsg": 32633}})
         assert props["proj:epsg"] == 32633, f"unexpected properties: {props}"
 
     def test_attribute_properties(self):
-        """A pystac-like item exposes ``.properties``.
+        """A pystac-like item exposes `.properties`.
 
         Test scenario:
             The attribute mapping is returned as-is.
@@ -82,7 +82,7 @@ class TestItemProperties:
         """An item without properties yields an empty mapping.
 
         Test scenario:
-            ``{"id": "x"}`` → ``{}``.
+            `{"id": "x"}` → `{}`.
         """
         assert item_properties({"id": "x"}) == {}
 
@@ -91,15 +91,15 @@ class TestItemBbox:
     """Tests for item_bbox."""
 
     def test_dict_bbox(self):
-        """A raw JSON item exposes its bbox under the ``bbox`` key.
+        """A raw JSON item exposes its bbox under the `bbox` key.
 
         Test scenario:
-            A 2D ``[west, south, east, north]`` box is returned verbatim.
+            A 2D `[west, south, east, north]` box is returned verbatim.
         """
         assert item_bbox({"bbox": [1.0, 2.0, 3.0, 4.0]}) == [1.0, 2.0, 3.0, 4.0]
 
     def test_attribute_bbox(self):
-        """A pystac-like item exposes ``.bbox``.
+        """A pystac-like item exposes `.bbox`.
 
         Test scenario:
             The attribute sequence is returned as-is.
@@ -111,7 +111,7 @@ class TestItemBbox:
         """An item without a bbox yields None rather than raising.
 
         Test scenario:
-            ``{"id": "x"}`` → ``None`` (callers treat this as "unknown extent").
+            `{"id": "x"}` → `None` (callers treat this as "unknown extent").
         """
         assert item_bbox({"id": "x"}) is None, "a bbox-less item should give None"
 
@@ -129,12 +129,12 @@ class TestItemBbox:
         """An explicitly empty bbox is returned as-is, not coerced to None.
 
         Test scenario:
-            ``[]`` is falsy but present; callers decide what that means.
+            `[]` is falsy but present; callers decide what that means.
         """
         assert item_bbox({"bbox": []}) == [], "an empty bbox should pass through"
 
     def test_non_dict_without_attribute_is_none(self):
-        """An object with neither ``.bbox`` nor dict access yields None.
+        """An object with neither `.bbox` nor dict access yields None.
 
         Test scenario:
             A bare object is tolerated (duck typing, no AttributeError).
@@ -243,7 +243,7 @@ class TestGetAssets:
         assert list(assets) == ["B04"], f"unexpected keys: {list(assets)}"
 
     def test_attribute_assets(self):
-        """A pystac-like item exposes ``.assets``.
+        """A pystac-like item exposes `.assets`.
 
         Test scenario:
             The attribute mapping is returned.
@@ -255,7 +255,7 @@ class TestGetAssets:
         """An item without assets returns None.
 
         Test scenario:
-            ``{"id": "x"}`` → ``None``.
+            `{"id": "x"}` → `None`.
         """
         assert get_assets({"id": "x"}) is None
 
@@ -267,7 +267,7 @@ class TestGetAsset:
         """A present asset key resolves to its asset.
 
         Test scenario:
-            ``B04`` resolves to the dict bearing its href.
+            `B04` resolves to the dict bearing its href.
         """
         asset = get_asset({"assets": {"B04": {"href": "b04.tif"}}}, "B04")
         assert asset["href"] == "b04.tif", f"unexpected asset: {asset}"
@@ -276,7 +276,7 @@ class TestGetAsset:
         """A missing asset raises StacAssetError listing what is available.
 
         Test scenario:
-            ``B99`` absent → StacAssetError mentioning the available keys.
+            `B99` absent → StacAssetError mentioning the available keys.
         """
         with pytest.raises(StacAssetError, match="not found") as exc:
             get_asset({"assets": {"B04": {"href": "x"}}}, "B99")
@@ -286,7 +286,7 @@ class TestGetAsset:
         """M5: StacAssetError remains catchable as KeyError (back-compat).
 
         Test scenario:
-            ``except KeyError`` still catches the missing-asset error.
+            `except KeyError` still catches the missing-asset error.
         """
         with pytest.raises(KeyError):
             get_asset({"assets": {}}, "missing")
@@ -296,15 +296,15 @@ class TestAssetHref:
     """Tests for asset_href."""
 
     def test_dict_href(self):
-        """A dict asset's href is read from ``href``.
+        """A dict asset's href is read from `href`.
 
         Test scenario:
-            ``{"href": "s3://b/x.tif"}`` → that string.
+            `{"href": "s3://b/x.tif"}` → that string.
         """
         assert asset_href({"href": "s3://b/x.tif"}) == "s3://b/x.tif"
 
     def test_attribute_href(self):
-        """A pystac-like asset exposes ``.href``.
+        """A pystac-like asset exposes `.href`.
 
         Test scenario:
             The attribute is returned (coerced to str).
@@ -315,7 +315,7 @@ class TestAssetHref:
         """A href-less asset raises StacAssetError naming the key.
 
         Test scenario:
-            The error message contains the asset key and ``has no 'href'``.
+            The error message contains the asset key and `has no 'href'`.
         """
         with pytest.raises(StacAssetError, match="has no 'href'") as exc:
             asset_href({"type": "image/tiff"}, asset_key="B04")
@@ -326,15 +326,15 @@ class TestAssetMediaType:
     """Tests for asset_media_type."""
 
     def test_dict_type(self):
-        """A dict asset stores its media type under ``type``.
+        """A dict asset stores its media type under `type`.
 
         Test scenario:
-            ``{"type": "image/tiff"}`` → that string.
+            `{"type": "image/tiff"}` → that string.
         """
         assert asset_media_type({"href": "x.tif", "type": "image/tiff"}) == "image/tiff"
 
     def test_attribute_media_type(self):
-        """A pystac-like asset exposes ``.media_type``.
+        """A pystac-like asset exposes `.media_type`.
 
         Test scenario:
             The attribute is returned.
@@ -346,7 +346,7 @@ class TestAssetMediaType:
         """A typeless asset returns None.
 
         Test scenario:
-            ``{"href": "x.tif"}`` → ``None``.
+            `{"href": "x.tif"}` → `None`.
         """
         assert asset_media_type({"href": "x.tif"}) is None
 
@@ -358,15 +358,15 @@ class TestAssetField:
         """Extension fields are top-level keys on a raw asset dict.
 
         Test scenario:
-            ``proj:epsg`` is read directly off the dict.
+            `proj:epsg` is read directly off the dict.
         """
         assert asset_field({"href": "x.tif", "proj:epsg": 32633}, "proj:epsg") == 32633
 
     def test_pystac_extra_fields(self):
-        """Extension fields live in ``extra_fields`` on a pystac-like asset.
+        """Extension fields live in `extra_fields` on a pystac-like asset.
 
         Test scenario:
-            ``proj:transform`` is read from ``extra_fields``.
+            `proj:transform` is read from `extra_fields`.
         """
         asset = SimpleNamespace(
             href="x.tif", extra_fields={"proj:transform": [10, 0, 0, 0, -10, 0]}
@@ -389,8 +389,8 @@ class TestErrorTaxonomy:
         """StacAssetError is both a StacError and a KeyError.
 
         Test scenario:
-            Subclass relationships keep ``except StacError`` and
-            ``except KeyError`` working.
+            Subclass relationships keep `except StacError` and
+            `except KeyError` working.
         """
         assert issubclass(StacAssetError, StacError), "should be a StacError"
         assert issubclass(StacAssetError, KeyError), "should stay a KeyError"
@@ -399,8 +399,8 @@ class TestErrorTaxonomy:
         """UnsupportedAssetError is both a StacError and a ValueError.
 
         Test scenario:
-            Subclass relationships keep ``except StacError`` and
-            ``except ValueError`` working.
+            Subclass relationships keep `except StacError` and
+            `except ValueError` working.
         """
         assert issubclass(UnsupportedAssetError, StacError), "should be a StacError"
         assert issubclass(UnsupportedAssetError, ValueError), "should stay a ValueError"

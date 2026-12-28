@@ -14,6 +14,7 @@ from typing import NamedTuple
 import numpy as np
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base.protocols import FloatArray
 
 
@@ -552,7 +553,7 @@ class GeoTransform(NamedTuple):
         *,
         col_off: float = 0.0,
         row_off: float = 0.0,
-    ) -> tuple[float, float, float, float]:
+    ) -> Bbox:
         """The normalised map-space bounding box of a grid this size.
 
         The inverse of :meth:`from_bounds`, and the answer to "where is this
@@ -571,7 +572,7 @@ class GeoTransform(NamedTuple):
             row_off: Row index of the window's top-left pixel; 0 by default.
 
         Returns:
-            tuple[float, float, float, float]: `(min_x, min_y, max_x, max_y)`,
+            Bbox: `(min_x, min_y, max_x, max_y)`,
                 always ordered min-before-max on each axis.
 
         Examples:
@@ -712,7 +713,7 @@ class GeoTransform(NamedTuple):
     @classmethod
     def from_bounds(
         cls,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         rows: int,
         cols: int,
     ) -> GeoTransform:

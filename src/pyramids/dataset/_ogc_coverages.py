@@ -50,12 +50,12 @@ and passes ``coverage_crs`` / ``auth`` as needed.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlunsplit
 
 from osgeo import gdal
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
 from pyramids.base._coverage import open_network_dataset as _open_network_dataset
@@ -72,11 +72,13 @@ from pyramids.base._ogc_api import append_path as _append_path
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import get_collections as _get_collections
 from pyramids.base._ogc_api import not_advertised
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 
 # Borrowed rather than reimplemented, so a seam read here, a seam read over WCS
 # and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
 # engine's longitude concatenation, which keeps the west half's geotransform so
 # longitude continues past the seam rather than jumping back to -180.
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
 
 if TYPE_CHECKING:
@@ -402,7 +404,7 @@ def _align_to_sizes(
 def _fetch_windows(
     connection: str,
     coverage: str,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     coverage_crs: str | None,
     res: tuple[float, float] | None,
     config: dict[str, str],
@@ -443,16 +445,13 @@ def _fetch_windows(
         try:
             # _resolve_native_srs is the shared, protocol-neutral resolver;
             # normalise its CoverageError (CRS-less coverage, no coverage_crs shim)
-            # to this reader's OGCAPIError so the documented Raises contract holds
-            # and the message names OGC API. A bad coverage_crs raises ValueError,
-            # which propagates.
+            # to this reader's OGCAPIError so the documented Raises contract holds.
+            # The original text stays in the message because it names the remedy.
+            # A bad coverage_crs raises ValueError, which propagates.
             try:
                 native_srs = _resolve_native_srs(src, coverage_crs)
             except CoverageError as exc:
-                raise OGCAPIError(
-                    f"OGC API coverage {coverage!r} has no resolvable spatial reference; "
-                    "the service advertised no usable CRS for the coverage"
-                ) from exc
+                raise OGCAPIError(f"OGC API coverage {coverage!r}: {exc}") from exc
             projwins = [_native_projwin(w, CRS84, native_srs) for w in windows]
             if len(projwins) > 1:
                 # Overlap-filtered before fetching, as _crop_seam_halves does,
@@ -481,17 +480,12 @@ def _fetch_windows(
 
 def from_ogc_coverages(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     coverage: str,
-    bbox: tuple[float, float, float, float],
-    output_crs: str | None = None,
-    resolution: float | tuple[float, float] | None = None,
+    window: OgcWindow,
     coverage_crs: str | None = None,
-    output: str | Path | None = None,
-    resample: str = "nearest",
-    auth: tuple[str, str] | None = None,
-    timeout: float = 60.0,
+    output: OgcOutput,
 ) -> Dataset:
     """Fetch an OGC API – Coverages coverage subset and return a :class:`Dataset`.
 
@@ -499,24 +493,24 @@ def from_ogc_coverages(
     :meth:`pyramids.dataset.Dataset.from_ogc_coverages` classmethod, which
     forwards here. See that method for the full parameter documentation.
 
-    ``bbox`` is **required**: the ``OGCAPI`` coverage driver exposes the coverage as
+    `bbox` is **required**: the `OGCAPI` coverage driver exposes the coverage as
     an unbounded virtual raster, so a windowless read is impossible. The lon/lat
-    (CRS84) ``bbox`` is projected into the coverage's native CRS and read with a
+    (CRS84) `bbox` is projected into the coverage's native CRS and read with a
     size cap so the fetch stays bounded.
 
-    ``coverage_crs`` is the CRS shim: when the service advertises a CRS the local
+    `coverage_crs` is the CRS shim: when the service advertises a CRS the local
     PROJ database cannot resolve, GDAL opens the coverage with no spatial reference
-    and the bbox cannot be projected. Passing ``coverage_crs`` (any proj4 / WKT /
+    and the bbox cannot be projected. Passing `coverage_crs` (any proj4 / WKT /
     authority string) supplies that CRS explicitly, mirroring :meth:`from_wcs`.
 
-    ``bbox`` may cross the antimeridian. ``minx > maxx`` is read as a box wrapping
+    `bbox` may cross the antimeridian. `minx > maxx` is read as a box wrapping
     the 180 degree seam (it used to be refused as inverted): the window is split at
     the seam, both halves are read off the same open coverage, and the two are
     concatenated along longitude. The merged raster keeps the **west** half's
     geotransform, so its longitudes continue past the seam -- 170..180 then
     180..190 -- rather than jumping back to -180. A half that misses the coverage
     entirely is dropped before it is requested, so a one-sided overlap returns just
-    that half. With no ``resolution`` the pixel cap is applied to the combined span
+    that half. With no `resolution` the pixel cap is applied to the combined span
     once and shared by both halves, so a seam read is budgeted like the unwrapped
     read of the same width rather than twice over.
 
@@ -527,24 +521,31 @@ def from_ogc_coverages(
         single-window read still returns `dataset_cls`.
 
     Raises:
-        ValueError: ``bbox`` is malformed, ``coverage`` is not advertised by the
-            service, ``coverage_crs`` cannot be interpreted, or a seam-crossing
-            ``bbox`` overlaps no part of the coverage / produced two halves that do
+        ValueError: `bbox` is malformed or in another CRS than lon/lat, `coverage` is not advertised by the
+            service, `coverage_crs` cannot be interpreted, or a seam-crossing
+            `bbox` overlaps no part of the coverage / produced two halves that do
             not meet at the seam.
-        OGCAPIError: The ``OGCAPI`` driver is unavailable, the service could not be
+        OGCAPIError: The `OGCAPI` driver is unavailable, the service could not be
             reached, or it returned an error / a non-raster body.
     """
+    bbox = window.bbox
+    if window.crs != CRS84:
+        raise ValueError(
+            "from_ogc_coverages reads its bbox in lon/lat, so the CRS of an OgcWindow "
+            f"has to stay {CRS84!r}; got {window.crs!r}."
+        )
     box = _validate_bbox(bbox, allow_antimeridian=True)
     # This reader's bbox is contractually CRS84, so the projected half of the
     # guard cannot fire -- the corner-range half can, and an overhanging half
     # would otherwise be dropped without a word.
     _check_seam_bbox(box, CRS84)
-    res = _resolution_pair(resolution)
+    res = _resolution_pair(window.resolution)
     # One window normally, two when the bbox wraps the seam. Splitting
     # unconditionally keeps the ordinary request on exactly the path it had.
     windows = _seam_halves(box)
 
-    collections = _get_collections(endpoint, auth, timeout)
+    endpoint = service.endpoint
+    collections = _get_collections(endpoint, service.auth, service.timeout)
     if collections and coverage not in collections:
         raise not_advertised("coverage", coverage, endpoint, collections)
 
@@ -554,7 +555,7 @@ def from_ogc_coverages(
         windows,
         coverage_crs,
         res,
-        _gdal_http_config(auth, timeout),
+        _gdal_http_config(service.auth, service.timeout),
     )
 
     parts: list[Dataset] = []
@@ -597,9 +598,4 @@ def from_ogc_coverages(
         for mem in mems[adopted:]:
             mem.Close()
 
-    if output_crs is not None:
-        ds = ds.spatial.to_crs(output_crs, method=resample)
-
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    return finish_read(ds, output)

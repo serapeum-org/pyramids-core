@@ -10,6 +10,12 @@ cube alive when a present asset turns out to be unreadable. Advanced
 features (geobox-tiled graph, auto-geobox derivation) are deliberately
 out of scope.
 
+This is the `pyramids.dataset` side of STAC: it turns resolved assets into
+datasets and collections, and describes a dataset as an Item. Reading the
+fields of an Item belongs in `pyramids.base._stac_item`, and everything that
+talks to a catalog in `pyramids.stac`. That package imports this one, so
+nothing here may import it at module scope (its docstring has the full rule).
+
 The implementation is fully duck-typed. pyramids does **not** import
 or depend on pystac; the STAC Item / Asset contract is interpreted
 via :func:`getattr` + dict lookup. Users typically build Items via
@@ -39,24 +45,48 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 from datetime import datetime as _datetime_cls
+from functools import partial
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 import numpy as np
 import shapely
 from osgeo import osr
 from pyproj import Transformer
-from shapely.geometry import MultiPolygon, box, mapping, shape
+from shapely.geometry import MultiPolygon, Polygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
+from pyramids.base._bbox import Bbox, split_lon_interval
 from pyramids.base._errors import StacAssetError
 from pyramids.base._grid import grid_size
+from pyramids.base._stac_extensions import (
+    geotransform_to_affine,
+    read_extension_metadata,
+)
+from pyramids.base._stac_item import (
+    format_rfc3339,
+    get_asset,
+    horizontal_bounds,
+    item_horizontal_bounds,
+    item_id,
+    item_properties,
+    parse_rfc3339,
+    preferred_asset_source,
+)
 from pyramids.base.crs import sr_from_user_input
 from pyramids.base.georeference import GeoReference
 from pyramids.base.remote import (
     redact_credentials,
 )
 from pyramids.dataset._read_settings import TypedHref, read_config, read_env
+from pyramids.dataset._stac_config import (
+    item_collection_id,
+    materialise,
+    resolve_alias,
+    resolve_overrides,
+)
+from pyramids.dataset.dataset import Dataset
 from pyramids.dataset.grid import Grid
+from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
@@ -64,6 +94,8 @@ from pyramids.dataset.stac_options import (
     CubeProvenance,
     Footprint,
     GroupFusion,
+    ItemAsset,
+    ItemTime,
     ReadTolerance,
     StacExtensions,
 )
@@ -102,7 +134,7 @@ def _resolve_asset_href(
     Supports both :class:`pystac.Asset` (`.href` attribute) and
     raw-dict STAC assets (`{"href": "..."}`) so callers can pass
     either a :class:`pystac.Item` or a plain JSON dict. Delegates to the
-    shared duck-typed accessors in :mod:`pyramids.stac._item` so this loader
+    shared duck-typed accessors in :mod:`pyramids.base._stac_item` so this loader
     and :func:`pyramids.stac._loader._resolve_asset` interpret the contract
     identically.
 
@@ -121,14 +153,6 @@ def _resolve_asset_href(
         StacAssetError: When `asset_key` is not present on the item, or when
             the asset exists but has no `href` (subclasses :class:`KeyError`).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle: dataset/__init__ loads collection -> _stac
-    # before Dataset is bound, and pyramids.stac.__init__ imports _loader, which
-    # imports pyramids.dataset.Dataset. Top-level importing pyramids.stac here
-    # would therefore fail mid-init. (Same carve-out as the DatasetCollection
-    # import in from_stac below.)
-    from pyramids.stac._item import get_asset, preferred_asset_source
-
     asset = get_asset(item, asset_key)
     href, media_type = preferred_asset_source(
         asset, alternate, item=item, asset_key=asset_key
@@ -146,17 +170,13 @@ def _asset_key_for(item: Any, asset_key: str, cfg: Any) -> tuple[str, str | None
     Args:
         item: A STAC Item (pystac object or raw dict).
         asset_key: The asset key, or the alias, the caller asked for.
-        cfg: The `stac_cfg`-style mapping (see :mod:`pyramids.stac._config`), or
+        cfg: The `stac_cfg`-style mapping (see :mod:`pyramids.dataset._stac_config`), or
             `None`.
 
     Returns:
         The real asset key and the item's collection id — `asset_key` unchanged
         and `None` when no `cfg` was given.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._config import item_collection_id, resolve_alias
-
     collection_id: str | None = None
     resolved = asset_key
     if cfg is not None:
@@ -260,11 +280,6 @@ def _materialise_asset(
         for the same reason: inferring it from a second open that may well
         succeed is what let the mixture through.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-    from pyramids.stac._config import materialise, resolve_overrides
-
     staged = _StagedAsset(href)
     overrides = resolve_overrides(
         item, asset_key, rescale=rescale, cfg=cfg, collection_id=collection_id
@@ -374,10 +389,6 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
         ValueError: When any horizontal coordinate falls outside
             `[-180, 180]` (longitude) / `[-90, 90]` (latitude).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import horizontal_bounds
-
     west, south, east, north = horizontal_bounds(bbox)
     lon_ok = -180.0 <= west <= 180.0 and -180.0 <= east <= 180.0
     lat_ok = -90.0 <= south <= 90.0 and -90.0 <= north <= 90.0
@@ -389,23 +400,12 @@ def _validate_lonlat_bbox(bbox: Sequence[float]) -> None:
         )
 
 
-def _lon_segments(west: float, east: float) -> list[tuple[float, float]]:
-    """Split a longitude interval into non-wrapping segments (L3).
-
-    A box with ``west > east`` crosses the antimeridian and covers
-    ``[west, 180] ∪ [-180, east]``; otherwise it is a single ``[west, east]``.
-    """
-    if west <= east:
-        return [(west, east)]
-    return [(west, 180.0), (-180.0, east)]
-
-
 def _lon_overlaps(a_west: float, a_east: float, b_west: float, b_east: float) -> bool:
     """Return True if two longitude intervals overlap, antimeridian-aware (L3)."""
     return any(
         not (a_e < b_w or a_w > b_e)
-        for a_w, a_e in _lon_segments(a_west, a_east)
-        for b_w, b_e in _lon_segments(b_west, b_east)
+        for a_w, a_e in split_lon_interval(a_west, a_east)
+        for b_w, b_e in split_lon_interval(b_west, b_east)
     )
 
 
@@ -416,7 +416,7 @@ def _item_intersects_bbox(
     """Return True if `item.bbox` overlaps `bbox` (lon/lat box).
 
     Reads `item.bbox` through the shared duck-typed accessor
-    (:func:`pyramids.stac._item.item_horizontal_bounds`), so pystac Items and raw
+    (:func:`pyramids.base._stac_item.item_horizontal_bounds`), so pystac Items and raw
     JSON dicts are handled identically here and in the STAC readers. Both the
     query `bbox` and the item bbox may be 2D (4-element) or 3D (6-element) — only
     the horizontal extent is compared. Longitude overlap is antimeridian-aware (a
@@ -424,10 +424,6 @@ def _item_intersects_bbox(
     bbox, or with an empty one, are treated as intersecting (permissive default —
     the caller opted in to the bbox filter, not the item).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import horizontal_bounds, item_horizontal_bounds
-
     item_bounds = item_horizontal_bounds(item)
     if item_bounds is None:
         result = True
@@ -651,7 +647,7 @@ def from_stac(
     asset: str | Sequence[str],
     *,
     patch_url: Callable[[str], str] | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     max_items: int | None = None,
     signer: Any = None,
     alternate: str | Sequence[str] | None = None,
@@ -859,8 +855,7 @@ def from_stac(
 
     rewriter = _HrefRewriter(patch_url, signer, alternate)
 
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
+    # Inline because `pyramids.dataset.collection` imports this module.
     from pyramids.dataset.collection import DatasetCollection
 
     target_grid = _resolve_target_grid(grids.grid)
@@ -1077,10 +1072,6 @@ def _collect_time_attrs(
     Raises:
         TypeError: `properties` is not a bool / string / sequence of strings.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_properties
-
     attrs: list[dict[str, Any]] | None = None
     if properties is not False:
         keys = _property_keys(properties)
@@ -1118,12 +1109,6 @@ def _resolve_target_grid(grid: Grid | None) -> Any:
     crs, resolution, bounds = grid.crs, grid.resolution, grid.bounds
     assert crs is not None and resolution is not None and bounds is not None
 
-    import math
-
-    import numpy as np
-
-    from pyramids.dataset.dataset import Dataset
-
     minx, miny, maxx, maxy = (float(v) for v in bounds)
     minx = math.floor(minx / resolution) * resolution
     miny = math.floor(miny / resolution) * resolution
@@ -1160,7 +1145,7 @@ def _item_datetime(item: Any) -> _datetime_cls:
     """Return a STAC Item's datetime as a tz-aware :class:`datetime`.
 
     Reads `item.datetime` (pystac) or `properties["datetime"]` (raw JSON, via
-    the shared :func:`pyramids.stac._item.item_properties` accessor). An RFC
+    the shared :func:`pyramids.base._stac_item.item_properties` accessor). An RFC
     3339 string is parsed; a naive datetime is assumed to be UTC.
 
     Args:
@@ -1172,12 +1157,8 @@ def _item_datetime(item: Any) -> _datetime_cls:
     Raises:
         ValueError: The item carries neither `.datetime` nor
             `properties["datetime"]` — the error names the item via the shared
-            :func:`pyramids.stac._item.item_id` accessor.
+            :func:`pyramids.base._stac_item.item_id` accessor.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id, item_properties
-
     when = getattr(item, "datetime", None)
     if when is None:
         when = item_properties(item).get("datetime")
@@ -1196,7 +1177,7 @@ def _item_centroid_lon(item: Any) -> float:
     """Return the longitude of an item's bbox centroid (0.0 when no bbox).
 
     The bbox is read through the shared
-    :func:`pyramids.stac._item.item_horizontal_bounds` accessor, so pystac Items
+    :func:`pyramids.base._stac_item.item_horizontal_bounds` accessor, so pystac Items
     and raw JSON dicts behave identically. A box crossing the antimeridian
     (`west > east`) is averaged across the dateline rather than through the
     prime meridian.
@@ -1208,10 +1189,6 @@ def _item_centroid_lon(item: Any) -> float:
         The centroid longitude in degrees, normalised to `[-180, 180]`, or
         `0.0` when the item carries no bbox (no solar-day shift is applied).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_horizontal_bounds
-
     bounds = item_horizontal_bounds(item)
     if bounds is None:
         centroid = 0.0
@@ -1279,9 +1256,6 @@ def _resolve_groupby(
     Raises:
         ValueError: `groupby` is neither a string nor a callable.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id, item_properties
 
     def _by_property(item: Any, _key: str = str(groupby)) -> Hashable:
         """Group by the value of one item property — the non-reserved fallback.
@@ -1348,10 +1322,6 @@ def _group_key(item: Any, key_fn: Callable[[Any], Hashable]) -> Hashable:
             `ValueError` about grouping hid real programming errors in the
             callback, and swallowed `MemoryError` / `RecursionError` too.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._item import item_id
-
     try:
         key = key_fn(item)
     except ValueError:
@@ -1544,10 +1514,6 @@ def _write_nodata_plane(
         ValueError: `spec` is `None` — a no-data plane needs a grid, and none is
             known.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     if spec is None:
         raise ValueError(
             "errors_as_nodata cannot synthesise a no-data plane: no reference grid "
@@ -1656,10 +1622,6 @@ def _fuse_group(
     Returns:
         The written raster's grid spec (see :func:`_grid_spec`).
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     with read_config(hrefs, gdal_env):
         reference = Dataset.read_file(hrefs[0])
         accumulator = _nan_array(reference)
@@ -1702,10 +1664,6 @@ def _readable_hrefs(
         reference grid, taken from the first source that opened when none was
         known yet.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     readable: list[str] = []
     for href in hrefs:
         signed = _sign_href(href, signer)
@@ -1753,10 +1711,6 @@ def _single_asset_tolerant(
         ValueError: No href opened and no `grid=` was given, so no plane can be
             synthesised.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     failures = {} if known_unreadable is None else known_unreadable
     spec = None if reference is None else _grid_spec(reference)
     opened: list[str | None] = []
@@ -2083,10 +2037,6 @@ class _GroupMosaicWriter:
         Raises:
             ValueError: The group is empty and no reference grid is known.
         """
-        # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-        # pyramids.dataset import cycle (see _resolve_asset_href above).
-        from pyramids.dataset.merge import merge_rasters
-
         out_path = os.path.join(self.out_dir, f"{index:04d}_{_group_slug(key)}.tif")
         if self.errors_as_nodata:
             sources, self.spec = _readable_hrefs(
@@ -2304,10 +2254,6 @@ def _unreadable_source(
         The first `(href, exception)` that failed to open, or `None` when every
         source opens.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.dataset.dataset import Dataset
-
     failure: tuple[str, Exception] | None = None
     for href in hrefs:
         try:
@@ -2381,10 +2327,6 @@ def _eo_band_names(item: Any, asset_keys: list[str], cfg: Any) -> list[str]:
     Returns:
         One band name per requested asset, in band order, with no duplicates.
     """
-    # Imported lazily to break the pyramids.dataset -> pyramids.stac ->
-    # pyramids.dataset import cycle (see _resolve_asset_href above).
-    from pyramids.stac._extensions import read_extension_metadata
-
     names: list[str] = []
     for position, asset_key in enumerate(asset_keys):
         key, _collection_id = _asset_key_for(item, asset_key, cfg)
@@ -2560,9 +2502,6 @@ class _MultiAssetTimesteps:
             axis: The band axis describing names, alignment and resampling.
             gdal_env: Signer GDAL config installed around the stack's reads.
         """
-        # Lazy import to break the cycle (see _resolve_asset_href above).
-        from pyramids.dataset.dataset import Dataset
-
         out_path = os.path.join(self.out_dir, f"stac_item_{index}.tif")
         band_names = axis.names_for(item)
         with read_config(hrefs, gdal_env):
@@ -2799,7 +2738,7 @@ def _point_aoi_bbox(
     edge_size: int,
     resolution: float,
     units: str,
-) -> tuple[int, tuple[float, float, float, float], tuple[float, float, float, float]]:
+) -> tuple[int, Bbox, Bbox]:
     """Compute the local-UTM EPSG, the UTM AOI, and the 4326 search bbox.
 
     The center `(lat, lon)` is reprojected to its local UTM, snapped to the
@@ -2949,6 +2888,7 @@ def from_point(
         lat, lon, edge_size, resolution, units
     )
 
+    # Inline because `pyramids.stac` imports `pyramids.dataset`, which imports this module.
     from pyramids.stac.search import search
 
     items = search(
@@ -2971,6 +2911,11 @@ def from_point(
     )
 
 
+#: Steps in which a line is followed to see how far its longitude moves. An edge is long, and
+#: followed at all, when it is longer than one such step along the longest side of its outline.
+_LINE_STEPS = 16
+
+
 def _bbox_ring(bbox: Sequence[float]) -> dict[str, Any]:
     """Return a closed GeoJSON Polygon ring for `[minx, miny, maxx, maxy]`."""
     minx, miny, maxx, maxy = bbox
@@ -2991,15 +2936,10 @@ def _bbox_ring(bbox: Sequence[float]) -> dict[str, Any]:
 def _native_bbox_ring(bbox: Sequence[float]) -> list[tuple[float, float]]:
     """Return the closed four-corner ring of a native-CRS bbox.
 
-    Deliberately **not** densified. Subdividing the edges before reprojection
-    would let the emitted polygon follow the projection's curvature, but it
-    also fills the whole longitude range for an extent that straddles the
-    antimeridian: a 16-segment UTM 60N ring measures
-    `span=(-179.9684, 179.9227)`, which no `[west, east]` containment test can
-    tell apart from a wide ordinary extent (measured: the crossing goes
-    undetected). The seam split is worth more than the curvature, so the ring
-    stays at its corners and the polar limitation is documented on
-    :func:`to_stac_item` instead.
+    Deliberately **not** densified: the default footprint is the plain rectangle, with
+    four corners whatever the CRS. `Footprint(mode="data", densify=...)` is the way to
+    follow the curvature of a projection, and :func:`to_stac_item` documents what the
+    rectangle loses for a polar scene.
 
     Args:
         bbox: `[minx, miny, maxx, maxy]` in the dataset's CRS.
@@ -3053,82 +2993,9 @@ def _transform_to_4326(
     return out
 
 
-@dataclass(frozen=True)
-class _Footprint:
-    """An emitted EPSG:4326 footprint and the native point that represents it.
-
-    The antimeridian split needs a centre longitude, and it has to be the
-    centre of the geometry **being split** — the two are born together or they
-    describe different polygons. Keeping the representative point beside the
-    geometry that produced it is what makes that impossible to get wrong: a
-    bbox ring carries its rectangle's centre, a valid-pixel footprint carries
-    its own representative point, and a new footprint mode cannot forget to
-    supply one.
-
-    Deriving the discriminator from the dataset's bounding rectangle while
-    splitting the valid-pixel footprint published the geographic *complement*
-    of a partial footprint that missed the rectangle's centre longitude, and
-    missed a genuine crossing whose footprint did span it.
-
-    Attributes:
-        geometry: The GeoJSON geometry in EPSG:4326.
-        bbox: Its `[w, s, e, n]` bbox in EPSG:4326.
-        native_center: A point inside the geometry, in the **native** CRS, or
-            `None` when there is no CRS to reproject it from (the split then
-            relies on the out-of-range test alone).
-    """
-
-    geometry: dict[str, Any]
-    bbox: list[float]
-    native_center: tuple[float, float] | None
-
-    def center_lon(self, epsg: int | None, precision: int) -> float | None:
-        """Reproject :attr:`native_center` and return its longitude.
-
-        This is the signal that separates the two readings of an emitted bbox:
-        a footprint straddling the antimeridian and a footprint spanning most
-        of the globe both land vertices near +/-179, but only the former has a
-        centre outside them.
-
-        Args:
-            epsg: The native EPSG code, or `None` when the dataset has no CRS.
-            precision: Decimal places to round the reprojected longitude to.
-
-        Returns:
-            float | None: The centre longitude in EPSG:4326, or `None` when
-            there is no point or no CRS, or the reprojection fails.
-        """
-        centre = None
-        if self.native_center is not None and epsg is not None:
-            try:
-                centre = _transform_to_4326([self.native_center], int(epsg), precision)[
-                    0
-                ][0]
-            except (RuntimeError, TypeError, ValueError):
-                centre = None
-        return centre
-
-    def split_antimeridian(
-        self, epsg: int | None, precision: int
-    ) -> tuple[dict[str, Any], list[float]]:
-        """Split this footprint at the seam if its own centre says it crosses.
-
-        Args:
-            epsg: The native EPSG code, or `None` when the dataset has no CRS.
-            precision: Decimal places to round re-emitted coordinates to.
-
-        Returns:
-            A `(geometry, bbox)` tuple — this footprint unchanged when it does
-            not cross, otherwise a `MultiPolygon` and a `west > east` bbox.
-        """
-        return _split_antimeridian(
-            self.geometry, self.bbox, precision, self.center_lon(epsg, precision)
-        )
-
-
 def _footprint_4326(
     native_bbox: Sequence[float], epsg: int | None, precision: int
-) -> _Footprint:
+) -> tuple[dict[str, Any], list[float]]:
     """Reproject a native-CRS bbox ring to EPSG:4326.
 
     Args:
@@ -3137,9 +3004,9 @@ def _footprint_4326(
         precision: Decimal places to round the reprojected coordinates to.
 
     Returns:
-        The footprint: a GeoJSON Polygon, its `[w, s, e, n]` bbox, and the
-        native bbox centre as its representative point. A CRS-less dataset
-        yields the world extent (with a warning) and no representative point.
+        A GeoJSON Polygon and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the ring crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut. A CRS-less dataset yields the world extent, with a warning.
 
     Notes:
         Only the four corners are sampled (see :func:`_native_bbox_ring`), so a
@@ -3155,23 +3022,18 @@ def _footprint_4326(
             "EPSG code); setting the STAC geometry/bbox to the world extent "
             "(-180, -90, 180, 90).",
             RuntimeWarning,
-            # Four frames out, counted through `_resolve_footprint`, so the
-            # warning still lands on the caller of `to_stac_item`.
-            stacklevel=4,
+            # Five frames out: this function, `_resolve_footprint`, the Item builder,
+            # the `io` method that calls it, and the caller of that method.
+            stacklevel=5,
         )
-        world = [-180.0, -90.0, 180.0, 90.0]
-        footprint = _Footprint(_bbox_ring(world), world, None)
+        bbox = [-180.0, -90.0, 180.0, 90.0]
+        geometry = _bbox_ring(bbox)
     else:
-        minx, miny, maxx, maxy = (float(v) for v in native_bbox)
-        ring = _transform_to_4326(_native_bbox_ring(native_bbox), int(epsg), precision)
-        lons = [point[0] for point in ring]
-        lats = [point[1] for point in ring]
-        footprint = _Footprint(
-            {"type": "Polygon", "coordinates": [[list(point) for point in ring]]},
-            [min(lons), min(lats), max(lons), max(lats)],
-            ((minx + maxx) / 2.0, (miny + maxy) / 2.0),
+        rectangle = Polygon(_native_bbox_ring(native_bbox))
+        geometry, bbox = _lonlat_footprint(
+            rectangle, int(epsg), precision, inside=rectangle.representative_point()
         )
-    return footprint
+    return geometry, bbox
 
 
 def _round_coords(value: Any, precision: int) -> Any:
@@ -3259,23 +3121,200 @@ def _shift_lon(geom: Any, offset: float) -> Any:
     )
 
 
-def _unwrap_lon(geom: Any) -> Any:
-    """Lift negative longitudes into a continuous `[0, 360)` frame.
+def _whole_turns(degrees: np.ndarray) -> np.ndarray:
+    """Round to the nearest multiple of 360, with 0 for a value that is not known."""
+    turns: np.ndarray = 360.0 * np.round(np.nan_to_num(degrees) / 360.0)
+    return turns
+
+
+def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.ndarray:
+    """How far the longitude moves along straight lines in a native CRS.
+
+    The longitudes of two points say where a line begins and ends, but not which way
+    around the globe it runs, nor whether it goes more than halfway. So each line is
+    followed in steps that are short enough to go the shorter way.
 
     Args:
-        geom: A shapely geometry whose longitudes all sit in `[-180, 180]` but
-            which wraps the antimeridian.
+        starts: The `(n, 2)` first points, in the native CRS.
+        ends: The `(n, 2)` last points.
+        epsg: The EPSG code of the native CRS.
 
     Returns:
-        The geometry with its eastern-hemisphere (negative) longitudes raised
-        by 360 degrees, so the ring is continuous across the seam.
+        The degrees of each line, positive to the east. `nan` when a point of the line
+        cannot be reprojected.
     """
-    return shapely.transform(
-        geom,
-        lambda c: np.column_stack(
-            [np.where(c[:, 0] < 0.0, c[:, 0] + 360.0, c[:, 0]), c[:, 1]]
-        ),
+    steps = np.linspace(0.0, 1.0, _LINE_STEPS + 1)[:, None]
+    lines = starts[:, None] + steps * (ends - starts)[:, None]
+    lonlat = _transform_to_4326(lines.reshape(-1, 2).tolist(), epsg, 9)
+    # Reshaped before it is indexed, for the outline without a line to follow.
+    lons = np.reshape(lonlat, (len(starts), len(steps), 2))[..., 0]
+    # Such a point comes back as `inf` or `nan`, which says nothing about the line.
+    lons[~np.isfinite(lons)] = np.nan
+    lons = np.unwrap(lons, period=360.0, axis=1)
+    travelled: np.ndarray = lons[:, -1] - lons[:, 0]
+    return travelled
+
+
+def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray | None:
+    """The whole turns that make the longitudes of an outline run on across the antimeridian.
+
+    Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
+    +/-180 to the other. The outline is continuous in the native CRS, so a jump is undone
+    by the whole turns that bring it to what its edge really travels. A short edge goes
+    the shorter way. A long one is followed by :func:`_longitude_travelled`, because it
+    can cover more than half the globe.
+
+    Args:
+        native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
+        lons: The longitudes of its vertices.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        What to add to each longitude, a multiple of 360. All zero when the longitudes
+        run on already, as those of a lon/lat grid do. `None` when a ring goes once
+        around a pole: it ends a whole turn from where it began, so it cannot run on.
+    """
+    points = shapely.get_coordinates(native)
+    rings, polygons = shapely.get_rings(shapely.get_parts(native), return_index=True)
+    sizes = shapely.get_num_coordinates(rings)
+    firsts = np.cumsum(sizes) - sizes
+    lons = np.where(np.isfinite(lons), lons, np.nan)
+
+    lengths = np.hypot(*np.diff(points, axis=0).T)
+    long = lengths > np.ptp(points, axis=0).max() / _LINE_STEPS
+    # The step from one ring to the next is not an edge, so there is no need to follow it.
+    long[firsts[1:] - 1] = False
+    edges = np.flatnonzero(long)
+    travelled = np.zeros(len(lengths))
+    travelled[edges] = np.nan_to_num(
+        _longitude_travelled(points[edges], points[edges + 1], epsg)
     )
+    turns = np.append(0.0, np.cumsum(_whole_turns(travelled - np.diff(lons))))
+    turns -= np.repeat(turns[firsts], sizes)
+
+    result = None
+    if not turns[firsts + sizes - 1].any():
+        result = turns + np.repeat(
+            _ring_turns(points, lons + turns, firsts, polygons, epsg), sizes
+        )
+    return result
+
+
+def _ring_turns(
+    points: np.ndarray,
+    lons: np.ndarray,
+    firsts: np.ndarray,
+    polygons: np.ndarray,
+    epsg: int,
+) -> np.ndarray:
+    """The whole turns that bring the rings of an outline together.
+
+    Each ring runs on by itself, from the longitude that its first vertex happens to
+    have. A gap belongs inside its polygon, so it goes to the turn on which its middle is
+    nearest to that of the polygon. Separate polygons are placed by a straight line from
+    the first one.
+
+    Args:
+        points: The vertices of all rings in the native CRS.
+        lons: Their longitudes, which run on within a ring.
+        firsts: The index of the first vertex of each ring.
+        polygons: The number of the polygon that each ring belongs to. The first ring of
+            a polygon is its shell.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        What to add to the longitudes of each ring, a multiple of 360.
+    """
+    shells = np.flatnonzero(np.diff(polygons, prepend=-1))
+    starts = firsts[shells]
+    travelled = _longitude_travelled(
+        np.repeat(points[:1], len(starts), axis=0), points[starts], epsg
+    )
+    placed = _whole_turns(travelled - (lons[starts] - lons[0]))
+    middles = (np.fmin.reduceat(lons, firsts) + np.fmax.reduceat(lons, firsts)) / 2.0
+    # A shell is zero turns away from itself, so this holds for shells and gaps alike.
+    turns: np.ndarray = placed[polygons] + _whole_turns(
+        middles[shells][polygons] - middles
+    )
+    return turns
+
+
+def _cut_around_pole(
+    geom: Any, inside: Any, epsg: int, precision: int
+) -> tuple[dict[str, Any], list[float]] | None:
+    """Cut an outline that goes once around a pole at the antimeridian, where that is possible.
+
+    Such an outline covers every longitude, so no cut describes it exactly. It is cut when
+    a point inside it has a longitude that lies outside those of its vertices, and when
+    the cut leaves an area on both sides. The outline of a rectangle centred on the pole,
+    for one, has no area in lon/lat at all.
+
+    Args:
+        geom: The outline in lon/lat, with every longitude between -180 and 180.
+        inside: A point inside the outline, in the native CRS.
+        epsg: The EPSG code of the native CRS.
+        precision: Decimal places to round the emitted coordinates to.
+
+    Returns:
+        The `(geometry, bbox)` of :func:`_split_at_seam`, or `None` to leave the outline
+        as it is.
+    """
+    # Rounded like the outline, for a point that has the longitude of a vertex.
+    ((middle, _),) = _transform_to_4326([(inside.x, inside.y)], epsg, precision)
+    west, _, east, _ = geom.bounds
+    result = None
+    if math.isfinite(middle) and not west <= middle <= east:
+        lifted = shapely.transform(
+            geom,
+            lambda c: np.column_stack([c[:, 0] + 360.0 * (c[:, 0] < 0.0), c[:, 1]]),
+        )
+        # Rings that cross each other can make the cut impossible. They are not repaired
+        # here, because that would drop the parts of the outline that have no area.
+        with contextlib.suppress(shapely.errors.GEOSException):
+            result = _split_at_seam(lifted, precision)
+    return result
+
+
+def _lonlat_footprint(
+    native: Any,
+    epsg: int,
+    precision: int,
+    *,
+    inside: Any,
+    simplify_tolerance: float | None = None,
+) -> tuple[dict[str, Any], list[float]]:
+    """Reproject an outline to EPSG:4326, with longitudes that run on across the antimeridian.
+
+    Args:
+        native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
+        epsg: The EPSG code of the native CRS.
+        precision: Decimal places to round the reprojected coordinates to.
+        inside: A point inside the outline, in the native CRS. It decides whether an
+            outline around a pole is cut.
+        simplify_tolerance: Douglas-Peucker tolerance in degrees, or `None`.
+
+    Returns:
+        The GeoJSON geometry and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the outline crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut. An outline around a pole is cut here already.
+    """
+    geom = _reproject_geometry_4326(native, epsg, precision)
+    turns = _seam_turns(native, shapely.get_coordinates(geom)[:, 0], epsg)
+    if turns is not None and turns.any():
+        geom = shapely.transform(
+            geom, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
+        )
+    if simplify_tolerance is not None:
+        # After the turns, because it would drop vertices of a ring that still jumps.
+        geom = geom.simplify(simplify_tolerance, preserve_topology=True)
+    footprint = None
+    if turns is None:
+        footprint = _cut_around_pole(geom, inside, epsg, precision)
+    if footprint is None:
+        # Of the shells only. Around a pole a gap can reach further than its shell.
+        bounds = [round(float(v), precision) for v in geom.bounds]
+        footprint = _geojson_geometry(geom, precision), bounds
+    return footprint
 
 
 def _polygon_parts(geom: Any) -> list[Any]:
@@ -3291,6 +3330,31 @@ def _polygon_parts(geom: Any) -> list[Any]:
     return [g for g in geoms if g.geom_type == "Polygon" and not g.is_empty]
 
 
+def _repaired(geom: Any) -> Any:
+    """Return an outline without crossing rings, so that it can be cut.
+
+    An edge that is long and not densified becomes a chord in lon/lat, and a gap next to
+    it can end up on the other side of that chord. The outline then covers what its
+    shells cover and its gaps do not.
+
+    Args:
+        geom: A `Polygon` or `MultiPolygon` in lon/lat.
+
+    Returns:
+        `geom` itself when it is valid already.
+    """
+    repaired = geom
+    if not geom.is_valid:
+        parts = shapely.get_parts(geom)
+        for index in np.flatnonzero(~shapely.is_valid(parts)):
+            rings = shapely.polygons(shapely.get_rings(parts[index]))
+            # The empty buffer drops the lines and points that a repair can leave.
+            shell, *gaps = shapely.buffer(shapely.make_valid(rings), 0.0)
+            parts[index] = shell.difference(shapely.union_all(gaps))
+        repaired = shapely.union_all(parts)
+    return repaired
+
+
 def _split_at_seam(
     geom: Any, precision: int
 ) -> tuple[dict[str, Any], list[float]] | None:
@@ -3298,14 +3362,14 @@ def _split_at_seam(
 
     Args:
         geom: A shapely geometry whose longitudes run continuously across the
-            seam (so some of them exceed +180 or fall below -180).
+            seam, so that some of them exceed +180. None may be below -180.
         precision: Decimal places to round the emitted coordinates to.
 
     Returns:
         A `(geometry, bbox)` tuple whose geometry is a `MultiPolygon` and whose
         bbox follows the RFC 7946 antimeridian convention (`west > east`), or
-        `None` when the geometry turns out to sit wholly on one side of the
-        seam (nothing to split).
+        `None` when the geometry has no area on one of the sides, so that there is
+        nothing to split.
     """
     coords = shapely.get_coordinates(geom)
     miny, maxy = float(coords[:, 1].min()), float(coords[:, 1].max())
@@ -3331,258 +3395,96 @@ def _split_at_seam(
     return result
 
 
-@dataclass(frozen=True)
-class _LonSpan:
-    """A geometry's longitude span, and every reading of it the seam logic needs.
-
-    `west` and `east` are born from one call, are never used apart, and are the
-    sole input of all five predicates the antimeridian split asks about — is
-    this a global extent, does it run past the seam, is the centre outside it,
-    is it already inside the lon/lat domain, and which way does it wrap back.
-    Those predicates read nothing else, so they live here with the pair rather
-    than as five throwaway booleans in the caller.
-
-    Attributes:
-        west: The smallest longitude in the geometry, as it is stored (so
-            possibly below -180).
-        east: The largest longitude in the geometry, as it is stored (so
-            possibly above +180).
-    """
-
-    west: float
-    east: float
-
-    @classmethod
-    def of(cls, geom: Any) -> _LonSpan:
-        """Measure the longitude span of a shapely geometry.
-
-        Args:
-            geom: Any shapely geometry.
-
-        Returns:
-            The span of its stored longitudes.
-        """
-        lons = shapely.get_coordinates(geom)[:, 0]
-        return cls(float(lons.min()), float(lons.max()))
-
-    @property
-    def global_extent(self) -> bool:
-        """Whether the span reaches both -180 and +180 (a whole-globe extent).
-
-        Returns:
-            `True` for a geometry that spans the entire longitude domain, which
-            is left alone rather than split.
-        """
-        return self.west <= -180.0 and self.east >= 180.0
-
-    @property
-    def out_of_range(self) -> bool:
-        """Whether the span runs past the seam in stored coordinates.
-
-        Returns:
-            `True` when a longitude falls outside `[-180, 180]`.
-        """
-        return self.east > 180.0 or self.west < -180.0
-
-    @property
-    def within_domain(self) -> bool:
-        """Whether every longitude already lies inside `[-180, 180]`.
-
-        Returns:
-            `True` when the span needs unwrapping before it can be cut, because
-            its crossing is only visible from the centre test.
-        """
-        return self.west >= -180.0 and self.east <= 180.0
-
-    @property
-    def wrap_offset(self) -> float:
-        """The shift that brings a wholly-beyond-the-seam span back in range.
-
-        Returns:
-            `-360.0` for a span sitting past +180, `+360.0` for one below -180.
-        """
-        return -360.0 if self.west >= 180.0 else 360.0
-
-    def crosses(self, center_lon: float | None) -> bool:
-        """Whether the footprint crosses the antimeridian.
-
-        A non-finite `center_lon` is treated exactly like `None`.
-        `osr.CoordinateTransformation.TransformPoints` does not raise for a
-        point outside the projection's domain — it answers `inf` or `nan` — and
-        `not (west <= nan <= east)` is `True`, so a non-finite centre used to
-        force a split and publish the complement of the extent. The guard lives
-        here, at the decision, rather than in one producer of the value.
-
-        Args:
-            center_lon: The extent's centre longitude in EPSG:4326, or `None`
-                when it is unavailable — the out-of-range test then decides
-                alone.
-
-        Returns:
-            `True` when the span runs past the seam, or when the reprojected
-            centre falls outside it (so `west`/`east` are the complement of the
-            real extent). A global extent is never a crossing.
-        """
-        centre_known = center_lon is not None and math.isfinite(center_lon)
-        centre_outside = centre_known and not (
-            self.west <= cast("float", center_lon) <= self.east
-        )
-        return not self.global_extent and (self.out_of_range or centre_outside)
-
-
-def _rounded_bounds(geom: Any, precision: int) -> list[float]:
-    """Return a geometry's `[w, s, e, n]` bbox, rounded.
+def _whole_turn(geom: Any) -> Any:
+    """Fold a geometry that is a whole turn wide or wider into `[-180, 180]`.
 
     Args:
-        geom: Any shapely geometry.
-        precision: Decimal places to round each ordinate to.
+        geom: A geometry whose longitudes start at or above -180, such as a global grid
+            stored from 0 to 360.
 
     Returns:
-        The bbox as four plain, rounded floats.
+        The same area with longitudes in `[-180, 180]`, as one polygon where it joins up.
     """
-    coords = shapely.get_coordinates(geom)
-    return [
-        round(float(coords[:, 0].min()), precision),
-        round(float(coords[:, 1].min()), precision),
-        round(float(coords[:, 0].max()), precision),
-        round(float(coords[:, 1].max()), precision),
+    _, south, east, north = geom.bounds
+    domain = box(-180.0, south - 1.0, 180.0, north + 1.0)
+    turned = [
+        _shift_lon(geom, -360.0 * turn).intersection(domain)
+        for turn in range(math.ceil((east + 180.0) / 360.0))
     ]
+    parts = [part for piece in turned for part in _polygon_parts(piece)]
+    return shapely.union_all(parts)
 
 
-def _wrapped_into_domain(
-    geom: Any, offset: float, precision: int
-) -> tuple[dict[str, Any], list[float]]:
-    """Shift a wholly-beyond-the-seam geometry back into `[-180, 180]`.
-
-    A grid sitting at e.g. lon 181..185 does not straddle the seam at all, so
-    cutting it yields nothing; shifting it is what keeps the emitted GeoJSON
-    valid instead of out of range.
-
-    Args:
-        geom: The geometry whose longitudes lie outside `[-180, 180]`.
-        offset: The shift to apply, from :attr:`_LonSpan.wrap_offset`.
-        precision: Decimal places to round the emitted coordinates to.
-
-    Returns:
-        A `(geometry, bbox)` tuple holding the shifted plain polygon.
-    """
-    shifted = _shift_lon(geom, offset)
-    return _geojson_geometry(shifted, precision), _rounded_bounds(shifted, precision)
+def _turns_into_range(lon: Any) -> Any:
+    """The whole turns that bring a longitude, or each of an array, into `[-180, 180)`."""
+    return -360.0 * np.floor((lon + 180.0) / 360.0)
 
 
 def _split_antimeridian(
-    geometry: dict[str, Any],
-    bbox: list[float],
-    precision: int,
-    center_lon: float | None = None,
+    geometry: dict[str, Any], bbox: list[float], precision: int
 ) -> tuple[dict[str, Any], list[float]]:
-    """Split an emitted EPSG:4326 footprint that crosses the antimeridian.
+    """Bring an EPSG:4326 footprint whose longitudes run past +/-180 back into range.
 
     GeoJSON cannot carry a ring that wraps +/-180, so a crossing footprint is
-    cut at the seam into a two-part `MultiPolygon` and its bbox is emitted with
+    cut at the seam into a `MultiPolygon` and its bbox is emitted with
     `west > east` (RFC 7946 section 5.2) rather than collapsed to the whole
-    globe. A footprint that does not cross is returned untouched, so the
-    default (`footprint="bbox"`) output is unchanged.
+    globe. A footprint that lies wholly on the far side is moved by whole turns, and
+    one that is a whole turn wide, such as a global grid from 0 to 360, is folded
+    into the range from -180 to 180. Any other footprint is returned untouched.
 
-    Crossing is detected two ways. A longitude outside `[-180, 180]` means the
-    grid simply runs past the seam. Otherwise the extent's **centre** decides:
-    reprojected into lon/lat it must fall between the emitted `west` and
-    `east`, and when it does not, those two are the complement of the real
-    extent and the footprint crosses. A geometry reaching both -180 and +180 is
-    a global extent and is left alone.
+    A part can be so small that it rounds to a line or a point. It has no area to cut, so
+    the geometry leaves it out, but the bbox still includes it. When the whole footprint
+    is that small, each vertex is moved into range by itself.
 
-    The centre is what makes the two ambiguous readings of a bbox separable. A
-    reprojected scene straddling the seam emits corners near +179 and -179, and
-    so does a scene spanning almost the whole globe; a longitude span alone
-    cannot tell them apart, and treating every span over 180 degrees as a
-    crossing emitted the complement of any ordinary wide extent.
+    That a footprint crosses shows in its longitudes alone, because both sources of
+    one make them run on: a lon/lat grid is stored that way, and
+    :func:`_seam_turns` does it for a projected one.
 
     Args:
-        geometry: The emitted GeoJSON geometry in EPSG:4326.
+        geometry: The GeoJSON geometry, with longitudes that may run past +/-180.
         bbox: Its `[w, s, e, n]` bbox.
         precision: Decimal places to round re-emitted coordinates to.
-        center_lon: The extent's centre longitude in EPSG:4326, or `None` when
-            it is unavailable (a CRS-less dataset), in which case only the
-            out-of-range test applies.
 
     Returns:
-        A `(geometry, bbox)` tuple — the inputs unchanged when there is no
-        crossing, otherwise a `MultiPolygon` and a `west > east` bbox.
+        A `(geometry, bbox)` tuple with every longitude in `[-180, 180]`. The bbox has
+        `west > east` when the footprint crosses the antimeridian. A footprint with a
+        vertex that could not be reprojected comes back as it is.
     """
-    geom = shape(geometry)
-    span = _LonSpan.of(geom)
+    west, south, east, north = bbox
     result = (geometry, bbox)
-    if span.crosses(center_lon):
-        if span.within_domain:
-            geom = _unwrap_lon(geom)
-        split = _split_at_seam(geom, precision)
-        if split is not None:
-            result = split
-        elif span.out_of_range:
-            # Wholly beyond the seam (e.g. a grid at lon 181..185): wrap it back
-            # into [-180, 180] as a plain polygon rather than leaving it invalid.
-            # `span` still describes `geom` here: the unwrap above only runs on
-            # the branch where the span is inside the domain, i.e. not this one.
-            result = _wrapped_into_domain(geom, span.wrap_offset, precision)
-    return result
-
-
-def _data_footprint_4326(
-    dataset: Any,
-    epsg: int,
-    precision: int,
-    *,
-    band: int,
-    max_samples: int | None,
-    simplify_tolerance: float | None,
-    densify: float | None,
-) -> _Footprint:
-    """Build the valid-pixel footprint of a dataset in EPSG:4326.
-
-    Uses :meth:`pyramids.dataset.engines.analysis._Analysis.footprint` (the polygonised non-nodata
-    mask, in the dataset CRS), densifies it in native units, reprojects it
-    through the same path as the bbox ring, then optionally simplifies it in
-    degrees. Multi-part coverage stays a `MultiPolygon` — it is never merged to
-    a convex hull.
-
-    Args:
-        dataset: The dataset to footprint.
-        epsg: The dataset's EPSG code.
-        precision: Decimal places to round the reprojected coordinates to.
-        band: Zero-based band index to footprint.
-        max_samples: Approximate pixel budget for the mask read — accuracy
-            traded for speed — or `None` for an exact read.
-        simplify_tolerance: Douglas-Peucker tolerance **in degrees**, applied
-            after reprojection, or `None` to keep every vertex.
-        densify: Maximum segment length **in native CRS units**, applied before
-            reprojection so long edges bend with the projection, or `None`/`0`
-            to leave the edges alone.
-
-    Returns:
-        The footprint in EPSG:4326, carrying the **native-CRS** representative
-        point of the polygonised valid pixels as its centre — the only point
-        that describes the geometry this function actually produced. Falls back
-        to the bbox ring (with a warning, and so to the bbox centre) when the
-        band holds no valid pixels.
-    """
-    gdf = dataset.analysis.footprint(band=band, max_samples=max_samples)
-    if gdf is None:
-        warnings.warn(
-            "footprint='data' found no valid pixels; falling back to the bbox "
-            "footprint.",
-            RuntimeWarning,
-            # Four frames out, counted through `_resolve_footprint`, so the
-            # warning still lands on the caller of `to_stac_item`.
-            stacklevel=4,
-        )
-        result = _footprint_4326(list(dataset.total_bounds), epsg, precision)
-    else:
-        result = _outline_footprint_4326(
-            gdf.geometry.union_all(),
-            epsg,
-            precision,
-            simplify_tolerance=simplify_tolerance,
-            densify=densify,
+    if (west < -180.0 or east > 180.0) and math.isfinite(east - west):
+        outline = shape(geometry)
+        geom = _repaired(outline)
+        # The box is that of the whole outline. The repair drops the parts that are too
+        # small for the number of decimals, because they have no area to cut.
+        offset = _turns_into_range(west)
+        west, east = west + offset, east + offset
+        split = None
+        if geom.is_empty:
+            geom = shapely.transform(
+                outline,
+                lambda c: np.column_stack(
+                    [c[:, 0] + _turns_into_range(c[:, 0]), c[:, 1]]
+                ),
+            )
+        # A global grid can fall short of 360 by the rounding of its cell size.
+        elif east - west >= 360.0 - 1e-6:
+            geom = _whole_turn(_shift_lon(geom, offset))
+            west, _, east, _ = geom.bounds
+        else:
+            geom = _shift_lon(geom, _turns_into_range(geom.bounds[0]))
+            if geom.bounds[2] > 180.0:
+                split = _split_at_seam(geom, precision)
+        if east > 180.0:
+            east -= 360.0
+        result = (
+            _geojson_geometry(geom, precision) if split is None else split[0],
+            [
+                round(float(west), precision),
+                south,
+                round(float(east), precision),
+                north,
+            ],
         )
     return result
 
@@ -3594,7 +3496,7 @@ def _outline_footprint_4326(
     *,
     simplify_tolerance: float | None,
     densify: float | None,
-) -> _Footprint:
+) -> tuple[dict[str, Any], list[float]]:
     """Reproject an outline in a native CRS to an EPSG:4326 footprint.
 
     Args:
@@ -3605,23 +3507,21 @@ def _outline_footprint_4326(
         densify: Maximum segment length in native units, or `None`/`0`.
 
     Returns:
-        The footprint, with a point inside `native` as its centre.
+        The GeoJSON geometry and its `[w, s, e, n]` bbox. Longitudes run on past 180
+        where the outline crosses the antimeridian, for :func:`_split_antimeridian` to
+        cut.
     """
-    # Taken before the reprojection, from the native geometry, so it is
-    # unambiguously inside the footprint rather than inside the dataset's
-    # bounding rectangle (see `_Footprint`). `representative_point` is
-    # guaranteed to lie within the geometry even for a multi-part or
-    # concave footprint, which a centroid is not.
-    point = native.representative_point()
-    center = (float(point.x), float(point.y))
-    geom = native
+    # Before densifying, so that the point does not depend on it.
+    inside = native.representative_point()
     if densify:
-        geom = shapely.segmentize(geom, max_segment_length=densify)
-    geom = _reproject_geometry_4326(geom, int(epsg), precision)
-    if simplify_tolerance is not None:
-        geom = geom.simplify(simplify_tolerance, preserve_topology=True)
-    bounds = [round(float(v), precision) for v in geom.bounds]
-    return _Footprint(_geojson_geometry(geom, precision), bounds, center)
+        native = shapely.segmentize(native, max_segment_length=densify)
+    return _lonlat_footprint(
+        native,
+        int(epsg),
+        precision,
+        inside=inside,
+        simplify_tolerance=simplify_tolerance,
+    )
 
 
 def _to_iso(value: Any) -> Any:
@@ -3639,21 +3539,17 @@ def _to_iso(value: Any) -> Any:
         Any: `YYYY-MM-DDTHH:MM:SSZ` for a datetime or timestamp string, else `value`.
 
     """
-    # Function-scoped to break the pyramids.stac -> _loader -> pyramids.dataset cycle,
-    # the same reason the other `pyramids.stac` imports in this module are scoped.
-    from pyramids.stac._geoparquet import _format_rfc3339, _parse_rfc3339
-
     rendered = value
     if isinstance(value, (_datetime_cls, str)):
         try:
-            moment = _parse_rfc3339(value)
+            moment = parse_rfc3339(value)
         except ValueError:
             # A string that is not a timestamp passed through before this change, and
             # `to_stac_item` types these `Any`; raising here would turn a tolerated
             # oddity into a new failure mode.
             moment = None
         if moment is not None:
-            rendered = _format_rfc3339(moment)
+            rendered = format_rfc3339(moment)
     elif hasattr(value, "isoformat"):
         # A `datetime.date` is outside the documented contract but used to be serialised
         # by the duck-typed `hasattr` test this replaced. Narrowing to `isinstance` left
@@ -3663,17 +3559,37 @@ def _to_iso(value: Any) -> Any:
     return rendered
 
 
+_PROJECTION_SCHEMA = "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+
+
 def _proj_fields(
-    dataset: Any, epsg: Any, native_bbox: list, transform_fn: Any
+    epsg: Any, native_bbox: list[float], grid: Any = None
 ) -> dict[str, Any]:
-    """Build the ``proj`` extension property fields from the dataset grid."""
-    return {
-        "proj:epsg": epsg,
-        "proj:code": f"EPSG:{epsg}",
-        "proj:shape": [dataset.rows, dataset.columns],
-        "proj:transform": transform_fn(dataset.geotransform),
-        "proj:bbox": native_bbox,
-    }
+    """Build the `proj` extension fields of an Item.
+
+    Args:
+        epsg: The EPSG code of the dataset.
+        native_bbox: Its `[minx, miny, maxx, maxy]` in that CRS.
+        grid: The raster, for its shape and transform. `None` for a mesh, which has
+            no pixel grid to describe.
+
+    Returns:
+        The fields, in schema order.
+    """
+    fields: dict[str, Any] = {"proj:epsg": epsg, "proj:code": f"EPSG:{epsg}"}
+    if grid is not None:
+        fields["proj:shape"] = [grid.rows, grid.columns]
+        fields["proj:transform"] = geotransform_to_affine(grid.geotransform)
+    fields["proj:bbox"] = native_bbox
+    return fields
+
+
+def _asset_record(href: str, asset: ItemAsset) -> dict[str, Any]:
+    """Build the record of the Item's one data asset, with a `type` only when it is known."""
+    record: dict[str, Any] = {"href": href, "roles": list(asset.roles)}
+    if asset.media_type is not None:
+        record["type"] = asset.media_type
+    return record
 
 
 def _encode_nodata(nd: Any) -> Any:
@@ -3930,64 +3846,78 @@ def _raster_bands(dataset: Any, bands: BandMetadata) -> list[dict[str, Any]]:
 
 
 def _resolve_footprint(
-    spec: Footprint, dataset: Any, epsg: Any, native_bbox: list[float]
+    spec: Footprint,
+    epsg: Any,
+    native_bbox: list[float],
+    outline: Callable[[], Any],
+    element: str,
 ) -> tuple[dict[str, Any], list[float]]:
-    """Build the item's EPSG:4326 geometry and bbox.
+    """Build the EPSG:4326 geometry and bbox of an Item, for a raster or a mesh.
 
-    The behaviour half of :class:`~pyramids.dataset.stac_options.Footprint`: the
-    six geometry options live on the public dataclass, while the reprojection
-    they describe stays here, beside :func:`_data_footprint_4326` and
-    :func:`_footprint_4326`.
+    The behaviour half of :class:`~pyramids.dataset.stac_options.Footprint`. The
+    caller supplies the one step that depends on what is being described, which is
+    outlining the cells that hold data. Choosing between that outline and the
+    rectangle, reprojecting it and splitting it at the antimeridian happen here, so
+    a raster and a mesh of the same area are described alike.
 
-    Both footprints need an EPSG code to reach EPSG:4326, so a dataset whose CRS
-    has no authority code declines `"data"` with a warning and takes the bbox
-    path, which has its own world-extent fallback. Either way a footprint that
-    crosses the antimeridian is split here — using the centre the chosen
-    footprint carries, never the other mode's.
+    An outline is only possible with an EPSG code to reproject it from and with at
+    least one cell that holds data. Without either, `"data"` warns and falls back to
+    the rectangle, which in turn falls back to the world extent without a code.
 
     Args:
         spec: How the geometry is derived and rounded.
-        dataset: The dataset to footprint.
         epsg: The dataset's EPSG code, or a falsy value when it has none.
         native_bbox: The dataset's `[minx, miny, maxx, maxy]` in its own CRS.
+        outline: Returns the outline of the data in the dataset's CRS, or `None` when
+            nothing holds data. Called only in `"data"` mode, with an EPSG code.
+        element: What a cell of the dataset is called in a warning, `"pixel"` or
+            `"face"`.
 
     Returns:
         A `(geometry, bbox)` tuple in EPSG:4326, antimeridian-split when it
         crosses the seam.
     """
-    if spec.mode == "data" and epsg:
-        derived = _data_footprint_4326(
-            dataset,
-            int(epsg),
+    code = int(epsg) if epsg else None
+    native = None
+    if spec.mode == "data":
+        native = None if code is None else outline()
+        if native is None:
+            # Not silent: the caller asked for the outline and is about to get a
+            # rectangle or the world extent, which can be the geographic opposite of
+            # a narrow granule.
+            reason = (
+                f"needs an EPSG code to reproject the valid-{element} footprint to "
+                "EPSG:4326, and this dataset's CRS has none"
+                if code is None
+                else f"found no valid {element}s"
+            )
+            warnings.warn(
+                f"footprint='data' {reason}; falling back to the bbox footprint.",
+                RuntimeWarning,
+                # Four frames out: this function, the Item builder, the `io` method
+                # that calls it, and the caller of that method.
+                stacklevel=4,
+            )
+    if native is None:
+        geometry, bbox = _footprint_4326(native_bbox, code, spec.precision)
+    else:
+        geometry, bbox = _outline_footprint_4326(
+            native,
+            cast("int", code),
             spec.precision,
-            band=spec.band,
-            max_samples=spec.max_samples,
             simplify_tolerance=spec.simplify_tolerance,
             densify=spec.densify,
         )
-    else:
-        if spec.mode == "data":
-            # Not silent: the caller asked for the valid-pixel footprint and
-            # is about to get the world extent instead, which is the
-            # geographic opposite of a narrow granule.
-            warnings.warn(
-                "footprint='data' needs an EPSG code to reproject the "
-                "valid-pixel footprint to EPSG:4326, and this dataset's CRS "
-                "has none; falling back to the bbox footprint.",
-                RuntimeWarning,
-                # Four frames out: this function, `to_stac_item`, and so the
-                # caller of `to_stac_item`'s own call site.
-                stacklevel=4,
-            )
-        # "bbox" mode, or a dataset with no EPSG code (which falls through to
-        # the world-extent branch inside `_footprint_4326`).
-        derived = _footprint_4326(native_bbox, epsg, spec.precision)
-    return derived.split_antimeridian(int(epsg) if epsg else None, spec.precision)
+    return _split_antimeridian(geometry, bbox, spec.precision)
 
 
-def _datetime_properties(
-    moment: Any, start_datetime: Any, end_datetime: Any
-) -> dict[str, Any]:
+def _valid_pixels(dataset: Any, spec: Footprint) -> Any:
+    """The outline of a band's valid pixels in the raster's CRS, or `None` without any."""
+    table = dataset.analysis.footprint(band=spec.band, max_samples=spec.max_samples)
+    return None if table is None else table.geometry.union_all()
+
+
+def _datetime_properties(time: ItemTime) -> dict[str, Any]:
     """Build the item's three datetime properties.
 
     A null `datetime` is only STAC-valid alongside a start/end range, so when
@@ -3995,22 +3925,20 @@ def _datetime_properties(
     emitting a null-datetime Feature.
 
     Args:
-        moment: The item datetime — a `datetime` or an RFC 3339 string — or
-            `None`.
-        start_datetime: Optional range start, written when given.
-        end_datetime: Optional range end, written when given.
+        time: The moment or the range that the item covers.
 
     Returns:
         `{"datetime": ...}` plus whichever range bounds were given, in schema
         order.
     """
-    if moment is None and not (start_datetime and end_datetime):
+    moment = time.datetime
+    if moment is None and not (time.start_datetime and time.end_datetime):
         moment = _datetime_cls.now(UTC)
     properties: dict[str, Any] = {"datetime": _to_iso(moment)}
-    if start_datetime is not None:
-        properties["start_datetime"] = _to_iso(start_datetime)
-    if end_datetime is not None:
-        properties["end_datetime"] = _to_iso(end_datetime)
+    if time.start_datetime is not None:
+        properties["start_datetime"] = _to_iso(time.start_datetime)
+    if time.end_datetime is not None:
+        properties["end_datetime"] = _to_iso(time.end_datetime)
     return properties
 
 
@@ -4019,15 +3947,11 @@ def to_stac_item(
     item_id: str,
     *,
     asset_href: str,
-    datetime: Any = None,
-    start_datetime: Any = None,
-    end_datetime: Any = None,
-    asset_key: str = "data",
-    asset_media_type: str | None = None,
-    asset_roles: Sequence[str] = ("data",),
     bands: BandMetadata | None = None,
     footprint: Footprint | None = None,
     extensions: StacExtensions | None = None,
+    time: ItemTime | None = None,
+    asset: ItemAsset | None = None,
 ) -> dict[str, Any]:
     """Describe a pyramids :class:`~pyramids.dataset.Dataset` as a STAC Item dict.
 
@@ -4064,20 +3988,6 @@ def to_stac_item(
             `band_count`, `no_data_value`, `dtype`).
         item_id: The STAC Item id.
         asset_href: The href to record for the single data asset.
-        datetime: The item datetime — a `datetime.datetime` or an RFC 3339
-            string, emitted as `YYYY-MM-DDTHH:MM:SSZ`; a naive value is read as
-            UTC and an aware one is normalised to it. When `None` **and** a
-            `start_datetime`/`end_datetime` range is given, the `datetime`
-            property is null and the range is written (the only STAC-valid way
-            to have a null `datetime`). When `None` with no range, it defaults
-            to the current UTC time so the Item is always valid.
-        start_datetime: Optional range start (datetime or RFC 3339 string),
-            written to `properties.start_datetime`.
-        end_datetime: Optional range end, written to `properties.end_datetime`.
-        asset_key: Key for the data asset (default `"data"`).
-        asset_media_type: Optional media type for the asset (e.g.
-            `"image/tiff; application=geotiff; profile=cloud-optimized"`).
-        asset_roles: Roles for the asset (default `("data",)`).
         bands: How much per-band metadata the asset publishes — the `statistics`
             / `histogram` / `eo:bands` blocks that make GDAL look at the bands.
             See :class:`~pyramids.dataset.stac_options.BandMetadata`; `None`
@@ -4096,13 +4006,16 @@ def to_stac_item(
             pole it contains. Use `Footprint(mode="data", densify=...)` (which
             subdivides the edges in native units before reprojection) when a
             polar scene's latitude span matters — the same extent then emits
-            `[-180.0, 64.311742, 178.531199, 71.688607]`. The bbox ring is
-            deliberately *not* densified: a densified ring that straddles the
-            antimeridian fills the whole longitude range, which makes a genuine
-            seam crossing indistinguishable from a wide ordinary extent.
+            `[-180.0, 64.311742, 178.531199, 71.688607]`. The rectangle is
+            deliberately *not* densified, so that the default footprint has four
+            corners in every CRS.
         extensions: Which STAC extension blocks are stamped onto the Item. See
             :class:`~pyramids.dataset.stac_options.StacExtensions`; `None`
             (default) populates both `proj` and `raster`.
+        time: The moment or the range that the Item covers. `None` (default) is the
+            current UTC time, so that the Item is always valid.
+        asset: Key, media type and roles of the asset. `None` (default) is a `"data"`
+            asset without a media type.
 
     Returns:
         A STAC Item as a dict (a GeoJSON Feature with `properties`, `assets`,
@@ -4130,10 +4043,8 @@ def to_stac_item(
 
             ```
     """
-    # Lazy import: pyramids.stac.* pulls _loader -> pyramids.dataset, which would
-    # cycle if imported at module load (see _resolve_asset_href above).
-    from pyramids.stac._extensions import geotransform_to_affine
-
+    time = ItemTime() if time is None else time
+    asset = ItemAsset() if asset is None else asset
     band_options = BandMetadata() if bands is None else bands
     footprint_options = Footprint() if footprint is None else footprint
     extension_options = StacExtensions() if extensions is None else extensions
@@ -4146,38 +4057,36 @@ def to_stac_item(
     epsg = dataset.epsg if dataset.crs else None
     native_bbox = list(dataset.total_bounds)
     geometry, bbox_4326 = _resolve_footprint(
-        footprint_options, dataset, epsg, native_bbox
+        footprint_options,
+        epsg,
+        native_bbox,
+        partial(_valid_pixels, dataset, footprint_options),
+        "pixel",
     )
 
-    properties = _datetime_properties(datetime, start_datetime, end_datetime)
+    properties = _datetime_properties(time)
     stac_extensions: list[str] = []
 
     if extension_options.with_proj and epsg:
-        properties.update(
-            _proj_fields(dataset, epsg, native_bbox, geotransform_to_affine)
-        )
-        stac_extensions.append(
-            "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
-        )
+        properties.update(_proj_fields(epsg, native_bbox, dataset))
+        stac_extensions.append(_PROJECTION_SCHEMA)
 
-    asset: dict[str, Any] = {"href": asset_href, "roles": list(asset_roles)}
-    if asset_media_type is not None:
-        asset["type"] = asset_media_type
+    record = _asset_record(asset_href, asset)
 
     if extension_options.with_raster:
-        asset["raster:bands"] = _raster_bands(dataset, band_options)
+        record["raster:bands"] = _raster_bands(dataset, band_options)
         stac_extensions.append(
             "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
         )
 
     if band_options.with_eo:
-        asset["eo:bands"] = [{"name": name} for name in dataset.band_names]
+        record["eo:bands"] = [{"name": name} for name in dataset.band_names]
         stac_extensions.append(
             "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
         )
 
     return _item(
-        item_id, geometry, bbox_4326, properties, {asset_key: asset}, stac_extensions
+        item_id, geometry, bbox_4326, properties, {asset.key: record}, stac_extensions
     )
 
 
@@ -4208,14 +4117,10 @@ def mesh_to_stac_item(
     item_id: str,
     *,
     asset_href: str,
-    datetime: Any = None,
-    start_datetime: Any = None,
-    end_datetime: Any = None,
-    asset_key: str = "data",
-    asset_media_type: str | None = None,
-    asset_roles: Sequence[str] = ("data",),
     footprint: Footprint | None = None,
     variable_name: str | None = None,
+    time: ItemTime | None = None,
+    asset: ItemAsset | None = None,
 ) -> dict[str, Any]:
     """Describe a :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` as a STAC Item dict.
 
@@ -4225,64 +4130,62 @@ def mesh_to_stac_item(
         mesh: The mesh to describe.
         item_id: The Item's id.
         asset_href: Where the mesh file can be read from.
-        datetime: The Item's moment. Left out together with the range, the mesh's own
-            dates are used when it has any.
-        start_datetime: Start of the range the Item covers.
-        end_datetime: End of the range the Item covers.
-        asset_key: Key of the data asset.
-        asset_media_type: Media type of the asset.
-        asset_roles: Roles of the asset.
         footprint: How the geometry is derived and rounded.
         variable_name: The variable whose data `Footprint(mode="data")` outlines.
+        time: The moment or the range that the Item covers. Without one, the mesh's own
+            dates are used when it has any, and the current UTC time otherwise.
+        asset: Key, media type and roles of the asset.
 
     Returns:
         The STAC Item as a dict.
+
+    Raises:
+        ValueError: `Footprint(mode="data")` sets `band` or `max_samples`.
     """
+    time = ItemTime() if time is None else time
+    asset = ItemAsset() if asset is None else asset
     spec = Footprint() if footprint is None else footprint
+    _refuse_raster_options(spec)
     epsg = mesh.epsg
     native_bbox = [float(edge) for edge in mesh.total_bounds]
-    outline = None
-    if spec.mode == "data" and epsg:
-        table = _covered_at_any_step(mesh, variable_name).analysis.footprint(
-            variable_name
-        )
-        outline = None if table is None else table.union_all()
-    if outline is None:
-        if spec.mode == "data":
-            warnings.warn(
-                "footprint='data' needs an EPSG code and a face that holds data; "
-                "falling back to the bbox footprint.",
-                RuntimeWarning,
-                stacklevel=3,
-            )
-        derived = _footprint_4326(native_bbox, epsg, spec.precision)
-    else:
-        derived = _outline_footprint_4326(
-            outline,
-            int(epsg),
-            spec.precision,
-            simplify_tolerance=spec.simplify_tolerance,
-            densify=spec.densify,
-        )
-    geometry, bbox = derived.split_antimeridian(epsg, spec.precision)
+    geometry, bbox = _resolve_footprint(
+        spec, epsg, native_bbox, partial(_valid_faces, mesh, variable_name), "face"
+    )
 
-    if datetime is None and start_datetime is None and end_datetime is None:
-        datetime, start_datetime, end_datetime = _mesh_moments(mesh)
-    properties = _datetime_properties(datetime, start_datetime, end_datetime)
+    if time == ItemTime():
+        time = _mesh_time(mesh)
+    properties = _datetime_properties(time)
     stac_extensions = []
     if epsg:
-        properties.update(
-            {"proj:epsg": epsg, "proj:code": f"EPSG:{epsg}", "proj:bbox": native_bbox}
-        )
-        stac_extensions.append(
-            "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
-        )
-    asset: dict[str, Any] = {"href": asset_href, "roles": list(asset_roles)}
-    if asset_media_type is not None:
-        asset["type"] = asset_media_type
+        properties.update(_proj_fields(epsg, native_bbox))
+        stac_extensions.append(_PROJECTION_SCHEMA)
+    record = _asset_record(asset_href, asset)
     return _item(
-        item_id, geometry, bbox, properties, {asset_key: asset}, stac_extensions
+        item_id, geometry, bbox, properties, {asset.key: record}, stac_extensions
     )
+
+
+def _refuse_raster_options(spec: Footprint) -> None:
+    """Refuse an outline of a mesh that asks for a raster band or a pixel budget.
+
+    Args:
+        spec: The caller's footprint options.
+
+    Raises:
+        ValueError: `spec` outlines the data and sets `band` or `max_samples`. In `"bbox"`
+            mode neither is read, for a raster either, so they are let through there.
+    """
+    default = Footprint()
+    passed = [
+        f"{name}={getattr(spec, name)!r}"
+        for name in ("band", "max_samples")
+        if getattr(spec, name) != getattr(default, name)
+    ]
+    if spec.mode == "data" and passed:
+        raise ValueError(
+            f"Footprint option {', '.join(passed)} cannot be used on a mesh, which has no "
+            "bands or pixels; choose the data to outline with variable_name."
+        )
 
 
 def _covered_at_any_step(mesh: Any, variable_name: str | None) -> Any:
@@ -4298,25 +4201,36 @@ def _covered_at_any_step(mesh: Any, variable_name: str | None) -> Any:
     return covered
 
 
-def _mesh_moments(mesh: Any) -> tuple[str | None, str | None, str | None]:
-    """The moment or the range a mesh's own steps cover.
+def _valid_faces(mesh: Any, variable_name: str | None) -> Any:
+    """The outline of the faces that hold data at any step, or `None` without any."""
+    covered = _covered_at_any_step(mesh, variable_name)
+    table = covered.analysis.footprint(variable_name)
+    return None if table is None else table.union_all()
+
+
+def _mesh_time(mesh: Any) -> ItemTime:
+    """The moment or the range that a mesh's own steps cover.
 
     Args:
         mesh: The mesh to read.
 
     Returns:
-        `(datetime, start, end)`: one moment for a single dated step, a range for several, and
-        three `None` when the steps are not dates of the standard calendar.
+        One moment for a single dated step, a range for several, and the empty default when the
+        steps are not dates of the standard calendar.
     """
     stamps = mesh.time_stamp
-    moments: tuple[str | None, str | None, str | None] = (None, None, None)
+    time = ItemTime()
     if stamps and all(isinstance(stamp, np.datetime64) for stamp in stamps):
         first, last = (
             str(np.datetime_as_string(edge.astype("datetime64[s]"), timezone="UTC"))
             for edge in (min(stamps), max(stamps))
         )
-        moments = (first, None, None) if len(stamps) == 1 else (None, first, last)
-    return moments
+        time = (
+            ItemTime(datetime=first)
+            if len(stamps) == 1
+            else ItemTime(start_datetime=first, end_datetime=last)
+        )
+    return time
 
 
 __all__ = ["from_point", "from_stac", "to_stac_item"]

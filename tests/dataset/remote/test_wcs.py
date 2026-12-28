@@ -21,6 +21,7 @@ import copy
 import io
 import pickle
 import urllib.error
+import xml.etree.ElementTree as ET
 
 import pytest
 from osgeo import gdal, osr
@@ -129,6 +130,15 @@ class TestPureHelpers:
         # the ampersand in the ServiceURL query string is escaped
         assert "&amp;SERVICE" not in xml  # no SERVICE param injected here
         assert "map=/m.map" in xml
+
+    @pytest.mark.parametrize("text", ["a&b", "<x>", "a&amp;b", "it's \"it\"", "élan"])
+    def test_service_descriptor_values_survive_an_xml_parser(self, text):
+        """A value with markup characters reads back from the descriptor as it was given."""
+        xml = _wcs._service_descriptor(text, text, text, text, {"K": text})
+        root = ET.fromstring(xml)
+        tags = ("ServiceURL", "CoverageName", "Version", "PreferredFormat")
+        assert [root.findtext(tag) for tag in tags] == [text] * 4
+        assert root.findtext("GetCoverageExtra") == f"&K={text}"
 
     def test_service_descriptor_minimal(self):
         xml = _wcs._service_descriptor("https://h", "cov", None, None, None)

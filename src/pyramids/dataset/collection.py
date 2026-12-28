@@ -20,6 +20,7 @@ import pandas as pd
 from pyproj import CRS
 
 from pyramids import _io
+from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import CFHistoryMixin, stamps_history
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
@@ -5933,11 +5934,11 @@ class DatasetCollection(CFHistoryMixin):
         inplace: bool = False,
         touch: bool = True,
         *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
         compute: bool = True,
     ) -> DatasetCollection | None | Delayed:
-        """Crop every timestep against ``mask`` or a ``bbox``.
+        """Crop every timestep against `mask` or a `bbox`.
 
         Args:
             mask (Dataset | None):
@@ -5946,7 +5947,7 @@ class DatasetCollection(CFHistoryMixin):
                 include the name of the raster and the extension like
                 "data/dem.tif", or you can read the mask raster using gdal
                 and use it as the first parameter to the function. Mutually
-                exclusive with ``bbox``; exactly one of the two must be
+                exclusive with `bbox`; exactly one of the two must be
                 supplied.
             inplace (bool):
                 If True, mutate this collection in place and return None.
@@ -5954,13 +5955,13 @@ class DatasetCollection(CFHistoryMixin):
             touch (bool):
                 Include the cells that touch the polygon, not only those that lie entirely inside the polygon mask.
                 Default is True.
-            bbox (tuple[float, float, float, float] | None, keyword-only):
-                ``(west, south, east, north)`` quadruple in the CRS named by
-                ``epsg``. Internally wrapped in a one-row
+            bbox (Bbox | list[float] | None, keyword-only):
+                `(west, south, east, north)` quadruple in the CRS named by
+                `epsg`. Internally wrapped in a one-row
                 :class:`FeatureCollection` (built once and reused across
-                timesteps). Mutually exclusive with ``mask``.
+                timesteps). Mutually exclusive with `mask`.
             epsg (Any, keyword-only):
-                CRS for ``bbox`` — anything ``geopandas`` accepts. Defaults to
+                CRS for `bbox` — anything `geopandas` accepts. Defaults to
                 the collection's own CRS.
 
             compute: Whether to run the operation now. `True` (the default)
@@ -5998,7 +5999,7 @@ class DatasetCollection(CFHistoryMixin):
 
               ```
 
-            - Crop every timestep using a ``(W, S, E, N)`` bbox tuple — the FC
+            - Crop every timestep using a `(W, S, E, N)` bbox tuple — the FC
               is built once and reused across timesteps:
 
               ```python

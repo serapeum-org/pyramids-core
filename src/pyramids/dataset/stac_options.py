@@ -1,4 +1,4 @@
-"""Grouped option objects for the two public STAC entry points.
+"""Grouped option objects for the public STAC entry points.
 
 :meth:`pyramids.dataset.engines.io._IO.to_stac_item` and
 :meth:`pyramids.dataset.DatasetCollection.from_stac` each grew past twenty
@@ -11,13 +11,19 @@ Every dataclass defaults every field, so each is optional at the call site and
 `None` means "all defaults for that group": `to_stac_item(ds, "id",
 asset_href=...)` and `from_stac(items, "red")` are unchanged.
 
+The searches and the downloads in :mod:`pyramids.stac` share their options in the
+same way: :class:`SearchCriteria` for the three searches, :class:`AssetSelection`
+and :class:`DownloadPolicy` for the three downloads. Those functions, and the moment
+and asset of `to_stac_item`, also still take every option as a separate keyword. Use
+one form or the other for a group; passing both raises `ValueError`.
+
 The module is a **leaf**: it imports nothing from `pyramids` at run time (only
 `numpy` and the standard library), which is what lets
 :mod:`pyramids.dataset._stac` import it at module load without reviving the
-``dataset`` ↔ ``stac`` import cycle. It lives under :mod:`pyramids.dataset` for
+`dataset` ↔ `stac` import cycle. It lives under :mod:`pyramids.dataset` for
 the same reason :mod:`pyramids.dataset._stac` does — importing
-``pyramids.stac.anything`` initialises the :mod:`pyramids.stac` package, whose
-``__init__`` imports :mod:`pyramids.dataset` — and every name here is
+`pyramids.stac.anything` initialises the :mod:`pyramids.stac` package, whose
+`__init__` imports :mod:`pyramids.dataset` — and every name here is
 re-exported from :mod:`pyramids.stac`, which is where callers should import it
 from.
 
@@ -41,11 +47,16 @@ if TYPE_CHECKING:
 __all__ = [
     "Alignment",
     "AssetRead",
+    "AssetSelection",
     "BandMetadata",
     "CubeProvenance",
+    "DownloadPolicy",
     "Footprint",
     "GroupFusion",
+    "ItemAsset",
+    "ItemTime",
     "ReadTolerance",
+    "SearchCriteria",
     "StacExtensions",
 ]
 
@@ -157,9 +168,11 @@ class Footprint:
             dataset whose CRS has no EPSG authority code cannot be reprojected:
             `"data"` is then declined with a `RuntimeWarning` and the bbox
             path's world-extent fallback applies.
-        band: Zero-based band to footprint in `"data"` mode.
+        band: Zero-based band to footprint in `"data"` mode. Rasters only: a mesh
+            refuses it, and picks its data with `variable_name`.
         max_samples: Approximate pixel budget for the valid-pixel mask —
-            accuracy traded for speed — or `None` for an exact read.
+            accuracy traded for speed — or `None` for an exact read. Rasters only,
+            like `band`.
         simplify_tolerance: Douglas-Peucker tolerance **in degrees**, applied to
             the data footprint after reprojection, or `None` to keep every
             vertex.
@@ -624,7 +637,7 @@ class AssetRead:
             `read_part` / `preview` / `read_tile` can no longer be served from a
             remote COG's overviews.
         cfg: Optional `stac_cfg`-style mapping (see
-            :mod:`pyramids.stac._config`) supplying per-asset metadata the items
+            :mod:`pyramids.dataset._stac_config`) supplying per-asset metadata the items
             omit (`data_type`, `nodata`, `unit`) and **band aliases**, so
             `asset="rededge"` can read the asset a catalog calls `"B05"`. Keyed
             by collection id — resolved per item from `item["collection"]` /
@@ -690,7 +703,7 @@ class AssetRead:
             ```
 
     See Also:
-        - pyramids.stac._config: the `stac_cfg` mapping shape `cfg` accepts.
+        - pyramids.dataset._stac_config: the `stac_cfg` mapping shape `cfg` accepts.
         - pyramids.dataset.DatasetCollection.from_stac: the entry point that consumes this group.
     """
 
@@ -790,3 +803,197 @@ class CubeProvenance:
 
     properties: bool | str | Sequence[str] = False
     eo_band_names: bool = False
+
+
+@dataclass(frozen=True)
+class SearchCriteria:
+    """What a STAC API search matches, and how the API returns it.
+
+    The options that :func:`pyramids.stac.search`, :func:`pyramids.stac.item_search`
+    and :func:`pyramids.stac.search_collections` have in common. All of them go to the
+    API as they are. What only one kind of search takes stays a keyword of that
+    function: `ids`, `intersects` and `max_items` for items, `q` and `max_collections`
+    for collections.
+
+    Attributes:
+        bbox: `(minx, miny, maxx, maxy)` in lon/lat. An item search takes this or
+            `intersects`, not both.
+        datetime: RFC 3339 datetime or interval, such as `"2023-06/2023-08"`.
+        query: Dict of the `query` extension, such as
+            `{"eo:cloud_cover": {"lt": 20}}`.
+        filter: CQL2 filter, as a cql2-json dict or cql2-text. An item search needs an
+            endpoint that advertises the `FILTER` conformance class.
+        sortby: Sort specification.
+        fields: Selection of the `fields` extension: an include/exclude dict such as
+            `{"include": ["id"], "exclude": ["geometry"]}`, or a list of field names.
+            Items without their required fields may not validate, so read such a
+            response as dicts.
+        limit: Page size.
+
+    Examples:
+        - Use one set of criteria for the collections and for their items:
+            ```python
+            >>> from pyramids.stac import SearchCriteria
+            >>> summer = SearchCriteria(
+            ...     bbox=(11.0, 46.0, 11.2, 46.2), datetime="2023-06/2023-08"
+            ... )
+            >>> summer.datetime
+            '2023-06/2023-08'
+            >>> from pyramids.stac import search, search_collections
+            >>> search_collections(url, criteria=summer)  # doctest: +SKIP
+            >>> search(url, "sentinel-2-l2a", criteria=summer)  # doctest: +SKIP
+
+            ```
+        - Change one criterion and keep the rest:
+            ```python
+            >>> from dataclasses import replace
+            >>> from pyramids.stac import SearchCriteria
+            >>> clear = SearchCriteria(query={"eo:cloud_cover": {"lt": 20}}, limit=100)
+            >>> replace(clear, limit=10).query
+            {'eo:cloud_cover': {'lt': 20}}
+
+            ```
+    """
+
+    bbox: Sequence[float] | None = None
+    datetime: Any = None
+    query: Any = None
+    filter: Any = None
+    sortby: Any = None
+    fields: Any = None
+    limit: int | None = None
+
+
+@dataclass(frozen=True)
+class AssetSelection:
+    """Which assets a download fetches, and which copy of each.
+
+    Taken by :func:`pyramids.stac.download_item`,
+    :func:`pyramids.stac.download_item_collection` and
+    :func:`pyramids.stac.download_collection`.
+
+    Attributes:
+        include: Asset keys to fetch. `None` fetches every asset.
+        exclude: Asset keys to skip.
+        alternate_assets: Keys of the `alternate-assets` extension to prefer over an
+            asset's own href, in order.
+
+    Examples:
+        - Two bands, from the bucket mirror when there is one:
+            ```python
+            >>> from pyramids.stac import AssetSelection
+            >>> AssetSelection(include=["B04", "B08"], alternate_assets=["s3"]).include
+            ['B04', 'B08']
+
+            ```
+
+    See Also:
+        - DownloadPolicy: how the selected assets are fetched.
+    """
+
+    include: list[str] | None = None
+    exclude: list[str] | None = None
+    alternate_assets: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class DownloadPolicy:
+    """How a download names its files, handles errors and limits its load.
+
+    Taken by the same three functions as :class:`AssetSelection`. Except for
+    `s3_requester_pays`, `None` leaves a setting to `stac-asset`.
+
+    Attributes:
+        s3_requester_pays: Pay for the requests to a Requester-Pays bucket.
+        file_name_strategy: How files are named: a `stac_asset.FileNameStrategy`
+            member, or its name (`"file_name"` or `"key"`).
+        error_strategy: What happens to finished files when a download fails: a
+            `stac_asset.ErrorStrategy` member, or its name (`"delete"` or `"keep"`).
+        fail_fast: Raise on the first error instead of collecting all of them.
+        warn: Warn about a failed asset instead of raising.
+        max_concurrent: Largest number of parallel downloads, at least 1. Checked when
+            the download starts.
+
+    Examples:
+        - Keep what was fetched when something fails, and name files by asset key:
+            ```python
+            >>> from pyramids.stac import DownloadPolicy
+            >>> policy = DownloadPolicy(error_strategy="keep", file_name_strategy="key")
+            >>> policy.error_strategy, policy.max_concurrent
+            ('keep', None)
+
+            ```
+
+    See Also:
+        - AssetSelection: which assets are fetched.
+    """
+
+    s3_requester_pays: bool = False
+    file_name_strategy: Any | None = None
+    error_strategy: Any | None = None
+    fail_fast: bool | None = None
+    warn: bool | None = None
+    max_concurrent: int | None = None
+
+
+@dataclass(frozen=True)
+class ItemTime:
+    """The moment or the range that a STAC Item covers.
+
+    Taken by `to_stac_item` of a raster and of a mesh. STAC allows an Item without a
+    `datetime` only when it has both ends of a range. With all three left out, a mesh
+    uses its own dates when it has any, and otherwise the current time is used.
+
+    Attributes:
+        datetime: The moment, as a `datetime` or an RFC 3339 string.
+        start_datetime: Start of the range.
+        end_datetime: End of the range.
+
+    Examples:
+        - A month-long mosaic:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.dataset import Dataset, GeoReference
+            >>> from pyramids.stac import ItemTime
+            >>> ds = Dataset.from_array(
+            ...     np.ones((2, 2)),
+            ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+            ... )
+            >>> june = ItemTime(start_datetime="2023-06-01", end_datetime="2023-06-30")
+            >>> item = ds.io.to_stac_item("june", asset_href="june.tif", time=june)
+            >>> item["properties"]["datetime"], item["properties"]["start_datetime"]
+            (None, '2023-06-01T00:00:00Z')
+
+            ```
+    """
+
+    datetime: Any = None
+    start_datetime: Any = None
+    end_datetime: Any = None
+
+
+@dataclass(frozen=True)
+class ItemAsset:
+    """How a STAC Item files its one data asset.
+
+    Taken by `to_stac_item` of a raster and of a mesh. Where the asset can be read from
+    is not part of it, because that has no default: it stays the `asset_href` keyword.
+
+    Attributes:
+        key: Key of the asset in the Item.
+        media_type: Media type of the asset, or `None` to leave it out.
+        roles: Roles of the asset.
+
+    Examples:
+        - The default is a `"data"` asset without a media type:
+            ```python
+            >>> from pyramids.stac import ItemAsset
+            >>> ItemAsset()
+            ItemAsset(key='data', media_type=None, roles=('data',))
+
+            ```
+    """
+
+    key: str = "data"
+    media_type: str | None = None
+    roles: Sequence[str] = ("data",)

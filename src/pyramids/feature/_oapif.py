@@ -27,8 +27,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import OGCAPIError
 from pyramids.base._ogc_api import get_collections as _get_collections
+from pyramids.base._ogc_options import OgcService
 from pyramids.feature._ogc import read_kwargs as _read_kwargs
 from pyramids.feature._ogc import read_ogc_layer as _read_ogc_layer
 from pyramids.feature._ogc import require_advertised as _require_advertised
@@ -44,15 +46,13 @@ def _oapif_connection(endpoint: str) -> str:
 
 def from_ogc_features(
     featurecollection_cls: type[FeatureCollection],
-    endpoint: str,
+    service: OgcService,
     *,
     collection: str,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     output_crs: str | None = None,
     where: str | None = None,
     max_features: int | None = None,
-    auth: tuple[str, str] | None = None,
-    timeout: float = 60.0,
 ) -> FeatureCollection:
     """Fetch an OGC API – Features collection subset and return a :class:`FeatureCollection`.
 
@@ -71,7 +71,8 @@ def from_ogc_features(
         bbox, where, max_features
     )  # validate inputs before any network call
 
-    collections = _get_collections(endpoint, auth, timeout)
+    endpoint = service.endpoint
+    collections = _get_collections(endpoint, service.auth, service.timeout)
     _require_advertised(collection, collections, noun="collection", endpoint=endpoint)
 
     # The read tail is shared with from_wfs via feature/_ogc.read_ogc_layer (ARC-64).
@@ -80,8 +81,7 @@ def from_ogc_features(
         _oapif_connection(endpoint),
         collection,
         read_kwargs=read_kwargs,
-        auth=auth,
-        timeout=timeout,
+        service=service,
         error_cls=OGCAPIError,
         read_fail_prefix="OGC API items request failed for",
         output_crs=output_crs,

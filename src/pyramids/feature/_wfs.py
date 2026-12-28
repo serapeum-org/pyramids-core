@@ -28,6 +28,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET  # nosec B405 - server XML; DoS accepted, no XXE
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import WFSError
 from pyramids.base._ogc_api import (
     DISCOVERY_HEADERS,
@@ -38,6 +39,7 @@ from pyramids.base._ogc_api import (
     http_get_with_retry,
     localname,
 )
+from pyramids.base._ogc_options import OgcService
 from pyramids.feature._ogc import read_kwargs as _read_kwargs
 from pyramids.feature._ogc import read_ogc_layer as _read_ogc_layer
 from pyramids.feature._ogc import require_advertised as _require_advertised
@@ -147,16 +149,14 @@ def _wfs_connection(endpoint: str, version: str | None) -> str:
 
 def from_wfs(
     featurecollection_cls: type[FeatureCollection],
-    endpoint: str,
+    service: OgcService,
     *,
     typename: str,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     output_crs: str | None = None,
     where: str | None = None,
     max_features: int | None = None,
     version: str | None = None,
-    auth: tuple[str, str] | None = None,
-    timeout: float = 60.0,
 ) -> FeatureCollection:
     """Fetch a WFS feature-type subset and return a :class:`FeatureCollection`.
 
@@ -175,7 +175,10 @@ def from_wfs(
     )  # validate inputs before any network call
 
     # Fetch capabilities unpinned so the advertised version set is authoritative.
-    versions, typenames = _get_capabilities(endpoint, None, auth, timeout)
+    endpoint = service.endpoint
+    versions, typenames = _get_capabilities(
+        endpoint, None, service.auth, service.timeout
+    )
     if version and versions and version not in versions:
         raise ValueError(
             f"WFS version {version!r} is not advertised by {endpoint!r}. "
@@ -191,8 +194,7 @@ def from_wfs(
         _wfs_connection(endpoint, version),
         typename,
         read_kwargs=read_kwargs,
-        auth=auth,
-        timeout=timeout,
+        service=service,
         error_cls=WFSError,
         read_fail_prefix="WFS GetFeature failed for",
         output_crs=output_crs,

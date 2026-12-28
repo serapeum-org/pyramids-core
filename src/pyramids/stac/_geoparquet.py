@@ -34,7 +34,7 @@ import os
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -47,7 +47,12 @@ from pyramids.base._optional_deps import (
     extra_hint,
     require_optional,
 )
-from pyramids.stac._item import checked_item_bbox, item_horizontal_bounds
+from pyramids.base._stac_item import (
+    checked_item_bbox,
+    format_rfc3339,
+    item_horizontal_bounds,
+    parse_rfc3339,
+)
 
 __all__ = [
     "from_geoparquet",
@@ -142,7 +147,7 @@ def _item_geometry(item: dict[str, Any]) -> Any:
     Raises:
         ValueError: When the item carries no `geometry` and its `bbox` — the
             fallback this then has to read — is malformed (raised by
-            :func:`pyramids.stac._item.item_horizontal_bounds`). An item that
+            :func:`pyramids.base._stac_item.item_horizontal_bounds`). An item that
             carries a geometry is not held to that, so the JSON-blob layout stays
             as tolerant of a malformed bbox as it was.
     """
@@ -169,54 +174,6 @@ def _require_parquet() -> tuple[Any, Any]:
     arrow = require_optional("pyarrow", _PARQUET_HINT, return_module=True)
     parquet = require_optional("pyarrow.parquet", _PARQUET_HINT, return_module=True)
     return arrow, parquet
-
-
-def _parse_rfc3339(value: Any) -> datetime | None:
-    """Coerce an RFC 3339 string (or datetime) to an aware UTC `datetime`.
-
-    Args:
-        value: An RFC 3339 timestamp string, a `datetime`, or `None`.
-
-    Returns:
-        datetime | None: The timezone-aware datetime, or `None` when `value` is
-            `None` / an empty string.
-
-    Raises:
-        ValueError: When `value` is a string that is not RFC 3339.
-        TypeError: When `value` is neither a string, a `datetime`, nor `None`.
-    """
-    moment: datetime | None = None
-    if isinstance(value, datetime):
-        moment = value
-    elif value is None:
-        moment = None
-    elif isinstance(value, str):
-        text = value.strip()
-        if text:
-            if text.endswith(("Z", "z")):
-                text = f"{text[:-1]}+00:00"
-            moment = datetime.fromisoformat(text)
-    else:
-        raise TypeError(f"not a timestamp: {type(value).__name__}")
-    if moment is not None and moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment
-
-
-def _format_rfc3339(value: datetime) -> str:
-    """Render an aware `datetime` as the RFC 3339 spelling STAC uses.
-
-    Args:
-        value: The datetime to render (naive values are read as UTC).
-
-    Returns:
-        str: `YYYY-MM-DDTHH:MM:SSZ`, with fractional seconds only when the
-            value carries microseconds.
-    """
-    moment = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    moment = moment.astimezone(UTC)
-    pattern = "%Y-%m-%dT%H:%M:%S.%f" if moment.microsecond else "%Y-%m-%dT%H:%M:%S"
-    return f"{moment.strftime(pattern)}Z"
 
 
 def _from_arrow(value: Any) -> Any:
@@ -246,7 +203,7 @@ def _from_arrow(value: Any) -> Any:
     elif isinstance(value, list):
         plain = [_from_arrow(item) for item in value]
     elif isinstance(value, datetime):
-        plain = _format_rfc3339(value)
+        plain = format_rfc3339(value)
     else:
         plain = value
     return plain
@@ -490,7 +447,7 @@ def _timestamp_column(arrow: Any, values: list[Any]) -> Any:
     """
     column = None
     try:
-        parsed = [_parse_rfc3339(value) for value in values]
+        parsed = [parse_rfc3339(value) for value in values]
     except (ValueError, TypeError):
         parsed = None
     if parsed is not None:

@@ -1,4 +1,4 @@
-"""Unit tests for pyramids.stac._extensions (proj/raster/eo readers, PB-1).
+"""Unit tests for pyramids.base._stac_extensions (proj/raster/eo readers, PB-1).
 
 Pure dict readers that turn STAC projection/raster/eo extension fields into a
 grid + band-metadata dict, with no asset file opened. Tests use raw STAC JSON
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from pyramids.base._errors import StacAssetError
-from pyramids.stac._extensions import (
+from pyramids.base._stac_extensions import (
     affine_to_geotransform,
     parse_number,
     read_extension_metadata,
@@ -104,7 +104,7 @@ class TestAffineToGeotransform:
         """A 6-element affine reorders to the GDAL geotransform.
 
         Test scenario:
-            ``[a,b,c,d,e,f]`` -> ``(c,a,b,f,d,e)``.
+            `[a,b,c,d,e,f]` -> `(c,a,b,f,d,e)`.
         """
         result = affine_to_geotransform([30.0, 0.0, 224985.0, 0.0, -30.0, 6790215.0])
         assert result == (224985.0, 30.0, 0.0, 6790215.0, 0.0, -30.0), f"got {result}"

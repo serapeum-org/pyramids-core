@@ -195,6 +195,12 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`to_stac_item` publishes a different `bbox` for some rasters.** Items of rasters at the 180 degree meridian could
+claim to cover almost the whole globe. The item of a global raster that starts at another meridian, such as a grid from
+0 to 360 or one in EPSG:3832, had a box of zero width, and the box of a world map in Equal Earth (EPSG:8857) held a
+third of the map. A mesh was affected too. Their `bbox` and `geometry` are now right, so publish such items again. Items
+of rasters away from the meridian are unchanged ([#2071](https://github.com/serapeum-org/pyramids-core/issues/2071)).
+
 **`merge_rasters` no longer writes false zeros around a reprojected raster.** When a file declares no no-data value, or
 one its data type cannot store (`NaN` in an integer file), the corners that reprojecting leaves empty used to be merged
 as `0`. They overwrote other tiles, won every `min`, and pulled `mean` down. They are gaps now, and a mosaic with such
@@ -1461,6 +1467,11 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**A mesh refuses `Footprint(band=...)` and `Footprint(max_samples=...)`.** `mesh.io.to_stac_item` used to ignore both
+when it outlined the data (`mode="data"`), so the item looked as if they had been applied. They now raise `ValueError`.
+Remove them, and choose the data to outline with `variable_name`. A raster is not affected
+([#2047](https://github.com/serapeum-org/pyramids-core/issues/2047)).
 
 **The mesh methods follow the raster ones: gaps, time bins, names and return types.** `MeshDataset` and
 `NetCDFBase` now mean the same thing by a method they share, or a guard test records why not

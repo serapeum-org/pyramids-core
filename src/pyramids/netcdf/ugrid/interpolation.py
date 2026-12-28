@@ -19,6 +19,7 @@ from numpy.typing import NDArray
 from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import cKDTree
 
+from pyramids.base._bbox import Bbox
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 
@@ -29,7 +30,7 @@ def mesh_to_grid(
     location: str,
     cell_size: float,
     method: str = "nearest",
-    bounds: tuple[float, float, float, float] | None = None,
+    bounds: Bbox | None = None,
     nodata: float = -9999.0,
     max_distance: float | None = None,
 ) -> tuple[np.typing.NDArray, tuple[float, ...]]:

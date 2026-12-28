@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 from pyramids.base import _timeseries
+from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._reductions import (
     INTERP_METHODS,
@@ -288,7 +289,7 @@ class _MeshSelection(_MeshEngine):
         variable: str,
         *,
         time: int | slice | tuple[int, int] | None = None,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         crs: int | str | None = 4326,
         densify: int = 25,
     ) -> MeshDataset:

@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from pyramids.base._bbox import Bbox
+
 
 @dataclass(frozen=True, slots=True)
 class Grid:
@@ -76,7 +78,7 @@ class Grid:
     like: Any = None
     crs: int | str | None = None
     resolution: float | None = None
-    bounds: tuple[float, float, float, float] | None = None
+    bounds: Bbox | None = None
     anchor: str = "edge"
 
     def __post_init__(self) -> None:

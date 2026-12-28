@@ -49,6 +49,7 @@ from pyproj.exceptions import CRSError as _PyprojCRSError
 from shapely.geometry import box
 
 from pyramids import _io as _pyramids_io
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import (
     FeatureError,
     VectorDriverError,
@@ -67,6 +68,7 @@ from pyramids.base._optional_deps import (
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
 from pyramids.base.remote import (
     _ARCHIVE_MARKER_RE,
+    _ARCHIVE_SEGMENT_RE,
     _ARCHIVE_VSI_PREFIXES,
     is_remote,
     to_fsspec_url,
@@ -90,12 +92,7 @@ def _list_layers_cached(resolved_path: str) -> tuple[str, ...]:
 
 def list_layers(path: str | Path) -> list[str]:
     """List every vector-layer name in `path`, memoised (see FeatureCollection.list_layers)."""
-    path_str = str(path)
-    if not is_remote(path_str):
-        local = Path(path_str)
-        if not local.exists():
-            raise FileNotFoundError(f"list_layers: no file at {path_str!r}.")
-    resolved = str(_pyramids_io._parse_path(path))
+    resolved = _resolve_vector_path(path, "list_layers")
     return list(_list_layers_cached(resolved))
 
 
@@ -169,7 +166,7 @@ class VectorInfo:
     feature_count: int
     geometry_type: str | None
     crs_epsg: int | None
-    bounds: tuple[float, float, float, float] | None
+    bounds: Bbox | None
     fields: tuple[str, ...]
     layer: str
     driver: str | None
@@ -177,6 +174,9 @@ class VectorInfo:
 
 def _resolve_vector_path(path: str | Path, caller: str) -> str:
     """Validate a local path exists and rewrite it to its VSI/URL form for the OGR readers.
+
+    A path into an archive, such as `data.zip/roads.geojson`, names no file on disk. It exists when
+    the archive does and holds that member, which is asked of the rewritten path.
 
     Args:
         path: File path, URL, or archive path.
@@ -186,12 +186,21 @@ def _resolve_vector_path(path: str | Path, caller: str) -> str:
         str: The resolved path (`_parse_path` output) to hand to pyogrio.
 
     Raises:
-        FileNotFoundError: `path` is a local filesystem path that does not exist.
+        FileNotFoundError: `path` is a local path, and neither it nor the archive member it names
+            exists.
     """
     path_str = str(path)
-    if not is_remote(path_str) and not Path(path_str).exists():
+    resolved: str | None = None
+    if is_remote(path_str) or Path(path_str).exists():
+        resolved = str(_pyramids_io._parse_path(path))
+    else:
+        archive = _ARCHIVE_SEGMENT_RE.search(path_str)
+        if archive is not None and Path(path_str[: archive.end()]).is_file():
+            member = str(_pyramids_io._parse_path(path))
+            resolved = member if gdal.VSIStatL(member) is not None else None
+    if resolved is None:
         raise FileNotFoundError(f"{caller}: no file at {path_str!r}.")
-    return str(_pyramids_io._parse_path(path))
+    return resolved
 
 
 def feature_count(path: str | Path, *, layer: str | int | None = None) -> int:
@@ -219,7 +228,7 @@ def feature_info(path: str | Path, *, layer: str | int | None = None) -> VectorI
         except _PyprojCRSError:
             epsg = None
     raw_bounds = raw.get("total_bounds")
-    bounds: tuple[float, float, float, float] | None = None
+    bounds: Bbox | None = None
     if raw_bounds is not None:
         minx, miny, maxx, maxy = raw_bounds
         bounds = (float(minx), float(miny), float(maxx), float(maxy))
@@ -459,9 +468,7 @@ def _resolve_vts_tiling(
     return origin_x, origin_y, tile_size, lods, templates[0]
 
 
-def _vts_bbox_3857(
-    bbox: tuple[float, float, float, float] | None, meta: dict[str, Any]
-) -> tuple[float, float, float, float]:
+def _vts_bbox_3857(bbox: Bbox | None, meta: dict[str, Any]) -> Bbox:
     """Resolve the read extent in EPSG:3857 from a lon/lat ``bbox`` or the service full extent."""
     if bbox is not None:
         west, south, east, north = (float(v) for v in bbox)
@@ -507,7 +514,7 @@ def _vts_bbox_3857(
 
 
 def _vts_tile_range(
-    bbox_3857: tuple[float, float, float, float],
+    bbox_3857: Bbox,
     origin_x: float,
     origin_y: float,
     tile_span: float,
@@ -533,7 +540,7 @@ def _vts_tile_range(
 
 
 def _vts_tile_count(
-    bbox_3857: tuple[float, float, float, float],
+    bbox_3857: Bbox,
     origin_x: float,
     origin_y: float,
     tile_span: float,
@@ -546,7 +553,7 @@ def _vts_tile_count(
 
 
 def _pick_vts_zoom(
-    bbox_3857: tuple[float, float, float, float],
+    bbox_3857: Bbox,
     lods: dict[int, float],
     origin_x: float,
     origin_y: float,
@@ -563,7 +570,7 @@ def _pick_vts_zoom(
 
 def _resolve_vts_level(
     zoom: int | None,
-    bbox_3857: tuple[float, float, float, float],
+    bbox_3857: Bbox,
     lods: dict[int, float],
     origin_x: float,
     origin_y: float,
@@ -583,7 +590,7 @@ def _resolve_vts_level(
 
 
 def _covering_vts_tiles(
-    bbox_3857: tuple[float, float, float, float],
+    bbox_3857: Bbox,
     level: int,
     origin_x: float,
     origin_y: float,
@@ -667,7 +674,7 @@ def from_vectortileserver(
     url: str,
     *,
     layer: str | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     zoom: int | None = None,
     output_crs: str | None = None,
     max_tiles: int = 1000,
@@ -1100,7 +1107,7 @@ def _validate_iter_features_args(
     chunksize: int | None,
     tile_strategy: str,
     where: str | None,
-    bbox: tuple[float, float, float, float] | None,
+    bbox: Bbox | None,
     include_index: bool,
 ) -> None:
     """Validate :func:`iter_features` arguments (raises before any I/O)."""
@@ -1420,7 +1427,7 @@ def iter_features(
     path: str | Path,
     *,
     layer: str | int | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     where: str | None = None,
     chunksize: int | None = None,
     tile_strategy: str = "auto",
@@ -1481,9 +1488,9 @@ def iter_features(
 def build_iter_read_kwargs(
     layer: str | int | None,
     where: str | None,
-    bbox: tuple[float, float, float, float] | None,
+    bbox: Bbox | None,
     tile_strategy: str,
-) -> tuple[dict[str, Any], tuple[float, float, float, float] | None]:
+) -> tuple[dict[str, Any], Bbox | None]:
     """Build the pyogrio ``read_file`` kwargs for :func:`iter_features`.
 
     The engine is pinned to pyogrio (``skip_features`` / ``max_features`` are
@@ -1531,7 +1538,7 @@ def open_arrow(
     *,
     layer: str | int | None = None,
     columns: list[str] | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     where: str | None = None,
     batch_size: int | None = None,
 ) -> Any:
@@ -1565,7 +1572,7 @@ def read_parquet(
     path: str | Path,
     *,
     columns: list[str] | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: Bbox | None = None,
     backend: str = "pandas",
     split_row_groups: bool | None = None,
     filters: list | None = None,
@@ -1640,7 +1647,7 @@ def from_features(
 
 def from_bbox(
     fc_cls: type[FeatureCollection],
-    bbox: tuple[float, float, float, float] | list[float],
+    bbox: Bbox | list[float],
     *,
     epsg: Any,
 ) -> FeatureCollection:
