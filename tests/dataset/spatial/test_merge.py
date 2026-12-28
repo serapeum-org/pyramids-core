@@ -4366,14 +4366,54 @@ class TestBandNamesAndMetadata:
         merge_rasters(tiles, out, method=method)
         assert "32632" in gdal.Open(f'NETCDF:"{out}":Band1').GetProjection()
 
-    def test_a_tile_with_fewer_bands_has_a_say_in_those(self, tmp_path):
-        """A reduction accepts one, so describing the mosaic must not fail on it."""
-        one = write_raster(tmp_path / "b.tif", np.full((4, 4), 2, "int16"), (2, 4))
+
+class TestBandCounts:
+    """A reduction needs the same number of bands in every source (#2092)."""
+
+    @staticmethod
+    def _tiles(folder):
+        """A tile of two bands, and one of a single band that overlaps it."""
+        two = write_raster(folder / "two.tif", np.ones((2, 4, 4), "int16"), (0, 4))
+        one = write_raster(folder / "one.tif", np.full((4, 4), 7, "int16"), (2, 4))
+        return two, one
+
+    @pytest.mark.parametrize("method", merge_mod._REDUCE_METHODS)
+    @pytest.mark.parametrize("order", [1, -1], ids=["two first", "one first"])
+    def test_another_number_of_bands_raises(self, tmp_path, method, order):
+        """The single band was spread over both, or the call failed on an array shape."""
+        tiles = self._tiles(tmp_path)[::order]
+        out = tmp_path / "out.tif"
+        with pytest.raises(ValueError, match="same number of bands") as caught:
+            merge_rasters(tiles, str(out), method=method)
+        message = str(caught.value)
+        counts = [gdal.Open(tile).RasterCount for tile in tiles]
+        assert f"has {counts[1]}, the first source has {counts[0]}" in message
+        assert Path(tiles[1]).name in message
+        assert not out.exists()
+
+    def test_the_message_hides_a_credential(self, tmp_path, monkeypatch):
+        """The path of a source can be a signed URL."""
+        two, one = self._tiles(tmp_path)
+        signed = "https://host/one.tif?X-Amz-Signature=hunter2"
+        opened = merge_mod._open_source
+        monkeypatch.setattr(
+            merge_mod,
+            "_open_source",
+            lambda path, subject: opened(one if path == signed else path, subject),
+        )
+        with pytest.raises(ValueError, match="same number of bands") as caught:
+            merge_rasters([two, signed], str(tmp_path / "out.tif"), method="min")
+        assert "hunter2" not in str(caught.value)
+
+    @pytest.mark.filterwarnings("ignore:.*heterogeneous band numbers")
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_the_z_order_methods_leave_it_out(self, tmp_path, method):
+        """GDAL skips it and says so, whichever of the two wins an overlap."""
+        two, one = self._tiles(tmp_path)
+        tiles = [two, one] if method == "last" else [one, two]
         out = str(tmp_path / "out.tif")
-        merge_rasters([self._tile(tmp_path, "a.tif", 0), one], out, method="min")
-        names, metadata = self._read(out)
-        assert names == ["", "B08"]
-        assert metadata == [{}, {"wavelength": "800"}]
+        merge_rasters(tiles, out, method=method)
+        assert np.unique(Dataset.read_file(out).io.read_array()).tolist() == [1]
 
 
 class TestPackedSources:

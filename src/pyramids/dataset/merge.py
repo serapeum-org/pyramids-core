@@ -529,16 +529,12 @@ def _carry_band_info(
 
     Args:
         target: The raster to describe. What its bands were called before is replaced.
-        sources: The rasters it is made of. One with fewer bands is asked about those.
+        sources: The rasters it is made of, with the same number of bands.
         dropped: Metadata keys to leave out as well, in lower case.
         names_only: Leave out all metadata.
     """
     for index in range(1, target.RasterCount + 1):
-        bands = [
-            source.GetRasterBand(index)
-            for source in sources
-            if index <= source.RasterCount
-        ]
+        bands = [source.GetRasterBand(index) for source in sources]
         names = {band.GetDescription() for band in bands}
         first, *others = [band.GetMetadata() for band in bands]
         view = target.GetRasterBand(index)
@@ -1927,9 +1923,9 @@ def merge_rasters(
             (a string, a scalar, or a sequence holding a non-numeric element).
         ValueError: `method`/`resampling` is not a supported value,
             `dst_crs` cannot be parsed as a CRS, a source carries no CRS,
-            `no_data_value`, `init` or `n` names no number, or `bbox` is
-            malformed
-            (wrong length, non-finite, inverted, zero-area), crosses the
+            `no_data_value`, `init` or `n` names no number, a reduction method
+            is given sources with different numbers of bands, or `bbox` is
+            malformed (wrong length, non-finite, inverted, zero-area), crosses the
             antimeridian or the mosaic's longitude seam once reprojected, selects
             no whole pixel, does not overlap the mosaic, or cannot be projected
             into its CRS.
@@ -2782,9 +2778,25 @@ def _merge_reduce(
             output back on the map; `None` when they are in map coordinates.
 
     Raises:
+        ValueError: A source has another number of bands than the first one.
         RuntimeError: GDAL failed to build the union mosaic or to warp a source.
     """
     sources = [_Source.of(source) for source in src_paths]
+    tiles = [
+        gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
+        for source in sources
+    ]
+    band_count = tiles[0].RasterCount
+    for source, tile in zip(sources, tiles):
+        # NumPy would spread a single band over all bands of the mosaic (#2092).
+        if tile.RasterCount != band_count:
+            raise ValueError(
+                redact_credentials(
+                    f"method={method!r} needs the same number of bands in every source: "
+                    f"{source.label} has {tile.RasterCount}, the first source has "
+                    f"{band_count}."
+                )
+            )
     template = run_gdal_op(
         partial(gdal.BuildVRT, "", [source.handle for source in sources]),
         error=RuntimeError,
@@ -2795,7 +2807,6 @@ def _merge_reduce(
     geotransform = template.GetGeoTransform()
     projection = template.GetProjection()
     x_size, y_size = template.RasterXSize, template.RasterYSize
-    band_count = template.RasterCount
     template = None
 
     # Clip the grid itself, not just the strip loop: the output is created at
@@ -2855,10 +2866,6 @@ def _merge_reduce(
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
     # Before the cells, so that a GeoTIFF is not rewritten for it. No metadata is true of a
     # tally.
-    tiles = [
-        gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
-        for source in sources
-    ]
     _carry_band_info(out_ds, tiles, _NOT_REDUCED, names_only=method == "count")
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
