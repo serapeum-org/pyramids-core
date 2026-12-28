@@ -1357,7 +1357,8 @@ class _ColSeries(_CollectionEngine):
         Interpolates every interior gap from the valid steps around it through
         :func:`~pyramids.base._reductions.interpolated` — the collection sibling of
         :meth:`NetCDFBase.interpolate_na <pyramids.netcdf.NetCDFBase.interpolate_na>`. Leading and
-        trailing gaps (nothing to bracket them) stay gaps, as does any run longer than `limit`.
+        trailing gaps (nothing to bracket them) stay gaps, and a run longer than `limit` keeps
+        the gaps beyond it.
         The spacing of `times` is what the interpolation is measured along, so uneven steps
         interpolate correctly.
 
@@ -1681,8 +1682,9 @@ class _ColSeries(_CollectionEngine):
             DatasetCollection: A collection on `other`'s time axis (see :meth:`interp`).
 
         Raises:
-            ValueError: `len(times)` does not match `time_length`, the stack has fewer
-                than two steps, or `other` carries no `time` axis.
+            ValueError: `len(times)` does not match `time_length`; `times` or `other`'s `time`
+                has an unparseable / `NaT` entry; the stack has fewer than two steps; or `other`
+                carries no `time` axis.
 
         Examples:
             - Align this collection's cadence to another's:
@@ -1799,7 +1801,8 @@ class _ColSeries(_CollectionEngine):
             a `NaN` no-data value. A multi-band stack reduces each band.
 
         Raises:
-            ValueError: `len(weights)` does not match `time_length`.
+            ValueError: `len(weights)` does not match `time_length`, or `how` is not one of the
+                statistics above.
 
         Examples:
             - A time-spacing-weighted mean:
@@ -2007,7 +2010,7 @@ class _ColSeries(_CollectionEngine):
             geotransform / CRS and a `NaN` no-data value.
 
         Raises:
-            ValueError: `alpha` is not in `(0, 1]`.
+            ValueError: `alpha` is not in `(0, 1]`, or `how` is not one of the reductions above.
 
         Examples:
             - Exponentially smooth a noisy stack:
