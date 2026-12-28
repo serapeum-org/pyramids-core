@@ -6,10 +6,11 @@ import numpy as np
 import pytest
 import shapely
 from pyproj import Transformer
-from shapely.geometry import shape
+from shapely.geometry import MultiPolygon, Polygon, box, shape
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset._stac import _repaired
 from pyramids.stac import Footprint
 
 pytestmark = pytest.mark.core
@@ -220,3 +221,84 @@ def test_a_gap_in_a_swath_around_the_pole_stays_empty(centre):
     inside = _cells_inside(raster, _item(raster, "densified"))
     assert gap.sum() > 20
     assert (inside == (swath & ~gap)).all()
+
+
+@pytest.mark.parametrize(
+    ("epsg", "west", "north", "size", "densify", "bbox"),
+    [
+        (3413, -750000.0, 625000.0, 5e5, 5e5, (-174.805571, 156.801409)),
+        (3031, -300000.0, 150000.0, 3e5, 1e5, (-167.471192, 180.0)),
+    ],
+    ids=["not-after-densifying", "not-the-centroid"],
+)
+def test_the_point_that_decides_around_the_pole(epsg, west, north, size, densify, bbox):
+    """The longitude of a point inside the outline decides whether it is cut at the meridian.
+
+    Test scenario:
+        Two rasters on which another point would decide differently: the one that is found after
+        densifying, and the centroid. Their items are those from before #2071.
+    """
+    raster = _raster(west, north, size, epsg, np.ones((2, 2)))
+    footprint = Footprint(mode="data", densify=densify)
+    item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
+    assert (item["bbox"][0], item["bbox"][2]) == pytest.approx(bbox, abs=1e-5)
+
+
+def test_an_outline_wider_than_two_turns_keeps_all_its_cells():
+    """Every turn of an outline is folded back, not only the first two.
+
+    Test scenario:
+        Two rings of data around the south pole, one inside the other, that are open at 20 W and
+        at 0. Following both gives an outline that ends 690 degrees east.
+    """
+    row, column = np.indices((60, 60))
+    x, y = (column - 29.5) * 4e4, (29.5 - row) * 4e4
+    radius, lon = np.hypot(x, y), np.degrees(np.arctan2(x, y))
+    inner = (radius > 3e5) & (radius < 5.5e5) & (np.abs(lon + 20.0) > 12.0)
+    outer = (radius > 7e5) & (radius < 1e6) & (np.abs(lon) > 12.0)
+    raster = _raster(-1.2e6, 1.2e6, 4e4, 3031, np.where(inner | outer, 1.0, GAP))
+    footprint = Footprint(mode="data", densify=8000.0)
+    item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
+    assert (_cells_inside(raster, item) == (inner | outer)).all()
+
+
+SQUARE = [(0, 0), (10, 0), (10, 10), (0, 10)]
+OUT_OF_THE_SQUARE = [(4, 8), (6, 8), (6, 12), (4, 12)]
+
+
+@pytest.mark.parametrize(
+    ("outline", "area"),
+    [
+        (Polygon(SQUARE, [OUT_OF_THE_SQUARE]), 100 - 4),
+        (Polygon([(0, 0), (10, 10), (10, 0), (0, 10)], [box(1, 4, 2, 6).exterior]), 48),
+        (
+            Polygon(
+                [(0, 0), (10, 0), (10, 10), (5, 10), (5, 15), (5, 10), (0, 10)],
+                [box(4, 4, 6, 6).exterior],
+            ),
+            100 - 4,
+        ),
+        (
+            MultiPolygon(
+                [
+                    Polygon(SQUARE, [OUT_OF_THE_SQUARE, box(1, 1, 5, 5).exterior]),
+                    box(2, 2, 4, 4),
+                ]
+            ),
+            100 - 4 - 16 + 4,
+        ),
+    ],
+    ids=[
+        "gap-sticks-out",
+        "shell-crosses-itself",
+        "shell-with-a-spur",
+        "island-in-a-gap",
+    ],
+)
+def test_a_repaired_outline_is_its_shells_without_their_gaps(outline, area):
+    """The repair adds no area outside the shells, and a gap only empties its own polygon."""
+    assert not outline.is_valid
+    repaired = _repaired(outline)
+    assert repaired.is_valid
+    assert repaired.geom_type in {"Polygon", "MultiPolygon"}
+    assert repaired.area == pytest.approx(area)

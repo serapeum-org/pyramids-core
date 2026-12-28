@@ -1108,6 +1108,8 @@ class TestSeamTurnsNonFinite:
     split and publish the complement of the extent.
     """
 
+    OUTLINE = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
+
     @pytest.mark.parametrize("halfway", [float("nan"), float("inf"), float("-inf")])
     def test_a_non_finite_halfway_point_is_no_crossing(self, monkeypatch, halfway):
         """An edge whose middle cannot be reprojected keeps the longitudes it has."""
@@ -1116,9 +1118,34 @@ class TestSeamTurnsNonFinite:
             "_transform_to_4326",
             lambda points, *_: [(halfway, 0.0)] * len(points),
         )
-        outline = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
-        lons = np.array([-20.0, 100.0, 100.0, -20.0])
-        assert not _seam_turns(outline, lons, 32660).any()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            turns = _seam_turns(
+                self.OUTLINE, np.array([-20.0, 100.0, 100.0, -20.0]), 32660
+            )
+        assert not turns.any(), f"no edge crosses, got {turns}"
+
+    def test_a_ring_around_the_pole_without_a_known_middle_is_not_cut(
+        self, monkeypatch
+    ):
+        """The point that decides about such a ring has no longitude, so nothing is moved."""
+        monkeypatch.setattr(
+            _stac,
+            "_transform_to_4326",
+            lambda points, *_: [(float("nan"), 0.0)] * len(points),
+        )
+        turns = _seam_turns(self.OUTLINE, np.array([0.0, 120.0, -120.0, 0.0]), 3031)
+        assert not turns.any(), f"the ring must stay as it is, got {turns}"
+
+    @pytest.mark.parametrize("unknown", [float("nan"), float("inf"), float("-inf")])
+    def test_a_vertex_without_a_longitude_moves_no_other(self, unknown):
+        """The vertices next to one that cannot be reprojected keep the longitudes they have."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            turns = _seam_turns(
+                self.OUTLINE, np.array([10.0, unknown, 20.0, 10.0]), 4326
+            )
+        assert not turns.any(), f"no known vertex is across the line, got {turns}"
 
     def test_a_non_finite_bbox_is_returned_as_it_is(self):
         """A footprint with an infinite edge has no width to compare with a whole turn."""
