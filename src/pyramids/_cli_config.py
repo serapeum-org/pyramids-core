@@ -1,29 +1,31 @@
-"""Config-file support for the ``pyramids`` CLI (E-2 / #1490).
+"""Config-file support for the `pyramids` CLI (E-2 / #1490).
 
-A ``pyramids.yaml`` file lets a user set per-command defaults once instead of repeating
+A `pyramids.yaml` file lets a user set per-command defaults once instead of repeating
 flags (CRS, driver, output format, ...). YAML is the package's config format (see
-``pyramids/base/config.yaml`` and the processing-pipeline ``.yaml`` files), so this stays
+`pyramids/base/config.yaml` and the processing-pipeline `.yaml` files), so this stays
 consistent with the rest of the codebase. Defaults are applied to each subcommand's parser
 via :meth:`argparse.ArgumentParser.set_defaults` **before** parsing, so an explicit flag on
 the command line always wins. Precedence, highest first:
 
 1. the command line (an explicit flag),
-2. the config file (``--config PATH`` > ``PYRAMIDS_CONFIG`` env > nearest ``pyramids.yaml``
-   searched upward from the working directory > ``~/.config/pyramids/config.yaml``),
+2. the config file (`--config PATH` > `PYRAMIDS_CONFIG` env > nearest `pyramids.yaml`
+   searched upward from the working directory > `~/.config/pyramids/config.yaml`),
 3. the built-in argparse default.
 
-Only plain **value-replacing** options (argparse ``store``) are configurable. Options the CLI
+Only plain **value-replacing** options (argparse `store`) are configurable. Options the CLI
 cannot fully override are intentionally not seeded, so "an explicit flag always wins" stays
-true: zero-arg boolean flags (``store_true`` such as ``--overwrite``) have no ``--no-<flag>``
-to flip a configured ``true`` back, and ``append``/``extend`` options would *merge* the CLI
-value onto the configured default instead of replacing it. Positionals are never configured.
+true: zero-arg boolean flags (`store_true` such as `--overwrite`) have no `--no-<flag>`
+to flip a configured `true` back, and `append`/`extend` options would *merge* the CLI
+value onto the configured default instead of replacing it. Nor are options of which exactly one
+must be typed, such as `--size` and `--resolution` of `fetch wms`. Positionals are never
+configured.
 
 A configured value is validated the same way argparse would validate the CLI value: it must
-satisfy the option's ``choices`` and, for a multi-value ``nargs``, be a list — otherwise a
-clean, config-naming ``ValueError`` is raised.
+satisfy the option's `choices` and, for a multi-value `nargs`, be a list — otherwise a
+clean, config-naming `ValueError` is raised.
 
-Schema — a top-level ``defaults`` mapping applies to every verb that has the option, and a
-``<group>.<command>`` mapping applies to that one verb (a key is only applied when the target
+Schema — a top-level `defaults` mapping applies to every verb that has the option, and a
+`<group>.<command>` mapping applies to that one verb (a key is only applied when the target
 verb actually defines that option as a value option, so an unrelated or boolean key is
 silently ignored):
 
@@ -36,7 +38,7 @@ vector:
     driver: gpkg
 ```
 
-The module reads nothing from the CLI package, so it adds no import cycle, and ``PyYAML`` is
+The module reads nothing from the CLI package, so it adds no import cycle, and `PyYAML` is
 already a core dependency, so this needs no new one.
 """
 
@@ -172,18 +174,29 @@ def apply_config_defaults(
     global_defaults = config.get("defaults", {})
     global_defaults = global_defaults if isinstance(global_defaults, dict) else {}
     for path, subparser in _iter_subparsers(parser):
-        # Only plain value-replacing optionals are configurable. We allowlist the ``store``
+        # Only plain value-replacing optionals are configurable. We allowlist the `store`
         # action and exclude everything else, because "an explicit flag always wins" only
         # holds for options the CLI can fully override:
-        #   - zero-arg flags (``store_true``/``store_false``/``count`` like ``--overwrite``)
-        #     have no ``--no-<flag>`` token, so a configured value would be sticky;
-        #   - ``append``/``extend`` options MERGE the CLI value onto the configured default
+        #   - zero-arg flags (`store_true`/`store_false`/`count` like `--overwrite`)
+        #     have no `--no-<flag>` token, so a configured value would be sticky;
+        #   - `append`/`extend` options MERGE the CLI value onto the configured default
         #     instead of replacing it, so the configured entry is unremovable.
+        #   - options of which exactly one must be typed, like `--size` and `--resolution` of
+        #     `fetch wms`: argparse asks for one of them whatever the config says, so a
+        #     configured one could only come on top of the typed one.
         # Positionals (no option strings) are likewise never seeded from config.
+        one_must_be_typed = {
+            id(action)
+            for group in subparser._mutually_exclusive_groups
+            if group.required
+            for action in group._group_actions
+        }
         actions = {
             action.dest: action
             for action in subparser._actions
-            if action.option_strings and isinstance(action, argparse._StoreAction)
+            if action.option_strings
+            and isinstance(action, argparse._StoreAction)
+            and id(action) not in one_must_be_typed
         }
         overrides: dict[str, Any] = {}
         for source in (global_defaults, _section_for(config, path)):

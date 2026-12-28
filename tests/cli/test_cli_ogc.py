@@ -287,6 +287,38 @@ class TestOwnFlags:
         assert _fetch(command, tmp_path, "--resolution", "0.5") == 0
         assert calls[0][1]["bbox"].resolution == 0.5
 
+    @pytest.mark.parametrize("section", ["defaults", "command"])
+    @pytest.mark.parametrize(
+        "configured, flag, size, resolution",
+        [
+            ("resolution: 0.1", ["--size", "8", "8"], (8, 8), None),
+            ("size: [4, 4]", ["--resolution", "10"], None, 10.0),
+        ],
+        ids=["resolution-configured", "size-configured"],
+    )
+    def test_a_wms_grid_on_the_command_line_replaces_a_configured_one(
+        self, configured, flag, size, resolution, section, calls, tmp_path
+    ):
+        """`--size` and `--resolution` exclude each other, so a configured one must not come on top.
+
+        Args:
+            configured: The option in the config file.
+            flag: The option on the command line.
+            size: The size the reader must get, if any.
+            resolution: The resolution the reader must get, if any.
+            section: Whether the file sets it for every command, or for this one.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        config = tmp_path / "pyramids.yaml"
+        head = "defaults:\n  " if section == "defaults" else "fetch:\n  wms:\n    "
+        config.write_text(f"{head}{configured}\n", encoding="utf-8")
+        output = str(tmp_path / "o.tif")
+        argv = ["--config", str(config), "fetch", "wms", _URL, output, "--layers", "L"]
+        assert main([*argv, *_BBOX, *flag]) == 0
+        assert calls[0][1].get("size") == size
+        assert calls[0][1]["bbox"].resolution == resolution
+
     def test_a_flag_given_as_zero_is_not_taken_for_a_missing_one(self, calls, tmp_path):
         """The library gets the zero, and decides what it means.
 
