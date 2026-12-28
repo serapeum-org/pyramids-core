@@ -230,8 +230,8 @@ def _cmd_vector_dissolve(args: argparse.Namespace) -> int:
         int: `0` on success.
 
     Raises:
-        ValueError: `--by` is not a column, or `--aggfunc` is not an aggregation that pandas
-            knows.
+        ValueError: `--by` is not a column, `--aggfunc` is not an aggregation that pandas
+            knows, or the layer has no geometry.
     """
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc. geopandas also
