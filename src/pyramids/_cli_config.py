@@ -200,7 +200,7 @@ def _validate_config_value(
 ) -> None:
     """Validate a config value the way argparse would validate the equivalent CLI value.
 
-    ``set_defaults`` bypasses the action's ``choices``/``nargs`` checks, so a config value
+    `set_defaults` bypasses the action's `choices`/`nargs` checks, so a config value
     could reach a handler in a shape the CLI would have rejected. Enforce the same two rules
     here and raise a clean, config-naming :class:`ValueError` on a mismatch.
 
@@ -208,10 +208,10 @@ def _validate_config_value(
         action: The option's argparse action.
         key: The config key (the option's dest).
         value: The configured value.
-        command: The ``(group, command, ...)`` path, for the error message.
+        command: The `(group, command, ...)` path, for the error message.
 
     Raises:
-        ValueError: ``value`` violates the option's ``nargs`` arity or ``choices``.
+        ValueError: `value` violates the option's `nargs` arity or `choices`.
     """
     where = f"[{'.'.join(command)}] {key}" if command else key
     expects_list = action.nargs in ("+", "*") or (
@@ -220,6 +220,10 @@ def _validate_config_value(
     if expects_list and not isinstance(value, list):
         raise ValueError(
             f"config {where} expects a list of values, got {type(value).__name__}"
+        )
+    if expects_list and isinstance(action.nargs, int) and len(value) != action.nargs:
+        raise ValueError(
+            f"config {where} expects {action.nargs} values, got {len(value)}"
         )
     if action.choices is not None:
         for item in value if isinstance(value, list) else [value]:

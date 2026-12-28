@@ -21,7 +21,7 @@ Reached directly as `pyramids fetch <verb>`.
 read an OGC API Coverages subset to a raster
 
 ```text
-pyramids fetch ogc-coverages [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--overwrite] endpoint output
+pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
 ```
 
 | argument | | description |
@@ -31,82 +31,101 @@ pyramids fetch ogc-coverages [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY
 
 | option | | description |
 |---|---|---|
+| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--timeout` | optional | HTTP timeout in seconds (default: 60) |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--coverage` | **required** | coverage identifier |
-| `--bbox` | **required** | request window (lon/lat unless --crs says otherwise) |
-| `--resolution` | optional | approximate pixel size in the coverage's native CRS units |
-| `--coverage-crs` | optional | coverage CRS when the service omits one |
+| `--bbox` | **required** | request window (lon/lat) |
+| `--resolution` | optional | output pixel size in the coverage's native CRS units, approximately |
+| `--coverage-crs` | optional | coverage CRS when the service omits one or names an unknown one |
 | `--output-crs` | optional | reproject the result to this CRS |
 | `--resample` | optional | resampling method (default: nearest) |
-| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids fetch wcs`
 
 pull a WCS coverage window to a raster
 
 ```text
-pyramids fetch wcs [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--crs CRS] [--overwrite] url output
+pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--crs CRS] [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--wcs-format WCS_FORMAT] [--version VERSION] endpoint output
 ```
 
 | argument | | description |
 |---|---|---|
-| `url` | required | WCS endpoint URL |
+| `endpoint` | required | WCS endpoint URL |
 | `output` | required | destination raster path |
 
 | option | | description |
 |---|---|---|
-| `--coverage` | **required** | coverage identifier |
-| `--bbox` | **required** | request window (lon/lat unless --crs says otherwise) |
-| `--crs` | optional | bbox CRS (default: the service default) |
+| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
+| `--coverage` | **required** | coverage identifier |
+| `--bbox` | **required** | request window (in the CRS of --crs) |
+| `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
+| `--resolution` | optional | output pixel size in units of --output-crs, or of the coverage's own CRS without it |
+| `--coverage-crs` | optional | coverage CRS when the service omits one or names an unknown one |
+| `--output-crs` | optional | reproject the result to this CRS |
+| `--resample` | optional | resampling method (default: nearest) |
+| `--wcs-format` | optional | GDAL PreferredFormat of the response (default: chosen by GDAL) |
+| `--version` | optional | protocol version to request, e.g. 1.0.0 |
 
 #### `pyramids fetch wfs`
 
 pull WFS features to a vector file
 
 ```text
-pyramids fetch wfs [-h] --typename TYPENAME [--bbox MINX MINY MAXX MAXY] [--driver DRIVER] [--overwrite] url output
+pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --typename TYPENAME [--bbox MINX MINY MAXX MAXY] [--output-crs OUTPUT_CRS] [--driver DRIVER] [--version VERSION] endpoint output
 ```
 
 | argument | | description |
 |---|---|---|
-| `url` | required | WFS endpoint URL |
+| `endpoint` | required | WFS endpoint URL |
 | `output` | required | destination vector path |
 
 | option | | description |
 |---|---|---|
-| `--typename` | **required** | feature type name |
-| `--bbox` | optional | request window (lon/lat unless --crs says otherwise) |
-| `--driver` | optional | OGR driver (default: geojson) |
+| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
+| `--typename` | **required** | feature type name |
+| `--bbox` | optional | request window (lon/lat) |
+| `--output-crs` | optional | reproject the result to this CRS |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
+| `--version` | optional | protocol version to request, e.g. 1.0.0 |
 
 #### `pyramids fetch wms`
 
 render a WMS map window to a raster
 
 ```text
-pyramids fetch wms [-h] --layers LAYERS --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION) [--overwrite] url output
+pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layers LAYERS --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION) [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--version VERSION] endpoint output
 ```
 
 | argument | | description |
 |---|---|---|
-| `url` | required | WMS endpoint URL |
+| `endpoint` | required | WMS endpoint URL |
 | `output` | required | destination raster path |
 
 | option | | description |
 |---|---|---|
-| `--layers` | **required** | WMS layer name |
-| `--bbox` | **required** | request window (lon/lat unless --crs says otherwise) |
-| `--crs` | optional | request CRS (default: the service default) |
-| `--size` | optional | output pixel size |
-| `--resolution` | optional | output cell size in CRS units |
+| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--timeout` | optional | HTTP timeout in seconds (default: 60) |
 | `--overwrite` | optional | replace the output if it already exists |
+| `--layers` | **required** | WMS layer name |
+| `--bbox` | **required** | request window (in the CRS of --crs) |
+| `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
+| `--size` | optional | output pixel size |
+| `--resolution` | optional | output pixel size in units of --crs |
+| `--output-crs` | optional | reproject the result to this CRS |
+| `--resample` | optional | resampling method (default: nearest) |
+| `--version` | optional | protocol version to request, e.g. 1.0.0 |
 
 #### `pyramids fetch wmts`
 
 crop a WMTS tile-pyramid window to a raster
 
 ```text
-pyramids fetch wmts [-h] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET] [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--overwrite] endpoint output
+pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET] [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
 ```
 
 | argument | | description |
@@ -116,12 +135,14 @@ pyramids fetch wmts [-h] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [-
 
 | option | | description |
 |---|---|---|
+| `--auth` | optional | credentials for HTTP Basic auth; set `auth` in the config file to keep them out of the shell history |
+| `--timeout` | optional | HTTP timeout in seconds (default: 60) |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--layer` | **required** | WMTS layer identifier |
-| `--bbox` | **required** | request window (lon/lat unless --crs says otherwise) |
+| `--bbox` | **required** | request window (in the CRS of --crs) |
 | `--crs` | optional | CRS of --bbox (default: EPSG:4326) |
 | `--tile-matrix-set` | optional | tile-matrix-set id to pin |
 | `--resolution` | optional | output pixel size in the layer's native CRS units |
 | `--layer-crs` | optional | layer CRS when the service omits one |
 | `--output-crs` | optional | reproject the result to this CRS |
 | `--resample` | optional | resampling method (default: nearest) |
-| `--overwrite` | optional | replace the output if it already exists |
