@@ -33,6 +33,7 @@ from typing import Any
 from pyramids._cli_shared import (
     HELP_DST_KEEPS_MESH,
     HELP_OVERWRITE,
+    HELP_VAR,
     info_print,
     map_lookup_errors,
     refuse_existing,
@@ -41,7 +42,6 @@ from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
 _HELP_MESH_FILE = "source mesh path (UGRID NetCDF)"
-_HELP_VAR = "variable to act on (default: the mesh's only data variable)"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")
 
 _WHERE_OPERATORS: dict[str, Callable[[Any, float], Any]] = {
@@ -688,7 +688,7 @@ def add_ugrid_select_commands(
         _parser.add_argument(
             "--upper", type=float, default=None, help="maximum allowed value"
         )
-        _parser.add_argument("--var", default=None, help=_HELP_VAR)
+        _parser.add_argument("--var", default=None, help=HELP_VAR)
         _parser.set_defaults(func=_handler)
 
     m_thin = (advanced or msub).add_parser("thin", help="keep every N-th time step")
@@ -711,7 +711,7 @@ def add_ugrid_select_commands(
         default=float("nan"),
         help="value for unselected elements (default: NaN)",
     )
-    m_where.add_argument("--var", default=None, help=_HELP_VAR)
+    m_where.add_argument("--var", default=None, help=HELP_VAR)
     m_where.set_defaults(func=_cmd_mesh_where)
 
     m_dsel = (advanced or msub).add_parser(

@@ -35,9 +35,12 @@ import shapely
 
 from pyramids._cli_analysis import RINGS, Argument, DataModel, add_analysis_verbs
 from pyramids._cli_shared import (
+    HELP_DRIVER,
     HELP_JSON,
     HELP_MESH,
     HELP_OVERWRITE,
+    HELP_VAR,
+    HELP_VAR_OVER_TIME,
     emit,
     info_print,
     json_sanitize,
@@ -51,9 +54,9 @@ from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 from pyramids.netcdf.ugrid.focal import FOCAL_REDUCERS
 
 _HELP_MESH_OUT = "destination mesh (NetCDF) path"
-_HELP_VAR = "mesh variable to act on; defaults to the only data variable"
+_HELP_VAR_REQUIRED = "variable to act on"
+_HELP_VAR_DOMAIN = "measure only the faces this variable holds data on"
 _HELP_CSV_OUT = "write x/y/value to this CSV path"
-_HELP_DRIVER = "OGR vector driver (default: inferred from the output extension)"
 
 _COMBINE_OPS = {
     "add": np.add,
@@ -105,7 +108,7 @@ _MESH = DataModel(
     side="mesh",
     source=Argument("file", options={"help": HELP_MESH}),
     output_help=_HELP_MESH_OUT,
-    selector=Argument("--var", keyword="variable_name", options={"help": _HELP_VAR}),
+    selector=Argument("--var", keyword="variable_name", options={"help": HELP_VAR}),
     read_file=MeshDataset.read_file,
     put_back=_put_back,
 )
@@ -536,14 +539,20 @@ def _cmd_sample_random(args: argparse.Namespace) -> int:
     return 0
 
 
-def _add_var(parser: argparse.ArgumentParser, required: bool = False) -> None:
-    """Add the shared ``--var`` option to ``parser``.
+def _add_var(
+    parser: argparse.ArgumentParser, *, required: bool = False, prose: str = HELP_VAR
+) -> None:
+    """Add the `--var` option to `parser`.
 
     Args:
         parser: The sub-command parser to extend.
         required: Whether the variable must be given.
+        prose: What happens without it, for a command that does not ask for it when there
+            are several variables.
     """
-    parser.add_argument("--var", required=required, help=_HELP_VAR)
+    parser.add_argument(
+        "--var", required=required, help=_HELP_VAR_REQUIRED if required else prose
+    )
 
 
 def _add_overwrite(parser: argparse.ArgumentParser) -> None:
@@ -688,7 +697,7 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
         "domain-area", help="area of the mesh, or of the faces a variable holds data on"
     )
     area.add_argument("file", help=HELP_MESH)
-    _add_var(area)
+    _add_var(area, prose=_HELP_VAR_DOMAIN)
     area.add_argument(
         "--unit",
         choices=("m2", "km2", "ha"),
@@ -702,7 +711,7 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
         help="number of faces, or of those a variable holds data on",
     )
     count.add_argument("file", help=HELP_MESH)
-    _add_var(count)
+    _add_var(count, prose=_HELP_VAR_DOMAIN)
     count.add_argument("--json", action="store_true", help=HELP_JSON)
     count.set_defaults(func=_cmd_count_domain_cells)
 
@@ -714,7 +723,7 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     footprint.add_argument(
         "--output", help="write the outline polygon to this vector path"
     )
-    footprint.add_argument("--driver", help=_HELP_DRIVER)
+    footprint.add_argument("--driver", help=HELP_DRIVER)
     footprint.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(footprint)
     footprint.set_defaults(func=_cmd_footprint)
@@ -1013,7 +1022,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     mk.add_argument(
         "--alpha", type=float, default=0.05, help="two-sided significance level"
     )
-    _add_var(mk)
+    _add_var(mk, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(mk)
     mk.set_defaults(func=_cmd_mann_kendall)
 
@@ -1032,7 +1041,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     hm.add_argument(
         "--period", type=float, default=365.25, help="fundamental period in days"
     )
-    _add_var(hm)
+    _add_var(hm, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(hm)
     hm.set_defaults(func=_cmd_harmonic)
 
@@ -1053,7 +1062,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="return the plain departure x - mu instead of a z-score",
     )
-    _add_var(an)
+    _add_var(an, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(an)
     an.set_defaults(func=_cmd_anomaly, z=True)
 
@@ -1072,7 +1081,7 @@ def _register_fitting(msub: argparse._SubParsersAction) -> None:
     pf.add_argument(
         "--degree", "-d", type=int, required=True, help="polynomial degree (>= 0)"
     )
-    _add_var(pf)
+    _add_var(pf, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(pf)
     pf.set_defaults(func=_cmd_polyfit)
 
@@ -1094,7 +1103,7 @@ def _register_fitting(msub: argparse._SubParsersAction) -> None:
         help="initial guesses, comma-separated (e.g. 1,0.5); the non-linear models usually need "
         "a scaled guess on a seconds-based time axis or the fit returns all-NaN",
     )
-    _add_var(cf)
+    _add_var(cf, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(cf)
     cf.set_defaults(func=_cmd_curvefit)
 

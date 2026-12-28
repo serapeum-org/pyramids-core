@@ -22,6 +22,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_SKIPNA,
     HELP_SRC_NETCDF,
+    HELP_VAR,
     info_print,
     refuse_existing,
     split_pair,
@@ -932,7 +933,7 @@ def add_nc_cftime_commands(
     nc_sb.add_argument(
         "--var",
         default=None,
-        help="variable to sort; required only when the file has more than one",
+        help=HELP_VAR,
     )
     nc_sb.add_argument(
         "--descending",

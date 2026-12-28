@@ -17,6 +17,7 @@ from geopandas import GeoDataFrame, GeoSeries
 
 from pyramids._cli_shared import (
     HELP_DST_VECTOR,
+    HELP_LAYER,
     HELP_OVERWRITE,
     HELP_SRC_VECTOR,
     info_print,
@@ -27,7 +28,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 
-_HELP_LAYER = "layer name/index for a multi-layer source"
 _HELP_OTHER = "second vector path (the right-hand operand)"
 _HELP_RIGHT = "right-hand vector path to combine with the source"
 
@@ -372,7 +372,7 @@ def _add_src_out(parser: argparse.ArgumentParser) -> None:
     """
     parser.add_argument("src", help=HELP_SRC_VECTOR)
     parser.add_argument("output", help=HELP_DST_VECTOR)
-    parser.add_argument("--layer", help=_HELP_LAYER)
+    parser.add_argument("--layer", help=HELP_LAYER)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 

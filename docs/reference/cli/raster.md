@@ -2006,7 +2006,7 @@ pyramids raster export polygons [-h] [--band BAND] [--driver DRIVER] [--overwrit
 | option | | description |
 |---|---|---|
 | `--band` | optional | 0-based band index (default 0) |
-| `--driver` | optional | OGR vector driver (default: inferred from the extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster export raster`

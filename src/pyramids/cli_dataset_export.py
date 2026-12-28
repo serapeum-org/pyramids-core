@@ -32,6 +32,7 @@ from collections.abc import Iterator
 
 from pyramids._cli_shared import (
     HELP_BAND,
+    HELP_DRIVER,
     HELP_DST_RASTER,
     HELP_DST_VECTOR,
     HELP_OVERWRITE,
@@ -407,9 +408,7 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
     to_poly.add_argument("input", help=HELP_SRC_RASTER)
     to_poly.add_argument("output", help=HELP_DST_VECTOR)
     to_poly.add_argument("--band", type=int, default=0, help=HELP_BAND + " (default 0)")
-    to_poly.add_argument(
-        "--driver", help="OGR vector driver (default: inferred from the extension)"
-    )
+    to_poly.add_argument("--driver", help=HELP_DRIVER)
     to_poly.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_poly.set_defaults(func=_cmd_to_polygons)
 

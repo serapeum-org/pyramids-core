@@ -30,6 +30,8 @@ from pyramids._cli_shared import (
     HELP_MESH,
     HELP_OVERWRITE,
     HELP_SKIPNA,
+    HELP_VAR,
+    HELP_VAR_OVER_TIME,
     info_print,
     map_lookup_errors,
     refuse_existing,
@@ -37,7 +39,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_VAR = "data variable to act on; required only when the mesh has >1 data variable"
 _HELP_DIM = "the dimension to operate along (default: the time dimension)"
 _HELP_Q = "quantile in [0, 1] when --how quantile"
 
@@ -828,7 +829,7 @@ def add_ugrid_interp_commands(
     m_fn.add_argument(
         "--value", type=float, required=True, help="the constant to fill with"
     )
-    m_fn.add_argument("--var", default=None, help=_HELP_VAR)
+    m_fn.add_argument("--var", default=None, help=HELP_VAR)
     m_fn.set_defaults(func=_cmd_mesh_fillna)
 
     m_ff = adv.add_parser("ffill", help="forward-fill gaps along a dimension")
@@ -858,7 +859,7 @@ def add_ugrid_interp_commands(
         "rank", help="rank each element's values along time (ties averaged)"
     )
     _add_writer_io(m_rk)
-    m_rk.add_argument("--var", default=None, help=_HELP_VAR)
+    m_rk.add_argument("--var", default=None, help=HELP_VAR_OVER_TIME)
     m_rk.add_argument(
         "--pct", action="store_true", help="return ranks as percentiles in [0, 1]"
     )
@@ -920,7 +921,7 @@ def add_ugrid_interp_commands(
         "fill-na-spatial", help="fill gaps from nearby cells in space"
     )
     _add_writer_io(m_fs)
-    m_fs.add_argument("--var", default=None, help=_HELP_VAR)
+    m_fs.add_argument("--var", default=None, help=HELP_VAR)
     m_fs.add_argument(
         "--max-distance",
         dest="max_distance",
@@ -934,7 +935,7 @@ def add_ugrid_interp_commands(
         "laplace-interpolate", help="fill gaps by solving Laplace's equation"
     )
     _add_writer_io(m_lp)
-    m_lp.add_argument("--var", default=None, help=_HELP_VAR)
+    m_lp.add_argument("--var", default=None, help=HELP_VAR)
     m_lp.add_argument(
         "--no-weights",
         dest="use_weights",
@@ -1000,7 +1001,7 @@ def add_ugrid_interp_commands(
     m_co.add_argument(
         "--how", default="mean", help="aggregation per block (mean, sum, min, max, ...)"
     )
-    m_co.add_argument("--var", default=None, help=_HELP_VAR)
+    m_co.add_argument("--var", default=None, help=HELP_VAR_OVER_TIME)
     m_co.add_argument(
         "--boundary",
         default="exact",
@@ -1026,21 +1027,21 @@ def add_ugrid_interp_commands(
 
     m_ig = adv.add_parser("integrate", help="integrate a variable over the time axis")
     _add_writer_io(m_ig)
-    m_ig.add_argument("--var", default=None, help=_HELP_VAR)
+    m_ig.add_argument("--var", default=None, help=HELP_VAR_OVER_TIME)
     m_ig.set_defaults(func=_cmd_mesh_integrate)
 
     m_ci = adv.add_parser(
         "cumulative-integrate", help="running integral along the time axis"
     )
     _add_writer_io(m_ci)
-    m_ci.add_argument("--var", default=None, help=_HELP_VAR)
+    m_ci.add_argument("--var", default=None, help=HELP_VAR_OVER_TIME)
     m_ci.set_defaults(func=_cmd_mesh_cumulative_integrate)
 
     m_df = adv.add_parser(
         "differentiate", help="derivative of a variable along the time axis"
     )
     _add_writer_io(m_df)
-    m_df.add_argument("--var", default=None, help=_HELP_VAR)
+    m_df.add_argument("--var", default=None, help=HELP_VAR_OVER_TIME)
     m_df.set_defaults(func=_cmd_mesh_differentiate)
 
     m_cu = msub.add_parser("convert-units", help="convert a variable to target units")
@@ -1048,7 +1049,11 @@ def add_ugrid_interp_commands(
     m_cu.add_argument(
         "--to", dest="target", required=True, help="target units, e.g. km, m/s, degC"
     )
-    m_cu.add_argument("--var", default=None, help=_HELP_VAR)
+    m_cu.add_argument(
+        "--var",
+        default=None,
+        help="variable to convert (default: every one that declares a unit)",
+    )
     m_cu.set_defaults(func=_cmd_mesh_convert_units)
 
     m_sh = adv.add_parser("shift", help="shift values along the time axis")

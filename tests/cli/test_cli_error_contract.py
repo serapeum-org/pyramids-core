@@ -43,6 +43,7 @@ import pytest
 from shapely.geometry import Point, box
 
 from pyramids import cli
+from pyramids._cli_shared import HELP_VAR, HELP_VAR_OVER_TIME
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import _build_parser, main
 from pyramids.dataset import Dataset
@@ -484,7 +485,9 @@ def inputs(tmp_path_factory) -> dict[str, str]:
         "polygons": folder / "polygons.geojson",
         "points": folder / "points.geojson",
         "cube": folder / "cube.nc",
+        "cube_pair": folder / "cube_pair.nc",
         "mesh": folder / "mesh.nc",
+        "mesh_pair": folder / "mesh_pair.nc",
         "table": folder / "table.csv",
     }
     bands = np.arange(192, dtype="float32").reshape(3, 8, 8)
@@ -505,23 +508,33 @@ def inputs(tmp_path_factory) -> dict[str, str]:
             crs="EPSG:4326",
         )
         FeatureCollection(frame).to_file(paths[name])
-    NetCDFBase.from_array(
-        bands.astype("float64"),
-        geo_ref=grid,
-        variable_name="v",
-        no_data_value=-9999.0,
-        dims=ExtraDimensions(name="time", values=[0.0, 6.0, 12.0]),
-    ).io.to_file(paths["cube"])
-    mesh = MeshDataset.from_arrays(
-        node_x=np.array([0.0, 1.0, 1.0, 0.0]),
-        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
-        data={"v": np.arange(6, dtype="float64").reshape(3, 2)},
-        data_locations={"v": "face"},
-    )
-    mesh["v"].dimensions = ("time", "mesh2d_nFaces")
-    mesh["v"].attributes = {**mesh["v"].attributes, "time_values": [0, 1, 2]}
-    mesh.io.to_file(paths["mesh"])
+    cubes = [
+        NetCDFBase.from_array(
+            bands.astype("float64"),
+            geo_ref=grid,
+            variable_name=variable,
+            no_data_value=-9999.0,
+            dims=ExtraDimensions(name="time", values=[0.0, 6.0, 12.0]),
+        )
+        for variable in ("v", "w")
+    ]
+    cubes[0].io.to_file(paths["cube"])
+    NetCDFBase.merge(cubes).io.to_file(paths["cube_pair"])
+    for name, variables in {"mesh": ["v"], "mesh_pair": ["v", "w"]}.items():
+        mesh = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={v: np.arange(6, dtype="float64").reshape(3, 2) for v in variables},
+            data_locations=dict.fromkeys(variables, "face"),
+        )
+        for variable in variables:
+            mesh[variable].dimensions = ("time", "mesh2d_nFaces")
+            mesh[variable].attributes = {
+                **mesh[variable].attributes,
+                "time_values": [0, 1, 2],
+            }
+        mesh.io.to_file(paths[name])
     paths["table"].write_text("x,y,value\n0,0,1\n1,0,2\n0,1,3\n", encoding="utf-8")
     return {
         "stack": str(folder / "step*.tif"),
@@ -584,6 +597,47 @@ def test_the_other_name_of_a_verb_is_checked_too(verb, inputs, tmp_path):
     argv = [part.format(**inputs, out=tmp_path / "out") for part in argv]
     outcome, stderr = _classify(argv)
     assert (outcome, token in stderr) == ("handled", True), stderr.strip()[:300]
+
+
+def _verbs_whose_var_reads(sentence: str) -> dict[str, list]:
+    """Map each verb that documents `--var` with `sentence` to an argv that leaves it out."""
+    found = {}
+    for prefix, leaf in _leaf_verbs(_PARSER):
+        for action in leaf._actions:
+            if "--var" in action.option_strings and action.help == sentence:
+                verb = " ".join(prefix)
+                argv = _argv_with_a_wrong_token(verb, leaf, action)
+                at = argv.index("--var")
+                found[verb] = argv[:at] + argv[at + 2 :]
+    return found
+
+
+@pytest.mark.parametrize(
+    "sentence, refuses", [(HELP_VAR, True), (HELP_VAR_OVER_TIME, False)]
+)
+def test_the_help_of_var_says_what_happens_without_it(
+    sentence, refuses, inputs, tmp_path
+):
+    """On a file with the variables `v` and `w`, a verb asks for `--var` exactly when its help says so.
+
+    Five sentences used to describe this, and on 18 verbs they described something else than what happened.
+
+    Args:
+        sentence: The help text.
+        refuses: Whether the verb must ask for a variable.
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the outputs.
+    """
+    pairs = {**inputs, "mesh": inputs["mesh_pair"], "cube": inputs["cube_pair"]}
+    verbs = _verbs_whose_var_reads(sentence)
+    assert len(verbs) >= 10
+    wrong = {}
+    for number, (verb, argv) in enumerate(verbs.items()):
+        out = tmp_path / f"out{number}"
+        outcome, stderr = _classify([part.format(**pairs, out=out) for part in argv])
+        if ("'w'" in stderr) != refuses:
+            wrong[verb] = (outcome, stderr.strip()[-200:])
+    assert not wrong
 
 
 def test_the_lookup_table_covers_the_cli_surface():

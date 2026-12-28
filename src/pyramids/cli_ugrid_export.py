@@ -27,11 +27,13 @@ import sys
 import numpy as np
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
     HELP_DST_MESH,
     HELP_DST_RASTER,
     HELP_DST_VECTOR,
     HELP_OVERWRITE,
     HELP_SRC_MESH,
+    HELP_VAR,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -42,9 +44,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
-
-_HELP_VAR = "mesh variable to operate on (default: the only data variable)"
-_HELP_DRIVER = "OGR driver (default: inferred from the extension)"
 
 
 def _cmd_mesh_to_file(args: argparse.Namespace) -> int:
@@ -477,13 +476,13 @@ def _add_to_geodataframe(msub: argparse._SubParsersAction) -> None:
     )
     parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help=HELP_DST_VECTOR)
-    parser.add_argument("--var", help=_HELP_VAR + " (carried as a column)")
+    parser.add_argument("--var", help="variable to carry as a column (default: none)")
     parser.add_argument(
         "--location",
         default="face",
         help="mesh location: face / node / edge (default: face)",
     )
-    parser.add_argument("--driver", help=_HELP_DRIVER)
+    parser.add_argument("--driver", help=HELP_DRIVER)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_geodataframe)
 
@@ -572,7 +571,7 @@ def _add_to_image(msub: argparse._SubParsersAction) -> None:
     )
     parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help="destination image path (e.g. out.png)")
-    parser.add_argument("--var", help=_HELP_VAR)
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument(
         "--cell-size",
         type=float,
@@ -620,7 +619,7 @@ def _add_to_location(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--location", required=True, help="target facet: node / edge / face"
     )
-    parser.add_argument("--var", help=_HELP_VAR)
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_location)
 
@@ -719,7 +718,7 @@ def _add_regrid(msub: argparse._SubParsersAction) -> None:
         default="overlap",
         help="overlap / conservative / centroid / barycentric (default: overlap)",
     )
-    parser.add_argument("--var", help=_HELP_VAR)
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_regrid)
 
@@ -735,11 +734,11 @@ def _add_polygonize(msub: argparse._SubParsersAction) -> None:
     )
     parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help=HELP_DST_VECTOR)
-    parser.add_argument("--var", help=_HELP_VAR + " (the face field to dissolve by)")
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument(
         "--decimals", type=int, help="round to this many decimals before grouping"
     )
-    parser.add_argument("--driver", help=_HELP_DRIVER)
+    parser.add_argument("--driver", help=HELP_DRIVER)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_polygonize)
 
@@ -825,7 +824,7 @@ def _add_voronoi_polygons(msub: argparse._SubParsersAction) -> None:
     )
     parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help=HELP_DST_VECTOR)
-    parser.add_argument("--driver", help=_HELP_DRIVER)
+    parser.add_argument("--driver", help=HELP_DRIVER)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_voronoi_polygons)
 

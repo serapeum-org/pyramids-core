@@ -38,8 +38,6 @@ from pyramids.cli_vector_overlay import add_vector_overlay_commands
 from pyramids.cli_vector_tess import add_vector_tess_commands
 from pyramids.feature import FeatureCollection
 
-_HELP_LAYER = "layer name/index"
-
 
 def _cmd_vector_info(args: argparse.Namespace) -> int:
     """Handle ``pyramids vector info`` — print feature count, geometry, CRS, bounds.
@@ -151,7 +149,7 @@ def _add_vector_reproject_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("dst", help=HELP_DST_VECTOR)
     parser.add_argument("--crs", required=True, help="target CRS (EPSG, WKT, PROJ4)")
     parser.add_argument("--driver", help=HELP_DRIVER)
-    parser.add_argument("--layer", help=_HELP_LAYER)
+    parser.add_argument("--layer", help=HELP_LAYER)
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
@@ -245,7 +243,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     )
     v_plot.add_argument("--title", default=None, help="plot title")
     v_plot.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
-    v_plot.add_argument("--layer", help=_HELP_LAYER)
+    v_plot.add_argument("--layer", help=HELP_LAYER)
     v_plot.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_plot.set_defaults(func=_cmd_vector_plot)
 
@@ -258,7 +256,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
 
     v_bounds = vsub.add_parser("bounds", help="print the vector bounding box")
     v_bounds.add_argument("src", help=HELP_SRC_VECTOR)
-    v_bounds.add_argument("--layer", help=_HELP_LAYER)
+    v_bounds.add_argument("--layer", help=HELP_LAYER)
     v_bounds.add_argument("--crs", help="reproject bounds to this CRS first")
     v_bounds.add_argument("--json", action="store_true", help=HELP_JSON)
     v_bounds.set_defaults(func=_cmd_vector_bounds)
@@ -268,7 +266,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     v_conv.add_argument("src", help=HELP_SRC_VECTOR)
     v_conv.add_argument("dst", help=HELP_DST_VECTOR)
     v_conv.add_argument("--driver", help=HELP_DRIVER)
-    v_conv.add_argument("--layer", help=_HELP_LAYER)
+    v_conv.add_argument("--layer", help=HELP_LAYER)
     v_conv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_conv.set_defaults(func=_cmd_vector_convert)
 
@@ -295,7 +293,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     )
     v_clip_how.add_argument("--mask", help="vector file whose polygons clip the source")
     v_clip.add_argument("--driver", help=HELP_DRIVER)
-    v_clip.add_argument("--layer", help=_HELP_LAYER)
+    v_clip.add_argument("--layer", help=HELP_LAYER)
     v_clip.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_clip.set_defaults(func=_cmd_vector_clip)
 

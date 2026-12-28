@@ -21,6 +21,7 @@ import shapely
 from pyramids._cli_shared import (
     HELP_DRIVER,
     HELP_JSON,
+    HELP_LAYER,
     HELP_OVERWRITE,
     HELP_SRC_VECTOR,
     ProgressReporter,
@@ -34,7 +35,6 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.feature import FeatureCollection
 
 _HELP_OUTPUT = "destination path"
-_HELP_LAYER = "layer name or index in a multi-layer source"
 _HELP_BBOX = "bounding box as MINX MINY MAXX MAXY"
 _HELP_CRS = "CRS to attach to the result (EPSG int, 'EPSG:4326', WKT, PROJ4)"
 
@@ -435,14 +435,14 @@ def add_vector_io_commands(
     v_tpq = export_sub.add_parser("parquet", help="write a GeoParquet file")
     v_tpq.add_argument("src", help=HELP_SRC_VECTOR)
     v_tpq.add_argument("output", help="destination .parquet path")
-    v_tpq.add_argument("--layer", help=_HELP_LAYER)
+    v_tpq.add_argument("--layer", help=HELP_LAYER)
     v_tpq.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tpq.set_defaults(func=_cmd_vector_to_parquet)
 
     v_tf = export_sub.add_parser("feather", help="write a GeoFeather file")
     v_tf.add_argument("src", help=HELP_SRC_VECTOR)
     v_tf.add_argument("output", help="destination .feather path")
-    v_tf.add_argument("--layer", help=_HELP_LAYER)
+    v_tf.add_argument("--layer", help=HELP_LAYER)
     v_tf.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tf.set_defaults(func=_cmd_vector_to_feather)
 
@@ -450,28 +450,28 @@ def add_vector_io_commands(
         "json", help="emit the GeoJSON string (stdout or --out)"
     )
     v_tj.add_argument("src", help=HELP_SRC_VECTOR)
-    v_tj.add_argument("--layer", help=_HELP_LAYER)
+    v_tj.add_argument("--layer", help=HELP_LAYER)
     v_tj.add_argument("--out", help="write to this path instead of stdout")
     v_tj.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tj.set_defaults(func=_cmd_vector_to_json)
 
     v_gd = export_sub.add_parser("geo-dict", help="print the GeoJSON mapping")
     v_gd.add_argument("src", help=HELP_SRC_VECTOR)
-    v_gd.add_argument("--layer", help=_HELP_LAYER)
+    v_gd.add_argument("--layer", help=HELP_LAYER)
     v_gd.add_argument("--json", action="store_true", help=HELP_JSON)
     v_gd.set_defaults(func=_cmd_vector_to_geo_dict)
 
     v_wkt = export_sub.add_parser("wkt", help="write a WKT table to CSV")
     v_wkt.add_argument("src", help=HELP_SRC_VECTOR)
     v_wkt.add_argument("output", help="destination .csv path")
-    v_wkt.add_argument("--layer", help=_HELP_LAYER)
+    v_wkt.add_argument("--layer", help=HELP_LAYER)
     v_wkt.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_wkt.set_defaults(func=_cmd_vector_to_wkt)
 
     v_wkb = export_sub.add_parser("wkb", help="write a WKB table to CSV")
     v_wkb.add_argument("src", help=HELP_SRC_VECTOR)
     v_wkb.add_argument("output", help="destination .csv path")
-    v_wkb.add_argument("--layer", help=_HELP_LAYER)
+    v_wkb.add_argument("--layer", help=HELP_LAYER)
     v_wkb.add_argument("--hex", action="store_true", help="encode geometries as hex")
     v_wkb.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_wkb.set_defaults(func=_cmd_vector_to_wkb)
@@ -479,7 +479,7 @@ def add_vector_io_commands(
     v_mvt = export_sub.add_parser("mvt", help="write a Mapbox Vector Tiles archive")
     v_mvt.add_argument("src", help=HELP_SRC_VECTOR)
     v_mvt.add_argument("output", help="destination .mvt path")
-    v_mvt.add_argument("--layer", help=_HELP_LAYER)
+    v_mvt.add_argument("--layer", help=HELP_LAYER)
     v_mvt.add_argument("--min-zoom", type=int, default=0, help="minimum zoom level")
     v_mvt.add_argument("--max-zoom", type=int, default=None, help="maximum zoom level")
     v_mvt.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
@@ -488,7 +488,7 @@ def add_vector_io_commands(
     v_pm = export_sub.add_parser("pmtiles", help="write a PMTiles archive")
     v_pm.add_argument("src", help=HELP_SRC_VECTOR)
     v_pm.add_argument("output", help="destination .pmtiles path")
-    v_pm.add_argument("--layer", help=_HELP_LAYER)
+    v_pm.add_argument("--layer", help=HELP_LAYER)
     v_pm.add_argument("--min-zoom", type=int, default=0, help="minimum zoom level")
     v_pm.add_argument("--max-zoom", type=int, default=None, help="maximum zoom level")
     v_pm.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)

@@ -33,10 +33,14 @@ _STRING_SPLITTERS = {"partition", "rpartition", "split", "rsplit", "count"}
 
 _HELP_NAME = re.compile(r"_?HELP_")
 
-# One sentence used to be spelled two ways. The spelling on the left lost.
+# One sentence used to be spelled several ways. The spellings on the left lost.
 _RETIRED_SPELLINGS = {
     "if it exists": "if it already exists",
     "zero-based": "0-based",
+    "for a multi-layer source": "for multi-layer sources",
+    "in a multi-layer source": "for multi-layer sources",
+    "inferred from the extension": "inferred from extension",
+    "inferred from the output extension": "inferred from extension",
 }
 
 
