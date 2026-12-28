@@ -176,8 +176,8 @@ def item_search(
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
             class. Also when `criteria` is given next to one of the keywords it
-            stands for, and when `pystac-client` cannot read an argument: a
-            malformed `datetime`, or a `limit` outside 1 to 10,000.
+            stands for, and when `pystac-client` refuses an argument, such as a
+            malformed `datetime` or a `limit` of 0.
 
     Examples:
         - Count the hits before deciding to download anything (requires the
@@ -290,8 +290,8 @@ def search(
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
             class. Also when `criteria` is given next to one of the keywords it
-            stands for, and when `pystac-client` cannot read an argument: a
-            malformed `datetime`, or a `limit` outside 1 to 10,000.
+            stands for, and when `pystac-client` refuses an argument, such as a
+            malformed `datetime` or a `limit` of 0.
 
     Examples:
         - Search a collection over an AOI and time window, then build a cube

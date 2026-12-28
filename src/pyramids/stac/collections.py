@@ -225,8 +225,8 @@ def search_collections(
             `COLLECTION_SEARCH` conformance class, or when `q` is given and it
             does not advertise `COLLECTION_SEARCH_FREE_TEXT`. Also when
             `criteria` is given next to one of the keywords it stands for, and
-            when `pystac-client` cannot read an argument: a malformed
-            `datetime`, or a `limit` outside 1 to 10,000.
+            when `pystac-client` refuses an argument, such as a malformed
+            `datetime` or a `limit` of 0.
 
     Examples:
         - Find the elevation collections of a catalog (requires the `[stac]`
