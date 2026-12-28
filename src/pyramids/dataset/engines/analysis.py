@@ -900,8 +900,8 @@ class _Analysis(_Engine["Dataset"]):
                 Default is False. In place, the dataset's packing is spent along with its values: it
                 declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`
                 too, so the next read does not apply the recipe to the computed values a second time.
-                With an `int` `band` only that band is left, and a `NetCDFBase` variable then has no
-                band dimensions, as the new dataset would have none.
+                With an `int` `band` only that band is left, and a `NetCDFBase` variable that had
+                more than one then has no band dimensions, as the new dataset would have none.
             elementwise (bool):
                 Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming
                 block map instead. Opt-in streaming mode: when `True`, `func` is applied

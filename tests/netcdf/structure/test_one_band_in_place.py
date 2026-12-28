@@ -112,3 +112,14 @@ def test_a_band_added_in_place_leaves_the_labels_that_still_hold(names):
         np.testing.assert_array_equal(
             variable.isel(step=1).read_array().squeeze(), values[1]
         )
+
+
+def test_a_variable_of_one_step_keeps_the_label_of_that_step():
+    """The band that is left is the one that the label names."""
+    path = FIXTURE.with_name("none__4v__1d3-3d1__geog__y-asc.nc")
+    variable = NetCDF.read_file(path).get_variable("precipitation")
+    names, sizes = variable._band_dim_names, variable._band_dim_sizes
+    assert (names, sizes) == (("t",), (1,))
+    variable.analysis.apply(_seven, band=0, inplace=True)
+    assert (variable._band_dim_names, variable._band_dim_sizes) == (names, sizes)
+    assert np.nanmax(variable.isel(t=0).read_array()) == 7
