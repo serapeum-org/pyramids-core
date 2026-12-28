@@ -3271,7 +3271,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         stops streaming a reduction from its store and the replaced raster is not kept alive.
 
         A variable whose raster is replaced also stops being a view of its file: it counts as
-        copied (`_md_view_materialized`), so a later window read keeps the values of `src`.
+        copied (`_md_view_materialized`), so a later window read keeps the values of `src`. If `src`
+        has another number of bands, as after `apply(band=0, inplace=True)`, the labels of the old
+        bands are dropped.
 
         The rebuild measures its geotransform and cell size from `src`, which is not the grid a
         collapsed spatial axis was stamped with, so `_restore_stamped_grid` runs once the
@@ -3313,6 +3315,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # raster is not the one `get_variable` built, and the replaced one must not be kept alive.
             "_store_raster": self._store_raster if src is self._store_raster else None,
         }
+        other_bands = self._is_subset and src.RasterCount != self._band_count
         # Rebuild via the concrete subclass (NetCDF / Variable) so an
         # in-place update never downgrades the instance's type back to the base NetCDFBase.
         new = type(self)(
@@ -3328,6 +3331,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         _flush_prior_handle(self._raster, src)
         self.__dict__.update(new.__dict__)
         self.__dict__.update(preserved)
+        if other_bands:
+            self._drop_band_dimensions(self)
         self._restore_stamped_grid()
         # An engine stored on the instance would point at the discarded `new`. The accessors
         # store none; see `Dataset._update_inplace`.
@@ -12934,14 +12939,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _clear_variable_metadata(cube: NetCDFBase) -> None:
         """Reset a subset's band-dimension, attribute, and packing metadata to empty defaults."""
         cube._md_array_dims = []
+        NetCDFBase._drop_band_dimensions(cube)
+        cube._variable_attrs = {}
+        cube._scale = None
+        cube._offset = None
+
+    @staticmethod
+    def _drop_band_dimensions(cube: NetCDFBase) -> None:
+        """Make `cube` a variable whose bands stand for no dimension."""
         cube._band_dim_name = None
         cube._band_dim_values = None
         cube._band_dim_names = ()
         cube._band_dim_values_map = {}
         cube._band_dim_sizes = ()
-        cube._variable_attrs = {}
-        cube._scale = None
-        cube._offset = None
+        cube._band_dim_time_attrs = {}
 
     @staticmethod
     def _track_band_dimensions(
@@ -12972,11 +12983,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             band_dims = []
 
         if not band_dims:
-            cube._band_dim_name = None
-            cube._band_dim_values = None
-            cube._band_dim_names = ()
-            cube._band_dim_values_map = {}
-            cube._band_dim_sizes = ()
+            NetCDFBase._drop_band_dimensions(cube)
             return
 
         cube._band_dim_names = tuple(d.GetName() for d in band_dims)
