@@ -180,7 +180,8 @@ def _check_metric(
         if max_distance is not None:
             raise ValueError(
                 "max_distance is in metres and needs metric='spherical'. A planar search is "
-                "limited in the coordinates' units, with algorithm='nearest:radius1=..:radius2=..'."
+                "limited in the coordinates' units, with "
+                "algorithm='nearest:radius1=..:radius2=..:nodata=..'."
             )
     elif metric != "spherical":
         raise ValueError(f"metric must be 'planar' or 'spherical', got {metric!r}.")

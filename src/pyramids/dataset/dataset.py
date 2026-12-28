@@ -5663,7 +5663,8 @@ class Dataset(RasterBase):
 
         Returns:
             Dataset: A single-band raster of the interpolated surface. With
-            `metric="spherical"` its no-data value is `NaN`, otherwise it has none.
+            `metric="spherical"` its no-data value is `NaN`. Otherwise it has the one that
+            `algorithm` sets with `nodata=`, or none.
 
         Raises:
             ValueError: `x` / `y` / `z` are not 1-D of equal length, are

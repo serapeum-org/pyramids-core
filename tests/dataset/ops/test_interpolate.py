@@ -938,6 +938,14 @@ class TestSphericalNearest:
         assert spherical.geotransform == pytest.approx(planar.geotransform)
         assert set(np.unique(spherical.io.read_array())) == {1.0, 3.0}
 
+    def test_the_planar_limit_that_the_error_points_to(self):
+        """Without `nodata=` GDAL fills a pixel out of reach with 0, which reads as a value."""
+        with pytest.raises(ValueError, match=r"radius1=\.\.:radius2=\.\.:nodata=\.\."):
+            Dataset.from_point_arrays(**NEAR, max_distance=7000)
+        algorithm = "nearest:radius1=0.05:radius2=0.05:nodata=-9999"
+        ds = Dataset.from_point_arrays(**{**NEAR, "algorithm": algorithm})
+        assert ds.io.read_array().item() == ds.no_data_value[0] == -9999
+
     def test_a_geographic_crs_in_grads(self):
         """EPSG:4807 counts 400 grads to the circle, so the same points have larger numbers."""
         grads = {
