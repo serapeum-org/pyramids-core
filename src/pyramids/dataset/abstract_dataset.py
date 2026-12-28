@@ -879,11 +879,12 @@ class RasterBase(ABC):
 
         Args:
             i: Band index (0-based).
-            whole: The caller reads all of the band at full size, or only asks
-                about it. The band is then the one the dataset holds. Otherwise
-                it is a band of `raster`, which for a NetCDF variable that
-                repeats a dimension is a copy of every band in memory, since
-                GDAL cannot read a part of the original.
+            whole: The caller reads all of the band at full size, reads it
+                block by block as GDAL divides it, or only asks about it. The
+                band is then the one the dataset holds. Otherwise it is a band
+                of `raster`, which for a NetCDF variable that repeats a
+                dimension is a copy of every band in memory, since GDAL cannot
+                read any other part of the original.
 
         Returns:
             gdal.Band: GDAL band object.

@@ -467,7 +467,9 @@ class _Analysis(_Engine["Dataset"]):
             list[float]: The ``[minimum, maximum, mean, standard_deviation]`` values.
         """
         band_index = band if band is not None else 0
-        band_i = self._ds._iloc(band_index)
+        # GDAL reads whole blocks here. Which ones it samples depends on their shape, so a copy with
+        # blocks of its own would give another estimate.
+        band_i = self._ds._iloc(band_index, whole=True)
         try:
             # First argument is GDAL's `approx_ok`: True lets it answer from
             # overviews or a subsample. It was hard-coded, so `stats()` could
@@ -5529,7 +5531,7 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
         """
-        flags = self._ds._iloc(band).GetMaskFlags()
+        flags = self._ds._iloc(band, whole=True).GetMaskFlags()
         return MaskFlags(
             all_valid=bool(flags & gdal.GMF_ALL_VALID),
             per_dataset=bool(flags & gdal.GMF_PER_DATASET),

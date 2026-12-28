@@ -182,7 +182,7 @@ class _Bands(_Engine["Dataset"]):
 
         Args:
             i: Band index (0-based).
-            whole: The caller reads all of the band at full size, or only asks about it.
+            whole: The caller reads whole blocks or all of the band, or only asks about it.
 
         Returns:
             gdal.Band: GDAL band object, valid while the dataset is open.
@@ -978,10 +978,10 @@ class _Bands(_Engine["Dataset"]):
         """
         if band is None:
             return [
-                cast(dict[str, str], self._iloc(i).GetMetadata(domain))
+                cast(dict[str, str], self._iloc(i, whole=True).GetMetadata(domain))
                 for i in range(self._ds.band_count)
             ]
-        return cast(dict[str, str], self._iloc(band).GetMetadata(domain))
+        return cast(dict[str, str], self._iloc(band, whole=True).GetMetadata(domain))
 
     def set_metadata(
         self,

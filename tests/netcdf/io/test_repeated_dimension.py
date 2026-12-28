@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -317,7 +318,13 @@ def test_looking_at_a_file_reads_no_kernel(files, plane, copies):
     described += [variable.dtype, variable.band_names, variable.crs, variable.epsg]
     bands = variable.bands
     described += [bands.scale, bands.offset, bands.band_color, variable.geotransform]
+    described += [bands.metadata, variable.io.overview_count]
     assert all(described)
+    assert variable.analysis.mask_flags().nodata
+    georef = variable.georef
+    assert not (georef.has_gcps or georef.gcps or georef.gcp_count or georef.has_rpcs)
+    assert georef.gcp_projection is None
+    assert georef.rpcs is None
     assert bands.color_table.empty
     assert copies == []
 
@@ -441,6 +448,15 @@ class TestTheRasterHandedOut:
         assert variable._md_array_dims.count("PRESSURE") == 1
         assert variable._md_repeated_dim == "PRESSURE"
         assert variable.raster.GetDriver().ShortName == "MEM"
+
+    def test_the_statistics_of_the_omi_file_are_those_of_its_view(self, tmp_path):
+        """GDAL samples whole blocks: one of 18 by 18 in the view, but single rows in a copy."""
+        path = shutil.copy(FIXTURE, tmp_path / "omi.nc")
+        variable = NetCDF.read_file(path).get_variable(KERNEL)
+        band = variable.read_array(band=0).astype("float64")
+        assert variable.stats(band=0).iloc[0, :2].tolist() == [-20809, 13571]
+        assert [np.nanmin(band), np.nanmax(band)] == [-20809, 13571]
+        assert variable._raster.GetDriver() is None, "no copy was made"
 
     def test_a_relabelled_variable_shares_the_copy(self, gridded):
         """The new wrapper does not know the file, so it cannot make the copy itself."""
