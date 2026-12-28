@@ -139,7 +139,7 @@ graph LR
     NC["NetCDF.plot<br/>(variable, selectors, facet,<br/>axes, kind, animate, chunks, **kwargs)"]
     DC["DatasetCollection.plot<br/>(animate mode)"]
     UG["MeshDataset.plot / plot_outline"]
-    AN["Analysis.plot<br/>(generic engine)"]
+    GL["ds.glyph<br/>(plotting engine)"]
 
     NCP["netcdf._plot.NetCDFPlot<br/>resolve variable · selectors<br/>curvilinear coords · facet · animate"]
     OPTS["netcdf.plot_options<br/>Selectors · CoordinateSpec · FacetSpec"]
@@ -147,8 +147,9 @@ graph LR
     BM["basemap<br/>add_basemap · get_provider"]
     CLEO(["cleopatra<br/>ArrayGlyph (plot · facet · animate)<br/>MeshGlyph · styles.ColorScale · tiles"])
 
-    DS --> AN --> RC
-    NC --> NCP --> RC
+    DS --> GL --> RC
+    NC --> NCP --> GL
+    NCP --> RC
     NCP --> OPTS
     DC --> RC
     UG --> RC

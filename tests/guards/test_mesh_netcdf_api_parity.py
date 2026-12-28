@@ -225,9 +225,8 @@ DIVERGENT: dict[str, str] = {
     # `variable`, and adds `cmap` and `variable_name`." #1855 made `MeshDataset.plot` a thin
     # `*args`/`**kwargs` facade over `glyph.plot`, because a runtime_checkable protocol resolves
     # attributes on the object itself -- so `_is_facade` now exempts the flat pair and the entry
-    # could no longer be true of it. The option difference is unchanged, but it is between
-    # `NetCDFBase.plot` and `mesh.glyph.plot`, which is where it should be re-measured if the
-    # engine sweep ever reaches glyph.
+    # could no longer be true of it. The option difference is between the two `glyph.plot`, and
+    # ENGINE_BASELINE holds it since #2059 gave the NetCDF one a signature of its own.
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": (
@@ -467,6 +466,58 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ('cond', 'other', 'drop'),
         ('cond', 'other', 'variable_name', 'drop'),
     ),
+    "glyph.animate": (
+        (
+            'variable',
+            'dim',
+            'kwargs',
+        ),
+        (
+            'variable_name',
+            'interval',
+            'backend',
+            'kwargs',
+        ),
+    ),
+    "glyph.plot": (
+        (
+            'variable',
+            'backend',
+            'selectors',
+            'facet',
+            'axes',
+            'kind',
+            'animate',
+            'chunks',
+            'basemap',
+            'exclude_value',
+            'title',
+            'colorbar',
+            'points',
+            'color',
+            'contour',
+            'cells',
+            'data_style',
+            'fig',
+            'ax',
+            'kwargs',
+        ),
+        (
+            'variable_name',
+            'ax',
+            'cmap',
+            'title',
+            'basemap',
+            'colorbar',
+            'points',
+            'kind',
+            'color',
+            'contour',
+            'data_style',
+            'backend',
+            'kwargs',
+        ),
+    ),
     "interop.to_dask_dataframe": (
         ('variables', 'dropna', 'chunks'),
         ('variables', 'dropna', 'npartitions'),
@@ -701,6 +752,11 @@ ENGINE_REASONS: dict[str, str] = {
         "`method` keeps the older blanking beside the raster's merging"
     ),
     "analysis.where": "names the variable to mask where a raster masks every band",
+    "glyph.plot": (
+        "a mesh draws cells and edges of one variable at one step, so the options for slicing a "
+        "cube (`selectors`, `facet`, `axes`, `animate`, `chunks`) and for a grid of cells do not "
+        "apply"
+    ),
     "io.to_bytes": "a mesh is written in one format, so there is no driver or option to choose",
     "io.to_stac_item": (
         "`variable_name` for the outlined band; `bands` and `extensions` describe a pixel grid"
@@ -1843,7 +1899,7 @@ class TestTheEngineBaselineRecordsHow:
 
     def test_the_baseline_holds_the_measured_count(self):
         """Growing or shrinking the baseline has to be a visible edit here too."""
-        assert len(ENGINE_BASELINE) == 85, f"now {len(ENGINE_BASELINE)} entries"
+        assert len(ENGINE_BASELINE) == 87, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_every_entry_has_one_reason(self):
         """A recorded difference is explained once: by `engine.member`, or by name in DIVERGENT."""

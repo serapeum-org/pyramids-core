@@ -264,7 +264,7 @@ class TestNetCDFPlotFacetingEdges:
         """
         nc = make_plot_3d_nc(n_times=3)
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "stub"
             nc.plot(variable="t2m", facet=FacetSpec(col="time"), kind="pcolormesh")
         call_kwargs = mock_plot.call_args.kwargs
@@ -287,7 +287,7 @@ class TestNetCDFPlotFacetingEdges:
         """
         nc, _, _, _ = _make_curvilinear_nc(rows=4, cols=5, n_times=3)
         var = nc.get_variable("CANWAT")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "stub"
             nc.plot(
                 variable="CANWAT",
@@ -314,7 +314,7 @@ class TestNetCDFPlotFacetingEdges:
         """
         nc = make_plot_3d_nc(n_times=3)
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "stub"
             nc.plot(
                 variable="t2m",
@@ -482,7 +482,7 @@ class TestNetCDFPlotFacetingEdges:
         """
         nc = make_plot_3d_nc(n_times=3)
         var = nc.get_variable("t2m")
-        with patch("pyramids.dataset.engines.analysis.render_array") as mock_render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as mock_render:
             mock_render.return_value = "ok"
             nc.plot(variable="t2m", facet=FacetSpec(col="time"))
         extent = mock_render.call_args.args[0].extent
@@ -506,7 +506,7 @@ class TestNetCDFPlotFacetingEdges:
         """
         nc = make_plot_3d_nc(n_times=3)
         var = nc.get_variable("t2m")
-        with patch("pyramids.dataset.engines.analysis.render_array") as mock_render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as mock_render:
             mock_render.return_value = "ok"
             nc.plot(variable="t2m")
         extent = mock_render.call_args.args[0].extent

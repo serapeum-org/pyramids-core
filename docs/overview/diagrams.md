@@ -40,15 +40,20 @@ classDiagram
   }
   class _Engine {
     <<abstract>>
-    -_ds : weakref.proxy
+    -_ds
   }
   class IO
   class Spatial
   class Bands
   class Analysis {
     +stats()
-    +histogram()
+    +get_histogram()
+  }
+  class Glyph {
     +plot(band, ...)
+    +animate(bands, ...)
+    +histogram()
+    +vector_field()
   }
   class Cell
   class Vectorize
@@ -60,6 +65,7 @@ classDiagram
   _Engine <|-- Spatial
   _Engine <|-- Bands
   _Engine <|-- Analysis
+  _Engine <|-- Glyph
   _Engine <|-- Cell
   _Engine <|-- Vectorize
   _Engine <|-- COG
@@ -67,6 +73,7 @@ classDiagram
   Dataset *-- Spatial : ds.spatial
   Dataset *-- Bands : ds.bands
   Dataset *-- Analysis : ds.analysis
+  Dataset *-- Glyph : ds.glyph
   Dataset *-- Cell : ds.cell
   Dataset *-- Vectorize : ds.vectorize
   Dataset *-- COG : ds.cog
@@ -98,7 +105,7 @@ classDiagram
     +plot(variable_name, ...)
     +plot_outline(...)
   }
-  class Analysis {
+  class Glyph {
     +plot(band, ...)
   }
   class NetCDFPlot {
@@ -156,9 +163,10 @@ classDiagram
     +tiles.get_provider(name)
   }
 
-  Dataset ..> Analysis : ds.analysis.plot
-  Analysis ..> plot_helpers : render_array
+  Dataset ..> Glyph : ds.glyph.plot
+  Glyph ..> plot_helpers : render_array
   NetCDF ..> NetCDFPlot : delegates plot
+  NetCDFPlot ..> Glyph : one pinned slice
   NetCDFPlot ..> plot_helpers : render_array
   NetCDFPlot ..> Selectors : uses
   NetCDFPlot ..> CoordinateSpec : uses
@@ -497,8 +505,12 @@ classDiagram
     class engines_Analysis {
         +stats · count_domain_cells · domain_area
         +apply · map_blocks
-        +overlay · histogram
-        +plot
+        +overlay · get_histogram
+    }
+    class engines_Glyph {
+        +plot · animate
+        +histogram · vector_field
+        +set_color_ramp
     }
     class engines_Cell {
         +get_cell_coords · cell_area
@@ -543,6 +555,7 @@ classDiagram
     dataset_Dataset *-- engines_Spatial : ds.spatial
     dataset_Dataset *-- engines_Bands : ds.bands
     dataset_Dataset *-- engines_Analysis : ds.analysis
+    dataset_Dataset *-- engines_Glyph : ds.glyph
     dataset_Dataset *-- engines_Cell : ds.cell
     dataset_Dataset *-- engines_Vectorize : ds.vectorize
     dataset_Dataset *-- engines_COG : ds.cog
@@ -562,7 +575,8 @@ classDiagram
     netcdf_NetCDFPlot ..> netcdf_CoordinateSpec : uses
     netcdf_NetCDFPlot ..> netcdf_FacetSpec : uses
     netcdf_NetCDFPlot ..> plot_helpers_module : render_array
-    engines_Analysis ..> plot_helpers_module : render_array
+    netcdf_NetCDFPlot ..> engines_Glyph : one pinned slice
+    engines_Glyph ..> plot_helpers_module : render_array
     collection_DatasetCollection ..> plot_helpers_module : render_array(mode="animate")
     ugrid_MeshDataset ..> plot_helpers_module : mesh_render
     feature_FeatureCollection ..> basemap_module : add_basemap

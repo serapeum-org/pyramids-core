@@ -23,6 +23,7 @@ from pyramids import _io
 from pyramids.base._cf_history import CFHistoryMixin, stamps_history
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
+from pyramids.base._engine_path import call_operation
 from pyramids.base._errors import (
     AlignmentError,
     DriverNotExistError,
@@ -647,31 +648,6 @@ def _unpack_lazy_timestep(
     return apply_unpack(stored, scale, offset)
 
 
-def _engine_call(method_name: str, dataset: Dataset, *args: Any, **kwargs: Any) -> Any:
-    """Resolve a dotted engine path on `dataset` and call it.
-
-    Module-level so it stays picklable for `dask`. The compute backend's `delayed` seam
-    pickles this callable to the worker **by reference**, so a bound engine method cannot go
-    in its place: `_Engine.__reduce__` reduces any engine to a `_Placeholder`, which carries
-    none of the engine's methods, so the graph fails on the worker under the `processes` and
-    `distributed` schedulers while passing under the threaded default. `ops/reproject.py`'s
-    `_align_sync` exists for the same reason (#1698).
-
-    Args:
-        method_name: Dotted engine path to resolve, e.g. `"spatial.crop"`.
-        dataset: The timestep to resolve it on and call it against.
-        *args: Positional arguments forwarded to the resolved method.
-        **kwargs: Keyword arguments forwarded to the resolved method.
-
-    Returns:
-        Whatever the resolved engine method returns.
-    """
-    bound: Any = dataset
-    for part in method_name.split("."):
-        bound = getattr(bound, part)
-    return bound(*args, **kwargs)
-
-
 def _named_op(method_name: str, *args: Any, **kwargs: Any):
     """A per-timestep callable that dispatches `Dataset.<method_name>`.
 
@@ -687,6 +663,9 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     caller could act on (#1690, #1698). Always name the engine path, never the bare
     attribute: the bare form resolves to the deprecated facade.
 
+    What goes into the graph is :func:`~pyramids.base._engine_path.call_operation` with the
+    dataset and the path, because a bound engine method does not survive the trip to a worker.
+
     Args:
         method_name: Dotted engine path to call on each timestep (`"spatial.crop"`,
             `"spatial.align"`, `"spatial.to_crs"`, `"analysis.apply"`).
@@ -699,10 +678,10 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
 
     def per_step(dataset: Dataset, do_compute: bool) -> Any:
         if do_compute:
-            return _engine_call(method_name, dataset, *args, **kwargs)
+            return call_operation(dataset, method_name, *args, **kwargs)
         return require_backend_method(
             "delayed", "DatasetCollection operations (compute=False)"
-        )(_engine_call, method_name, dataset, *args, **kwargs)
+        )(call_operation, dataset, method_name, *args, **kwargs)
 
     return per_step
 
@@ -822,17 +801,23 @@ def _as_source(path: Any) -> str:
 class _CollectionEngine:
     """Base for the DatasetCollection accessor engines.
 
-    Holds a weakref proxy back to the collection so the accessors do not keep it alive
-    (mirrors the ``Dataset`` engine contract). Subclasses group the collection's stack-aware
-    methods by concern and forward to them; the flat ``DatasetCollection`` methods remain the
-    implementation for now (the ownership move follows the first-party migration).
+    Holds a plain reference to the collection. The accessors (`dc.spatial`, `dc.io`, ...) are
+    properties that build a new engine each time, and the collection stores none, so there is no
+    reference cycle.
+
+    Subclasses group the collection's stack-aware methods by concern and forward to them; the flat
+    `DatasetCollection` methods remain the implementation for now. Which ones, and why that is not
+    the finished state, is in `docs/adr/0008-engine-ownership.md`.
+
+    Unlike `_Engine` and `_MeshEngine` this has no `__reduce__`, which turns a pickled engine into
+    a placeholder without methods. A collection opened from files pickles as its paths, so its
+    engines do too, and `dc.series.head` still works on the other side. With a placeholder it
+    would not.
     """
 
     __slots__ = ("_dc",)
 
     def __init__(self, collection: DatasetCollection) -> None:
-        # Strong ref, held only for a call's duration; the dc.<engine> accessors are
-        # properties returning a fresh engine, so there is no stored dc <-> engine cycle.
         self._dc = collection
 
 
@@ -3077,16 +3062,26 @@ class DatasetCollection(CFHistoryMixin):
         )
 
     def _stacked_cube(self) -> np.typing.NDArray:
-        """The whole stack read eagerly into one ``(time, [band,] rows, cols)`` numpy cube.
+        """The whole stack read eagerly into one `(time, [band,] rows, cols)` numpy cube.
 
         Reads each timestep's array through its :class:`~pyramids.dataset.Dataset` (plain GDAL
         I/O, no dask), so the per-pixel temporal analytics (:meth:`mann_kendall`,
-        :meth:`harmonic`, :meth:`anomaly`) run without the ``[lazy]`` backend that
+        :meth:`harmonic`, :meth:`anomaly`) run without the `[lazy]` backend that
         :attr:`data` requires. The band axis is present only for a multi-band stack.
+
+        Raises:
+            ValueError: The collection has no timesteps. :meth:`_stack_timesteps` answers that
+                with a zero-length cube, which is right for a read. Here some analytics would
+                make a result out of it: :meth:`pad` a collection of one empty step, and
+                :meth:`weighted` a grid of gaps.
         """
-        return np.stack(
-            [np.asarray(ds.io.read_array()) for ds in self.datasets], axis=0
-        )
+        datasets = self.datasets
+        if not datasets:
+            raise ValueError(
+                "cannot compute along the time axis of an empty collection "
+                "(time_length == 0)."
+            )
+        return self._stack_timesteps(datasets, band=None)
 
     def _cube(self, *, lazy: bool | None = None) -> Any:
         """The stack as a dask cube (streaming) or an eager numpy cube, for the along-time analytics.
@@ -4751,11 +4746,11 @@ class DatasetCollection(CFHistoryMixin):
     ) -> np.typing.NDArray:
         """Stack each dataset's array into a cube with time on the leading axis.
 
-        Four places did this -- :attr:`values`, `head`/`tail` through this
-        helper, and the two `RenderRequest` builds in :meth:`plot` -- and only
-        this one guarded the empty case. The other three tripped `np.stack`'s
-        "need at least one array to stack", which names neither the collection
-        nor the timestep that was missing.
+        The one place that does it: :attr:`values`, :meth:`head`, :meth:`tail`,
+        the renders in :meth:`plot` and :meth:`_stacked_cube` all come here. An
+        empty list is answered with an empty cube, because `np.stack` refuses one
+        with "need at least one array to stack", which names neither the
+        collection nor the timestep that was missing.
 
         The empty array carries the dtype a non-empty read would return -- the
         collection's own (from :attr:`meta`), or `float64` when any band the request
@@ -4766,9 +4761,9 @@ class DatasetCollection(CFHistoryMixin):
         selected instead of materialising the whole cube via :attr:`values`.
 
         An empty cube is a legitimate answer for a *read* -- `values`, `head`,
-        `tail` -- and not for a render, which has no frames to draw; `plot`
-        refuses one itself rather than handing a zero-length stack on to
-        cleopatra.
+        `tail` -- and not for a render, which has no frames to draw, or for an
+        analytic, which has nothing to compute on. `plot` and `_stacked_cube`
+        refuse an empty collection themselves.
 
         Args:
             datasets: One `Dataset` per timestep to stack, in time order.

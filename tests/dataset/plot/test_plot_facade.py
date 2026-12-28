@@ -154,7 +154,9 @@ class TestDatasetPlotFacade:
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
         )
 
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             result = dataset.plot(figsize=(4, 4))
 
@@ -184,11 +186,13 @@ class TestDatasetPlotRgbOptions:
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
         )
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub"
             dataset.plot(rgb_options={"rgb": [2, 1, 0]})
         call_kwargs = mock_plot.call_args.kwargs
-        assert call_kwargs["rgb"] == [2, 1, 0]
+        assert call_kwargs["rgb"].rgb == [2, 1, 0]
 
     @pytest.mark.plot
     def test_rgb_options_carries_all_four_keys(self):
@@ -205,14 +209,16 @@ class TestDatasetPlotRgbOptions:
             "cutoff": [0.1, 0.9],
             "percentile": 2,
         }
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub"
             dataset.plot(rgb_options=opts)
         call_kwargs = mock_plot.call_args.kwargs
-        assert call_kwargs["rgb"] == opts["rgb"]
-        assert call_kwargs["surface_reflectance"] == opts["surface_reflectance"]
-        assert call_kwargs["cutoff"] == opts["cutoff"]
-        assert call_kwargs["percentile"] == opts["percentile"]
+        assert call_kwargs["rgb"].rgb == opts["rgb"]
+        assert call_kwargs["rgb"].surface_reflectance == opts["surface_reflectance"]
+        assert call_kwargs["rgb"].cutoff == opts["cutoff"]
+        assert call_kwargs["rgb"].percentile == opts["percentile"]
 
     @pytest.mark.plot
     def test_rgb_options_unknown_key_raises(self):
@@ -260,7 +266,7 @@ class TestDatasetPlotRgbOptionsEdges:
             the recommended path).
         """
         with patch.object(
-            type(multiband_dataset.analysis), "plot", autospec=True
+            type(multiband_dataset.glyph), "_render_band", autospec=True
         ) as mock_plot:
             mock_plot.return_value = "stub"
             with warnings.catch_warnings(record=True) as captured:
@@ -269,14 +275,14 @@ class TestDatasetPlotRgbOptionsEdges:
                     rgb_options={"rgb": [2, 1, 0], "surface_reflectance": 10000},
                 )
         call_kwargs = mock_plot.call_args.kwargs
-        assert call_kwargs["rgb"] == [
+        assert call_kwargs["rgb"].rgb == [
             2,
             1,
             0,
-        ], f"rgb must be forwarded, got: {call_kwargs.get('rgb')}"
-        assert call_kwargs["surface_reflectance"] == 10000, (
+        ], f"rgb must be forwarded, got: {call_kwargs['rgb']}"
+        assert call_kwargs["rgb"].surface_reflectance == 10000, (
             f"surface_reflectance must be forwarded, "
-            f"got: {call_kwargs.get('surface_reflectance')}"
+            f"got: {call_kwargs['rgb'].surface_reflectance}"
         )
         deprecations = [
             w for w in captured if issubclass(w.category, DeprecationWarning)
@@ -298,7 +304,7 @@ class TestDatasetPlotRgbOptionsEdges:
             were passed.
         """
         with patch.object(
-            type(multiband_dataset.analysis), "plot", autospec=True
+            type(multiband_dataset.glyph), "_render_band", autospec=True
         ) as mock_plot:
             mock_plot.return_value = "stub"
             with warnings.catch_warnings(record=True) as captured:
@@ -306,10 +312,10 @@ class TestDatasetPlotRgbOptionsEdges:
                 multiband_dataset.plot(rgb_options={})
         call_kwargs = mock_plot.call_args.kwargs
         # No Sentinel kwargs were set; the resolver passes None through.
-        assert call_kwargs.get("rgb") is None, (
-            f"Empty rgb_options should leave rgb=None, got: {call_kwargs.get('rgb')}"
+        assert call_kwargs["rgb"].rgb is None, (
+            f"Empty rgb_options should leave rgb=None, got: {call_kwargs['rgb']}"
         )
-        assert call_kwargs.get("surface_reflectance") is None, (
+        assert call_kwargs["rgb"].surface_reflectance is None, (
             "Empty rgb_options should leave surface_reflectance=None"
         )
         deprecations = [
@@ -378,7 +384,9 @@ class TestDatasetPlotFigAx:
         """The facade passes both through to `Analysis.plot` as named arguments."""
         fig, ax = plt.subplots()
 
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             dataset.plot(fig=fig, ax=ax)
 
@@ -485,7 +493,9 @@ class TestNetCDFPlotFigAx:
         fig, ax = plt.subplots()
         variable = netcdf.get_variable("t2m")
 
-        with patch.object(type(variable.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(variable.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub-glyph"
             netcdf.plot(variable="t2m", fig=fig, ax=ax)
 

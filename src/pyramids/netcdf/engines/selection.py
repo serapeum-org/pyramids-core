@@ -1,17 +1,17 @@
 """Spatial / dimensional selection engine for :class:`pyramids.netcdf.NetCDFBase`.
 
 Owns the crop / sel / subset / reduce family extracted from the
-``netcdf.py`` god-object (issue #615, STR-1). Per the agreed design the
-NetCDFBase-specific cropping (``crop`` and its curvilinear path) is folded in
+`netcdf.py` god-object (issue #615, STR-1). Per the agreed design the
+NetCDFBase-specific cropping (`crop` and its curvilinear path) is folded in
 here rather than living in a separate spatial engine.
 
-The public ``NetCDFBase`` methods are thin façades delegating to this engine;
+The public `NetCDFBase` methods are thin façades delegating to this engine;
 signatures, behaviour, and return types are unchanged. Cropping reaches
-the container's own plumbing through the weakref-proxied back-reference
-``self._ds`` — including ``self._ds.spatial.crop`` for the base affine
-crop (equivalent to the ``super().crop`` call the override used) and the
-shared helpers ``_apply_to_all_variables`` / ``_preserve_netcdf_metadata``
-/ ``_bbox_geotransform`` which stay on ``NetCDFBase`` because the not-yet-moved
+the container's own plumbing through its reference to it,
+`self._ds` — including `self._ds.spatial.crop` for the base affine
+crop (equivalent to the `super().crop` call the override used) and the
+shared helpers `_apply_to_all_variables` / `_preserve_netcdf_metadata`
+/ `_bbox_geotransform` which stay on `NetCDFBase` because the not-yet-moved
 methods still use them.
 """
 
@@ -151,8 +151,7 @@ class _Selection(_Engine["NetCDFBase"]):
     facades it used to expose alongside -- `nc.crop(...)` and the rest -- were
     removed at 0.90.0 (#1645).
 
-    Each method reaches the container through the weakref-proxied
-    back-reference :attr:`_ds` inherited from
+    Each method reaches the container through the reference :attr:`_ds` inherited from
     :class:`~pyramids.dataset.engines._base._Engine`: the base affine crop via
     `nc.spatial.crop` (what the override reached with `super().crop`), and
     the shared helpers (`_apply_to_all_variables` /
@@ -7705,8 +7704,7 @@ def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
 
     Returns:
         NetCDFBase: A container without those dimensions, or a fresh container over the same store
-        when there is nothing of length one to drop — never the receiver, which inside an
-        engine is a weak proxy.
+        when there is nothing of length one to drop — never the receiver.
 
     Raises:
         ValueError: `dim` is not a band dimension of the container, or is not length one.
@@ -7725,8 +7723,8 @@ def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
     if not gone:
         # Nothing to drop, so nothing is rebuilt: the variable route returns a view here for
         # the same reason, and rebuilding every variable for a call that changes nothing
-        # would copy the whole store. It must still be a *fresh* wrapper rather than `nc` —
-        # `nc` is the engine's `weakref.proxy`, which dies with the receiver.
+        # would copy the whole store. It must still be a *fresh* wrapper rather than `nc`, so
+        # that the result is an object of its own, as it is when something was dropped.
         return _rewrapped_container(nc)
     return _cut_container_along(
         nc, [(name, [0], True) for name in gone], sizes, "squeeze"
@@ -9637,8 +9635,8 @@ def _kept(nc: NetCDFBase, keep: dict[str, list[int]], caller: str) -> NetCDFBase
 
     Raises:
         ValueError: A dimension would keep no positions, or no dimension is named at all —
-            with nothing to cut the receiver itself would be handed back, and that is the
-            engine's `weakref.proxy` to its dataset, which dies with the object it proxies.
+            with nothing to cut the receiver itself would be handed back, where a caller
+            expects a new variable.
     """
     if not keep:
         raise ValueError(
@@ -9744,11 +9742,9 @@ def _coordinates_of(nc: NetCDFBase, dim_name: str, caller: str) -> list:
 def _rewrapped_container(nc: NetCDFBase) -> NetCDFBase:
     """`nc` as a fresh container over the same store, reading nothing.
 
-    The container counterpart of :func:`_rewrapped`, and it exists for the same reason: inside
-    an engine `self._ds` is a `weakref.proxy` to the dataset, so handing it back as a result
-    gives the caller an object that dies with the receiver. The idiomatic one-liner is exactly
-    the case that breaks — `NetCDFBase.from_array(...).squeeze()` drops the receiver on the same
-    line, so the "result" is already dead when it is returned.
+    The container counterpart of :func:`_rewrapped`, and it exists for the same reason: an
+    operation returns an object of its own, also when it had nothing to do. Handing the receiver
+    back would let a later change to the result change the receiver too.
 
     No cells are copied: the wrapper is built over `nc._raster`, so the result reads as
     whatever `nc` reads as.
@@ -9781,11 +9777,10 @@ def _rewrapped_container(nc: NetCDFBase) -> NetCDFBase:
 def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
     """`nc` under its own layout again, without reading a single band.
 
-    The answer to a squeeze that drops nothing. It is not `nc` itself — inside an engine
-    that is a `weakref.proxy` to the dataset, which dies with the object it proxies — but a
-    fresh wrapper over the **same** raster, so no cells are copied and the result still
-    reads as whatever `nc` reads as: a store variable keeps its lazy read, and a variable
-    already rebuilt in memory stays rebuilt.
+    The answer to a squeeze that drops nothing. It is not `nc` itself, so that the result is an
+    object of its own, but a fresh wrapper over the **same** raster, so no cells are copied and
+    the result still reads as whatever `nc` reads as: a store variable keeps its lazy read, and
+    a variable already rebuilt in memory stays rebuilt.
 
     Args:
         nc: The variable.

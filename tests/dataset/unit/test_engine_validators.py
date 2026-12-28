@@ -89,6 +89,48 @@ class TestValidateBandIndex:
             validate_band_index(7, 2, name="v_band", hint=" needs two in-range bands.")
 
 
+class TestAnalysisBandIndex:
+    """Every `ds.analysis` method that takes one band refuses a bad one alike (#2057)."""
+
+    @pytest.mark.parametrize("band", [1, -1])
+    @pytest.mark.parametrize(
+        "method, args",
+        [
+            ("count_domain_cells", ()),
+            ("domain_area", ()),
+            ("data_extent", ()),
+            ("stats", ()),
+            ("sieve", (2,)),
+            ("proximity", ()),
+        ],
+    )
+    def test_the_refusal_is_the_same_everywhere(self, method, args, band):
+        """One message, whichever method was asked."""
+        dataset = Dataset.from_array(
+            np.ones((2, 2), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+        )
+        call = getattr(dataset.analysis, method)
+        with pytest.raises(ValueError) as refusal:
+            call(*args, band=band)
+        assert str(refusal.value) == (
+            f"band {band} is out of range for a 1-band dataset."
+        )
+
+    @pytest.mark.parametrize(
+        "method", ["count_domain_cells", "domain_area", "data_extent"]
+    )
+    def test_none_is_not_a_band_here(self, method):
+        """These three read exactly one band, so there is no default to fall back on."""
+        dataset = Dataset.from_array(
+            np.ones((2, 2), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+        )
+        call = getattr(dataset.analysis, method)
+        with pytest.raises(TypeError):
+            call(band=None)
+
+
 class TestResolveBandIndices:
     """Normalising a bands= argument."""
 

@@ -469,7 +469,9 @@ class TestResolvePlotBandPolicy:
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
         )
 
-        with patch.object(type(dataset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(dataset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "stub"
             result = dataset.plot()
 
@@ -477,7 +479,7 @@ class TestResolvePlotBandPolicy:
         assert mock_plot.call_args.kwargs["band"] == 0, (
             f"Resolver should send band=0, got {mock_plot.call_args.kwargs.get('band')}"
         )
-        assert mock_plot.call_args.kwargs["rgb"] is None
+        assert mock_plot.call_args.kwargs["rgb"].rgb is None
 
 
 class TestRasterBasePlotSignatureContract:
@@ -617,7 +619,9 @@ class TestNetCDFPlotPolicy:
         nc_subset = _make_nc_subset(n_bands=n_bands)
         assert nc_subset.band_count == n_bands
 
-        with patch.object(type(nc_subset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(nc_subset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "ok"
             nc_subset.plot()
 
@@ -646,7 +650,9 @@ class TestNetCDFPlotPolicy:
             cleopatra kwargs that aren't in the forbidden set.
         """
         nc_subset = _make_nc_subset(n_bands=2)
-        with patch.object(type(nc_subset.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(
+            type(nc_subset.glyph), "_render_band", autospec=True
+        ) as mock_plot:
             mock_plot.return_value = "ok"
             nc_subset.plot(figsize=(3, 3), title="ok")
 

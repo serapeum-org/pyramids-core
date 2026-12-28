@@ -2268,7 +2268,7 @@ class TestTheRendererIsHandedThePhysicalSentinel:
             cleopatra masked nothing and the gap stretched the colour scale down to it.
             Band 1 is packed unlike band 0, so one shared conversion would miss its gap.
         """
-        with patch("pyramids.dataset.engines.analysis.render_array") as render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as render:
             _two_packed_bands().plot(band=band)
 
         request = render.call_args.args[0]
@@ -2280,7 +2280,7 @@ class TestTheRendererIsHandedThePhysicalSentinel:
         """A value the caller excludes is added after the band's own sentinel."""
         dataset = _packed_raster([[-9999, 100], [200, 300]], 0.01, 1.5)
 
-        with patch("pyramids.dataset.engines.analysis.render_array") as render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as render:
             dataset.plot(band=0, exclude_value=3.5)
 
         exclude = render.call_args.args[0].exclude_value
@@ -2291,7 +2291,7 @@ class TestTheRendererIsHandedThePhysicalSentinel:
         dataset = _bare_raster()
         dataset.bands.scale = [0.01]
 
-        with patch("pyramids.dataset.engines.analysis.render_array") as render:
+        with patch("pyramids.dataset.engines.glyph.render_array") as render:
             dataset.plot(band=0)
 
         exclude = render.call_args.args[0].exclude_value

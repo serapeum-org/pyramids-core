@@ -147,8 +147,8 @@ class TestNetCDFPlotDimResolverFallbacks:
         captured: dict = {}
 
         with patch.object(
-            type(var.analysis),
-            "plot",
+            type(var.glyph),
+            "_render_band",
             autospec=True,
             side_effect=_make_capture(captured),
         ):

@@ -64,9 +64,9 @@ def test_engine_run_equivalent_to_facade():
         captured.append((args, kwargs))
         return "ok"
 
-    with patch.object(type(var.analysis), "plot", side_effect=_record):
+    with patch.object(type(var.glyph), "_render_band", side_effect=_record):
         facade_result = nc.plot(variable="t2m")
-    with patch.object(type(var.analysis), "plot", side_effect=_record):
+    with patch.object(type(var.glyph), "_render_band", side_effect=_record):
         engine_result = NetCDFPlot(nc).run(variable="t2m")
 
     assert facade_result == engine_result == "ok"

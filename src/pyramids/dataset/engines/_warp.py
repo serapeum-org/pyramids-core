@@ -108,8 +108,8 @@ def warp_to_dataset(
     A warped VRT holds no reference to the raster it reads through, so the
     source has to outlive it or the result reads freed memory. Pinning happens
     here rather than at each call site, where it was easy to forget -- and note
-    it must be the source *GDAL handle*, not the pyramids wrapper: engines reach
-    their parent through a `weakref.proxy`, which keeps nothing alive.
+    it must be the source *GDAL handle*, not the pyramids wrapper, which may be
+    closed or re-wrapped on its own while the VRT is still read.
 
     Args:
         source: The dataset to warp.
