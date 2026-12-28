@@ -554,8 +554,8 @@ class MeshDataset(_MeshFacades):
                 drivers rather than only GDAL's complaint, which would misleadingly suggest the
                 file is corrupt rather than unsupported.
             lazy: Defer variable values to first access. The built-in reader is always lazy, so
-                `lazy=False` is rejected with :class:`TypeError` once a topology is confirmed —
-                before any geometry is read. Defaults to True.
+                `lazy=False` is rejected with :class:`TypeError` once the mesh is built. Defaults
+                to True.
 
         Returns:
             MeshDataset instance.
@@ -572,21 +572,19 @@ class MeshDataset(_MeshFacades):
         """
         opened_name, ds, topologies = _open_topologies(path, wrap_unreadable)
         rg = ds.GetRootGroup()
+        topo_info = _pick_topology(topologies, mesh_name, opened_name)
+        mesh, network = _read_mesh(rg, topo_info)
 
         if not lazy:
             # The built-in reader always defers variable values to first `.data` access and has
-            # no eager mode, so `lazy=False` cannot be honoured. Raise here -- after topology is
-            # confirmed, before `_from_gdal_group` reads any geometry -- so the rejection is cheap
-            # and both `read_file` and `read_all` get it. A driver-backed file never reaches this:
-            # it raised `NoMeshTopologyError` above, and `lazy` is forwarded to the driver instead.
+            # no eager mode, so `lazy=False` cannot be honoured. Raise only now that the mesh is
+            # built: a file this reader cannot build raised `NoMeshTopologyError` above, and goes
+            # to a driver, which gets `lazy` and may honour it.
             raise TypeError(
                 "lazy=False is not supported for UGRID NetCDF: the built-in reader always defers "
                 "variable values to first access. Call `.load_array()` on a variable to read it "
                 "now."
             )
-
-        topo_info = _pick_topology(topologies, mesh_name, opened_name)
-        mesh, network = _read_mesh(rg, topo_info)
 
         # Resolve to an absolute path before threading it into the lazy variable loaders:
         # data reads are deferred to first `.data` access (PERF-3), which re-opens the file.

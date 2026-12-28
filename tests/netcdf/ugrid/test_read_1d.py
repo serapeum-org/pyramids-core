@@ -213,6 +213,7 @@ class _Plugin:
 
     def __init__(self, dataset: bool = False):
         self.dataset = dataset
+        self.lazy_seen: list[bool] = []
 
     def can_open(self, path):
         """Take any file."""
@@ -224,6 +225,7 @@ class _Plugin:
 
     def read(self, path, mesh_name=None, lazy=True, **options):
         """Answer the one-edge mesh, bare or in a dataset."""
+        self.lazy_seen.append(lazy)
         one_edge = np.array([0.0, 9.0]), np.array([0.0, 9.0]), np.array([[0, 1]])
         maker = MeshDataset.from_mesh1d if self.dataset else Mesh1d.from_arrays
         return maker(*one_edge)
@@ -477,9 +479,18 @@ class TestDFlowFM:
         self, tmp_path, registered
     ):
         """The reader gives way to a plugin, as it does for a file without a topology."""
-        registered(_Plugin(dataset=True))
+        plugin = registered(_Plugin(dataset=True))
         path = _dflowfm_file(tmp_path / "net.nc", x_and_y=False)
         assert MeshDataset.read_file(path).n_node == 2
+        assert MeshDataset.read_file(path, lazy=False).n_node == 2
+        assert plugin.lazy_seen == [True, False]
+
+    @pytest.mark.parametrize("read", [MeshDataset.read_file, MeshDataset.read_all])
+    def test_the_built_in_reader_has_no_eager_mode(self, tmp_path, registered, read):
+        """`lazy=False` is refused for a mesh that this reader builds, whatever is installed."""
+        registered(_Plugin(dataset=True))
+        with pytest.raises(TypeError, match="lazy=False is not supported"):
+            read(_dflowfm_file(tmp_path / "map.nc"), lazy=False)
 
     def test_the_surface_of_a_coupled_file_stays_the_default(self, tmp_path):
         """Only variables on the surface refer to a mesh here, so a plain read gave that mesh."""
