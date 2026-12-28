@@ -21,7 +21,10 @@ REVERSED = [("lat",), ("lon",), ("lat", "lon")]
 
 
 def _write(path: Path, reversed_axes: tuple[str, ...], chunks: str | None) -> Path:
-    """`v` on `(t, lat, lon)`, the same values on the map however the axes run in the file."""
+    """`v` on `(t, lat, lon)`, the same values on the map however the axes run in the file.
+
+    A chunked one declares a no-data value, which no cell has. The other declares none.
+    """
     store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = store.GetRootGroup()
     number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -43,7 +46,8 @@ def _write(path: Path, reversed_axes: tuple[str, ...], chunks: str | None) -> Pa
         array.Write(np.ascontiguousarray(axis))
     options = [f"BLOCKSIZE={chunks}"] if chunks else []
     array = root.CreateMDArray("v", list(dims.values()), number, options)
-    array.SetNoDataValueDouble(-999)
+    if chunks:
+        array.SetNoDataValueDouble(-999)
     array.Write(np.ascontiguousarray(values))
     return path
 

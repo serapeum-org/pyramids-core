@@ -341,6 +341,23 @@ def test_a_saved_variable_uses_its_dimension_twice(tmp_path):
     assert summed._band_dim_sizes == (2, 3, 3)
 
 
+@pytest.mark.parametrize(
+    "dims, built",
+    [
+        ("t k k lat lon", ["t", "k", "k", "lat", "lon"]),
+        ("t p p", ["t", "y", "x"]),
+        ("t p q p", ["t", "p", "y", "x"]),
+    ],
+)
+def test_the_raster_axes_keep_their_names_unless_another_axis_has_one(
+    dims, built, tmp_path
+):
+    """Two raster axes cannot be one dimension, and neither can a raster axis and a band axis."""
+    path = _write(tmp_path / "repeated.nc", tuple(dims.split()))
+    summed = NetCDF.read_file(path).get_variable("v").cumsum("t")
+    assert summed._md_array_dims == built
+
+
 @pytest.mark.parametrize("second", [[4.0, 5.0, 6.0], [1.0, 2.0]])
 def test_one_name_for_two_axes_that_differ_is_refused(second):
     """A dimension has one length and one set of coordinates."""
