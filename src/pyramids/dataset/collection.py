@@ -900,6 +900,24 @@ class _ColSeries(_CollectionEngine):
 
     The analytics, from `mann_kendall` on, are implemented here. The reductions and selectors above
     them call the collection's method of the same name.
+
+    Examples:
+        - The running total of three steps, and the step each pixel peaks at:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+            >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
+            >>> steps = [
+            ...     Dataset.from_array(np.full((2, 2), value), geo_ref=geo_ref, no_data_value=-9999.0)
+            ...     for value in (1.0, 2.0, 4.0)
+            ... ]
+            >>> dc = DatasetCollection(steps[0], len(steps), datasets=steps)
+            >>> dc.series.cumsum().values[:, 0, 0].tolist()
+            [1.0, 3.0, 7.0]
+            >>> dc.series.argmax().io.read_array().tolist()
+            [[2, 2], [2, 2]]
+
+            ```
     """
 
     def mean(self, *args: Any, **kwargs: Any) -> Any:
@@ -4983,7 +5001,7 @@ class DatasetCollection(CFHistoryMixin):
         """Stack each dataset's array into a cube with time on the leading axis.
 
         The one place that does it: :attr:`values`, :meth:`head`, :meth:`tail`,
-        the renders in :meth:`plot` and :meth:`_stacked_cube` all come here. An
+        the renders in :meth:`plot` and the analytics of `dc.series` all come here. An
         empty list is answered with an empty cube, because `np.stack` refuses one
         with "need at least one array to stack", which names neither the
         collection nor the timestep that was missing.
@@ -4998,7 +5016,7 @@ class DatasetCollection(CFHistoryMixin):
 
         An empty cube is a legitimate answer for a *read* -- `values`, `head`,
         `tail` -- and not for a render, which has no frames to draw, or for an
-        analytic, which has nothing to compute on. `plot` and `_stacked_cube`
+        analytic, which has nothing to compute on. `plot` and the analytics
         refuse an empty collection themselves.
 
         Args:
