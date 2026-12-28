@@ -1,23 +1,30 @@
-"""Interpolate scattered point samples onto a regular grid via ``gdal.Grid``.
+"""Interpolate scattered point samples onto a regular grid.
 
-Backs :meth:`pyramids.dataset.Dataset.from_points` — a GDAL-native way to turn
-gauge/station observations into a continuous raster. Supports every ``gdal.Grid``
-algorithm
-(``invdist``, ``invdistnn``, ``nearest``, ``linear``, ``average``, …) via the
-algorithm string. No new third-party dependencies.
+Backs :meth:`pyramids.dataset.Dataset.from_points` and
+:meth:`pyramids.dataset.Dataset.from_point_arrays` — a GDAL-native way to turn
+gauge/station observations into a continuous raster. Supports every `gdal.Grid`
+algorithm (`invdist`, `invdistnn`, `nearest`, `linear`, `average`, …) via the
+algorithm string.
+
+`gdal.Grid` compares coordinates as plain numbers. For longitude and latitude that
+picks the wrong nearest point, because a degree of longitude is shorter than a degree
+of latitude everywhere but on the equator. So `nearest` can also search on the sphere,
+which is done here with a KD-tree and not by GDAL.
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
 from osgeo import gdal
+from scipy.spatial import cKDTree
 
 from pyramids.base._bbox import Bbox
 from pyramids.base._errors import FailedToSaveError
+from pyramids.base.crs import sr_from_user_input
 from pyramids.feature import _ogr as _feature_ogr
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -26,6 +33,13 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pyramids.dataset.dataset import Dataset
 
 _DEFAULT_ALGORITHM = "invdist:power=2.0:smoothing=0.0"
+
+#: Mean radius of the earth in metres, which turns a distance on the ground into an angle.
+_EARTH_RADIUS_M = 6_371_008.8
+
+#: Pixels searched at a time. It bounds the memory of a large output: a search holds three
+#: coordinates, a distance and an index for each of its pixels.
+_PIXELS_PER_SEARCH = 1_000_000
 
 
 def _grid_from_arrays(
@@ -146,6 +160,176 @@ def _resolve_size(
     return int(width), int(height)
 
 
+def _grid_planar(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    bounds: Bbox,
+    size: tuple[int, int],
+    srs: str | None,
+    algorithm: str,
+) -> gdal.Dataset:
+    """Grid the points with `gdal.Grid`, which compares coordinates as plain numbers.
+
+    Args:
+        x: Finite x-coordinates of the points.
+        y: Finite y-coordinates of the points, the same length as `x`.
+        z: The finite value of each point.
+        bounds: `(minx, miny, maxx, maxy)` of the output.
+        size: `(width, height)` of the output in pixels.
+        srs: The SRS string to stamp on the output, or `None`.
+        algorithm: A `gdal.Grid` algorithm string.
+
+    Returns:
+        gdal.Dataset: A single-band raster in memory.
+
+    Raises:
+        FailedToSaveError: `gdal.Grid` returned no dataset.
+    """
+    minx, miny, maxx, maxy = bounds
+    options = gdal.GridOptions(
+        format="MEM",
+        algorithm=algorithm,
+        zfield="z",
+        outputBounds=[minx, maxy, maxx, miny],
+        width=size[0],
+        height=size[1],
+        outputSRS=srs,
+    )
+    result = _grid_from_arrays(x, y, z, options)
+    if result is None:
+        raise FailedToSaveError(
+            f"gdal.Grid returned no dataset for algorithm {algorithm!r}."
+        )
+    return result
+
+
+def _check_metric(
+    metric: str, max_distance: float | None, algorithm: str, output_srs: str | None
+) -> None:
+    """Refuse a `metric` or `max_distance` that the rest of the call cannot honour.
+
+    Args:
+        metric: `"planar"` or `"spherical"`.
+        max_distance: The search limit in metres, or `None`.
+        algorithm: The algorithm string of the call.
+        output_srs: The SRS string of the call, or `None`.
+
+    Raises:
+        ValueError: `metric` is not one of the two, `max_distance` is given without the
+            spherical metric or is not positive, or the spherical metric is asked for with
+            another algorithm than plain `"nearest"` or without a geographic CRS.
+    """
+    if metric == "planar":
+        if max_distance is not None:
+            raise ValueError(
+                "max_distance is in metres and needs metric='spherical'. A planar search is "
+                "limited in the coordinates' units, with "
+                "algorithm='nearest:radius1=..:radius2=..:nodata=..'."
+            )
+    elif metric != "spherical":
+        raise ValueError(f"metric must be 'planar' or 'spherical', got {metric!r}.")
+    elif algorithm.lower() != "nearest":
+        raise ValueError(
+            f"metric='spherical' works with algorithm='nearest' only, got {algorithm!r}. To limit "
+            "the search, pass max_distance in metres and not a radius."
+        )
+    elif output_srs is None or not sr_from_user_input(output_srs).IsGeographic():
+        raise ValueError(
+            "metric='spherical' needs longitude and latitude: pass the geographic CRS of the "
+            "points as epsg= or crs=, for example epsg=4326."
+        )
+    elif max_distance is not None and (np.isnan(max_distance) or max_distance <= 0):
+        raise ValueError(f"max_distance must be positive, got {max_distance}.")
+
+
+def _unit_vectors(lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """Points on the unit sphere, with their three coordinates on a new last axis.
+
+    The straight line between two of them grows with the distance on the ground, so the closest
+    vector is the closest point. Longitudes 360 degrees apart give the same vector.
+
+    Args:
+        lon: Longitudes in radians.
+        lat: Latitudes in radians, of a shape that broadcasts with `lon`.
+
+    Returns:
+        np.ndarray: The vectors, of the broadcast shape plus an axis of 3.
+    """
+    x = np.cos(lat) * np.cos(lon)
+    return np.stack(
+        [x, np.cos(lat) * np.sin(lon), np.broadcast_to(np.sin(lat), x.shape)], -1
+    )
+
+
+def _grid_on_sphere(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    bounds: Bbox,
+    size: tuple[int, int],
+    srs: str | None,
+    max_distance: float | None,
+) -> gdal.Dataset:
+    """Give every pixel the value of the point closest to its centre on the ground.
+
+    The raster is laid out like the one `gdal.Grid` returns. It declares `NaN` as its no-data
+    value, which is what a pixel without a point in reach holds.
+
+    Args:
+        x: Finite longitudes of the points, in the angular unit of `srs`.
+        y: Finite latitudes of the points, the same length as `x`.
+        z: The finite value of each point.
+        bounds: `(minx, miny, maxx, maxy)` of the output.
+        size: `(width, height)` of the output in pixels.
+        srs: A geographic SRS string.
+        max_distance: The longest distance in metres to a point, or `None` for no limit.
+
+    Returns:
+        gdal.Dataset: A single-band `Float64` raster in memory.
+
+    Raises:
+        ValueError: A point or a pixel centre lies beyond a pole.
+    """
+    minx, miny, maxx, maxy = bounds
+    width, height = size
+    step_x, step_y = (maxx - minx) / width, (miny - maxy) / height
+    lon = minx + (np.arange(width) + 0.5) * step_x
+    lat = maxy + (np.arange(height) + 0.5) * step_y
+
+    spatial_ref = sr_from_user_input(srs)
+    # Radians in one unit of the coordinates. That unit is not always the degree: some
+    # geographic CRSs count in grads.
+    unit = spatial_ref.GetAngularUnits()
+    furthest = max(np.abs(y).max(), np.abs(lat).max())
+    if furthest * unit > np.pi / 2 + 1e-9:
+        raise ValueError(
+            f"a latitude of {furthest} is beyond the pole. metric='spherical' reads x as the "
+            "longitude and y as the latitude, of the points and of the bbox."
+        )
+
+    # The tree compares straight lines through the earth. They grow with the angle up to the
+    # opposite side of the earth, which is as far away as a point can be.
+    angle = np.pi if max_distance is None else max_distance / _EARTH_RADIUS_M
+    reach = 2 * np.sin(angle / 2) if angle < np.pi else np.inf
+    tree = cKDTree(_unit_vectors(x * unit, y * unit))
+    values = np.full((height, width), np.nan)
+    rows = max(1, _PIXELS_PER_SEARCH // width)
+    for top in range(0, height, rows):
+        centres = _unit_vectors(lon * unit, lat[top : top + rows, None] * unit)
+        distance, index = tree.query(centres, distance_upper_bound=reach)
+        found = np.isfinite(distance)
+        values[top : top + rows][found] = z[index[found]]
+
+    result = gdal.GetDriverByName("MEM").Create("", width, height, 1, gdal.GDT_Float64)
+    result.SetGeoTransform((minx, step_x, 0.0, maxy, 0.0, step_y))
+    result.SetSpatialRef(spatial_ref)
+    band = result.GetRasterBand(1)
+    band.SetNoDataValue(np.nan)
+    band.WriteArray(values)
+    return result
+
+
 def grid_arrays(
     x: Any,
     y: Any,
@@ -158,45 +342,55 @@ def grid_arrays(
     height: int | None = None,
     bbox: Bbox | None = None,
     output_srs: str | None = None,
+    metric: Literal["planar", "spherical"] = "planar",
+    max_distance: float | None = None,
 ) -> Dataset:
-    """Grid raw coordinate arrays with ``gdal.Grid`` — no geometry ever built.
+    """Grid raw coordinate arrays with `gdal.Grid` — no geometry ever built.
 
     The array-native core of the scattered-point bridge. :func:`grid_points`
     (behind :meth:`Dataset.from_points` and
     :meth:`~pyramids.feature.FeatureCollection.interpolate_to_raster`) delegates
-    here for a point layer after pulling ``x`` / ``y`` / ``z`` off the geometry,
+    here for a point layer after pulling `x` / `y` / `z` off the geometry,
     and :meth:`Dataset.from_point_arrays` calls it directly on arrays that were
     never wrapped in shapely at all. One core, so the sizing, options and grid call
     are defined once.
 
     Args:
         x: Point x-coordinates (anything :func:`numpy.asarray` reads as 1-D).
-        y: Point y-coordinates, the same length as ``x``.
-        z: The value to interpolate at each point, the same length as ``x``.
+        y: Point y-coordinates, the same length as `x`.
+        z: The value to interpolate at each point, the same length as `x`.
         dataset_cls: The :class:`~pyramids.dataset.Dataset` class to wrap the
             result in (so a subclass round-trips).
-        algorithm: A ``gdal.Grid`` algorithm string, e.g.
-            ``"invdist:power=2.0:smoothing=0.0"``, ``"nearest"``, ``"linear"``.
+        algorithm: A `gdal.Grid` algorithm string, e.g.
+            `"invdist:power=2.0:smoothing=0.0"`, `"nearest"`, `"linear"`.
         cell_size: Output pixel size in the coordinates' units. Required unless
-            both ``width`` and ``height`` are given.
-        width: Output width in pixels (with ``height``, overrides ``cell_size``).
-        height: Output height in pixels (with ``width``, overrides ``cell_size``).
-        bbox: ``(minx, miny, maxx, maxy)`` output extent; defaults to the arrays'
+            both `width` and `height` are given.
+        width: Output width in pixels (with `height`, overrides `cell_size`).
+        height: Output height in pixels (with `width`, overrides `cell_size`).
+        bbox: `(minx, miny, maxx, maxy)` output extent; defaults to the arrays'
             own min/max.
-        output_srs: A resolved SRS string (WKT or ``"EPSG:<n>"``) to stamp on the
-            result, or ``None``. ``gdal.Grid`` labels the output with it; it does
+        output_srs: A resolved SRS string (WKT or `"EPSG:<n>"`) to stamp on the
+            result, or `None`. `gdal.Grid` labels the output with it; it does
             not reproject.
+        metric: How `"nearest"` measures distance. `"planar"` compares coordinates as
+            they are. `"spherical"` compares distances on the ground, for longitude and
+            latitude.
+        max_distance: With the spherical metric, the longest distance in metres at which a
+            point still gives a pixel its value. `None` for no limit.
 
     Returns:
         Dataset: A single-band raster of the interpolated surface.
 
     Raises:
         ValueError: The arrays are not 1-D of equal length, are empty, a coordinate
-            (``x`` or ``y``) is non-finite, ``bbox`` is non-finite, every ``z`` value
+            (`x` or `y`) is non-finite, `bbox` is non-finite, every `z` value
             is non-finite (nothing left to interpolate), the bounds are degenerate,
-            ``cell_size`` is not positive, or the sizing arguments are insufficient.
-        FailedToSaveError: ``gdal.Grid`` returned no dataset.
+            `cell_size` is not positive, the sizing arguments are insufficient, or
+            `metric` and `max_distance` do not fit the rest of the call (see
+            :func:`_check_metric`).
+        FailedToSaveError: `gdal.Grid` returned no dataset.
     """
+    _check_metric(metric, max_distance, algorithm, output_srs)
     xs = np.asarray(x, dtype=float)
     ys = np.asarray(y, dtype=float)
     zs = np.asarray(z, dtype=float)
@@ -244,20 +438,11 @@ def grid_arrays(
                 "grid_arrays: every value is non-finite; nothing to interpolate."
             )
 
-    options = gdal.GridOptions(
-        format="MEM",
-        algorithm=algorithm,
-        zfield="z",
-        outputBounds=[minx, maxy, maxx, miny],
-        width=out_w,
-        height=out_h,
-        outputSRS=output_srs,
-    )
-    result = _grid_from_arrays(xs, ys, zs, options)
-    if result is None:
-        raise FailedToSaveError(
-            f"gdal.Grid returned no dataset for algorithm {algorithm!r}."
-        )
+    bounds, size = (minx, miny, maxx, maxy), (out_w, out_h)
+    if metric == "spherical":
+        result = _grid_on_sphere(xs, ys, zs, bounds, size, output_srs, max_distance)
+    else:
+        result = _grid_planar(xs, ys, zs, bounds, size, output_srs, algorithm)
     return dataset_cls(result)
 
 

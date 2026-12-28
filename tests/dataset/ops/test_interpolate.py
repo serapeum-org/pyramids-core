@@ -794,3 +794,190 @@ class TestGridPointsFallbackBranch:
         layer = self._polygon_layer()
         with pytest.raises(FailedToSaveError, match="gdal.Grid returned no dataset"):
             grid_points(layer, "val", Dataset, cell_size=1.0)
+
+
+#: One pixel centred on 10 E, 50 N. Value 1 is 7.147 km to the east, value 2 is 8.896 km to the
+#: north, but in degrees value 2 is the closer one.
+NEAR = {
+    "x": [10.10, 10.00],
+    "y": [50.00, 50.08],
+    "z": [1.0, 2.0],
+    "algorithm": "nearest",
+    "cell_size": 0.1,
+    "bbox": (9.95, 49.95, 10.05, 50.05),
+    "epsg": 4326,
+}
+#: One pixel centred on 179.95 E, 0 N. Value 1 is 50 km away, value 2 is 7 km away on the other
+#: side of the dateline.
+DATELINE = {
+    "x": [179.50, -179.99],
+    "y": [0.0, 0.0],
+    "z": [1.0, 2.0],
+    "algorithm": "nearest",
+    "cell_size": 0.1,
+    "bbox": (179.90, -0.05, 180.00, 0.05),
+    "epsg": 4326,
+}
+
+
+def _nearest_by_haversine(ds: Dataset, x, y, z, max_distance) -> np.ndarray:
+    """What every pixel should hold, from its distance to every point and not from a tree."""
+    left, width, _, top, _, height = ds.geotransform
+    lon = np.radians(left + (np.arange(ds.columns) + 0.5) * width)[None, :, None]
+    lat = np.radians(top + (np.arange(ds.rows) + 0.5) * height)[:, None, None]
+    lam, phi = np.radians(x), np.radians(y)
+    a = (
+        np.sin((phi - lat) / 2) ** 2
+        + np.cos(lat) * np.cos(phi) * np.sin((lam - lon) / 2) ** 2
+    )
+    metres = 2 * 6_371_008.8 * np.arcsin(np.sqrt(a))
+    return np.where(
+        metres.min(axis=-1) <= max_distance, np.asarray(z)[a.argmin(axis=-1)], np.nan
+    )
+
+
+class TestSphericalNearest:
+    """`from_point_arrays(algorithm="nearest", metric="spherical")`."""
+
+    @pytest.mark.parametrize(
+        "case, metric, expected",
+        [
+            (NEAR, "planar", 2.0),
+            (NEAR, "spherical", 1.0),
+            (DATELINE, "planar", 1.0),
+            (DATELINE, "spherical", 2.0),
+        ],
+    )
+    def test_which_point_is_the_nearest(self, case, metric, expected):
+        """On the sphere the closest point on the ground wins, and the default stays planar."""
+        value = Dataset.from_point_arrays(**case, metric=metric).io.read_array().item()
+        assert value == expected
+        if metric == "planar":
+            assert Dataset.from_point_arrays(**case).io.read_array().item() == expected
+
+    @pytest.mark.parametrize("max_distance, expected", [(7000, np.nan), (7200, 1.0)])
+    def test_a_pixel_with_no_point_within_the_distance_is_no_data(
+        self, max_distance, expected
+    ):
+        """The nearest point is 7.147 km away."""
+        ds = Dataset.from_point_arrays(
+            **NEAR, metric="spherical", max_distance=max_distance
+        )
+        assert np.isnan(ds.no_data_value[0])
+        np.testing.assert_equal(ds.io.read_array().item(), expected)
+
+    @pytest.mark.parametrize("max_distance, expected", [(1.5e7, np.nan), (3e7, 5.0)])
+    def test_a_distance_beyond_a_quarter_of_the_earth(self, max_distance, expected):
+        """The point is on the other side of the earth, 20,015 km away.
+
+        A chord gets shorter again past that distance, so a limit of 30,000 km must not turn into
+        the chord of a smaller one.
+        """
+        ds = Dataset.from_point_arrays(
+            [180.0],
+            [0.0],
+            [5.0],
+            algorithm="nearest",
+            cell_size=0.1,
+            bbox=(-0.05, -0.05, 0.05, 0.05),
+            epsg=4326,
+            metric="spherical",
+            max_distance=max_distance,
+        )
+        np.testing.assert_equal(ds.io.read_array().item(), expected)
+
+    @pytest.mark.parametrize("limited", [False, True])
+    @pytest.mark.parametrize(
+        "west, south, east, north, max_distance",
+        [(5, 45, 15, 55, 2e4), (175, -10, 185, 10, 4e4), (-180, 60, 180, 90, 1e5)],
+        ids=["mid-latitude", "across the dateline", "around the pole"],
+    )
+    def test_every_pixel_against_all_the_distances(
+        self, monkeypatch, west, south, east, north, max_distance, limited
+    ):
+        """Random points give what a search through every distance gives, in blocks of rows too.
+
+        The limits leave some pixels of a row without a value and fill others.
+        """
+        rng = np.random.default_rng(2067)
+        x = rng.uniform(west, east, 500)
+        y = rng.uniform(south, north, 500)
+        x = np.where(x > 180, x - 360, x)
+        z = np.arange(500.0)
+        grid = {
+            "algorithm": "nearest",
+            "width": 40,
+            "height": 30,
+            "bbox": (west, south, east, north),
+            "epsg": 4326,
+            "metric": "spherical",
+            "max_distance": max_distance if limited else None,
+        }
+        whole = Dataset.from_point_arrays(x, y, z, **grid)
+        values = whole.io.read_array()
+        np.testing.assert_array_equal(
+            values,
+            _nearest_by_haversine(whole, x, y, z, max_distance if limited else np.inf),
+        )
+        missing = np.isnan(values)
+        assert (missing.any(axis=1) & ~missing.all(axis=1)).any() == limited
+        monkeypatch.setattr(interp_mod, "_PIXELS_PER_SEARCH", 7 * 40)
+        blocks = Dataset.from_point_arrays(x, y, z, **grid)
+        np.testing.assert_array_equal(blocks.io.read_array(), values)
+
+    def test_the_raster_is_laid_out_like_the_planar_one(self):
+        """Only the values may depend on the metric."""
+        size = {"algorithm": "nearest", "width": 7, "height": 5, "crs": "EPSG:4258"}
+        x, y, z = [3.0, 8.5, 6.0], [50.0, 52.0, 51.0], [1.0, np.nan, 3.0]
+        planar, spherical = (
+            Dataset.from_point_arrays(x, y, z, **size, metric=metric)
+            for metric in ("planar", "spherical")
+        )
+        for name in ("shape", "epsg", "dtype"):
+            assert getattr(spherical, name) == getattr(planar, name), name
+        assert spherical.geotransform == pytest.approx(planar.geotransform)
+        assert set(np.unique(spherical.io.read_array())) == {1.0, 3.0}
+
+    def test_the_planar_limit_that_the_error_points_to(self):
+        """Without `nodata=` GDAL fills a pixel out of reach with 0, which reads as a value."""
+        with pytest.raises(ValueError, match=r"radius1=\.\.:radius2=\.\.:nodata=\.\."):
+            Dataset.from_point_arrays(**NEAR, max_distance=7000)
+        algorithm = "nearest:radius1=0.05:radius2=0.05:nodata=-9999"
+        ds = Dataset.from_point_arrays(**{**NEAR, "algorithm": algorithm})
+        assert ds.io.read_array().item() == ds.no_data_value[0] == -9999
+
+    def test_a_geographic_crs_in_grads(self):
+        """EPSG:4807 counts 400 grads to the circle, so the same points have larger numbers."""
+        grads = {
+            **NEAR,
+            "x": np.divide(NEAR["x"], 0.9),
+            "y": np.divide(NEAR["y"], 0.9),
+            "bbox": tuple(np.divide(NEAR["bbox"], 0.9)),
+            "cell_size": 0.1 / 0.9,
+            "epsg": 4807,
+        }
+        for limit, expected in ((7000, np.nan), (7200, 1.0)):
+            ds = Dataset.from_point_arrays(
+                **grads, metric="spherical", max_distance=limit
+            )
+            np.testing.assert_equal(ds.io.read_array().item(), expected)
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"algorithm": "linear"}, "algorithm='nearest'"),
+            ({"algorithm": "nearest:radius1=1:radius2=1"}, "max_distance"),
+            ({"epsg": 3857}, "geographic"),
+            ({"epsg": None}, "geographic"),
+            ({"metric": "geodesic"}, "'planar' or 'spherical'"),
+            ({"metric": "planar", "max_distance": 7000}, "metric='spherical'"),
+            ({"max_distance": 0}, "positive"),
+            ({"max_distance": float("nan")}, "positive"),
+            ({"y": [50.0, 90.5]}, "latitude"),
+            ({"bbox": (9.95, 89.95, 10.05, 90.25)}, "latitude"),
+        ],
+    )
+    def test_what_the_sphere_cannot_answer_is_refused(self, changes, message):
+        """Every request that would otherwise be ignored or answered wrongly names its reason."""
+        with pytest.raises(ValueError, match=message):
+            Dataset.from_point_arrays(**{**NEAR, "metric": "spherical", **changes})
