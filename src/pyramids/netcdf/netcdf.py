@@ -46,6 +46,7 @@ from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
+    carry_band_packing,
     carry_packing,
 )
 from pyramids.base._plot_backends import (
@@ -97,6 +98,7 @@ from pyramids.netcdf._mdim import (
     needs_y_flip,
     no_data_value_of,
     open_mdarray,
+    repeated_dimension,
     scalar_no_data,
     scaled_axis_ascends,
     strip_netcdf_subdataset_prefix,
@@ -3072,6 +3074,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # (x_index, y_index) of the raster plane within the MDArray's dimensions, resolved by
         # _read_md_array. The eager materialize path needs them to rebuild the unreversed view.
         self._md_spatial_dims: tuple[int, int] | None = None
+        # The name two of the stored array's dimensions share, while `_raster` is a view of that
+        # array. GDAL cannot read a part of such a view (see _copy_whole_bands).
+        self._md_repeated_dim: str | None = None
         # True once the AsClassicDataset view has been replaced by a window-readable MEM raster
         # (see _materialize_md_view). Tracks the raster, so _update_inplace carries it over.
         self._md_view_materialized: bool = False
@@ -3265,6 +3270,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         is that raster, as the `epsg` setter passes it. Any other `src` drops it, so the variable
         stops streaming a reduction from its store and the replaced raster is not kept alive.
 
+        A variable whose raster is replaced also stops being a view of its file: it counts as
+        copied (`_md_view_materialized`), so a later window read keeps the values of `src`.
+
         The rebuild measures its geotransform and cell size from `src`, which is not the grid a
         collapsed spatial axis was stamped with, so `_restore_stamped_grid` runs once the
         snapshot is back: the stamp itself is in `preserved`, but the cell size derived from it
@@ -3281,7 +3289,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             "_md_y_flipped": self._md_y_flipped,
             "_md_x_flipped": self._md_x_flipped,
             "_md_spatial_dims": self._md_spatial_dims,
-            "_md_view_materialized": self._md_view_materialized,
+            # Says something about the raster, so it goes with a raster that is replaced.
+            "_md_repeated_dim": (
+                self._md_repeated_dim if src is self._raster else None
+            ),
+            # Another raster holds its own values. Without this the next window read would replace it
+            # with the file's, undoing a change made in place.
+            "_md_view_materialized": self._md_view_materialized
+            or src is not self._raster,
             "_geostationary_scaled": self._geostationary_scaled,
             "_md_array_dims": self._md_array_dims,
             "_band_dim_name": self._band_dim_name,
@@ -3742,7 +3757,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         result = ""
         try:
-            metadata = self.raster.GetMetadata() or {}
+            metadata = self._raster.GetMetadata() or {}
             # Only NC_GLOBAL attributes count. Stripping the prefix off every key
             # would let an `epsg` attribute on any *variable* in a foreign file
             # define the whole dataset's CRS.
@@ -3813,7 +3828,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # CF inference was a no-op on every container, masked only by the
             # variable-borrow that usually answers first.
             try:
-                group = self.raster.GetRootGroup()
+                group = self._raster.GetRootGroup()
             except (RuntimeError, AttributeError):
                 group = None
         return group
@@ -9634,25 +9649,32 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return cast("NetCDFBase", result)
 
     def _materialize_md_view(self) -> None:
-        """Replace a multidimensional ``AsClassicDataset`` view with a window-readable MEM raster.
+        """Replace a multidimensional `AsClassicDataset` view with a window-readable MEM raster.
 
-        A variable subset's backing raster is a GDAL multidimensional ``AsClassicDataset`` view (see
+        A variable subset's backing raster is a GDAL multidimensional `AsClassicDataset` view (see
         :meth:`_read_md_array`). When the raw Y axis is bottom-up, that view is a **reversed**
-        ``GetView("[::-1, ...]")``, and GDAL cannot service a partial-window read through a negative
-        step: it raises ``RuntimeError: arrayStartIdx[...] + (count-1)*arrayStep >= <dim>``. That
-        breaks every eager partial read -- the windowed curvilinear crop, ``resample``, ``to_crs`` and
-        the COG ``CreateCopy``. An unreversed view has no such problem.
+        `GetView("[::-1, ...]")`, and GDAL cannot service a partial-window read through a negative
+        step: it raises `RuntimeError: arrayStartIdx[...] + (count-1)*arrayStep >= <dim>`. That
+        breaks every eager partial read -- the windowed curvilinear crop, `resample`, `to_crs` and
+        the COG `CreateCopy`. An unreversed view has no such problem.
 
-        Copy the **unreversed** view into an in-memory ``MEM`` raster and apply the Y flip with NumPy,
+        Copy the **unreversed** view into an in-memory `MEM` raster and apply the Y flip with NumPy,
         so no read ever passes through the reversed view.
 
-        Idempotent; a no-op on a classic (non-multidim) subset. The lazy ``read_array(chunks=)`` path
+        A view of an array that repeats a dimension is replaced one whole band at a time instead
+        (:meth:`_copy_whole_bands`): GDAL ends the process when it reads a part of it.
+
+        Idempotent; a no-op on a classic (non-multidim) subset. The lazy `read_array(chunks=)` path
         reads from the file directly and never touches this view, so it stays fully lazy.
 
         Fails soft: when neither the raw-view rebuild nor the fallback copy yields a raster, the view
-        is left in place and ``_md_view_materialized`` stays ``False``, so callers that need a real
+        is left in place and `_md_view_materialized` stays `False`, so callers that need a real
         raster (notably :meth:`_normalize_geostationary_geotransform`) can warn rather than die on an
-        ``AttributeError`` from a ``None``.
+        `AttributeError` from a `None`.
+
+        Raises:
+            RuntimeError: The array repeats a dimension and its values cannot be read. This does
+                not fail soft, because the caller's next read of the view could end the process.
         """
         if self._md_view_materialized:
             return
@@ -9660,7 +9682,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # multidim file dataset (0 bands) and must never be copied here.
         if not (self._is_md_array and self._is_subset) or self._raster is None:
             return
-        mem = self._materialize_from_raw_view()
+        repeats = self._md_repeated_dim is not None
+        mem = self._copy_whole_bands() if repeats else self._materialize_from_raw_view()
         if mem is None:
             # Fallback: copy through the wrapper's own raster. A full read succeeds even on a
             # reversed view; only windowed reads are unavailable there.
@@ -9698,6 +9721,74 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
         self._md_view_materialized = True
+
+    def _raster_to_hand_out(self) -> gdal.Dataset:
+        """The backing raster, copied into memory first when a part of it cannot be read.
+
+        Only a variable that repeats a dimension is copied here. Any other view stays in place, so
+        that a small read of a large file reads only what it needs.
+        """
+        if self._md_repeated_dim is not None:
+            self._materialize_md_view()
+        return self._raster
+
+    def _copy_whole_bands(self) -> gdal.Dataset:
+        """Copy the view into `MEM` one whole band at a time.
+
+        For an array that repeats a dimension, `(time, level, level)`. When a read is resampled,
+        or does not start and end on the file's chunks, GDAL first caches that region in memory
+        (`AdviseRead`). Its netCDF driver creates the cached region's dimensions by name, is
+        refused the second one of a name, and then uses it, which ends the process (GDAL 3.13.3).
+        A whole band at full size always starts and ends on the chunks, so it goes straight to
+        the array.
+
+        The bands are read from the rows as stored and flipped in the copy. A reversed view gives
+        the same values far more slowly: 3.5 s against 0.01 s for 200 bands of 60 by 60.
+
+        Returns:
+            gdal.Dataset: The copy, with the wrapper's geotransform and each band's metadata.
+
+        Raises:
+            RuntimeError: A band cannot be read. The message names the variable and the dimension.
+        """
+        view = self._raster
+        # Holds the array too: the raw view does not outlive it.
+        raw = self._raw_view()
+        stored = view if raw is None else raw[1]
+        copy = gdal.GetDriverByName("MEM").Create(
+            "",
+            view.RasterXSize,
+            view.RasterYSize,
+            view.RasterCount,
+            view.GetRasterBand(1).DataType,
+        )
+        copy.SetMetadata(view.GetMetadata())
+        copy.SetGeoTransform(self._geotransform)
+        if view.GetSpatialRef() is not None:
+            copy.SetSpatialRef(view.GetSpatialRef())
+        for index in range(1, view.RasterCount + 1):
+            source, target = view.GetRasterBand(index), copy.GetRasterBand(index)
+            values, cause = None, None
+            try:
+                values = stored.GetRasterBand(index).ReadAsArray()
+            except RuntimeError as error:
+                cause = error
+            if values is None:
+                raise RuntimeError(
+                    f"could not read variable {self._source_var_name!r}. It uses the dimension "
+                    f"{self._md_repeated_dim!r} more than once, and GDAL cannot read a part of "
+                    "such a variable, so its values have to be read into memory first."
+                ) from cause
+            target.WriteArray(values)
+            target.SetDescription(source.GetDescription())
+            target.SetMetadata(source.GetMetadata())
+            target.SetUnitType(source.GetUnitType() or "")
+            if source.GetNoDataValue() is not None:
+                target.SetNoDataValue(source.GetNoDataValue())
+            carry_band_packing(source, target)
+        if raw is not None:
+            self._flip_bands_in_place(copy)
+        return copy
 
     def _materialize_from_raw_view(self) -> gdal.Dataset | None:
         """Copy the *unreversed* multidim view into MEM, applying any Y flip with NumPy.
@@ -9938,8 +10029,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _copy_raw_view(self) -> gdal.Dataset | None:
         """Rebuild the **unreversed** classic view of the source variable and copy it into MEM.
 
-        Returns ``None`` when the view cannot be rebuilt (no root group, no source variable,
-        unresolved spatial dimensions, unknown flips, or a failed open/copy).
+        Returns `None` when the view cannot be rebuilt (see :meth:`_raw_view`) or the copy fails.
+        """
+        raw = self._raw_view()
+        return (
+            None if raw is None else gdal.GetDriverByName("MEM").CreateCopy("", raw[1])
+        )
+
+    def _raw_view(self) -> tuple[gdal.MDArray, gdal.Dataset] | None:
+        """The **unreversed** classic view of the source variable, with the array behind it.
+
+        Returns:
+            tuple[gdal.MDArray, gdal.Dataset] | None: The array and its view. Keep both for as
+            long as the view is read. `None` when the view cannot be rebuilt: no root group, no
+            source variable, unresolved spatial dimensions, unknown flips, or a failed open.
         """
         result = None
         rg = self._gdal_rg_ref
@@ -9951,22 +10054,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if rg is not None and var is not None and spatial is not None and flips_known:
             x_index, y_index = spatial
             try:
-                # Bind the MDArray to a local: AsClassicDataset returns a view whose C++ backing is
-                # owned by the MDArray and the root group. A bare
-                # `rg.OpenMDArray(var).AsClassicDataset(...)` frees the MDArray's SWIG wrapper at the
-                # end of that statement, leaving the view dangling for the CreateCopy below (segfault
-                # on Windows) -- the same trap _read_md_array documents. `raw_arr` stays referenced
-                # until the copy completes, so the view outlives every read from it.
+                # AsClassicDataset returns a view whose C++ backing is owned by the MDArray and the
+                # root group. A bare `rg.OpenMDArray(var).AsClassicDataset(...)` frees the
+                # MDArray's SWIG wrapper at the end of that statement, leaving the view dangling
+                # for whoever reads it (segfault on Windows) -- the same trap _read_md_array
+                # documents. So the array is returned with the view.
                 raw_arr = open_mdarray(rg, var)
-                raw_view = (
-                    None
-                    if raw_arr is None
-                    else raw_arr.AsClassicDataset(x_index, y_index, rg)
-                )
+                if raw_arr is not None:
+                    raw_view = raw_arr.AsClassicDataset(x_index, y_index, rg)
+                    result = None if raw_view is None else (raw_arr, raw_view)
             except (RuntimeError, AttributeError):
-                raw_view = None
-            if raw_view is not None:
-                result = gdal.GetDriverByName("MEM").CreateCopy("", raw_view)
+                result = None
         return result
 
     def _flip_bands_in_place(self, target: gdal.Dataset) -> None:
@@ -12280,6 +12378,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 cube._md_y_flipped = y_flipped
                 cube._md_x_flipped = x_flipped
                 cube._md_spatial_dims = spatial_dim_indices
+                # Of the array as stored: `md_arr_ref` may be a reversed view, which renames.
+                cube._md_repeated_dim = repeated_dimension(
+                    open_mdarray(rg_ref, variable_name)
+                )
                 # _read_md_array flips the data lazily and GDAL usually corrects the geotransform,
                 # but a spatial dim with no indexing variable (e.g. WRF "south_north") can leave it
                 # wrong; fix it on the wrapper (no data copy).
@@ -12410,26 +12512,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if isinstance(cube, NetCDFBase) and not cube._is_geostationary():
             real_gt = self._coordinate_derived_geotransform(cube)
-            if real_gt is not None:
-                # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view,
-                # which GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure
-                # (the same view limitation `_materialize_md_view` works around). The VRT is still
-                # produced and correctly georeferenced, so silence that one known-harmless error
-                # rather than forcing an eager full read here; a genuine failure still yields
-                # `vrt is None` and skips the correction. See issue #628.
-                with gdal.quiet_errors():
-                    vrt = gdal.Translate("", cube._raster, format="VRT")
-                if vrt is not None:
-                    vrt.SetGeoTransform(list(real_gt))
-                    if cube.epsg:
-                        vrt.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
-                    # The VRT reads through the MDArray view, so keep that view alive.
-                    cube._view_source = cube._raster
-                    cube._raster = vrt
-                    cube._derived_geotransform = None
-                    cube._geotransform = real_gt
-                    cube._cell_size = GeoTransform(*real_gt).cell_size
+            # A view that repeats a dimension stays as it is: it is copied before any part of it is
+            # read, and the copy takes its geotransform from the wrapper. Until then `repr`, which
+            # describes the raster, shows none.
+            if real_gt is not None and (
+                cube._md_repeated_dim is not None
+                or self._georeference_in_vrt(cube, real_gt)
+            ):
+                cube._derived_geotransform = None
+                cube._geotransform = real_gt
+                cube._cell_size = GeoTransform(*real_gt).cell_size
         return cube
+
+    @staticmethod
+    def _georeference_in_vrt(cube: NetCDFBase, real_gt: tuple) -> bool:
+        """Put a VRT that carries `real_gt` over the view behind `cube`.
+
+        Args:
+            cube: The variable, edited in place.
+            real_gt: The geotransform its coordinates give.
+
+        Returns:
+            bool: `False` when GDAL could not build the VRT, and the view is left in place.
+        """
+        # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view, which
+        # GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure (the same
+        # view limitation `_materialize_md_view` works around). The VRT is still produced and
+        # correctly georeferenced, so silence that one known-harmless error rather than forcing an
+        # eager full read here; a genuine failure still yields `vrt is None` and skips the
+        # correction. See issue #628.
+        with gdal.quiet_errors():
+            vrt = gdal.Translate("", cube._raster, format="VRT")
+        if vrt is not None:
+            vrt.SetGeoTransform(list(real_gt))
+            if cube.epsg:
+                vrt.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
+            # The VRT reads through the MDArray view, so keep that view alive.
+            cube._view_source = cube._raster
+            cube._raster = vrt
+        return vrt is not None
 
     def _first_coordinate(self, candidates: tuple[str, ...]) -> tuple[Any, str | None]:
         """The first readable coordinate variable among `candidates`, with the name it was found under.

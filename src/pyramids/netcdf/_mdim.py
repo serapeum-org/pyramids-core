@@ -78,6 +78,46 @@ def root_group(ds: gdal.Dataset, *, required: bool = False) -> gdal.Group | None
     return rg
 
 
+def repeated_dimension(md_arr: gdal.MDArray | None) -> str | None:
+    """The name that two of an array's dimensions share, or `None` when all differ.
+
+    An averaging kernel or a covariance matrix has one: `(time, level, level)`. GDAL's netCDF
+    driver ends the process when it reads a part of such an array through a classic view, so a
+    caller that is about to hand one out has to know. The driver trips on the short name, so two
+    dimensions of nested groups, `/level` and `/g/level`, count as a repeat too.
+
+    Ask it about the array as stored. A view that reverses an axis renames the dimension, which
+    hides the repeat and not the defect.
+
+    Args:
+        md_arr: The array as `open_mdarray` returns it, `None` included.
+
+    Returns:
+        str | None: The first name that comes back.
+
+    Examples:
+        - A kernel on two levels per time step repeats `level`:
+            ```python
+            >>> from osgeo import gdal
+            >>> from pyramids.netcdf._mdim import repeated_dimension
+            >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+            >>> root = store.GetRootGroup()
+            >>> time = root.CreateDimension("time", None, None, 2)
+            >>> level = root.CreateDimension("level", None, None, 4)
+            >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+            >>> kernel = root.CreateMDArray("kernel", [time, level, level], number)
+            >>> repeated_dimension(kernel)
+            'level'
+            >>> profile = root.CreateMDArray("profile", [time, level], number)
+            >>> print(repeated_dimension(profile))
+            None
+
+            ```
+    """
+    names = [] if md_arr is None else [dim.GetName() for dim in md_arr.GetDimensions()]
+    return next((name for name in names if names.count(name) > 1), None)
+
+
 def open_mdarray(rg: gdal.Group, name: str) -> gdal.MDArray | None:
     """Open an MDArray by name, returning ``None`` instead of raising.
 

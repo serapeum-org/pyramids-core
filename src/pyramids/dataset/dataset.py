@@ -1940,6 +1940,15 @@ class Dataset(RasterBase):
         """
         return None
 
+    def _raster_to_hand_out(self) -> gdal.Dataset:
+        """What `raster` returns: the backing raster, for a caller that may read any part of it.
+
+        Hook overridden by `NetCDFBase`, for the variables GDAL cannot read a part of. Code of this
+        class that only looks at the raster (its bands' types, its projection, its metadata) uses
+        `_raster`, so that describing a file never reads its values.
+        """
+        return self._raster
+
     def _read_block(self, *args, **kwargs):
         """Facade — concrete override of the abstract :meth:`RasterBase._read_block`."""
         return self.io._read_block(*args, **kwargs)
@@ -1987,7 +1996,7 @@ class Dataset(RasterBase):
         """
         names: list[str] = []
         for i in range(1, self.band_count + 1):
-            band = self.raster.GetRasterBand(i)
+            band = self._raster.GetRasterBand(i)
             if band.GetDescription():
                 names.append(band.GetDescription())
             else:
@@ -2009,7 +2018,7 @@ class Dataset(RasterBase):
         `_Spatial._get_crs` returns the projection as GDAL reports it; this
         override adds the CF inference on top, so the two bodies differ.
         """
-        crs = str(self.raster.GetProjection())
+        crs = str(self._raster.GetProjection())
         cached: str | None = getattr(self, "_cf_crs_cache", None)
         if not crs and cached is not None:
             # Memoised: the scan below walks the whole metadata dict, and `.crs`
@@ -2037,7 +2046,7 @@ class Dataset(RasterBase):
         Returns:
             str: WGS 84 WKT when the evidence says geographic, otherwise ``""``.
         """
-        metadata = self.raster.GetMetadata() or {}
+        metadata = self._raster.GetMetadata() or {}
         evidence_names, axis_names, vertical_names = self._classify_cf_variables(
             metadata
         )
@@ -2177,8 +2186,8 @@ class Dataset(RasterBase):
         """
         result: Bbox | None = None
         try:
-            geotransform = self.raster.GetGeoTransform()
-            columns, rows = self.raster.RasterXSize, self.raster.RasterYSize
+            geotransform = self._raster.GetGeoTransform()
+            columns, rows = self._raster.RasterXSize, self._raster.RasterYSize
         except (RuntimeError, AttributeError):
             geotransform = None
         # GDAL hands back the identity transform for a raster that has none; its
@@ -2288,7 +2297,7 @@ class Dataset(RasterBase):
         """
         info = "<Dataset: closed>"
         if self._raster is not None:
-            info = redact_credentials(str(gdal.Info(self.raster)))
+            info = redact_credentials(str(gdal.Info(self._raster)))
         return info
 
     # numpy would otherwise treat a Dataset as an opaque object and broadcast
@@ -3246,8 +3255,34 @@ class Dataset(RasterBase):
 
     @property
     def raster(self) -> gdal.Dataset:
-        """Base GDAL Dataset (read-only)."""
-        return super().raster
+        """Base GDAL Dataset (read-only).
+
+        For a NetCDF variable that uses one dimension twice, such as `(time, level, level)`, this
+        is a copy in memory, made the first time it is asked for. GDAL ends the process when it
+        reads a part of the original.
+
+        Returns:
+            gdal.Dataset: The raster, or `None` once the dataset is closed.
+
+        Raises:
+            RuntimeError: Such a NetCDF variable cannot be read into memory.
+
+        Examples:
+            - Ask GDAL for something this class has no member for:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> ds = Dataset.from_array(
+              ...     np.arange(12.0).reshape(3, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
+              ... )
+              >>> ds.raster.GetRasterBand(1).ReadAsArray(1, 0, 2, 2).tolist()
+              [[1.0, 2.0], [5.0, 6.0]]
+
+              ```
+        """
+        return self._raster_to_hand_out()
 
     @property
     def rows(self) -> int:
@@ -3820,7 +3855,8 @@ class Dataset(RasterBase):
     def gdal_dtype(self):
         """Data Type."""
         return [
-            self.raster.GetRasterBand(i).DataType for i in range(1, self.band_count + 1)
+            self._raster.GetRasterBand(i).DataType
+            for i in range(1, self.band_count + 1)
         ]
 
     @property

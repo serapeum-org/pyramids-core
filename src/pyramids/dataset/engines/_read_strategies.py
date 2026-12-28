@@ -225,7 +225,7 @@ class EagerRead(ReadStrategy):
             every band without re-parsing its dimensions here.
             """
             if window is None:
-                plane = io._ds._iloc(index).ReadAsArray()
+                plane = io._ds._iloc(index, whole=True).ReadAsArray()
             else:
                 plane = io._read_block(index, window)
             return plane

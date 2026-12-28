@@ -119,7 +119,7 @@ class _Georef(_Engine["Dataset"]):
 
                 ```
         """
-        return [GroundControlPoint.from_gdal(gcp) for gcp in self._ds.raster.GetGCPs()]
+        return [GroundControlPoint.from_gdal(gcp) for gcp in self._ds._raster.GetGCPs()]
 
     @property
     def gcp_count(self: _Georef) -> int:
@@ -128,7 +128,7 @@ class _Georef(_Engine["Dataset"]):
         Returns:
             int: the GCP count.
         """
-        return cast(int, self._ds.raster.GetGCPCount())
+        return cast(int, self._ds._raster.GetGCPCount())
 
     @property
     def gcp_projection(self: _Georef) -> str | None:
@@ -137,8 +137,8 @@ class _Georef(_Engine["Dataset"]):
         Returns:
             str | None: the GCP-projection WKT, else ``None``.
         """
-        wkt = self._ds.raster.GetGCPProjection()
-        return wkt if self._ds.raster.GetGCPCount() else None
+        wkt = self._ds._raster.GetGCPProjection()
+        return wkt if self._ds._raster.GetGCPCount() else None
 
     @property
     def has_gcps(self: _Georef) -> bool:
@@ -147,7 +147,7 @@ class _Georef(_Engine["Dataset"]):
         Returns:
             bool: whether any GCP is attached.
         """
-        return cast(int, self._ds.raster.GetGCPCount()) > 0
+        return cast(int, self._ds._raster.GetGCPCount()) > 0
 
     @property
     def rpcs(self: _Georef) -> dict[str, str] | None:
@@ -175,7 +175,7 @@ class _Georef(_Engine["Dataset"]):
 
                 ```
         """
-        metadata = self._ds.raster.GetMetadata("RPC")
+        metadata = self._ds._raster.GetMetadata("RPC")
         return metadata or None
 
     @property
@@ -185,7 +185,7 @@ class _Georef(_Engine["Dataset"]):
         Returns:
             bool: whether an RPC sensor model is attached.
         """
-        return bool(self._ds.raster.GetMetadata("RPC"))
+        return bool(self._ds._raster.GetMetadata("RPC"))
 
     def set_rpcs(self: _Georef, rpc: Mapping[str, str | float]) -> None:
         """Attach rational-polynomial coefficients (an RPC sensor model).

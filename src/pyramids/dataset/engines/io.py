@@ -3842,7 +3842,7 @@ class _IO(_Engine["Dataset"]):
         """Number of the overviews for each band."""
         overview_number = []
         for i in range(self._ds.band_count):
-            overview_number.append(self._ds._iloc(i).GetOverviewCount())
+            overview_number.append(self._ds._iloc(i, whole=True).GetOverviewCount())
         return overview_number
 
     def _has_nowhere_for_an_overview_sidecar(self) -> bool:
