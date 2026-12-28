@@ -275,10 +275,6 @@ _NOT_DRIVEN = {
     "nc export combine-kerchunk": _NO_BACKEND,
 }
 
-# Verbs that take a wrong index for a right one. `MeshDataset.drop_isel` wraps an index at the number of steps, so
-# 999 drops step 0 of 3. The case turns red once that is fixed, and the entry goes.
-_ACCEPTS_A_WRONG_INDEX = {"mesh advanced drop-isel"}
-
 # Verbs that ask for the plotting extra before they look at the band.
 _NEEDS_PLOTTING = {
     "raster export image",
@@ -470,8 +466,6 @@ def _marks(verb: str) -> list[pytest.MarkDecorator]:
     marks = []
     if verb in _NEEDS_PLOTTING:
         marks.append(pytest.mark.plot)
-    if verb in _ACCEPTS_A_WRONG_INDEX:
-        marks.append(pytest.mark.xfail(strict=True, reason="takes a wrong index"))
     return marks
 
 
@@ -718,10 +712,6 @@ def test_the_lookup_table_covers_the_cli_surface():
         f"{_MINIMUM_LOOKUP_VERBS}"
     )
     assert {verb.split()[0] for verb in driven} == set(_SOURCES)
-    exceptions = {
-        *_NOT_DRIVEN,
-        *_ACCEPTS_A_WRONG_INDEX,
-        *_NEEDS_PLOTTING,
-    }
+    exceptions = {*_NOT_DRIVEN, *_NEEDS_PLOTTING}
     stale = exceptions - set(_LOOKUP_TABLE)
     assert not stale, f"these verbs are gone or look nothing up any more: {stale}"

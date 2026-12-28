@@ -1201,6 +1201,26 @@ def _static_from(
     )
 
 
+def _refuse_mask(selector: Any, operation: str) -> None:
+    """Refuse a true/false mask where positions are expected.
+
+    `True` and `False` convert to 1 and 0, so a mask would pick those two positions again and again
+    instead of the ones it marks.
+
+    Args:
+        selector: What the caller passed: a position, a `slice` or a sequence.
+        operation: The method, named in the message.
+
+    Raises:
+        TypeError: `selector` is a boolean, or holds booleans only.
+    """
+    if not isinstance(selector, slice) and np.asarray(selector).dtype == np.bool_:
+        raise TypeError(
+            f"{operation} takes positions, not a true/false mask. Use np.flatnonzero(mask) for the "
+            f"positions a mask marks."
+        )
+
+
 def _collapse_variable_to_step(var: MeshVariable, index: int) -> MeshVariable:
     """One time step of a temporal variable, as a static (time-collapsed) variable.
 

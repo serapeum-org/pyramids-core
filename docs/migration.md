@@ -1497,6 +1497,15 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**`MeshDataset.drop_isel` refuses a step that does not exist.** On a mesh with three steps, `drop_isel(999)` used to
+drop step 0, and `drop_isel(4)` step 1. An index outside the time axis now raises `IndexError`, as `selection.isel` and
+`NetCDFBase.drop_isel` do, and `mesh advanced drop-isel` exits 1. Negative and repeated indices work as before
+([#2096](https://github.com/serapeum-org/pyramids-core/issues/2096)).
+
+`drop_isel`, `selection.isel` and `selection.isel_layer` on a mesh also refuse a true/false mask with `TypeError`. They
+read `True` and `False` as positions 1 and 0, so `drop_isel([True, False, False])` dropped steps 0 and 1. Pass
+`np.flatnonzero(mask)`.
+
 **A mesh refuses `Footprint(band=...)` and `Footprint(max_samples=...)`.** `mesh.io.to_stac_item` used to ignore both
 when it outlined the data (`mode="data"`), so the item looked as if they had been applied. They now raise `ValueError`.
 Remove them, and choose the data to outline with `variable_name`. A raster is not affected

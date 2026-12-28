@@ -161,6 +161,7 @@ from pyramids.netcdf.ugrid.models import (
     _collapse_variable_to_step,
     _default_dimensions,
     _fitted_dimensions,
+    _refuse_mask,
     _require_one_time_length,
     _static_from,
     _variable_time_coord,
@@ -5127,7 +5128,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _select_elements(
         self, element: int | slice | list[int] | np.ndarray
     ) -> MeshDataset:
-        """Keep the faces at ``element`` positions, renumbering the mesh around them.
+        """Keep the faces at `element` positions, renumbering the mesh around them.
 
         The element axis is the mesh's own axis, so selecting along it is a *topology* change,
         not a slice: the kept faces' nodes are renumbered compactly and the edges filtered, the
@@ -5135,16 +5136,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         (:func:`pyramids.netcdf.ugrid.spatial.subset_mesh_by_faces`) rather than re-deriving it.
 
         Args:
-            element: An ``int`` face index, a ``slice``, or a sequence of face indices.
+            element: An `int` face index, a `slice`, or a sequence of face indices.
 
         Returns:
             MeshDataset: A new dataset whose mesh holds only the selected faces.
 
         Raises:
             IndexError: A face index is out of range for this mesh. A negative index counts
-                from the end, so ``-1`` is the last face.
+                from the end, so `-1` is the last face.
+            TypeError: `element` is a true/false mask.
         """
         count = self._require_mesh2d("element selection (isel(element=...))").n_face
+        _refuse_mask(element, "isel(element=...)")
         if isinstance(element, slice):
             faces = [int(i) for i in np.arange(count)[element]]
         else:
@@ -5189,21 +5192,55 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._rebuild(new_vars)
 
     def drop_isel(self, indices: int | list[int] | np.ndarray) -> MeshDataset:
-        """Drop the time steps at ``indices`` by position, keeping the rest.
+        """Drop the time steps at `indices` by position, keeping the rest.
 
         Args:
-            indices: A step position, or a sequence of them, to drop (negative indices
-                count from the end).
+            indices: A step position, or a sequence of them, to drop. A negative one counts from
+                the end, a repeated one counts once, and an empty sequence drops nothing.
 
         Returns:
             MeshDataset: A new dataset without the dropped steps.
 
         Raises:
             ValueError: No variable has a time dimension.
+            IndexError: A position is outside the time dimension. Nothing is dropped then, even if
+                the other positions exist.
+            TypeError: `indices` is a true/false mask, whose values are not positions.
+
+        Examples:
+            - Drop the first and the last of three steps, then ask for a step that does not exist:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.arange(6.0).reshape(3, 2)},
+                ... )
+                >>> mesh.drop_isel([0, -1])["depth"].data.tolist()
+                [[2.0, 3.0]]
+                >>> mesh.drop_isel(3)
+                Traceback (most recent call last):
+                    ...
+                IndexError: index 3 is out of range for the time dimension of length 3. Valid indices are -3 to 2.
+
+                ```
+
+        See Also:
+            pyramids.netcdf.NetCDFBase.drop_isel: The raster method, which names the dimension.
         """
         length = self._time_length("drop_isel")
-        drop = {int(i) % length for i in np.atleast_1d(np.asarray(indices))}
-        keep = np.array([i for i in range(length) if i not in drop], dtype=np.intp)
+        _refuse_mask(indices, "drop_isel")
+        positions = [int(i) for i in np.atleast_1d(np.asarray(indices))]
+        outside = [i for i in positions if not -length <= i < length]
+        if outside:
+            raise IndexError(
+                f"index {outside[0]} is out of range for the time dimension of length {length}. "
+                f"Valid indices are {-length} to {length - 1}."
+            )
+        dropped = {i % length for i in positions}
+        keep = np.array([i for i in range(length) if i not in dropped], dtype=np.intp)
         return self._select_steps(keep)
 
     def _squeeze_impl(self) -> MeshDataset:
