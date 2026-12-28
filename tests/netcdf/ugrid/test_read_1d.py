@@ -6,6 +6,7 @@ variables are scalars, which GDAL leaves out of its listing, and the nodes are l
 
 from __future__ import annotations
 
+import gc
 import warnings
 
 import numpy as np
@@ -353,6 +354,20 @@ class TestBranchLayer:
             meshes = MeshDataset.read_all(path)
         assert list(meshes) == ["mesh1d"]
         assert meshes["mesh1d"].network.n_branch == 1
+
+    def test_read_all_lets_go_of_the_file(self, path):
+        """The refusal of the layer kept the file open, and Windows then refuses to delete it.
+
+        Test scenario:
+            The garbage collector would let go of it at some point, so it is off during the read.
+        """
+        gc.disable()
+        try:
+            MeshDataset.read_all(path)
+            path.unlink()
+        finally:
+            gc.enable()
+        assert not path.exists()
 
     def test_naming_the_layer_says_what_it_lacks(self, path):
         """`mesh_names` lists the layer, but it is no mesh."""

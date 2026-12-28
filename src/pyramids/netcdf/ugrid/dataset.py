@@ -663,15 +663,17 @@ class MeshDataset(_MeshFacades):
                 reported: it is in the result.
         """
         result: dict[str, MeshDataset] = {}
-        refused: dict[str, Exception] = {}
+        # The text and not the exception: its traceback would keep the GDAL dataset, and with it the
+        # file, open after the call.
+        refused: dict[str, str] = {}
         names = cls._ugrid_netcdf_mesh_names(path, wrap_unreadable)
         for name in names:
             try:
                 result[name] = cls._read_ugrid_netcdf(path, name, wrap_unreadable, lazy)
             except NoMeshTopologyError as error:
-                refused[name] = error
+                refused[name] = str(error)
         if not result:
-            raise NoMeshTopologyError(" ".join(str(why) for why in refused.values()))
+            raise NoMeshTopologyError(" ".join(refused.values()))
         carried = {
             mesh._topology_info.coordinate_space
             for mesh in result.values()
@@ -683,7 +685,7 @@ class MeshDataset(_MeshFacades):
                 if plugin is not None:
                     result[name] = _read_through_driver(plugin, path, name, cls, lazy)
             except UnsupportedMeshFormatError as error:
-                refused[name] = error
+                refused[name] = str(error)
             if name not in result:
                 warnings.warn(
                     f"read_all() left out the mesh {name!r}. {refused[name]}",
