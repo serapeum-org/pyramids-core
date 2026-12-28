@@ -352,8 +352,11 @@ def test_the_stac_entry_points_resolve_their_option_objects():
             )
 
     search = _read("stac/search.py")
-    assert "sortby=sortby" not in search and search.count("_resolve_criteria(") == 3, (
+    assert "sortby=sortby" not in search, (
         "stac/search.py passes the search keywords on one by one; pass `criteria=` instead (#2048)."
+    )
+    assert search.count("_resolve_criteria(") == 3, (
+        "`search` and `item_search` should each call the one `_resolve_criteria` (#2048)."
     )
 
 
