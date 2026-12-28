@@ -116,6 +116,18 @@ def _set_crs_then_read(variable: Any) -> np.ndarray:
     return variable.read_array(window=[1, 2, 5, 3])
 
 
+def _change_then_read(variable: Any) -> np.ndarray:
+    """A window read after a change made in place, which puts another raster under the variable."""
+    variable.analysis.apply(lambda values: values * 0 + 7, inplace=True)
+    return variable.read_array(window=[1, 2, 5, 3])
+
+
+def _change_then_save(variable: Any) -> np.ndarray:
+    """The file written after a change made in place."""
+    variable.analysis.apply(lambda values: values * 0 + 7, inplace=True)
+    return _saved(variable.to_file)
+
+
 POINTS = gpd.GeoDataFrame(geometry=[Point(33.1, 12.1), Point(36.2, 15.3)], crs=4326)
 AREA = gpd.GeoDataFrame(geometry=[box(32.0, 12.0, 37.0, 16.0)], crs=4326)
 OTHER_GRID = GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326)
@@ -158,6 +170,8 @@ OPERATIONS: dict[str, Callable[[Any], Any]] = {
     "to_polygons": lambda v: len(v.vector.to_polygons()),
     "contour": lambda v: len(v.vector.contour(interval=20)),
     "epsg, then a window": _set_crs_then_read,
+    "a change in place, then a window": _change_then_read,
+    "a change in place, then to_file": _change_then_save,
     "assign_coords, then a window": lambda v: v.assign_coords(
         **{v._band_dim_names[0]: [7.0, 8.0, 9.0]}
     ).read_array(window=[1, 2, 5, 3]),
@@ -434,12 +448,18 @@ class TestTheRasterHandedOut:
         relabelled = variable.assign_coords(k=[7.0, 8.0, 9.0])
         assert relabelled._raster.GetDriver().ShortName == "MEM"
 
-    def test_values_changed_in_place_are_not_taken_from_the_file_again(self, gridded):
-        """The raster is no longer the view, so nothing is left to guard."""
-        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+    @pytest.mark.parametrize("file", [0, 1], ids=["repeated", "ordinary"])
+    def test_a_change_in_place_is_not_taken_from_the_file_again(
+        self, gridded, copies, file
+    ):
+        """A window read brought back the file's values, or ended the process for a repeat."""
+        variable = NetCDF.read_file(gridded[file]).get_variable("v")
         variable.analysis.apply(lambda values: values * 0 + 7, inplace=True)
         assert variable._md_repeated_dim is None
-        assert np.nanmax(variable.raster.GetRasterBand(1).ReadAsArray()) == 7
+        assert variable._md_view_materialized, "a window read would take the file's"
+        assert np.nanmax(variable.read_array(window=[1, 2, 5, 3])) == 7
+        assert np.nanmax(variable.read_array()) == 7
+        assert copies == []
 
     @pytest.mark.parametrize("cause", [None, RuntimeError("disk")])
     def test_values_that_cannot_be_read_are_reported(self, gridded, monkeypatch, cause):

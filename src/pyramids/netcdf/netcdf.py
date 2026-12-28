@@ -3290,7 +3290,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             "_md_repeated_dim": (
                 self._md_repeated_dim if src is self._raster else None
             ),
-            "_md_view_materialized": self._md_view_materialized,
+            # Another raster holds its own values. Without this the next window read would replace it
+            # with the file's, undoing a change made in place.
+            "_md_view_materialized": self._md_view_materialized
+            or src is not self._raster,
             "_geostationary_scaled": self._geostationary_scaled,
             "_md_array_dims": self._md_array_dims,
             "_band_dim_name": self._band_dim_name,
@@ -12507,7 +12510,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if isinstance(cube, NetCDFBase) and not cube._is_geostationary():
             real_gt = self._coordinate_derived_geotransform(cube)
             # A view that repeats a dimension stays as it is: it is copied before any part of it is
-            # read, and the copy takes its geotransform from the wrapper.
+            # read, and the copy takes its geotransform from the wrapper. Until then `repr`, which
+            # describes the raster, shows none.
             if real_gt is not None and (
                 cube._md_repeated_dim is not None
                 or self._georeference_in_vrt(cube, real_gt)
