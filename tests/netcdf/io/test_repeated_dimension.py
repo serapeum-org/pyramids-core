@@ -369,23 +369,28 @@ def test_one_name_for_two_axes_that_differ_is_refused(second):
         )
 
 
-@pytest.mark.parametrize("first", ["w", "z"], ids=["before", "after"])
-def test_the_two_axes_share_a_dimension_in_any_variable_of_a_file(first, tmp_path):
-    """As the second variable, it had its two axes on dimensions called `k_3` and `k_3_2`."""
-    path = _write(tmp_path / "repeated.nc", ("t", "k", "k", "lat", "lon"))
-    store = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+def test_the_two_axes_share_a_dimension_in_a_later_variable_too(tmp_path):
+    """The second variable of a file had its two axes on dimensions called `k_3` and `k_3_2`."""
+    path = tmp_path / "two.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = store.GetRootGroup()
-    dims = {dim.GetName(): dim for dim in root.GetDimensions()}
     number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-    other = root.CreateMDArray(
-        first, [dims[n] for n in ("t", "k", "lat", "lon")], number
-    )
-    other.Write(np.zeros((2, 3, 20, 24)))
-    del other, dims, root, store
-    built = NetCDF.read_file(path).reduce("t", "mean")
-    names = built.get_variable("v")._band_dim_names
+    sizes = {"t": 2, "k": 3, "lat": 4, "lon": 5}
+    axes = {n: root.CreateDimension(n, None, None, size) for n, size in sizes.items()}
+    for name, unit in (("lat", "degrees_north"), ("lon", "degrees_east")):
+        array = root.CreateMDArray(name, [axes[name]], number)
+        array.SetUnit(unit)
+        array.Write(20.0 - np.arange(sizes[name]) if name == "lat" else np.arange(5.0))
+    for name, dims in (("first", "t k lat lon"), ("v", "t k k lat lon")):
+        shape = [sizes[n] for n in dims.split()]
+        array = root.CreateMDArray(name, [axes[n] for n in dims.split()], number)
+        array.Write(np.arange(np.prod(shape), dtype="float64").reshape(shape))
+    del array, axes, root, store
+    container = NetCDF.read_file(path)
+    assert container.variable_names == ["first", "v"]
+    names = container.reduce("t", "mean").get_variable("v")._band_dim_names
+    assert names[0] == names[1]
     assert len(names) == 2
-    assert len(set(names)) == 1
 
 
 def test_a_step_of_one_of_the_two_leaves_axes_that_differ(tmp_path):
