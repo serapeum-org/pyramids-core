@@ -345,3 +345,15 @@ class TestCurvilinearParity:
         payload = json.loads(capsys.readouterr().out)
         assert payload["curvilinear"] is True
         assert len(payload["lon_shape"]) == 2
+
+    def test_a_regular_grid_has_no_shapes_in_json(self, capsys):
+        """A grid with 1-D axes is reported as not curvilinear, with exit code 0.
+
+        Args:
+            capsys: Captures stdout.
+        """
+        source = str(_DATA / "none__4v__1d3-3d1__geog__y-asc.nc")
+        argv = ["nc", "inspect", "curvilinear-coords", source, "--json"]
+        assert main([*argv, "--var", "precipitation"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload == {"variable": "precipitation", "curvilinear": False}

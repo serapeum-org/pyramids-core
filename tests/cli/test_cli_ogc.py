@@ -287,6 +287,18 @@ class TestOwnFlags:
         assert _fetch(command, tmp_path, "--resolution", "0.5") == 0
         assert calls[0][1]["bbox"].resolution == 0.5
 
+    def test_a_flag_given_as_zero_is_not_taken_for_a_missing_one(self, calls, tmp_path):
+        """The library gets the zero, and decides what it means.
+
+        Args:
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch("wcs", tmp_path, "--resolution", "0", "--timeout", "0") == 0
+        service, keywords, _ = calls[0]
+        assert service.timeout == 0.0
+        assert keywords["bbox"].resolution == 0.0
+
     @pytest.mark.parametrize("command", ["wms", "wcs", "wmts"])
     def test_the_box_can_be_in_another_crs(self, command, calls, tmp_path):
         """`--crs` is carried by the window object.
