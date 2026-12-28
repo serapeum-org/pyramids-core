@@ -322,7 +322,10 @@ def test_looking_at_a_file_reads_no_kernel(files, plane, copies):
     assert all(described)
     assert variable.analysis.mask_flags().nodata
     georef = variable.georef
-    assert not (georef.has_gcps or georef.gcps or georef.gcp_count or georef.has_rpcs)
+    assert georef.gcps == []
+    assert georef.gcp_count == 0
+    assert not georef.has_gcps
+    assert not georef.has_rpcs
     assert georef.gcp_projection is None
     assert georef.rpcs is None
     assert bands.color_table.empty
