@@ -33,7 +33,11 @@ from pyramids.base._domain import (
 from pyramids.base._dtypes import (
     gdal_to_numpy_type,
 )
-from pyramids.base._packing import STORED_VALUE_TAGS, _is_identity_packing
+from pyramids.base._packing import (
+    STORED_VALUE_TAGS,
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
@@ -553,6 +557,14 @@ def _carry_band_info(
 def _bands(source: gdal.Dataset) -> list[gdal.Band]:
     """The bands of a raster, in order."""
     return [source.GetRasterBand(i) for i in range(1, source.RasterCount + 1)]
+
+
+def _is_packed(source: gdal.Dataset) -> bool:
+    """Whether a band holds counts, which its scale and offset turn into values."""
+    return not all(
+        _is_identity_packing(band.GetScale(), band.GetOffset())
+        for band in _bands(source)
+    )
 
 
 def _composited(ordered: Sequence[gdal.Dataset]) -> list[gdal.Dataset]:
@@ -1900,8 +1912,13 @@ def merge_rasters(
         left out. The reduction methods write new values, so they also leave out
         what describes the stored ones, such as `scale_factor` and `_FillValue`,
         and what names another variable of a netCDF source, such as
-        `grid_mapping`. If a source is packed they leave out `units` too, as they
-        combine the stored counts. `"count"` keeps the names only.
+        `grid_mapping`. `"count"` keeps the names only.
+
+        A packed source, whose scale and offset turn stored counts into values,
+        stays packed under the z-order methods. The reduction methods combine the
+        values, so their mosaic is not packed. It then declares `NaN` and not the
+        no-data value of the sources, which is a count that a value can be equal to.
+        A `no_data_value` that you pass is kept.
 
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
@@ -2144,10 +2161,13 @@ def merge_rasters(
                 _Source(f"{index + 1}/{len(src_paths)} {path!r}", handle)
                 for index, (path, handle) in enumerate(zip(src_paths, sources))
             ]
-            if inheriting and resolved_no_data is None:
-                # Nothing to inherit. The reduction writes Float64, so NaN is
-                # storable and no real cell can hold it -- the same rule the
-                # z-order path applies, answered by the dtype it writes.
+            if inheriting and (
+                resolved_no_data is None or any(map(_is_packed, sources))
+            ):
+                # Nothing to inherit, or a count that a decoded value can be equal
+                # to. The reduction writes Float64, so NaN is storable and no real
+                # cell can hold it -- the same rule the z-order path applies,
+                # answered by the dtype it writes.
                 resolved_no_data = float("nan")
             if (
                 method == "count"
@@ -2536,20 +2556,24 @@ def _warp_onto_strip(
 
     The warp is asked for a Float64 destination whatever the source's own type,
     because the strip's contract is that everything the source does not cover
-    comes back as ``NaN`` — which only a floating destination can hold. Cells
-    the source declares as no-data are turned into ``NaN`` too, so the fold that
+    comes back as `NaN` — which only a floating destination can hold. Cells
+    the source declares as no-data are turned into `NaN` too, so the fold that
     follows has one question to ask of a cell rather than two.
+
+    A packed band is decoded, each with its own scale and offset. The counts of two
+    sources cannot be combined: their packing may differ, and a sum of them holds the
+    offset once and not twice (#2091).
 
     Args:
         source: The source to warp, paired with the label to report it by.
-        strip_bounds: The strip's ``(west, south, east, north)`` window.
+        strip_bounds: The strip's `(west, south, east, north)` window.
         x_size: Strip width in pixels.
         ysize: Strip height in pixels.
-        src_nodata: A value to treat as no-data in every source, overriding what
-            each declares, or `None` to leave each with its own.
+        src_nodata: A stored value to treat as no-data in every source, overriding
+            what each declares, or `None` to leave each with its own.
 
     Returns:
-        np.ndarray: The warped strip, always ``(bands, rows, cols)`` even for a
+        np.ndarray: The warped strip, always `(bands, rows, cols)` even for a
         single-band source, in float64, with no-data and no coverage alike as NaN.
 
     Raises:
@@ -2586,6 +2610,8 @@ def _warp_onto_strip(
     array = np.asarray(warped.ReadAsArray()).astype("float64", copy=False)
     if array.ndim == 2:
         array = array[np.newaxis, ...]
+    for index, band in enumerate(_bands(warped)):
+        array[index] = apply_unpack(array[index], band.GetScale(), band.GetOffset())
     return array
 
 
@@ -2827,19 +2853,13 @@ def _merge_reduce(
     if no_data_value is not None and method != "count":
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
-    # Before the cells, so that a GeoTIFF is not rewritten for it. Packed sources are reduced
-    # as stored, while `units` names what they decode to. No metadata is true of a tally.
+    # Before the cells, so that a GeoTIFF is not rewritten for it. No metadata is true of a
+    # tally.
     tiles = [
         gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
         for source in sources
     ]
-    unpacked = all(
-        _is_identity_packing(band.GetScale(), band.GetOffset())
-        for tile in tiles
-        for band in _bands(tile)
-    )
-    dropped = _NOT_REDUCED if unpacked else _NOT_REDUCED | {"units"}
-    _carry_band_info(out_ds, tiles, dropped, names_only=method == "count")
+    _carry_band_info(out_ds, tiles, _NOT_REDUCED, names_only=method == "count")
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
         ysize = min(_MERGE_STRIP_ROWS, y_size - yoff)

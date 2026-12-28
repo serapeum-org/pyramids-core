@@ -4353,22 +4353,6 @@ class TestBandNamesAndMetadata:
         merge_rasters(tiles, out, method="count")
         assert self._read(out) == (["B04", "B08"], [{}, {}])
 
-    @pytest.mark.parametrize("packing", [(0.1, 0.0), (1.0, 5.0)])
-    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
-    def test_a_reduction_of_packed_tiles_has_no_unit(self, tmp_path, method, packing):
-        """It holds the stored counts, and `units` names what they decode to."""
-        tiles = []
-        for name, left in (("a.tif", 0), ("b.tif", 2)):
-            described = {"units": "K", "wavelength": "600"}
-            tiles.append(self._tile(tmp_path, name, left, metadata=described))
-            raster = gdal.Open(tiles[-1], gdal.GA_Update)
-            raster.GetRasterBand(2).SetScale(packing[0])
-            raster.GetRasterBand(2).SetOffset(packing[1])
-            raster = None
-        out = str(tmp_path / "out.tif")
-        merge_rasters(tiles, out, method=method)
-        assert self._read(out)[1] == [{"wavelength": "600"}, {"wavelength": "600"}]
-
     @pytest.mark.parametrize("method", ["last", "min"])
     def test_a_netcdf_mosaic_keeps_its_crs(self, tmp_path, method):
         """`grid_mapping` names the CRS variable of the tile's own file, not the mosaic's."""
@@ -4390,6 +4374,101 @@ class TestBandNamesAndMetadata:
         names, metadata = self._read(out)
         assert names == ["", "B08"]
         assert metadata == [{}, {"wavelength": "800"}]
+
+
+class TestPackedSources:
+    """A reduction combines the values that packed tiles decode to (#2091)."""
+
+    @staticmethod
+    def _tile(folder, name, cells, scale=1.0, offset=0.0, no_data=-1, epsg=4326):
+        """Write `cells`, stored counts of one row or more, with their packing."""
+        path = write_raster(
+            folder / name, np.atleast_2d(cells), (0, 2), nodata=no_data, epsg=epsg
+        )
+        raster = gdal.Open(path, gdal.GA_Update)
+        for index in range(1, raster.RasterCount + 1):
+            band = raster.GetRasterBand(index)
+            band.SetScale(scale)
+            band.SetOffset(offset)
+            band.SetMetadata({"units": "K"})
+        band = raster = None
+        return path
+
+    @pytest.mark.parametrize(
+        "method, expected",
+        [("min", 6.0), ("max", 6.02), ("sum", 12.02), ("mean", 6.01), ("count", 2)],
+    )
+    def test_the_decoded_values_are_combined(self, tmp_path, method, expected):
+        """The offset of 5 is in the sum of two tiles twice, and the mosaic is not packed."""
+        tiles = [
+            self._tile(tmp_path, name, np.full((2, 2), count, "int16"), 0.01, 5.0)
+            for name, count in (("a.tif", 100), ("b.tif", 102))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        merged = Dataset.read_file(out)
+        assert merged.io.read_array() == pytest.approx(np.full((2, 2), expected))
+        assert (merged.bands.scale, merged.bands.offset) == ([1.0], [0])
+
+    def test_each_tile_is_decoded_with_its_own_packing(self, tmp_path):
+        """`50` at a scale of 0.1 is more than `100` at a scale of 0.01."""
+        tiles = [
+            self._tile(tmp_path, "a.tif", np.array([[100, -1]], "int16"), 0.01),
+            self._tile(tmp_path, "b.tif", np.array([[50, 50]], "int16"), 0.1),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="min")
+        merged = Dataset.read_file(out).io.read_array()
+        assert merged == pytest.approx(np.array([[1.0, 5.0]]))
+
+    def test_each_band_is_decoded_with_its_own_packing(self, tmp_path):
+        """One band of a file can be packed and the next one not."""
+        tile = self._tile(tmp_path, "a.tif", np.full((2, 2, 2), 100, "int16"))
+        raster = gdal.Open(tile, gdal.GA_Update)
+        raster.GetRasterBand(2).SetScale(0.01)
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="max")
+        merged = Dataset.read_file(out).io.read_array()
+        assert merged[:, 0, 0] == pytest.approx([100.0, 1.0])
+
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
+    def test_an_inherited_marker_does_not_hide_a_decoded_value(self, tmp_path, method):
+        """The count `1000` decodes to 0.0, which is the no-data value of the counts."""
+        cells = np.array([[1000, 2000, 0]], "uint16")
+        tile = self._tile(tmp_path, "a.tif", cells, 0.0001, -0.1, no_data=0)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method=method)
+        merged = Dataset.read_file(out)
+        values = merged.io.read_array(masked=True)
+        assert values.mask.tolist() == [[False, False, True]]
+        assert values.compressed() == pytest.approx([0.0, 0.1])
+        assert np.isnan(merged.no_data_value[0])
+
+    @pytest.mark.parametrize(
+        "packing, no_data, expected",
+        [((0.1, 0.0), {"no_data_value": -5}, -5), ((1.0, 0.0), {}, -1)],
+        ids=["named by the caller", "not packed"],
+    )
+    def test_any_other_marker_is_kept(self, tmp_path, packing, no_data, expected):
+        """The caller means a value of the mosaic, and counts that are values keep theirs."""
+        tile = self._tile(tmp_path, "a.tif", np.array([[7, -1]], "int16"), *packing)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="min", **no_data)
+        merged = Dataset.read_file(out)
+        assert merged.no_data_value == (expected,)
+        assert merged.io.read_array(masked=True).mask.tolist() == [[False, True]]
+
+    @pytest.mark.parametrize("options", [{}, {"dst_crs": 32633}])
+    def test_the_unit_is_kept(self, tmp_path, options):
+        """The cells hold what `units` names, reprojected or not."""
+        cells = np.full((2, 2), 100, "int16")
+        tile = self._tile(tmp_path, "a.tif", cells, 0.01, epsg=32632)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="max", **options)
+        merged = gdal.Open(out)
+        assert merged.GetRasterBand(1).GetMetadataItem("units") == "K"
+        assert np.nanmax(merged.ReadAsArray()) == pytest.approx(1.0)
 
 
 class TestMasksThatCameWithAFile:
