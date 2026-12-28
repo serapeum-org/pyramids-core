@@ -27,38 +27,39 @@ from pathlib import Path
 import numpy as np
 
 from pyramids._cli_shared import (
+    HELP_DST_MESH,
+    HELP_OVERWRITE,
+    HELP_SRC_RASTER,
     info_print,
     map_lookup_errors,
     needs_lazy_backend,
     refuse_existing,
+    split_pair,
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_MESH_NAME = "topology name to stamp on the mesh (default: mesh2d)"
 _HELP_DRIVER = "mesh driver name, bypassing detection (default: detect)"
 
 
-def _parse_kv(pairs: list[str] | None) -> dict[str, str]:
-    """Parse a list of ``NAME=VALUE`` tokens into a dictionary.
+def _parse_kv(pairs: list[str] | None, flag: str) -> dict[str, str]:
+    """Parse a list of `NAME=VALUE` tokens into a dictionary.
 
     Args:
-        pairs: Raw ``NAME=VALUE`` strings (or ``None`` for an empty mapping).
+        pairs: Raw `NAME=VALUE` strings (or `None` for an empty mapping).
+        flag: The flag they were given to, for the error message.
 
     Returns:
-        dict[str, str]: The parsed mapping (empty when ``pairs`` is ``None``).
+        dict[str, str]: The parsed mapping (empty when `pairs` is `None`).
 
     Raises:
-        ValueError: A token does not contain a single ``=`` separator.
+        ValueError: A token is not of the form `NAME=VALUE`.
     """
     mapping: dict[str, str] = {}
     for token in pairs or []:
-        if "=" not in token:
-            raise ValueError(f"expected NAME=VALUE but got {token!r}")
-        name, _, value = token.partition("=")
+        name, value = split_pair(token, flag, "NAME=VALUE")
         mapping[name] = value
     return mapping
 
@@ -103,14 +104,14 @@ def _cmd_from_arrays(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    data_paths = _parse_kv(args.data)
+    data_paths = _parse_kv(args.data, "--data")
     data = {
         name: np.load(path, allow_pickle=False) for name, path in data_paths.items()
     }
     kwargs: dict = {"epsg": args.epsg, "mesh_name": args.mesh_name}
     if data:
         kwargs["data"] = data
-        kwargs["data_locations"] = _parse_kv(args.data_location)
+        kwargs["data_locations"] = _parse_kv(args.data_location, "--data-location")
     mesh = MeshDataset.from_arrays(
         np.load(args.node_x, allow_pickle=False),
         np.load(args.node_y, allow_pickle=False),
@@ -252,7 +253,7 @@ def _add_read_all(msub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="read variable values eagerly instead of lazily",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_read_all)
 
 
@@ -264,7 +265,7 @@ def _add_from_arrays(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "faces", help=".npy of face-node connectivity (n_face, max_nodes)"
     )
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--data",
         action="append",
@@ -287,7 +288,7 @@ def _add_from_arrays(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--mesh-name", dest="mesh_name", default="mesh2d", help=_HELP_MESH_NAME
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_arrays)
 
 
@@ -297,11 +298,11 @@ def _add_from_geodataframe(msub: argparse._SubParsersAction) -> None:
         "geodataframe", help="build a mesh from a polygon vector layer"
     )
     parser.add_argument("vector", help="source polygon vector path")
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--mesh-name", dest="mesh_name", default="mesh2d", help=_HELP_MESH_NAME
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_geodataframe)
 
 
@@ -310,8 +311,8 @@ def _add_from_structured(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "structured", help="build a quad mesh from a raster (one quad per cell)"
     )
-    parser.add_argument("raster", help="source raster path")
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("raster", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--band-names",
         dest="band_names",
@@ -321,7 +322,7 @@ def _add_from_structured(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--mesh-name", dest="mesh_name", default="mesh2d", help=_HELP_MESH_NAME
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_structured)
 
 
@@ -332,8 +333,8 @@ def _add_from_zarr(msub: argparse._SubParsersAction) -> None:
         help="read a pyramids-written Zarr store (needs the pyramids-lazy backend)",
     )
     parser.add_argument("store", help="input Zarr store (path / fsspec URL)")
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("output", help=HELP_DST_MESH)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_zarr)
 
 
@@ -343,7 +344,7 @@ def _add_from_bytes(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "input", nargs="?", help="file of raw mesh bytes (omit with --stdin)"
     )
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--stdin", action="store_true", help="read the bytes from standard input"
     )
@@ -352,7 +353,7 @@ def _add_from_bytes(msub: argparse._SubParsersAction) -> None:
         default=".nc",
         help="extension hint for driver detection (default: .nc)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_bytes)
 
 
@@ -362,7 +363,7 @@ def _add_open_mf(msub: argparse._SubParsersAction) -> None:
         "open-mf", help="concatenate several mesh files into one dataset"
     )
     parser.add_argument("files", nargs="+", help="source mesh file paths (in order)")
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument("--driver", help=_HELP_DRIVER)
     parser.add_argument(
         "--mesh-name",
@@ -375,7 +376,7 @@ def _add_open_mf(msub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="keep the given file order instead of sorting by time",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_open_mf)
 
 
@@ -399,7 +400,7 @@ def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
             "--data-location has no effect without --data; pass the variable's values "
             "with --data NAME=PATH too, or drop --data-location"
         )
-    data_paths = _parse_kv(args.data)
+    data_paths = _parse_kv(args.data, "--data")
     data = {
         name: np.load(path, allow_pickle=False) for name, path in data_paths.items()
     }
@@ -410,7 +411,7 @@ def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
     }
     if data:
         kwargs["data"] = data
-        kwargs["data_locations"] = _parse_kv(args.data_location)
+        kwargs["data_locations"] = _parse_kv(args.data_location, "--data-location")
     mesh = MeshDataset.from_mesh1d(
         np.load(args.node_x, allow_pickle=False),
         np.load(args.node_y, allow_pickle=False),
@@ -456,7 +457,7 @@ def _add_from_mesh1d(msub: argparse._SubParsersAction) -> None:
     parser.add_argument("node_x", help=".npy of node x coordinates")
     parser.add_argument("node_y", help=".npy of node y coordinates")
     parser.add_argument("edges", help=".npy of edge-node connectivity (n_edge, 2)")
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--data",
         action="append",
@@ -482,7 +483,7 @@ def _add_from_mesh1d(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--mesh-name", dest="mesh_name", default="mesh1d", help=_HELP_MESH_NAME
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_mesh1d)
 
 
@@ -494,7 +495,7 @@ def _add_combine_partitions(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "files", nargs="+", help="the per-domain partition mesh files (>= 1)"
     )
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--owner", default=None, help="name of the owning-domain variable"
     )
@@ -511,7 +512,7 @@ def _add_combine_partitions(msub: argparse._SubParsersAction) -> None:
         default=None,
         help="coordinate tolerance for fusing seam nodes",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_combine_partitions)
 
 

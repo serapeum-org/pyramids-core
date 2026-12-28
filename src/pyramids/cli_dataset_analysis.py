@@ -1,49 +1,50 @@
 """Raster (`Dataset`) analysis CLI command group.
 
 Holds the single-shot raster *analysis* commands that sit alongside the core
-raster verbs in :mod:`pyramids.cli_dataset`: ``proximity``, ``cluster``,
-``zonal-stats``, ``match-histogram``, ``percentile-stretch``, ``pan-sharpen``,
-``fillna``, ``where``, ``convert-units`` and ``contour``. Each handler is a thin
-1:1 wrapper over an existing :class:`~pyramids.dataset.Dataset` method; the
-top-level parser only wires them together.
+raster verbs in :mod:`pyramids.cli_dataset`: `zonal-stats`, `match-histogram`,
+`percentile-stretch`, `pan-sharpen`, `fillna`, `where`, `convert-units` and more.
+Each handler is a thin 1:1 wrapper over an existing
+:class:`~pyramids.dataset.Dataset` method; the top-level parser only wires them
+together. The nine verbs that meshes have as well, such as `slope` and `contour`,
+come from :mod:`pyramids._cli_analysis`.
 
 Deferred:
-    - ``cluster2`` — a deprecated alias for :meth:`pyramids.dataset.engines.vectorize._Vector.to_polygons`; a new
+    - `cluster2` — a deprecated alias for :meth:`pyramids.dataset.engines.vectorize._Vector.to_polygons`; a new
       CLI surface should not expose a method already slated for removal (and the
       polygonize verb belongs to the vector group, not this one).
-    - ``fill_gaps`` — a low-level helper used internally by ``crop``: it takes a
-      raw NumPy ``src_array`` plus a mask and returns an ndarray, not a
+    - `fill_gaps` — a low-level helper used internally by `crop`: it takes a
+      raw NumPy `src_array` plus a mask and returns an ndarray, not a
       file-in / file-out one-shot verb. User-facing gap filling is reachable via
-      ``fillna`` (constant fill) or the ``apply fill`` command (neighbour fill).
+      `fillna` (constant fill) or the `apply fill` command (neighbour fill).
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 
+from pyramids._cli_analysis import Argument, DataModel, add_analysis_verbs
 from pyramids._cli_shared import (
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_SRC_RASTER,
+    emit,
     info_print,
     json_sanitize,
     map_lookup_errors,
     refuse_existing,
 )
-from pyramids._cli_shared import resolve_vector_driver as _resolve_vector_driver
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset._calc import eval_calc
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_RASTER = "source raster path"
-_HELP_DST_RASTER = "destination raster path"
-_HELP_DST_VECTOR = "destination vector path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_BAND = "zero-based band index (default: 0)"
-_HELP_JSON = "emit JSON"
+_HELP_BAND = "0-based band index (default: 0)"
 
 
 def _georef_like(ds: Dataset) -> GeoReference:
@@ -61,56 +62,6 @@ def _georef_like(ds: Dataset) -> GeoReference:
         GeoReference: A georeference matching ``ds``.
     """
     return GeoReference(geo=ds.geotransform, epsg=crs_spec(ds.epsg, ds.crs))
-
-
-def _cmd_proximity(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster proximity` — distance-to-target raster.
-
-    Args:
-        args: Parsed args with `input`, `output`, `band`, `target_values`,
-            `distance_units`, `max_distance`, `nodata`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    out = ds.analysis.proximity(
-        band=args.band,
-        target_values=args.target_values,
-        distance_units=args.distance_units,
-        max_distance=args.max_distance,
-        nodata=args.nodata,
-    )
-    out.io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_cluster(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster cluster` — label connected cells within a value range.
-
-    Writes the per-cell cluster-label array as a raster sharing the source grid,
-    and reports the cluster count returned by :meth:`pyramids.dataset.engines.vectorize._Vector.cluster`.
-
-    Args:
-        args: Parsed args with `input`, `output`, `lower`, `upper`, `json`,
-            `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    labels, count, _position, _values = ds.vector.cluster(args.lower, args.upper)
-    Dataset.from_array(np.asarray(labels), geo_ref=_georef_like(ds)).io.to_file(
-        args.output
-    )
-    if args.json:
-        print(json.dumps({"output": args.output, "count": int(count)}))
-    else:
-        info_print(args, f"wrote {args.output} ({int(count)} cluster label(s))")
-    return 0
 
 
 def _resolve_zonal_table(ds: Dataset, args: argparse.Namespace):
@@ -133,6 +84,37 @@ def _resolve_zonal_table(ds: Dataset, args: argparse.Namespace):
             fc = fc.to_crs(ds.epsg)
         return ds.analysis.zonal_stats(fc, stats=stats, band=args.band)
     raise ValueError("provide a vector 'zones' argument or --classes <class_raster>")
+
+
+def _put_back(source: Dataset, values: Any, _name: str, band: int | None) -> Dataset:
+    """Return `values` as a raster on the grid of `source`.
+
+    Args:
+        source: The raster the values were computed from.
+        values: One value per cell.
+        _name: The analysis that computed them. A raster band does not record it.
+        band: The band they were computed from, whose no-data value the result takes, or
+            `None` when they are not values of a band.
+
+    Returns:
+        Dataset: The raster.
+    """
+    options = {} if band is None else {"no_data_value": source.no_data_value[band]}
+    return Dataset.from_array(
+        np.asarray(values), geo_ref=_georef_like(source), **options
+    )
+
+
+_RASTER = DataModel(
+    side="raster",
+    source=Argument("input", options={"help": HELP_SRC_RASTER}),
+    output_help=HELP_DST_RASTER,
+    selector=Argument(
+        "--band", options={"type": int, "default": 0, "help": _HELP_BAND}
+    ),
+    read_file=Dataset.read_file,
+    put_back=_put_back,
+)
 
 
 def _cmd_zonal_stats(args: argparse.Namespace) -> int:
@@ -163,7 +145,7 @@ def _cmd_zonal_stats(args: argparse.Namespace) -> int:
     else:
         records = json_sanitize(table.reset_index().to_dict(orient="records"))
         if args.json:
-            print(json.dumps(records))
+            emit(args, records)
         else:
             for record in records:
                 print(record)
@@ -329,163 +311,6 @@ def _cmd_convert_units(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_contour(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster contour` — trace iso-value contours into a vector file.
-
-    Emits contour lines at each level, or filled polygons between levels with
-    `--polygonize`. Exactly one of `--interval` / `--fixed-levels` is required.
-
-    Args:
-        args: Parsed args with `input`, `output`, `interval`, `fixed_levels`,
-            `base`, `band`, `attribute`, `polygonize`, `driver`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    driver = _resolve_vector_driver(args.output, args.driver)
-    ds = Dataset.read_file(args.input)
-    contours = ds.vector.contour(
-        interval=args.interval,
-        fixed_levels=args.fixed_levels,
-        base=args.base,
-        band=args.band,
-        attribute=args.attribute,
-        polygonize=args.polygonize,
-    )
-    contours.to_file(args.output, driver=driver)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_slope(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster slope` — surface slope of a DEM.
-
-    Args:
-        args: Parsed args with `input`, `output`, `band`, `units`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    array = ds.terrain.slope(band=args.band, units=args.units)
-    Dataset.from_array(
-        np.asarray(array),
-        no_data_value=ds.no_data_value[args.band],
-        geo_ref=_georef_like(ds),
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_aspect(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster aspect` — down-slope compass direction of a DEM.
-
-    Args:
-        args: Parsed args with `input`, `output`, `band`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    array = ds.terrain.aspect(band=args.band)
-    Dataset.from_array(
-        np.asarray(array),
-        no_data_value=ds.no_data_value[args.band],
-        geo_ref=_georef_like(ds),
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_hillshade(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster hillshade` — shaded relief of a DEM.
-
-    Args:
-        args: Parsed args with `input`, `output`, `azimuth`, `altitude`,
-            `band`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    array = ds.terrain.hillshade(
-        azimuth=args.azimuth, altitude=args.altitude, band=args.band
-    )
-    Dataset.from_array(
-        np.asarray(array),
-        no_data_value=ds.no_data_value[args.band],
-        geo_ref=_georef_like(ds),
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_focal_mean(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster focal-mean` — moving-window neighbourhood mean.
-
-    Args:
-        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    array = ds.analysis.focal_mean(args.radius, band=args.band)
-    Dataset.from_array(
-        np.asarray(array),
-        no_data_value=ds.no_data_value[args.band],
-        geo_ref=_georef_like(ds),
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_focal_std(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster focal-std` — moving-window neighbourhood std.
-
-    Args:
-        args: Parsed args with `input`, `output`, `radius`, `band`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    array = ds.analysis.focal_std(args.radius, band=args.band)
-    Dataset.from_array(
-        np.asarray(array),
-        no_data_value=ds.no_data_value[args.band],
-        geo_ref=_georef_like(ds),
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_sieve(args: argparse.Namespace) -> int:
-    """Handle `pyramids raster sieve` — drop pixel clumps below a size threshold.
-
-    Args:
-        args: Parsed args with `input`, `output`, `threshold`, `band`,
-            `connectedness`, `overwrite`.
-
-    Returns:
-        int: `0` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    ds = Dataset.read_file(args.input)
-    result = ds.analysis.sieve(
-        args.threshold, band=args.band, connectedness=args.connectedness
-    )
-    result.io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
 def _cmd_normalize(args: argparse.Namespace) -> int:
     """Handle `pyramids raster normalize` — rescale every band into 0..1.
 
@@ -522,7 +347,7 @@ def _cmd_data_extent(args: argparse.Namespace) -> int:
     extent = ds.analysis.data_extent(band=args.band)
     payload = {"data_extent": None if extent is None else np.asarray(extent).tolist()}
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         print(f"data_extent: {payload['data_extent']}")
     return 0
@@ -624,134 +449,17 @@ def _cmd_particles(args: argparse.Namespace) -> int:
 
 
 def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
-    """Register the raster-analysis commands on ``sub``.
+    """Register the raster-analysis commands on `sub`.
 
     Args:
-        sub: The top-level ``add_subparsers`` action from the main CLI parser.
+        sub: The top-level `add_subparsers` action from the main CLI parser.
     """
-    proximity = sub.add_parser("proximity", help="distance-to-target raster")
-    proximity.add_argument("input", help=_HELP_SRC_RASTER)
-    proximity.add_argument("output", help=_HELP_DST_RASTER)
-    proximity.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    proximity.add_argument(
-        "--target-values",
-        dest="target_values",
-        nargs="+",
-        type=int,
-        help="pixel values that count as targets (default: every non-zero pixel)",
-    )
-    proximity.add_argument(
-        "--distance-units",
-        dest="distance_units",
-        choices=["GEO", "PIXEL"],
-        default="GEO",
-        help="measure distance in georeferenced units (GEO) or pixels (PIXEL)",
-    )
-    proximity.add_argument(
-        "--max-distance",
-        dest="max_distance",
-        type=float,
-        help="stop searching beyond this distance",
-    )
-    proximity.add_argument(
-        "--nodata",
-        type=float,
-        help="no-data value, also filling pixels beyond --max-distance",
-    )
-    proximity.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    proximity.set_defaults(func=_cmd_proximity)
-
-    cluster = sub.add_parser(
-        "cluster", help="label connected cells within a value range"
-    )
-    cluster.add_argument("input", help=_HELP_SRC_RASTER)
-    cluster.add_argument("output", help="destination label raster path")
-    cluster.add_argument(
-        "--lower", type=float, required=True, help="lower bound of the value range"
-    )
-    cluster.add_argument(
-        "--upper", type=float, required=True, help="upper bound of the value range"
-    )
-    cluster.add_argument("--json", action="store_true", help=_HELP_JSON)
-    cluster.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    cluster.set_defaults(func=_cmd_cluster)
-
-    slope = sub.add_parser("slope", help="surface slope of a DEM")
-    slope.add_argument("input", help=_HELP_SRC_RASTER)
-    slope.add_argument("output", help=_HELP_DST_RASTER)
-    slope.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    slope.add_argument(
-        "--units",
-        default="degrees",
-        choices=("degrees", "radians"),
-        help="slope units (default: degrees)",
-    )
-    slope.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    slope.set_defaults(func=_cmd_slope)
-
-    aspect = sub.add_parser("aspect", help="down-slope compass direction of a DEM")
-    aspect.add_argument("input", help=_HELP_SRC_RASTER)
-    aspect.add_argument("output", help=_HELP_DST_RASTER)
-    aspect.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    aspect.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    aspect.set_defaults(func=_cmd_aspect)
-
-    hillshade = sub.add_parser("hillshade", help="shaded relief of a DEM")
-    hillshade.add_argument("input", help=_HELP_SRC_RASTER)
-    hillshade.add_argument("output", help=_HELP_DST_RASTER)
-    hillshade.add_argument(
-        "--azimuth", type=float, default=315.0, help="light azimuth in degrees"
-    )
-    hillshade.add_argument(
-        "--altitude", type=float, default=45.0, help="light altitude in degrees"
-    )
-    hillshade.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    hillshade.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    hillshade.set_defaults(func=_cmd_hillshade)
-
-    focal_mean = sub.add_parser("focal-mean", help="moving-window neighbourhood mean")
-    focal_mean.add_argument("input", help=_HELP_SRC_RASTER)
-    focal_mean.add_argument("output", help=_HELP_DST_RASTER)
-    focal_mean.add_argument(
-        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
-    )
-    focal_mean.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    focal_mean.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    focal_mean.set_defaults(func=_cmd_focal_mean)
-
-    focal_std = sub.add_parser(
-        "focal-std", help="moving-window neighbourhood standard deviation"
-    )
-    focal_std.add_argument("input", help=_HELP_SRC_RASTER)
-    focal_std.add_argument("output", help=_HELP_DST_RASTER)
-    focal_std.add_argument(
-        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
-    )
-    focal_std.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    focal_std.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    focal_std.set_defaults(func=_cmd_focal_std)
-
-    sieve = sub.add_parser("sieve", help="drop pixel clumps below a size threshold")
-    sieve.add_argument("input", help=_HELP_SRC_RASTER)
-    sieve.add_argument("output", help=_HELP_DST_RASTER)
-    sieve.add_argument(
-        "--threshold", type=int, required=True, help="minimum clump size in pixels"
-    )
-    sieve.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    sieve.add_argument(
-        "--connectedness",
-        type=int,
-        default=4,
-        choices=(4, 8),
-        help="pixel connectivity: 4 (default) or 8",
-    )
-    sieve.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    sieve.set_defaults(func=_cmd_sieve)
+    add_analysis_verbs(sub, _RASTER)
 
     zonal = sub.add_parser(
         "zonal-stats", help="statistics per polygon zone or raster category"
     )
-    zonal.add_argument("raster", help=_HELP_SRC_RASTER)
+    zonal.add_argument("raster", help=HELP_SRC_RASTER)
     zonal.add_argument(
         "zones", nargs="?", help="polygon vector file defining the zones"
     )
@@ -768,34 +476,34 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     )
     zonal.add_argument("--band", type=int, default=0, help=_HELP_BAND)
     zonal.add_argument("--output", help="write the table to this CSV path")
-    zonal.add_argument("--json", action="store_true", help=_HELP_JSON)
-    zonal.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    zonal.add_argument("--json", action="store_true", help=HELP_JSON)
+    zonal.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     zonal.set_defaults(func=_cmd_zonal_stats)
 
     match = sub.add_parser(
         "match-histogram", help="match a band onto a reference's distribution"
     )
-    match.add_argument("input", help=_HELP_SRC_RASTER)
+    match.add_argument("input", help=HELP_SRC_RASTER)
     match.add_argument("reference", help="reference raster whose distribution to match")
-    match.add_argument("output", help=_HELP_DST_RASTER)
+    match.add_argument("output", help=HELP_DST_RASTER)
     match.add_argument("--band", type=int, default=0, help=_HELP_BAND)
     match.add_argument(
         "--reference-band",
         dest="reference_band",
         type=int,
-        help="zero-based band of the reference (default: same as --band)",
+        help="0-based band of the reference (default: same as --band)",
     )
     match.add_argument(
         "--bins", type=int, default=256, help="quantile levels sampled (default: 256)"
     )
-    match.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    match.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     match.set_defaults(func=_cmd_match_histogram)
 
     stretch = sub.add_parser(
         "percentile-stretch", help="stretch a band between two percentiles into [0, 1]"
     )
-    stretch.add_argument("input", help=_HELP_SRC_RASTER)
-    stretch.add_argument("output", help=_HELP_DST_RASTER)
+    stretch.add_argument("input", help=HELP_SRC_RASTER)
+    stretch.add_argument("output", help=HELP_DST_RASTER)
     stretch.add_argument(
         "--lower",
         type=float,
@@ -809,7 +517,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         help="upper percentile mapped to 1 (default: 98)",
     )
     stretch.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    stretch.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    stretch.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     stretch.set_defaults(func=_cmd_percentile_stretch)
 
     pan = sub.add_parser(
@@ -817,7 +525,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     )
     pan.add_argument("multispectral", help="coarse multispectral raster path")
     pan.add_argument("pan", help="fine single-band panchromatic raster path")
-    pan.add_argument("output", help=_HELP_DST_RASTER)
+    pan.add_argument("output", help=HELP_DST_RASTER)
     pan.add_argument(
         "--algorithm",
         default="brovey",
@@ -838,28 +546,28 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         "--bands",
         nargs="+",
         type=int,
-        help="zero-based multispectral bands to sharpen (default: all)",
+        help="0-based multispectral bands to sharpen (default: all)",
     )
     pan.add_argument(
         "--nodata", type=float, help="no-data value set on the fused output"
     )
-    pan.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    pan.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     pan.set_defaults(func=_cmd_pan_sharpen)
 
     fillna = sub.add_parser("fillna", help="give every gap a constant value")
-    fillna.add_argument("input", help=_HELP_SRC_RASTER)
-    fillna.add_argument("output", help=_HELP_DST_RASTER)
+    fillna.add_argument("input", help=HELP_SRC_RASTER)
+    fillna.add_argument("output", help=HELP_DST_RASTER)
     fillna.add_argument(
         "--value", type=float, required=True, help="value written into every gap"
     )
-    fillna.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    fillna.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     fillna.set_defaults(func=_cmd_fillna)
 
     where = sub.add_parser(
         "where", help="keep the cells a condition selects and mask the rest"
     )
-    where.add_argument("input", help=_HELP_SRC_RASTER)
-    where.add_argument("output", help=_HELP_DST_RASTER)
+    where.add_argument("input", help=HELP_SRC_RASTER)
+    where.add_argument("output", help=HELP_DST_RASTER)
     where.add_argument(
         "--cond",
         required=True,
@@ -875,14 +583,14 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="trim the result to the rows/columns/bands the condition selected",
     )
-    where.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    where.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     where.set_defaults(func=_cmd_where)
 
     convert_units = sub.add_parser(
         "convert-units", help="transform band values to another unit"
     )
-    convert_units.add_argument("input", help=_HELP_SRC_RASTER)
-    convert_units.add_argument("output", help=_HELP_DST_RASTER)
+    convert_units.add_argument("input", help=HELP_SRC_RASTER)
+    convert_units.add_argument("output", help=HELP_DST_RASTER)
     convert_units.add_argument(
         "--target", required=True, help="target unit label (e.g. celsius, hPa, knots)"
     )
@@ -892,78 +600,38 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="band to convert (default: every band)",
     )
-    convert_units.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    convert_units.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     convert_units.set_defaults(func=_cmd_convert_units)
 
-    contour = sub.add_parser(
-        "contour", help="trace iso-value contours into a vector file"
-    )
-    contour.add_argument("input", help=_HELP_SRC_RASTER)
-    contour.add_argument("output", help=_HELP_DST_VECTOR)
-    levels = contour.add_mutually_exclusive_group(required=True)
-    levels.add_argument(
-        "--interval",
-        type=float,
-        help="spacing between contour levels (anchored at --base)",
-    )
-    levels.add_argument(
-        "--fixed-levels",
-        dest="fixed_levels",
-        nargs="+",
-        type=float,
-        help="explicit levels to contour",
-    )
-    contour.add_argument(
-        "--base",
-        type=float,
-        default=0.0,
-        help="level the interval is anchored to (default: 0)",
-    )
-    contour.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    contour.add_argument(
-        "--attribute", default="elev", help="elevation attribute name (default: elev)"
-    )
-    contour.add_argument(
-        "--polygonize",
-        action="store_true",
-        help="emit filled polygons between levels instead of lines",
-    )
-    contour.add_argument(
-        "--driver",
-        help="OGR vector driver (default: inferred from the output extension)",
-    )
-    contour.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    contour.set_defaults(func=_cmd_contour)
-
     normalize = sub.add_parser("normalize", help="rescale every band into 0..1")
-    normalize.add_argument("input", help=_HELP_SRC_RASTER)
-    normalize.add_argument("output", help=_HELP_DST_RASTER)
-    normalize.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    normalize.add_argument("input", help=HELP_SRC_RASTER)
+    normalize.add_argument("output", help=HELP_DST_RASTER)
+    normalize.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     normalize.set_defaults(func=_cmd_normalize)
 
     data_extent = sub.add_parser(
         "data-extent", help="the map-space bbox of the data cells"
     )
-    data_extent.add_argument("input", help=_HELP_SRC_RASTER)
+    data_extent.add_argument("input", help=HELP_SRC_RASTER)
     data_extent.add_argument("--band", type=int, default=0, help=_HELP_BAND)
-    data_extent.add_argument("--json", action="store_true", help=_HELP_JSON)
+    data_extent.add_argument("--json", action="store_true", help=HELP_JSON)
     data_extent.set_defaults(func=_cmd_data_extent)
 
     fill_domain = sub.add_parser(
         "fill-domain", help="fill every valid (domain) cell with a value"
     )
-    fill_domain.add_argument("input", help=_HELP_SRC_RASTER)
-    fill_domain.add_argument("output", help=_HELP_DST_RASTER)
+    fill_domain.add_argument("input", help=HELP_SRC_RASTER)
+    fill_domain.add_argument("output", help=HELP_DST_RASTER)
     fill_domain.add_argument(
         "--value", type=float, required=True, help="the value to fill domain cells with"
     )
-    fill_domain.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    fill_domain.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     fill_domain.set_defaults(func=_cmd_fill_domain)
 
     extract_series = sub.add_parser(
         "extract-series", help="a per-band series at features, as CSV"
     )
-    extract_series.add_argument("input", help=_HELP_SRC_RASTER)
+    extract_series.add_argument("input", help=HELP_SRC_RASTER)
     extract_series.add_argument("output", help="destination CSV path")
     extract_series.add_argument(
         "--features", required=True, help="point/polygon vector file to read at"
@@ -974,16 +642,14 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     extract_series.add_argument(
         "--name", default="value", help="name for the sampled series (default: value)"
     )
-    extract_series.add_argument(
-        "--overwrite", action="store_true", help=_HELP_OVERWRITE
-    )
+    extract_series.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     extract_series.set_defaults(func=_cmd_extract_series)
 
     streamlines = sub.add_parser(
         "streamlines", help="trace a u/v vector field into line features"
     )
-    streamlines.add_argument("input", help=_HELP_SRC_RASTER)
-    streamlines.add_argument("output", help=_HELP_DST_VECTOR)
+    streamlines.add_argument("input", help=HELP_SRC_RASTER)
+    streamlines.add_argument("output", help=HELP_DST_VECTOR)
     streamlines.add_argument(
         "--u-band",
         dest="u_band",
@@ -1019,14 +685,14 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="random seed for reproducible seed placement",
     )
-    streamlines.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    streamlines.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     streamlines.set_defaults(func=_cmd_streamlines)
 
     particles = sub.add_parser(
         "particles", help="trace a time-varying u/v vector field into line features"
     )
-    particles.add_argument("input", help=_HELP_SRC_RASTER)
-    particles.add_argument("output", help=_HELP_DST_VECTOR)
+    particles.add_argument("input", help=HELP_SRC_RASTER)
+    particles.add_argument("output", help=HELP_DST_VECTOR)
     particles.add_argument(
         "--u-bands",
         dest="u_bands",
@@ -1071,5 +737,5 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="random seed for reproducible seed placement",
     )
-    particles.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    particles.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     particles.set_defaults(func=_cmd_particles)

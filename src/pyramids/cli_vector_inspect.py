@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 from typing import Any
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
 )
@@ -28,9 +33,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC = "source vector path"
-_HELP_LAYER = "layer name/index for multi-layer sources"
-_HELP_JSON = "emit JSON"
 _HELP_GAP = "coverage gap-width tolerance in CRS units"
 
 
@@ -63,7 +65,7 @@ def _cmd_vector_feature_count(args: argparse.Namespace) -> int:
     with map_lookup_errors():
         count = FeatureCollection.feature_count(args.src, layer=args.layer)
     if args.json:
-        print(json.dumps(json_sanitize({"path": args.src, "features": count})))
+        emit(args, {"path": args.src, "features": count})
     else:
         print(count)
     return 0
@@ -82,7 +84,7 @@ def _cmd_vector_feature_info(args: argparse.Namespace) -> int:
         info = FeatureCollection.feature_info(args.src, layer=args.layer)
     payload = _info_payload(info)
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -100,7 +102,7 @@ def _cmd_vector_list_layers(args: argparse.Namespace) -> int:
     """
     layers = FeatureCollection.list_layers(args.src)
     if args.json:
-        print(json.dumps(json_sanitize({"layers": layers})))
+        emit(args, {"layers": layers})
     else:
         for layer in layers:
             print(layer)
@@ -120,7 +122,7 @@ def _cmd_vector_estimate_utm(args: argparse.Namespace) -> int:
     crs = fc.estimate_utm_crs()
     epsg = crs.to_epsg()
     if args.json:
-        print(json.dumps(json_sanitize({"epsg": epsg, "crs": str(crs)})))
+        emit(args, {"epsg": epsg, "crs": str(crs)})
     else:
         print(epsg if epsg is not None else str(crs))
     return 0
@@ -138,7 +140,7 @@ def _cmd_vector_is_valid_reason(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     reasons = fc.is_valid_reason()
     if args.json:
-        print(json.dumps(json_sanitize({"reasons": reasons.tolist()})))
+        emit(args, {"reasons": reasons.tolist()})
     else:
         print(reasons.to_string())
     return 0
@@ -198,7 +200,7 @@ def _cmd_vector_count(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     counts = getattr(fc, args.count_method)()
     if args.json:
-        print(json.dumps(json_sanitize({args.count_key: counts.tolist()})))
+        emit(args, {args.count_key: counts.tolist()})
     else:
         print(counts.to_string())
     return 0
@@ -210,9 +212,9 @@ def _add_src_layer_json(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The sub-command parser to extend.
     """
-    parser.add_argument("src", help=_HELP_SRC)
-    parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("--layer", help=HELP_LAYER)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
 
 
 def _cmd_vector_schema(args: argparse.Namespace) -> int:
@@ -228,7 +230,7 @@ def _cmd_vector_schema(args: argparse.Namespace) -> int:
     schema = dict(fc.schema)
     schema["crs"] = None if schema.get("crs") is None else str(schema["crs"])
     if args.json:
-        print(json.dumps(json_sanitize(schema)))
+        emit(args, schema)
     else:
         for key, value in schema.items():
             print(f"{key}: {value}")
@@ -256,8 +258,8 @@ def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     v_schema.set_defaults(func=_cmd_vector_schema)
 
     v_layers = vsub.add_parser("list-layers", help="list the vector-layer names")
-    v_layers.add_argument("src", help=_HELP_SRC)
-    v_layers.add_argument("--json", action="store_true", help=_HELP_JSON)
+    v_layers.add_argument("src", help=HELP_SRC_VECTOR)
+    v_layers.add_argument("--json", action="store_true", help=HELP_JSON)
     v_layers.set_defaults(func=_cmd_vector_list_layers)
 
     v_utm = vsub.add_parser("estimate-utm", help="estimate the best UTM CRS")
@@ -273,24 +275,20 @@ def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     v_cov = vsub.add_parser(
         "is-valid-coverage", help="whether polygons form a valid coverage"
     )
-    v_cov.add_argument("src", help=_HELP_SRC)
-    v_cov.add_argument("--layer", help=_HELP_LAYER)
+    v_cov.add_argument("src", help=HELP_SRC_VECTOR)
+    v_cov.add_argument("--layer", help=HELP_LAYER)
     v_cov.add_argument("--gap-width", type=float, default=0.0, help=_HELP_GAP)
     v_cov.set_defaults(func=_cmd_vector_is_valid_coverage)
 
     v_edges = vsub.add_parser(
         "invalid-coverage-edges", help="write the invalid coverage edges"
     )
-    v_edges.add_argument("src", help=_HELP_SRC)
-    v_edges.add_argument("out", help="destination vector path")
-    v_edges.add_argument("--layer", help=_HELP_LAYER)
+    v_edges.add_argument("src", help=HELP_SRC_VECTOR)
+    v_edges.add_argument("out", help=HELP_DST_VECTOR)
+    v_edges.add_argument("--layer", help=HELP_LAYER)
     v_edges.add_argument("--gap-width", type=float, default=0.0, help=_HELP_GAP)
-    v_edges.add_argument(
-        "--driver", help="OGR driver (default: inferred from extension)"
-    )
-    v_edges.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    v_edges.add_argument("--driver", help=HELP_DRIVER)
+    v_edges.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_edges.set_defaults(func=_cmd_vector_invalid_coverage_edges)
 
     v_coords = vsub.add_parser("count-coordinates", help="per-feature coordinate count")

@@ -181,7 +181,7 @@ pyramids raster animate [-h] [--bands BANDS [BANDS ...]] [--interval INTERVAL] [
 
 | option | | description |
 |---|---|---|
-| `--bands` | optional | zero-based band indices to animate, in order (default: all, >= 2) |
+| `--bands` | optional | 0-based band indices to animate, in order (default: all, >= 2) |
 | `--interval` | optional | milliseconds between frames |
 | `--dpi` | optional | output DPI (default: 100) |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -306,7 +306,9 @@ pyramids raster combine [-h] --op {add,divide,maximum,minimum,multiply,subtract}
 trace iso-value contours into a vector file
 
 ```text
-pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE] [--band BAND] [--attribute ATTRIBUTE] [--polygonize] [--driver DRIVER] [--overwrite] input output
+pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE]
+                        [--attribute ATTRIBUTE] [--polygonize] [--band BAND] [--driver DRIVER] [--overwrite] input
+                        output
 ```
 
 | argument | | description |
@@ -319,10 +321,10 @@ pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS 
 | `--interval` | optional | spacing between contour levels (anchored at --base) |
 | `--fixed-levels` | optional | explicit levels to contour |
 | `--base` | optional | level the interval is anchored to (default: 0) |
-| `--band` | optional | zero-based band index (default: 0) |
 | `--attribute` | optional | elevation attribute name (default: elev) |
 | `--polygonize` | optional | emit filled polygons between levels instead of lines |
-| `--driver` | optional | OGR vector driver (default: inferred from the output extension) |
+| `--band` | optional | 0-based band index (default: 0) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster convert`
@@ -540,7 +542,7 @@ pyramids raster extract [-h] [--band BAND] [--exclude-value EXCLUDE_VALUE] [--ma
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index |
+| `--band` | optional | 0-based band index |
 | `--exclude-value` | optional | value to drop from the extracted values (in physical units) |
 | `--mask` | optional | point vector at which to read values instead of every cell |
 | `--json` | optional | emit JSON instead of text |
@@ -680,8 +682,8 @@ pyramids raster match-histogram [-h] [--band BAND] [--reference-band REFERENCE_B
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default: 0) |
-| `--reference-band` | optional | zero-based band of the reference (default: same as --band) |
+| `--band` | optional | 0-based band index (default: 0) |
+| `--reference-band` | optional | 0-based band of the reference (default: same as --band) |
 | `--bins` | optional | quantile levels sampled (default: 256) |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -744,7 +746,7 @@ pyramids raster pan-sharpen [-h] [--algorithm ALGORITHM] [--weights WEIGHTS [WEI
 | `--algorithm` | optional | pan-sharpening algorithm (default: brovey) |
 | `--weights` | optional | per-band Brovey weights (one per selected band) |
 | `--resampling` | optional | spectral upsampling: nearest, bilinear, cubic, cubicspline, lanczos, average |
-| `--bands` | optional | zero-based multispectral bands to sharpen (default: all) |
+| `--bands` | optional | 0-based multispectral bands to sharpen (default: all) |
 | `--nodata` | optional | no-data value set on the fused output |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -765,7 +767,7 @@ pyramids raster percentile-stretch [-h] [--lower LOWER] [--upper UPPER] [--band 
 |---|---|---|
 | `--lower` | optional | lower percentile mapped to 0 (default: 2) |
 | `--upper` | optional | upper percentile mapped to 1 (default: 98) |
-| `--band` | optional | zero-based band index (default: 0) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster plot-histogram`
@@ -783,7 +785,7 @@ pyramids raster plot-histogram [-h] [--band BAND] [--bins BINS] [--exclude-value
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band (default 0) |
+| `--band` | optional | 0-based band (default 0) |
 | `--bins` | optional | number of bins (default 15) |
 | `--exclude-value` | optional | an extra value to drop before binning, besides no-data |
 | `--max-samples` | optional | cap on pixels read (decimates a large band; default: read all) |
@@ -816,7 +818,8 @@ pyramids raster plot-vector-field [-h] [--u-band U_BAND] [--v-band V_BAND] [--ki
 distance-to-target raster
 
 ```text
-pyramids raster proximity [-h] [--band BAND] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}] [--max-distance MAX_DISTANCE] [--nodata NODATA] [--overwrite] input output
+pyramids raster proximity [-h] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}]
+                          [--max-distance MAX_DISTANCE] [--nodata NODATA] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -826,11 +829,11 @@ pyramids raster proximity [-h] [--band BAND] [--target-values TARGET_VALUES [TAR
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default: 0) |
 | `--target-values` | optional | pixel values that count as targets (default: every non-zero pixel) |
 | `--distance-units` | optional | measure distance in georeferenced units (GEO) or pixels (PIXEL) (choices: `GEO`, `PIXEL`) |
 | `--max-distance` | optional | stop searching beyond this distance |
 | `--nodata` | optional | no-data value, also filling pixels beyond --max-distance |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster rasterize`
@@ -1062,7 +1065,7 @@ pyramids raster zonal-stats [-h] [--classes CLASSES] [--stats STATS [STATS ...]]
 |---|---|---|
 | `--classes` | optional | categorical raster whose distinct values define the zones (an alternative to the vector 'zones') |
 | `--stats` | optional | stats to compute: mean sum min max std var count (default: mean) |
-| `--band` | optional | zero-based band index (default: 0) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--output` | optional | write the table to this CSV path |
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -1082,7 +1085,7 @@ pyramids raster aspect [-h] [--band BAND] [--overwrite] input output
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default: 0) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster focal-mean`
@@ -1101,7 +1104,7 @@ pyramids raster focal-mean [-h] [--radius RADIUS] [--band BAND] [--overwrite] in
 | option | | description |
 |---|---|---|
 | `--radius` | optional | window radius in cells (default: 1) |
-| `--band` | optional | zero-based band index (default: 0) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster focal-std`
@@ -1120,7 +1123,7 @@ pyramids raster focal-std [-h] [--radius RADIUS] [--band BAND] [--overwrite] inp
 | option | | description |
 |---|---|---|
 | `--radius` | optional | window radius in cells (default: 1) |
-| `--band` | optional | zero-based band index (default: 0) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster hillshade`
@@ -1138,9 +1141,9 @@ pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band
 
 | option | | description |
 |---|---|---|
-| `--azimuth` | optional | light azimuth in degrees |
-| `--altitude` | optional | light altitude in degrees |
-| `--band` | optional | zero-based band index (default: 0) |
+| `--azimuth` | optional | light azimuth in degrees (default: 315) |
+| `--altitude` | optional | light altitude in degrees (default: 45) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster sieve`
@@ -1148,7 +1151,7 @@ pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band
 drop pixel clumps below a size threshold
 
 ```text
-pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness {4,8}] [--overwrite] input output
+pyramids raster sieve [-h] --threshold THRESHOLD [--connectedness {4,8}] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -1159,8 +1162,8 @@ pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness 
 | option | | description |
 |---|---|---|
 | `--threshold` | **required** | minimum clump size in pixels |
-| `--band` | optional | zero-based band index (default: 0) |
 | `--connectedness` | optional | pixel connectivity: 4 (default) or 8 (choices: `4`, `8`) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster slope`
@@ -1168,7 +1171,7 @@ pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness 
 surface slope of a DEM
 
 ```text
-pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrite] input output
+pyramids raster slope [-h] [--units {degrees,radians}] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -1178,8 +1181,8 @@ pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrit
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default: 0) |
 | `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster normalize`
@@ -1680,7 +1683,7 @@ pyramids raster advanced transect [-h] --line LINE (--n N | --step STEP) [--band
 | `--line` | **required** | semicolon-separated 'x,y' vertices in the raster CRS, e.g. '0,0;4,4' |
 | `--n` | optional | number of positions along the line (endpoints included) |
 | `--step` | optional | ground spacing between positions, in metres |
-| `--band` | optional | zero-based band index |
+| `--band` | optional | 0-based band index |
 | `--driver` | optional | OGR driver for a vector output (default: from extension) |
 | `--json` | optional | emit JSON instead of text |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -1966,7 +1969,7 @@ pyramids raster export dataframe [-h] [--bands BANDS [BANDS ...]] [--dropna] [--
 
 | option | | description |
 |---|---|---|
-| `--bands` | optional | zero-based band indices to include (default: all) |
+| `--bands` | optional | 0-based band indices to include (default: all) |
 | `--dropna` | optional | drop no-data (NaN) cells |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -1985,7 +1988,7 @@ pyramids raster export image [-h] [--band BAND] [--cmap CMAP] [--exclude-value E
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default 0) |
+| `--band` | optional | 0-based band index (default 0) |
 | `--cmap` | optional | matplotlib colormap (default: viridis) |
 | `--exclude-value` | optional | an extra value to mask out, besides no-data |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -2005,8 +2008,8 @@ pyramids raster export polygons [-h] [--band BAND] [--driver DRIVER] [--overwrit
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | zero-based band index (default 0) |
-| `--driver` | optional | OGR vector driver (default: inferred from the extension) |
+| `--band` | optional | 0-based band index (default 0) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster export raster`
@@ -2066,7 +2069,7 @@ pyramids raster export terrain-rgb [-h] [--encoding {mapbox,terrarium}] [--band 
 | option | | description |
 |---|---|---|
 | `--encoding` | optional | RGB encoding (default: mapbox) (choices: `mapbox`, `terrarium`) |
-| `--band` | optional | zero-based elevation band (default 0) |
+| `--band` | optional | 0-based elevation band (default 0) |
 | `--tiles` | optional | write an XYZ PNG pyramid instead of a single raster |
 | `--min-zoom` | optional | lowest XYZ zoom (with --tiles) |
 | `--max-zoom` | optional | highest XYZ zoom (with --tiles; default: from resolution) |
@@ -2087,7 +2090,7 @@ pyramids raster export xyz [-h] [--bands BANDS [BANDS ...]] [--overwrite] input 
 
 | option | | description |
 |---|---|---|
-| `--bands` | optional | zero-based band indices to include (default: all) |
+| `--bands` | optional | 0-based band indices to include (default: all) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster export zarr`

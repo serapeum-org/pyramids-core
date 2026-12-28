@@ -14,12 +14,16 @@ from __future__ import annotations
 
 import argparse
 
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_MESH,
+    HELP_OVERWRITE,
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+)
 from pyramids.netcdf.ugrid import MeshDataset
 
 _HELP_INPUTS = "input UGRID NetCDF paths to join (at least two)"
-_HELP_OUTPUT = "destination UGRID NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 
 
 def _load_join_inputs(paths: list[str]) -> tuple[MeshDataset, list[MeshDataset]]:
@@ -85,17 +89,17 @@ def add_ugrid_join_commands(msub: argparse._SubParsersAction) -> None:
     m_concat = msub.add_parser(
         "concat", help="concatenate several same-topology meshes into one"
     )
-    m_concat.add_argument("output", help=_HELP_OUTPUT)
+    m_concat.add_argument("output", help=HELP_DST_MESH)
     m_concat.add_argument(
         "--inputs", nargs="+", required=True, metavar="MESH", help=_HELP_INPUTS
     )
-    m_concat.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_concat.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_concat.set_defaults(func=_cmd_mesh_concat)
 
     m_merge = msub.add_parser(
         "merge", help="merge the variables of several same-topology meshes into one"
     )
-    m_merge.add_argument("output", help=_HELP_OUTPUT)
+    m_merge.add_argument("output", help=HELP_DST_MESH)
     m_merge.add_argument(
         "--inputs", nargs="+", required=True, metavar="MESH", help=_HELP_INPUTS
     )
@@ -105,5 +109,5 @@ def add_ugrid_join_commands(msub: argparse._SubParsersAction) -> None:
         help="conflict policy for shared variables (default: no_conflicts; "
         "use 'override' to let a later input win)",
     )
-    m_merge.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_merge.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_merge.set_defaults(func=_cmd_mesh_merge)

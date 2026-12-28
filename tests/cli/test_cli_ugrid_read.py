@@ -16,6 +16,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pytest
+from osgeo import gdal
 from shapely.geometry import Polygon
 
 from pyramids._cli_groups import add_group
@@ -55,13 +56,13 @@ class TestParseKv:
 
     def test_parses_pairs(self):
         """NAME=VALUE tokens become a mapping; None is an empty mapping."""
-        assert _parse_kv(["a=1", "b=2"]) == {"a": "1", "b": "2"}
-        assert _parse_kv(None) == {}
+        assert _parse_kv(["a=1", "b=2"], "--data") == {"a": "1", "b": "2"}
+        assert _parse_kv(None, "--data") == {}
 
     def test_rejects_bad_token(self):
         """A token without '=' is a clean ValueError."""
         with pytest.raises(ValueError, match="NAME=VALUE"):
-            _parse_kv(["noequals"])
+            _parse_kv(["noequals"], "--data")
 
 
 class TestReadAll:
@@ -329,6 +330,30 @@ class TestMeshMiscParity:
         )
         assert out.exists(), "the 1D mesh file must be written"
         assert out.stat().st_size > 0, "the 1D mesh file must be non-empty"
+
+    def test_read_mesh1d_puts_data_where_it_is_told(self, tmp_path):
+        """`--data` and `--data-location` name the same variable, and the values land on its edges.
+
+        Args:
+            tmp_path: Directory for the arrays and the mesh.
+        """
+        arrays = {
+            "nx": np.array([0.0, 1.0, 2.0]),
+            "ny": np.zeros(3),
+            "edges": np.array([[0, 1], [1, 2]], dtype=np.intp),
+            "flow": np.array([4.0, 5.0]),
+        }
+        paths = {name: str(tmp_path / f"{name}.npy") for name in arrays}
+        for name, values in arrays.items():
+            np.save(paths[name], values)
+        out = str(tmp_path / "m1d.nc")
+        argv = ["mesh", "read", "mesh1d", paths["nx"], paths["ny"], paths["edges"], out]
+        options = ["--data", f"flow={paths['flow']}", "--data-location", "flow=edge"]
+        assert _run([*argv, *options]) == 0
+        store = gdal.OpenEx(out, gdal.OF_MULTIDIM_RASTER)
+        flow = store.GetRootGroup().OpenMDArray("flow")
+        assert flow.GetAttribute("location").Read() == "edge"
+        assert flow.ReadAsArray().tolist() == [4.0, 5.0]
 
     def test_combine_partitions_single(self, tmp_path):
         """combine-partitions on a single ghost-free partition keeps its field."""

@@ -6,6 +6,8 @@ create / validate / info subcommands, including exit codes and printed output.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -103,6 +105,24 @@ class TestCli:
         assert Dataset.read_file(str(out)).cog.info().compression == "ZSTD", (
             "explicit --compress must override the --profile seed"
         )
+
+    def test_create_without_validation_says_so_in_json(
+        self, source_tif, tmp_path, capsys
+    ):
+        """`--no-validate --json` reports the path, and that the file was not checked.
+
+        Args:
+            source_tif: Fixture source raster.
+            tmp_path: pytest temp directory.
+            capsys: Captures stdout.
+        """
+        out = str(tmp_path / "unchecked.tif")
+        argv = ["raster", "cog", "create", source_tif, out, "--no-validate", "--json"]
+        assert main(argv) == 0
+        assert json.loads(capsys.readouterr().out) == {
+            "output": out,
+            "validated": False,
+        }
 
     def test_create_blocksize(self, source_tif, tmp_path):
         """`--blocksize` sets the COG internal tile size.

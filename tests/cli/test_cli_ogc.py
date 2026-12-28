@@ -1,551 +1,500 @@
-"""Tests for the ``pyramids fetch`` (OGC) command group (M-4).
+"""Tests for the `pyramids fetch` (OGC) command group.
 
-Offline: the ``Dataset.from_*`` / ``FeatureCollection.from_*`` readers are mocked,
-so these assert the CLI's argument wiring (kwarg forwarding + write) without
-hitting the network. Live smoke tests belong behind the ``live`` marker.
+The readers are replaced by stand-ins that record what they were given, so these tests hold the wiring: every flag
+reaches the reader, inside the option object that carries it. One test reads from a local mock WCS server instead.
+A live smoke test sits behind the `live` marker.
 """
 
 from __future__ import annotations
 
+import argparse
+import inspect
 import os
 
 import pytest
 
-from pyramids.cli import main
+from pyramids.cli import _build_parser, main
+from pyramids.dataset import Dataset
+from pyramids.feature import FeatureCollection
+from pyramids.ogc import OgcOutput, OgcService, OgcWindow
+from tests.cli.conftest import assert_one_line_error
+from tests.dataset.remote.wcs_mock_server import WcsMock
 
 pytestmark = pytest.mark.core
 
+_BBOX = ["--bbox", "0", "0", "1", "1"]
+_URL = "https://host/service"
 
-class _FakeIO:
-    """A stand-in io engine whose ``to_file`` just touches the output path."""
+# What each command needs besides the endpoint and the output, and the reader behind it.
+_REQUIRED = {
+    "wms": ["--layers", "L", *_BBOX, "--size", "8", "8"],
+    "wcs": ["--coverage", "dem", *_BBOX],
+    "wmts": ["--layer", "L", *_BBOX],
+    "ogc-coverages": ["--coverage", "dem", *_BBOX],
+    "wfs": ["--typename", "T"],
+}
+_READERS = {
+    "wms": Dataset.from_wms,
+    "wcs": Dataset.from_wcs,
+    "wmts": Dataset.from_wmts,
+    "ogc-coverages": Dataset.from_ogc_coverages,
+    "wfs": FeatureCollection.from_wfs,
+}
+_RASTER_COMMANDS = [command for command in _READERS if command != "wfs"]
 
-    def to_file(self, path):
-        with open(path, "wb"):
-            pass
+# Reader parameters that a command deliberately leaves to Python.
+_ONLY_IN_PYTHON = {
+    "wms": {"image_format", "bands"},
+    "wcs": {"extra_params", "direct", "subset_axes"},
+    "wmts": set(),
+    "ogc-coverages": set(),
+    "wfs": {"where", "max_features"},
+}
 
 
-class _FakeDataset:
-    """A stand-in raster that writes through an ``io`` engine, as the real one does."""
+class _Features:
+    """A stand-in for fetched features: records the driver and touches the output."""
 
-    def __init__(self):
-        self.io = _FakeIO()
-
-
-class _FakeFeatureCollection:
-    """A stand-in vector that records the driver and touches the output path."""
-
-    def __init__(self):
-        self.received_driver = None
+    driver = None
 
     def to_file(self, path, driver=None):
-        self.received_driver = driver
+        """Write an empty file.
+
+        Args:
+            path: Where to write.
+            driver: The OGR driver the command chose.
+        """
+        self.driver = driver
         with open(path, "wb"):
             pass
 
 
-class TestFetchWcs:
-    """`pyramids fetch wcs`."""
+@pytest.fixture
+def calls(monkeypatch) -> list[tuple]:
+    """Replace every reader by one that records `(endpoint, keywords)`.
 
-    def test_forwards_kwargs(self, monkeypatch, tmp_path):
-        """The coverage id and bbox reach Dataset.from_wcs; the output is written."""
-        captured: dict = {}
+    Args:
+        monkeypatch: Restores the readers.
 
-        def fake(url, **kwargs):
-            captured["url"] = url
-            captured.update(kwargs)
-            return _FakeDataset()
+    Returns:
+        list[tuple]: The recorded calls. A fetched feature collection is appended to
+            its call.
+    """
+    recorded: list[tuple] = []
 
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wcs", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "wcs",
-                "https://x",
-                out,
-                "--coverage",
-                "dem",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-            ]
+    def record(endpoint, **keywords):
+        features = _Features()
+        recorded.append((endpoint, keywords, features))
+        return features
+
+    for reader in ("from_wms", "from_wcs", "from_wmts", "from_ogc_coverages"):
+        monkeypatch.setattr(f"pyramids.cli_ogc.Dataset.{reader}", staticmethod(record))
+    monkeypatch.setattr(
+        "pyramids.cli_ogc.FeatureCollection.from_wfs", staticmethod(record)
+    )
+    return recorded
+
+
+def _fetch(command: str, tmp_path, *flags: str, name: str | None = None) -> int:
+    """Run `pyramids fetch <command>` with its required flags and `flags`.
+
+    Args:
+        command: The subcommand.
+        tmp_path: Directory to write into.
+        *flags: Further flags.
+        name: Name of the output file.
+
+    Returns:
+        int: The exit code.
+    """
+    output = tmp_path / (name or ("o.geojson" if command == "wfs" else "o.tif"))
+    return main(["fetch", command, _URL, str(output), *_REQUIRED[command], *flags])
+
+
+def _fetch_parser(command: str) -> argparse.ArgumentParser:
+    """Return the parser of `pyramids fetch <command>`.
+
+    Args:
+        command: The subcommand.
+    """
+    parser = _build_parser()
+    for name in ("fetch", command):
+        action = next(
+            a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
         )
-        assert rc == 0
-        assert captured["coverage"] == "dem"
-        assert captured["bbox"] == (0.0, 0.0, 1.0, 1.0)
-        assert os.path.exists(out)
-
-    def test_crs_forwarded(self, monkeypatch, tmp_path):
-        """--crs is forwarded to Dataset.from_wcs when given."""
-        captured: dict = {}
-
-        def fake(url, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wcs", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "wcs",
-                "https://x",
-                out,
-                "--coverage",
-                "dem",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--crs",
-                "4326",
-            ]
-        )
-        assert rc == 0
-        assert captured["crs"] == "4326", "--crs must reach Dataset.from_wcs"
+        parser = action.choices[name]
+    return parser
 
 
-class TestFetchWms:
-    """`pyramids fetch wms`."""
+@pytest.mark.parametrize("command", _READERS)
+class TestEveryCommand:
+    """What the five commands have in common."""
 
-    def test_forwards_kwargs(self, monkeypatch, tmp_path):
-        """The layer, bbox, and size reach Dataset.from_wms."""
-        captured: dict = {}
+    def test_every_reader_parameter_is_a_flag_or_left_out_on_purpose(self, command):
+        """A parameter the reader takes is offered by the command, under the same name.
 
-        def fake(url, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wms", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "wms",
-                "https://x",
-                out,
-                "--layers",
-                "L",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--size",
-                "256",
-                "256",
-            ]
-        )
-        assert rc == 0
-        assert captured["layers"] == "L"
-
-    def test_requires_size_or_resolution(self, monkeypatch, tmp_path):
-        """Neither --size nor --resolution is rejected by argparse (M1).
-
-        from_wms needs exactly one of size/resolution, so the CLI must not let a
-        no-grid call through to a runtime ValueError.
+        Args:
+            command: The subcommand.
         """
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.Dataset.from_wms",
-            staticmethod(lambda *a, **k: _FakeDataset()),
+        offered = {action.dest for action in _fetch_parser(command)._actions}
+        taken = set(inspect.signature(_READERS[command]).parameters)
+        assert taken - offered == _ONLY_IN_PYTHON[command]
+
+    def test_the_endpoint_alone_leaves_every_default_to_the_library(
+        self, command, calls, tmp_path
+    ):
+        """Without `--auth` and `--timeout` the service is the one the endpoint describes.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch(command, tmp_path) == 0
+        assert calls[0][0] == OgcService(_URL)
+
+    def test_auth_and_timeout_reach_the_service(self, command, calls, tmp_path):
+        """`--auth` and `--timeout` are carried by the service object.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert (
+            _fetch(command, tmp_path, "--auth", "me", "secret", "--timeout", "120") == 0
         )
-        with pytest.raises(SystemExit):
-            main(
-                [
-                    "fetch",
-                    "wms",
-                    "https://x",
-                    str(tmp_path / "o.tif"),
-                    "--layers",
-                    "L",
-                    "--bbox",
-                    "0",
-                    "0",
-                    "1",
-                    "1",
-                ]
-            )
+        assert calls[0][0] == OgcService(_URL, auth=("me", "secret"), timeout=120.0)
 
-    def test_resolution_forwarded(self, monkeypatch, tmp_path):
-        """--resolution is forwarded to Dataset.from_wms as an alternative to --size."""
-        captured: dict = {}
+    def test_auth_and_timeout_can_come_from_a_config_file(
+        self, command, calls, tmp_path
+    ):
+        """A config file supplies the credentials, so that they are not typed.
 
-        def fake(url, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wms", staticmethod(fake))
-        rc = main(
-            [
-                "fetch",
-                "wms",
-                "https://x",
-                str(tmp_path / "o.tif"),
-                "--layers",
-                "L",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--resolution",
-                "10",
-            ]
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        config = tmp_path / "pyramids.yaml"
+        config.write_text(
+            f"fetch:\n  {command}:\n    auth: [me, secret]\n    timeout: 120\n",
+            encoding="utf-8",
         )
-        assert rc == 0
-        assert captured["resolution"] == 10.0
-        assert "size" not in captured
+        output = tmp_path / ("o.geojson" if command == "wfs" else "o.tif")
+        argv = ["fetch", command, _URL, str(output), *_REQUIRED[command]]
+        assert main(["--config", str(config), *argv]) == 0
+        assert calls[0][0] == OgcService(_URL, auth=("me", "secret"), timeout=120)
 
-    def test_size_and_crs_forwarded(self, monkeypatch, tmp_path):
-        """--size and --crs are forwarded to Dataset.from_wms when given."""
-        captured: dict = {}
+    def test_a_config_file_with_half_the_credentials_is_refused(
+        self, command, calls, tmp_path, capsys
+    ):
+        """One value for `auth` is a clear error that names the entry, and nothing is fetched.
 
-        def fake(url, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+            capsys: Captures stderr.
+        """
+        config = tmp_path / "pyramids.yaml"
+        config.write_text(f"fetch:\n  {command}:\n    auth: [me]\n", encoding="utf-8")
+        argv = ["fetch", command, _URL, str(tmp_path / "o.tif"), *_REQUIRED[command]]
+        rc = main(["--config", str(config), *argv])
+        err = capsys.readouterr().err
+        assert_one_line_error(rc, err)
+        assert f"[fetch.{command}] auth expects 2 values, got 1" in err
+        assert calls == []
 
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wms", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "wms",
-                "https://x",
-                out,
-                "--layers",
-                "L",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--crs",
-                "4326",
-                "--size",
-                "256",
-                "128",
-            ]
+    def test_an_existing_output_is_refused_before_anything_is_fetched(
+        self, command, calls, tmp_path, capsys
+    ):
+        """Without `--overwrite` no request is made.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+            capsys: Captures stderr.
+        """
+        name = "o.geojson" if command == "wfs" else "o.tif"
+        (tmp_path / name).write_text("kept")
+        assert_one_line_error(_fetch(command, tmp_path), capsys.readouterr().err)
+        assert calls == []
+        assert _fetch(command, tmp_path, "--overwrite") == 0
+
+    def test_a_missing_required_flag_is_rejected(self, command, tmp_path):
+        """argparse exits before the command runs.
+
+        Args:
+            command: The subcommand.
+            tmp_path: Directory to write into.
+        """
+        with pytest.raises(SystemExit) as stopped:
+            main(["fetch", command, _URL, str(tmp_path / "o.tif")])
+        assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("command", _RASTER_COMMANDS)
+class TestEveryRasterCommand:
+    """The four commands that write a raster share the window and the output."""
+
+    def test_the_window_and_output_use_the_library_defaults(
+        self, command, calls, tmp_path, capsys
+    ):
+        """With the required flags only, the objects hold nothing but the box and the path.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+            capsys: Captures stdout.
+        """
+        assert _fetch(command, tmp_path) == 0
+        keywords = calls[0][1]
+        path = str(tmp_path / "o.tif")
+        assert keywords["bbox"] == OgcWindow((0.0, 0.0, 1.0, 1.0))
+        assert keywords["output"] == OgcOutput(path)
+        assert capsys.readouterr().out == f"wrote {path}\n"
+
+    def test_the_result_can_be_reprojected(self, command, calls, tmp_path):
+        """`--output-crs` and `--resample` are carried by the output object.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        flags = ["--output-crs", "EPSG:3035", "--resample", "bilinear"]
+        assert _fetch(command, tmp_path, *flags) == 0
+        assert calls[0][1]["output"] == OgcOutput(
+            str(tmp_path / "o.tif"), crs="EPSG:3035", resample="bilinear"
         )
-        assert rc == 0
-        assert captured["crs"] == "4326"
-        assert captured["size"] == (256, 128)
 
 
-class TestFetchWmts:
-    """`pyramids fetch wmts`."""
+class TestOwnFlags:
+    """Flags that belong to some of the commands."""
 
-    def test_forwards_kwargs(self, monkeypatch, tmp_path):
-        """The layer, bbox, resolution and output-crs reach Dataset.from_wmts."""
-        captured: dict = {}
+    @pytest.mark.parametrize("command", ["wcs", "wmts", "ogc-coverages"])
+    def test_resolution_reaches_the_window(self, command, calls, tmp_path):
+        """`--resolution` is carried by the window object.
 
-        def fake(endpoint, **kwargs):
-            captured["endpoint"] = endpoint
-            captured.update(kwargs)
-            return _FakeDataset()
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch(command, tmp_path, "--resolution", "0.5") == 0
+        assert calls[0][1]["bbox"].resolution == 0.5
 
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wmts", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
+    @pytest.mark.parametrize("section", ["defaults", "command"])
+    @pytest.mark.parametrize(
+        "configured, flag, size, resolution",
+        [
+            ("resolution: 0.1", ["--size", "8", "8"], (8, 8), None),
+            ("size: [4, 4]", ["--resolution", "10"], None, 10.0),
+        ],
+        ids=["resolution-configured", "size-configured"],
+    )
+    def test_a_wms_grid_on_the_command_line_replaces_a_configured_one(
+        self, configured, flag, size, resolution, section, calls, tmp_path
+    ):
+        """`--size` and `--resolution` exclude each other, so a configured one must not come on top.
+
+        Args:
+            configured: The option in the config file.
+            flag: The option on the command line.
+            size: The size the reader must get, if any.
+            resolution: The resolution the reader must get, if any.
+            section: Whether the file sets it for every command, or for this one.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        config = tmp_path / "pyramids.yaml"
+        head = "defaults:\n  " if section == "defaults" else "fetch:\n  wms:\n    "
+        config.write_text(f"{head}{configured}\n", encoding="utf-8")
+        output = str(tmp_path / "o.tif")
+        argv = ["--config", str(config), "fetch", "wms", _URL, output, "--layers", "L"]
+        assert main([*argv, *_BBOX, *flag]) == 0
+        assert calls[0][1].get("size") == size
+        assert calls[0][1]["bbox"].resolution == resolution
+
+    def test_a_flag_given_as_zero_is_not_taken_for_a_missing_one(self, calls, tmp_path):
+        """The library gets the zero, and decides what it means.
+
+        Args:
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch("wcs", tmp_path, "--resolution", "0", "--timeout", "0") == 0
+        service, keywords, _ = calls[0]
+        assert service.timeout == 0.0
+        assert keywords["bbox"].resolution == 0.0
+
+    @pytest.mark.parametrize(
+        "command, crs",
+        [
+            *((command, "the CRS of --crs") for command in ("wms", "wcs", "wmts")),
+            ("ogc-coverages", "lon/lat"),
+            ("wfs", "the layer's own CRS"),
+        ],
+    )
+    def test_help_says_which_crs_the_box_is_in(self, command, crs):
+        """The readers differ, and a box in the wrong CRS selects nothing without an error.
+
+        Args:
+            command: The subcommand.
+            crs: How the help names the CRS of `--bbox`.
+        """
+        actions = _fetch_parser(command)._actions
+        box = next(a for a in actions if "--bbox" in a.option_strings)
+        assert f"in {crs}" in box.help
+        offers_crs = any("--crs" in a.option_strings for a in actions)
+        assert offers_crs == ("--crs" in crs)
+
+    @pytest.mark.parametrize("command", ["wms", "wcs", "wmts"])
+    def test_the_box_can_be_in_another_crs(self, command, calls, tmp_path):
+        """`--crs` is carried by the window object.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch(command, tmp_path, "--crs", "EPSG:3857") == 0
+        assert calls[0][1]["bbox"].crs == "EPSG:3857"
+
+    @pytest.mark.parametrize(
+        "command, flags, expected",
+        [
+            ("wms", [], {"layers": "L", "size": (8, 8)}),
+            ("wms", ["--version", "1.1.1"], {"version": "1.1.1"}),
+            ("wcs", [], {"coverage": "dem"}),
+            (
+                "wcs",
+                ["--coverage-crs", "+proj=igh", "--version", "1.0.0"],
+                {"coverage_crs": "+proj=igh", "version": "1.0.0"},
+            ),
+            ("wcs", ["--wcs-format", "GEOTIFF"], {"wcs_format": "GEOTIFF"}),
+            ("wmts", [], {"layer": "L"}),
+            (
                 "wmts",
-                "https://x/WMTSCapabilities.xml",
-                out,
-                "--layer",
-                "truecolor",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--resolution",
-                "0.01",
-                "--output-crs",
-                "3857",
-            ]
-        )
-        assert rc == 0
-        assert captured["layer"] == "truecolor"
-        assert captured["bbox"] == (0.0, 0.0, 1.0, 1.0)
-        assert captured["resolution"] == 0.01
-        assert captured["output_crs"] == "3857"
-        assert os.path.exists(out)
+                ["--tile-matrix-set", "Google", "--layer-crs", "4326"],
+                {"tile_matrix_set": "Google", "layer_crs": "4326"},
+            ),
+            ("ogc-coverages", ["--coverage-crs", "4326"], {"coverage_crs": "4326"}),
+            ("wfs", _BBOX, {"typename": "T", "bbox": (0.0, 0.0, 1.0, 1.0)}),
+            (
+                "wfs",
+                ["--output-crs", "3857", "--version", "2.0.0"],
+                {"output_crs": "3857", "version": "2.0.0"},
+            ),
+        ],
+    )
+    def test_a_flag_reaches_its_reader(self, command, flags, expected, calls, tmp_path):
+        """A given flag is passed on under the reader's own name.
 
-    def test_missing_layer_is_rejected(self, monkeypatch, tmp_path):
-        """--layer is required, so argparse exits before the handler runs."""
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.Dataset.from_wmts",
-            staticmethod(lambda *a, **k: _FakeDataset()),
-        )
-        argv = [
-            "fetch",
-            "wmts",
-            "https://x",
-            str(tmp_path / "o.tif"),
-            "--bbox",
-            "0",
-            "0",
-            "1",
-            "1",
-        ]
+        Args:
+            command: The subcommand.
+            flags: The flags to add.
+            expected: Keywords the reader must receive.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch(command, tmp_path, *flags) == 0
+        assert expected.items() <= calls[0][1].items()
+
+    @pytest.mark.parametrize("command", _READERS)
+    def test_a_flag_that_is_not_given_is_not_passed_on(self, command, calls, tmp_path):
+        """The reader's own defaults apply, so nothing is passed for a missing flag.
+
+        Args:
+            command: The subcommand.
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch(command, tmp_path) == 0
+        assert None not in calls[0][1].values()
+
+    def test_wms_takes_a_resolution_in_place_of_a_size(self, calls, tmp_path):
+        """`fetch wms --resolution` sets the grid through the window, without a size.
+
+        Args:
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        argv = ["fetch", "wms", _URL, str(tmp_path / "o.tif"), "--layers", "L", *_BBOX]
+        assert main([*argv, "--resolution", "10"]) == 0
+        assert calls[0][1]["bbox"].resolution == 10.0
+        assert "size" not in calls[0][1]
         with pytest.raises(SystemExit):
             main(argv)
-
-    def test_optional_crs_flags_forwarded_without_resolution(
-        self, monkeypatch, tmp_path
-    ):
-        """--crs / --tile-matrix-set / --layer-crs forward; omitted optionals drop out.
-
-        Exercises the branches where ``--resolution`` and ``--output-crs`` are not
-        given (so neither key is added) while the three CRS/tile flags are.
-        """
-        captured: dict = {}
-
-        def fake(endpoint, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr("pyramids.cli_ogc.Dataset.from_wmts", staticmethod(fake))
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "wmts",
-                "https://x/WMTSCapabilities.xml",
-                out,
-                "--layer",
-                "truecolor",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--crs",
-                "4326",
-                "--tile-matrix-set",
-                "GoogleMapsCompatible",
-                "--layer-crs",
-                "4326",
-            ]
-        )
-        assert rc == 0
-        assert captured["crs"] == "4326", "--crs must reach from_wmts"
-        assert captured["tile_matrix_set"] == "GoogleMapsCompatible"
-        assert captured["layer_crs"] == "4326"
-        assert "resolution" not in captured, (
-            "omitted --resolution must not be forwarded"
-        )
-        assert "output_crs" not in captured, (
-            "omitted --output-crs must not be forwarded"
-        )
-
-    @pytest.mark.live
-    def test_live_smoke(self, tmp_path):
-        """Live GIBS crop (deselected by default; run with `-m live`)."""
-        out = str(tmp_path / "gibs.tif")
-        rc = main(
-            [
-                "fetch",
-                "wmts",
-                "https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/WMTSCapabilities.xml",
-                out,
-                "--layer",
-                "MODIS_Terra_CorrectedReflectance_TrueColor",
-                "--bbox",
-                "5",
-                "51",
-                "6",
-                "52",
-                "--resolution",
-                "0.01",
-            ]
-        )
-        assert rc == 0
-        assert os.path.exists(out)
-
-
-class TestFetchOgcCoverages:
-    """`pyramids fetch ogc-coverages`."""
-
-    def test_forwards_kwargs(self, monkeypatch, tmp_path):
-        """The coverage id, bbox and resolution reach Dataset.from_ogc_coverages."""
-        captured: dict = {}
-
-        def fake(endpoint, **kwargs):
-            captured["endpoint"] = endpoint
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.Dataset.from_ogc_coverages", staticmethod(fake)
-        )
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "ogc-coverages",
-                "https://maps.example/ogcapi",
-                out,
-                "--coverage",
-                "dem",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--resolution",
-                "0.5",
-                "--coverage-crs",
-                "4326",
-            ]
-        )
-        assert rc == 0
-        assert captured["coverage"] == "dem"
-        assert captured["bbox"] == (0.0, 0.0, 1.0, 1.0)
-        assert captured["resolution"] == 0.5
-        assert captured["coverage_crs"] == "4326"
-        assert os.path.exists(out)
-
-    def test_missing_bbox_is_rejected(self, monkeypatch, tmp_path):
-        """--bbox is required, so argparse exits before the handler runs."""
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.Dataset.from_ogc_coverages",
-            staticmethod(lambda *a, **k: _FakeDataset()),
-        )
-        argv = [
-            "fetch",
-            "ogc-coverages",
-            "https://x",
-            str(tmp_path / "o.tif"),
-            "--coverage",
-            "dem",
-        ]
-        with pytest.raises(SystemExit):
-            main(argv)
-
-    def test_output_crs_forwarded_without_resolution_or_coverage_crs(
-        self, monkeypatch, tmp_path
-    ):
-        """--output-crs forwards; omitted --resolution / --coverage-crs drop out.
-
-        Exercises the branches where ``--resolution`` and ``--coverage-crs`` are not
-        given (so neither key is added) while ``--output-crs`` is forwarded.
-        """
-        captured: dict = {}
-
-        def fake(endpoint, **kwargs):
-            captured.update(kwargs)
-            return _FakeDataset()
-
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.Dataset.from_ogc_coverages", staticmethod(fake)
-        )
-        out = str(tmp_path / "o.tif")
-        rc = main(
-            [
-                "fetch",
-                "ogc-coverages",
-                "https://maps.example/ogcapi",
-                out,
-                "--coverage",
-                "dem",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-                "--output-crs",
-                "3857",
-            ]
-        )
-        assert rc == 0
-        assert captured["output_crs"] == "3857", (
-            "--output-crs must reach from_ogc_coverages"
-        )
-        assert "resolution" not in captured, (
-            "omitted --resolution must not be forwarded"
-        )
-        assert "coverage_crs" not in captured, (
-            "omitted --coverage-crs must not be forwarded"
-        )
 
 
 class TestFetchWfs:
-    """`pyramids fetch wfs`."""
+    """`pyramids fetch wfs` writes features, so it chooses an OGR driver."""
 
-    def test_forwards_kwargs(self, monkeypatch, tmp_path):
-        """The typename and bbox reach FeatureCollection.from_wfs."""
-        captured: dict = {}
+    def test_the_driver_follows_the_extension(self, calls, tmp_path):
+        """A `.gpkg` output is not written as GeoJSON.
 
-        def fake(url, **kwargs):
-            captured.update(kwargs)
-            return _FakeFeatureCollection()
+        Args:
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+        """
+        assert _fetch("wfs", tmp_path, name="roads.gpkg") == 0
+        assert calls[0][2].driver == "gpkg"
 
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.FeatureCollection.from_wfs", staticmethod(fake)
-        )
-        out = str(tmp_path / "o.geojson")
+    def test_an_unknown_extension_needs_a_driver(self, calls, tmp_path, capsys):
+        """An extension without a known driver is a user error.
+
+        Args:
+            calls: The recorded reader calls.
+            tmp_path: Directory to write into.
+            capsys: Captures stderr.
+        """
+        rc = _fetch("wfs", tmp_path, name="roads.weird")
+        err = capsys.readouterr().err
+        assert_one_line_error(rc, err)
+        assert "cannot infer a vector driver" in err
+        assert _fetch("wfs", tmp_path, "--driver", "GML", name="roads.weird") == 0
+        assert calls[-1][2].driver == "GML"
+
+
+def test_wcs_reads_from_a_server_with_the_new_flags(tmp_path):
+    """`--resolution`, `--output-crs` and `--resample` shape a coverage that is really read.
+
+    Args:
+        tmp_path: Directory to write into.
+    """
+    output = str(tmp_path / "o.tif")
+    with WcsMock() as server:
         rc = main(
-            [
-                "fetch",
-                "wfs",
-                "https://x",
-                out,
-                "--typename",
-                "T",
-                "--bbox",
-                "0",
-                "0",
-                "1",
-                "1",
-            ]
+            ["fetch", "wcs", server.url, output, "--coverage", "test_cov"]
+            + ["--bbox", "2", "2", "4", "4", "--resolution", "50000"]
+            + ["--output-crs", "EPSG:3857", "--resample", "bilinear"]
+            + ["--version", "2.0.1", "--timeout", "30"]
         )
-        assert rc == 0
-        assert captured["typename"] == "T"
-        assert captured["bbox"] == (0.0, 0.0, 1.0, 1.0)
+    assert rc == 0
+    raster = Dataset.read_file(output)
+    assert raster.epsg == 3857
+    assert raster.cell_size == pytest.approx(50000)
 
-    def test_driver_inferred_from_extension(self, monkeypatch, tmp_path):
-        """fetch wfs infers the OGR driver from the output extension (L1)."""
-        sink = _FakeFeatureCollection()
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.FeatureCollection.from_wfs",
-            staticmethod(lambda url, **kwargs: sink),
-        )
-        rc = main(
-            [
-                "fetch",
-                "wfs",
-                "https://x",
-                str(tmp_path / "roads.gpkg"),
-                "--typename",
-                "T",
-            ]
-        )
-        assert rc == 0
-        assert sink.received_driver == "gpkg", (
-            "a .gpkg output must not silently default to GeoJSON"
-        )
 
-    def test_unknown_extension_without_driver_errors(
-        self, monkeypatch, tmp_path, capsys
-    ):
-        """An unknown output extension with no --driver exits 1 (L1)."""
-        monkeypatch.setattr(
-            "pyramids.cli_ogc.FeatureCollection.from_wfs",
-            staticmethod(lambda url, **kwargs: _FakeFeatureCollection()),
-        )
-        rc = main(
-            [
-                "fetch",
-                "wfs",
-                "https://x",
-                str(tmp_path / "roads.weird"),
-                "--typename",
-                "T",
-            ]
-        )
-        assert rc == 1
-        assert "cannot infer a vector driver" in capsys.readouterr().err
+@pytest.mark.live
+def test_wmts_reads_from_a_live_service(tmp_path):
+    """A crop of a NASA GIBS layer. Run with `-m live`.
+
+    Args:
+        tmp_path: Directory to write into.
+    """
+    output = str(tmp_path / "gibs.tif")
+    endpoint = (
+        "https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/WMTSCapabilities.xml"
+    )
+    layer = "MODIS_Terra_CorrectedReflectance_TrueColor"
+    rc = main(
+        ["fetch", "wmts", endpoint, output, "--layer", layer, "--resolution", "0.01"]
+        + ["--bbox", "5", "51", "6", "52"]
+    )
+    assert rc == 0
+    assert os.path.exists(output)

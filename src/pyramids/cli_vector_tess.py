@@ -24,14 +24,18 @@ CLI (handlers raise; :func:`pyramids.cli.main` reports).
 from __future__ import annotations
 
 import argparse
-import json
 from typing import Any
 
 import geopandas as gpd
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
     require_matching_crs,
@@ -40,16 +44,11 @@ from pyramids._cli_shared import (
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_VECTOR = "source vector path"
-_HELP_DST_VECTOR = "destination vector path"
-_HELP_LAYER = "layer name/index for multi-layer sources"
-_HELP_OVERWRITE = "replace the output if it exists"
 _HELP_JSON = "emit the raw per-feature values as JSON"
 _HELP_RESOLUTION = "H3 resolution, 0 (coarsest) to 15 (finest)"
 _HELP_TOLERANCE = "snap input coordinates to this grid before tessellating"
 _HELP_ONLY_EDGES = "return the tessellation edges as lines instead of polygons"
 _HELP_OTHER = "second vector file, compared element-wise against the source"
-_HELP_DRIVER = "OGR driver (default: inferred from extension)"
 _HELP_CLIP = "boundary vector file each cell is intersected with"
 
 
@@ -108,7 +107,7 @@ def _emit_series(args: argparse.Namespace, series: Any, label: str) -> None:
         label: The measurement name used in the plain summary.
     """
     if args.json:
-        print(json.dumps(json_sanitize(series.tolist())))
+        emit(args, series.tolist())
     else:
         print(_series_summary(series, label))
 
@@ -544,7 +543,7 @@ def _cmd_vector_get_coordinates(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src)
     frame = fc.get_coordinates()
     if args.json:
-        print(json.dumps(json_sanitize(frame.to_dict(orient="list"))))
+        emit(args, frame.to_dict(orient="list"))
     else:
         refuse_existing(args.dst, args.overwrite)
         frame.to_csv(args.dst, index=False)
@@ -558,10 +557,10 @@ def _add_write_args(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The tessellation sub-command parser to extend.
     """
-    parser.add_argument("src", help=_HELP_SRC_VECTOR)
-    parser.add_argument("dst", help=_HELP_DST_VECTOR)
-    parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("dst", help=HELP_DST_VECTOR)
+    parser.add_argument("--layer", help=HELP_LAYER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
@@ -631,7 +630,7 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
     v_gseg.set_defaults(func=_cmd_vector_geodesic_segmentize)
 
     v_fish = vsub.add_parser("fishnet", help="a grid of square cell polygons")
-    v_fish.add_argument("dst", help=_HELP_DST_VECTOR)
+    v_fish.add_argument("dst", help=HELP_DST_VECTOR)
     v_fish.add_argument(
         "--bounds",
         nargs=4,
@@ -646,7 +645,7 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
     v_fish.add_argument(
         "--epsg", type=int, required=True, help="EPSG code for the grid"
     )
-    v_fish.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_fish.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_fish.set_defaults(func=_cmd_vector_fishnet)
 
     v_vor2 = vsub.add_parser(
@@ -655,7 +654,7 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
     _add_write_args(v_vor2)
     v_vor2.add_argument("--values", help="column copied onto each cell (choropleth)")
     v_vor2.add_argument("--clip", help=_HELP_CLIP)
-    v_vor2.add_argument("--driver", help=_HELP_DRIVER)
+    v_vor2.add_argument("--driver", help=HELP_DRIVER)
     v_vor2.set_defaults(func=_cmd_vector_voronoi)
 
     v_qt = vsub.add_parser("quadtree", help="adaptive quad-tree binning of points")
@@ -674,15 +673,15 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
         help="drop cells with fewer than this many points",
     )
     v_qt.add_argument("--clip", help=_HELP_CLIP)
-    v_qt.add_argument("--driver", help=_HELP_DRIVER)
+    v_qt.add_argument("--driver", help=HELP_DRIVER)
     v_qt.set_defaults(func=_cmd_vector_quadtree)
 
     v_itr = vsub.add_parser(
         "interpolate-to-raster", help="grid a point column onto a raster via IDW"
     )
-    v_itr.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_itr.add_argument("src", help=HELP_SRC_VECTOR)
     v_itr.add_argument("output", help="destination raster path (GeoTIFF)")
-    v_itr.add_argument("--layer", help=_HELP_LAYER)
+    v_itr.add_argument("--layer", help=HELP_LAYER)
     v_itr.add_argument("--column", required=True, help="numeric column to interpolate")
     v_itr.add_argument(
         "--method", default="idw", help="interpolation method (only idw)"
@@ -702,7 +701,7 @@ def _add_tessellation_commands(vsub: argparse._SubParsersAction) -> None:
     v_itr.add_argument(
         "--nodata", type=float, default=-9999.0, help="value for un-interpolable cells"
     )
-    v_itr.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_itr.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_itr.set_defaults(func=_cmd_vector_interpolate_to_raster)
 
 
@@ -718,33 +717,33 @@ def _add_measurement_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
     v_area = vsub.add_parser("geodesic-area", help="ellipsoidal area per feature")
-    v_area.add_argument("src", help=_HELP_SRC_VECTOR)
-    v_area.add_argument("--layer", help=_HELP_LAYER)
+    v_area.add_argument("src", help=HELP_SRC_VECTOR)
+    v_area.add_argument("--layer", help=HELP_LAYER)
     v_area.add_argument("--unit", default="m2", help="m2 (default), km2 or ha")
     v_area.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_area.set_defaults(func=_cmd_vector_geodesic_area)
 
     v_len = vsub.add_parser("geodesic-length", help="ellipsoidal length per feature")
-    v_len.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_len.add_argument("src", help=HELP_SRC_VECTOR)
     v_len.add_argument("--unit", default="m", help="m (default), km, mi or nmi")
     v_len.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_len.set_defaults(func=_cmd_vector_geodesic_length)
 
     v_gdist = vsub.add_parser("geodesic-distance", help="ground distance to --other")
-    v_gdist.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_gdist.add_argument("src", help=HELP_SRC_VECTOR)
     v_gdist.add_argument("--other", required=True, help=_HELP_OTHER)
     v_gdist.add_argument("--unit", default="m", help="m (default), km, mi or nmi")
     v_gdist.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_gdist.set_defaults(func=_cmd_vector_geodesic_distance)
 
     v_gaz = vsub.add_parser("geodesic-azimuth", help="forward bearing to --other")
-    v_gaz.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_gaz.add_argument("src", help=HELP_SRC_VECTOR)
     v_gaz.add_argument("--other", required=True, help=_HELP_OTHER)
     v_gaz.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_gaz.set_defaults(func=_cmd_vector_geodesic_azimuth)
 
     v_dist = vsub.add_parser("distance", help="planar distance to --other")
-    v_dist.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_dist.add_argument("src", help=HELP_SRC_VECTOR)
     v_dist.add_argument("--other", required=True, help=_HELP_OTHER)
     v_dist.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_dist.set_defaults(func=_cmd_vector_distance)
@@ -752,7 +751,7 @@ def _add_measurement_commands(
     v_haus = (advanced or vsub).add_parser(
         "hausdorff-distance", help="Hausdorff distance to --other"
     )
-    v_haus.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_haus.add_argument("src", help=HELP_SRC_VECTOR)
     v_haus.add_argument("--other", required=True, help=_HELP_OTHER)
     v_haus.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_haus.set_defaults(func=_cmd_vector_hausdorff_distance)
@@ -760,7 +759,7 @@ def _add_measurement_commands(
     v_fre = (advanced or vsub).add_parser(
         "frechet-distance", help="Frechet distance to --other"
     )
-    v_fre.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_fre.add_argument("src", help=HELP_SRC_VECTOR)
     v_fre.add_argument("--other", required=True, help=_HELP_OTHER)
     v_fre.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_fre.set_defaults(func=_cmd_vector_frechet_distance)
@@ -768,23 +767,23 @@ def _add_measurement_commands(
     v_clear = (advanced or vsub).add_parser(
         "minimum-clearance", help="minimum clearance per feature"
     )
-    v_clear.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_clear.add_argument("src", help=HELP_SRC_VECTOR)
     v_clear.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_clear.set_defaults(func=_cmd_vector_minimum_clearance)
 
     v_hil = (advanced or vsub).add_parser(
         "hilbert-distance", help="Hilbert-curve index per feature"
     )
-    v_hil.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_hil.add_argument("src", help=HELP_SRC_VECTOR)
     v_hil.add_argument("--level", type=int, default=16, help="Hilbert-curve level")
     v_hil.add_argument("--json", action="store_true", help=_HELP_JSON)
     v_hil.set_defaults(func=_cmd_vector_hilbert_distance)
 
     v_coords = vsub.add_parser("get-coordinates", help="the vertex coordinate table")
-    v_coords.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_coords.add_argument("src", help=HELP_SRC_VECTOR)
     v_coords.add_argument("dst", help="destination CSV path")
     v_coords.add_argument("--json", action="store_true", help=_HELP_JSON)
-    v_coords.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_coords.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_coords.set_defaults(func=_cmd_vector_get_coordinates)
 
 

@@ -19,9 +19,14 @@ import pandas as pd
 import shapely
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_JSON,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     ProgressReporter,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
     resolve_vector_driver,
@@ -29,13 +34,8 @@ from pyramids._cli_shared import (
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC = "source vector path"
 _HELP_OUTPUT = "destination path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_LAYER = "layer name or index in a multi-layer source"
-_HELP_JSON = "emit JSON"
 _HELP_BBOX = "bounding box as MINX MINY MAXX MAXY"
-_HELP_DRIVER = "OGR driver (default: inferred from extension)"
 _HELP_CRS = "CRS to attach to the result (EPSG int, 'EPSG:4326', WKT, PROJ4)"
 
 
@@ -161,7 +161,7 @@ def _cmd_vector_to_geo_dict(args: argparse.Namespace) -> int:
     """
     payload = FeatureCollection.read_file(args.src, layer=args.layer).to_geo_dict()
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         print(f"type: {payload.get('type')}")
         print(f"features: {len(payload.get('features', []))}")
@@ -421,7 +421,7 @@ def add_vector_io_commands(
         help=_HELP_BBOX,
     )
     v_bbox.add_argument("--epsg", type=int, required=True, help="EPSG code of the bbox")
-    v_bbox.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_bbox.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_bbox.set_defaults(func=_cmd_vector_from_bbox)
 
     v_rpq = import_sub.add_parser(
@@ -429,69 +429,69 @@ def add_vector_io_commands(
     )
     v_rpq.add_argument("src", help="source GeoParquet path")
     v_rpq.add_argument("output", help=_HELP_OUTPUT)
-    v_rpq.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_rpq.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_rpq.set_defaults(func=_cmd_vector_read_parquet)
 
     v_tpq = export_sub.add_parser("parquet", help="write a GeoParquet file")
-    v_tpq.add_argument("src", help=_HELP_SRC)
+    v_tpq.add_argument("src", help=HELP_SRC_VECTOR)
     v_tpq.add_argument("output", help="destination .parquet path")
-    v_tpq.add_argument("--layer", help=_HELP_LAYER)
-    v_tpq.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_tpq.add_argument("--layer", help=HELP_LAYER)
+    v_tpq.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tpq.set_defaults(func=_cmd_vector_to_parquet)
 
     v_tf = export_sub.add_parser("feather", help="write a GeoFeather file")
-    v_tf.add_argument("src", help=_HELP_SRC)
+    v_tf.add_argument("src", help=HELP_SRC_VECTOR)
     v_tf.add_argument("output", help="destination .feather path")
-    v_tf.add_argument("--layer", help=_HELP_LAYER)
-    v_tf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_tf.add_argument("--layer", help=HELP_LAYER)
+    v_tf.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tf.set_defaults(func=_cmd_vector_to_feather)
 
     v_tj = export_sub.add_parser(
         "json", help="emit the GeoJSON string (stdout or --out)"
     )
-    v_tj.add_argument("src", help=_HELP_SRC)
-    v_tj.add_argument("--layer", help=_HELP_LAYER)
+    v_tj.add_argument("src", help=HELP_SRC_VECTOR)
+    v_tj.add_argument("--layer", help=HELP_LAYER)
     v_tj.add_argument("--out", help="write to this path instead of stdout")
-    v_tj.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_tj.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_tj.set_defaults(func=_cmd_vector_to_json)
 
     v_gd = export_sub.add_parser("geo-dict", help="print the GeoJSON mapping")
-    v_gd.add_argument("src", help=_HELP_SRC)
-    v_gd.add_argument("--layer", help=_HELP_LAYER)
-    v_gd.add_argument("--json", action="store_true", help=_HELP_JSON)
+    v_gd.add_argument("src", help=HELP_SRC_VECTOR)
+    v_gd.add_argument("--layer", help=HELP_LAYER)
+    v_gd.add_argument("--json", action="store_true", help=HELP_JSON)
     v_gd.set_defaults(func=_cmd_vector_to_geo_dict)
 
     v_wkt = export_sub.add_parser("wkt", help="write a WKT table to CSV")
-    v_wkt.add_argument("src", help=_HELP_SRC)
+    v_wkt.add_argument("src", help=HELP_SRC_VECTOR)
     v_wkt.add_argument("output", help="destination .csv path")
-    v_wkt.add_argument("--layer", help=_HELP_LAYER)
-    v_wkt.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_wkt.add_argument("--layer", help=HELP_LAYER)
+    v_wkt.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_wkt.set_defaults(func=_cmd_vector_to_wkt)
 
     v_wkb = export_sub.add_parser("wkb", help="write a WKB table to CSV")
-    v_wkb.add_argument("src", help=_HELP_SRC)
+    v_wkb.add_argument("src", help=HELP_SRC_VECTOR)
     v_wkb.add_argument("output", help="destination .csv path")
-    v_wkb.add_argument("--layer", help=_HELP_LAYER)
+    v_wkb.add_argument("--layer", help=HELP_LAYER)
     v_wkb.add_argument("--hex", action="store_true", help="encode geometries as hex")
-    v_wkb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_wkb.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_wkb.set_defaults(func=_cmd_vector_to_wkb)
 
     v_mvt = export_sub.add_parser("mvt", help="write a Mapbox Vector Tiles archive")
-    v_mvt.add_argument("src", help=_HELP_SRC)
+    v_mvt.add_argument("src", help=HELP_SRC_VECTOR)
     v_mvt.add_argument("output", help="destination .mvt path")
-    v_mvt.add_argument("--layer", help=_HELP_LAYER)
+    v_mvt.add_argument("--layer", help=HELP_LAYER)
     v_mvt.add_argument("--min-zoom", type=int, default=0, help="minimum zoom level")
     v_mvt.add_argument("--max-zoom", type=int, default=None, help="maximum zoom level")
-    v_mvt.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_mvt.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_mvt.set_defaults(func=_cmd_vector_to_mvt)
 
     v_pm = export_sub.add_parser("pmtiles", help="write a PMTiles archive")
-    v_pm.add_argument("src", help=_HELP_SRC)
+    v_pm.add_argument("src", help=HELP_SRC_VECTOR)
     v_pm.add_argument("output", help="destination .pmtiles path")
-    v_pm.add_argument("--layer", help=_HELP_LAYER)
+    v_pm.add_argument("--layer", help=HELP_LAYER)
     v_pm.add_argument("--min-zoom", type=int, default=0, help="minimum zoom level")
     v_pm.add_argument("--max-zoom", type=int, default=None, help="maximum zoom level")
-    v_pm.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_pm.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_pm.set_defaults(func=_cmd_vector_to_pmtiles)
 
     v_ogc = import_sub.add_parser(
@@ -507,7 +507,7 @@ def add_vector_io_commands(
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help=_HELP_BBOX,
     )
-    v_ogc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_ogc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_ogc.set_defaults(func=_cmd_vector_from_ogc_features)
 
     v_fs = import_sub.add_parser(
@@ -517,7 +517,7 @@ def add_vector_io_commands(
     v_fs.add_argument("--url", required=True, help="FeatureServer layer URL")
     v_fs.add_argument("--where", default="1=1", help="attribute filter")
     v_fs.add_argument("--out-fields", default="*", help="comma-separated fields")
-    v_fs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_fs.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_fs.set_defaults(func=_cmd_vector_from_featureserver)
 
     v_vts = import_sub.add_parser("vectortileserver", help="read a vector-tile service")
@@ -531,7 +531,7 @@ def add_vector_io_commands(
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help=_HELP_BBOX,
     )
-    v_vts.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_vts.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_vts.set_defaults(func=_cmd_vector_from_vectortileserver)
 
     v_xyz = import_sub.add_parser(
@@ -544,8 +544,8 @@ def add_vector_io_commands(
     v_xyz.add_argument("--z", help="name of the optional value column")
     v_xyz.add_argument("--crs", help=_HELP_CRS)
     v_xyz.add_argument("--z-column", default="z", help="name to store --z under")
-    v_xyz.add_argument("--driver", help=_HELP_DRIVER)
-    v_xyz.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_xyz.add_argument("--driver", help=HELP_DRIVER)
+    v_xyz.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_xyz.set_defaults(func=_cmd_vector_from_xyz)
 
     v_ff = import_sub.add_parser(
@@ -556,8 +556,8 @@ def add_vector_io_commands(
     )
     v_ff.add_argument("output", help=_HELP_OUTPUT)
     v_ff.add_argument("--crs", help=_HELP_CRS)
-    v_ff.add_argument("--driver", help=_HELP_DRIVER)
-    v_ff.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_ff.add_argument("--driver", help=HELP_DRIVER)
+    v_ff.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_ff.set_defaults(func=_cmd_vector_from_features)
 
     v_fr = import_sub.add_parser(
@@ -569,8 +569,8 @@ def add_vector_io_commands(
         "--geometry", default="geometry", help="name of the WKT geometry column"
     )
     v_fr.add_argument("--crs", help=_HELP_CRS)
-    v_fr.add_argument("--driver", help=_HELP_DRIVER)
-    v_fr.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_fr.add_argument("--driver", help=HELP_DRIVER)
+    v_fr.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_fr.set_defaults(func=_cmd_vector_from_records)
 
     v_gpx = import_sub.add_parser(
@@ -578,6 +578,6 @@ def add_vector_io_commands(
     )
     v_gpx.add_argument("src", help="source .gpx path")
     v_gpx.add_argument("output", help="destination multi-layer path (e.g. .gpkg)")
-    v_gpx.add_argument("--driver", help=_HELP_DRIVER)
-    v_gpx.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_gpx.add_argument("--driver", help=HELP_DRIVER)
+    v_gpx.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_gpx.set_defaults(func=_cmd_vector_read_gpx)

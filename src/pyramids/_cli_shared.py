@@ -1,11 +1,12 @@
-"""Shared helpers for the ``pyramids`` CLI command groups.
+"""Shared helpers for the `pyramids` CLI command groups.
 
 The top-level CLI (:mod:`pyramids.cli`) and the per-domain command groups
 (:mod:`pyramids.cli_vector`, :mod:`pyramids.cli_netcdf`, …) all need the same
-few primitives: the overwrite guard, the JSON non-finite scrubber, and the
-quiet-aware informational printer. They live here — in a module that imports
-nothing from the CLI package — so the groups can share them without creating an
-import cycle with :mod:`pyramids.cli`.
+few primitives: the overwrite guard, the JSON non-finite scrubber, the
+quiet-aware informational printer, the `KEY=VALUE` splitter, and the help sentences that read the same on
+every verb (`HELP_*`). They live here — in a module that imports nothing from the
+CLI package — so the groups can share them without creating an import cycle with
+:mod:`pyramids.cli`.
 """
 
 from __future__ import annotations
@@ -25,6 +26,33 @@ from typing import Any, TextIO
 from pyramids.base._errors import OptionalPackageDoesNotExist
 
 OUTPUT_FORMATS = ("text", "json", "csv", "table")
+
+# Help prose that means the same on every verb that uses it. A sentence that says what one verb does
+# stays in that verb's module. `tests/guards/test_cli_shared_home.py` keeps the two apart.
+HELP_OVERWRITE = "replace the output if it already exists"
+HELP_JSON = "emit JSON"
+HELP_DRIVER = "OGR driver (default: inferred from extension)"
+HELP_LAYER = "layer name/index for multi-layer sources"
+HELP_BAND = "0-based band index"
+HELP_VAR = "variable to act on; needed only when there are several"
+HELP_VAR_OVER_TIME = "variable to act on (default: every one with a time axis)"
+HELP_RESAMPLING = "resampling method"
+HELP_INTERPOLATION = "interpolation method (default: linear)"
+HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
+HELP_MAX_GAP = "maximum number of consecutive gaps to fill (default: no limit)"
+HELP_DPI = "output DPI (default: 150)"
+HELP_SRC_RASTER = "source raster path"
+HELP_SRC_VECTOR = "source vector path"
+HELP_SRC_NETCDF = "NetCDF path"
+HELP_MESH = "UGRID NetCDF path"
+HELP_SRC_MESH = "source UGRID NetCDF path"
+HELP_DST_RASTER = "destination raster path"
+HELP_DST_VECTOR = "destination vector path"
+HELP_DST_IMAGE = "destination image path"
+HELP_DST_NETCDF = "destination NetCDF path"
+HELP_DST_MESH = "destination UGRID NetCDF path"
+HELP_DST_KEEPS_NETCDF = "destination path (.nc keeps it a NetCDF)"
+HELP_DST_KEEPS_MESH = "destination mesh path (.nc keeps it a UGRID NetCDF)"
 
 
 @contextlib.contextmanager
@@ -121,6 +149,79 @@ def validate_index_pattern(pattern: str, **sample: object) -> None:
         raise ValueError(
             f"--pattern {pattern!r} must include the {{i}} index placeholder so each "
             "item is written to a distinct path"
+        )
+
+
+def split_pair(token: str, flag: str, form: str = "KEY=VALUE") -> tuple[str, str]:
+    """Split a `KEY=VALUE` command-line token at its first `=`.
+
+    The value may be empty and may contain `=`. What the value means, and whether an
+    empty one makes sense, is up to the command.
+
+    Args:
+        token: The token as the user typed it.
+        flag: The option it was given to, for the error message.
+        form: The shape the option documents, for the error message.
+
+    Returns:
+        tuple[str, str]: The text before and after the first `=`.
+
+    Raises:
+        ValueError: The token has no `=`, or nothing before it.
+
+    Examples:
+        - Only the first `=` separates:
+            ```python
+            >>> from pyramids._cli_shared import split_pair
+            >>> split_pair("units=a=b", "--tag")
+            ('units', 'a=b')
+
+            ```
+        - A token without `=` names the option and the shape it takes:
+            ```python
+            >>> split_pair("time", "--index", "DIM=N")
+            Traceback (most recent call last):
+                ...
+            ValueError: --index expects DIM=N, got 'time'
+
+            ```
+    """
+    key, separator, value = token.partition("=")
+    if not (key and separator):
+        raise ValueError(f"{flag} expects {form}, got {token!r}")
+    return key, value
+
+
+def check_band(ds: Any, band: int | None) -> None:
+    """Refuse a band that a raster does not have.
+
+    Args:
+        ds: The raster, with a `band_count`.
+        band: The 0-based index from `--band`. `None`, for all bands, is accepted.
+
+    Raises:
+        ValueError: The band is negative, or not below the number of bands.
+
+    Examples:
+        - A raster with three bands has bands 0, 1 and 2:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids._cli_shared import check_band
+            >>> from pyramids.base.georeference import GeoReference
+            >>> from pyramids.dataset import Dataset
+            >>> grid = GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326)
+            >>> ds = Dataset.from_array(np.zeros((3, 2, 2)), geo_ref=grid)
+            >>> check_band(ds, 2)
+            >>> check_band(ds, 3)
+            Traceback (most recent call last):
+                ...
+            ValueError: band 3 is out of range for a 3-band raster
+
+            ```
+    """
+    if band is not None and not 0 <= band < ds.band_count:
+        raise ValueError(
+            f"band {band} is out of range for a {ds.band_count}-band raster"
         )
 
 

@@ -183,7 +183,7 @@ pyramids mesh convert [-h] [--var VAR] [--location LOCATION] [--driver DRIVER] [
 | `--var` | optional | mesh variable to carry onto each cell (optional) |
 | `--location` | optional | mesh location to convert: face / node / edge (default: face) |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh extract`
 
@@ -201,9 +201,9 @@ pyramids mesh extract [-h] --like LIKE [--var VAR] [--method METHOD] [--overwrit
 | option | | description |
 |---|---|---|
 | `--like` | **required** | template raster whose grid/CRS the output adopts |
-| `--var` | optional | mesh variable to rasterize; required when the mesh has >1 data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--method` | optional | rasterization method (default: nearest) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh info`
 
@@ -243,7 +243,7 @@ pyramids mesh advanced active-mask [-h] [--output OUTPUT] [--overwrite] [--json]
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced argmax`
@@ -389,7 +389,7 @@ pyramids mesh advanced rank [-h] [--overwrite] [--var VAR] [--pct] file output
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--pct` | optional | return ranks as percentiles in [0, 1] |
 
 #### `pyramids mesh advanced sortby`
@@ -435,8 +435,7 @@ block-reduce the time axis by a window
 
 ```text
 pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR]
-                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q]
-                               file output
+                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q] file output
 ```
 
 | argument | | description |
@@ -449,10 +448,10 @@ pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [-
 | `--overwrite` | optional | replace the output if it already exists |
 | `--window` | **required** | number of steps per block |
 | `--how` | optional | aggregation per block (mean, sum, min, max, ...) |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
-| `--boundary` | optional | `exact` (default, refuses a leftover step), `trim` (drop it) or `pad` (keep it) |
-| `--skipna` / `--no-skipna` | optional | skip gaps (default: on); off, NaN spreads and no-data reads as a number |
-| `--q` | optional | quantile in `[0, 1]`, required with `--how quantile` |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
+| `--boundary` | optional | what to do with a trailing partial block: refuse (exact), drop it (trim) or reduce it as a shorter block (pad) (choices: `exact`, `trim`, `pad`) |
+| `--skipna`, `--no-skipna` | optional | skip gaps (default: on); off, NaN spreads and no-data reads as a number |
+| `--q` | optional | quantile in [0, 1], required with --how quantile |
 
 #### `pyramids mesh advanced collapse-layer`
 
@@ -488,7 +487,7 @@ pyramids mesh advanced connected-components [-h] [--output OUTPUT] [--overwrite]
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced cumulative-integrate`
@@ -507,7 +506,7 @@ pyramids mesh advanced cumulative-integrate [-h] [--overwrite] [--var VAR] file 
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 
 #### `pyramids mesh advanced differentiate`
 
@@ -525,7 +524,7 @@ pyramids mesh advanced differentiate [-h] [--overwrite] [--var VAR] file output
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 
 #### `pyramids mesh advanced drop-duplicates`
 
@@ -670,7 +669,7 @@ pyramids mesh advanced integrate [-h] [--overwrite] [--var VAR] file output
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 
 #### `pyramids mesh advanced items`
 
@@ -720,7 +719,7 @@ pyramids mesh advanced masked-values [-h] [--output OUTPUT] [--overwrite] [--jso
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced rename-variable`
@@ -818,7 +817,7 @@ pyramids mesh advanced sparse-adjacency [-h] [--kind KIND] [--output OUTPUT] [--
 |---|---|---|
 | `--kind` | optional | adjacency kind: face / node / edge (default: face) |
 | `--output` | optional | write the matrix to this .npz file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced squeeze`
@@ -1143,7 +1142,7 @@ pyramids mesh analysis aspect [-h] [--var VAR] [--overwrite] file output
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis binary-dilation`
@@ -1163,7 +1162,7 @@ pyramids mesh analysis binary-dilation [-h] [--iterations ITERATIONS] [--border-
 |---|---|---|
 | `--iterations` | optional | how many times to grow (default: 1) |
 | `--border-value` | optional | treat the region outside the mesh as True |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis binary-erosion`
@@ -1183,7 +1182,7 @@ pyramids mesh analysis binary-erosion [-h] [--iterations ITERATIONS] [--border-v
 |---|---|---|
 | `--iterations` | optional | how many times to shrink (default: 1) |
 | `--border-value` | optional | treat the region outside the mesh as True |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis cluster`
@@ -1203,7 +1202,7 @@ pyramids mesh analysis cluster [-h] --lower LOWER --upper UPPER [--var VAR] [--o
 |---|---|---|
 | `--lower` | **required** | lower bound of the value range |
 | `--upper` | **required** | upper bound of the value range |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis contour`
@@ -1222,8 +1221,8 @@ pyramids mesh analysis contour [-h] [--levels LEVELS [LEVELS ...]] [--var VAR] [
 | option | | description |
 |---|---|---|
 | `--levels` | optional | a single level count, or several explicit levels (default: 10) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
-| `--driver` | optional | OGR vector driver (default: inferred from the output extension) |
+| `--var` | optional | variable to act on; needed only when there are several |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis count-domain-cells`
@@ -1240,7 +1239,7 @@ pyramids mesh analysis count-domain-cells [-h] [--var VAR] [--json] file
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | measure only the faces this variable holds data on |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh analysis curvefit`
@@ -1260,7 +1259,7 @@ pyramids mesh analysis curvefit [-h] --model {exponential,gaussian,linear,logist
 |---|---|---|
 | `--model` | **required** | model to fit (polynomial trends use 'polyfit') (choices: `exponential`, `gaussian`, `linear`, `logistic`, `sine`) |
 | `--p0` | optional | initial guesses, comma-separated (e.g. 1,0.5); the non-linear models usually need a scaled guess on a seconds-based time axis or the fit returns all-NaN |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis domain-area`
@@ -1277,7 +1276,7 @@ pyramids mesh analysis domain-area [-h] [--var VAR] [--unit {m2,km2,ha}] [--json
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable whose data to measure; the whole mesh when left out |
+| `--var` | optional | measure only the faces this variable holds data on |
 | `--unit` | optional | measure on the ground in this unit (default: the mesh's coordinate units) (choices: `m2`, `km2`, `ha`) |
 | `--json` | optional | emit JSON |
 
@@ -1297,7 +1296,7 @@ pyramids mesh analysis focal-mean [-h] [--rings RINGS] [--var VAR] [--overwrite]
 | option | | description |
 |---|---|---|
 | `--rings` | optional | neighbourhood radius in rings (default: 1) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis focal-reduce`
@@ -1317,7 +1316,7 @@ pyramids mesh analysis focal-reduce [-h] --reducer {max,median,min,range,sum,var
 |---|---|---|
 | `--reducer` | **required** | neighbourhood reducer (mean/std have their own faster verbs) (choices: `max`, `median`, `min`, `range`, `sum`, `var`) |
 | `--rings` | optional | neighbourhood radius in rings (default: 1) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis focal-std`
@@ -1336,7 +1335,7 @@ pyramids mesh analysis focal-std [-h] [--rings RINGS] [--var VAR] [--overwrite] 
 | option | | description |
 |---|---|---|
 | `--rings` | optional | neighbourhood radius in rings (default: 1) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis footprint`
@@ -1353,9 +1352,9 @@ pyramids mesh analysis footprint [-h] [--var VAR] [--output OUTPUT] [--driver DR
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--output` | optional | write the outline polygon to this vector path |
-| `--driver` | optional | OGR vector driver (default: inferred from the output extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -1374,9 +1373,9 @@ pyramids mesh analysis hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] 
 
 | option | | description |
 |---|---|---|
-| `--azimuth` | optional | light azimuth (default: 315) |
-| `--altitude` | optional | light altitude (default: 45) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--azimuth` | optional | light azimuth in degrees (default: 315) |
+| `--altitude` | optional | light altitude in degrees (default: 45) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis histogram`
@@ -1395,7 +1394,7 @@ pyramids mesh analysis histogram [-h] [--bins BINS] [--range LOW HIGH] [--var VA
 |---|---|---|
 | `--bins` | optional | number of equal-width bins (default: 256) |
 | `--range` | optional | value range to bin within (default: the data range) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--output` | optional | write bin_left/bin_right/count to this CSV path |
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -1415,9 +1414,9 @@ pyramids mesh analysis anomaly [-h] [--climatology {month,doy}] [--no-z] [--var 
 
 | option | | description |
 |---|---|---|
-| `--climatology` | optional | group by calendar month or day-of-year |
+| `--climatology` | optional | group by calendar month or day-of-year (choices: `month`, `doy`) |
 | `--no-z` | optional | return the plain departure x - mu instead of a z-score |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis harmonic`
@@ -1437,7 +1436,7 @@ pyramids mesh analysis harmonic [-h] [--n-harmonics N_HARMONICS] [--period PERIO
 |---|---|---|
 | `--n-harmonics` | optional | number of harmonics K (>= 1) |
 | `--period` | optional | fundamental period in days |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis mann-kendall`
@@ -1456,7 +1455,7 @@ pyramids mesh analysis mann-kendall [-h] [--alpha ALPHA] [--var VAR] [--overwrit
 | option | | description |
 |---|---|---|
 | `--alpha` | optional | two-sided significance level |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis polyfit`
@@ -1475,7 +1474,7 @@ pyramids mesh analysis polyfit [-h] --degree DEGREE [--var VAR] [--overwrite] fi
 | option | | description |
 |---|---|---|
 | `--degree`, `-d` | **required** | polynomial degree (>= 0) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis proximity`
@@ -1493,7 +1492,7 @@ pyramids mesh analysis proximity [-h] --target-faces TARGET_FACES [TARGET_FACES 
 
 | option | | description |
 |---|---|---|
-| `--target-faces` | **required** | zero-based face indices to measure distance from |
+| `--target-faces` | **required** | 0-based face indices to measure distance from |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis sample`
@@ -1510,7 +1509,7 @@ pyramids mesh analysis sample [-h] --var VAR --x X [X ...] --y Y [Y ...] [--meth
 
 | option | | description |
 |---|---|---|
-| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--var` | **required** | variable to act on |
 | `--x` | **required** | query x-coordinate(s) |
 | `--y` | **required** | query y-coordinate(s) |
 | `--method` | optional | how a point resolves to an element (default: contains) (choices: `contains`, `nearest`) |
@@ -1534,7 +1533,7 @@ pyramids mesh analysis sample-line [-h] --coords COORDS [COORDS ...] [--var VAR]
 | option | | description |
 |---|---|---|
 | `--coords` | **required** | flat x/y pairs defining the line, e.g. 0 0 5 5 |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--output` | optional | write distance/value/face_index to this CSV path |
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -1555,7 +1554,7 @@ pyramids mesh analysis sample-point [-h] --x X [X ...] --y Y [Y ...] [--var VAR]
 |---|---|---|
 | `--x` | **required** | query x-coordinate(s) |
 | `--y` | **required** | query y-coordinate(s) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--output` | optional | write x/y/value to this CSV path |
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -1575,7 +1574,7 @@ pyramids mesh analysis sample-random [-h] -n N [--var VAR] [--seed SEED] [--outp
 | option | | description |
 |---|---|---|
 | `-n`, `--n` | **required** | number of samples |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--seed` | optional | RNG seed for reproducibility |
 | `--output` | optional | write x/y/value to this CSV path |
 | `--json` | optional | emit JSON |
@@ -1597,7 +1596,7 @@ pyramids mesh analysis sieve [-h] --threshold THRESHOLD [--var VAR] [--overwrite
 | option | | description |
 |---|---|---|
 | `--threshold` | **required** | minimum group size to keep |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis slope`
@@ -1616,7 +1615,7 @@ pyramids mesh analysis slope [-h] [--units {degrees,radians}] [--var VAR] [--ove
 | option | | description |
 |---|---|---|
 | `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis zonal-stats`
@@ -1634,7 +1633,7 @@ pyramids mesh analysis zonal-stats [-h] --var VAR [--stats STATS [STATS ...]] [-
 
 | option | | description |
 |---|---|---|
-| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--var` | **required** | variable to act on |
 | `--stats` | optional | stats to compute: mean sum min max std … (default: mean) |
 | `--unweighted` | optional | weight each face equally instead of by its area |
 | `--time-index` | optional | time step to summarise (default: 0) |
@@ -1674,7 +1673,7 @@ pyramids mesh analysis weighted [-h] --var VAR [--how HOW] [--time-index TIME_IN
 
 | option | | description |
 |---|---|---|
-| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--var` | **required** | variable to act on |
 | `--how` | optional | statistic: mean, sum, sum_of_weights, std, var, quantile (default: mean) |
 | `--time-index` | optional | time step for a temporal variable (default: 0) |
 | `--q` | optional | quantile in [0, 1] when --how quantile |
@@ -1685,8 +1684,8 @@ pyramids mesh analysis weighted [-h] --var VAR [--how HOW] [--time-index TIME_IN
 combine one variable of two meshes element by element
 
 ```text
-pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR]
-                               [--overwrite] file other output
+pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR] [--overwrite] file
+                               other output
 ```
 
 | argument | | description |
@@ -1697,8 +1696,8 @@ pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,su
 
 | option | | description |
 |---|---|---|
-| `--op` | **required** | element-wise op (choices: `add`, `divide`, `maximum`, `minimum`, `multiply`, `subtract`) |
-| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--op` | **required** | element-wise binary operation (choices: `add`, `divide`, `maximum`, `minimum`, `multiply`, `subtract`) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis extract-series`
@@ -1706,8 +1705,8 @@ pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,su
 a variable's series at each feature, as CSV
 
 ```text
-pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}]
-                                      [--overwrite] file output
+pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}] [--overwrite] file
+                                      output
 ```
 
 | argument | | description |
@@ -1718,7 +1717,7 @@ pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layo
 | option | | description |
 |---|---|---|
 | `--features` | **required** | point vector file of the stations to read at |
-| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--var` | **required** | variable to act on |
 | `--layout` | optional | CSV layout (default: long) (choices: `long`, `wide`) |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -1917,9 +1916,9 @@ pyramids mesh export geodataframe [-h] [--var VAR] [--location LOCATION] [--driv
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to operate on (default: the only data variable) (carried as a column) |
+| `--var` | optional | variable to carry as a column (default: none) |
 | `--location` | optional | mesh location: face / node / edge (default: face) |
-| `--driver` | optional | OGR driver (default: inferred from the extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh export image`
@@ -1937,7 +1936,7 @@ pyramids mesh export image [-h] [--var VAR] [--cell-size CELL_SIZE] [--cmap CMAP
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to operate on (default: the only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--cell-size` | optional | rasterisation cell size (default: ~512 px across the longer side) |
 | `--cmap` | optional | matplotlib colormap (default: viridis) |
 | `--method` | optional | rasterisation method (default: nearest) |
@@ -1959,7 +1958,7 @@ pyramids mesh export location [-h] --location LOCATION [--var VAR] [--overwrite]
 | option | | description |
 |---|---|---|
 | `--location` | **required** | target facet: node / edge / face |
-| `--var` | optional | mesh variable to operate on (default: the only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh export polygonize`
@@ -1977,9 +1976,9 @@ pyramids mesh export polygonize [-h] [--var VAR] [--decimals DECIMALS] [--driver
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to operate on (default: the only data variable) (the face field to dissolve by) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--decimals` | optional | round to this many decimals before grouping |
-| `--driver` | optional | OGR driver (default: inferred from the extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh export regrid`
@@ -1999,7 +1998,7 @@ pyramids mesh export regrid [-h] --target TARGET [--method METHOD] [--var VAR] [
 |---|---|---|
 | `--target` | **required** | destination mesh whose topology is the target |
 | `--method` | optional | overlap / conservative / centroid / barycentric (default: overlap) |
-| `--var` | optional | mesh variable to operate on (default: the only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh export voronoi-polygons`
@@ -2017,7 +2016,7 @@ pyramids mesh export voronoi-polygons [-h] [--driver DRIVER] [--overwrite] file 
 
 | option | | description |
 |---|---|---|
-| `--driver` | optional | OGR driver (default: inferred from the extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh export zarr`
@@ -2054,7 +2053,7 @@ pyramids mesh inspect aspect-ratios [-h] [--output OUTPUT] [--overwrite] [--json
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh inspect bounding-polygon`
@@ -2073,7 +2072,7 @@ pyramids mesh inspect bounding-polygon [-h] [--driver DRIVER] [--overwrite] file
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect circumcenters`
 
@@ -2091,7 +2090,7 @@ pyramids mesh inspect circumcenters [-h] [--driver DRIVER] [--overwrite] file ou
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect exterior-edges`
 
@@ -2109,7 +2108,7 @@ pyramids mesh inspect exterior-edges [-h] [--driver DRIVER] [--overwrite] file o
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect exterior-faces`
 
@@ -2127,7 +2126,7 @@ pyramids mesh inspect exterior-faces [-h] [--driver DRIVER] [--overwrite] file o
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect mesh-names`
 
@@ -2221,7 +2220,7 @@ pyramids mesh interp convert-units [-h] [--overwrite] --to TARGET [--var VAR] fi
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 | `--to` | **required** | target units, e.g. km, m/s, degC |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to convert (default: every one that declares a unit) |
 
 #### `pyramids mesh interp fill-na-spatial`
 
@@ -2239,7 +2238,7 @@ pyramids mesh interp fill-na-spatial [-h] [--overwrite] [--var VAR] [--max-dista
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--max-distance` | optional | only fill from donors within this distance (default: no limit) |
 
 #### `pyramids mesh interp fillna`
@@ -2259,7 +2258,7 @@ pyramids mesh interp fillna [-h] [--overwrite] --value VALUE [--var VAR] file ou
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 | `--value` | **required** | the constant to fill with |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 
 #### `pyramids mesh interp interp-calendar`
 
@@ -2354,7 +2353,7 @@ pyramids mesh interp laplace-interpolate [-h] [--overwrite] [--var VAR] [--no-we
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--no-weights` | optional | use an unweighted (uniform) graph Laplacian |
 | `--direct-solve` | optional | use a direct sparse solve instead of the iterative one |
 
@@ -2475,7 +2474,7 @@ pyramids mesh plot plot-histogram [-h] [--var VAR] [--bins BINS] [--dpi DPI] [--
 
 | option | | description |
 |---|---|---|
-| `--var` | optional | mesh variable to histogram (default: the only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--bins` | optional | number of bins (default 15) |
 | `--dpi` | optional | output DPI (default: 150) |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -2728,7 +2727,7 @@ pyramids mesh select clip [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--
 | `--overwrite` | optional | replace the output if it already exists |
 | `--lower` | optional | minimum allowed value |
 | `--upper` | optional | maximum allowed value |
-| `--var` | optional | variable to act on (default: the mesh's only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 
 #### `pyramids mesh select clip-values`
 
@@ -2749,7 +2748,7 @@ pyramids mesh select clip-values [-h] [--overwrite] [--lower LOWER] [--upper UPP
 | `--overwrite` | optional | replace the output if it already exists |
 | `--lower` | optional | minimum allowed value |
 | `--upper` | optional | maximum allowed value |
-| `--var` | optional | variable to act on (default: the mesh's only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |
 
 #### `pyramids mesh select crop`
 
@@ -2957,4 +2956,4 @@ pyramids mesh select where [-h] [--overwrite] --cond COND [--other OTHER] [--var
 | `--overwrite` | optional | replace the output if it already exists |
 | `--cond` | **required** | comparison '[VAR] OP NUMBER', e.g. 'depth > 3' or '> 3' |
 | `--other` | optional | value for unselected elements (default: NaN) |
-| `--var` | optional | variable to act on (default: the mesh's only data variable) |
+| `--var` | optional | variable to act on; needed only when there are several |

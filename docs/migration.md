@@ -1474,6 +1474,19 @@ behaviour.
 - `pyramids stac download` refuses an `--out` that holds an `item-collection.json`, the file written once every asset is
   down. A download that failed part-way has no such file, so it still resumes without the flag.
 
+**A `KEY=VALUE` token that is not one is refused.** Hard change, no warning. Every option that takes such tokens now
+wants an `=` with something before it, and says so in the same words, such as `--tag expects KEY=VALUE, got 'x'`.
+
+- `pyramids raster edit-info --tag x` exits 1 and leaves the file as it was. It used to exit 0 without storing a tag.
+  `--tag x=` is still accepted, and clears the tag.
+- A token with nothing before the `=`, such as `--item =v` of `raster set-metadata`, `--map =v` of
+  `nc advanced rename-dims` or `--data =v` of `mesh read arrays`, used to be passed on with an empty name.
+
+**A config file no longer sets an option of which exactly one must be typed.** These are `--size` and `--resolution` of
+`fetch wms`, `--bbox` and `--mask` or `--vector` of the crop and clip commands, `--interval` and `--fixed-levels` of
+`raster contour`, and `--n` and `--step` of `raster advanced transect`. The command line had to name one of them in any
+case, so a configured one could only get in its way.
+
 ### 0.47.0
 
 **`pyramids calc` refuses a first input with no CRS.** The result cannot be georeferenced and pyramids will not

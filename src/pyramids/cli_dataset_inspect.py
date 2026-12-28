@@ -29,7 +29,6 @@ No methods are deferred — each of the twelve is a natural one-shot verb.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from typing import cast
 
@@ -38,18 +37,19 @@ import pandas as pd
 from pandas import DataFrame
 
 from pyramids._cli_shared import (
+    HELP_BAND,
+    HELP_JSON,
+    HELP_OVERWRITE,
     emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     resolve_vector_driver,
+    split_pair,
 )
 from pyramids._cli_shared import refuse_existing as _refuse_existing
-from pyramids.cli_dataset import _HELP_INSPECT_RASTER, _HELP_JSON
+from pyramids.cli_dataset import _HELP_INSPECT_RASTER
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-
-_HELP_BAND = "0-based band index"
 
 
 def _read_table(path: str) -> DataFrame:
@@ -99,7 +99,7 @@ def _cmd_stats(args: argparse.Namespace) -> int:
         for name, row in frame.iterrows()
     ]
     if args.json:
-        print(json.dumps(json_sanitize({"stats": records})))
+        emit(args, {"stats": records})
     else:
         for record in records:
             print(
@@ -136,7 +136,7 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
         "ranges": [[float(low), float(high)] for low, high in ranges],
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for count, (low, high) in zip(counts, ranges):
             print(f"[{low}, {high}): {int(count)}")
@@ -155,7 +155,7 @@ def _cmd_get_meta_data(args: argparse.Namespace) -> int:
     ds = Dataset.read_file(args.file)
     meta = ds.get_metadata(domain=args.domain)
     if args.json:
-        print(json.dumps(json_sanitize({"domain": args.domain, "metadata": meta})))
+        emit(args, {"domain": args.domain, "metadata": meta})
     elif isinstance(meta, dict):
         for key, value in meta.items():
             print(f"{key}: {value}")
@@ -179,9 +179,7 @@ def _cmd_get_attribute_table(args: argparse.Namespace) -> int:
         frame = ds.bands.get_attribute_table(band=args.band)
     records = None if frame is None else frame.to_dict(orient="records")
     if args.json:
-        print(
-            json.dumps(json_sanitize({"band": args.band, "attribute_table": records}))
-        )
+        emit(args, {"band": args.band, "attribute_table": records})
     elif records is None:
         print(f"band {args.band} has no attribute table")
     else:
@@ -233,7 +231,7 @@ def _cmd_mask_flags(args: argparse.Namespace) -> int:
         "nodata": flags.nodata,
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -262,7 +260,7 @@ def _cmd_footprint(args: argparse.Namespace) -> int:
         )
     if gdf is None:
         if args.json:
-            print(json.dumps({"type": "FeatureCollection", "features": []}))
+            emit(args, {"type": "FeatureCollection", "features": []})
         else:
             info_print(args, "footprint: no covered cells (band is all no-data)")
     elif args.output:
@@ -310,7 +308,7 @@ def _cmd_cell_area(args: argparse.Namespace) -> int:
         "total": float(areas.sum()),
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -364,7 +362,7 @@ def _cmd_same_grid(args: argparse.Namespace) -> int:
     second = Dataset.read_file(args.b)
     same = bool(first.spatial.same_grid(second, compare_crs=not args.no_compare_crs))
     if args.json:
-        print(json.dumps({"same_grid": same}))
+        emit(args, {"same_grid": same})
     else:
         print("true" if same else "false")
     return 0
@@ -389,14 +387,14 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
     if args.band is None:
         checksums = [int(value) for value in cast("list[int]", result)]
         if args.json:
-            print(json.dumps({"checksums": checksums}))
+            emit(args, {"checksums": checksums})
         else:
             for index, value in enumerate(checksums):
                 print(f"band {index}: {value}")
     else:
         single = int(cast("int", result))
         if args.json:
-            print(json.dumps({"band": args.band, "checksum": single}))
+            emit(args, {"band": args.band, "checksum": single})
         else:
             print(single)
     return 0
@@ -412,13 +410,11 @@ def _parse_band_color(tokens: list[str]) -> dict[int, str]:
         dict[int, str]: Zero-based band index mapped to its colour interpretation.
 
     Raises:
-        ValueError: A token has no `=` or a non-integer band index.
+        ValueError: A token is not of the form `BAND=COLOR`, or the band is not an integer.
     """
     mapping: dict[int, str] = {}
     for token in tokens:
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise ValueError(f"--set expects BAND=COLOR tokens; got {token!r}")
+        key, value = split_pair(token, "--set", "BAND=COLOR")
         try:
             mapping[int(key)] = value
         except ValueError as exc:
@@ -444,7 +440,7 @@ def _cmd_xy(args: argparse.Namespace) -> int:
         "x": np.asarray(x).ravel().tolist(),
         "y": np.asarray(y).ravel().tolist(),
     }
-    print(json.dumps(json_sanitize(payload)))
+    emit(args, payload)
     return 0
 
 
@@ -464,7 +460,7 @@ def _cmd_rowcol(args: argparse.Namespace) -> int:
         "row": np.asarray(row).ravel().tolist(),
         "col": np.asarray(col).ravel().tolist(),
     }
-    print(json.dumps(json_sanitize(payload)))
+    emit(args, payload)
     return 0
 
 
@@ -482,7 +478,7 @@ def _cmd_cell_coords(args: argparse.Namespace) -> int:
         coords = ds.cell.get_cell_coords(
             location=args.location, domain_only=args.domain_only
         )
-    print(json.dumps(json_sanitize({"coords": np.asarray(coords).tolist()})))
+    emit(args, {"coords": np.asarray(coords).tolist()})
     return 0
 
 
@@ -507,7 +503,7 @@ def _cmd_band_color(args: argparse.Namespace) -> int:
         info_print(args, f"set band colour(s) on {args.file}")
     else:
         ds = Dataset.read_file(args.file)
-        print(json.dumps(json_sanitize(ds.bands.band_color)))
+        emit(args, ds.bands.band_color)
     return 0
 
 
@@ -531,7 +527,7 @@ def _cmd_band_units(args: argparse.Namespace) -> int:
         info_print(args, f"set band unit(s) on {args.file}")
     else:
         ds = Dataset.read_file(args.file)
-        print(json.dumps(json_sanitize({"band_units": list(ds.bands.band_units)})))
+        emit(args, {"band_units": list(ds.bands.band_units)})
     return 0
 
 
@@ -559,7 +555,7 @@ def _cmd_color_table(args: argparse.Namespace) -> int:
         with map_lookup_errors():
             table = ds.bands.color_table
         records = None if table is None else table.to_dict(orient="records")
-        print(json.dumps(json_sanitize({"color_table": records})))
+        emit(args, {"color_table": records})
     return 0
 
 
@@ -577,9 +573,7 @@ def _cmd_set_metadata(args: argparse.Namespace) -> int:
     """
     items: dict[str, str] = {}
     for token in args.item:
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise ValueError(f"--item expects KEY=VALUE, got {token!r}")
+        key, value = split_pair(token, "--item")
         items[key] = value
     ds = Dataset.read_file(args.file, read_only=False)
     with map_lookup_errors():
@@ -603,20 +597,20 @@ def add_dataset_inspect_commands(
     stats = sub.add_parser("stats", help="band statistics (min/max/mean/std)")
     stats.add_argument("file", help=_HELP_INSPECT_RASTER)
     stats.add_argument(
-        "--band", type=int, default=None, help=f"{_HELP_BAND} (default: all bands)"
+        "--band", type=int, default=None, help=f"{HELP_BAND} (default: all bands)"
     )
     stats.add_argument(
         "--exact",
         action="store_true",
         help="scan every pixel instead of letting GDAL approximate from overviews",
     )
-    stats.add_argument("--json", action="store_true", help=_HELP_JSON)
+    stats.add_argument("--json", action="store_true", help=HELP_JSON)
     stats.set_defaults(func=_cmd_stats)
 
     histogram = sub.add_parser("histogram", help="a band's value histogram")
     histogram.add_argument("file", help=_HELP_INSPECT_RASTER)
     histogram.add_argument(
-        "--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)"
+        "--band", type=int, default=0, help=f"{HELP_BAND} (default 0)"
     )
     histogram.add_argument(
         "--bins", type=int, default=6, help="number of buckets (default 6)"
@@ -635,7 +629,7 @@ def add_dataset_inspect_commands(
     histogram.add_argument(
         "--approx", action="store_true", help="approximate from a subsample / overviews"
     )
-    histogram.add_argument("--json", action="store_true", help=_HELP_JSON)
+    histogram.add_argument("--json", action="store_true", help=HELP_JSON)
     histogram.set_defaults(func=_cmd_histogram)
 
     meta = sub.add_parser("get-metadata", help="a GDAL metadata domain's contents")
@@ -645,7 +639,7 @@ def add_dataset_inspect_commands(
         default="",
         help="GDAL metadata domain (default: the default domain)",
     )
-    meta.add_argument("--json", action="store_true", help=_HELP_JSON)
+    meta.add_argument("--json", action="store_true", help=HELP_JSON)
     meta.set_defaults(func=_cmd_get_meta_data)
 
     set_meta = sub.add_parser(
@@ -671,10 +665,8 @@ def add_dataset_inspect_commands(
         "get-attribute-table", help="a band's raster attribute table"
     )
     get_rat.add_argument("file", help=_HELP_INSPECT_RASTER)
-    get_rat.add_argument(
-        "--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)"
-    )
-    get_rat.add_argument("--json", action="store_true", help=_HELP_JSON)
+    get_rat.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
+    get_rat.add_argument("--json", action="store_true", help=HELP_JSON)
     get_rat.set_defaults(func=_cmd_get_attribute_table)
 
     set_rat = (advanced or sub).add_parser(
@@ -684,7 +676,7 @@ def add_dataset_inspect_commands(
     set_rat.add_argument("input", help="raster path to edit in place")
     set_rat.add_argument("table", help="attribute-table source (.csv or .json)")
     set_rat.add_argument(
-        "--band", type=int, default=None, help=f"{_HELP_BAND} (default: band 0)"
+        "--band", type=int, default=None, help=f"{HELP_BAND} (default: band 0)"
     )
     set_rat.set_defaults(func=_cmd_set_attribute_table)
 
@@ -692,8 +684,8 @@ def add_dataset_inspect_commands(
         "mask-flags", help="decode a band's GDAL mask flags"
     )
     mask.add_argument("file", help=_HELP_INSPECT_RASTER)
-    mask.add_argument("--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)")
-    mask.add_argument("--json", action="store_true", help=_HELP_JSON)
+    mask.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
+    mask.add_argument("--json", action="store_true", help=HELP_JSON)
     mask.set_defaults(func=_cmd_mask_flags)
 
     footprint = sub.add_parser(
@@ -704,7 +696,7 @@ def add_dataset_inspect_commands(
         "output", nargs="?", help="destination vector path (omit to print GeoJSON)"
     )
     footprint.add_argument(
-        "--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)"
+        "--band", type=int, default=0, help=f"{HELP_BAND} (default 0)"
     )
     footprint.add_argument(
         "--exclude-values",
@@ -723,7 +715,7 @@ def add_dataset_inspect_commands(
     footprint.add_argument(
         "--overwrite",
         action="store_true",
-        help="replace the output if it already exists",
+        help=HELP_OVERWRITE,
     )
     footprint.add_argument("--json", action="store_true", help="emit GeoJSON")
     footprint.set_defaults(func=_cmd_footprint)
@@ -736,7 +728,7 @@ def add_dataset_inspect_commands(
         choices=["m2", "km2", "ha"],
         help="area unit (default m2)",
     )
-    cell_area.add_argument("--json", action="store_true", help=_HELP_JSON)
+    cell_area.add_argument("--json", action="store_true", help=HELP_JSON)
     cell_area.set_defaults(func=_cmd_cell_area)
 
     domain_area = sub.add_parser(
@@ -744,7 +736,7 @@ def add_dataset_inspect_commands(
     )
     domain_area.add_argument("file", help=_HELP_INSPECT_RASTER)
     domain_area.add_argument(
-        "--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)"
+        "--band", type=int, default=0, help=f"{HELP_BAND} (default 0)"
     )
     domain_area.add_argument(
         "--unit",
@@ -752,15 +744,15 @@ def add_dataset_inspect_commands(
         choices=["m2", "km2", "ha"],
         help="area unit (default m2)",
     )
-    domain_area.add_argument("--json", action="store_true", help=_HELP_JSON)
+    domain_area.add_argument("--json", action="store_true", help=HELP_JSON)
     domain_area.set_defaults(func=_cmd_domain_area)
 
     count = sub.add_parser(
         "count-domain-cells", help="number of a band's valid (non-no-data) cells"
     )
     count.add_argument("file", help=_HELP_INSPECT_RASTER)
-    count.add_argument("--band", type=int, default=0, help=f"{_HELP_BAND} (default 0)")
-    count.add_argument("--json", action="store_true", help=_HELP_JSON)
+    count.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
+    count.add_argument("--json", action="store_true", help=HELP_JSON)
     count.set_defaults(func=_cmd_count_domain_cells)
 
     same = (advanced or sub).add_parser(
@@ -774,7 +766,7 @@ def add_dataset_inspect_commands(
         action="store_true",
         help="compare only the grid (rows/cols/geotransform), not the CRS",
     )
-    same.add_argument("--json", action="store_true", help=_HELP_JSON)
+    same.add_argument("--json", action="store_true", help=HELP_JSON)
     same.set_defaults(func=_cmd_same_grid)
 
     checksum = (advanced or sub).add_parser(
@@ -782,9 +774,9 @@ def add_dataset_inspect_commands(
     )
     checksum.add_argument("file", help=_HELP_INSPECT_RASTER)
     checksum.add_argument(
-        "--band", type=int, default=None, help=f"{_HELP_BAND} (default: all bands)"
+        "--band", type=int, default=None, help=f"{HELP_BAND} (default: all bands)"
     )
-    checksum.add_argument("--json", action="store_true", help=_HELP_JSON)
+    checksum.add_argument("--json", action="store_true", help=HELP_JSON)
     checksum.set_defaults(func=_cmd_checksum)
 
     xy = (advanced or sub).add_parser(
@@ -802,7 +794,7 @@ def add_dataset_inspect_commands(
         action="store_true",
         help="return the cell's top-left corner instead of its center",
     )
-    xy.add_argument("--json", action="store_true", help=_HELP_JSON)
+    xy.add_argument("--json", action="store_true", help=HELP_JSON)
     xy.set_defaults(func=_cmd_xy)
 
     rowcol = (advanced or sub).add_parser(
@@ -818,7 +810,7 @@ def add_dataset_inspect_commands(
     rowcol.add_argument(
         "--clip", action="store_true", help="clip indices to the raster's extent"
     )
-    rowcol.add_argument("--json", action="store_true", help=_HELP_JSON)
+    rowcol.add_argument("--json", action="store_true", help=HELP_JSON)
     rowcol.set_defaults(func=_cmd_rowcol)
 
     cell_coords = (advanced or sub).add_parser(
@@ -836,7 +828,7 @@ def add_dataset_inspect_commands(
         action="store_true",
         help="only cells that are not no-data",
     )
-    cell_coords.add_argument("--json", action="store_true", help=_HELP_JSON)
+    cell_coords.add_argument("--json", action="store_true", help=HELP_JSON)
     cell_coords.set_defaults(func=_cmd_cell_coords)
 
     band_color = (advanced or sub).add_parser(
@@ -850,7 +842,7 @@ def add_dataset_inspect_commands(
         metavar="BAND=COLOR",
         help="set colour(s) in place, e.g. --set 0=gray_index 1=red",
     )
-    band_color.add_argument("--json", action="store_true", help=_HELP_JSON)
+    band_color.add_argument("--json", action="store_true", help=HELP_JSON)
     band_color.set_defaults(func=_cmd_band_color)
 
     band_units = (advanced or sub).add_parser(
@@ -864,7 +856,7 @@ def add_dataset_inspect_commands(
         metavar="UNIT",
         help="relabel units in place, one per band, e.g. --set m m/s",
     )
-    band_units.add_argument("--json", action="store_true", help=_HELP_JSON)
+    band_units.add_argument("--json", action="store_true", help=HELP_JSON)
     band_units.set_defaults(func=_cmd_band_units)
 
     color_table = (advanced or sub).add_parser(
@@ -877,5 +869,5 @@ def add_dataset_inspect_commands(
         default=None,
         help="read the colour table from this CSV and write it in place",
     )
-    color_table.add_argument("--json", action="store_true", help=_HELP_JSON)
+    color_table.add_argument("--json", action="store_true", help=HELP_JSON)
     color_table.set_defaults(func=_cmd_color_table)

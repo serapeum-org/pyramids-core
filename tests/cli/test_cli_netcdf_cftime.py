@@ -98,7 +98,7 @@ class TestParseCoords:
 
     def test_empty_dimension_name_raises(self):
         """A token whose dimension name is empty (e.g. '=5') is rejected."""
-        with pytest.raises(ValueError, match="empty dimension name"):
+        with pytest.raises(ValueError, match="--coord expects DIM=VALUE"):
             _parse_coords(["=5"])
 
 

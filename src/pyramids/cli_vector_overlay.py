@@ -16,6 +16,10 @@ import argparse
 from geopandas import GeoDataFrame, GeoSeries
 
 from pyramids._cli_shared import (
+    HELP_DST_VECTOR,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     info_print,
     map_lookup_errors,
     refuse_existing,
@@ -24,10 +28,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_VECTOR = "source vector path"
-_HELP_OUT_VECTOR = "destination vector path"
-_HELP_LAYER = "layer name/index for a multi-layer source"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_OTHER = "second vector path (the right-hand operand)"
 _HELP_RIGHT = "right-hand vector path to combine with the source"
 
@@ -220,20 +220,27 @@ def _cmd_vector_overlay(args: argparse.Namespace) -> int:
 
 
 def _cmd_vector_dissolve(args: argparse.Namespace) -> int:
-    """Handle ``pyramids vector dissolve`` — merge features, optionally grouped.
+    """Handle `pyramids vector dissolve` — merge features, optionally grouped.
 
     Args:
-        args: Parsed args with ``src``, ``output``, ``by``, ``aggfunc``, ``layer``,
-            ``overwrite``.
+        args: Parsed args with `src`, `output`, `by`, `aggfunc`, `layer`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--by` is not a column, `--aggfunc` is not an aggregation that pandas
+            knows, or the layer has no geometry.
     """
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
-    # A bad --by column raises KeyError, which main() does not catch; map it to a
-    # clean ValueError so a typo'd column is a one-line error, not a crash.
-    with map_lookup_errors():
-        result = fc.dissolve(by=args.by, aggfunc=args.aggfunc)
+    # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc. geopandas also
+    # raises AttributeError, for a layer without geometry, so the message is passed on as it is.
+    try:
+        with map_lookup_errors():
+            result = fc.dissolve(by=args.by, aggfunc=args.aggfunc)
+    except AttributeError as exc:
+        raise ValueError(str(exc)) from exc
     return _write_collection(args, result, fc.crs)
 
 
@@ -368,10 +375,10 @@ def _add_src_out(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The sub-command parser to populate.
     """
-    parser.add_argument("src", help=_HELP_SRC_VECTOR)
-    parser.add_argument("output", help=_HELP_OUT_VECTOR)
-    parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--layer", help=HELP_LAYER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_vector_overlay_commands(

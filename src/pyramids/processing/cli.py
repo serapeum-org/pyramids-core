@@ -17,10 +17,12 @@ import yaml
 
 from pyramids._cli_groups import add_group
 from pyramids._cli_shared import (
+    HELP_OVERWRITE,
     info_print,
     refuse_existing,
     refuse_non_empty_dir,
     resolve_vector_driver,
+    split_pair,
 )
 from pyramids.feature import FeatureCollection
 from pyramids.processing.pipeline import Pipeline
@@ -99,24 +101,22 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _parse_set(tool: ToolMetadata, pairs: list[str] | None) -> dict[str, Any]:
-    """Coerce ``--set KEY=VALUE`` pairs against ``tool``'s parameter schema.
+    """Coerce `--set KEY=VALUE` pairs against `tool`'s parameter schema.
 
     Args:
         tool: The resolved tool whose schema types the values.
-        pairs: The raw ``KEY=VALUE`` strings (or ``None``).
+        pairs: The raw `KEY=VALUE` strings (or `None`).
 
     Returns:
-        dict: The ``{name: typed-value}`` mapping to pass to the tool.
+        dict: The `{name: typed-value}` mapping to pass to the tool.
 
     Raises:
-        ValueError: A pair is not ``KEY=VALUE``, names an unknown parameter, or
+        ValueError: A pair is not `KEY=VALUE`, names an unknown parameter, or
             carries a value that fails the parameter's type/choices.
     """
     params: dict[str, Any] = {}
     for pair in pairs or []:
-        key, sep, raw = pair.partition("=")
-        if not sep:
-            raise ValueError(f"--set expects KEY=VALUE, got {pair!r}")
+        key, raw = split_pair(pair, "--set")
         parameter = tool.param(key)
         if parameter is None:
             valid = [p.name for p in tool.parameters]
@@ -232,9 +232,7 @@ def add_processing_commands(sub: argparse._SubParsersAction) -> None:
         metavar="KEY=VALUE",
         help="set a tool parameter; repeat for each (see 'pyramids process tool show NAME')",
     )
-    apply_p.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    apply_p.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     apply_p.set_defaults(func=_cmd_apply)
 
     # The `tools` (list) / `tool` (show schema) pair becomes a `tool` subgroup, resolving the

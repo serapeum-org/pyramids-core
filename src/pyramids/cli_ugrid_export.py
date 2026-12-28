@@ -27,6 +27,13 @@ import sys
 import numpy as np
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_MESH,
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_OVERWRITE,
+    HELP_SRC_MESH,
+    HELP_VAR,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -37,13 +44,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
-
-_HELP_MESH_FILE = "source UGRID NetCDF path"
-_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_VAR = "mesh variable to operate on (default: the only data variable)"
-_HELP_VECTOR_OUTPUT = "destination vector path"
-_HELP_DRIVER = "OGR driver (default: inferred from the extension)"
 
 
 def _cmd_mesh_to_file(args: argparse.Namespace) -> int:
@@ -455,13 +455,13 @@ def _add_to_file(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser("file", help="re-write a mesh (UGRID NetCDF or a driver)")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--driver",
         help="registered mesh driver (default: built-in UGRID NetCDF writer)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_file)
 
 
@@ -474,16 +474,16 @@ def _add_to_geodataframe(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "geodataframe", help="write the mesh elements as a vector file"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_VECTOR_OUTPUT)
-    parser.add_argument("--var", help=_HELP_VAR + " (carried as a column)")
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--var", help="variable to carry as a column (default: none)")
     parser.add_argument(
         "--location",
         default="face",
         help="mesh location: face / node / edge (default: face)",
     )
-    parser.add_argument("--driver", help=_HELP_DRIVER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--driver", help=HELP_DRIVER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_geodataframe)
 
 
@@ -496,7 +496,7 @@ def _add_to_dataframe(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "dataframe", help="write a tidy value table (CSV, or Parquet by extension)"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help="destination .csv or .parquet path")
     parser.add_argument(
         "--variables", nargs="+", help="variable names to include (default: all)"
@@ -504,7 +504,7 @@ def _add_to_dataframe(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--dropna", action="store_true", help="drop rows whose value is no-data (NaN)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_dataframe)
 
 
@@ -517,8 +517,8 @@ def _add_to_dataset(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "dataset", help="rasterize a mesh variable to a regular-grid GeoTIFF"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help="destination raster path")
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--var", required=True, help="mesh variable to rasterize")
     parser.add_argument(
         "--cell-size",
@@ -543,7 +543,7 @@ def _add_to_dataset(msub: argparse._SubParsersAction) -> None:
         default=-9999.0,
         help="output no-data value (default: -9999)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_dataset)
 
 
@@ -554,9 +554,9 @@ def _add_to_zarr(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser("zarr", help="write the mesh to a Zarr store")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help="destination Zarr store path")
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_zarr)
 
 
@@ -569,9 +569,9 @@ def _add_to_image(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "image", help="write a colour-mapped image of a mesh variable (PNG/JPEG)"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument("output", help="destination image path (e.g. out.png)")
-    parser.add_argument("--var", help=_HELP_VAR)
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument(
         "--cell-size",
         type=float,
@@ -584,7 +584,7 @@ def _add_to_image(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--method", default="nearest", help="rasterisation method (default: nearest)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_image)
 
 
@@ -597,11 +597,11 @@ def _add_to_bytes(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "bytes", help="serialise the mesh to a UGRID NetCDF byte buffer"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_SRC_MESH)
     parser.add_argument(
         "output", nargs="?", help="destination file (default: write to stdout)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_bytes)
 
 
@@ -614,13 +614,13 @@ def _add_to_location(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "location", help="remap a variable onto another mesh facet (node/edge/face)"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--location", required=True, help="target facet: node / edge / face"
     )
-    parser.add_argument("--var", help=_HELP_VAR)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--var", help=HELP_VAR)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_location)
 
 
@@ -630,12 +630,12 @@ def _add_mesh_reproject_args(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The ``reproject`` (canonical) or ``crs`` (deprecated alias) sub-parser.
     """
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--epsg", type=int, required=True, help="target EPSG code (e.g. 4326)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def _add_to_crs(msub: argparse._SubParsersAction) -> None:
@@ -662,11 +662,11 @@ def _add_set_crs(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "set-crs", help="declare the mesh's CRS without reprojecting"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument("--epsg", type=int, help="EPSG code to assign")
     parser.add_argument("--crs", help="WKT CRS string to assign")
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_set_crs)
 
 
@@ -677,8 +677,8 @@ def _add_burn(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser("burn", help="burn a vector layer onto the mesh faces")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--geometry", required=True, help="vector file whose geometry is burned"
     )
@@ -697,7 +697,7 @@ def _add_burn(msub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="only burn faces whose centroid falls inside (default: every touched face)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_burn, all_touched=True)
 
 
@@ -708,8 +708,8 @@ def _add_regrid(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser("regrid", help="regrid a variable onto another mesh")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--target", required=True, help="destination mesh whose topology is the target"
     )
@@ -718,8 +718,8 @@ def _add_regrid(msub: argparse._SubParsersAction) -> None:
         default="overlap",
         help="overlap / conservative / centroid / barycentric (default: overlap)",
     )
-    parser.add_argument("--var", help=_HELP_VAR)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--var", help=HELP_VAR)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_regrid)
 
 
@@ -732,14 +732,14 @@ def _add_polygonize(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "polygonize", help="dissolve equal-valued faces into polygons (vector file)"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_VECTOR_OUTPUT)
-    parser.add_argument("--var", help=_HELP_VAR + " (the face field to dissolve by)")
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--var", help=HELP_VAR)
     parser.add_argument(
         "--decimals", type=int, help="round to this many decimals before grouping"
     )
-    parser.add_argument("--driver", help=_HELP_DRIVER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--driver", help=HELP_DRIVER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_polygonize)
 
 
@@ -752,8 +752,8 @@ def _add_attach_data(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "attach-data", help="attach a results-only file's variables to the mesh"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument(
         "--data", required=True, help="results file to read values from"
     )
@@ -766,7 +766,7 @@ def _add_attach_data(msub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="read variable values eagerly (default: defer until first access)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_attach_data, lazy=True)
 
 
@@ -779,8 +779,8 @@ def _add_with_variable(msub: argparse._SubParsersAction) -> None:
     parser = msub.add_parser(
         "with-variable", help="add a data variable from a NumPy .npy array"
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument("--name", required=True, help="name for the new variable")
     parser.add_argument(
         "--data", required=True, help=".npy file holding the values array"
@@ -793,7 +793,7 @@ def _add_with_variable(msub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--nodata", type=float, default=None, help="no-data value for the new variable"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_with_variable)
 
 
@@ -804,11 +804,11 @@ def _add_rename_variable(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser("rename-variable", help="rename a data variable")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_MESH)
     parser.add_argument("--old", required=True, help="current variable name")
     parser.add_argument("--new", required=True, help="new variable name")
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_rename_variable)
 
 
@@ -822,10 +822,10 @@ def _add_voronoi_polygons(msub: argparse._SubParsersAction) -> None:
         "voronoi-polygons",
         help="Voronoi (Thiessen) cells of the mesh nodes, as a vector file",
     )
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_VECTOR_OUTPUT)
-    parser.add_argument("--driver", help=_HELP_DRIVER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("file", help=HELP_SRC_MESH)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--driver", help=HELP_DRIVER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_voronoi_polygons)
 
 

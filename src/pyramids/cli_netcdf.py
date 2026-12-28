@@ -17,11 +17,15 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 from typing import Any
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
+    HELP_DST_KEEPS_NETCDF,
+    HELP_DST_RASTER,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
     emit,
     info_print,
     json_safe,
@@ -35,10 +39,6 @@ from pyramids.cli_netcdf_plot import add_nc_plot_commands
 from pyramids.cli_netcdf_select import add_nc_select_commands
 from pyramids.cli_netcdf_vars import add_nc_vars_commands
 from pyramids.netcdf import NetCDFBase
-
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DST_NC = "destination path (.nc keeps it a NetCDF)"
 
 
 def _cmd_nc_info(args: argparse.Namespace) -> int:
@@ -74,7 +74,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
             "time_end": None if not time_var else time_var[-1],
         }
         if args.json:
-            print(json.dumps(payload))
+            emit(args, payload)
         else:
             for key, value in payload.items():
                 print(f"{key}: {value}")
@@ -327,7 +327,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     )
 
     nc_info = ncsub.add_parser("info", help="summarize a NetCDF file")
-    nc_info.add_argument("file", help=_HELP_NC_FILE)
+    nc_info.add_argument("file", help=HELP_SRC_NETCDF)
     info_fmt = nc_info.add_mutually_exclusive_group()
     info_fmt.add_argument(
         "--json", action="store_true", help="emit the compact summary as JSON"
@@ -340,38 +340,38 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_info.set_defaults(func=_cmd_nc_info)
 
     nc_groups = ncsub.add_parser("groups", help="list root-level sub-group names")
-    nc_groups.add_argument("file", help=_HELP_NC_FILE)
-    nc_groups.add_argument("--json", action="store_true", help="emit JSON")
+    nc_groups.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_groups.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_groups.set_defaults(func=_cmd_nc_groups)
     mark_format_support(nc_groups)
 
     nc_gg = ncsub.add_parser("get-group", help="write one sub-group out as a NetCDF")
-    nc_gg.add_argument("file", help=_HELP_NC_FILE)
-    nc_gg.add_argument("output", help=_HELP_DST_NC)
+    nc_gg.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_gg.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_gg.add_argument(
         "--group", required=True, help="sub-group name (nested 'a/b' accepted)"
     )
-    nc_gg.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_gg.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_gg.set_defaults(func=_cmd_nc_get_group)
 
     nc_list = ncsub.add_parser("list-vars", help="list variables/subdatasets")
-    nc_list.add_argument("file", help=_HELP_NC_FILE)
-    nc_list.add_argument("--json", action="store_true", help="emit JSON")
+    nc_list.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_list.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_list.set_defaults(func=_cmd_nc_list_vars)
     mark_format_support(nc_list)
 
     nc_ex = ncsub.add_parser("extract", help="extract one variable to a raster")
-    nc_ex.add_argument("file", help=_HELP_NC_FILE)
-    nc_ex.add_argument("output", help="destination raster path")
+    nc_ex.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_ex.add_argument("output", help=HELP_DST_RASTER)
     nc_ex.add_argument(
         "--var", required=True, help="variable name (supports 'group/var')"
     )
-    nc_ex.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ex.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_ex.set_defaults(func=_cmd_nc_extract)
 
     nc_sel = ncsub.add_parser("sel", help="select along time into a new NetCDF")
-    nc_sel.add_argument("file", help=_HELP_NC_FILE)
-    nc_sel.add_argument("output", help=_HELP_DST_NC)
+    nc_sel.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_sel.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_sel.add_argument(
         "--time",
         required=True,
@@ -379,15 +379,15 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         "('nc info' shows the step count and endpoints)",
     )
     nc_sel.add_argument("--var", help="narrow to one variable before selecting")
-    nc_sel.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sel.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_sel.set_defaults(func=_cmd_nc_sel)
 
     # `clip` clamps and `crop` subsets, the rule the rest of the package follows (#1854).
     nc_clip = ncsub.add_parser(
         "clip", help="clamp a variable's values to [lower, upper]"
     )
-    nc_clip.add_argument("file", help=_HELP_NC_FILE)
-    nc_clip.add_argument("output", help=_HELP_DST_NC)
+    nc_clip.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_clip.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_clip.add_argument(
         "--var", required=True, help="variable name (supports 'group/var')"
     )
@@ -397,12 +397,12 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_clip.add_argument(
         "--upper", type=float, default=None, help="maximum allowed value"
     )
-    nc_clip.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_clip.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_clip.set_defaults(func=_cmd_nc_clip)
 
     nc_crop = ncsub.add_parser("crop", help="spatially subset to a bbox")
-    nc_crop.add_argument("file", help=_HELP_NC_FILE)
-    nc_crop.add_argument("output", help=_HELP_DST_NC)
+    nc_crop.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_crop.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_crop.add_argument(
         "--bbox",
         nargs=4,
@@ -411,12 +411,12 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="crop window in the file's CRS",
     )
-    nc_crop.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_crop.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_crop.set_defaults(func=_cmd_nc_crop)
 
     nc_rpj = ncsub.add_parser("reproject", help="reproject every variable to a new CRS")
-    nc_rpj.add_argument("file", help=_HELP_NC_FILE)
-    nc_rpj.add_argument("output", help=_HELP_DST_NC)
+    nc_rpj.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rpj.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_rpj.add_argument(
         "--crs", required=True, help="target CRS: an EPSG code or a CRS string"
     )
@@ -432,14 +432,14 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="output cell size (default: derived from the reprojection)",
     )
-    nc_rpj.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rpj.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rpj.set_defaults(func=_cmd_nc_reproject)
 
     nc_rsm = ncsub.add_parser(
         "resample", help="resample every variable to a new cell size"
     )
-    nc_rsm.add_argument("file", help=_HELP_NC_FILE)
-    nc_rsm.add_argument("output", help=_HELP_DST_NC)
+    nc_rsm.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rsm.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_rsm.add_argument(
         "--cell-size",
         dest="cell_size",
@@ -452,7 +452,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="resampling method (default: the library default)",
     )
-    nc_rsm.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rsm.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rsm.set_defaults(func=_cmd_nc_resample)
 
     # Power-user primitives (array/coord/dim mechanics rarely run one-shot) collect under a

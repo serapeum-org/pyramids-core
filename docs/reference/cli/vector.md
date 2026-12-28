@@ -130,7 +130,7 @@ pyramids vector bounds [-h] [--layer LAYER] [--crs CRS] [--json] src
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--crs` | optional | reproject bounds to this CRS first |
 | `--json` | optional | emit JSON |
 
@@ -152,8 +152,8 @@ pyramids vector clip [-h] (--bbox MINX MINY MAXX MAXY | --mask MASK) [--driver D
 | `--bbox` | optional | keep features intersecting this window (source CRS) |
 | `--mask` | optional | vector file whose polygons clip the source |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--layer` | optional | layer name/index |
-| `--overwrite` | optional | replace the output if it exists |
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector convert`
 
@@ -171,8 +171,8 @@ pyramids vector convert [-h] [--driver DRIVER] [--layer LAYER] [--overwrite] src
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--layer` | optional | layer name/index |
-| `--overwrite` | optional | replace the output if it exists |
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector info`
 
@@ -210,8 +210,8 @@ pyramids vector plot [-h] [--column COLUMN] [--basemap [BASEMAP]] [--title TITLE
 | `--basemap` | optional | draw a basemap (bare flag, or a named provider) |
 | `--title` | optional | plot title |
 | `--dpi` | optional | output DPI (default: 150) |
-| `--layer` | optional | layer name/index |
-| `--overwrite` | optional | replace the output if it exists |
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector reproject`
 
@@ -230,8 +230,8 @@ pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--ov
 |---|---|---|
 | `--crs` | **required** | target CRS (EPSG, WKT, PROJ4) |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--layer` | optional | layer name/index |
-| `--overwrite` | optional | replace the output if it exists |
+| `--layer` | optional | layer name/index for multi-layer sources |
+| `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `vector advanced`
 
@@ -580,7 +580,7 @@ pyramids vector advanced shared-paths [-h] [--layer LAYER] [--overwrite] --other
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -599,7 +599,7 @@ pyramids vector advanced shortest-line [-h] [--layer LAYER] [--overwrite] --othe
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -699,7 +699,7 @@ pyramids vector export feather [-h] [--layer LAYER] [--overwrite] src output
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector export geo-dict`
@@ -716,7 +716,7 @@ pyramids vector export geo-dict [-h] [--layer LAYER] [--json] src
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--json` | optional | emit JSON |
 
 #### `pyramids vector export json`
@@ -733,7 +733,7 @@ pyramids vector export json [-h] [--layer LAYER] [--out OUT] [--overwrite] src
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--out` | optional | write to this path instead of stdout |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -752,7 +752,7 @@ pyramids vector export mvt [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max-zoo
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--min-zoom` | optional | minimum zoom level |
 | `--max-zoom` | optional | maximum zoom level |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -772,7 +772,7 @@ pyramids vector export parquet [-h] [--layer LAYER] [--overwrite] src output
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector export pmtiles`
@@ -790,7 +790,7 @@ pyramids vector export pmtiles [-h] [--layer LAYER] [--min-zoom MIN_ZOOM] [--max
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--min-zoom` | optional | minimum zoom level |
 | `--max-zoom` | optional | maximum zoom level |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -810,7 +810,7 @@ pyramids vector export wkb [-h] [--layer LAYER] [--hex] [--overwrite] src output
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--hex` | optional | encode geometries as hex |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -829,7 +829,7 @@ pyramids vector export wkt [-h] [--layer LAYER] [--overwrite] src output
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name or index in a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `vector geom`
@@ -1293,7 +1293,7 @@ pyramids vector inspect invalid-coverage-edges [-h] [--layer LAYER] [--gap-width
 | `--layer` | optional | layer name/index for multi-layer sources |
 | `--gap-width` | optional | coverage gap-width tolerance in CRS units |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector inspect is-valid-coverage`
 
@@ -1379,7 +1379,7 @@ pyramids vector overlay apply [-h] [--layer LAYER] [--overwrite] --right RIGHT [
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--right` | **required** | right-hand vector path to combine with the source |
 | `--how` | optional | overlay mode (choices: `intersection`, `union`, `identity`, `symmetric_difference`, `difference`) |
@@ -1399,7 +1399,7 @@ pyramids vector overlay clip-by-rect [-h] [--layer LAYER] [--overwrite] --rect X
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--rect` | **required** | clip window in the source CRS |
 
@@ -1418,7 +1418,7 @@ pyramids vector overlay difference [-h] [--layer LAYER] [--overwrite] --other OT
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -1437,7 +1437,7 @@ pyramids vector overlay dissolve [-h] [--layer LAYER] [--overwrite] [--by BY] [-
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--by` | optional | column to group by before dissolving |
 | `--aggfunc` | optional | aggregation for the non-geometry columns |
@@ -1457,7 +1457,7 @@ pyramids vector overlay explode [-h] [--layer LAYER] [--overwrite] src output
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector overlay filter`
@@ -1475,7 +1475,7 @@ pyramids vector overlay filter [-h] [--layer LAYER] [--overwrite] --predicate {c
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--predicate` | **required** | spatial predicate (choices: `contains`, `within`, `intersects`, `covers`, `covered_by`, `crosses`, `disjoint`, `overlaps`, `touches`, `dwithin`) |
 | `--mask` | **required** | vector whose geometry is the mask |
@@ -1496,7 +1496,7 @@ pyramids vector overlay intersection [-h] [--layer LAYER] [--overwrite] --other 
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -1515,7 +1515,7 @@ pyramids vector overlay intersection-all [-h] [--layer LAYER] [--overwrite] src 
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector overlay sjoin`
@@ -1533,7 +1533,7 @@ pyramids vector overlay sjoin [-h] [--layer LAYER] [--overwrite] --right RIGHT [
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--right` | **required** | right-hand vector path to combine with the source |
 | `--how` | optional | join type (choices: `inner`, `left`, `right`) |
@@ -1554,7 +1554,7 @@ pyramids vector overlay sjoin-nearest [-h] [--layer LAYER] [--overwrite] --right
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--right` | **required** | right-hand vector path to combine with the source |
 | `--how` | optional | join type (choices: `inner`, `left`, `right`) |
@@ -1575,7 +1575,7 @@ pyramids vector overlay symmetric-difference [-h] [--layer LAYER] [--overwrite] 
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -1594,7 +1594,7 @@ pyramids vector overlay union [-h] [--layer LAYER] [--overwrite] --other OTHER s
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--other` | **required** | second vector path (the right-hand operand) |
 
@@ -1613,7 +1613,7 @@ pyramids vector overlay union-all [-h] [--layer LAYER] [--overwrite] [--method {
 
 | option | | description |
 |---|---|---|
-| `--layer` | optional | layer name/index for a multi-layer source |
+| `--layer` | optional | layer name/index for multi-layer sources |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--method` | optional | union algorithm (choices: `unary`, `coverage`) |
 | `--grid-size` | optional | snapping grid size for the union |
@@ -1636,7 +1636,7 @@ pyramids vector tess constrained-delaunay-triangles [-h] [--layer LAYER] [--over
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector tess delaunay-triangles`
 
@@ -1654,7 +1654,7 @@ pyramids vector tess delaunay-triangles [-h] [--layer LAYER] [--overwrite] [--to
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--tolerance` | optional | snap input coordinates to this grid before tessellating |
 | `--only-edges` | optional | return the tessellation edges as lines instead of polygons |
 
@@ -1692,7 +1692,7 @@ pyramids vector tess fishnet [-h] --bounds MINX MINY MAXX MAXY --cell-size CELL_
 | `--bounds` | **required** | extent the grid covers, in the units of --epsg |
 | `--cell-size` | **required** | side length of each square cell |
 | `--epsg` | **required** | EPSG code for the grid |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector tess geodesic-area`
 
@@ -1780,7 +1780,7 @@ pyramids vector tess geodesic-segmentize [-h] [--layer LAYER] [--overwrite] --ma
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--max-step` | **required** | maximum spacing in metres between inserted points |
 
 #### `pyramids vector tess get-coordinates`
@@ -1799,7 +1799,7 @@ pyramids vector tess get-coordinates [-h] [--json] [--overwrite] src dst
 | option | | description |
 |---|---|---|
 | `--json` | optional | emit the raw per-feature values as JSON |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector tess h3-bin`
 
@@ -1817,7 +1817,7 @@ pyramids vector tess h3-bin [-h] [--layer LAYER] [--overwrite] --resolution RESO
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--resolution` | **required** | H3 resolution, 0 (coarsest) to 15 (finest) |
 | `--agg` | optional | per-cell reducer applied to --column |
 | `--column` | optional | numeric column to aggregate (default: count) |
@@ -1845,7 +1845,7 @@ pyramids vector tess interpolate-to-raster [-h] [--layer LAYER] --column COLUMN 
 | `--power` | optional | IDW distance exponent |
 | `--n-neighbors` | optional | limit each estimate to the nearest N points |
 | `--nodata` | optional | value for un-interpolable cells |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids vector tess polygonize`
 
@@ -1863,7 +1863,7 @@ pyramids vector tess polygonize [-h] [--layer LAYER] [--overwrite] [--full] src 
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--full` | optional | also report cut/dangle/invalid counts |
 
 #### `pyramids vector tess quadtree`
@@ -1882,7 +1882,7 @@ pyramids vector tess quadtree [-h] [--layer LAYER] [--overwrite] [--column COLUM
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--column` | optional | numeric column to aggregate (default: count) |
 | `--agg` | optional | per-cell reducer applied to --column |
 | `--nmax` | optional | max points in a cell before it splits |
@@ -1906,7 +1906,7 @@ pyramids vector tess sample-points [-h] [--layer LAYER] [--overwrite] --size SIZ
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--size` | **required** | points per geometry |
 | `--method` | optional | sampling method |
 | `--seed` | optional | random seed for reproducibility |
@@ -1927,7 +1927,7 @@ pyramids vector tess to-h3 [-h] [--layer LAYER] [--overwrite] --resolution RESOL
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--resolution` | **required** | H3 resolution, 0 (coarsest) to 15 (finest) |
 
 #### `pyramids vector tess voronoi`
@@ -1946,7 +1946,7 @@ pyramids vector tess voronoi [-h] [--layer LAYER] [--overwrite] [--values VALUES
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--values` | optional | column copied onto each cell (choropleth) |
 | `--clip` | optional | boundary vector file each cell is intersected with |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
@@ -1967,6 +1967,6 @@ pyramids vector tess voronoi-polygons [-h] [--layer LAYER] [--overwrite] [--tole
 | option | | description |
 |---|---|---|
 | `--layer` | optional | layer name/index for multi-layer sources |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 | `--tolerance` | optional | snap input coordinates to this grid before tessellating |
 | `--only-edges` | optional | return the tessellation edges as lines instead of polygons |

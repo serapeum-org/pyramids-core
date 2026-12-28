@@ -9,10 +9,17 @@ no mesh logic lives here — each command maps 1:1 onto an existing method.
 from __future__ import annotations
 
 import argparse
-import json
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_MESH,
+    HELP_OVERWRITE,
+    HELP_VAR,
+    emit,
     info_print,
     json_safe,
     refuse_existing,
@@ -29,8 +36,6 @@ from pyramids.cli_ugrid_read import add_ugrid_read_commands
 from pyramids.cli_ugrid_select import add_ugrid_select_commands
 from pyramids.dataset import Dataset
 from pyramids.netcdf.ugrid import MeshDataset
-
-_HELP_MESH_FILE = "UGRID NetCDF path"
 
 
 def _validate_variable(mesh: MeshDataset, var: str | None) -> None:
@@ -85,7 +90,7 @@ def _cmd_mesh_info(args: argparse.Namespace) -> int:
         "time_steps": 0 if time_values is None else len(time_values),
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -148,31 +153,29 @@ def add_ugrid_commands(sub: argparse._SubParsersAction) -> None:
     )
 
     m_info = msub.add_parser("info", help="print mesh metadata")
-    m_info.add_argument("file", help=_HELP_MESH_FILE)
-    m_info.add_argument("--json", action="store_true", help="emit JSON")
+    m_info.add_argument("file", help=HELP_MESH)
+    m_info.add_argument("--json", action="store_true", help=HELP_JSON)
     m_info.set_defaults(func=_cmd_mesh_info)
 
     m_ex = msub.add_parser("extract", help="rasterize a mesh variable onto a grid")
-    m_ex.add_argument("file", help=_HELP_MESH_FILE)
-    m_ex.add_argument("output", help="destination raster path")
+    m_ex.add_argument("file", help=HELP_MESH)
+    m_ex.add_argument("output", help=HELP_DST_RASTER)
     m_ex.add_argument(
         "--like", required=True, help="template raster whose grid/CRS the output adopts"
     )
     m_ex.add_argument(
         "--var",
-        help="mesh variable to rasterize; required when the mesh has >1 data variable",
+        help=HELP_VAR,
     )
     m_ex.add_argument(
         "--method", default="nearest", help="rasterization method (default: nearest)"
     )
-    m_ex.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    m_ex.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_ex.set_defaults(func=_cmd_mesh_extract)
 
     m_conv = msub.add_parser("convert", help="convert a mesh to a vector file")
-    m_conv.add_argument("file", help=_HELP_MESH_FILE)
-    m_conv.add_argument("output", help="destination vector path")
+    m_conv.add_argument("file", help=HELP_MESH)
+    m_conv.add_argument("output", help=HELP_DST_VECTOR)
     m_conv.add_argument(
         "--var", help="mesh variable to carry onto each cell (optional)"
     )
@@ -181,12 +184,8 @@ def add_ugrid_commands(sub: argparse._SubParsersAction) -> None:
         default="face",
         help="mesh location to convert: face / node / edge (default: face)",
     )
-    m_conv.add_argument(
-        "--driver", help="OGR driver (default: inferred from extension)"
-    )
-    m_conv.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    m_conv.add_argument("--driver", help=HELP_DRIVER)
+    m_conv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_conv.set_defaults(func=_cmd_mesh_convert)
 
     # Power-user primitives (low-level accessors, array/dim mechanics rarely run one-shot)

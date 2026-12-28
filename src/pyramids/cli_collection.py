@@ -37,7 +37,14 @@ import numpy as np
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
+    HELP_DST_NETCDF,
+    HELP_DST_RASTER,
+    HELP_JSON,
+    HELP_MAX_GAP,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
     ProgressReporter,
+    emit,
     force_agg_backend,
     info_print,
     json_safe,
@@ -47,6 +54,7 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
+from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
@@ -77,20 +85,18 @@ _TIME_OPS = (
 # Overlap-resolution rules accepted by DatasetCollection.merge / merge_rasters.
 _MERGE_METHODS = ("first", "last", "min", "max", "sum", "count", "mean")
 _HELP_DST_DIR = "destination directory (one file per timestep)"
-_HELP_DST_RASTER = "destination raster path"
 _HELP_TIMES = (
     "comma-separated timestamps, one per timestep (default: the stack's own time axis)"
 )
+# A quantile needs a level, which the command has no flag for.
+_ROLLING_STATISTICS = sorted((REDUCERS.keys() | COUNTING_REDUCERS) - {"quantile"})
 _HELP_TIME_OP = "reduction to apply (mean, sum, min, max, std, median, ...)"
 _HELP_SKIPNA_C = "propagate NaN instead of ignoring it within the reduction"
-_HELP_LIMIT_C = "maximum number of consecutive gaps to fill (default: no limit)"
 
 _HELP_SOURCE_PATH = (
     "glob (quote it) or directory of co-registered rasters; with --source zarr it "
     "is a Zarr store path, and with --source archive a zip/tar path"
 )
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_RESAMPLING = "resampling method"
 
 
 def _open_collection(args: argparse.Namespace) -> DatasetCollection:
@@ -183,7 +189,7 @@ def _cmd_collection_info(args: argparse.Namespace) -> int:
         "time": None if time_axis is None else [str(value) for value in time_axis],
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -708,7 +714,22 @@ def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_rolling(args: argparse.Namespace) -> int:
-    """Handle `pyramids collection analytics rolling` — moving-window reduction."""
+    """Handle `pyramids collection analytics rolling` — moving-window reduction.
+
+    Args:
+        args: Parsed args with the open options, `output`, `window`, `how`, `center`,
+            `min_periods`, `driver` and `overwrite`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--how` is not a statistic this command can compute.
+    """
+    if args.how not in _ROLLING_STATISTICS:
+        raise ValueError(
+            f"--how must be one of {_ROLLING_STATISTICS}, got {args.how!r}"
+        )
     return _write_stack(
         args,
         lambda c: c.rolling(
@@ -845,7 +866,7 @@ def _add_info(csub: argparse._SubParsersAction) -> None:
     """Register the ``info`` command."""
     c_info = csub.add_parser("info", help="summarize a raster stack")
     _add_open_args(c_info)
-    c_info.add_argument("--json", action="store_true", help="emit JSON")
+    c_info.add_argument("--json", action="store_true", help=HELP_JSON)
     c_info.set_defaults(func=_cmd_collection_info)
 
 
@@ -853,11 +874,11 @@ def _add_stats(csub: argparse._SubParsersAction) -> None:
     """Register the ``stats`` command (the six associative reducers)."""
     c_stats = csub.add_parser("reduce", help="write a time reduction of a stack")
     _add_open_args(c_stats)
-    c_stats.add_argument("output", help=_HELP_DST_RASTER)
+    c_stats.add_argument("output", help=HELP_DST_RASTER)
     c_stats.add_argument(
         "--reduce", required=True, choices=_REDUCERS, help="time-reduction function"
     )
-    c_stats.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c_stats.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c_stats.set_defaults(func=_cmd_collection_stats)
 
 
@@ -897,7 +918,7 @@ def _add_resample(csub: argparse._SubParsersAction) -> None:
         default="window_{i:04d}.tif",
         help="per-window filename template with an {i} index placeholder",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_resample, skipna=True)
 
 
@@ -905,7 +926,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
     """Register the ``merge`` command (mosaic every timestep into one raster)."""
     c = csub.add_parser("merge", help="mosaic every timestep into one raster")
     _add_open_args(c)
-    c.add_argument("output", help=_HELP_DST_RASTER)
+    c.add_argument("output", help=HELP_DST_RASTER)
     c.add_argument(
         "--method",
         default="last",
@@ -922,7 +943,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
         "--bbox",
         nargs=4,
         type=float,
-        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="restrict the mosaic to this window",
     )
     c.add_argument(
@@ -931,7 +952,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
         default=None,
         help="CRS of --bbox (default: the mosaic's own CRS)",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_merge)
 
 
@@ -951,7 +972,7 @@ def _add_to_file(csub: argparse._SubParsersAction) -> None:
         default=0,
         help="band to write for single-band drivers (ignored by GeoTIFF)",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_to_file)
 
 
@@ -969,7 +990,7 @@ def _add_to_cog(csub: argparse._SubParsersAction) -> None:
     c.add_argument(
         "--name", default="slice", help="replacement for the {name} placeholder"
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_to_cog)
 
 
@@ -977,7 +998,7 @@ def _add_to_netcdf(csub: argparse._SubParsersAction) -> None:
     """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDF)."""
     c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDF file")
     _add_open_args(c)
-    c.add_argument("output", help="destination NetCDF path")
+    c.add_argument("output", help=HELP_DST_NETCDF)
     c.add_argument(
         "--time-dim", dest="time_dim", default="time", help="name of the time dimension"
     )
@@ -987,7 +1008,7 @@ def _add_to_netcdf(csub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="write one variable for all bands instead of one variable per band",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_to_netcdf, var_per_band=True)
 
 
@@ -997,7 +1018,7 @@ def _add_to_zarr(csub: argparse._SubParsersAction) -> None:
     _add_open_args(c)
     c.add_argument("output", help="destination Zarr store path")
     c.add_argument("--mode", default="w", help="Zarr write mode (default: w)")
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_to_zarr)
 
 
@@ -1014,7 +1035,7 @@ def _add_to_kerchunk(csub: argparse._SubParsersAction) -> None:
         default="time",
         help="name of the concatenation dimension (default: time)",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_to_kerchunk)
 
 
@@ -1024,14 +1045,14 @@ def _add_reproject(csub: argparse._SubParsersAction) -> None:
     _add_open_args(c)
     c.add_argument("output", help=_HELP_DST_DIR)
     c.add_argument("--crs", required=True, help="target CRS (EPSG code, WKT, PROJ4)")
-    c.add_argument("--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING)
+    c.add_argument("--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING)
     c.add_argument(
         "--maintain-alignment",
         dest="maintain_alignment",
         action="store_true",
         help="keep the source grid alignment through the reprojection",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_reproject)
 
 
@@ -1048,7 +1069,7 @@ def _add_crop(csub: argparse._SubParsersAction) -> None:
         "--bbox",
         nargs=4,
         type=float,
-        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="crop to this bounding box instead of a mask",
     )
     c.add_argument(
@@ -1060,7 +1081,7 @@ def _add_crop(csub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="keep only cells whose centre is inside, not every touched cell",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_crop, touch=True)
 
 
@@ -1072,7 +1093,7 @@ def _add_clip(csub: argparse._SubParsersAction) -> None:
     c.add_argument("output", help=_HELP_DST_DIR)
     c.add_argument("--lower", type=float, default=None, help="minimum allowed value")
     c.add_argument("--upper", type=float, default=None, help="maximum allowed value")
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_clip)
 
 
@@ -1084,8 +1105,8 @@ def _add_align(csub: argparse._SubParsersAction) -> None:
     c.add_argument(
         "--reference", required=True, help="reference raster whose grid to adopt"
     )
-    c.add_argument("--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING)
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_align)
 
 
@@ -1143,7 +1164,7 @@ def _add_from_point(csub: argparse._SubParsersAction) -> None:
         action="store_false",
         help="skip the multi-asset resolution alignment",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_from_point)
 
 
@@ -1180,7 +1201,7 @@ def _add_from_stac(csub: argparse._SubParsersAction) -> None:
         default=None,
         help="collapse items into timesteps: solar_day, id, time, or an item property key",
     )
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_from_stac)
 
 
@@ -1199,8 +1220,8 @@ def _analytics_raster_parser(
     """
     parser: argparse.ArgumentParser = group.add_parser(name, help=help_)
     _add_open_args(parser)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("output", help=HELP_DST_RASTER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     return parser
 
 
@@ -1225,7 +1246,7 @@ def _analytics_stack_parser(
         default="geotiff",
         help="output driver / catalog key (default: geotiff)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     return parser
 
 
@@ -1327,11 +1348,11 @@ def _add_analytics(csub: argparse._SubParsersAction) -> None:
     cp.set_defaults(func=_cmd_collection_cumprod, skipna=True)
 
     fl = _analytics_stack_parser(group, "ffill", "forward-fill gaps over time")
-    fl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    fl.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     fl.set_defaults(func=_cmd_collection_ffill)
 
     bl = _analytics_stack_parser(group, "bfill", "back-fill gaps over time")
-    bl.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    bl.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     bl.set_defaults(func=_cmd_collection_bfill)
 
     na = _analytics_stack_parser(
@@ -1339,7 +1360,7 @@ def _add_analytics(csub: argparse._SubParsersAction) -> None:
     )
     na.add_argument("--times", default=None, help=_HELP_TIMES)
     na.add_argument("--method", default="linear", help="interpolation method")
-    na.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT_C)
+    na.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     na.set_defaults(func=_cmd_collection_interpolate_na)
 
     rl = _analytics_stack_parser(group, "rolling", "moving-window reduction over time")
@@ -1469,7 +1490,7 @@ def _add_plot(csub: argparse._SubParsersAction) -> None:
     c.add_argument("output", help="destination animation path (e.g. .gif)")
     c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
     c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_plot)
 
 
@@ -1480,7 +1501,7 @@ def _add_animate(csub: argparse._SubParsersAction) -> None:
     c.add_argument("output", help="destination animation path (e.g. .gif)")
     c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
     c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
-    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_animate)
 
 

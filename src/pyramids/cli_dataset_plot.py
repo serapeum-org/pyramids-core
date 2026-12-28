@@ -20,13 +20,16 @@ from __future__ import annotations
 
 import argparse
 
-from pyramids._cli_shared import force_agg_backend, info_print, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DPI,
+    HELP_DST_IMAGE,
+    HELP_OVERWRITE,
+    HELP_SRC_RASTER,
+    force_agg_backend,
+    info_print,
+    refuse_existing,
+)
 from pyramids.dataset import Dataset
-
-_HELP_SRC_RASTER = "source raster path"
-_HELP_OUTPUT = "destination image path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DPI = "output DPI (default: 150)"
 
 
 def _cmd_plot_histogram(args: argparse.Namespace) -> int:
@@ -106,9 +109,9 @@ def add_dataset_plot_commands(sub: argparse._SubParsersAction) -> None:
     hist = sub.add_parser(
         "plot-histogram", help="save a band's value-distribution histogram (PNG)"
     )
-    hist.add_argument("input", help=_HELP_SRC_RASTER)
-    hist.add_argument("output", help=_HELP_OUTPUT + " (e.g. hist.png)")
-    hist.add_argument("--band", type=int, default=0, help="zero-based band (default 0)")
+    hist.add_argument("input", help=HELP_SRC_RASTER)
+    hist.add_argument("output", help=HELP_DST_IMAGE + " (e.g. hist.png)")
+    hist.add_argument("--band", type=int, default=0, help="0-based band (default 0)")
     hist.add_argument(
         "--bins", type=int, default=15, help="number of bins (default 15)"
     )
@@ -124,15 +127,15 @@ def add_dataset_plot_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="cap on pixels read (decimates a large band; default: read all)",
     )
-    hist.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    hist.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    hist.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    hist.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     hist.set_defaults(func=_cmd_plot_histogram)
 
     vfield = sub.add_parser(
         "plot-vector-field", help="save a two-band (u, v) vector-field plot (PNG)"
     )
-    vfield.add_argument("input", help=_HELP_SRC_RASTER)
-    vfield.add_argument("output", help=_HELP_OUTPUT + " (e.g. field.png)")
+    vfield.add_argument("input", help=HELP_SRC_RASTER)
+    vfield.add_argument("output", help=HELP_DST_IMAGE + " (e.g. field.png)")
     vfield.add_argument(
         "--u-band", type=int, default=0, help="x-component band index (default 0)"
     )
@@ -145,18 +148,18 @@ def add_dataset_plot_commands(sub: argparse._SubParsersAction) -> None:
         default="quiver",
         help="render kind (default: quiver)",
     )
-    vfield.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    vfield.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    vfield.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    vfield.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     vfield.set_defaults(func=_cmd_plot_vector_field)
 
     animate = sub.add_parser("animate", help="save a multi-band animation (GIF/MP4)")
-    animate.add_argument("input", help=_HELP_SRC_RASTER)
+    animate.add_argument("input", help=HELP_SRC_RASTER)
     animate.add_argument("output", help="destination animation path (e.g. out.gif)")
     animate.add_argument(
         "--bands",
         nargs="+",
         type=int,
-        help="zero-based band indices to animate, in order (default: all, >= 2)",
+        help="0-based band indices to animate, in order (default: all, >= 2)",
     )
     animate.add_argument(
         "--interval", type=int, default=200, help="milliseconds between frames"
@@ -164,5 +167,5 @@ def add_dataset_plot_commands(sub: argparse._SubParsersAction) -> None:
     animate.add_argument(
         "--dpi", type=int, default=100, help="output DPI (default: 100)"
     )
-    animate.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    animate.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     animate.set_defaults(func=_cmd_animate)

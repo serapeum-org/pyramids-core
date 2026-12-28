@@ -27,44 +27,30 @@ Deferred (no sensible one-shot file/stdout result, so intentionally not shipped)
 from __future__ import annotations
 
 import argparse
-import json
 
 import numpy as np
 
-from pyramids._cli_shared import info_print, json_safe
+from pyramids._cli_shared import (
+    HELP_DST_RASTER,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
+    HELP_SRC_RASTER,
+    check_band,
+    emit,
+    info_print,
+    json_safe,
+)
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.cli_dataset import (
-    _HELP_DST_RASTER,
     _HELP_INSPECT_RASTER,
-    _HELP_JSON,
-    _HELP_OVERWRITE,
-    _HELP_RESAMPLING,
-    _HELP_SRC_RASTER,
 )
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _xyz_bounds_3857
 
 _HELP_BAND = "0-based band index (default: all bands)"
-
-
-def _check_band(ds: Dataset, band: int | None) -> None:
-    """Raise a clean ``ValueError`` when ``band`` is out of range.
-
-    A negative band would otherwise wrap to a different GDAL band (or an opaque
-    GDAL error); refuse it up front with the same message the ``blocks`` command
-    uses.
-
-    Args:
-        ds: The open dataset.
-        band: The requested 0-based band, or ``None`` for all bands.
-
-    Raises:
-        ValueError: ``band`` is given and not in ``[0, band_count)``.
-    """
-    if band is not None and (band < 0 or band >= ds.band_count):
-        raise ValueError(f"band {band} out of range for a {ds.band_count}-band raster")
 
 
 def _output_nodata(ds: Dataset, band: int | None):
@@ -185,23 +171,29 @@ def _cmd_read_overview_array(args: argparse.Namespace) -> int:
             "(--json prints stats instead of writing the array)."
         )
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
+    counts = ds.io.overview_count
+    levels = min(counts) if args.band is None else counts[args.band]
+    # Without any overviews the library says how to make them.
+    if levels and not 0 <= args.overview_index < levels:
+        raise ValueError(
+            f"overview {args.overview_index} is out of range; there are {levels} level(s)"
+        )
     if args.output and not args.json:
         _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
         ds.io.read_overview_array(band=args.band, overview_index=args.overview_index)
     )
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "shape": list(array.shape),
-                    "dtype": str(array.dtype),
-                    "min": json_safe(float(np.min(array))),
-                    "max": json_safe(float(np.max(array))),
-                    "mean": json_safe(float(np.mean(array))),
-                }
-            )
+        emit(
+            args,
+            {
+                "shape": list(array.shape),
+                "dtype": str(array.dtype),
+                "min": json_safe(float(np.min(array))),
+                "max": json_safe(float(np.max(array))),
+                "mean": json_safe(float(np.mean(array))),
+            },
         )
     else:
         geotransform = _scaled_geotransform(ds, array.shape[-2], array.shape[-1])
@@ -230,7 +222,7 @@ def _cmd_read_part(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     kwargs: dict = {
         "bbox_crs": args.bbox_crs,
@@ -267,7 +259,7 @@ def _cmd_preview(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
         ds.cog.preview(
@@ -299,13 +291,13 @@ def _cmd_point(args: argparse.Namespace) -> int:
         OutOfBoundsError: The point falls outside the raster extent.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     sampled = np.asarray(
         ds.cog.point(args.x, args.y, point_crs=args.point_crs, band=args.band)
     )
     values = [json_safe(value) for value in sampled.reshape(-1).tolist()]
     if args.json:
-        print(json.dumps({"x": args.x, "y": args.y, "values": values}))
+        emit(args, {"x": args.x, "y": args.y, "values": values})
     else:
         print(f"{args.x},{args.y}: {values}")
     return 0
@@ -328,7 +320,7 @@ def _cmd_read_tile(args: argparse.Namespace) -> int:
         OutOfBoundsError: The tile does not intersect the raster.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
         ds.cog.read_tile(
@@ -401,14 +393,14 @@ def add_dataset_overviews_commands(
     read_overview.add_argument(
         "--json", action="store_true", help="print shape/dtype/stats instead of writing"
     )
-    read_overview.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_overview.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_overview.set_defaults(func=_cmd_read_overview_array)
 
     read_part = (advanced or sub).add_parser(
         "read-part", help="read a geographic window to a raster (overview-decimated)"
     )
-    read_part.add_argument("input", help=_HELP_SRC_RASTER)
-    read_part.add_argument("output", help=_HELP_DST_RASTER)
+    read_part.add_argument("input", help=HELP_SRC_RASTER)
+    read_part.add_argument("output", help=HELP_DST_RASTER)
     read_part.add_argument(
         "--bbox",
         nargs=4,
@@ -431,25 +423,25 @@ def add_dataset_overviews_commands(
     read_part.add_argument(
         "--bbox-crs", dest="bbox_crs", help="CRS of --bbox (default: the raster's CRS)"
     )
-    read_part.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    read_part.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     read_part.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    read_part.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_part.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_part.set_defaults(func=_cmd_read_part)
 
     preview = (advanced or sub).add_parser(
         "preview", help="write a whole-image decimated thumbnail raster"
     )
-    preview.add_argument("input", help=_HELP_SRC_RASTER)
-    preview.add_argument("output", help=_HELP_DST_RASTER)
+    preview.add_argument("input", help=HELP_SRC_RASTER)
+    preview.add_argument("output", help=HELP_DST_RASTER)
     preview.add_argument(
         "--max-size",
         type=int,
         default=1024,
         help="maximum pixels on the longer edge (default: 1024)",
     )
-    preview.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    preview.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     preview.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    preview.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    preview.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     preview.set_defaults(func=_cmd_preview)
 
     point = (advanced or sub).add_parser(
@@ -464,14 +456,14 @@ def add_dataset_overviews_commands(
         help="CRS of the coordinate (default: the raster's own CRS)",
     )
     point.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    point.add_argument("--json", action="store_true", help=_HELP_JSON)
+    point.add_argument("--json", action="store_true", help=HELP_JSON)
     point.set_defaults(func=_cmd_point)
 
     read_tile = (advanced or sub).add_parser(
         "read-tile", help="read a Web-Mercator XYZ tile to an EPSG:3857 raster"
     )
-    read_tile.add_argument("input", help=_HELP_SRC_RASTER)
-    read_tile.add_argument("output", help=_HELP_DST_RASTER)
+    read_tile.add_argument("input", help=HELP_SRC_RASTER)
+    read_tile.add_argument("output", help=HELP_DST_RASTER)
     read_tile.add_argument("z", type=int, help="zoom level")
     read_tile.add_argument("x", type=int, help="tile column index")
     read_tile.add_argument("y", type=int, help="tile row index (origin north-west)")
@@ -481,7 +473,7 @@ def add_dataset_overviews_commands(
         default=256,
         help="output tile size in pixels (default: 256)",
     )
-    read_tile.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    read_tile.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     read_tile.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    read_tile.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_tile.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_tile.set_defaults(func=_cmd_read_tile)

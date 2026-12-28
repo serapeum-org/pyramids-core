@@ -10,10 +10,14 @@ commands only raise a clear install hint when actually run without it.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 
-from pyramids._cli_shared import info_print, refuse_existing
+from pyramids._cli_shared import (
+    HELP_JSON,
+    emit,
+    info_print,
+    refuse_existing,
+)
 from pyramids.stac import download_item_collection, search
 
 
@@ -36,7 +40,7 @@ def _cmd_stac_search(args: argparse.Namespace) -> int:
     )
     ids = [item.id for item in items]
     if args.json:
-        print(json.dumps({"items": ids}))
+        emit(args, {"items": ids})
     else:
         for item_id in ids:
             print(item_id)
@@ -94,7 +98,7 @@ def add_stac_commands(sub: argparse._SubParsersAction) -> None:
         "--datetime", help="RFC3339 instant or range (e.g. 2020-01-01/2020-12-31)"
     )
     s_search.add_argument("--max-items", dest="max_items", type=int)
-    s_search.add_argument("--json", action="store_true", help="emit JSON")
+    s_search.add_argument("--json", action="store_true", help=HELP_JSON)
     s_search.set_defaults(func=_cmd_stac_search)
 
     s_dl = ssub.add_parser("download", help="download assets from a STAC search")

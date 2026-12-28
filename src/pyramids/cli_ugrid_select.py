@@ -30,14 +30,18 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_KEEPS_MESH,
+    HELP_OVERWRITE,
+    HELP_VAR,
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+)
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
 _HELP_MESH_FILE = "source mesh path (UGRID NetCDF)"
-_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDF)"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_VAR = "variable to act on (default: the mesh's only data variable)"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")
 
 _WHERE_OPERATORS: dict[str, Callable[[Any, float], Any]] = {
@@ -373,22 +377,22 @@ def _cmd_mesh_thin(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_where(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh where`` — mask the elements a comparison does not select.
+    """Handle `pyramids mesh where` — mask the elements a comparison does not select.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``cond``, ``other``, ``var``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `cond`, `other`, `var`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
     match = _COND_PATTERN.match(args.cond)
     cond_var = None if match is None else match.group("var")
     variable_name = _resolve_variable(mesh, cond_var or args.var)
-    cond = _build_condition(mesh, variable_name, args.cond)
     with map_lookup_errors():
+        cond = _build_condition(mesh, variable_name, args.cond)
         result = mesh.analysis.where(
             cond, other=args.other, variable_name=variable_name
         )
@@ -514,8 +518,8 @@ def _add_io_arguments(parser: argparse.ArgumentParser) -> None:
         parser: The subparser to extend.
     """
     parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_OUTPUT)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("output", help=HELP_DST_KEEPS_MESH)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_ugrid_select_commands(
@@ -684,7 +688,7 @@ def add_ugrid_select_commands(
         _parser.add_argument(
             "--upper", type=float, default=None, help="maximum allowed value"
         )
-        _parser.add_argument("--var", default=None, help=_HELP_VAR)
+        _parser.add_argument("--var", default=None, help=HELP_VAR)
         _parser.set_defaults(func=_handler)
 
     m_thin = (advanced or msub).add_parser("thin", help="keep every N-th time step")
@@ -707,7 +711,7 @@ def add_ugrid_select_commands(
         default=float("nan"),
         help="value for unselected elements (default: NaN)",
     )
-    m_where.add_argument("--var", default=None, help=_HELP_VAR)
+    m_where.add_argument("--var", default=None, help=HELP_VAR)
     m_where.set_defaults(func=_cmd_mesh_where)
 
     m_dsel = (advanced or msub).add_parser(

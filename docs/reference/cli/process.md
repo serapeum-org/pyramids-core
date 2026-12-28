@@ -33,7 +33,7 @@ pyramids process apply [-h] [--set KEY=VALUE] [--overwrite] name input output
 | option | | description |
 |---|---|---|
 | `--set` | optional | set a tool parameter; repeat for each (see 'pyramids process tool show NAME') |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids process run`
 

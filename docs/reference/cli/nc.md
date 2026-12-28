@@ -877,10 +877,15 @@ sort one variable along a dimension by its coordinate
 pyramids nc advanced sortby [-h] --dim DIM [--var VAR] [--descending] [--overwrite] file output
 ```
 
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
 | option | | description |
 |---|---|---|
 | `--dim` | **required** | the dimension to operate along |
-| `--var` | optional | variable to sort; required only when the file has more than one |
+| `--var` | optional | variable to act on; needed only when there are several |
 | `--descending` | optional | sort high to low instead of low to high |
 | `--overwrite` | optional | replace the output if it already exists |
 

@@ -23,7 +23,17 @@ from typing import cast
 
 import numpy as np
 
-from pyramids._cli_shared import info_print, json_sanitize, map_lookup_errors
+from pyramids._cli_shared import (
+    HELP_BAND,
+    HELP_DST_RASTER,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
+    HELP_SRC_RASTER,
+    emit,
+    info_print,
+    map_lookup_errors,
+)
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
@@ -31,15 +41,9 @@ from pyramids.base._resampling import (
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.cli_dataset import (
-    _HELP_DST_RASTER,
     _HELP_INSPECT_RASTER,
-    _HELP_JSON,
-    _HELP_OVERWRITE,
-    _HELP_SRC_RASTER,
 )
 from pyramids.dataset import Dataset
-
-_HELP_BAND_0 = "0-based band index"
 
 
 def _write_mask_raster(template: Dataset, mask: np.ndarray, output: str) -> None:
@@ -120,7 +124,7 @@ def _cmd_get_band_by_color(args: argparse.Namespace) -> int:
     ds = Dataset.read_file(args.file)
     band = ds.bands.get_band_by_color(args.color)
     if args.json:
-        print(json.dumps(json_sanitize({"color": args.color, "band": band})))
+        emit(args, {"color": args.color, "band": band})
     else:
         print(band if band is not None else "none")
     return 0
@@ -280,8 +284,8 @@ def _cmd_geolocate(args: argparse.Namespace) -> int:
 def _add_add_band(sub: argparse._SubParsersAction) -> None:
     """Register the ``add-band`` command."""
     parser = sub.add_parser("add-band", help="append a band read from another raster")
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--source", required=True, help="raster the new band's values are read from"
     )
@@ -292,15 +296,15 @@ def _add_add_band(sub: argparse._SubParsersAction) -> None:
         help="0-based band of --source to append (default 0)",
     )
     parser.add_argument("--unit", help="unit of the new band's values")
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_add_band)
 
 
 def _add_select_bands(sub: argparse._SubParsersAction) -> None:
     """Register the ``select-bands`` command."""
     parser = sub.add_parser("select-bands", help="subset bands into a new raster")
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--bands",
         nargs="+",
@@ -308,7 +312,7 @@ def _add_select_bands(sub: argparse._SubParsersAction) -> None:
         required=True,
         help="1-based band indices to keep, in order (duplicates allowed)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_select_bands)
 
 
@@ -323,7 +327,7 @@ def _add_get_band_by_color(sub: argparse._SubParsersAction) -> None:
         required=True,
         help="colour interpretation (e.g. red, green, blue, alpha, gray_index)",
     )
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_get_band_by_color)
 
 
@@ -332,14 +336,14 @@ def _add_create_mask_band(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "create-mask-band", help="add a mask band and save the result"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--per-band",
         action="store_true",
         help="create a per-band mask (default: one mask shared by every band)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_create_mask_band)
 
 
@@ -348,15 +352,15 @@ def _add_read_masks(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "read-masks", help="write per-band mask array(s) as a raster (0/255)"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
     parser.add_argument("output", help="destination mask raster path")
     parser.add_argument(
         "--band",
         type=int,
         default=None,
-        help=f"{_HELP_BAND_0} to read (default: every band, stacked)",
+        help=f"{HELP_BAND} to read (default: every band, stacked)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_read_masks)
 
 
@@ -365,12 +369,10 @@ def _add_get_mask(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "get-mask", help="write one band's mask as a raster (0/255)"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
     parser.add_argument("output", help="destination mask raster path")
-    parser.add_argument(
-        "--band", type=int, default=0, help=f"{_HELP_BAND_0} (default 0)"
-    )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_get_mask)
 
 
@@ -379,8 +381,8 @@ def _add_set_color_ramp(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "set-color-ramp", help="attach an interpolated colour table and save a copy"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--band", type=int, default=1, help="1-based band to colour (default 1)"
     )
@@ -400,7 +402,7 @@ def _add_set_color_ramp(sub: argparse._SubParsersAction) -> None:
         help="named matplotlib colormap sampled across the range "
         "(instead of --start-color/--end-color)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_set_color_ramp)
 
 
@@ -409,15 +411,15 @@ def _add_set_rpcs(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "set-rpcs", help="attach RPC sensor-model metadata and save a copy"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--rpc-json",
         dest="rpc_json",
         required=True,
         help="path to a JSON object of RPC coefficients (offsets, scales, vectors)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_set_rpcs)
 
 
@@ -426,16 +428,16 @@ def _add_geolocate(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "geolocate", help="warp a raster from its geolocation arrays onto a grid"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--to-crs", help="reproject the result to this CRS")
     parser.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help="resampling method"
+        "--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING
     )
     parser.add_argument(
         "--cell-size", type=float, help="output pixel size in target-CRS units"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_geolocate)
 
 
@@ -464,8 +466,8 @@ def _add_change_no_data(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "change-no-data", help="replace the no-data sentinel across the bands"
     )
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--new-value",
         dest="new_value",
@@ -480,7 +482,7 @@ def _add_change_no_data(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="only change cells holding this value (default: the current sentinel)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_change_no_data)
 
 

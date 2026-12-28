@@ -35,6 +35,8 @@ import pandas as pd
 
 from pyramids._cli_groups import add_group
 from pyramids._cli_shared import (
+    HELP_DST_RASTER,
+    HELP_OVERWRITE,
     info_print,
     map_lookup_errors,
     refuse_existing,
@@ -45,8 +47,6 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
-_HELP_OUTPUT = "destination raster path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_ALGORITHM = "gdal.Grid algorithm string (default: inverse-distance weighting)"
 _HELP_BBOX = "output extent MINX MINY MAXX MAXY"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")
@@ -450,7 +450,7 @@ def _add_from_bytes(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "input", nargs="?", help="file of raw raster bytes (omit with --stdin)"
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--stdin", action="store_true", help="read the bytes from standard input"
     )
@@ -460,7 +460,7 @@ def _add_from_bytes(sub: argparse._SubParsersAction) -> None:
         help="extension hint for GDAL driver detection (default: .tif)",
     )
     parser.add_argument("--name", help="cosmetic dataset label")
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_bytes)
 
 
@@ -470,7 +470,7 @@ def _add_from_dataframe(sub: argparse._SubParsersAction) -> None:
         "dataframe", help="rebuild a raster from a (band, y, x) CSV table"
     )
     parser.add_argument("csv", help="source CSV path")
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--x", required=True, help="column holding the x (column) coordinate"
     )
@@ -487,7 +487,7 @@ def _add_from_dataframe(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--no-data-value", dest="no_data_value", help="no-data sentinel for gaps"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_dataframe)
 
 
@@ -510,7 +510,7 @@ def _add_from_points(sub: argparse._SubParsersAction) -> None:
     """Register ``from-points``."""
     parser = sub.add_parser("points", help="interpolate a point vector layer to a grid")
     parser.add_argument("vector", help="source point vector path")
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--value-column",
         dest="value_column",
@@ -521,7 +521,7 @@ def _add_from_points(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--epsg", type=int, help="output EPSG code (default: the points' CRS)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_points)
 
 
@@ -529,7 +529,7 @@ def _add_from_point_arrays(sub: argparse._SubParsersAction) -> None:
     """Register ``from-point-arrays``."""
     parser = sub.add_parser("point-arrays", help="grid raw x/y/z columns of a CSV")
     parser.add_argument("csv", help="source CSV path")
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--x", required=True, help="column holding the x coordinates")
     parser.add_argument("--y", required=True, help="column holding the y coordinates")
     parser.add_argument(
@@ -540,7 +540,7 @@ def _add_from_point_arrays(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--epsg", type=int, help="output EPSG code (takes precedence over --crs)"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_point_arrays)
 
 
@@ -552,7 +552,7 @@ def _add_from_band_files(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "files", nargs="+", help="single-band raster paths (one per band, in order)"
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--band-names",
         dest="band_names",
@@ -572,7 +572,7 @@ def _add_from_band_files(sub: argparse._SubParsersAction) -> None:
         dest="no_data_value",
         help="no-data sentinel for the output bands",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_band_files)
 
 
@@ -584,7 +584,7 @@ def _add_from_archive(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "archive", help="archive path or URL (.zip / .tar / .tar.gz / .tgz / .gz)"
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--kind",
         default="auto",
@@ -612,7 +612,7 @@ def _add_from_archive(sub: argparse._SubParsersAction) -> None:
         dest="no_data_value",
         help="no-data sentinel for the output bands",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_archive)
 
 
@@ -620,7 +620,7 @@ def _add_from_zarr(sub: argparse._SubParsersAction) -> None:
     """Register ``from-zarr``."""
     parser = sub.add_parser("zarr", help="read a pyramids-written Zarr store")
     parser.add_argument("store", help="input store (path / fsspec URL)")
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--level",
         type=int,
@@ -635,7 +635,7 @@ def _add_from_zarr(sub: argparse._SubParsersAction) -> None:
         dest="storage_options",
         help="fsspec storage options as a JSON object",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_from_zarr)
 
 
@@ -645,7 +645,7 @@ def _add_create(sub: argparse._SubParsersAction) -> None:
         "create",
         help="allocate a new raster (placement optional; sparse/out-of-core for .tif)",
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--rows", type=int, required=True, help="number of rows")
     parser.add_argument("--columns", type=int, required=True, help="number of columns")
     parser.add_argument(
@@ -658,14 +658,14 @@ def _add_create(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--no-data-value", dest="no_data_value", help="no-data value to stamp and fill"
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_create)
 
 
 def _add_create_empty(sub: argparse._SubParsersAction) -> None:
     """Register ``create-empty`` (deprecated alias of ``create``)."""
     parser = sub.add_parser("create-empty", help="deprecated alias of `create`")
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--rows", type=int, required=True, help="number of rows")
     parser.add_argument("--cols", type=int, required=True, help="number of columns")
     parser.add_argument(
@@ -680,7 +680,7 @@ def _add_create_empty(sub: argparse._SubParsersAction) -> None:
         dest="no_data_value",
         help="no-data sentinel (default: -9999)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_create_empty)
 
 
@@ -692,7 +692,7 @@ def _add_empty_like(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "template", help="template raster whose footprint the output copies"
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument("--dtype", help="numpy dtype name (default: the template's)")
     parser.add_argument(
         "--bands", type=int, help="number of bands (default: the template's)"
@@ -702,7 +702,7 @@ def _add_empty_like(sub: argparse._SubParsersAction) -> None:
         dest="no_data_value",
         help="no-data sentinel (default: inherit)",
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_empty_like)
 
 
@@ -717,8 +717,8 @@ def _add_dataset_like(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "array", help="NumPy .npy array to store (must match the template's shape)"
     )
-    parser.add_argument("output", help=_HELP_OUTPUT)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("output", help=HELP_DST_RASTER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_dataset_like)
 
 

@@ -20,7 +20,6 @@ call. Registered by :func:`add_ugrid_inspect_commands` onto the ``mesh`` sub-act
 from __future__ import annotations
 
 import argparse
-import json
 
 import geopandas as gpd
 import numpy as np
@@ -28,9 +27,13 @@ from scipy.sparse import save_npz
 from shapely.geometry import LineString, Point, Polygon
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_MESH,
+    HELP_OVERWRITE,
     emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     mark_format_support,
     refuse_existing,
@@ -39,8 +42,6 @@ from pyramids._cli_shared import (
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset, MeshVariable
 
-_HELP_MESH_FILE = "UGRID NetCDF path"
-_HELP_JSON = "emit JSON"
 _HELP_VAR = "mesh variable name"
 
 
@@ -110,7 +111,7 @@ def _cmd_summary(args: argparse.Namespace) -> int:
         )
     records = frame.reset_index().to_dict(orient="records")
     if args.json:
-        print(json.dumps(json_sanitize({"summary": records})))
+        emit(args, {"summary": records})
     else:
         for record in records:
             print(record)
@@ -148,7 +149,7 @@ def _cmd_get(args: argparse.Namespace) -> int:
         variable = mesh[args.variable]
     payload = _describe_variable(variable)
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -167,7 +168,7 @@ def _cmd_keys(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     names = mesh.keys()
     if args.json:
-        print(json.dumps({"keys": names}))
+        emit(args, {"keys": names})
     else:
         for name in names:
             print(name)
@@ -186,7 +187,7 @@ def _cmd_items(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     payload = [_describe_variable(variable) for _, variable in mesh.items()]
     if args.json:
-        print(json.dumps(json_sanitize({"items": payload})))
+        emit(args, {"items": payload})
     else:
         for record in payload:
             print(record)
@@ -205,7 +206,7 @@ def _cmd_values(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     payload = [_describe_variable(variable) for variable in mesh.values()]
     if args.json:
-        print(json.dumps(json_sanitize({"values": payload})))
+        emit(args, {"values": payload})
     else:
         for record in payload:
             print(record)
@@ -225,7 +226,7 @@ def _cmd_mesh_dim_values(args: argparse.Namespace) -> int:
     values = mesh.get_dimension_values(args.dim)
     listed = None if values is None else np.asarray(values).tolist()
     if args.json:
-        print(json.dumps(json_sanitize({"dimension": args.dim, "values": listed})))
+        emit(args, {"dimension": args.dim, "values": listed})
     else:
         print(f"{args.dim}: {listed}")
     return 0
@@ -323,7 +324,7 @@ def _cmd_sparse_adjacency(args: argparse.Namespace) -> int:
         save_npz(args.output, matrix)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -353,7 +354,7 @@ def _cmd_connected_components(args: argparse.Namespace) -> int:
         np.save(args.output, labels)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -388,7 +389,7 @@ def _cmd_aspect_ratios(args: argparse.Namespace) -> int:
         np.save(args.output, scores)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -425,7 +426,7 @@ def _cmd_active_mask(args: argparse.Namespace) -> int:
     elif args.output:
         raise ValueError(f"variable {args.variable!r} has no active mask to write")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -458,7 +459,7 @@ def _cmd_masked_values(args: argparse.Namespace) -> int:
         np.save(args.output, values)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -468,7 +469,7 @@ def _cmd_masked_values(args: argparse.Namespace) -> int:
 def _add_summary(msub: argparse._SubParsersAction) -> None:
     """Register ``summary``."""
     parser = msub.add_parser("summary", help="per-variable summary statistics")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_MESH)
     parser.add_argument(
         "--variables", nargs="+", help="variables to summarise (default: all)"
     )
@@ -490,16 +491,16 @@ def _add_summary(msub: argparse._SubParsersAction) -> None:
         default=0,
         help="delta degrees of freedom for std (default: 0)",
     )
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_summary)
 
 
 def _add_mesh_names(msub: argparse._SubParsersAction) -> None:
     """Register ``mesh-names``."""
     parser = msub.add_parser("mesh-names", help="list the topology names in a file")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_MESH)
     parser.add_argument("--driver", help="mesh driver name (default: detect)")
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_mesh_names)
     mark_format_support(parser)
 
@@ -507,44 +508,44 @@ def _add_mesh_names(msub: argparse._SubParsersAction) -> None:
 def _add_get(msub: argparse._SubParsersAction) -> None:
     """Register ``get``."""
     parser = msub.add_parser("get", help="describe a single data variable")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_MESH)
     parser.add_argument("variable", help=_HELP_VAR)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_get)
 
 
 def _add_keys(msub: argparse._SubParsersAction) -> None:
     """Register ``keys``."""
     parser = msub.add_parser("keys", help="list the data-variable names")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("file", help=HELP_MESH)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_keys)
 
 
 def _add_items(msub: argparse._SubParsersAction) -> None:
     """Register ``items``."""
     parser = msub.add_parser("items", help="describe every (name, variable) pair")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("file", help=HELP_MESH)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_items)
 
 
 def _add_values(msub: argparse._SubParsersAction) -> None:
     """Register ``values``."""
     parser = msub.add_parser("values", help="describe every data variable")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("file", help=HELP_MESH)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_values)
 
 
 def _add_dim_values(msub: argparse._SubParsersAction) -> None:
     """Register ``dim-values``."""
     parser = msub.add_parser("dim-values", help="the coordinate values of a dimension")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_MESH)
     parser.add_argument(
         "--dim", required=True, help="dimension name, as listed by dimension_names"
     )
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=_cmd_mesh_dim_values)
 
 
@@ -560,14 +561,10 @@ def _add_geometry_verb(
         func: The handler to bind.
     """
     parser = msub.add_parser(name, help=help_text)
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help="destination vector path")
-    parser.add_argument(
-        "--driver", help="OGR driver (default: inferred from extension)"
-    )
-    parser.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    parser.add_argument("file", help=HELP_MESH)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--driver", help=HELP_DRIVER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     parser.set_defaults(func=func)
 
 
@@ -591,14 +588,14 @@ def _add_array_verb(
         output_ext: The expected extension named in ``--output`` help.
     """
     parser = msub.add_parser(name, help=help_text)
-    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("file", help=HELP_MESH)
     if with_variable:
         parser.add_argument("variable", help=_HELP_VAR)
     parser.add_argument("--output", help=f"write the array to this {output_ext} file")
     parser.add_argument(
-        "--overwrite", action="store_true", help="replace --output if it exists"
+        "--overwrite", action="store_true", help="replace --output if it already exists"
     )
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
     parser.set_defaults(func=func)
 
 
@@ -655,7 +652,7 @@ def add_ugrid_inspect_commands(
     sparse = (advanced or msub).add_parser(
         "sparse-adjacency", help="the mesh adjacency matrix (summary / .npz)"
     )
-    sparse.add_argument("file", help=_HELP_MESH_FILE)
+    sparse.add_argument("file", help=HELP_MESH)
     sparse.add_argument(
         "--kind",
         default="face",
@@ -663,9 +660,9 @@ def add_ugrid_inspect_commands(
     )
     sparse.add_argument("--output", help="write the matrix to this .npz file")
     sparse.add_argument(
-        "--overwrite", action="store_true", help="replace --output if it exists"
+        "--overwrite", action="store_true", help="replace --output if it already exists"
     )
-    sparse.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sparse.add_argument("--json", action="store_true", help=HELP_JSON)
     sparse.set_defaults(func=_cmd_sparse_adjacency)
     _add_array_verb(
         (advanced or msub),
