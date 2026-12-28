@@ -4216,6 +4216,100 @@ class TestReprojectedCorners:
         assert found["std"] == pytest.approx(cells.std())
 
 
+class TestBandNamesAndMetadata:
+    """The mosaic's bands carry the names and metadata that every tile agrees on."""
+
+    NAMES = ("B04", "B08")
+
+    @staticmethod
+    def _tile(folder, name, left, names=NAMES, metadata=None, cells=None):
+        """Write a two-band 4x4 tile whose first column is `left`, on a shared grid."""
+        cells = np.full((2, 4, 4), left, "int16") if cells is None else cells
+        path = write_raster(folder / name, cells, (left, 4))
+        raster = gdal.Open(path, gdal.GA_Update)
+        for index, title in enumerate(names):
+            band = raster.GetRasterBand(index + 1)
+            band.SetDescription(title)
+            band.SetMetadata(metadata or {"wavelength": str(600 + 200 * index)})
+        band = raster = None
+        return path
+
+    @staticmethod
+    def _read(path):
+        """The names of a raster's two bands, and their metadata."""
+        raster = gdal.Open(path)
+        bands = [raster.GetRasterBand(index) for index in (1, 2)]
+        return [b.GetDescription() for b in bands], [b.GetMetadata() for b in bands]
+
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_they_are_kept_when_gdal_drops_them(self, tmp_path, monkeypatch, method):
+        """`BuildVRT` copies neither before GDAL 3.13, which the Windows ARM64 wheel predates."""
+        build = gdal.BuildVRT
+
+        def build_as_before_3_13(*args, **kwargs):
+            mosaic = build(*args, **kwargs)
+            for index in range(1, mosaic.RasterCount + 1):
+                mosaic.GetRasterBand(index).SetDescription("")
+                mosaic.GetRasterBand(index).SetMetadata({})
+            return mosaic
+
+        monkeypatch.setattr(gdal, "BuildVRT", build_as_before_3_13)
+        tiles = [self._tile(tmp_path, "a.tif", 0), self._tile(tmp_path, "b.tif", 2)]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        names, metadata = self._read(out)
+        assert names == ["B04", "B08"]
+        assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
+
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_what_the_tiles_disagree_on_is_left_out(self, tmp_path, method):
+        """A name or an item that is true of one tile only says nothing of the mosaic."""
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0, ("B04", "red"), {"unit": "1", "day": "1"}),
+            self._tile(
+                tmp_path,
+                "b.tif",
+                2,
+                ("B04", "nir"),
+                {"unit": "1", "day": "2", "x": "y"},
+            ),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        assert self._read(out) == (["B04", ""], [{"unit": "1"}, {"unit": "1"}])
+
+    @pytest.mark.filterwarnings("ignore:.*heterogeneous band data type")
+    def test_a_tile_that_gdal_leaves_out_has_no_say(self, tmp_path):
+        """`BuildVRT` skips a tile of another data type, so its names do not count."""
+        other = np.full((2, 4, 4), 2, "float32")
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0),
+            self._tile(tmp_path, "b.tif", 2, ("red", "nir"), {"day": "2"}, other),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out)
+        names, metadata = self._read(out)
+        assert names == ["B04", "B08"]
+        assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
+
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_statistics_the_tiles_share_are_left_out(self, tmp_path, method):
+        """Two tiles with the same mean overlap into a mosaic with another one."""
+        cells = np.tile(np.array([0, 0, 9, 9], "int16"), (2, 4, 1))
+        tiles = []
+        for name, left in (("a.tif", 0), ("b.tif", 2)):
+            tiles.append(self._tile(tmp_path, name, left, cells=cells))
+            dataset = Dataset.read_file(tiles[-1])
+            dataset.analysis.stats()
+            dataset.close()
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        merged = Dataset.read_file(out)
+        expected = merged.io.read_array(band=0).mean()
+        assert expected != cells.mean()
+        assert merged.analysis.stats().iloc[0]["mean"] == pytest.approx(expected)
+
+
 class TestMasksThatCameWithAFile:
     """A mask in a source file is passed on to the mosaic, as it was before #2054."""
 

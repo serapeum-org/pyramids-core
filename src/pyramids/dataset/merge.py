@@ -501,6 +501,39 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
     return block
 
 
+def _carry_band_info(target: gdal.Dataset, sources: Sequence[gdal.Dataset]) -> None:
+    """Give the bands of `target` the names and metadata that all of `sources` share.
+
+    These are the rules of :func:`gdal.BuildVRT`, which only applies them from GDAL 3.13
+    on. The Windows ARM64 wheel has an older one, so a merge does not count on GDAL here.
+    Statistics are left out even when shared: they describe the cells of one source.
+
+    Args:
+        target: The raster to describe. What its bands were called before is replaced.
+        sources: The rasters it is made of, each with at least the bands of `target`.
+    """
+    for index in range(1, target.RasterCount + 1):
+        bands = [source.GetRasterBand(index) for source in sources]
+        names = {band.GetDescription() for band in bands}
+        first, *others = [band.GetMetadata() for band in bands]
+        view = target.GetRasterBand(index)
+        view.SetDescription(names.pop() if len(names) == 1 else "")
+        view.SetMetadata(
+            {
+                key: value
+                for key, value in first.items()
+                if not key.startswith("STATISTICS_")
+                and all(other.get(key) == value for other in others)
+            }
+        )
+
+
+def _band_layout(source: gdal.Dataset) -> list[tuple[int, int]]:
+    """The type and colour of each band; `BuildVRT` skips a source that differs in them."""
+    bands = (source.GetRasterBand(i) for i in range(1, source.RasterCount + 1))
+    return [(band.DataType, band.GetColorInterpretation()) for band in bands]
+
+
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
 """Metadata domain in which :func:`_warped` notes that a source may have empty corners.
 
@@ -571,18 +604,8 @@ def _warped(
             action=action,
             subject=subject,
         )
-        # GDAL carries these through a warp only when the band count stays the same. Like
-        # GDAL, leave out the statistics: resampling changes them.
-        for band in bands:
-            view, original = warped.GetRasterBand(band), source.GetRasterBand(band)
-            view.SetDescription(original.GetDescription())
-            view.SetMetadata(
-                {
-                    key: value
-                    for key, value in original.GetMetadata().items()
-                    if not key.startswith("STATISTICS_")
-                }
-            )
+        # GDAL carries these through a warp only when the band count stays the same.
+        _carry_band_info(warped, [source])
     if masked or (marks and override is not None):
         # The mosaic cannot inherit a value for these gaps: the file declares none, or
         # `n` replaced it.
@@ -2133,6 +2156,8 @@ def _write_z_order(
         subject=f"sources {src_paths!r}",
         hint=_READABLE_RASTERS_HINT,
     )
+    layout = _band_layout(ordered[0])
+    _carry_band_info(vrt_ds, [src for src in ordered if _band_layout(src) == layout])
     proj_win = src_win = None
     if bbox is not None:
         # Resolve the window here, in the mosaic's own CRS, and hand Translate a
