@@ -1486,46 +1486,47 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
 
 
 def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | None:
-    """Rebuild a :class:`Network` from a branch layer in the root group, or ``None`` (#1752).
+    """Rebuild a :class:`Network` from a branch layer in the root group, or `None` (#1752).
 
     The read counterpart of :func:`write_ugrid_network1d`, so a driver reading a 1D model does
     not hand-roll the UGRID branch layer -- the division ADR-0005 draws, where serialisation
     lives in core and a driver only dispatches. It opens the variables that writer emits
-    (``{mesh}_geom_x`` / ``_geom_y`` for the flat vertex geometry, ``{mesh}_geom_node_count``
-    for the per-branch vertex counts, ``{mesh}_branch_id`` for the identifiers, and the
-    optional ``{mesh}_edge_length``) and returns ``None`` when the file carries no such layer.
+    (`{mesh}_geom_x` / `_geom_y` for the flat vertex geometry, `{mesh}_geom_node_count`
+    for the per-branch vertex counts, `{mesh}_branch_id` for the identifiers, and the
+    optional `{mesh}_edge_length`) and returns `None` when the file carries no such layer.
 
     The three geometry variables are what a layer is: miss any one of them and the group is
-    treated as carrying no branch layer, so ``None`` comes back rather than a half-built
-    ``Network``. The remaining two variables are genuinely optional:
+    treated as carrying no branch layer, so `None` comes back rather than a half-built
+    `Network`. The remaining two variables are genuinely optional:
 
-    * ``{mesh}_branch_id`` absent -- the branches fall back to **positional ids**, ``0 ..
-      n_branch - 1`` taken from the per-branch vertex-count array, so branch order (which is
+    * `{mesh}_branch_id` absent -- the branches fall back to **positional ids**, `0 ..
+      n_branch - 1` taken from the per-branch vertex-count array, so branch order (which is
       what the flat geometry is sliced by) survives even when a file names nothing. Present, it
-      is read as written: a string array through ``Read`` (the SWIG bindings reject
-      ``ReadAsArray`` on a string buffer), a numeric one through ``ReadAsArray``.
-    * ``{mesh}_edge_length`` absent -- :attr:`Network.edge_length` is ``None``, matching a
+      is read as written, less the blanks at the end that fill up an id of a fixed width: a string
+      array through `Read` (the SWIG bindings reject `ReadAsArray` on a string buffer), a
+      numeric one through `ReadAsArray`.
+    * `{mesh}_edge_length` absent -- :attr:`Network.edge_length` is `None`, matching a
       writer that emits the variable only for a network that declares lengths.
 
-    The CRS the file declares is read as well and handed to the ``Network``, so the parsed layer
+    The CRS the file declares is read as well and handed to the `Network`, so the parsed layer
     is projected rather than arriving CRS-less inside a dataset that has one -- which is what
     made :meth:`Network.to_geodataframe` yield an unprojected frame (issue #1752). It does not
-    live under a ``{mesh}_`` name: :func:`_network_crs_wkt` scans the grid-mapping variables
-    ``projected_coordinate_system``, ``crs`` and ``spatial_ref`` in that order (the names
-    :func:`_detect_crs` already scanned for the mesh), and the first carrying a ``crs_wkt`` /
-    ``spatial_ref`` WKT or a CF ``grid_mapping_name`` wins. ``crs`` is the one pyramids' own
-    writer emits; a file declaring no grid mapping leaves :attr:`Network.crs` ``None``.
+    live under a `{mesh}_` name: :func:`_network_crs_wkt` scans the grid-mapping variables
+    `projected_coordinate_system`, `crs` and `spatial_ref` in that order (the names
+    :func:`_detect_crs` already scanned for the mesh), and the first carrying a `crs_wkt` /
+    `spatial_ref` WKT or a CF `grid_mapping_name` wins. `crs` is the one pyramids' own
+    writer emits; a file declaring no grid mapping leaves :attr:`Network.crs` `None`.
 
-    ``mesh_name`` is matched exactly and nothing is auto-detected: a file whose branch layer is
-    named something else returns ``None`` under the default, and has to be named explicitly.
+    `mesh_name` is matched exactly and nothing is auto-detected: a file whose branch layer is
+    named something else returns `None` under the default, and has to be named explicitly.
 
     Args:
         rg: GDAL root group.
-        mesh_name: Name of the branch-layer topology variable. Defaults to ``"network1d"``.
+        mesh_name: Name of the branch-layer topology variable. Defaults to `"network1d"`.
 
     Returns:
         Network | None: The parsed branch layer -- geometry, identifiers, the optional declared
-            lengths and the CRS the file declares -- or ``None`` when the group has none.
+            lengths and the CRS the file declares -- or `None` when the group has none.
 
     Examples:
         - Round-trip a two-branch layer and read its geometry back:
@@ -1560,7 +1561,7 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             >>> ds = None
 
             ```
-        - A layer written without declared lengths comes back with ``edge_length`` unset:
+        - A layer written without declared lengths comes back with `edge_length` unset:
             ```python
             >>> import numpy as np, os, tempfile
             >>> from osgeo import gdal
@@ -1614,7 +1615,7 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             >>> ds = None
 
             ```
-        - A group that declares no branch layer under ``mesh_name`` yields ``None``, which is
+        - A group that declares no branch layer under `mesh_name` yields `None`, which is
           also what a layer stored under another name looks like under the default:
             ```python
             >>> import numpy as np, os, tempfile
