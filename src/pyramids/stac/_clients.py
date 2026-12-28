@@ -1,10 +1,10 @@
-"""Own the lifetime of a `pystac_client.Client` opened from a URL.
+"""Own the lifetime of a `pystac_client.Client` opened from a URL, and the errors of its queries.
 
 Every public STAC entry point that takes a *client or URL* argument
 (:mod:`pyramids.stac.search`, :mod:`pyramids.stac.collections`) resolves it the
-same way: an open ``Client`` is used as given, a URL is opened through
+same way: an open `Client` is used as given, a URL is opened through
 :func:`pyramids.stac.open_client`. Only the second case mints a
-``requests.Session``, and only the function that minted it can release it — the
+`requests.Session`, and only the function that minted it can release it — the
 caller never sees that client.
 
 So resolution and ownership are one decision, made here once:
@@ -12,14 +12,17 @@ So resolution and ownership are one decision, made here once:
 * :func:`resolved_client` yields the client and, on the way out, closes it
   **only when it opened it**. A client handed in is left alone, because the
   caller is still using it (the usual pattern is one client, several queries).
-* :func:`close_client` is the release itself. ``pystac_client.Client`` publishes
-  no ``close()``, so the session is reached through its ``StacApiIO``; a future
-  version growing a public ``close()`` is preferred automatically.
+* :func:`close_client` is the release itself. `pystac_client.Client` publishes
+  no `close()`, so the session is reached through its `StacApiIO`; a future
+  version growing a public `close()` is preferred automatically.
 
-A lazy result is the one case this cannot cover: an ``ItemSearch`` keeps issuing
+A lazy result is the one case this cannot cover: an `ItemSearch` keeps issuing
 requests through the client it was built from, so the client has to outlive the
 call that created it. :func:`pyramids.stac.item_search` therefore closes its
 client only when the query is rejected and nothing is returned.
+
+The same entry points build a query on that client. :func:`malformed_query_as_value_error`
+gives them one way to report an argument `pystac-client` cannot read.
 """
 
 from __future__ import annotations
@@ -130,3 +133,46 @@ def resolved_client(
     finally:
         if opened:
             close_client(client)
+
+
+@contextlib.contextmanager
+def malformed_query_as_value_error() -> Iterator[None]:
+    """Raise a `ValueError` where `pystac-client` raises a plain `Exception`.
+
+    `pystac-client` checks the arguments of a search while it builds the query, and reports
+    one it cannot read, such as a malformed date, as a bare `Exception`. Wrap only the call
+    that builds the query. Reading the results sends requests, so an error there is about the
+    server.
+
+    Raises:
+        ValueError: The body raised an error whose type is exactly `Exception`. The original
+            is its `__cause__`. An error of any other type passes through unchanged.
+
+    Examples:
+        - The message is kept, behind a prefix that says what it is about:
+            ```python
+            >>> from pyramids.stac._clients import malformed_query_as_value_error
+            >>> with malformed_query_as_value_error():
+            ...     raise Exception("Invalid limit of 0, must be between 1 and 10,000")
+            Traceback (most recent call last):
+                ...
+            ValueError: Invalid STAC query: Invalid limit of 0, must be between 1 and 10,000
+
+            ```
+        - Every other error keeps its type:
+            ```python
+            >>> from pyramids.stac._clients import malformed_query_as_value_error
+            >>> with malformed_query_as_value_error():
+            ...     raise ConnectionError("no route to host")
+            Traceback (most recent call last):
+                ...
+            ConnectionError: no route to host
+
+            ```
+    """
+    try:
+        yield
+    except Exception as error:
+        if type(error) is not Exception:
+            raise
+        raise ValueError(f"Invalid STAC query: {error}") from error

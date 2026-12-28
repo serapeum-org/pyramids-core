@@ -18,6 +18,8 @@ import types
 import pytest
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.cli import main
+from pyramids.dataset._stac import _check_search_dates
 from pyramids.stac.search import item_search, search
 
 pytestmark = pytest.mark.core
@@ -84,17 +86,20 @@ class _FakeClient:
 
 
 @pytest.fixture(autouse=True)
-def _stub_pystac_client(monkeypatch):
+def _stub_pystac_client(request, monkeypatch):
     """Stub the pystac-client import + ConformanceClasses so no extra is needed.
 
-    ``search`` calls ``import_pystac_client`` then ``from pystac_client import
-    ConformanceClasses``. We satisfy the guard and inject a tiny module exposing
-    a ``ConformanceClasses.FILTER`` attribute so the test runs without the extra.
+    `search` calls `import_pystac_client` then `from pystac_client import
+    ConformanceClasses`. We satisfy the guard and inject a tiny module exposing
+    a `ConformanceClasses.FILTER` attribute so the test runs without the extra.
+
+    Tests marked `stac` want the real package, so the stub steps aside for them.
     """
-    monkeypatch.setattr(_SEARCH_MOD, "import_pystac_client", lambda *a, **k: None)
-    fake_mod = types.ModuleType("pystac_client")
-    fake_mod.ConformanceClasses = types.SimpleNamespace(FILTER="filter")
-    monkeypatch.setitem(sys.modules, "pystac_client", fake_mod)
+    if request.node.get_closest_marker("stac") is None:
+        monkeypatch.setattr(_SEARCH_MOD, "import_pystac_client", lambda *a, **k: None)
+        fake_mod = types.ModuleType("pystac_client")
+        fake_mod.ConformanceClasses = types.SimpleNamespace(FILTER="filter")
+        monkeypatch.setitem(sys.modules, "pystac_client", fake_mod)
 
 
 class TestSearch:
@@ -385,6 +390,195 @@ class TestClientLifetime:
         with pytest.raises(ValueError, match="FILTER conformance"):
             item_search("https://example.com/v1", "c", filter={"op": "isNull"})
         assert client.session.closed, "the rejected item_search leaked its session"
+
+
+class _RefusingClient(_FakeClient):
+    """A client whose `search` raises the given error instead of building a query."""
+
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    def search(self, **kwargs):
+        """Raise the error the client was built with."""
+        raise self.error
+
+
+class _ServerError(Exception):
+    """A subclass of `Exception`, as `pystac_client.exceptions.APIError` is."""
+
+
+@pytest.mark.parametrize("function", [search, item_search])
+class TestRefusedQuery:
+    """What a plain `Exception` and every other error become (#2097)."""
+
+    def test_plain_exception_becomes_a_value_error(self, function):
+        """The message and the original error are both kept.
+
+        Args:
+            function: The entry point under test.
+        """
+        original = Exception("invalid datetime component: yesterday")
+        with pytest.raises(ValueError) as caught:
+            function(_RefusingClient(original), "c", datetime="yesterday")
+        assert str(caught.value) == (
+            "Invalid STAC query: invalid datetime component: yesterday"
+        )
+        assert caught.value.__cause__ is original
+
+    @pytest.mark.parametrize(
+        "error", [_ServerError("503"), KeyError("search"), TypeError("bbox")]
+    )
+    def test_any_other_error_is_left_alone(self, function, error):
+        """Only the exact type `Exception` is converted.
+
+        Args:
+            function: The entry point under test.
+            error: What the client raises.
+        """
+        with pytest.raises(type(error)) as caught:
+            function(_RefusingClient(error), "c")
+        assert caught.value is error
+
+    def test_the_client_it_opened_is_closed(self, function, monkeypatch):
+        """A refused query returns nothing, so the session is released.
+
+        Args:
+            function: The entry point under test.
+            monkeypatch: pytest monkeypatch fixture.
+        """
+        client = _RefusingClient(Exception("Invalid limit of 0"))
+        monkeypatch.setattr(
+            _SEARCH_MOD, "open_client", lambda url, *, signer=None: client
+        )
+        with pytest.raises(ValueError, match="Invalid limit of 0"):
+            function("https://example.com/v1", "c", limit=0)
+        assert client.session.closed, "the refused query leaked its session"
+
+
+@pytest.fixture
+def offline_catalog(monkeypatch):
+    """A real `pystac_client.Client` built from a dict, used for every URL.
+
+    It has no `root` link, because the client would open that. Its search endpoint does
+    not exist, so these tests can only build a query, never send one.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+
+    Returns:
+        pystac_client.Client: The client.
+    """
+    from pystac_client import Client
+
+    client = Client.from_dict(
+        {
+            "type": "Catalog",
+            "id": "offline",
+            "stac_version": "1.0.0",
+            "description": "offline",
+            "conformsTo": [
+                "https://api.stacspec.org/v1.0.0/core",
+                "https://api.stacspec.org/v1.0.0/item-search",
+            ],
+            "links": [
+                {
+                    "rel": "search",
+                    "href": "https://stac.invalid/search",
+                    "type": "application/geo+json",
+                    "method": "POST",
+                },
+            ],
+        }
+    )
+    monkeypatch.setattr(_SEARCH_MOD, "open_client", lambda url, *, signer=None: client)
+    return client
+
+
+@pytest.mark.stac
+class TestMalformedQueryWithTheRealClient:
+    """`pystac-client` itself refuses these before it sends anything (#2097)."""
+
+    @pytest.mark.parametrize("function", [search, item_search])
+    @pytest.mark.parametrize(
+        "criteria, message",
+        [
+            ({"datetime": "yesterday"}, "invalid datetime component: yesterday"),
+            ({"datetime": "2021/06/01/2021-06-10"}, "too many datetime components"),
+            ({"limit": 0}, "Invalid limit of 0"),
+            ({"limit": 10001}, "Invalid limit of 10001"),
+            ({"query": 5}, "Unsupported query format"),
+        ],
+    )
+    def test_raises_a_value_error(self, offline_catalog, function, criteria, message):
+        """Each malformed argument is a `ValueError` that says what is wrong.
+
+        Args:
+            offline_catalog: The client the query is built with.
+            function: The entry point under test.
+            criteria: The malformed keyword.
+            message: Part of what `pystac-client` says about it.
+        """
+        with pytest.raises(ValueError, match=f"^Invalid STAC query: {message}"):
+            function(offline_catalog, "c", **criteria)
+
+    @pytest.mark.parametrize(
+        "argv, message",
+        [
+            (
+                ["stac", "search", "URL", "--collections", "c", "--datetime", "soon"],
+                "Invalid STAC query: invalid datetime component: soon",
+            ),
+            (
+                ["stac", "download", "URL", "--collections", "c", "--datetime", "soon"]
+                + ["--out", "OUT"],
+                "Invalid STAC query: invalid datetime component: soon",
+            ),
+            (
+                ["collection", "import", "point", "OUT/cube.nc", "--stac", "URL"]
+                + ["--lat", "46", "--lon", "11", "--collection", "c", "--bands", "B04"]
+                + ["--edge-size", "8", "--resolution", "10"]
+                + ["--start", "2021/06/01", "--end", "2021-06-10"],
+                "start_date must be YYYY-MM-DD or an RFC 3339 timestamp, "
+                "got '2021/06/01'",
+            ),
+        ],
+        ids=["stac search", "stac download", "collection import point"],
+    )
+    def test_the_cli_reports_a_mistake_not_a_bug(
+        self, offline_catalog, tmp_path, capsys, argv, message
+    ):
+        """The commands print the reason, without `unexpected failure`.
+
+        Args:
+            offline_catalog: The client every URL opens.
+            tmp_path: Where the commands may write.
+            capsys: Captures the error line.
+            argv: The command, with `URL` and `OUT` to fill in.
+            message: The whole error after `error: `.
+        """
+        argv = [
+            word.replace("URL", "https://stac.invalid").replace("OUT", str(tmp_path))
+            for word in argv
+        ]
+        assert main(argv) == 1
+        assert capsys.readouterr().err.strip() == f"error: {message}"
+
+    @pytest.mark.parametrize(
+        "date",
+        ["2021", "2021-06", "2021-06-01", "", ".."]
+        + ["2021-06-01T00:00:00", "2021-06-01t00:00:00z", "2021-06-01T00:00:00.5Z"]
+        + ["2021-06-01T00:00:00+02:00", "2021-06-01T00:00:00.123456-05:30"],
+    )
+    def test_from_point_allows_every_date_the_client_reads(self, offline_catalog, date):
+        """The check `from_point` does first is never stricter than `pystac-client`.
+
+        Args:
+            offline_catalog: The client the query is built with.
+            date: A date the client accepts as one end of a range.
+        """
+        item_search(offline_catalog, "c", datetime=f"{date}/{date}")
+        _check_search_dates(start_date=date, end_date=date)
 
 
 class TestSearchMissingDependency:
