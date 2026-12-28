@@ -1,27 +1,25 @@
-"""UGRID mesh analysis / terrain CLI commands — ``pyramids mesh <verb>``.
+"""UGRID mesh analysis / terrain CLI commands — `pyramids mesh <verb>`.
 
 Thin 1:1 wrappers over the analysis surface of
-:class:`pyramids.netcdf.ugrid.MeshDataset`: terrain derivatives (``slope``,
-``aspect``, ``hillshade``), focal statistics (``focal-mean``, ``focal-std``,
-``focal-reduce``), morphology (``binary-dilation``, ``binary-erosion``),
-connected-value grouping (``cluster``, ``sieve``), topological distance
-(``proximity``), domain summaries (``zonal-stats``, ``histogram``, ``domain-area``,
-``count-domain-cells``, ``footprint``), point / line / random sampling
-(``sample-point``, ``sample``, ``sample-line``, ``sample-random``), along-time
-fitting (``polyfit``, ``curvefit``), and iso-value tracing (``contour``). No mesh
-logic lives here — each handler maps onto one existing method; the top-level
-parser only wires them together.
+:class:`pyramids.netcdf.ugrid.MeshDataset`: focal reduction (`focal-reduce`),
+morphology (`binary-dilation`, `binary-erosion`), domain summaries (`zonal-stats`,
+`histogram`, `domain-area`, `count-domain-cells`, `footprint`), point / line / random
+sampling (`sample-point`, `sample`, `sample-line`, `sample-random`) and along-time
+fitting (`polyfit`, `curvefit`). The nine verbs that rasters have as well, such as
+`slope` and `contour`, come from :mod:`pyramids._cli_analysis`. No mesh logic lives
+here — each handler maps onto one existing method; the top-level parser only wires
+them together.
 
 The method :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.extract` samples variable values at arbitrary
-``(x, y)`` coordinates, but the ``mesh`` group already ships an ``extract`` verb
-that *rasterizes* a mesh variable onto a grid (``cli_ugrid.py``). To avoid the
-clash, the coordinate sampler is exposed here as ``sample-point``.
+`(x, y)` coordinates, but the `mesh` group already ships an `extract` verb
+that *rasterizes* a mesh variable onto a grid (`cli_ugrid.py`). To avoid the
+clash, the coordinate sampler is exposed here as `sample-point`.
 
-``focal_apply`` and ``curvefit`` both take a Python callable (the per-neighbourhood
-reducer / the ``f(x, *params)`` model) that has no command-line form, so they are
-surfaced through named registries instead (issue #1542): ``focal-reduce --reducer``
-selects a :data:`~pyramids.netcdf.ugrid.focal.FOCAL_REDUCERS` entry (``mean`` / ``std``
-keep their own faster verbs), and ``curvefit --model`` selects a
+`focal_apply` and `curvefit` both take a Python callable (the per-neighbourhood
+reducer / the `f(x, *params)` model) that has no command-line form, so they are
+surfaced through named registries instead (issue #1542): `focal-reduce --reducer`
+selects a :data:`~pyramids.netcdf.ugrid.focal.FOCAL_REDUCERS` entry (`mean` / `std`
+keep their own faster verbs), and `curvefit --model` selects a
 :data:`~pyramids.netcdf.ugrid.curve_models.CURVE_MODELS` entry.
 """
 
@@ -29,14 +27,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from typing import Any
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
 
+from pyramids._cli_analysis import RINGS, Argument, DataModel, add_analysis_verbs
 from pyramids._cli_shared import (
-    HELP_DST_VECTOR,
     HELP_JSON,
     HELP_MESH,
     HELP_OVERWRITE,
@@ -52,11 +51,10 @@ from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 from pyramids.netcdf.ugrid.focal import FOCAL_REDUCERS
 
-_HELP_MESH_OUT = "destination mesh (NetCDFBase) path"
+_HELP_MESH_OUT = "destination mesh (NetCDF) path"
 _HELP_VAR = "mesh variable to act on; defaults to the only data variable"
 _HELP_CSV_OUT = "write x/y/value to this CSV path"
 _HELP_DRIVER = "OGR vector driver (default: inferred from the output extension)"
-_HELP_RINGS = "neighbourhood radius in rings (default: 1)"
 
 _COMBINE_OPS = {
     "add": np.add,
@@ -87,110 +85,31 @@ def _emit_records(args: argparse.Namespace, frame: pd.DataFrame) -> None:
                 print(record)
 
 
-def _cmd_slope(args: argparse.Namespace) -> int:
-    """Handle ``mesh slope`` — per-face slope magnitude, written as a mesh file.
+def _put_back(
+    source: MeshDataset, values: Any, name: str, _var: str | None
+) -> MeshDataset:
+    """Return `source` with `values` added as a face variable.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``units``, ``var``,
-            ``overwrite``.
+        source: The mesh the values were computed from.
+        values: One value per face.
+        name: The analysis that computed them, which names the variable.
+        _var: The variable they were computed from. The new one does not record it.
 
     Returns:
-        int: ``0`` on success.
+        MeshDataset: The mesh with the variable added.
     """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        values = mesh.terrain.slope(units=args.units, variable_name=args.var)
-    mesh.variables.with_variable(
-        "slope", np.asarray(values), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
+    return source.variables.with_variable(name, np.asarray(values), location="face")
 
 
-def _cmd_aspect(args: argparse.Namespace) -> int:
-    """Handle ``mesh aspect`` — per-face aspect, written as a mesh file.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        values = mesh.terrain.aspect(variable_name=args.var)
-    mesh.variables.with_variable(
-        "aspect", np.asarray(values), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_hillshade(args: argparse.Namespace) -> int:
-    """Handle ``mesh hillshade`` — per-face shaded relief, written as a mesh file.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``azimuth``, ``altitude``,
-            ``var``, ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        values = mesh.terrain.hillshade(
-            azimuth=args.azimuth, altitude=args.altitude, variable_name=args.var
-        )
-    mesh.variables.with_variable(
-        "hillshade", np.asarray(values), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_focal_mean(args: argparse.Namespace) -> int:
-    """Handle ``mesh focal-mean`` — k-ring neighbourhood mean, written as a mesh file.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``rings``, ``var``,
-            ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        values = mesh.analysis.focal_mean(rings=args.rings, variable_name=args.var)
-    mesh.variables.with_variable(
-        "focal_mean", np.asarray(values), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_focal_std(args: argparse.Namespace) -> int:
-    """Handle ``mesh focal-std`` — k-ring neighbourhood std, written as a mesh file.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``rings``, ``var``,
-            ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        values = mesh.analysis.focal_std(rings=args.rings, variable_name=args.var)
-    mesh.variables.with_variable(
-        "focal_std", np.asarray(values), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
+_MESH = DataModel(
+    side="mesh",
+    source=Argument("file", options={"help": HELP_MESH}),
+    output_help=_HELP_MESH_OUT,
+    selector=Argument("--var", keyword="variable_name", options={"help": _HELP_VAR}),
+    read_file=MeshDataset.read_file,
+    put_back=_put_back,
+)
 
 
 def _cmd_focal_reduce(args: argparse.Namespace) -> int:
@@ -217,67 +136,6 @@ def _cmd_focal_reduce(args: argparse.Namespace) -> int:
     mesh.variables.with_variable(
         f"focal_{args.reducer}", np.asarray(values), location="face"
     ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_proximity(args: argparse.Namespace) -> int:
-    """Handle ``mesh proximity`` — topological hop distance to target faces.
-
-    Writes a mesh carrying the per-face hop count to the nearest target face
-    (``0`` at a target, ``-1`` where unreachable).
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``target_faces``,
-            ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    distances = mesh.analysis.proximity(np.asarray(args.target_faces))
-    mesh.variables.with_variable(
-        "proximity", np.asarray(distances), location="face"
-    ).io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_sieve(args: argparse.Namespace) -> int:
-    """Handle ``mesh sieve`` — drop value-connected face groups below a size.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``threshold``, ``var``,
-            ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        result = mesh.analysis.sieve(args.threshold, variable_name=args.var)
-    result.io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
-def _cmd_cluster(args: argparse.Namespace) -> int:
-    """Handle ``mesh cluster`` — label connected faces whose values fall in a range.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``lower``, ``upper``,
-            ``var``, ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        result = mesh.vector.cluster(args.lower, args.upper, variable_name=args.var)
-    result.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -679,31 +537,6 @@ def _cmd_sample_random(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_contour(args: argparse.Namespace) -> int:
-    """Handle ``mesh contour`` — trace iso-value contour lines into a vector file.
-
-    ``--levels`` is a single integer (a level count) or several explicit levels.
-
-    Args:
-        args: Parsed args with ``file``, ``output``, ``levels``, ``var``,
-            ``driver``, ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    driver = resolve_vector_driver(args.output, args.driver)
-    levels = None
-    if args.levels is not None:
-        levels = int(args.levels[0]) if len(args.levels) == 1 else list(args.levels)
-    mesh = MeshDataset.read_file(args.file)
-    with map_lookup_errors():
-        gdf = mesh.vector.contour(levels, variable_name=args.var)
-    FeatureCollection(gdf).to_file(args.output, driver=driver)
-    info_print(args, f"wrote {args.output}")
-    return 0
-
-
 def _add_var(parser: argparse.ArgumentParser, required: bool = False) -> None:
     """Add the shared ``--var`` option to ``parser``.
 
@@ -723,71 +556,12 @@ def _add_overwrite(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
-def _register_terrain(msub: argparse._SubParsersAction) -> None:
-    """Register the terrain / focal / proximity mesh-writing verbs.
+def _register_focal_reduce(msub: argparse._SubParsersAction) -> None:
+    """Register `focal-reduce`, the focal verb that rasters do not have.
 
     Args:
-        msub: The ``mesh`` sub-command action to register on.
+        msub: The `mesh` sub-command action to register on.
     """
-    slope = msub.add_parser("slope", help="per-face slope magnitude")
-    slope.add_argument("file", help=HELP_MESH)
-    slope.add_argument("output", help=_HELP_MESH_OUT)
-    slope.add_argument(
-        "--units",
-        choices=["degrees", "radians"],
-        default="degrees",
-        help="slope units (default: degrees)",
-    )
-    _add_var(slope)
-    _add_overwrite(slope)
-    slope.set_defaults(func=_cmd_slope)
-
-    aspect = msub.add_parser("aspect", help="per-face aspect (clockwise from north)")
-    aspect.add_argument("file", help=HELP_MESH)
-    aspect.add_argument("output", help=_HELP_MESH_OUT)
-    _add_var(aspect)
-    _add_overwrite(aspect)
-    aspect.set_defaults(func=_cmd_aspect)
-
-    hill = msub.add_parser("hillshade", help="per-face shaded relief")
-    hill.add_argument("file", help=HELP_MESH)
-    hill.add_argument("output", help=_HELP_MESH_OUT)
-    hill.add_argument(
-        "--azimuth", type=float, default=315.0, help="light azimuth (default: 315)"
-    )
-    hill.add_argument(
-        "--altitude", type=float, default=45.0, help="light altitude (default: 45)"
-    )
-    _add_var(hill)
-    _add_overwrite(hill)
-    hill.set_defaults(func=_cmd_hillshade)
-
-    fmean = msub.add_parser("focal-mean", help="k-ring neighbourhood mean")
-    fmean.add_argument("file", help=HELP_MESH)
-    fmean.add_argument("output", help=_HELP_MESH_OUT)
-    fmean.add_argument(
-        "--rings",
-        type=int,
-        default=1,
-        help=_HELP_RINGS,
-    )
-    _add_var(fmean)
-    _add_overwrite(fmean)
-    fmean.set_defaults(func=_cmd_focal_mean)
-
-    fstd = msub.add_parser("focal-std", help="k-ring neighbourhood standard deviation")
-    fstd.add_argument("file", help=HELP_MESH)
-    fstd.add_argument("output", help=_HELP_MESH_OUT)
-    fstd.add_argument(
-        "--rings",
-        type=int,
-        default=1,
-        help=_HELP_RINGS,
-    )
-    _add_var(fstd)
-    _add_overwrite(fstd)
-    fstd.set_defaults(func=_cmd_focal_std)
-
     freduce = msub.add_parser(
         "focal-reduce", help="k-ring neighbourhood aggregated with a named reducer"
     )
@@ -799,62 +573,18 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
         choices=sorted(FOCAL_REDUCERS),
         help="neighbourhood reducer (mean/std have their own faster verbs)",
     )
-    freduce.add_argument(
-        "--rings",
-        type=int,
-        default=1,
-        help=_HELP_RINGS,
-    )
+    RINGS.add_to(freduce)
     _add_var(freduce)
     _add_overwrite(freduce)
     freduce.set_defaults(func=_cmd_focal_reduce)
 
-    prox = msub.add_parser("proximity", help="topological hop distance to target faces")
-    prox.add_argument("file", help=HELP_MESH)
-    prox.add_argument("output", help=_HELP_MESH_OUT)
-    prox.add_argument(
-        "--target-faces",
-        dest="target_faces",
-        nargs="+",
-        type=int,
-        required=True,
-        help="0-based face indices to measure distance from",
-    )
-    _add_overwrite(prox)
-    prox.set_defaults(func=_cmd_proximity)
-
 
 def _register_morphology(msub: argparse._SubParsersAction) -> None:
-    """Register the value-grouping and boolean-morphology mesh-writing verbs.
+    """Register the boolean-morphology mesh-writing verbs.
 
     Args:
-        msub: The ``mesh`` sub-command action to register on.
+        msub: The `mesh` sub-command action to register on.
     """
-    sieve = msub.add_parser("sieve", help="drop value-connected groups below a size")
-    sieve.add_argument("file", help=HELP_MESH)
-    sieve.add_argument("output", help=_HELP_MESH_OUT)
-    sieve.add_argument(
-        "--threshold", type=int, required=True, help="minimum group size to keep"
-    )
-    _add_var(sieve)
-    _add_overwrite(sieve)
-    sieve.set_defaults(func=_cmd_sieve)
-
-    cluster = msub.add_parser(
-        "cluster", help="label connected faces whose values fall in a range"
-    )
-    cluster.add_argument("file", help=HELP_MESH)
-    cluster.add_argument("output", help=_HELP_MESH_OUT)
-    cluster.add_argument(
-        "--lower", type=float, required=True, help="lower bound of the value range"
-    )
-    cluster.add_argument(
-        "--upper", type=float, required=True, help="upper bound of the value range"
-    )
-    _add_var(cluster)
-    _add_overwrite(cluster)
-    cluster.set_defaults(func=_cmd_cluster)
-
     dilate = msub.add_parser(
         "binary-dilation", help="grow a boolean face mask over its neighbours"
     )
@@ -1056,10 +786,10 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
 
 
 def _register_sampling(msub: argparse._SubParsersAction) -> None:
-    """Register the point / line / random sampling and contour verbs.
+    """Register the point / line / random sampling verbs.
 
     Args:
-        msub: The ``mesh`` sub-command action to register on.
+        msub: The `mesh` sub-command action to register on.
     """
     sample_point = msub.add_parser(
         "sample-point",
@@ -1139,22 +869,6 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
     sample_random.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(sample_random)
     sample_random.set_defaults(func=_cmd_sample_random)
-
-    contour = msub.add_parser(
-        "contour", help="trace iso-value contour lines to a vector"
-    )
-    contour.add_argument("file", help=HELP_MESH)
-    contour.add_argument("output", help=HELP_DST_VECTOR)
-    contour.add_argument(
-        "--levels",
-        nargs="+",
-        type=float,
-        help="a single level count, or several explicit levels (default: 10)",
-    )
-    _add_var(contour)
-    contour.add_argument("--driver", help=_HELP_DRIVER)
-    _add_overwrite(contour)
-    contour.set_defaults(func=_cmd_contour)
 
 
 def _cmd_polyfit(args: argparse.Namespace) -> int:
@@ -1393,7 +1107,8 @@ def add_ugrid_analysis_commands(msub: argparse._SubParsersAction) -> None:
         msub: The ``add_subparsers`` action of the ``mesh`` group parser, onto
             which each analysis verb is registered.
     """
-    _register_terrain(msub)
+    add_analysis_verbs(msub, _MESH)
+    _register_focal_reduce(msub)
     _register_morphology(msub)
     _register_summaries(msub)
     _register_sampling(msub)

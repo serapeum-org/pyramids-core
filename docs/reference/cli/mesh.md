@@ -1223,7 +1223,7 @@ pyramids mesh analysis contour [-h] [--levels LEVELS [LEVELS ...]] [--var VAR] [
 |---|---|---|
 | `--levels` | optional | a single level count, or several explicit levels (default: 10) |
 | `--var` | optional | mesh variable to act on; defaults to the only data variable |
-| `--driver` | optional | OGR vector driver (default: inferred from the output extension) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis count-domain-cells`
@@ -1374,8 +1374,8 @@ pyramids mesh analysis hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] 
 
 | option | | description |
 |---|---|---|
-| `--azimuth` | optional | light azimuth (default: 315) |
-| `--altitude` | optional | light altitude (default: 45) |
+| `--azimuth` | optional | light azimuth in degrees (default: 315) |
+| `--altitude` | optional | light altitude in degrees (default: 45) |
 | `--var` | optional | mesh variable to act on; defaults to the only data variable |
 | `--overwrite` | optional | replace the output if it already exists |
 

@@ -306,7 +306,7 @@ pyramids raster combine [-h] --op {add,divide,maximum,minimum,multiply,subtract}
 trace iso-value contours into a vector file
 
 ```text
-pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE] [--band BAND] [--attribute ATTRIBUTE] [--polygonize] [--driver DRIVER] [--overwrite] input output
+pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE] [--attribute ATTRIBUTE] [--polygonize] [--band BAND] [--driver DRIVER] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -319,10 +319,10 @@ pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS 
 | `--interval` | optional | spacing between contour levels (anchored at --base) |
 | `--fixed-levels` | optional | explicit levels to contour |
 | `--base` | optional | level the interval is anchored to (default: 0) |
-| `--band` | optional | 0-based band index (default: 0) |
 | `--attribute` | optional | elevation attribute name (default: elev) |
 | `--polygonize` | optional | emit filled polygons between levels instead of lines |
-| `--driver` | optional | OGR vector driver (default: inferred from the output extension) |
+| `--band` | optional | 0-based band index (default: 0) |
+| `--driver` | optional | OGR driver (default: inferred from extension) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster convert`
@@ -816,7 +816,7 @@ pyramids raster plot-vector-field [-h] [--u-band U_BAND] [--v-band V_BAND] [--ki
 distance-to-target raster
 
 ```text
-pyramids raster proximity [-h] [--band BAND] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}] [--max-distance MAX_DISTANCE] [--nodata NODATA] [--overwrite] input output
+pyramids raster proximity [-h] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}] [--max-distance MAX_DISTANCE] [--nodata NODATA] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -826,11 +826,11 @@ pyramids raster proximity [-h] [--band BAND] [--target-values TARGET_VALUES [TAR
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | 0-based band index (default: 0) |
 | `--target-values` | optional | pixel values that count as targets (default: every non-zero pixel) |
 | `--distance-units` | optional | measure distance in georeferenced units (GEO) or pixels (PIXEL) (choices: `GEO`, `PIXEL`) |
 | `--max-distance` | optional | stop searching beyond this distance |
 | `--nodata` | optional | no-data value, also filling pixels beyond --max-distance |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster rasterize`
@@ -1138,8 +1138,8 @@ pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band
 
 | option | | description |
 |---|---|---|
-| `--azimuth` | optional | light azimuth in degrees |
-| `--altitude` | optional | light altitude in degrees |
+| `--azimuth` | optional | light azimuth in degrees (default: 315) |
+| `--altitude` | optional | light altitude in degrees (default: 45) |
 | `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -1148,7 +1148,7 @@ pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band
 drop pixel clumps below a size threshold
 
 ```text
-pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness {4,8}] [--overwrite] input output
+pyramids raster sieve [-h] --threshold THRESHOLD [--connectedness {4,8}] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -1159,8 +1159,8 @@ pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness 
 | option | | description |
 |---|---|---|
 | `--threshold` | **required** | minimum clump size in pixels |
-| `--band` | optional | 0-based band index (default: 0) |
 | `--connectedness` | optional | pixel connectivity: 4 (default) or 8 (choices: `4`, `8`) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster slope`
@@ -1168,7 +1168,7 @@ pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness 
 surface slope of a DEM
 
 ```text
-pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrite] input output
+pyramids raster slope [-h] [--units {degrees,radians}] [--band BAND] [--overwrite] input output
 ```
 
 | argument | | description |
@@ -1178,8 +1178,8 @@ pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrit
 
 | option | | description |
 |---|---|---|
-| `--band` | optional | 0-based band index (default: 0) |
 | `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
+| `--band` | optional | 0-based band index (default: 0) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster normalize`
