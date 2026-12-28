@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5012,6 +5012,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ogc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OGC reader options
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/basemap/" class="md-nav__link">
         
   
@@ -5135,10 +5163,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_16" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
         
           
-          <label class="md-nav__link" for="__nav_4_16" id="__nav_4_16_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_17" id="__nav_4_17_label" tabindex="0">
             
   
   
@@ -5156,8 +5184,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_16">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5277,10 +5305,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
         
           
-          <label class="md-nav__link" for="__nav_4_17" id="__nav_4_17_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_18" id="__nav_4_18_label" tabindex="0">
             
   
   
@@ -5298,8 +5326,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_17">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_18">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5419,10 +5447,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19" >
         
           
-          <label class="md-nav__link" for="__nav_4_18" id="__nav_4_18_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_19" id="__nav_4_19_label" tabindex="0">
             
   
   
@@ -5440,8 +5468,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_18">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5721,10 +5749,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19_10" >
         
           
-          <label class="md-nav__link" for="__nav_4_18_10" id="__nav_4_18_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_19_10" id="__nav_4_19_10_label" tabindex="0">
             
   
   
@@ -5742,8 +5770,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_18_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_18_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_19_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -8313,7 +8341,7 @@ constructors that live on <code>Dataset</code> / <code>DatasetCollection</code>.
 <p><strong>No <code>pystac</code> dependency in the core path.</strong> pyramids never imports <code>pystac</code>.
    Every entry point is <strong>duck-typed</strong> over the STAC Item / Asset contract, so a
    raw STAC-JSON <code>dict</code> works exactly like a <code>pystac.Item</code> object. The shared
-   accessors live in <code>src/pyramids/stac/_item.py</code> (<code>get_asset</code>, <code>asset_href</code>,
+   accessors live in <code>src/pyramids/base/_stac_item.py</code> (<code>get_asset</code>, <code>asset_href</code>,
    <code>asset_media_type</code>, <code>asset_field</code>, <code>item_bbox</code>, <code>item_properties</code>, …) and are
    used identically by the reader (<code>_loader.py</code>) and the cube builder
    (<code>dataset/_stac.py</code>), so the two never drift apart.</p>
@@ -8338,12 +8366,16 @@ in only behind extras and imported lazily so the core stays light.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>stac/__init__.py</code></td>
-<td>Public façade / re-exports for the subpackage</td>
+<td><code>base/_stac_item.py</code></td>
+<td>Duck-typed accessors for Items/Assets (no pystac), timestamps, media type → reader</td>
 </tr>
 <tr>
-<td><code>stac/_item.py</code></td>
-<td>Duck-typed accessors for Items/Assets (no pystac)</td>
+<td><code>base/_stac_extensions.py</code></td>
+<td>Read <code>proj</code> / <code>raster</code> / <code>eo</code> metadata + affine⇄geotransform</td>
+</tr>
+<tr>
+<td><code>stac/__init__.py</code></td>
+<td>Public façade / re-exports for the subpackage</td>
 </tr>
 <tr>
 <td><code>stac/client.py</code></td>
@@ -8366,10 +8398,6 @@ in only behind extras and imported lazily so the core stays light.</p>
 <td><code>build_vrt_from_stac</code> — lazy VRT mosaic of one asset across items</td>
 </tr>
 <tr>
-<td><code>stac/_extensions.py</code></td>
-<td>Read <code>proj</code> / <code>raster</code> / <code>eo</code> metadata + affine⇄geotransform</td>
-</tr>
-<tr>
 <td><code>stac/_geoparquet.py</code></td>
 <td><code>to_geoparquet</code> / <code>from_geoparquet</code> — ItemCollection round-trip</td>
 </tr>
@@ -8381,12 +8409,31 @@ in only behind extras and imported lazily so the core stays light.</p>
 <td><code>dataset/_stac.py</code></td>
 <td><code>from_stac</code>, <code>from_point</code>, <code>to_stac_item</code> (impl behind the public class methods)</td>
 </tr>
+<tr>
+<td><code>dataset/_stac_config.py</code></td>
+<td>Rescaling and <code>stac_cfg</code> overrides, applied to an opened asset</td>
+</tr>
+<tr>
+<td><code>dataset/stac_options.py</code></td>
+<td>The option objects of the public class methods</td>
+</tr>
 </tbody>
 </table>
 <p>The public class methods are <code>DatasetCollection.from_stac</code>,
 <code>DatasetCollection.from_point</code>, and <code>Dataset.to_stac_item</code>; <code>dataset/_stac.py</code>
-holds the implementation, separated out purely to break the
-<code>dataset → stac → dataset</code> import cycle (note the many lazy imports inside it).</p>
+holds the implementation.</p>
+<p>The three directories are layers, and imports go one way: <code>stac</code> imports <code>dataset</code>,
+and <code>dataset</code> imports <code>base</code>.</p>
+<ul>
+<li><strong><code>base</code></strong> reads what an Item or Asset <em>says</em>: fields, bbox, times, media type and
+  extension metadata. It opens nothing.</li>
+<li><strong><code>dataset</code></strong> turns resolved assets into a <code>Dataset</code> or <code>DatasetCollection</code>, and
+  describes a dataset as an Item.</li>
+<li><strong><code>stac</code></strong> is the catalog side: searching, signing, choosing a reader for an asset,
+  downloading and GeoParquet. It also re-exports the public names of the other two.</li>
+</ul>
+<p>The one exception is <code>DatasetCollection.from_point</code>, which has to search a catalog. It
+imports <code>pyramids.stac.search</code> when it is called.</p>
 <hr />
 <h2 id="3-capabilities-in-detail"><a class="toclink" href="#3-capabilities-in-detail">3. Capabilities in detail</a><a class="headerlink" href="#3-capabilities-in-detail" title="Permanent link">#</a></h2>
 <h3 id="31-searching-a-catalog-search-open_client"><a class="toclink" href="#31-searching-a-catalog-search-open_client">3.1 Searching a catalog — <code>search</code> / <code>open_client</code></a><a class="headerlink" href="#31-searching-a-catalog-search-open_client" title="Permanent link">#</a></h3>

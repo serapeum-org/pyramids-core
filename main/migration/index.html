@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5012,6 +5012,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reference/ogc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OGC reader options
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/basemap/" class="md-nav__link">
         
   
@@ -5135,10 +5163,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_16" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
         
           
-          <label class="md-nav__link" for="__nav_4_16" id="__nav_4_16_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_17" id="__nav_4_17_label" tabindex="0">
             
   
   
@@ -5156,8 +5184,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_16">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5277,10 +5305,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
         
           
-          <label class="md-nav__link" for="__nav_4_17" id="__nav_4_17_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_18" id="__nav_4_18_label" tabindex="0">
             
   
   
@@ -5298,8 +5326,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_17">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_18">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5419,10 +5447,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19" >
         
           
-          <label class="md-nav__link" for="__nav_4_18" id="__nav_4_18_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_19" id="__nav_4_19_label" tabindex="0">
             
   
   
@@ -5440,8 +5468,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_18">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5721,10 +5749,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19_10" >
         
           
-          <label class="md-nav__link" for="__nav_4_18_10" id="__nav_4_18_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_4_19_10" id="__nav_4_19_10_label" tabindex="0">
             
   
   
@@ -5742,8 +5770,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_18_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_18_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_19_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -8751,6 +8779,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>to_stac_item</code> publishes a different <code>bbox</code> for some rasters.</strong> Items of rasters at the 180 degree meridian could
+claim to cover almost the whole globe. The item of a global raster that starts at another meridian, such as a grid from
+0 to 360 or one in EPSG:3832, had a box of zero width, and the box of a world map in Equal Earth (EPSG:8857) held a
+third of the map. A mesh was affected too. Their <code>bbox</code> and <code>geometry</code> are now right, so publish such items again. Items
+of rasters away from the meridian are unchanged (<a href="https://github.com/serapeum-org/pyramids-core/issues/2071">#2071</a>).</p>
 <p><strong><code>merge_rasters</code> no longer writes false zeros around a reprojected raster.</strong> When a file declares no no-data value, or
 one its data type cannot store (<code>NaN</code> in an integer file), the corners that reprojecting leaves empty used to be merged
 as <code>0</code>. They overwrote other tiles, won every <code>min</code>, and pulled <code>mean</code> down. They are gaps now, and a mosaic with such
@@ -10258,6 +10291,10 @@ stamp a default; set a CRS on the input first. <code>pyramids raster georeferenc
 replace the georeference wholesale.</p>
 <h2 id="netcdf"><a class="toclink" href="#netcdf">netcdf</a><a class="headerlink" href="#netcdf" title="Permanent link">#</a></h2>
 <h3 id="unreleased_4"><a class="toclink" href="#unreleased_4">unreleased</a><a class="headerlink" href="#unreleased_4" title="Permanent link">#</a></h3>
+<p><strong>A mesh refuses <code>Footprint(band=...)</code> and <code>Footprint(max_samples=...)</code>.</strong> <code>mesh.io.to_stac_item</code> used to ignore both
+when it outlined the data (<code>mode="data"</code>), so the item looked as if they had been applied. They now raise <code>ValueError</code>.
+Remove them, and choose the data to outline with <code>variable_name</code>. A raster is not affected
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2047">#2047</a>).</p>
 <p><strong>The mesh methods follow the raster ones: gaps, time bins, names and return types.</strong> <code>MeshDataset</code> and
 <code>NetCDFBase</code> now mean the same thing by a method they share, or a guard test records why not
 (<a href="https://github.com/serapeum-org/pyramids-core/issues/1923">#1923</a>,
