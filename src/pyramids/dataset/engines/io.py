@@ -556,9 +556,10 @@ class _IO(_Engine["Dataset"]):
 
                 :meth:`pyramids.netcdf.NetCDFBase.read_array` has the same
                 option, and there too `False` keeps an axis of length one and
-                `band=` returns one plane. Two things differ: its default is
-                `False`, and a variable can have several band dimensions, of
-                which `False` keeps each as an axis of its own (#1226, #1241).
+                `band=` returns one plane. Two things differ. Its default is
+                `False`. And `False` gives one axis to each band dimension that
+                the variable has: several for time and level, and none for a
+                variable of `(rows, columns)` only (#1226, #1241).
 
         Returns:
             ArrayLike:
