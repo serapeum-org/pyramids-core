@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -17763,7 +17763,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-3842" name="__codelineno-0-3842"></a><span class="w">        </span><span class="sd">"""Number of the overviews for each band."""</span>
 <a id="__codelineno-0-3843" name="__codelineno-0-3843"></a>        <span class="n">overview_number</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-0-3844" name="__codelineno-0-3844"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">):</span>
-<a id="__codelineno-0-3845" name="__codelineno-0-3845"></a>            <span class="n">overview_number</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_iloc</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">GetOverviewCount</span><span class="p">())</span>
+<a id="__codelineno-0-3845" name="__codelineno-0-3845"></a>            <span class="n">overview_number</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_iloc</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">whole</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">GetOverviewCount</span><span class="p">())</span>
 <a id="__codelineno-0-3846" name="__codelineno-0-3846"></a>        <span class="k">return</span> <span class="n">overview_number</span>
 <a id="__codelineno-0-3847" name="__codelineno-0-3847"></a>
 <a id="__codelineno-0-3848" name="__codelineno-0-3848"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_has_nowhere_for_an_overview_sidecar</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
