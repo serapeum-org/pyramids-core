@@ -26,13 +26,14 @@ from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 
 from pyramids.netcdf.cf import write_global_attributes
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
+from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import Connectivity
-from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_3d_topology
 from pyramids.netcdf.ugrid.models import DEFAULT_MESH3D_NAME, UGRID_CONVENTIONS
 
 
-class Mesh3d:
+class Mesh3d(MeshBase):
     """A 3-D unstructured cell topology: nodes (x/y/z) + a cell->node connectivity.
 
     The element is the *cell* (volume): an arbitrary polyhedron. Cells are stored as a
@@ -76,12 +77,10 @@ class Mesh3d:
             ValueError: ``node_x`` / ``node_y`` / ``node_z`` differ in length, or ``cell_types``
                 does not have one entry per cell.
         """
-        self._node_x = np.asarray(node_x, dtype=np.float64)
-        self._node_y = np.asarray(node_y, dtype=np.float64)
+        super().__init__(node_x, node_y, crs)
         self._node_z = np.asarray(node_z, dtype=np.float64)
         self._cell_node_connectivity = cell_node_connectivity
         self._cell_types = None if cell_types is None else np.asarray(cell_types)
-        self._crs = crs
         if not (self._node_x.shape == self._node_y.shape == self._node_z.shape):
             raise ValueError(
                 "node_x, node_y and node_z must have the same length; got "
@@ -153,24 +152,9 @@ class Mesh3d:
         return cls(node_x, node_y, node_z, cnc, cell_types=cell_types, crs=resolved_crs)
 
     @property
-    def n_node(self) -> int:
-        """Number of nodes."""
-        return int(self._node_x.shape[0])
-
-    @property
     def n_cell(self) -> int:
         """Number of volume cells."""
         return int(self._cell_node_connectivity.n_elements)
-
-    @property
-    def node_x(self) -> np.typing.NDArray:
-        """Node x-coordinates ``(n_node,)``."""
-        return self._node_x
-
-    @property
-    def node_y(self) -> np.typing.NDArray:
-        """Node y-coordinates ``(n_node,)``."""
-        return self._node_y
 
     @property
     def node_z(self) -> np.typing.NDArray:
@@ -186,11 +170,6 @@ class Mesh3d:
     def cell_types(self) -> np.typing.NDArray | None:
         """Per-cell element-type tag ``(n_cell,)``, or ``None``."""
         return self._cell_types
-
-    @property
-    def crs(self) -> Any:
-        """The coordinate reference system object, or ``None``."""
-        return self._crs
 
     def to_file(self, path: str | Path, mesh_name: str = DEFAULT_MESH3D_NAME) -> None:
         """Write this 3-D cell mesh to UGRID NetCDF (issue #1742).

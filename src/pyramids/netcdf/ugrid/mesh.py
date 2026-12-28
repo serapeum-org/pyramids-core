@@ -14,6 +14,7 @@ from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 
 from pyramids.netcdf._mdim import read_unpacked
+from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
@@ -21,7 +22,7 @@ from pyramids.netcdf.ugrid.connectivity import (
 from pyramids.netcdf.ugrid.models import MeshTopologyInfo
 
 
-class Mesh2d:
+class Mesh2d(MeshBase):
     """2D unstructured mesh topology.
 
     Holds node coordinates, connectivity arrays, and optional face/edge
@@ -89,8 +90,7 @@ class Mesh2d:
             (:attr:`Connectivity.n_elements`), so a 1-D table is read as one element per
             entry rather than one element in total.
         """
-        self._node_x = np.asarray(node_x, dtype=np.float64)
-        self._node_y = np.asarray(node_y, dtype=np.float64)
+        super().__init__(node_x, node_y, crs)
         # Each table is normalised against the range *it* indexes, not blindly against the
         # node count: a face_edge table indexes edges and a face_face table indexes faces.
         # The order matters because n_face and n_edge are the row counts of the first two.
@@ -136,68 +136,14 @@ class Mesh2d:
         self._face_y = face_y
         self._edge_x = edge_x
         self._edge_y = edge_y
-        self._crs = crs
         self._cached_face_centroids: tuple[np.ndarray, np.ndarray] | None = None
         self._cached_face_areas: np.ndarray | None = None
         self._cached_fan_triangles: np.ndarray | None = None
 
     @property
-    def node_x(self) -> np.typing.NDArray:
-        """Node x-coordinates array (n_node,)."""
-        return self._node_x
-
-    @property
-    def node_y(self) -> np.typing.NDArray:
-        """Node y-coordinates array (n_node,)."""
-        return self._node_y
-
-    @property
     def face_node_connectivity(self) -> Connectivity:
         """Face-to-node connectivity array."""
         return self._face_node_connectivity
-
-    @property
-    def crs(self) -> Any:
-        """The mesh's coordinate reference system, or ``None``.
-
-        Public counterpart of :attr:`pyramids.netcdf.ugrid.mesh1d.Mesh1d.crs`, so callers
-        (and the xarray bridge) no longer have to reach for the private attribute.
-        """
-        return self._crs
-
-    @crs.setter
-    def crs(self, value: PyProjCRS | None) -> None:
-        if value is not None and not isinstance(value, PyProjCRS):
-            raise TypeError(
-                f"crs must be a pyproj.CRS or None, got {type(value).__name__}"
-            )
-        self._crs = value
-
-    @property
-    def crs_wkt(self) -> str | None:
-        """This mesh's CRS as WKT, or ``None`` when it has none or cannot export."""
-        if self._crs is None:
-            return None
-        try:
-            return str(self._crs.to_wkt())
-        except Exception:  # nosec B110 - best-effort export; None when it cannot
-            return None
-
-    def set_crs_wkt(self, wkt: str | None) -> None:
-        """Adopt a CRS from a WKT string, tolerating an unparseable one as ``None``.
-
-        Mirrors the lenient parse the readers already do inline (``_from_gdal_group``,
-        :attr:`MeshDataset.crs`): a malformed WKT leaves :attr:`crs` unchanged rather
-        than raising. Assignment goes through the validating :attr:`crs` setter, so the
-        mesh is the single owner of its coordinate system.
-        """
-        if wkt is None:
-            return
-        try:
-            parsed = PyProjCRS.from_wkt(wkt)
-        except Exception:  # nosec B110 - lenient parse; a bad WKT is left as-is
-            return
-        self.crs = parsed
 
     @property
     def edge_node_connectivity(self) -> Connectivity | None:
@@ -248,11 +194,6 @@ class Mesh2d:
     def has_edge_coords(self) -> bool:
         """True when both edge x and y coordinate arrays are available."""
         return self._edge_x is not None and self._edge_y is not None
-
-    @property
-    def n_node(self) -> int:
-        """Number of nodes in the mesh."""
-        return len(self._node_x)
 
     @property
     def n_face(self) -> int:

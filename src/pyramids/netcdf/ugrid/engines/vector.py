@@ -673,7 +673,7 @@ class _MeshVector(_MeshEngine):
         node_index = np.arange(self._ds._mesh.node_x.size)
         nodes = gpd.GeoDataFrame(
             {"node": node_index},
-            geometry=list(shapely.points(self._ds._mesh.node_x, self._ds._mesh.node_y)),
+            geometry=self._ds._mesh._node_points(),
             crs=self._ds.crs,
         )
         # Carry the source node index onto each cell (`values="node"`), so a caller can map a

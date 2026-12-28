@@ -1,14 +1,13 @@
-"""The ``mesh.glyph`` accessor owns the plotting family; the flat facades agree.
+"""The `mesh.glyph` accessor owns the plotting family; the flat facades agree.
 
 Pins the ugrid engine-accessor migration (issue #1650): the plotting family moves onto a
-dedicated ``mesh.glyph`` engine, mirroring the raster ``Dataset.glyph`` surface, and the flat
-``mesh.plot`` / ``mesh.plot_histogram`` / ``mesh.plot_vector_field`` / ``mesh.plot_outline`` /
-``mesh.animate`` / ``mesh.to_image`` methods become deprecating facades that delegate to it, so
+dedicated `mesh.glyph` engine, mirroring the raster `Dataset.glyph` surface, and the flat
+`mesh.plot` / `mesh.plot_histogram` / `mesh.plot_vector_field` / `mesh.plot_outline` /
+`mesh.animate` / `mesh.to_image` methods become deprecating facades that delegate to it, so
 both call forms render the same thing.
 
-``animate`` is the one method kept on ``MeshDataset`` (as ``_animate_impl``) because its body
-reads the per-variable time coordinate through a module-level helper the engine cannot import
-without a cycle; the engine method delegates to it, which these tests pin.
+`animate` is the one method kept on `MeshDataset` (as `_animate_impl`); the engine method
+delegates to it, which these tests pin.
 
 The Agg backend is forced before any pyplot import, so nothing here opens a window.
 """
@@ -91,7 +90,7 @@ def test_accessor_is_a_glyph_engine():
 
 
 def test_animate_accessor_delegates_to_the_dataset_impl(monkeypatch):
-    """``mesh.glyph.animate`` routes through ``MeshDataset._animate_impl`` (the cycle break)."""
+    """`mesh.glyph.animate` routes through `MeshDataset._animate_impl`."""
     mesh = _temporal()
     calls: list[tuple] = []
     monkeypatch.setattr(

@@ -550,13 +550,10 @@ def _combine_masks(
         if location == "face":
             result = np.concatenate([np.asarray(m) for m in masks], axis=-1)[..., order]
         elif location == "node":
-            head = np.asarray(masks[0])
-            target = np.empty(head.shape[:-1] + (n_global_node,), dtype=bool)
-            offset = 0
-            for (mesh, _), mask in zip(subsets, masks):
-                target[..., inverse[offset : offset + mesh.n_node]] = np.asarray(mask)
-                offset += mesh.n_node
-            result = target
+            counts = [mesh.n_node for mesh, _ in subsets]
+            result = _scatter_variable(
+                masks, inverse, counts, n_global_node, dtype=bool
+            )
         # The false arm here is unreachable via the facade for the same reason the edge arm of
         # `_combine_variables` is -- see the comment there.
         elif (
@@ -564,49 +561,47 @@ def _combine_masks(
             and edge_inverse is not None
             and n_global_edge is not None
         ):
-            head = np.asarray(masks[0])
-            target = np.empty(head.shape[:-1] + (n_global_edge,), dtype=bool)
-            offset = 0
-            for mask in masks:
-                values = np.asarray(mask)
-                count = values.shape[-1]
-                target[..., edge_inverse[offset : offset + count]] = values
-                offset += count
-            result = target
+            counts = [np.asarray(mask).shape[-1] for mask in masks]
+            result = _scatter_variable(
+                masks, edge_inverse, counts, n_global_edge, dtype=bool
+            )
     return result
 
 
 def _scatter_variable(
-    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
-    name: str,
+    pieces: list[Any],
     index_map: np.ndarray,
     counts: list[int],
     n_global: int,
+    *,
+    dtype: Any = None,
 ) -> np.ndarray:
-    """Scatter a per-element field onto the global elements through ``index_map``.
+    """Scatter a per-element field, or its mask, onto the global elements through `index_map`.
 
-    The node and edge paths through :func:`_combine_variables` differ only in which map and
-    which per-partition counts they use, so they share this. A seam element two partitions both
-    carry is written once per partition with the same value, which is why a plain overwrite is
-    safe -- the reasoning the node coordinates already rely on.
+    The node and edge paths through :func:`_combine_variables` and :func:`_combine_masks` differ
+    only in which map and which per-partition counts they use, so they share this. A seam element
+    two partitions both carry is written once per partition with the same value, which is why a
+    plain overwrite is safe -- the reasoning the node coordinates already rely on.
 
     Args:
-        subsets: The per-partition owner-face subsets.
-        name: Variable name, present in every subset.
+        pieces: One array per partition, in order, with the elements on the last axis.
         index_map: Partition-local element index -> global element index, concatenated.
         counts: Element count of each partition, in order.
         n_global: Element count of the combined mesh.
+        dtype: The type of the result, by default that of the first piece. A mask passes `bool`:
+            any value but zero marks an active element, and a cast to another partition's type
+            could turn one into zero.
 
     Returns:
         np.ndarray: The combined values, shaped on the global element axis.
     """
-    head = np.asarray(subsets[0][1][name].data)
-    target = np.empty(head.shape[:-1] + (n_global,), dtype=head.dtype)
+    head = np.asarray(pieces[0])
+    target = np.empty(
+        head.shape[:-1] + (n_global,), dtype=head.dtype if dtype is None else dtype
+    )
     offset = 0
-    for (_, variables), count in zip(subsets, counts):
-        target[..., index_map[offset : offset + count]] = np.asarray(
-            variables[name].data
-        )
+    for piece, count in zip(pieces, counts):
+        target[..., index_map[offset : offset + count]] = np.asarray(piece)
         offset += count
     return target
 
@@ -705,10 +700,12 @@ def _combine_variables(
             # Narrowed for mypy, which cannot carry the guard above through a flag computed
             # outside the branch.
             assert edge_inverse is not None and n_global_edge is not None
-            counts = [np.asarray(v[name].data).shape[-1] for _, v in subsets]
-            data = _scatter_variable(subsets, name, edge_inverse, counts, n_global_edge)
+            pieces = [np.asarray(v[name].data) for _, v in subsets]
+            counts = [piece.shape[-1] for piece in pieces]
+            data = _scatter_variable(pieces, edge_inverse, counts, n_global_edge)
         elif location == "node":
-            data = _scatter_variable(subsets, name, inverse, node_counts, n_global_node)
+            pieces = [np.asarray(v[name].data) for _, v in subsets]
+            data = _scatter_variable(pieces, inverse, node_counts, n_global_node)
         else:
             # No element axis to recombine -- a scalar or time-only field. Carried from the
             # first partition verbatim.

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -1454,6 +1455,72 @@ class TestActiveMasks:
             f"({(~expected).sum()} inactive), so a misplaced mask could pass"
         )
         np.testing.assert_array_equal(variable.active, expected)
+
+
+class TestTheMaskScatter:
+    """How node and edge masks land on elements that two partitions share (#2063)."""
+
+    #: Two partitions of three elements over five global ones: both carry global element 2.
+    INDEX_MAP = np.array([0, 1, 2, 2, 3, 4])
+
+    def _combined(self, location: str, first, second) -> np.ndarray | None:
+        """The masks of the two partitions, combined at `location`."""
+        subsets = [
+            (SimpleNamespace(n_node=3), {"v": SimpleNamespace(active=mask)})
+            for mask in (first, second)
+        ]
+        node = location == "node"
+        return _combine_masks(
+            subsets,
+            "v",
+            location,
+            inverse=self.INDEX_MAP if node else np.arange(6),
+            order=np.arange(2),
+            edge_inverse=None if node else self.INDEX_MAP,
+            n_global_node=5 if node else 6,
+            n_global_edge=None if node else 5,
+        )
+
+    @pytest.mark.parametrize("location", ["node", "edge"])
+    def test_a_shared_element_takes_the_last_partition(self, location):
+        """The two never disagree in a sound set, so this pins the order for one that does."""
+        yes, no = np.ones(3, dtype=bool), np.zeros(3, dtype=bool)
+        assert self._combined(location, yes, no).tolist() == [
+            True,
+            True,
+            False,
+            False,
+            False,
+        ]
+        assert self._combined(location, no, yes).tolist() == [
+            False,
+            False,
+            True,
+            True,
+            True,
+        ]
+
+    @pytest.mark.parametrize("location", ["node", "edge"])
+    def test_a_mask_per_step(self, location):
+        first = np.array([[True, False, True], [False, False, False]])
+        second = np.array([[True, True, False], [False, True, True]])
+        assert self._combined(location, first, second).tolist() == [
+            [True, False, True, True, False],
+            [False, False, False, True, True],
+        ]
+
+    @pytest.mark.parametrize("location", ["node", "edge"])
+    def test_any_value_but_zero_is_active(self, location):
+        """`active` can be assigned any array, and every reader takes a non-zero as wet.
+
+        The type of the first partition must not decide the others: `0.5` cast to its integers
+        would be dry.
+        """
+        combined = self._combined(
+            location, np.array([2, 0, 1]), np.array([0.5, 0.0, 0.5])
+        )
+        assert combined.dtype == bool
+        assert combined.tolist() == [True, False, True, False, True]
 
 
 class TestTheDroppedVariableWarning:

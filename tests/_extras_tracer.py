@@ -52,6 +52,8 @@ TRACED_GATE = "require_optional"
 # package pyramids asks the gate for by name, so a new one needs a decision either way.
 PACKAGE_MARKERS: dict[str, str] = {
     "cleopatra": "plot",
+    # Ships with cleopatra. `mesh.vector.contour` asks for it alone, as it draws nothing (#2056).
+    "matplotlib": "plot",
     "xarray": "interop",
     "zarr": "zarr",
 }

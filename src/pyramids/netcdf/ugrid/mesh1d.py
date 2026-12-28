@@ -25,19 +25,16 @@ from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
-import shapely
 from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
-from shapely.geometry import LineString
 
+from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
+from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
 )
-from pyramids.netcdf.ugrid.dataset import (
-    MeshDataset,
-    _read_object_through_driver,
-)
+from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     UGRID_CONVENTIONS,
@@ -52,7 +49,7 @@ if TYPE_CHECKING:
 _UNREACHED = -1
 
 
-class Mesh1d:
+class Mesh1d(MeshBase):
     """1D unstructured mesh topology: nodes + edges, no faces.
 
     The element is the edge, so there are no centroids, no areas, and **no** ``n_face`` --
@@ -122,8 +119,7 @@ class Mesh1d:
             and data cannot then be told apart. A signed table whose fill is already ``-1``
             is returned untouched, which is what both built-in constructors produce.
         """
-        self._node_x = np.asarray(node_x, dtype=np.float64)
-        self._node_y = np.asarray(node_y, dtype=np.float64)
+        super().__init__(node_x, node_y, crs)
         self._edge_node_connectivity = _normalised_connectivity(
             edge_node_connectivity,
             self._node_x.size,
@@ -132,7 +128,6 @@ class Mesh1d:
             "network",
         )
         self._directed = bool(directed)
-        self._crs = crs
         self._cached_node_tree: cKDTree | None = None
         self._cached_edge_tree: cKDTree | None = None
 
@@ -328,16 +323,6 @@ class Mesh1d:
         return object.__getattribute__(self, name)
 
     @property
-    def node_x(self) -> np.typing.NDArray:
-        """Node x-coordinates array (n_node,)."""
-        return self._node_x
-
-    @property
-    def node_y(self) -> np.typing.NDArray:
-        """Node y-coordinates array (n_node,)."""
-        return self._node_y
-
-    @property
     def edge_node_connectivity(self) -> Connectivity:
         """Edge-to-node connectivity array (n_edge, 2)."""
         return self._edge_node_connectivity
@@ -346,32 +331,6 @@ class Mesh1d:
     def directed(self) -> bool:
         """Whether edge orientation (from-node -> to-node) is meaningful."""
         return self._directed
-
-    @property
-    def crs(self) -> Any:
-        """The coordinate reference system object, or None."""
-        return self._crs
-
-    @crs.setter
-    def crs(self, value: PyProjCRS | None) -> None:
-        """Assign the CRS in place, mirroring :attr:`Mesh2d.crs`.
-
-        Without a setter, ``mesh.spatial.set_crs`` -- which stamps the resolved CRS back onto
-        the mesh through :func:`~pyramids.netcdf.ugrid.spatial.resolve_crs` -- failed on a 1D
-        mesh with "property 'crs' of 'Mesh1d' object has no setter" (issue #1652). Declaring a
-        CRS is a pure coordinate-system label and has nothing to do with faces, so it must work
-        on a 1D topology exactly as on a 2D one.
-        """
-        if value is not None and not isinstance(value, PyProjCRS):
-            raise TypeError(
-                f"crs must be a pyproj.CRS or None, got {type(value).__name__}"
-            )
-        self._crs = value
-
-    @property
-    def n_node(self) -> int:
-        """Number of nodes in the mesh."""
-        return len(self._node_x)
 
     @property
     def n_edge(self) -> int:
@@ -948,31 +907,6 @@ class Mesh1d:
             crs=self._crs,
         )
 
-    def _edge_linestrings(self) -> list:
-        """Build one LineString per edge, vectorized for 2-node edges.
-
-        Mirrors :meth:`pyramids.netcdf.ugrid.dataset.MeshDataset._edge_linestrings`:
-        the standard clean (n_edge, 2) path is built with ``shapely.linestrings``;
-        a ragged / filled connectivity falls back to a per-edge build.
-        """
-        enc = self._edge_node_connectivity
-        node_idx = np.asarray(enc.data)
-        no_fill = enc.fill_value is None or bool(np.all(node_idx != enc.fill_value))
-        if node_idx.ndim == 2 and node_idx.shape[1] == 2 and no_fill:
-            xs = self._node_x[node_idx]
-            ys = self._node_y[node_idx]
-            return list(shapely.linestrings(np.stack([xs, ys], axis=-1)))
-        # A row with fewer than two real nodes describes no edge, and GEOS refuses a
-        # one-point LineString outright ("point array must contain 0 or >1 elements"), so it
-        # became a raw GEOSException out of a public method. An empty LineString is the same
-        # answer a fully padded row gets, which keeps one row per declared edge.
-        return [
-            LineString([(self._node_x[n], self._node_y[n]) for n in enc.get_element(i)])
-            if len(enc.get_element(i)) >= 2
-            else LineString()
-            for i in range(enc.n_elements)
-        ]
-
     def to_geodataframe(self, location: str = "edge") -> gpd.GeoDataFrame:
         """Convert the network to a GeoDataFrame.
 
@@ -993,9 +927,9 @@ class Mesh1d:
             ValueError: If ``location`` is neither ``"edge"`` nor ``"node"``.
         """
         if location == "edge":
-            geometries: list = self._edge_linestrings()
+            geometries = self._edge_linestrings(self._edge_node_connectivity)
         elif location == "node":
-            geometries = list(shapely.points(self._node_x, self._node_y))
+            geometries = self._node_points()
         else:
             raise ValueError(f"location must be 'edge' or 'node', got {location!r}.")
         gdf = gpd.GeoDataFrame(geometry=geometries)

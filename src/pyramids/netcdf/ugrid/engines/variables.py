@@ -1,26 +1,21 @@
-"""Variables engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.variables``).
+"""Variables engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (`mesh.variables`).
 
-Owns the data-variable family: the **read** half (a read-only mapping of ``{name: MeshVariable}``)
-and the **editing** half -- ``with_variable`` / ``attach_data`` / ``rename_variable`` /
-``drop_variables``.
+Owns the data-variable family: the **read** half (a read-only mapping of `{name: MeshVariable}`)
+and the **editing** half -- `with_variable` / `attach_data` / `rename_variable` /
+`drop_variables`.
 
-The read half exists so that ``mesh.variables`` means what ``nc.variables`` means. The two classes
+The read half exists so that `mesh.variables` means what `nc.variables` means. The two classes
 share no base class, but the mesh API is deliberately aligned with the NetCDF one, and this member
-had drifted: ``mesh.variables["x"]`` raised ``TypeError: not subscriptable`` while
-``nc.variables["x"]`` returned a variable, leaving ``data_vars`` as the only
-``{name: MeshVariable}`` mapping reachable through an accessor (#1788). `MeshDataset` itself has
-always been a read mapping over the same objects -- ``mesh[name]``, ``mesh.get``, ``len(mesh)``,
-``name in mesh`` -- so a single lookup never needed ``data_vars``; what was missing was the
-accessor parity with ``nc.variables``. A UGRID derivation is immutable, so each of these returns a *new* dataset
-rather than mutating in place: this engine builds the replacement ``{name: variable}`` mapping and
-hands it to ``MeshDataset._rebuild``.
+had drifted: `mesh.variables["x"]` raised `TypeError: not subscriptable` while
+`nc.variables["x"]` returned a variable, leaving `data_vars` as the only
+`{name: MeshVariable}` mapping reachable through an accessor (#1788). `MeshDataset` itself has
+always been a read mapping over the same objects -- `mesh[name]`, `mesh.get`, `len(mesh)`,
+`name in mesh` -- so a single lookup never needed `data_vars`; what was missing was the
+accessor parity with `nc.variables`. A UGRID derivation is immutable, so each of these returns a
+*new* dataset rather than mutating in place: this engine builds the replacement
+`{name: variable}` mapping and hands it to `MeshDataset._rebuild`.
 
-``attach_data`` delegates back to ``MeshDataset._attach_data_impl`` rather than moving its body
-here: that body reads a results-only file through the module-level ``_require_existing_file`` /
-``_resolve_attach_driver`` / ``_read_data_through_driver`` helpers in ``dataset.py``, which this
-module cannot import without a cycle (``dataset`` imports this engine for its ``variables``
-accessor). The engine method delegates to it, exactly as ``mesh.glyph.animate`` delegates to
-``MeshDataset._animate_impl``.
+`attach_data` still has its body on `MeshDataset`, as `_attach_data_impl`, and is delegated to.
 """
 
 from __future__ import annotations
