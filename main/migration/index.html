@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10298,6 +10298,18 @@ behaviour.</p>
 <li><code>pyramids stac download</code> refuses an <code>--out</code> that holds an <code>item-collection.json</code>, the file written once every asset is
   down. A download that failed part-way has no such file, so it still resumes without the flag.</li>
 </ul>
+<p><strong>A <code>KEY=VALUE</code> token that is not one is refused.</strong> Hard change, no warning. Every option that takes such tokens now
+wants an <code>=</code> with something before it, and says so in the same words, such as <code>--tag expects KEY=VALUE, got 'x'</code>.</p>
+<ul>
+<li><code>pyramids raster edit-info --tag x</code> exits 1 and leaves the file as it was. It used to exit 0 without storing a tag.
+  <code>--tag x=</code> is still accepted, and clears the tag.</li>
+<li>A token with nothing before the <code>=</code>, such as <code>--item =v</code> of <code>raster set-metadata</code>, <code>--map =v</code> of
+  <code>nc advanced rename-dims</code> or <code>--data =v</code> of <code>mesh read arrays</code>, used to be passed on with an empty name.</li>
+</ul>
+<p><strong>A config file no longer sets an option of which exactly one must be typed.</strong> These are <code>--size</code> and <code>--resolution</code> of
+<code>fetch wms</code>, <code>--bbox</code> and <code>--mask</code> or <code>--vector</code> of the crop and clip commands, <code>--interval</code> and <code>--fixed-levels</code> of
+<code>raster contour</code>, and <code>--n</code> and <code>--step</code> of <code>raster advanced transect</code>. The command line had to name one of them in any
+case, so a configured one could only get in its way.</p>
 <h3 id="0470_2"><a class="toclink" href="#0470_2">0.47.0</a><a class="headerlink" href="#0470_2" title="Permanent link">#</a></h3>
 <p><strong><code>pyramids calc</code> refuses a first input with no CRS.</strong> The result cannot be georeferenced and pyramids will not
 stamp a default; set a CRS on the input first. <code>pyramids raster georeference</code> is unaffected — its GCPs and <code>--gcp-crs</code>

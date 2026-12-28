@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9284,7 +9284,9 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-crop"><a class="toclink" href="#pyramids-collection-crop"><code>pyramids collection crop</code></a><a class="headerlink" href="#pyramids-collection-crop" title="Permanent link">#</a></h4>
 <p>crop every timestep to a mask or bbox</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT]
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>                         (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] [--overwrite] glob
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>                         output
 </code></pre></div>
 <table>
 <thead>
@@ -9329,7 +9331,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 <tr>
 <td><code>--date-format</code></td>
 <td>optional</td>
-<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis</td>
+<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %Y.%m.%d), giving the stack a time axis</td>
 </tr>
 <tr>
 <td><code>--mask</code></td>
@@ -9411,7 +9413,9 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 </table>
 <h4 id="pyramids-collection-merge"><a class="toclink" href="#pyramids-collection-merge"><code>pyramids collection merge</code></a><a class="headerlink" href="#pyramids-collection-merge" title="Permanent link">#</a></h4>
 <p>mosaic every timestep into one raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT]
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>                          [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA]
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>                          [--bbox MINX MINY MAXX MAXY] [--bbox-crs BBOX_CRS] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9456,7 +9460,7 @@ lifted to <code>--lower</code> (#1851, #1854).</p>
 <tr>
 <td><code>--date-format</code></td>
 <td>optional</td>
-<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis</td>
+<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %Y.%m.%d), giving the stack a time axis</td>
 </tr>
 <tr>
 <td><code>--method</code></td>

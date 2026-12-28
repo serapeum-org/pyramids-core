@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -11723,7 +11723,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -11769,7 +11769,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to rasterize; required when the mesh has &gt;1 data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--method</code></td>
@@ -11779,7 +11779,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -11865,7 +11865,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace --output if it exists</td>
+<td>replace --output if it already exists</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -12243,7 +12243,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--pct</code></td>
@@ -12352,8 +12352,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <h4 id="pyramids-mesh-advanced-coarsen"><a class="toclink" href="#pyramids-mesh-advanced-coarsen"><code>pyramids mesh advanced coarsen</code></a><a class="headerlink" href="#pyramids-mesh-advanced-coarsen" title="Permanent link">#</a></h4>
 <p>block-reduce the time axis by a window</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR]
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q]
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>                               file output
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q] file output
 </code></pre></div>
 <table>
 <thead>
@@ -12403,22 +12402,22 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--boundary</code></td>
 <td>optional</td>
-<td><code>exact</code> (default, refuses a leftover step), <code>trim</code> (drop it) or <code>pad</code> (keep it)</td>
+<td>what to do with a trailing partial block: refuse (exact), drop it (trim) or reduce it as a shorter block (pad) (choices: <code>exact</code>, <code>trim</code>, <code>pad</code>)</td>
 </tr>
 <tr>
-<td><code>--skipna</code> / <code>--no-skipna</code></td>
+<td><code>--skipna</code>, <code>--no-skipna</code></td>
 <td>optional</td>
 <td>skip gaps (default: on); off, NaN spreads and no-data reads as a number</td>
 </tr>
 <tr>
 <td><code>--q</code></td>
 <td>optional</td>
-<td>quantile in <code>[0, 1]</code>, required with <code>--how quantile</code></td>
+<td>quantile in [0, 1], required with --how quantile</td>
 </tr>
 </tbody>
 </table>
@@ -12510,7 +12509,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace --output if it exists</td>
+<td>replace --output if it already exists</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -12561,7 +12560,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 </tbody>
 </table>
@@ -12607,7 +12606,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 </tbody>
 </table>
@@ -12980,7 +12979,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 </tbody>
 </table>
@@ -13098,7 +13097,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace --output if it exists</td>
+<td>replace --output if it already exists</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -13368,7 +13367,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace --output if it exists</td>
+<td>replace --output if it already exists</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -14224,7 +14223,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14280,7 +14279,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14336,7 +14335,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14392,7 +14391,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14443,12 +14442,12 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR vector driver (default: inferred from the output extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14489,7 +14488,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>measure only the faces this variable holds data on</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -14545,7 +14544,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14586,7 +14585,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable whose data to measure; the whole mesh when left out</td>
+<td>measure only the faces this variable holds data on</td>
 </tr>
 <tr>
 <td><code>--unit</code></td>
@@ -14642,7 +14641,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14698,7 +14697,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14749,7 +14748,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14790,7 +14789,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--output</code></td>
@@ -14800,7 +14799,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR vector driver (default: inferred from the output extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -14851,17 +14850,17 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--azimuth</code></td>
 <td>optional</td>
-<td>light azimuth (default: 315)</td>
+<td>light azimuth in degrees (default: 315)</td>
 </tr>
 <tr>
 <td><code>--altitude</code></td>
 <td>optional</td>
-<td>light altitude (default: 45)</td>
+<td>light altitude in degrees (default: 45)</td>
 </tr>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14912,7 +14911,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--output</code></td>
@@ -14968,7 +14967,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--climatology</code></td>
 <td>optional</td>
-<td>group by calendar month or day-of-year</td>
+<td>group by calendar month or day-of-year (choices: <code>month</code>, <code>doy</code>)</td>
 </tr>
 <tr>
 <td><code>--no-z</code></td>
@@ -14978,7 +14977,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15034,7 +15033,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15085,7 +15084,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15136,7 +15135,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on (default: every one with a time axis)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15182,7 +15181,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--target-faces</code></td>
 <td><strong>required</strong></td>
-<td>zero-based face indices to measure distance from</td>
+<td>0-based face indices to measure distance from</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15223,7 +15222,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td><strong>required</strong></td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on</td>
 </tr>
 <tr>
 <td><code>--x</code></td>
@@ -15299,7 +15298,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--output</code></td>
@@ -15360,7 +15359,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--output</code></td>
@@ -15416,7 +15415,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--seed</code></td>
@@ -15482,7 +15481,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15533,7 +15532,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15579,7 +15578,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td><strong>required</strong></td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on</td>
 </tr>
 <tr>
 <td><code>--stats</code></td>
@@ -15691,7 +15690,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td><strong>required</strong></td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on</td>
 </tr>
 <tr>
 <td><code>--how</code></td>
@@ -15717,8 +15716,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-analysis-combine"><a class="toclink" href="#pyramids-mesh-analysis-combine"><code>pyramids mesh analysis combine</code></a><a class="headerlink" href="#pyramids-mesh-analysis-combine" title="Permanent link">#</a></h4>
 <p>combine one variable of two meshes element by element</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR]
-<a id="__codelineno-79-2" name="__codelineno-79-2" href="#__codelineno-79-2"></a>                               [--overwrite] file other output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR] [--overwrite] file
+<a id="__codelineno-79-2" name="__codelineno-79-2" href="#__codelineno-79-2"></a>                               other output
 </code></pre></div>
 <table>
 <thead>
@@ -15758,12 +15757,12 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--op</code></td>
 <td><strong>required</strong></td>
-<td>element-wise op (choices: <code>add</code>, <code>divide</code>, <code>maximum</code>, <code>minimum</code>, <code>multiply</code>, <code>subtract</code>)</td>
+<td>element-wise binary operation (choices: <code>add</code>, <code>divide</code>, <code>maximum</code>, <code>minimum</code>, <code>multiply</code>, <code>subtract</code>)</td>
 </tr>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15774,8 +15773,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-analysis-extract-series"><a class="toclink" href="#pyramids-mesh-analysis-extract-series"><code>pyramids mesh analysis extract-series</code></a><a class="headerlink" href="#pyramids-mesh-analysis-extract-series" title="Permanent link">#</a></h4>
 <p>a variable's series at each feature, as CSV</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}]
-<a id="__codelineno-80-2" name="__codelineno-80-2" href="#__codelineno-80-2"></a>                                      [--overwrite] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}] [--overwrite] file
+<a id="__codelineno-80-2" name="__codelineno-80-2" href="#__codelineno-80-2"></a>                                      output
 </code></pre></div>
 <table>
 <thead>
@@ -15815,7 +15814,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td><strong>required</strong></td>
-<td>mesh variable to act on; defaults to the only data variable</td>
+<td>variable to act on</td>
 </tr>
 <tr>
 <td><code>--layout</code></td>
@@ -16343,7 +16342,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to operate on (default: the only data variable) (carried as a column)</td>
+<td>variable to carry as a column (default: none)</td>
 </tr>
 <tr>
 <td><code>--location</code></td>
@@ -16353,7 +16352,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR driver (default: inferred from the extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -16399,7 +16398,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to operate on (default: the only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--cell-size</code></td>
@@ -16465,7 +16464,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to operate on (default: the only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -16511,7 +16510,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to operate on (default: the only data variable) (the face field to dissolve by)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--decimals</code></td>
@@ -16521,7 +16520,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR driver (default: inferred from the extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -16577,7 +16576,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to operate on (default: the only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -16623,7 +16622,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR driver (default: inferred from the extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -16711,7 +16710,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace --output if it exists</td>
+<td>replace --output if it already exists</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
@@ -16762,7 +16761,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -16808,7 +16807,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -16854,7 +16853,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -16900,7 +16899,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--overwrite</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>replace the output if it already exists</td>
 </tr>
 </tbody>
 </table>
@@ -17141,7 +17140,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to convert (default: every one that declares a unit)</td>
 </tr>
 </tbody>
 </table>
@@ -17187,7 +17186,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--max-distance</code></td>
@@ -17243,7 +17242,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 </tbody>
 </table>
@@ -17498,7 +17497,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--no-weights</code></td>
@@ -17821,7 +17820,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>mesh variable to histogram (default: the only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--bins</code></td>
@@ -18519,7 +18518,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>variable to act on (default: the mesh's only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 </tbody>
 </table>
@@ -18576,7 +18575,7 @@ and it prints a notice to stderr.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>variable to act on (default: the mesh's only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 </tbody>
 </table>
@@ -19128,7 +19127,7 @@ faces inside a bounding box, and prints a notice to stderr.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>variable to act on (default: the mesh's only data variable)</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 </tbody>
 </table>

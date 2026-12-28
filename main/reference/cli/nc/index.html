@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -12325,6 +12325,27 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <table>
 <thead>
 <tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>required</td>
+<td>NetCDF path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination path (.nc keeps it a NetCDF)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
 <th>option</th>
 <th></th>
 <th>description</th>
@@ -12339,7 +12360,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--var</code></td>
 <td>optional</td>
-<td>variable to sort; required only when the file has more than one</td>
+<td>variable to act on; needed only when there are several</td>
 </tr>
 <tr>
 <td><code>--descending</code></td>

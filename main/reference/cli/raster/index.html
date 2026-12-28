@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10859,7 +10859,7 @@ suggestion.</p>
 <tr>
 <td><code>--bands</code></td>
 <td>optional</td>
-<td>zero-based band indices to animate, in order (default: all, &gt;= 2)</td>
+<td>0-based band indices to animate, in order (default: all, &gt;= 2)</td>
 </tr>
 <tr>
 <td><code>--interval</code></td>
@@ -11174,7 +11174,9 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 </table>
 <h4 id="pyramids-raster-contour"><a class="toclink" href="#pyramids-raster-contour"><code>pyramids raster contour</code></a><a class="headerlink" href="#pyramids-raster-contour" title="Permanent link">#</a></h4>
 <p>trace iso-value contours into a vector file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE] [--band BAND] [--attribute ATTRIBUTE] [--polygonize] [--driver DRIVER] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids raster contour [-h] (--interval INTERVAL | --fixed-levels FIXED_LEVELS [FIXED_LEVELS ...]) [--base BASE]
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>                        [--attribute ATTRIBUTE] [--polygonize] [--band BAND] [--driver DRIVER] [--overwrite] input
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>                        output
 </code></pre></div>
 <table>
 <thead>
@@ -11222,11 +11224,6 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 <td>level the interval is anchored to (default: 0)</td>
 </tr>
 <tr>
-<td><code>--band</code></td>
-<td>optional</td>
-<td>zero-based band index (default: 0)</td>
-</tr>
-<tr>
 <td><code>--attribute</code></td>
 <td>optional</td>
 <td>elevation attribute name (default: elev)</td>
@@ -11237,9 +11234,14 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 <td>emit filled polygons between levels instead of lines</td>
 </tr>
 <tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>0-based band index (default: 0)</td>
+</tr>
+<tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR vector driver (default: inferred from the output extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -11832,7 +11834,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index</td>
+<td>0-based band index</td>
 </tr>
 <tr>
 <td><code>--exclude-value</code></td>
@@ -12224,12 +12226,12 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--reference-band</code></td>
 <td>optional</td>
-<td>zero-based band of the reference (default: same as --band)</td>
+<td>0-based band of the reference (default: same as --band)</td>
 </tr>
 <tr>
 <td><code>--bins</code></td>
@@ -12412,7 +12414,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--bands</code></td>
 <td>optional</td>
-<td>zero-based multispectral bands to sharpen (default: all)</td>
+<td>0-based multispectral bands to sharpen (default: all)</td>
 </tr>
 <tr>
 <td><code>--nodata</code></td>
@@ -12473,7 +12475,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -12519,7 +12521,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band (default 0)</td>
+<td>0-based band (default 0)</td>
 </tr>
 <tr>
 <td><code>--bins</code></td>
@@ -12611,7 +12613,8 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </table>
 <h4 id="pyramids-raster-proximity"><a class="toclink" href="#pyramids-raster-proximity"><code>pyramids raster proximity</code></a><a class="headerlink" href="#pyramids-raster-proximity" title="Permanent link">#</a></h4>
 <p>distance-to-target raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids raster proximity [-h] [--band BAND] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}] [--max-distance MAX_DISTANCE] [--nodata NODATA] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>pyramids raster proximity [-h] [--target-values TARGET_VALUES [TARGET_VALUES ...]] [--distance-units {GEO,PIXEL}]
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>                          [--max-distance MAX_DISTANCE] [--nodata NODATA] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -12644,11 +12647,6 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </thead>
 <tbody>
 <tr>
-<td><code>--band</code></td>
-<td>optional</td>
-<td>zero-based band index (default: 0)</td>
-</tr>
-<tr>
 <td><code>--target-values</code></td>
 <td>optional</td>
 <td>pixel values that count as targets (default: every non-zero pixel)</td>
@@ -12667,6 +12665,11 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <td><code>--nodata</code></td>
 <td>optional</td>
 <td>no-data value, also filling pixels beyond --max-distance</td>
+</tr>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13298,7 +13301,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--output</code></td>
@@ -13354,7 +13357,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13405,7 +13408,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13456,7 +13459,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13502,17 +13505,17 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <tr>
 <td><code>--azimuth</code></td>
 <td>optional</td>
-<td>light azimuth in degrees</td>
+<td>light azimuth in degrees (default: 315)</td>
 </tr>
 <tr>
 <td><code>--altitude</code></td>
 <td>optional</td>
-<td>light altitude in degrees</td>
+<td>light altitude in degrees (default: 45)</td>
 </tr>
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default: 0)</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13523,7 +13526,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </table>
 <h4 id="pyramids-raster-sieve"><a class="toclink" href="#pyramids-raster-sieve"><code>pyramids raster sieve</code></a><a class="headerlink" href="#pyramids-raster-sieve" title="Permanent link">#</a></h4>
 <p>drop pixel clumps below a size threshold</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness {4,8}] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>pyramids raster sieve [-h] --threshold THRESHOLD [--connectedness {4,8}] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13561,14 +13564,14 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 <td>minimum clump size in pixels</td>
 </tr>
 <tr>
-<td><code>--band</code></td>
-<td>optional</td>
-<td>zero-based band index (default: 0)</td>
-</tr>
-<tr>
 <td><code>--connectedness</code></td>
 <td>optional</td>
 <td>pixel connectivity: 4 (default) or 8 (choices: <code>4</code>, <code>8</code>)</td>
+</tr>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -13579,7 +13582,7 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </table>
 <h4 id="pyramids-raster-slope"><a class="toclink" href="#pyramids-raster-slope"><code>pyramids raster slope</code></a><a class="headerlink" href="#pyramids-raster-slope" title="Permanent link">#</a></h4>
 <p>surface slope of a DEM</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrite] input output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>pyramids raster slope [-h] [--units {degrees,radians}] [--band BAND] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>
@@ -13612,14 +13615,14 @@ sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no d
 </thead>
 <tbody>
 <tr>
-<td><code>--band</code></td>
-<td>optional</td>
-<td>zero-based band index (default: 0)</td>
-</tr>
-<tr>
 <td><code>--units</code></td>
 <td>optional</td>
 <td>slope units (default: degrees) (choices: <code>degrees</code>, <code>radians</code>)</td>
+</tr>
+<tr>
+<td><code>--band</code></td>
+<td>optional</td>
+<td>0-based band index (default: 0)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -14954,7 +14957,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index</td>
+<td>0-based band index</td>
 </tr>
 <tr>
 <td><code>--driver</code></td>
@@ -15692,7 +15695,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--bands</code></td>
 <td>optional</td>
-<td>zero-based band indices to include (default: all)</td>
+<td>0-based band indices to include (default: all)</td>
 </tr>
 <tr>
 <td><code>--dropna</code></td>
@@ -15743,7 +15746,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default 0)</td>
+<td>0-based band index (default 0)</td>
 </tr>
 <tr>
 <td><code>--cmap</code></td>
@@ -15799,12 +15802,12 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based band index (default 0)</td>
+<td>0-based band index (default 0)</td>
 </tr>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR vector driver (default: inferred from the extension)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
@@ -15972,7 +15975,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--band</code></td>
 <td>optional</td>
-<td>zero-based elevation band (default 0)</td>
+<td>0-based elevation band (default 0)</td>
 </tr>
 <tr>
 <td><code>--tiles</code></td>
@@ -16033,7 +16036,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <tr>
 <td><code>--bands</code></td>
 <td>optional</td>
-<td>zero-based band indices to include (default: all)</td>
+<td>0-based band indices to include (default: all)</td>
 </tr>
 <tr>
 <td><code>--overwrite</code></td>

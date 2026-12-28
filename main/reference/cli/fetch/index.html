@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4212,6 +4212,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#credentials" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credentials
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#core-verbs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8006,6 +8017,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#credentials" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credentials
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#core-verbs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8122,11 +8144,23 @@ suggestion.</p>
 <li><code>wms</code> — render a WMS map window to a raster</li>
 <li><code>wmts</code> — crop a WMTS tile-pyramid window to a raster</li>
 </ul>
+<h2 id="credentials"><a class="toclink" href="#credentials">Credentials</a><a class="headerlink" href="#credentials" title="Permanent link">#</a></h2>
+<p>A service behind HTTP Basic auth takes <code>--auth USER PASSWORD</code>. To keep the password out of the shell history, put it in
+a <code>pyramids.yaml</code> instead, next to any other option you do not want to repeat:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">fetch</span><span class="p">:</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">wcs</span><span class="p">:</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">auth</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"user"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"password"</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">120</span>
+</code></pre></div>
+<p>The entry belongs to the command, not to a host: <code>pyramids fetch wcs</code> sends these credentials to every endpoint it is
+given. Run it with <code>pyramids --no-config fetch wcs ...</code> for a service that should not see them.</p>
 <h2 id="core-verbs"><a class="toclink" href="#core-verbs">Core verbs</a><a class="headerlink" href="#core-verbs" title="Permanent link">#</a></h2>
 <p>Reached directly as <code>pyramids fetch &lt;verb&gt;</code>.</p>
 <h4 id="pyramids-fetch-ogc-coverages"><a class="toclink" href="#pyramids-fetch-ogc-coverages"><code>pyramids fetch ogc-coverages</code></a><a class="headerlink" href="#pyramids-fetch-ogc-coverages" title="Permanent link">#</a></h4>
 <p>read an OGC API Coverages subset to a raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pyramids fetch ogc-coverages [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--overwrite] endpoint output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids fetch ogc-coverages [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>                             --bbox MINX MINY MAXX MAXY [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS]
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>                             [--output-crs OUTPUT_CRS] [--resample RESAMPLE] endpoint output
 </code></pre></div>
 <table>
 <thead>
@@ -8159,6 +8193,21 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>--auth</code></td>
+<td>optional</td>
+<td>credentials for HTTP Basic auth; the config file can hold them instead</td>
+</tr>
+<tr>
+<td><code>--timeout</code></td>
+<td>optional</td>
+<td>HTTP timeout in seconds (default: 60)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
 <td><code>--coverage</code></td>
 <td><strong>required</strong></td>
 <td>coverage identifier</td>
@@ -8166,17 +8215,17 @@ suggestion.</p>
 <tr>
 <td><code>--bbox</code></td>
 <td><strong>required</strong></td>
-<td>request window (lon/lat unless --crs says otherwise)</td>
+<td>request window, in lon/lat</td>
 </tr>
 <tr>
 <td><code>--resolution</code></td>
 <td>optional</td>
-<td>approximate pixel size in the coverage's native CRS units</td>
+<td>output pixel size in the coverage's native CRS units, approximately</td>
 </tr>
 <tr>
 <td><code>--coverage-crs</code></td>
 <td>optional</td>
-<td>coverage CRS when the service omits one</td>
+<td>coverage CRS when the service omits one or names an unknown one</td>
 </tr>
 <tr>
 <td><code>--output-crs</code></td>
@@ -8188,16 +8237,14 @@ suggestion.</p>
 <td>optional</td>
 <td>resampling method (default: nearest)</td>
 </tr>
-<tr>
-<td><code>--overwrite</code></td>
-<td>optional</td>
-<td>replace the output if it exists</td>
-</tr>
 </tbody>
 </table>
 <h4 id="pyramids-fetch-wcs"><a class="toclink" href="#pyramids-fetch-wcs"><code>pyramids fetch wcs</code></a><a class="headerlink" href="#pyramids-fetch-wcs" title="Permanent link">#</a></h4>
 <p>pull a WCS coverage window to a raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids fetch wcs [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--crs CRS] [--overwrite] url output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids fetch wcs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --coverage COVERAGE
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>                   --bbox MINX MINY MAXX MAXY [--crs CRS] [--resolution RESOLUTION] [--coverage-crs COVERAGE_CRS]
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>                   [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--wcs-format WCS_FORMAT] [--version VERSION]
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>                   endpoint output
 </code></pre></div>
 <table>
 <thead>
@@ -8209,7 +8256,7 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>url</code></td>
+<td><code>endpoint</code></td>
 <td>required</td>
 <td>WCS endpoint URL</td>
 </tr>
@@ -8230,6 +8277,21 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>--auth</code></td>
+<td>optional</td>
+<td>credentials for HTTP Basic auth; the config file can hold them instead</td>
+</tr>
+<tr>
+<td><code>--timeout</code></td>
+<td>optional</td>
+<td>HTTP timeout in seconds (default: 60)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
 <td><code>--coverage</code></td>
 <td><strong>required</strong></td>
 <td>coverage identifier</td>
@@ -8237,23 +8299,50 @@ suggestion.</p>
 <tr>
 <td><code>--bbox</code></td>
 <td><strong>required</strong></td>
-<td>request window (lon/lat unless --crs says otherwise)</td>
+<td>request window, in the CRS of --crs</td>
 </tr>
 <tr>
 <td><code>--crs</code></td>
 <td>optional</td>
-<td>bbox CRS (default: the service default)</td>
+<td>CRS of --bbox (default: EPSG:4326)</td>
 </tr>
 <tr>
-<td><code>--overwrite</code></td>
+<td><code>--resolution</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>output pixel size in units of --output-crs, or of the coverage's own CRS without it</td>
+</tr>
+<tr>
+<td><code>--coverage-crs</code></td>
+<td>optional</td>
+<td>coverage CRS when the service omits one or names an unknown one</td>
+</tr>
+<tr>
+<td><code>--output-crs</code></td>
+<td>optional</td>
+<td>reproject the result to this CRS</td>
+</tr>
+<tr>
+<td><code>--resample</code></td>
+<td>optional</td>
+<td>resampling method (default: nearest)</td>
+</tr>
+<tr>
+<td><code>--wcs-format</code></td>
+<td>optional</td>
+<td>GDAL PreferredFormat of the response (default: chosen by GDAL)</td>
+</tr>
+<tr>
+<td><code>--version</code></td>
+<td>optional</td>
+<td>protocol version to request, e.g. 1.0.0</td>
 </tr>
 </tbody>
 </table>
 <h4 id="pyramids-fetch-wfs"><a class="toclink" href="#pyramids-fetch-wfs"><code>pyramids fetch wfs</code></a><a class="headerlink" href="#pyramids-fetch-wfs" title="Permanent link">#</a></h4>
 <p>pull WFS features to a vector file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids fetch wfs [-h] --typename TYPENAME [--bbox MINX MINY MAXX MAXY] [--driver DRIVER] [--overwrite] url output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids fetch wfs [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --typename TYPENAME
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>                   [--bbox MINX MINY MAXX MAXY] [--output-crs OUTPUT_CRS] [--driver DRIVER] [--version VERSION]
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>                   endpoint output
 </code></pre></div>
 <table>
 <thead>
@@ -8265,7 +8354,7 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>url</code></td>
+<td><code>endpoint</code></td>
 <td>required</td>
 <td>WFS endpoint URL</td>
 </tr>
@@ -8286,6 +8375,21 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>--auth</code></td>
+<td>optional</td>
+<td>credentials for HTTP Basic auth; the config file can hold them instead</td>
+</tr>
+<tr>
+<td><code>--timeout</code></td>
+<td>optional</td>
+<td>HTTP timeout in seconds (default: 60)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
 <td><code>--typename</code></td>
 <td><strong>required</strong></td>
 <td>feature type name</td>
@@ -8293,23 +8397,30 @@ suggestion.</p>
 <tr>
 <td><code>--bbox</code></td>
 <td>optional</td>
-<td>request window (lon/lat unless --crs says otherwise)</td>
+<td>request window, in the layer's own CRS (often, but not always, lon/lat)</td>
+</tr>
+<tr>
+<td><code>--output-crs</code></td>
+<td>optional</td>
+<td>reproject the result to this CRS</td>
 </tr>
 <tr>
 <td><code>--driver</code></td>
 <td>optional</td>
-<td>OGR driver (default: geojson)</td>
+<td>OGR driver (default: inferred from extension)</td>
 </tr>
 <tr>
-<td><code>--overwrite</code></td>
+<td><code>--version</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>protocol version to request, e.g. 1.0.0</td>
 </tr>
 </tbody>
 </table>
 <h4 id="pyramids-fetch-wms"><a class="toclink" href="#pyramids-fetch-wms"><code>pyramids fetch wms</code></a><a class="headerlink" href="#pyramids-fetch-wms" title="Permanent link">#</a></h4>
 <p>render a WMS map window to a raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids fetch wms [-h] --layers LAYERS --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION) [--overwrite] url output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids fetch wms [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layers LAYERS
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>                   --bbox MINX MINY MAXX MAXY [--crs CRS] (--size W H | --resolution RESOLUTION)
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>                   [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--version VERSION] endpoint output
 </code></pre></div>
 <table>
 <thead>
@@ -8321,7 +8432,7 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>url</code></td>
+<td><code>endpoint</code></td>
 <td>required</td>
 <td>WMS endpoint URL</td>
 </tr>
@@ -8342,6 +8453,21 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>--auth</code></td>
+<td>optional</td>
+<td>credentials for HTTP Basic auth; the config file can hold them instead</td>
+</tr>
+<tr>
+<td><code>--timeout</code></td>
+<td>optional</td>
+<td>HTTP timeout in seconds (default: 60)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
 <td><code>--layers</code></td>
 <td><strong>required</strong></td>
 <td>WMS layer name</td>
@@ -8349,12 +8475,12 @@ suggestion.</p>
 <tr>
 <td><code>--bbox</code></td>
 <td><strong>required</strong></td>
-<td>request window (lon/lat unless --crs says otherwise)</td>
+<td>request window, in the CRS of --crs</td>
 </tr>
 <tr>
 <td><code>--crs</code></td>
 <td>optional</td>
-<td>request CRS (default: the service default)</td>
+<td>CRS of --bbox (default: EPSG:4326)</td>
 </tr>
 <tr>
 <td><code>--size</code></td>
@@ -8364,18 +8490,31 @@ suggestion.</p>
 <tr>
 <td><code>--resolution</code></td>
 <td>optional</td>
-<td>output cell size in CRS units</td>
+<td>output pixel size in units of --crs</td>
 </tr>
 <tr>
-<td><code>--overwrite</code></td>
+<td><code>--output-crs</code></td>
 <td>optional</td>
-<td>replace the output if it exists</td>
+<td>reproject the result to this CRS</td>
+</tr>
+<tr>
+<td><code>--resample</code></td>
+<td>optional</td>
+<td>resampling method (default: nearest)</td>
+</tr>
+<tr>
+<td><code>--version</code></td>
+<td>optional</td>
+<td>protocol version to request, e.g. 1.0.0</td>
 </tr>
 </tbody>
 </table>
 <h4 id="pyramids-fetch-wmts"><a class="toclink" href="#pyramids-fetch-wmts"><code>pyramids fetch wmts</code></a><a class="headerlink" href="#pyramids-fetch-wmts" title="Permanent link">#</a></h4>
 <p>crop a WMTS tile-pyramid window to a raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids fetch wmts [-h] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET] [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE] [--overwrite] endpoint output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids fetch wmts [-h] [--auth USER PASSWORD] [--timeout TIMEOUT] [--overwrite] --layer LAYER
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>                    --bbox MINX MINY MAXX MAXY [--crs CRS] [--tile-matrix-set TILE_MATRIX_SET]
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>                    [--resolution RESOLUTION] [--layer-crs LAYER_CRS] [--output-crs OUTPUT_CRS] [--resample RESAMPLE]
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>                    endpoint output
 </code></pre></div>
 <table>
 <thead>
@@ -8408,6 +8547,21 @@ suggestion.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>--auth</code></td>
+<td>optional</td>
+<td>credentials for HTTP Basic auth; the config file can hold them instead</td>
+</tr>
+<tr>
+<td><code>--timeout</code></td>
+<td>optional</td>
+<td>HTTP timeout in seconds (default: 60)</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
 <td><code>--layer</code></td>
 <td><strong>required</strong></td>
 <td>WMTS layer identifier</td>
@@ -8415,7 +8569,7 @@ suggestion.</p>
 <tr>
 <td><code>--bbox</code></td>
 <td><strong>required</strong></td>
-<td>request window (lon/lat unless --crs says otherwise)</td>
+<td>request window, in the CRS of --crs</td>
 </tr>
 <tr>
 <td><code>--crs</code></td>
@@ -8446,11 +8600,6 @@ suggestion.</p>
 <td><code>--resample</code></td>
 <td>optional</td>
 <td>resampling method (default: nearest)</td>
-</tr>
-<tr>
-<td><code>--overwrite</code></td>
-<td>optional</td>
-<td>replace the output if it exists</td>
 </tr>
 </tbody>
 </table>
