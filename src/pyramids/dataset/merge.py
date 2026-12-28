@@ -1913,6 +1913,33 @@ def merge_rasters(
             nothing.
 
     Examples:
+        - The bands keep the names that the tiles agree on, so the mosaic can be read by
+          them:
+            ```python
+            >>> import tempfile
+            >>> import numpy as np
+            >>> from pyramids.dataset import Dataset, GeoReference
+            >>> from pyramids.dataset.merge import merge_rasters
+            >>> folder = tempfile.TemporaryDirectory()
+            >>> tiles = [f"{folder.name}/west.tif", f"{folder.name}/east.tif"]
+            >>> for path, west in zip(tiles, (0.0, 2.0)):
+            ...     tile = Dataset.from_array(
+            ...         np.full((2, 2, 2), west),
+            ...         geo_ref=GeoReference(top_left_corner=(west, 2.0), cell_size=1.0, epsg=4326),
+            ...     )
+            ...     tile.band_names = ["B04", "B08"]
+            ...     tile.io.to_file(path)
+            ...     tile.close()
+            >>> merge_rasters(tiles, f"{folder.name}/mosaic.tif", method="max")
+            >>> mosaic = Dataset.read_file(f"{folder.name}/mosaic.tif")
+            >>> mosaic.band_names
+            ['B04', 'B08']
+            >>> mosaic.io.read_array(band=0)[0].tolist()
+            [0.0, 0.0, 2.0, 2.0]
+            >>> mosaic.close()
+            >>> folder.cleanup()
+
+            ```
         - Mosaic two tiles, keeping the larger value wherever they overlap:
             ```python
             >>> from pyramids.dataset.merge import merge_rasters
