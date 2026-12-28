@@ -144,8 +144,7 @@ def test_the_bbox_is_the_extent_of_the_raster(name, options):
 def test_a_world_map_covers_every_longitude(epsg):
     """The corners of an Equal Earth world map lie outside the globe, and its item is still global."""
     raster = _raster(-17243959.06, 8392927.6, 839292.76, epsg, np.ones((20, 41)))
-    west, _, east, _ = _item(raster, "bbox")["bbox"]
-    assert (west, east) == (-180.0, 180.0)
+    assert _item(raster, "bbox")["bbox"][::2] == [-180.0, 180.0]
 
 
 @pytest.mark.parametrize("options", ["data", "densified"])
@@ -192,7 +191,7 @@ def test_a_rectangle_around_the_pole_keeps_its_item(epsg, west, north, shape_, b
     """A raster that holds the pole away from its centre is described as it was before #2071."""
     raster = _raster(west, north, 25000.0, epsg, np.ones(shape_))
     published = _item(raster, "bbox")["bbox"]
-    assert (published[0], published[2]) == pytest.approx(bbox, abs=1e-5)
+    assert published[::2] == pytest.approx(bbox, abs=1e-5)
 
 
 def test_a_gap_close_to_a_long_edge_can_be_cut():
@@ -249,7 +248,7 @@ def test_the_point_that_decides_around_the_pole(epsg, west, north, size, densify
     raster = _raster(west, north, size, epsg, np.ones((2, 2)))
     footprint = Footprint(mode="data", densify=densify)
     item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
-    assert (item["bbox"][0], item["bbox"][2]) == pytest.approx(bbox, abs=1e-5)
+    assert item["bbox"][::2] == pytest.approx(bbox, abs=1e-5)
 
 
 def test_an_outline_wider_than_two_turns_keeps_all_its_cells():
