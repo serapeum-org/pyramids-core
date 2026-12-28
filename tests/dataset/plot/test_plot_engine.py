@@ -455,8 +455,9 @@ class TestRenderArrayKwargRouting:
 
         Test scenario:
             The animate lift derives its key set from cleopatra's Animation, so a sentinel for
-            each field except ``data_getter`` (sourced from the mode) must land on the playback
-            object and leave none loose — a drift guard that also covers ``cell_value_text_colors``.
+            each field except `data_getter` (sourced from the mode) must land on the playback
+            object and leave none loose — a drift guard that also covers `cell_value_text_colors`.
+            `interval` is checked on the way, so its sentinel is a number.
         """
         fake_cls, _, _, animate, _, _ = self._capture_calls()
         field_names = [
@@ -464,7 +465,7 @@ class TestRenderArrayKwargRouting:
             for f in dataclasses.fields(_cleo_array.Animation)
             if f.name != "data_getter"
         ]
-        extras = {name: f"<{name}>" for name in field_names}
+        extras = {name: f"<{name}>" for name in field_names} | {"interval": 1234}
         with patch("cleopatra.glyphs.gridded.array_glyph.ArrayGlyph", new=fake_cls):
             render_array(
                 arr=np.zeros((3, 4, 4), dtype="float32"),
@@ -475,7 +476,7 @@ class TestRenderArrayKwargRouting:
             )
         playback = animate["playback"]
         for name in field_names:
-            assert getattr(playback, name) == f"<{name}>", (
+            assert getattr(playback, name) == extras[name], (
                 f"Animation.{name} must be lifted onto playback; got {getattr(playback, name)!r}"
             )
             assert name not in animate, (
