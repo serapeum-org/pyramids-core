@@ -269,6 +269,21 @@ class TestSearch:
             f"fields should default to None: {client.search_kwargs}"
         )
 
+    def test_an_error_while_reading_the_results_is_left_alone(self):
+        """Reading the items sends requests, so its errors are not about the query."""
+        client = _FakeClient()
+        error = Exception("connection lost")
+
+        def lose_connection():
+            raise error
+
+        client.search = lambda **kwargs: types.SimpleNamespace(
+            item_collection=lose_connection
+        )
+        with pytest.raises(Exception) as caught:
+            search(client, "c")
+        assert caught.value is error
+
 
 class TestItemSearch:
     """Tests for item_search(), the lazy counterpart exposing paging."""
