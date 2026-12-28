@@ -162,8 +162,9 @@ A collection moves from "file-backed + usable from both paths" to
 ## Analytics along time
 
 `dc.series` holds everything that works along the time axis: the reductions (`mean`, `reduce`, `resample`, `groupby`),
-the selectors (`first`, `last`, `iloc`, `head`, `tail`) and 27 analytics, which are computed for each pixel.
-`dc.cumsum()` and `dc.series.cumsum()` are the same call.
+the selectors (`first`, `last`, `iloc`, `head`, `tail`) and 27 analytics. The analytics are computed for each pixel,
+apart from `dropna` and `pad`, which remove and add whole timesteps. `dc.cumsum()` and `dc.series.cumsum()` are the same
+call.
 
 What comes back depends on what the analytic does to the time axis:
 
