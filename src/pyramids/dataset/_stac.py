@@ -99,7 +99,6 @@ from pyramids.dataset.stac_options import (
     ReadTolerance,
     StacExtensions,
 )
-from pyramids.feature.bbox import normalise_longitude
 from pyramids.utm import utm_epsg
 
 if TYPE_CHECKING:
@@ -3396,25 +3395,6 @@ def _split_at_seam(
     return result
 
 
-def _rounded_bounds(geom: Any, precision: int) -> list[float]:
-    """Return a geometry's `[w, s, e, n]` bbox, rounded.
-
-    Args:
-        geom: Any shapely geometry.
-        precision: Decimal places to round each ordinate to.
-
-    Returns:
-        The bbox as four plain, rounded floats.
-    """
-    coords = shapely.get_coordinates(geom)
-    return [
-        round(float(coords[:, 0].min()), precision),
-        round(float(coords[:, 1].min()), precision),
-        round(float(coords[:, 0].max()), precision),
-        round(float(coords[:, 1].max()), precision),
-    ]
-
-
 def _whole_turn(geom: Any) -> Any:
     """Fold a geometry that is a whole turn wide or wider into `[-180, 180]`.
 
@@ -3435,28 +3415,9 @@ def _whole_turn(geom: Any) -> Any:
     return shapely.union_all(parts)
 
 
-def _flat_footprint(
-    outline: Any, bbox: list[float], precision: int
-) -> tuple[dict[str, Any], list[float]]:
-    """Bring an outline without area into range, vertex by vertex.
-
-    A raster that is small for the number of decimals can round to a line or a point.
-    There is nothing to cut then, but its bbox can still cross the antimeridian.
-
-    Args:
-        outline: The outline in lon/lat, with longitudes that may run past +/-180.
-        bbox: Its `[w, s, e, n]` bbox.
-        precision: Decimal places to round the emitted coordinates to.
-
-    Returns:
-        The `(geometry, bbox)` with every longitude from -180 up to 180.
-    """
-    west, south, east, north = bbox
-    geom = shapely.transform(
-        outline, lambda c: np.column_stack([(c[:, 0] + 180.0) % 360.0 - 180.0, c[:, 1]])
-    )
-    in_range = normalise_longitude((west, south, east, north))
-    return _geojson_geometry(geom, precision), [round(v, precision) for v in in_range]
+def _turns_into_range(lon: Any) -> Any:
+    """The whole turns that bring a longitude, or each of an array, to -180 up to 180."""
+    return -360.0 * np.floor((lon + 180.0) / 360.0)
 
 
 def _split_antimeridian(
@@ -3485,32 +3446,42 @@ def _split_antimeridian(
         `west > east` when the footprint crosses the antimeridian. A footprint with a
         vertex that could not be reprojected comes back as it is.
     """
-    west, _, east, _ = bbox
+    west, south, east, north = bbox
     result = (geometry, bbox)
     if (west < -180.0 or east > 180.0) and math.isfinite(east - west):
         outline = shape(geometry)
         geom = _repaired(outline)
+        # The box is that of the whole outline. The repair drops the parts that are too
+        # small for the number of decimals, because they have no area to cut.
+        offset = _turns_into_range(west)
+        west, east = west + offset, east + offset
+        split = None
         if geom.is_empty:
-            result = _flat_footprint(outline, bbox, precision)
-        else:
-            # Measured again, because the repair drops the parts without area.
+            geom = shapely.transform(
+                outline,
+                lambda c: np.column_stack(
+                    [c[:, 0] + _turns_into_range(c[:, 0]), c[:, 1]]
+                ),
+            )
+        # A global grid can fall short of 360 by the rounding of its cell size.
+        elif east - west >= 360.0 - 1e-6:
+            geom = _whole_turn(_shift_lon(geom, offset))
             west, _, east, _ = geom.bounds
-            # Whole turns first, so that the footprint starts inside the range and only
-            # its east side can still be outside.
-            offset = -360.0 * math.floor((west + 180.0) / 360.0)
-            geom = _shift_lon(geom, offset)
-            split = None
-            # A global grid can fall short of 360 by the rounding of its cell size.
-            if east - west >= 360.0 - 1e-6:
-                geom = _whole_turn(geom)
-            elif east + offset > 180.0:
+        else:
+            geom = _shift_lon(geom, _turns_into_range(geom.bounds[0]))
+            if geom.bounds[2] > 180.0:
                 split = _split_at_seam(geom, precision)
-            if split is None:
-                split = (
-                    _geojson_geometry(geom, precision),
-                    _rounded_bounds(geom, precision),
-                )
-            result = split
+        if east > 180.0:
+            east -= 360.0
+        result = (
+            _geojson_geometry(geom, precision) if split is None else split[0],
+            [
+                round(float(west), precision),
+                south,
+                round(float(east), precision),
+                north,
+            ],
+        )
     return result
 
 

@@ -266,6 +266,30 @@ def test_an_outline_that_rounds_to_a_line_still_crosses(mode):
     assert np.abs(_longitudes(item["geometry"])).max() <= 180.0
 
 
+@pytest.mark.parametrize(
+    ("mirrored", "bbox"),
+    [(False, [179.994, -179.996]), (True, [179.996, -179.994])],
+    ids=["patch-in-the-east", "patch-in-the-west"],
+)
+def test_a_patch_that_rounds_to_a_point_stays_in_the_box(mirrored, bbox):
+    """The box is that of all the data, also of a part too small for the number of decimals.
+
+    Test scenario:
+        A block of 400 m on one side of the 180 degree meridian and one cell of 10 m on the other,
+        in three decimals. The cell has no area left, so the geometry shows the block alone.
+    """
+    x, y = Transformer.from_crs(4326, 32760, always_xy=True).transform(180.0, -16.8)
+    cells = np.full((40, 120), GAP)
+    cells[:, :40] = 1.0
+    cells[20, 100] = 1.0
+    raster = _raster(x - 600.0, y, 10.0, 32760, cells[:, ::-1] if mirrored else cells)
+    footprint = Footprint(mode="data", precision=3)
+    item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
+    assert item["bbox"][::2] == bbox
+    assert item["geometry"]["type"] == "Polygon"
+    assert np.abs(_longitudes(item["geometry"])).max() <= 180.0
+
+
 def test_a_gap_close_to_a_long_edge_can_be_cut():
     """An edge that is not densified becomes a chord, and a gap next to it can lie outside.
 
