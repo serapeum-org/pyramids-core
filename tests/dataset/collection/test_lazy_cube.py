@@ -37,7 +37,7 @@ class TestCubeSelection:
         monkeypatch.setattr(
             type(coll), "data", property(lambda self: "DASK"), raising=False
         )
-        cube = coll._cube(lazy=False)
+        cube = coll.series._cube(lazy=False)
         assert isinstance(cube, np.ndarray), "lazy=False must give the eager numpy cube"
         assert cube.shape[0] == 3, "the eager cube stacks every timestep"
 
@@ -45,7 +45,7 @@ class TestCubeSelection:
         """`lazy=None` reads eagerly when no backend is installed, instead of raising."""
         coll = _collection(n=3)
         monkeypatch.setattr(collection_mod, "_lazy_backend_available", lambda: False)
-        cube = coll._cube(lazy=None)
+        cube = coll.series._cube(lazy=None)
         assert isinstance(cube, np.ndarray), "auto falls back to the eager cube"
 
     def test_auto_with_a_backend_uses_the_dask_cube(self, monkeypatch):
@@ -55,7 +55,9 @@ class TestCubeSelection:
         monkeypatch.setattr(
             type(coll), "data", property(lambda self: "DASK"), raising=False
         )
-        assert coll._cube(lazy=None) == "DASK", "auto uses the dask cube when available"
+        assert coll.series._cube(lazy=None) == "DASK", (
+            "auto uses the dask cube when available"
+        )
 
     def test_force_lazy_uses_the_dask_cube(self, monkeypatch):
         """`lazy=True` uses `data` regardless of the availability probe."""
@@ -63,13 +65,13 @@ class TestCubeSelection:
         monkeypatch.setattr(
             type(coll), "data", property(lambda self: "DASK"), raising=False
         )
-        assert coll._cube(lazy=True) == "DASK", "lazy=True forces the dask cube"
+        assert coll.series._cube(lazy=True) == "DASK", "lazy=True forces the dask cube"
 
     def test_force_lazy_without_a_backend_raises(self):
         """`lazy=True` with no backend raises OptionalPackageDoesNotExist (via `data`)."""
         coll = _collection(n=3)
         with pytest.raises(OptionalPackageDoesNotExist):
-            coll._cube(lazy=True)
+            coll.series._cube(lazy=True)
 
 
 class TestRollingLazy:
@@ -140,7 +142,7 @@ class TestBackendProbe:
         coll = _collection(n=3)
         available = collection_mod._lazy_backend_available()
         assert isinstance(available, bool), "the probe never raises; it returns a bool"
-        cube = coll._cube(lazy=None)
+        cube = coll.series._cube(lazy=None)
         if available:
             assert not isinstance(cube, np.ndarray), (
                 "with a backend, auto uses the dask cube"
@@ -196,7 +198,7 @@ class TestWrapSeriesSingleCompute:
                 return self._arr[key]
 
         cube = _CountingCube(base)
-        out = coll._wrap_series(cube, time=None)
+        out = coll.series._wrap_series(cube, time=None)
         assert cube.getitem_calls == 0, (
             "the cube is collapsed once via np.asarray, so per-step slicing hits the numpy result, "
             f"not the lazy cube (got {cube.getitem_calls} per-step accesses)"

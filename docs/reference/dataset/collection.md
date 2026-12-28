@@ -12,6 +12,7 @@ flowchart LR
     DC --> AC["<b>access</b><br/>iloc · head · tail · first · last"]
     DC --> TS["<b>per-timestep ops</b><br/>crop · to_crs · align<br/>apply · overlay · merge"]
     DC --> LZ["<b>lazy cube — Dask</b><br/>data — (time, bands, rows, cols)<br/>mean · sum · min · max · std · var<br/>groupby(labels)"]
+    DC --> SE["<b>analytics along time — dc.series</b><br/>cumsum · rolling · anomaly<br/>mann_kendall · interp · …"]
     DC --> VI["<b>visualize</b><br/>plot"]
     DC --> WR["<b>write</b><br/>to_file (driver=&quot;cog&quot;)<br/>to_zarr · to_netcdf · to_kerchunk"]
 ```
@@ -157,6 +158,31 @@ A collection moves from "file-backed + usable from both paths" to
 * **Time-axis reductions** (mean / sum / std / groupby) and
   **out-of-process writes** (zarr, kerchunk) — Path B. Pickleable
   paths cross dask boundaries; gdal handles cannot.
+
+## Analytics along time
+
+`dc.series` holds everything that works along the time axis: the reductions (`mean`, `reduce`, `resample`, `groupby`),
+the selectors (`first`, `last`, `iloc`, `head`, `tail`) and 27 analytics. The analytics are computed for each pixel,
+apart from `dropna` and `pad`, which remove and add whole timesteps. `dc.cumsum()` and `dc.series.cumsum()` are the same
+call.
+
+What comes back depends on what the analytic does to the time axis:
+
+- **One `Dataset`**, when it consumes the axis: `argmax`, `argmin`, `curvefit`, `harmonic`, `idxmax`, `idxmin`,
+  `integrate`, `mann_kendall`, `polyfit`, `weighted`.
+- **A collection of the same length**: `anomaly`, `bfill`, `cumprod`, `cumsum`, `cumulative_integrate`,
+  `differentiate`, `ffill`, `interpolate_na`, `rank`, `rolling`, `rolling_exp`, `shift`.
+- **A collection of another length**: `diff`, `dropna`, `interp`, `interp_like`, `pad`.
+
+They read the whole stack into memory. `cumprod`, `cumsum`, `diff`, `rolling` and `shift` take `lazy`, and compute over
+`data` when the pyramids-lazy backend is installed.
+
+::: pyramids.dataset.collection._ColSeries
+    options:
+        show_root_heading: true
+        show_source: true
+        heading_level: 3
+        members_order: source
 
 ::: pyramids.dataset.collection.DatasetCollection
     options:

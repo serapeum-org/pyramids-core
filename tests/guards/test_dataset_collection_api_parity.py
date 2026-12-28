@@ -5,8 +5,8 @@ name is on both it should be called the same way on both. Where it is not, the p
 lists is on record below with the reason, so a parameter added to one side fails by name until
 somebody decides about the other.
 
-Most of what is recorded is unfinished work and not a goal: the engines of a collection only call the
-collection's own methods, and the analytics along time have no accessor at all. The target is in
+Much of what is recorded is unfinished work and not a goal: apart from the analytics along time, the
+engines of a collection only call the collection's own methods. The target is in
 `docs/adr/0008-engine-ownership.md`. An entry that no longer holds fails too, so the lists shrink as
 the code moves.
 
@@ -207,36 +207,8 @@ FLAT_DIFFERENCES: dict[str, tuple[list[str], list[str], str]] = {
     ),
 }
 
-#: Methods along the time axis that no accessor offers. They belong on `series` (#2066).
-WITHOUT_ACCESSOR = {
-    "anomaly",
-    "argmax",
-    "argmin",
-    "bfill",
-    "cumprod",
-    "cumsum",
-    "cumulative_integrate",
-    "curvefit",
-    "diff",
-    "differentiate",
-    "dropna",
-    "ffill",
-    "harmonic",
-    "idxmax",
-    "idxmin",
-    "integrate",
-    "interp",
-    "interp_like",
-    "interpolate_na",
-    "mann_kendall",
-    "pad",
-    "polyfit",
-    "rank",
-    "rolling",
-    "rolling_exp",
-    "shift",
-    "weighted",
-}
+#: Methods of a collection that no accessor offers. A new one goes on an engine, so this stays empty.
+WITHOUT_ACCESSOR: set[str] = set()
 
 #: A name that means one thing on a raster and another on a stack.
 COLLISIONS = {
@@ -317,6 +289,21 @@ def test_every_method_of_a_collection_has_an_accessor_except_the_recorded_ones()
     }
     offered = set().union(*map(_public_members, COLLECTION_ENGINES.values()))
     assert methods - offered == WITHOUT_ACCESSOR
+
+
+def test_an_engine_that_owns_a_method_takes_what_the_collection_takes():
+    """Both spellings of one operation: the same parameters, defaults and annotations (#2087)."""
+    owned = {
+        name: str(inspect.signature(getattr(engine, name)))
+        for engine in COLLECTION_ENGINES.values()
+        for name in _public_members(engine)
+        if not _forwards_everything(_parameters(engine, name))
+    }
+    on_the_class = {
+        name: str(inspect.signature(getattr(DatasetCollection, name))) for name in owned
+    }
+    assert owned
+    assert owned == on_the_class
 
 
 def test_a_name_is_on_the_same_accessor_on_both():

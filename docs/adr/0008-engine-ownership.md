@@ -35,6 +35,8 @@ class is unfinished work and not a pattern to copy.
   fails the guard.
 - The 29 of `DatasetCollection` stay until their code moves, which is separate work. The other four were turned round
   in #2059, so the class now calls the engine.
+- The 27 analytics along time, such as `cumsum` and `rolling`, had no accessor. They are implemented on `series` since
+  #2087, and the collection calls them.
 - The direct methods of `NetCDFBase`, such as `nc.sel(...)`, are the other direction, class to engine. They are
   supported and stay. See [where an operation lives](../reference/netcdf/public-api.md).
 
