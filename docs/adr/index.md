@@ -8,6 +8,8 @@ This section collects significant architectural decisions for the pyramids proje
 - ADR-0004: Dependency graphing approach
 - ADR-0005: Versioned documentation strategy
 - ADR-0006: Docker image
+- ADR-0007: Processing registry approach
+- ADR-0008: Which class owns an operation
 
 Each ADR includes context, decision, and consequences. New ADRs should follow the numbering
 convention and be immutable once accepted.

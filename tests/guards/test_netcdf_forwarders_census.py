@@ -1,9 +1,9 @@
 """Which classes repeat an engine's operations as methods of their own (#2033).
 
-`Dataset` reaches an operation through its engine only. `NetCDFBase`, its subclass, also offers
-some directly. That is a supported part of its API and not a leftover to remove, so it is recorded
-here by name. A forwarder added or removed on either class fails, and so does a page that states
-another number.
+`Dataset` reaches an operation through its engine only, except `plot` and `animate`. `NetCDFBase`,
+its subclass, also offers others directly. That is a supported part of its API and not a leftover
+to remove, so it is recorded here by name. A forwarder added or removed on either class fails, and
+so does a page that states another number.
 """
 
 from __future__ import annotations
@@ -95,7 +95,18 @@ FORWARDERS: dict[str, set[str]] = {
     "analysis": {
         "combine",
     },
+    "glyph": {
+        "animate",
+        "plot",
+    },
+    "io": {
+        "read_array",
+        "to_file",
+    },
 }
+
+#: The same for `Dataset`. `plot` is required by the `SpatialObject` protocol.
+DATASET_FORWARDERS: dict[str, set[str]] = {"glyph": {"animate", "plot"}}
 
 
 def _forwarded_to(method: ast.FunctionDef) -> str | None:
@@ -133,9 +144,9 @@ def test_the_netcdf_forwarders_are_the_recorded_ones():
     assert _forwarders(NetCDFBase) == FORWARDERS
 
 
-def test_dataset_has_none():
-    """Its operations are reached through `ds.<engine>` only."""
-    assert _forwarders(Dataset) == {}
+def test_dataset_has_only_the_plotting_two():
+    """Its other operations are reached through `ds.<engine>` only."""
+    assert _forwarders(Dataset) == DATASET_FORWARDERS
 
 
 def test_the_page_states_the_same_numbers():

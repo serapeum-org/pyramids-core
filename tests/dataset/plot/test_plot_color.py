@@ -7,7 +7,7 @@ from pandas import DataFrame
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.dataset.engines import _Analysis
+from pyramids.dataset.engines import _Glyph
 
 pytestmark = pytest.mark.plot
 
@@ -122,11 +122,22 @@ class TestColorRelief:
     @pytest.mark.plot
     def test_process_color_table(self):
 
-        color_table = _Analysis._process_color_table(self.df)
+        color_table = _Glyph._process_color_table(self.df)
         assert isinstance(color_table, DataFrame)
         assert all(color_table.columns == ["values", "red", "green", "blue", "alpha"])
 
     @pytest.mark.plot
+    def test_process_color_table_is_still_on_the_analysis_engine(self):
+        """`digital-rivers` 0.6.0 calls it there, in `Terrain.color_relief`."""
+        dataset = Dataset.from_array(
+            np.ones((2, 2), dtype="uint8"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+        )
+        pd.testing.assert_frame_equal(
+            dataset.analysis._process_color_table(self.df),
+            _Glyph._process_color_table(self.df),
+        )
+
     def test_process_color_table_without_rgb_or_color_raises(self):
         """A colour table lacking both RGB and hex ``color`` columns is rejected.
 
@@ -137,7 +148,7 @@ class TestColorRelief:
         """
         bad = pd.DataFrame({"values": [1, 2, 3]})
         with pytest.raises(ValueError, match="red, green, blue, or color") as exc_info:
-            _Analysis._process_color_table(bad)
+            _Glyph._process_color_table(bad)
         assert "values" in str(exc_info.value), (
             f"error should list the given columns, got: {exc_info.value}"
         )
@@ -330,7 +341,7 @@ class TestPalettePlot:
                 "blue": [255, 0, 0],
             }
         )
-        cmap, bounds = _Analysis._palette_colormap(color_table)
+        cmap, bounds = _Glyph._palette_colormap(color_table)
         assert type(cmap).__name__ == "ListedColormap"
         assert cmap.N == 256
         assert len(bounds) == 4

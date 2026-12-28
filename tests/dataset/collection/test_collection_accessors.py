@@ -5,6 +5,8 @@ Pins P2-8 of the engine-accessor migration: a collection gets its own stack-awar
 ``dc.series`` carries the whole time axis (reduction + selection).
 """
 
+import pickle
+
 import numpy as np
 import pytest
 
@@ -66,3 +68,12 @@ def test_series_head_matches_the_flat_method(cube: DatasetCollection):
     np.testing.assert_array_equal(
         np.asarray(cube.series.head(2)), np.asarray(cube.head(2))
     )
+
+
+def test_an_engine_of_a_collection_from_files_survives_pickling(
+    cube: DatasetCollection,
+):
+    """So does a bound method, which is how a dask graph would carry one to a worker (#2066)."""
+    engine, head = pickle.loads(pickle.dumps((cube.series, cube.series.head)))
+    np.testing.assert_array_equal(engine.head(2), cube.head(2))
+    np.testing.assert_array_equal(head(2), cube.head(2))

@@ -237,6 +237,7 @@ nav:
       - Band Metadata Operations: reference/dataset/band_metadata.md
       - Cell Operations: reference/dataset/cell.md
       - Georeferencing (GCPs & RPCs): reference/dataset/georef.md
+      - Plotting: reference/dataset/glyph.md
       - Merge & stack: reference/dataset/merge.md
       - Window: reference/dataset/window.md
       - Writing a raster driver: reference/dataset/writing-a-raster-driver.md
@@ -341,6 +342,7 @@ nav:
         - ADR-0005 Versioning docs: adr/0005-versioning-docs.md
         - ADR-0006 Docker image: adr/0006-docker-image.md
         - ADR-0007 Processing registry: adr/0007-processing-registry-approach.md
+        - ADR-0008 Engine ownership: adr/0008-engine-ownership.md
 
 extra:
   social:

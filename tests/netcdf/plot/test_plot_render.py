@@ -38,7 +38,7 @@ class TestNetCDFPlotColourForwarding:
         """`robust=True` reaches `Analysis.plot` as `robust=True`."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", robust=True)
         assert mock_plot.call_args.kwargs.get("robust") is True
@@ -47,7 +47,7 @@ class TestNetCDFPlotColourForwarding:
         """`center=0.0` reaches `Analysis.plot` as `center=0.0`."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", center=0.0)
         assert mock_plot.call_args.kwargs.get("center") == pytest.approx(0.0)
@@ -56,7 +56,7 @@ class TestNetCDFPlotColourForwarding:
         """`robust=False` (the default) is NOT forwarded to keep kwargs lean."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m")
         assert "robust" not in mock_plot.call_args.kwargs
@@ -71,7 +71,7 @@ class TestNetCDFPlotColourForwarding:
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
         cbar = {"label": "test"}
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(
                 variable="t2m",
@@ -205,7 +205,7 @@ class TestNetCDFPlotForwardingExtra:
         """``cmap="viridis"`` reaches ``Analysis.plot`` verbatim."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", cmap="viridis")
         assert mock_plot.call_args.kwargs.get("cmap") == "viridis", (
@@ -216,7 +216,7 @@ class TestNetCDFPlotForwardingExtra:
         """``vmin``/``vmax`` are forwarded to the renderer."""
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", vmin=0.0, vmax=1.0)
         kw = mock_plot.call_args.kwargs
@@ -297,7 +297,7 @@ class TestNetCDFPlotAddColorbar:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = SimpleNamespace(cbar=None)
             nc.plot(variable="t2m", colorbar=False)
         kw = mock_plot.call_args.kwargs
@@ -336,7 +336,7 @@ class TestNetCDFPlotContainerBehaviour:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             result = var.plot(variable=var._source_var_name)
         assert result == "ok", (

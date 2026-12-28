@@ -132,7 +132,7 @@ class TestNetCDFPlotLazy:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", selectors=Selectors(time=0))
         kw = mock_plot.call_args.kwargs
@@ -149,7 +149,7 @@ class TestNetCDFPlotLazy:
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
         spec = {"x": 1}
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", selectors=Selectors(time=0), chunks=spec)
         kw = mock_plot.call_args.kwargs
@@ -170,7 +170,9 @@ class TestNetCDFPlotLazy:
         with patch.object(
             type(var), "shape", new_callable=lambda: property(lambda s: large_shape)
         ):
-            with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+            with patch.object(
+                type(var.glyph), "_render_band", autospec=True
+            ) as mock_plot:
                 mock_plot.return_value = "ok"
                 with caplog.at_level("INFO", logger="pyramids.netcdf._plot"):
                     nc.plot(variable="t2m", selectors=Selectors(time=0))
@@ -194,7 +196,9 @@ class TestNetCDFPlotLazy:
         with patch.object(
             type(var), "shape", new_callable=lambda: property(lambda s: large_shape)
         ):
-            with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+            with patch.object(
+                type(var.glyph), "_render_band", autospec=True
+            ) as mock_plot:
                 mock_plot.return_value = "ok"
                 with caplog.at_level("INFO", logger="pyramids.netcdf._plot"):
                     nc.plot(
@@ -254,7 +258,7 @@ class TestNetCDFPlotLazyEdges:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", selectors=Selectors(time=0), chunks="auto")
         kw = mock_plot.call_args.kwargs
@@ -296,7 +300,9 @@ class TestNetCDFPlotLazyEdges:
         with patch.object(
             type(var), "shape", new_callable=lambda: property(lambda s: large_shape)
         ):
-            with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+            with patch.object(
+                type(var.glyph), "_render_band", autospec=True
+            ) as mock_plot:
                 mock_plot.return_value = "ok"
                 with caplog.at_level("INFO", logger="pyramids.netcdf._plot"):
                     nc.plot(variable="t2m", selectors=Selectors(time=0))
@@ -326,7 +332,9 @@ class TestNetCDFPlotLazyEdges:
         with patch.object(
             type(var), "shape", new_callable=lambda: property(lambda s: shape_below)
         ):
-            with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+            with patch.object(
+                type(var.glyph), "_render_band", autospec=True
+            ) as mock_plot:
                 mock_plot.return_value = "ok"
                 with caplog.at_level("INFO", logger="pyramids.netcdf._plot"):
                     nc.plot(variable="t2m", selectors=Selectors(time=0))

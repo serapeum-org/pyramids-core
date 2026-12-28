@@ -61,10 +61,10 @@ flowchart TB
     `pyramids.dataset.merge`. Reduction op dispatcher in
     `pyramids.dataset._reduce_ops`.
 - `pyramids.dataset.engines`
-  - The seven Dataset engine classes: `IO`, `Spatial`, `Bands`, `Analysis`,
-    `Cell`, `Vectorize`, `COG`. Each engine instance lives on the parent
-    `Dataset` (e.g. `ds.spatial`, `ds.io`). Engines hold a `weakref.proxy`
-    back-reference to the Dataset.
+  - The ten `Dataset` engines: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`,
+    `ds.vector`, `ds.cog`, `ds.georef`, `ds.terrain` and `ds.glyph`. Each accessor builds its
+    engine on access, and the engine holds a reference to the dataset. Which class owns an
+    operation is in [ADR-0008](../adr/0008-engine-ownership.md).
 - `pyramids.dataset.cog`
   - COG creation options, validate / write helpers backing `ds.cog`.
 - `pyramids.netcdf`
@@ -192,7 +192,7 @@ classDiagram
   }
   class _Engine {
     <<abstract>>
-    -_ds : weakref.proxy
+    -_ds
   }
   class IO
   class Spatial
@@ -225,8 +225,8 @@ classDiagram
 ```
 
 Notes:
-- Engines hold a `weakref.proxy` back-reference to their Dataset to keep
-  GDAL handle release deterministic on Windows. See
+- An engine holds a reference to its dataset, and the dataset stores no engine, so there is no
+  cycle and a dropped dataset releases its GDAL handle at once. See
   `pyramids.dataset.engines._base._Engine`.
 - The `pyramids.base.*` helpers (CRS, file manager, domain mask, raster
   meta) are used by every concrete class and engine but elided from this

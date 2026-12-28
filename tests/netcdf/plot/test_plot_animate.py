@@ -560,7 +560,7 @@ class TestNetCDFPlotAnimateEdges:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        with patch.object(type(var.analysis), "plot", autospec=True) as mock_plot:
+        with patch.object(type(var.glyph), "_render_band", autospec=True) as mock_plot:
             mock_plot.return_value = "ok"
             nc.plot(variable="t2m", selectors=Selectors(time=0), animate=False)
         kw = mock_plot.call_args.kwargs

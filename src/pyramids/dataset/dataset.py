@@ -64,16 +64,11 @@ from pyramids.base._ogc_options import (
 from pyramids.base._packing import (
     carry_band_packing,
 )
-from pyramids.base._plot_backends import (
-    forward_kwargs,
-    is_colorbar_spec,
-    reject_mpl_only_params,
-    render_via_backend,
-)
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.crs import (
     PROJECTED_AXIS_UNITS,
     VERTICAL_AXIS_NAMES,
@@ -98,7 +93,6 @@ from pyramids.dataset._drivers import (
     select_preempting_driver,
 )
 from pyramids.dataset._ogc_coverages import from_ogc_coverages as _from_ogc_coverages
-from pyramids.dataset._plot_helpers import nonnull_group_kwargs
 from pyramids.dataset._wcs import from_wcs as _from_wcs
 from pyramids.dataset._wms import from_wms as _from_wms
 from pyramids.dataset._wms import from_wmts as _from_wmts
@@ -128,10 +122,9 @@ from pyramids.dataset.ops.rasterize import rasterize_features
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection, create_polygon
 
-# tuple of collaborator attribute names. Used by
-# `Dataset.__init__` to wire the eight collaborators and by
-# `_update_inplace` to re-bind their `_ds` back-references after
-# `__dict__.update` (see audit §3.3).
+# Engine names. They seed the names a plugin accessor may not take, and `_update_inplace`
+# re-binds an engine that was stored on the instance under one of them. The accessors are
+# properties and store none.
 _COLLABORATOR_ATTRS = (
     "io",
     "spatial",
@@ -145,9 +138,7 @@ _COLLABORATOR_ATTRS = (
 
 # Registry of third-party accessors registered via `register_dataset_accessor`
 # (name -> accessor class), plus the set of names a registration must not shadow.
-# `_RESERVED_ACCESSOR_NAMES` is seeded from the built-in engines. Engines are
-# *instance* attributes (set in `__init__`), so they are invisible to
-# `hasattr(Dataset, name)` — the reserved set is how a name clash with them is caught.
+# `_RESERVED_ACCESSOR_NAMES` is seeded from the built-in engines.
 # The NetCDFBase-specific engine names are seeded here too so they are reserved even
 # before `pyramids.netcdf` is imported (that module's circular-import carveout means
 # importing `pyramids.dataset` alone does not pull it in); `pyramids.netcdf` re-adds
@@ -160,12 +151,11 @@ _RESERVED_ACCESSOR_NAMES.update({"interop", "varops", "selection"})
 class _CachedAccessor:
     """Descriptor that lazily builds and caches a registered Dataset accessor.
 
-    Mirrors the pandas/xarray ``CachedAccessor``: a non-data descriptor (``__get__``
-    only) so that once the accessor is cached in the instance ``__dict__`` every
+    Mirrors the pandas/xarray `CachedAccessor`: a non-data descriptor (`__get__`
+    only) so that once the accessor is cached in the instance `__dict__` every
     later lookup is a plain dict hit that never re-enters the descriptor. The
-    accessor receives a :func:`weakref.proxy` of the owning Dataset (matching the
-    engine layer's weak back-reference discipline) so the Dataset ↔ accessor graph
-    stays acyclic and GDAL handles are released promptly.
+    accessor receives a :func:`weakref.proxy` of the owning Dataset, because it is stored on
+    it: the Dataset ↔ accessor graph stays acyclic and GDAL handles are released promptly.
     """
 
     def __init__(self, name: str, accessor_cls: type) -> None:
@@ -231,14 +221,13 @@ def _flush_prior_handle(prev: gdal.Dataset | None, src: gdal.Dataset) -> None:
 
 
 def _accessor_name_conflict(name: str) -> bool:
-    """Whether ``name`` would shadow an existing Dataset (or subclass) attribute.
+    """Whether `name` would shadow an existing Dataset (or subclass) attribute.
 
-    Rejects a name that is a reserved engine name (engines are *instance*
-    attributes set in ``__init__``, so they are invisible to ``hasattr``), or that
-    already exists as a class-level attribute/method/property on `Dataset` **or any
-    of its imported subclasses**. The subclass walk is what catches names defined
-    only on `NetCDFBase` / `Variable` / `NetCDF` (for example ``variable_names`` or
-    ``get_variable``) once ``pyramids.netcdf`` has been imported — checking only
+    Rejects a name that is reserved for an engine, or that already exists as a
+    class-level attribute/method/property on `Dataset` **or any of its imported
+    subclasses**. The subclass walk is what catches names defined
+    only on `NetCDFBase` / `Variable` / `NetCDF` (for example `variable_names` or
+    `get_variable`) once `pyramids.netcdf` has been imported — checking only
     `Dataset` would let such a name register and then shadow-split across the class
     hierarchy.
     """
@@ -1028,13 +1017,12 @@ class Dataset(RasterBase):
     the :class:`~pyramids.netcdf.NetCDFBase` subclass; for temporal stacks of
     rasters use :class:`~pyramids.dataset.DatasetCollection`.
 
-    The public-API families are exposed as collaborator instances
-    (`ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`,
-    `ds.cell`, `ds.vector`, `ds.cog`, `ds.georef`, `ds.terrain`). The thin facade
+    The operations are grouped on engines (`ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`,
+    `ds.cell`, `ds.vector`, `ds.cog`, `ds.georef`, `ds.terrain`, `ds.glyph`). The thin facade
     methods on the Dataset itself were removed at 0.90.0 (#1645), so
-    `ds.spatial.crop(mask)` is the only spelling. Each collaborator holds a
-    weakref proxy back to the Dataset; the proxy keeps GDAL handle
-    release deterministic on Windows.
+    `ds.spatial.crop(mask)` is the only spelling; `plot` and `animate` are the exception.
+    Each accessor builds its engine when it is read, and the Dataset stores none, so there is
+    no reference cycle to delay the release of the GDAL handle.
     """
 
     # Instance attributes assigned outside ``__init__`` — lazily by the io
@@ -1046,9 +1034,9 @@ class Dataset(RasterBase):
     # the runtime values are set where each is produced.
     _backend: str
     # Strong reference to the *source GDAL raster* a warped VRT reads through, kept
-    # so it outlives the VRT. It must not be the pyramids `Dataset`: engines reach
-    # their parent through a `weakref.proxy`, so pinning that would keep nothing
-    # alive. `NetCDFBase.warped_view` carries this across when it re-wraps a view.
+    # so it outlives the VRT. It is the raster and not the pyramids `Dataset`, which
+    # may be closed or re-wrapped on its own while the VRT is still read.
+    # `NetCDFBase.warped_view` carries this across when it re-wraps a view.
     _warp_source: gdal.Dataset | None
     _vsimem_path: str
     _band_dim_name: str | None
@@ -1231,7 +1219,7 @@ class Dataset(RasterBase):
 
     @property
     def glyph(self) -> _Glyph:
-        """Plotting engine (via cleopatra): plot, histogram, vector_field, animate (``ds.glyph``)."""
+        """Plotting engine (via cleopatra): plot, histogram, vector_field, animate (`ds.glyph`)."""
         return _Glyph(self)
 
     def _read_array(self, *args, **kwargs):
@@ -1281,48 +1269,38 @@ class Dataset(RasterBase):
         state across the swap (e.g. NetCDFBase's variable-subset
         attributes) override this method.
 
-        Before the swap, the prior handle (``self._raster``) is
-        ``FlushCache``'d when it differs from ``src``, committing any
+        Before the swap, the prior handle (`self._raster`) is
+        `FlushCache`'d when it differs from `src`, committing any
         buffered writes rather than relying on refcounting alone to
-        finalize the handle once ``__dict__.update`` drops the last
-        reference. The ``prev is not src`` guard skips the no-op case
+        finalize the handle once `__dict__.update` drops the last
+        reference. The `prev is not src` guard skips the no-op case
         where the operation handed back the very handle it was given,
         so the live handle is never flushed and then reused. The flush
-        is best-effort: a ``RuntimeError`` from it (a deferred
+        is best-effort: a `RuntimeError` from it (a deferred
         write/commit failure on the discarded handle) is debug-logged,
         not raised, so it cannot abort an in-place op whose replacement
         raster is already valid — see :func:`_flush_prior_handle`.
 
         This is distinct from the flush in :mod:`pyramids.dataset.ops.io`
-        ``_create_copy_and_reopen``, which flushes the *source* before
-        ``CreateCopy`` so the copy reads committed data — a different
+        `_create_copy_and_reopen`, which flushes the *source* before
+        `CreateCopy` so the copy reads committed data — a different
         purpose from finalizing a handle being dropped. On the
-        ``to_file`` reopen path both run: that source is this method's
-        ``prev`` (``reopened`` is ``src``), so the old handle is flushed
+        `to_file` reopen path both run: that source is this method's
+        `prev` (`reopened` is `src`), so the old handle is flushed
         there and then again here — an accepted idempotent no-op.
 
-        after `__dict__.update`, the collaborators on
-        `self` came from `new.__dict__` and point at the temporary
-        `new` instance, not at `self`. Re-bind every collaborator's
-        `_ds` to `self` so subsequent `self.spatial.crop(...)`
-        calls reach back into `self`, not the discarded `new`.
-
-        Why ``collab._ds = self_proxy`` works despite the slot:
-            ``_Engine`` declares ``__slots__ = ("_ds",)`` (see
-            :mod:`pyramids.dataset.engines._base`). Slots prevent
-            adding *new* attributes to an instance, not reassigning
-            existing ones, so direct rebinding of the single
-            declared slot stays legal. The proxy is freshly built
-            from ``self`` (not pulled from ``new``) so the engines
-            point at the live Dataset after the swap.
+        The accessors (`self.spatial`, ...) build their engine from `self` when they are
+        read, so they see the new raster without more. An engine that was stored on the
+        instance would still point at the discarded `new`, so it is pointed at `self`, by a
+        proxy because a stored one must not make a cycle.
 
         Args:
-            src: The new ``gdal.Dataset`` whose state replaces the
+            src: The new `gdal.Dataset` whose state replaces the
                 current one. If it is the same object as the current
-                ``self._raster`` the prior handle is not flushed.
+                `self._raster` the prior handle is not flushed.
             access: Access mode for the rebuilt instance. Defaults to
-                ``None``, which reuses the dataset's current
-                ``self._access``.
+                `None`, which reuses the dataset's current
+                `self._access`.
         """
         # Flush the handle about to be dropped by the dict swap below (best-effort;
         # skipped when src is that same handle). See `_flush_prior_handle`.
@@ -1333,10 +1311,7 @@ class Dataset(RasterBase):
         # populated would survive the swap and describe the OLD raster. Drop the
         # inferred-CF-CRS memo explicitly.
         self.__dict__.pop("_cf_crs_cache", None)
-        # Re-bind via `weakref.proxy` so the back-reference stays
-        # weak after the dict swap (matches `_Engine.__init__`).
-        # Direct slot reassignment is allowed because `_Engine`
-        # declares `_ds` as its only slot — see method docstring.
+        # Only an engine stored on the instance needs this; see the docstring.
         self_proxy = weakref.proxy(self)
         for attr in _COLLABORATOR_ATTRS:
             collab = self.__dict__.get(attr)
@@ -1493,10 +1468,10 @@ class Dataset(RasterBase):
         return resolved_band, resolved_rgb
 
     def _infer_rgb_band_order(self) -> list[int]:
-        """Infer the ``[r, g, b]`` band-index order from the bands' colour tags.
+        """Infer the `[r, g, b]` band-index order from the bands' colour tags.
 
         Resolves red/green/blue via :meth:`get_band_by_color`; falls back to the
-        Sentinel-2 default ``[2, 1, 0]`` (emitting a :class:`DeprecationWarning`)
+        Sentinel-2 default `[2, 1, 0]` (emitting a :class:`DeprecationWarning`)
         when any channel cannot be identified from the tags.
         """
         candidate: list[int | None] = [
@@ -1512,7 +1487,7 @@ class Dataset(RasterBase):
                 "assumption, not a generic raster default. Pass an "
                 "explicit rgb=[...] (e.g. via rgb_options) instead.",
                 DeprecationWarning,
-                stacklevel=5,
+                stacklevel=_caller_stacklevel(),
             )
             resolved_rgb = [2, 1, 0]
         else:
@@ -1539,31 +1514,31 @@ class Dataset(RasterBase):
     ) -> Any:
         """Animate the raster's bands as successive frames (issue #1380).
 
-        Facade for :meth:`pyramids.dataset.engines.analysis.Analysis.animate`, which documents
-        the arguments and the frame conventions.
+        Facade for `ds.glyph.animate`.
+        :meth:`pyramids.dataset.engines.analysis._Analysis.animate` documents the frame conventions.
 
         Args:
-            bands: Which bands become frames, in order. ``None`` takes every band.
-            animation_axis_values: Frame labels. ``None`` labels by band index.
+            bands: Which bands become frames, in order. `None` takes every band.
+            animation_axis_values: Frame labels. `None` labels by band index.
             exclude_value: An extra value to mask, beside the band's no-data.
             basemap: Tile backdrop, as :meth:`plot` takes it.
             interval: Milliseconds between frames.
             fig: Existing figure to draw on.
             ax: Existing axes to draw on.
-            backend: Renderer backend. ``"matplotlib"`` (default) animates through cleopatra;
-                any other name routes to a ``pyramids.plot_backends`` plugin (in practice
-                ``digitalearth``) with ``animate=True`` and returns that backend's own object.
-                ``fig`` / ``ax`` do not apply off matplotlib. Requires the backend's package.
+            backend: Renderer backend. `"matplotlib"` (default) animates through cleopatra;
+                any other name routes to a `pyramids.plot_backends` plugin (in practice
+                `digitalearth`) with `animate=True` and returns that backend's own object.
+                `fig` / `ax` do not apply off matplotlib. Requires the backend's package.
             **kwargs: Forwarded to cleopatra's animate path.
 
         Returns:
-            cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
+            cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose `anim`
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
-            ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
-            cleopatra glyph families return different objects and pyramids passes each through
-            rather than wrapping one to look like the other. **Keep a reference to it** —
-            matplotlib warns and stops an animation held only as a temporary.
+            `glyph.anim.save("out.gif")`. Note this differs from
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the
+            `FuncAnimation` itself: the two cleopatra glyph families return different objects and
+            pyramids passes each through rather than wrapping one to look like the other. **Keep a
+            reference to it** — matplotlib warns and stops an animation held only as a temporary.
 
         Raises:
             ValueError: Fewer than two frames, an out-of-range band, or a label count that
@@ -1573,20 +1548,7 @@ class Dataset(RasterBase):
             plot: One band, statically.
             NetCDFBase.animate: Along a cube's own dimension rather than bands.
         """
-        if backend != "matplotlib":
-            forwarded = forward_kwargs(
-                bands=bands,
-                animation_axis_values=animation_axis_values,
-                exclude_value=exclude_value,
-                basemap=basemap,
-                # interval defaults to 200 ms; forward it only when the user changed it, so a
-                # backend keeps its own default frame interval.
-                interval=None if interval == 200 else interval,
-            )
-            return render_via_backend(
-                self, backend, animate=True, **forwarded, **kwargs
-            )
-        return self.analysis.animate(
+        return self.glyph.animate(
             bands=bands,
             animation_axis_values=animation_axis_values,
             exclude_value=exclude_value,
@@ -1594,6 +1556,7 @@ class Dataset(RasterBase):
             interval=interval,
             fig=fig,
             ax=ax,
+            backend=backend,
             **kwargs,
         )
 
@@ -1621,96 +1584,95 @@ class Dataset(RasterBase):
     ) -> ArrayGlyph:
         """Plot the values/overviews of a band.
 
-        Facade for :meth:`Analysis.plot <pyramids.dataset.engines.Analysis.plot>`. Resolves
-        the band index via :meth:`_resolve_plot_band` (GeoTIFF/Sentinel semantics) and then
-        forwards the call to the generic rendering engine.
+        Facade for `ds.glyph.plot`, which resolves the band index via :meth:`_resolve_plot_band`
+        (GeoTIFF/Sentinel semantics) and then renders it.
 
-        When ``band`` is ``None`` and the dataset looks like an RGB image — i.e. it has
+        When `band` is `None` and the dataset looks like an RGB image — i.e. it has
         at least 3 bands **and** at least one band is tagged as an RGB channel
-        (``red``/``green``/``blue``) — the red band is auto-selected (either from
-        ``rgb[0]`` or by resolving the colour tags). A ``palette_index``, ``gray_index``
+        (`red`/`green`/`blue`) — the red band is auto-selected (either from
+        `rgb[0]` or by resolving the colour tags). A `palette_index`, `gray_index`
         or other non-RGB interpretation does **not** count as RGB imagery. Otherwise the
-        facade defaults to band ``0``. See :meth:`Analysis.plot` for the full kwargs
+        facade defaults to band `0`. See :meth:`Analysis.plot` for the full kwargs
         surface.
 
-        The four satellite-imagery options (``rgb``, ``surface_reflectance``, ``cutoff``,
-        ``percentile``) are passed through the single ``rgb_options=`` dict.
+        The four satellite-imagery options (`rgb`, `surface_reflectance`, `cutoff`,
+        `percentile`) are passed through the single `rgb_options=` dict.
 
         Args:
             band (int, optional):
-                Band index to render. When ``None``, the index is resolved by
+                Band index to render. When `None`, the index is resolved by
                 :meth:`_resolve_plot_band`.
             exclude_value (Any, optional):
-                Pixel value to mask out before plotting. Default is ``None``.
+                Pixel value to mask out before plotting. Default is `None`.
             overview (bool, optional):
-                If ``True``, plot the overview pyramid level instead of the full-resolution
-                array. Default is ``False``.
+                If `True`, plot the overview pyramid level instead of the full-resolution
+                array. Default is `False`.
             overview_index (int, optional):
-                Index of the overview level to plot when ``overview=True``. Default is ``0``.
+                Index of the overview level to plot when `overview=True`. Default is `0`.
             basemap (bool, str, or Basemap, optional):
-                Reference layer, dispatched by type. ``True`` or a tile-provider string
-                (e.g. ``"CartoDB.Positron"``) overlays a pyramids web-tile basemap. A
-                ``pyramids.plot.Basemap(relief=..., features=...)``
-                draws a shaded-relief / coastline layer instead. Passing a ``dict`` here is
-                a deprecated alias for ``Basemap`` (emits a ``DeprecationWarning``). Default
-                is ``None``. Requires the ``[viz]`` extra.
+                Reference layer, dispatched by type. `True` or a tile-provider string
+                (e.g. `"CartoDB.Positron"`) overlays a pyramids web-tile basemap. A
+                `pyramids.plot.Basemap(relief=..., features=...)`
+                draws a shaded-relief / coastline layer instead. Passing a `dict` here is
+                a deprecated alias for `Basemap` (emits a `DeprecationWarning`). Default
+                is `None`. Requires the `[viz]` extra.
             colorbar (bool or ColorBar, optional):
-                Colour-bar spec. A ``pyramids.plot.ColorBar(label=…, length=…,
-                orientation=…, …)`` draws a configured bar. The loose ``cbar_*`` /
-                ``ticks_spacing`` kwargs it replaces were removed — passing one now raises a
-                :class:`ValueError` pointing here. ``False`` hides the bar, ``None`` uses
-                cleopatra's default. Default is ``None``.
+                Colour-bar spec. A `pyramids.plot.ColorBar(label=…, length=…,
+                orientation=…, …)` draws a configured bar. The loose `cbar_*` /
+                `ticks_spacing` kwargs it replaces were removed — passing one now raises a
+                :class:`ValueError` pointing here. `False` hides the bar, `None` uses
+                cleopatra's default. Default is `None`.
             points (np.ndarray or PointOverlay, optional):
-                Point overlay. A 3-column array ``(value, row, col)`` draws unstyled
-                points; pass a ``pyramids.plot.PointOverlay(points, color=…, size=…, …)``
-                to style them. Default is ``None``.
+                Point overlay. A 3-column array `(value, row, col)` draws unstyled
+                points; pass a `pyramids.plot.PointOverlay(points, color=…, size=…, …)`
+                to style them. Default is `None`.
             kind (str, optional):
-                Renderer to use. ``"auto"`` (default) picks per data; otherwise one of
-                ``"imshow"`` / ``"pcolormesh"`` / ``"contour"`` / ``"contourf"``.
+                Renderer to use. `"auto"` (default) picks per data; otherwise one of
+                `"imshow"` / `"pcolormesh"` / `"contour"` / `"contourf"`.
             title (str, optional):
-                Axes title. Default is ``None`` (cleopatra's default title).
+                Axes title. Default is `None` (cleopatra's default title).
             color (ColorScaling, optional):
-                Colour-scale spec ``pyramids.plot.ColorScaling`` (linear / power / sym-log /
-                boundary / midpoint norm), e.g. ``ColorScaling.power(gamma=0.7)`` or
-                ``ColorScaling.boundary(bounds=[0, 0.5, 1])``. Default ``None``.
+                Colour-scale spec `pyramids.plot.ColorScaling` (linear / power / sym-log /
+                boundary / midpoint norm), e.g. `ColorScaling.power(gamma=0.7)` or
+                `ColorScaling.boundary(bounds=[0, 0.5, 1])`. Default `None`.
             contour (Contour, optional):
-                Contour-line spec ``pyramids.plot.Contour(levels=…, labels=…, label_kw=…)``.
-                Default ``None``.
+                Contour-line spec `pyramids.plot.Contour(levels=…, labels=…, label_kw=…)`.
+                Default `None`.
             cells (CellValues, optional):
-                Per-cell value annotation ``pyramids.plot.CellValues(show=…, size=…,
-                background_threshold=…)``. Default ``None``.
+                Per-cell value annotation `pyramids.plot.CellValues(show=…, size=…,
+                background_threshold=…)`. Default `None`.
             data_style (DataStyle, optional):
-                Data-style / relief spec ``pyramids.plot.DataStyle(style=…, hillshade=…)``.
-                Default ``None``.
+                Data-style / relief spec `pyramids.plot.DataStyle(style=…, hillshade=…)`.
+                Default `None`.
             rgb_options (dict, optional):
                 Grouped Sentinel-imagery options for a true-colour composite. Accepted
-                keys: ``"rgb"`` (3- or 4-element band-index list ``[r, g, b(, a)]``, only
+                keys: `"rgb"` (3- or 4-element band-index list `[r, g, b(, a)]`, only
                 honoured when the dataset has >= 3 bands and a colour interpretation),
-                ``"surface_reflectance"`` (reflectance scale factor, e.g. ``10000`` for
-                Sentinel-2), ``"cutoff"`` (per-band clip values), ``"percentile"``
-                (percentile stretch). Default is ``None``.
+                `"surface_reflectance"` (reflectance scale factor, e.g. `10000` for
+                Sentinel-2), `"cutoff"` (per-band clip values), `"percentile"`
+                (percentile stretch). Default is `None`.
             backend (str, optional):
-                Renderer backend. ``"matplotlib"`` (default) draws through cleopatra and
-                returns an ``ArrayGlyph``. Any other name (e.g. ``"interactive"`` / ``"3d"`` /
-                ``"web"``) is routed to a registered ``pyramids.plot_backends`` plugin — in
-                practice ``digitalearth`` — and returns that backend's own object. The params
-                that only apply to the matplotlib read/render path (``overview`` /
-                ``overview_index`` and the ``color`` / ``contour`` / ``cells`` / ``data_style`` /
-                ``points`` / ``ColorBar`` render groups) then raise a :class:`ValueError` if set,
-                and ``fig`` / ``ax`` do not apply. Requires the backend's package installed.
+                Renderer backend. `"matplotlib"` (default) draws through cleopatra and
+                returns an `ArrayGlyph`. Any other name (e.g. `"interactive"` / `"3d"` /
+                `"web"`) is routed to a registered `pyramids.plot_backends` plugin — in
+                practice `digitalearth` — and returns that backend's own object. The params
+                that only apply to the matplotlib read/render path (`overview` /
+                `overview_index` and the `color` / `contour` / `cells` / `data_style` /
+                `points` / `ColorBar` render groups) then raise a :class:`ValueError` if set,
+                and `fig` / `ax` do not apply. Requires the backend's package installed.
             fig (matplotlib.figure.Figure, optional):
-                Draw into this figure instead of creating one. Pass it alongside ``ax``;
-                supplying ``fig`` on its own currently raises inside cleopatra
-                (serapeum-org/cleopatra#326). Default is ``None``. Matplotlib backend only.
+                Draw into this figure instead of creating one. Pass it alongside `ax`;
+                supplying `fig` on its own currently raises inside cleopatra
+                (serapeum-org/cleopatra#326). Default is `None`. Matplotlib backend only.
             ax (matplotlib.axes.Axes, optional):
                 Draw into these axes instead of creating them. This is what lets several
-                rasters share one figure — a ``plt.subplots`` grid of side-by-side panels —
+                rasters share one figure — a `plt.subplots` grid of side-by-side panels —
                 while every panel keeps the georeferenced extent and nodata masking that
-                ``plot`` applies. An axes already carries its figure, so ``ax`` on its own
+                `plot` applies. An axes already carries its figure, so `ax` on its own
                 is sufficient. A shared colour range across panels is then applied through
                 the returned glyph, whose colour bar tracks its mappable
-                (``glyph.cbar.mappable is glyph.im``), e.g. ``glyph.im.set_clim(0, vmax)``.
-                Default is ``None``.
+                (`glyph.cbar.mappable is glyph.im`), e.g. `glyph.im.set_clim(0, vmax)`.
+                Default is `None`.
 
                 ```python
                 >>> import matplotlib.pyplot as plt  # doctest: +SKIP
@@ -1722,22 +1684,22 @@ class Dataset(RasterBase):
                 Additional keyword arguments forwarded verbatim to
                 :meth:`Analysis.plot`. See that method for the full kwargs surface
                 (figure size, color scale, color bar, basemap, etc.). Notably
-                ``add_colorbar`` (``bool``, default ``True``) is a cleopatra
-                pass-through: set ``add_colorbar=False`` to suppress the
-                auto-generated colorbar (the returned glyph's ``cbar`` is then
-                ``None``).
+                `add_colorbar` (`bool`, default `True`) is a cleopatra
+                pass-through: set `add_colorbar=False` to suppress the
+                auto-generated colorbar (the returned glyph's `cbar` is then
+                `None`).
 
         Returns:
-            ArrayGlyph: A cleopatra ``ArrayGlyph`` wrapping the rendered figure.
+            ArrayGlyph: A cleopatra `ArrayGlyph` wrapping the rendered figure.
                 Use it to drop down to raw matplotlib:
 
-                - ``glyph.fig`` / ``glyph.ax`` — the :class:`matplotlib.figure.Figure`
+                - `glyph.fig` / `glyph.ax` — the :class:`matplotlib.figure.Figure`
                   and :class:`matplotlib.axes.Axes`.
-                - ``glyph.im`` — the colour-mapped mappable (populated for every
-                  ``kind=``: imshow/pcolormesh/contour/contourf). Use it to tweak
-                  colour limits after the fact, e.g. ``glyph.im.set_clim(0, 100)``.
-                - ``glyph.cbar`` — the auto-created :class:`matplotlib.colorbar.Colorbar`,
-                  or ``None`` when ``add_colorbar=False`` (or for RGB renders).
+                - `glyph.im` — the colour-mapped mappable (populated for every
+                  `kind=`: imshow/pcolormesh/contour/contourf). Use it to tweak
+                  colour limits after the fact, e.g. `glyph.im.set_clim(0, 100)`.
+                - `glyph.cbar` — the auto-created :class:`matplotlib.colorbar.Colorbar`,
+                  or `None` when `add_colorbar=False` (or for RGB renders).
 
                 ```python
                 >>> glyph = dataset.plot(band=0, kind="pcolormesh")  # doctest: +SKIP
@@ -1747,8 +1709,8 @@ class Dataset(RasterBase):
                 ```
 
         Examples:
-            - Render the first band of a single-band MEM raster. Tagged ``+SKIP`` because
-              the call requires the optional ``[viz]`` extra (cleopatra + matplotlib):
+            - Render the first band of a single-band MEM raster. Tagged `+SKIP` because
+              the call requires the optional `[viz]` extra (cleopatra + matplotlib):
 
               ```python
               >>> import numpy as np
@@ -1764,7 +1726,7 @@ class Dataset(RasterBase):
 
               ```
 
-            - Override the resolved band index. The facade forwards ``band=1`` straight
+            - Override the resolved band index. The facade forwards `band=1` straight
               to the engine without consulting the heuristic:
 
               ```python
@@ -1773,7 +1735,7 @@ class Dataset(RasterBase):
               ```
 
             - Render a multi-band raster as a true-colour composite via the
-              recommended ``rgb_options=`` group:
+              recommended `rgb_options=` group:
 
               ```python
               >>> arr3 = np.random.rand(3, 8, 8).astype(np.float32)
@@ -1787,58 +1749,24 @@ class Dataset(RasterBase):
 
               ```
         """
-        if backend != "matplotlib":
-            reject_mpl_only_params(
-                backend,
-                color=color,
-                contour=contour,
-                cells=cells,
-                data_style=data_style,
-                points=points,
-                overview=overview or None,
-                overview_index=overview_index or None,
-                colorbar=colorbar if is_colorbar_spec(colorbar) else None,
-            )
-            forwarded = forward_kwargs(
-                band=band,
-                exclude_value=exclude_value,
-                rgb_options=rgb_options,
-                basemap=basemap,
-                colorbar=None if is_colorbar_spec(colorbar) else colorbar,
-                title=title,
-                kind=None if kind == "auto" else kind,
-            )
-            return cast(
-                "ArrayGlyph", render_via_backend(self, backend, **forwarded, **kwargs)
-            )
-        rgb, surface_reflectance, cutoff, percentile = self._unpack_rgb_options(
-            rgb_options
-        )
-        resolved_band, resolved_rgb = self._resolve_plot_band(band, rgb)
-        # Spread the explicitly-set cleopatra render groups as their own ``**`` (not merged
-        # into the typed ``**kwargs``, whose PlotKwargs TypedDict has no group keys); the
-        # unset ones are dropped so they do not override cleopatra's backend default for
-        # that group.
-        group_kwargs = nonnull_group_kwargs(
-            color=color, contour=contour, cells=cells, data_style=data_style
-        )
-        return self.analysis.plot(
-            band=resolved_band,
+        return self.glyph.plot(
+            band=band,
             exclude_value=exclude_value,
-            rgb=resolved_rgb,
-            surface_reflectance=surface_reflectance,
-            cutoff=cutoff,
             overview=overview,
             overview_index=overview_index,
-            percentile=percentile,
             basemap=basemap,
             colorbar=colorbar,
             points=points,
             kind=kind,
             title=title,
+            color=color,
+            contour=contour,
+            cells=cells,
+            data_style=data_style,
+            rgb_options=rgb_options,
+            backend=backend,
             fig=fig,
             ax=ax,
-            **group_kwargs,
             **kwargs,
         )
 

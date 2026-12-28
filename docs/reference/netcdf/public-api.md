@@ -1,14 +1,14 @@
 # `NetCDFBase` — the shared NetCDF public API
 
 A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
-concrete types, `NetCDF` (the container) and `Variable` — 137 in all: 101 methods, 27 properties,
+concrete types, `NetCDF` (the container) and `Variable` — 138 in all: 101 methods, 28 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 [NetCDF Class](index.md) reference; this page is the index you scan to find the member you want.
 
-`NetCDFBase` extends `Dataset`, so it also inherits a further 52 public members it does not redefine: 39 of those are
+`NetCDFBase` extends `Dataset`, so it also inherits a further 51 public members it does not redefine: 38 of those are
 declared in `Dataset`'s own body, the remaining 12 come from `RasterBase`, and the last one, `cf_history`, is the CF
 `history` provenance chain contributed by the `CFHistoryMixin` (shared with `DatasetCollection`).
 
@@ -21,17 +21,20 @@ members under [Cell-wise transforms](../dataset/analysis.md#cell-wise-transforms
 
 ## Where an operation lives, class by class
 
-The classes do not follow one rule, and that is deliberate:
+The classes do not follow one rule, and that is deliberate. The reasons are in
+[ADR-0008](../../adr/0008-engine-ownership.md).
 
-- **`Dataset`** has no forwarding method. An operation is reached through its engine only, `ds.spatial.crop(...)`,
-  and the class itself keeps construction, properties and `plot`.
+- **`Dataset`** forwards `plot` and `animate` to `ds.glyph`. Any other operation is reached through its engine only,
+  `ds.spatial.crop(...)`, and the class itself keeps construction and properties.
 - **`NetCDFBase`** also offers some engine operations directly, so `nc.sel(...)` is `nc.selection.sel(...)`. Of its
-  members, 62 only forward: 54 to `selection`, 4 to `variables`, 3 to `interop` and 1 to `analysis`. They keep the
+  members, 66 only forward: 54 to `selection`, 4 to `variables`, 3 to `interop`, 2 to `glyph`, 2 to `io` and 1 to
+  `analysis`. They keep the
   spelling xarray users know, they are supported, and they are not deprecated.
 - **`MeshDataset`** follows `Dataset`: operations are on its engines, `mesh.spatial.crop(...)`. `plot` forwards, and
   the few operations the class does itself, such as `drop_sel` and `concat`, are not on an engine.
-- **`DatasetCollection`** is the other way round: its operations are its own methods, `collection.crop(...)`, and
-  accessors such as `collection.spatial` group those same methods.
+- **`DatasetCollection`** is the other way round for now: its operations are its own methods, `collection.crop(...)`,
+  and accessors such as `collection.spatial` group those same methods.
+- **`FeatureCollection`**, **`SamplingDataset`** and **`LabeledDataset`** have no accessors.
 
 A new operation goes on an engine. It gets a forwarding method on `NetCDFBase` only when it belongs with the ones
 there now, and it is then added to the list in `tests/guards/test_netcdf_forwarders_census.py`.
@@ -62,12 +65,13 @@ Two concrete shapes share this base, and several members behave differently acro
 
 ## Engine accessors
 
-The four engines `NetCDFBase` defines itself. `spatial`, `vector`, `cell`, `bands`, `cog`, `glyph`, `georef` and
-`terrain` are inherited from `Dataset`.
+The five engines `NetCDFBase` defines itself. `spatial`, `vector`, `cell`, `bands`, `cog`, `georef` and `terrain` are
+inherited from `Dataset`.
 
 | Member      | What it does                                                                                 |
 |-------------|----------------------------------------------------------------------------------------------|
 | `analysis`  | Statistics, missing data and cell-wise operations.                                           |
+| `glyph`     | Plotting, by variable and dimension.                                                         |
 | `interop`   | Conversion to and from xarray, dask, kerchunk and a plain dict.                              |
 | `io`        | Reading and writing, including lazy reads of a variable.                                     |
 | `selection` | Selection by label or index, windowed reads (`subset`) and every operation along a dimension. |

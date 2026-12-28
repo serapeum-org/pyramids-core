@@ -1010,7 +1010,7 @@ class TestWhichRefusalComesFirst:
             `domain_area` documents that the band is validated before the areas
             are asked for, precisely so a bad band on a raster that also has no
             CRS is reported as a bad band. Every other band test uses a raster
-            that does have one, so moving `_require_band` below the `cell_area`
+            that does have one, so moving the band check below the `cell_area`
             call changed nothing the suite could see. The unit is checked the
             same way, ahead of anything the CRS decides.
         """

@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from pyramids._resource import _VECTOR_SUFFIXES
+from pyramids.base._engine_path import resolve_operation
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
@@ -109,14 +110,14 @@ def _open(item: Any) -> Any:
 
 
 def _apply(step: Step, obj: Any, tool: ToolMetadata) -> Any:
-    """Apply one pipeline step to ``obj`` and return the result.
+    """Apply one pipeline step to `obj` and return the result.
 
-    Dispatches to ``obj``'s method only when ``obj``'s type matches the tool's
-    declared ``input_type``. This is what makes a cross-type chain safe: a step whose
-    predecessor changed the object type (e.g. ``interpolate_to_raster`` turns a
-    ``FeatureCollection`` into a ``Dataset``) is checked against the *new* type, and
-    a step applied to the wrong input type raises a clear ``TypeError`` instead of an
-    opaque ``AttributeError``.
+    Dispatches to `obj`'s method only when `obj`'s type matches the tool's
+    declared `input_type`. This is what makes a cross-type chain safe: a step whose
+    predecessor changed the object type (e.g. `interpolate_to_raster` turns a
+    `FeatureCollection` into a `Dataset`) is checked against the *new* type, and
+    a step applied to the wrong input type raises a clear `TypeError` instead of an
+    opaque `AttributeError`.
 
     Args:
         step: The pipeline step to apply.
@@ -127,7 +128,9 @@ def _apply(step: Step, obj: Any, tool: ToolMetadata) -> Any:
         The step's output (which may be a different object type).
 
     Raises:
-        TypeError: If ``obj``'s type does not match the tool's declared ``input_type``.
+        TypeError: If `obj`'s type does not match the tool's declared `input_type`.
+        AttributeError: If the tool names a method that does not exist. The message says which
+            part of the path is wrong.
     """
     actual = _object_type(obj)
     if actual != tool.input_type:
@@ -137,10 +140,7 @@ def _apply(step: Step, obj: Any, tool: ToolMetadata) -> Any:
         )
     # `method_name` may be a dotted accessor path (e.g. "analysis.fill_domain") so the
     # runner reaches the op through its engine, not the deprecated flat facade.
-    method = obj
-    for part in tool.method_name.split("."):
-        method = getattr(method, part)
-    return method(**step.parameters)
+    return resolve_operation(obj, tool.method_name)(**step.parameters)
 
 
 def _source_label(item: Any) -> str:
