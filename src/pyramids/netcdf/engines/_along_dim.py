@@ -78,7 +78,7 @@ from pyramids.base._timeseries import (
 )
 from pyramids.base.crs import crs_spec
 from pyramids.dataset.transform import GeoTransform
-from pyramids.netcdf._mdim import scalar_no_data
+from pyramids.netcdf._mdim import require_same_steps, scalar_no_data
 
 if TYPE_CHECKING:
     from pyramids.netcdf.netcdf import NetCDFBase
@@ -2061,6 +2061,36 @@ def _required_axis_positions(
     return np.asarray([float(value) for value in coords], dtype="float64")
 
 
+def _apply_along(op: _AlongDim, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
+    """Run `op` along `dim` of `var`, and refuse a result that one name cannot describe.
+
+    Args:
+        op: The operation.
+        nc: What the user called it on, the variable itself or its container.
+        var: The variable.
+        dim: The dimension the operation runs along.
+
+    Returns:
+        _Applied: What the operation made of the variable.
+
+    Raises:
+        ValueError: `dim` names two axes of the result, and the operation gave the first other
+            steps than the second still has (:func:`~pyramids.netcdf._mdim.require_same_steps`).
+    """
+    applied = op.apply(nc, var, dim)
+    names = applied.band_names
+    if isinstance(op, _TakeSteps):
+        size = var._band_dim_sizes[var._band_dim_names.index(dim)]
+        require_same_steps(names, dim, range(size), op.kept)
+    require_same_steps(
+        names,
+        dim,
+        var._band_dim_values_map.get(dim) or [],
+        applied.values_map.get(dim) or [],
+    )
+    return applied
+
+
 def _apply_to_variable(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     """Run `op` along `dim` of a single variable and hand back a variable.
 
@@ -2082,7 +2112,9 @@ def _apply_to_variable(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     """
     _assert_band_dimension(nc, dim, caller=op.caller)
     op.start()
-    return _variable_from_applied(nc, op.apply(nc, nc, dim), declares=op.declares)
+    return _variable_from_applied(
+        nc, _apply_along(op, nc, nc, dim), declares=op.declares
+    )
 
 
 def _stamped(nc: NetCDFBase, geotransform: tuple) -> NetCDFBase:
@@ -2236,7 +2268,7 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
 
         if dim in band_names:
             found = True
-            arr, band_names, values_map, ndv = op.apply(nc, var, dim)
+            arr, band_names, values_map, ndv = _apply_along(op, nc, var, dim)
         else:
             arr = nc._materialize_variable_array(var)
 

@@ -51,6 +51,7 @@ from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf._mdim import (
     attach_srs,
+    one_name_for_two,
     open_mdarray,
     scalar_no_data,
     unflatten_band_axes,
@@ -999,6 +1000,9 @@ def _create_multi_band_dims(
         if axis in made:
             continue
         dim_name, size = axis
+        labelled = values_map.get(dim_name) is not None
+        if labelled and any(dim_name == name for name, _ in made):
+            raise one_name_for_two(dim_name)
         made[axis] = _create_band_dimension(
             nc,
             rg,
@@ -1572,7 +1576,7 @@ def _resolve_explicit_extra_dims(
     for i, (name, values) in enumerate(extra_dims):
         shared = next((held for held_name, held in resolved if held_name == name), None)
         if shared is not None and len(shared) != int(arr.shape[i]):
-            raise _one_name_for_two(name)
+            raise one_name_for_two(name)
         if values is None:
             values = list(range(int(arr.shape[i])))
         elif len(values) != int(arr.shape[i]):
@@ -1583,18 +1587,9 @@ def _resolve_explicit_extra_dims(
         else:
             values = list(values)
         if shared is not None and shared != values:
-            raise _one_name_for_two(name)
+            raise one_name_for_two(name)
         resolved.append((name, values))
     return resolved
-
-
-def _one_name_for_two(name: str) -> ValueError:
-    """The error for two axes of one name that cannot be the same dimension."""
-    return ValueError(
-        f"{name!r} is given twice, for axes that differ in length or coordinates. Two axes can "
-        "share a dimension, but it has one length and one set of coordinates; give the second "
-        "axis a name of its own."
-    )
 
 
 def _build_create_options(

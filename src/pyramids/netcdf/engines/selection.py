@@ -70,7 +70,12 @@ from pyramids.netcdf._label_select import (
     probe_format,
     summarise_values,
 )
-from pyramids.netcdf._mdim import copy_band_values_map, open_mdarray, scalar_no_data
+from pyramids.netcdf._mdim import (
+    copy_band_values_map,
+    open_mdarray,
+    require_same_steps,
+    scalar_no_data,
+)
 from pyramids.netcdf._plot import NetCDFPlot
 from pyramids.netcdf.array_options import GeoReference
 from pyramids.netcdf.engines._along_dim import (
@@ -10120,9 +10125,16 @@ def _subset_along_dim(
 
     Returns:
         NetCDFBase: A variable with `len(dim_indices)` planes along `dim_name`.
+
+    Raises:
+        ValueError: `dim_name` names two axes of `nc`, and the steps are as many as before in
+            another order. Only the first axis would be cut, and one name cannot have two orders.
     """
     dim_axis = nc._band_dim_names.index(dim_name)
     sizes = nc._band_dim_sizes
+    require_same_steps(
+        nc._band_dim_names, dim_name, range(sizes[dim_axis]), dim_indices
+    )
     band_indices = _map_dim_to_band_indices(dim_axis, sizes, dim_indices)
     coords = nc._band_dim_values_map.get(dim_name)
     selected_coords = None if coords is None else [coords[i] for i in dim_indices]

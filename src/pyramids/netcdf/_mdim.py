@@ -23,6 +23,7 @@ the GDAL 3.13 ``AsClassicDataset`` materialisation) deliberately stay in ``netcd
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -239,6 +240,46 @@ def read_unpacked(md_arr: gdal.MDArray, **window: Any) -> np.typing.NDArray | No
         if fill is not None:
             result = np.where(stored == fill, np.nan, result)
     return result
+
+
+def one_name_for_two(name: str) -> ValueError:
+    """The error for two axes of one name that are not, or would not stay, one dimension.
+
+    Args:
+        name: The name they share.
+
+    Returns:
+        ValueError: The error, to be raised by the caller.
+    """
+    return ValueError(
+        f"{name!r} names two axes. They can share that dimension only while they have the same "
+        "length and the same coordinates, in the same order. To change one of them, read the "
+        "values and build a variable with `from_array` that has a name for each axis."
+    )
+
+
+def require_same_steps(
+    names: Sequence[str], dim: str, before: Sequence[Any], after: Sequence[Any]
+) -> None:
+    """Refuse to give one of two axes that share a dimension other steps than the second has.
+
+    An operation along `dim` changes the first axis of that name. A variable holds one list of
+    coordinates per name, so the new ones would stand for the second axis too, and its cells would
+    be saved under the wrong ones. A cut is let through: the two axes then differ in length, which
+    is refused when a container is built.
+
+    Args:
+        names: The band dimensions of the result.
+        dim: The dimension the operation ran along.
+        before: Its steps, as positions or as coordinates.
+        after: The steps that the first axis has now.
+
+    Raises:
+        ValueError: `dim` names two axes, and the first has as many steps as before but others.
+    """
+    if list(names).count(dim) > 1 and len(before) == len(after):
+        if list(before) != list(after):
+            raise one_name_for_two(dim)
 
 
 def copy_band_values_map(
