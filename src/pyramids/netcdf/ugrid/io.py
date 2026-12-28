@@ -490,8 +490,7 @@ def _wkt_of_code(code: Any) -> str | None:
     """The WKT of an EPSG code from a file, or `None` for no code, for 0 and for an unknown one."""
     result = None
     with suppress(ValueError, TypeError, RuntimeError):
-        if code:
-            result = cast("str", sr_from_epsg(int(code)).ExportToWkt())
+        result = cast("str", sr_from_epsg(int(code)).ExportToWkt())
     return result
 
 
@@ -1470,14 +1469,14 @@ def _dimension_list(
 
 
 def _network_crs_wkt(rg: gdal.Group) -> str | None:
-    """Resolve the CRS WKT a branch layer's file declares, or ``None`` when it declares none.
+    """Resolve the CRS WKT a branch layer's file declares, or `None` when it declares none.
 
     :func:`write_ugrid_network1d` emits the grid mapping through :func:`_write_crs_variable`, as
-    a variable named ``crs`` carrying ``crs_wkt`` / ``spatial_ref``. Scans the same candidate
-    names :func:`_detect_crs` scans, in that same order -- ``projected_coordinate_system``,
-    ``crs``, ``spatial_ref`` -- and resolves each through
-    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF ``grid_mapping_name`` is honoured too
-    rather than only a stored WKT (issue #1752).
+    a variable named `crs` carrying `crs_wkt` / `spatial_ref`. Scans the same candidate
+    names :func:`_detect_crs` scans, in that same order -- `projected_coordinate_system`,
+    `crs`, `spatial_ref` -- and resolves each through
+    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF `grid_mapping_name` is honoured too
+    rather than only a stored WKT (issue #1752), and the `epsg` code of D-Flow FM (issue #2099).
 
     The first candidate that carries a CRS signal decides the answer and ends the scan; a
     candidate carrying none is skipped rather than ending it, so a signal-less placeholder ahead
@@ -1487,10 +1486,10 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
         rg: Root group of an open multidimensional store.
 
     Returns:
-        str | None: The WKT of the first candidate carrying a CRS signal. ``None`` when no
+        str | None: The WKT of the first candidate carrying a CRS signal. `None` when no
             candidate carries one -- and also when the first that does declares a
-            ``grid_mapping_name`` that cannot be converted, since the match ends the scan rather
-            than falling through to a later candidate.
+            `grid_mapping_name` that cannot be converted and no usable `epsg`, since the match
+            ends the scan rather than falling through to a later candidate.
     """
     result = None
     for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
