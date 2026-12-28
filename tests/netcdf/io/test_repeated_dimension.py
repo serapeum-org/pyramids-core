@@ -29,8 +29,10 @@ from osgeo import gdal
 from shapely.geometry import Point, box
 
 import pyramids
+from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.netcdf import NetCDF
+from pyramids.netcdf._mdim import repeated_dimension
 
 pytestmark = pytest.mark.core
 
@@ -83,6 +85,8 @@ def _write(path: Path, dims: tuple[str, ...], plane: str = "grid") -> Path:
     array.SetOffset(1.0)
     array.SetUnit("1")
     array.SetNoDataValueDouble(-999)
+    if plane == "grid" and "lat" in axes:
+        array.SetSpatialRef(sr_from_epsg(4326))
     if plane == "curvilinear":
         text = gdal.ExtendedDataType.CreateString()
         array.CreateAttribute("coordinates", [], text).Write("xc yc")
@@ -274,21 +278,103 @@ def test_looking_at_a_file_reads_no_kernel(gridded, monkeypatch):
     assert copied == []
 
 
-def test_a_kernel_that_cannot_be_read_says_so(gridded):
-    """An error that names the variable and the dimension, where GDAL would end the process."""
-    code = (
-        "import sys\n"
-        "from osgeo import gdal\n"
-        "from pyramids.netcdf import NetCDF\n"
-        "variable = NetCDF.read_file(sys.argv[1]).get_variable('v')\n"
-        "gdal.Band.ReadAsArray = lambda self, *args, **kwargs: None\n"
-        "variable.read_array(window=[0, 0, 2, 2])\n"
-    )
-    child = _python("-c", code, gridded[0])
-    assert child.returncode == 1, f"ended with {child.returncode}: {child.stderr}"
-    error = child.stderr.strip().splitlines()[-1]
-    assert error.startswith("RuntimeError: ")
-    assert "'v'" in error and "'k'" in error
+@pytest.mark.parametrize(
+    "dims, expected",
+    [
+        (("t", "p", "p"), "p"),
+        (("k", "k", "p", "p"), "k"),
+        (("t", "lat", "lon"), None),
+    ],
+)
+def test_repeated_dimension(dims, expected):
+    """The first name that comes back, or none."""
+    store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+    root = store.GetRootGroup()
+    axes = {n: root.CreateDimension(n, None, None, 2) for n in dict.fromkeys(dims)}
+    kind = gdal.ExtendedDataType.Create(gdal.GDT_Byte)
+    array = root.CreateMDArray("v", [axes[name] for name in dims], kind)
+    assert repeated_dimension(array) == expected
+    assert repeated_dimension(None) is None
+
+
+class TestTheRasterHandedOut:
+    """`raster` is a copy for such a variable, and the view for any other.
+
+    These read whole bands only, so a regression fails them and does not end the test run.
+    """
+
+    @staticmethod
+    def _described(raster: gdal.Dataset) -> list[Any]:
+        """What a raster says about itself and its bands, the values included."""
+        bands = [raster.GetRasterBand(i + 1) for i in range(raster.RasterCount)]
+        return [
+            raster.GetGeoTransform(),
+            raster.GetSpatialRef().ExportToWkt(),
+            raster.GetMetadata(),
+            *(
+                (
+                    band.DataType,
+                    band.GetDescription(),
+                    band.GetMetadata(),
+                    band.GetUnitType(),
+                    band.GetScale(),
+                    band.GetOffset(),
+                    band.GetNoDataValue(),
+                    band.ReadAsArray().tolist(),
+                )
+                for band in bands
+            ),
+        ]
+
+    def test_it_is_a_copy_that_says_what_the_view_said(self, gridded):
+        """Made once, on the first request."""
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        assert variable._raster.GetDriver() is None, "the variable starts on a view"
+        view = self._described(variable._raster)
+        copy = variable.raster
+        assert copy.GetDriver().ShortName == "MEM"
+        assert self._described(copy) == view
+        assert variable.raster is copy
+
+    def test_any_other_variable_keeps_its_view(self, gridded):
+        """A small read of a large file reads only what it needs."""
+        variable = NetCDF.read_file(gridded[1]).get_variable("v")
+        assert variable.raster is variable._raster
+        assert variable.raster.GetDriver() is None
+
+    def test_the_reversed_plane_of_the_omi_file_is_seen(self):
+        """Its view renames one of the two, so the names have to come from the file."""
+        variable = NetCDF.read_file(FIXTURE).get_variable(KERNEL)
+        assert variable._md_array_dims.count("PRESSURE") == 1
+        assert variable._md_repeated_dim == "PRESSURE"
+        assert variable.raster.GetDriver().ShortName == "MEM"
+
+    def test_a_relabelled_variable_shares_the_copy(self, gridded):
+        """The new wrapper does not know the file, so it cannot make the copy itself."""
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        relabelled = variable.assign_coords(k=[7.0, 8.0, 9.0])
+        assert relabelled._raster.GetDriver().ShortName == "MEM"
+
+    def test_values_changed_in_place_are_not_taken_from_the_file_again(self, gridded):
+        """The raster is no longer the view, so nothing is left to guard."""
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        variable.analysis.apply(lambda values: values * 0 + 7, inplace=True)
+        assert variable._md_repeated_dim is None
+        assert np.nanmax(variable.raster.GetRasterBand(1).ReadAsArray()) == 7
+
+    @pytest.mark.parametrize("cause", [None, RuntimeError("disk")])
+    def test_values_that_cannot_be_read_are_reported(self, gridded, monkeypatch, cause):
+        """The error names the variable and the dimension, where GDAL would end the process."""
+
+        def failing(band, *args, **kwargs):
+            if cause is not None:
+                raise cause
+
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        monkeypatch.setattr(gdal.Band, "ReadAsArray", failing)
+        with pytest.raises(RuntimeError, match="'v'.*'k' more than once") as raised:
+            variable.raster
+        assert raised.value.__cause__ is cause
 
 
 def test_a_variable_without_a_repeat_is_copied_by_gdal(gridded, monkeypatch):
