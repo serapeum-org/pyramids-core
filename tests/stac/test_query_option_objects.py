@@ -6,6 +6,7 @@ import dataclasses
 import inspect
 import sys
 import types
+import typing
 
 import numpy as np
 import pytest
@@ -26,6 +27,7 @@ from pyramids.stac import (
     search,
     search_collections,
 )
+from pyramids.stac.search import SearchKeywords
 
 pytestmark = pytest.mark.core
 
@@ -118,6 +120,39 @@ class TestSearches:
     def test_both_forms_at_once_are_refused(self, function):
         with pytest.raises(ValueError, match="criteria= or .* not both; got limit="):
             _run_search(function, criteria=SearchCriteria(), limit=5)
+
+
+@pytest.mark.usefixtures("pystac_client_stub")
+@pytest.mark.parametrize("function", [search, item_search])
+class TestTheKeywordsOfAnItemSearch:
+    """`search` and `item_search` take the criteria as typed keywords, not as named parameters."""
+
+    def test_the_signature_stays_reviewable(self, function):
+        """SonarCloud allows 13 parameters, and `criteria` was the fourteenth."""
+        assert len(inspect.signature(function).parameters) <= 13
+
+    @pytest.mark.parametrize("name", ["bboxx", "prefix", "group", "given", "keyword"])
+    def test_an_unknown_keyword_is_refused_by_name(self, function, name):
+        """The last four are parameters of `resolve_options`, which must not receive them."""
+        message = (
+            rf"^{function.__name__}\(\) got an unexpected keyword argument '{name}'$"
+        )
+        with pytest.raises(TypeError, match=message):
+            _run_search(function, **{name: "x"})
+
+    @pytest.mark.parametrize("name", list(CRITERIA))
+    def test_each_keyword_works_alone(self, function, name):
+        _, asked = _run_search(function, **{name: CRITERIA[name]})
+        assert {key: asked[key] for key in CRITERIA} == {
+            **dict.fromkeys(CRITERIA),
+            name: CRITERIA[name],
+        }
+
+
+def test_the_search_keywords_are_the_fields_of_the_criteria():
+    """A field without its keyword, or the other way round, would work in one form only."""
+    keywords = typing.get_type_hints(SearchKeywords)
+    assert keywords == typing.get_type_hints(SearchCriteria)
 
 
 @pytest.mark.usefixtures("pystac_client_stub")
@@ -253,7 +288,7 @@ class TestToStacItem:
 @pytest.mark.parametrize(
     ("function", "group", "prefix"),
     [
-        *[(f, SearchCriteria, "") for f in (search, item_search, search_collections)],
+        (search_collections, SearchCriteria, ""),
         *[
             (f, group, "")
             for f in (download_item, download_item_collection, download_collection)

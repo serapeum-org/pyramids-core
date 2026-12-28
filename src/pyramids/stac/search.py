@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
@@ -53,6 +53,46 @@ _STAC_INSTALL_HINT = extra_hint(
     "search requires the optional 'pystac-client' dependency.",
     "stac",
 )
+
+
+class SearchKeywords(TypedDict, total=False):
+    """The criteria of :func:`search` and :func:`item_search` as separate keywords.
+
+    They are the fields of :class:`~pyramids.stac.SearchCriteria`, which describes them.
+    """
+
+    bbox: Sequence[float] | None
+    datetime: Any
+    query: Any
+    filter: Any
+    sortby: Any
+    fields: Any
+    limit: int | None
+
+
+def _resolve_criteria(
+    function: str, criteria: SearchCriteria | None, separate: SearchKeywords
+) -> SearchCriteria:
+    """Return the criteria of one search, whichever way the caller passed them.
+
+    Args:
+        function: Name of the public function, for the message.
+        criteria: The caller's `criteria`, or `None`.
+        separate: The caller's separate keywords.
+
+    Returns:
+        `criteria` itself, or an object built from the separate keywords.
+
+    Raises:
+        TypeError: `separate` holds a name that is not a search keyword.
+        ValueError: Both forms were used.
+    """
+    unknown = sorted(separate.keys() - SearchKeywords.__annotations__.keys())
+    if unknown:
+        raise TypeError(
+            f"{function}() got an unexpected keyword argument {unknown[0]!r}"
+        )
+    return resolve_options(criteria, SearchCriteria, "criteria", **separate)
 
 
 def _reject_both_aois(bbox: Any, intersects: Any) -> None:
@@ -80,17 +120,11 @@ def item_search(
     collections: str | Sequence[str],
     *,
     ids: str | Sequence[str] | None = None,
-    bbox: Sequence[float] | None = None,
     intersects: Any = None,
-    datetime: Any = None,
-    query: Any = None,
-    filter: Any = None,
-    sortby: Any = None,
-    fields: Any = None,
     max_items: int | None = None,
-    limit: int | None = None,
     signer: Any = None,
     criteria: SearchCriteria | None = None,
+    **separate: Unpack[SearchKeywords],
 ) -> Any:
     """Build a STAC item search and return the lazy `ItemSearch` object.
 
@@ -111,39 +145,29 @@ def item_search(
             (opened via :func:`pyramids.stac.open_client`, wiring `signer`).
         collections: Collection id, or a sequence of collection ids, to search.
         ids: Optional item id, or sequence of item ids, to fetch directly.
-        bbox: Optional `(minx, miny, maxx, maxy)` lon/lat box, forwarded to the
-            API. Mutually exclusive with `intersects` (STAC API rule).
         intersects: Optional AOI geometry — a shapely geometry (anything with a
             `__geo_interface__`) or a GeoJSON-geometry dict. A shapely geometry
-            is converted to GeoJSON before the request.
-        datetime: Optional RFC 3339 datetime or interval string
-            (e.g. `"2023-06/2023-08"`), forwarded to the API.
-        query: Optional `query` extension dict (e.g.
-            `{"eo:cloud_cover": {"lt": 20}}`).
-        filter: Optional CQL2 filter (cql2-json dict or cql2-text string). When
-            given, the endpoint must advertise the `FILTER` conformance class.
-        sortby: Optional sort specification forwarded to the API.
-        fields: Optional `fields` extension selection — an include/exclude dict
-            (`{"include": ["id"], "exclude": ["geometry"]}`) or a list of field
-            names. Trimming required fields can yield Items that no longer
-            validate, so prefer reading such a response as dicts.
+            is converted to GeoJSON before the request. Mutually exclusive with
+            `bbox` (STAC API rule).
         max_items: Optional cap on the total number of items returned (bounds
             paging at the API).
-        limit: Optional page size forwarded to the API.
         signer: Optional signer used only when `client_or_url` is a URL (to open
             the client). Ignored when an open client is passed. A client opened
             here stays open, because the returned `ItemSearch` reads through
             it; it is closed only if the query is rejected.
-
-        criteria: `bbox`, `datetime`, `query`, `filter`, `sortby`, `fields` and
-            `limit` as one :class:`~pyramids.stac.SearchCriteria`, instead of the
-            separate keywords.
+        criteria: What to match and how to return it, as one
+            :class:`~pyramids.stac.SearchCriteria`. Takes the place of the separate
+            keywords below.
+        **separate: The same options one by one: `bbox`, `datetime`, `query`,
+            `filter`, `sortby`, `fields` and `limit`. Each is optional, and
+            :class:`~pyramids.stac.SearchCriteria` describes them.
 
     Returns:
         The `pystac_client.ItemSearch` for the query, not yet executed.
 
     Raises:
         OptionalPackageDoesNotExist: When `pystac-client` is not installed.
+        TypeError: When `separate` holds any other name.
         ValueError: When both `bbox` and `intersects` are given (mutually
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
@@ -167,18 +191,7 @@ def item_search(
 
             ```
     """
-    criteria = resolve_options(
-        criteria,
-        SearchCriteria,
-        "criteria",
-        bbox=bbox,
-        datetime=datetime,
-        query=query,
-        filter=filter,
-        sortby=sortby,
-        fields=fields,
-        limit=limit,
-    )
+    criteria = _resolve_criteria("item_search", criteria, separate)
     _reject_both_aois(criteria.bbox, intersects)
 
     import_pystac_client(_STAC_INSTALL_HINT)
@@ -226,17 +239,11 @@ def search(
     collections: str | Sequence[str],
     *,
     ids: str | Sequence[str] | None = None,
-    bbox: Sequence[float] | None = None,
     intersects: Any = None,
-    datetime: Any = None,
-    query: Any = None,
-    filter: Any = None,
-    sortby: Any = None,
-    fields: Any = None,
     max_items: int | None = None,
-    limit: int | None = None,
     signer: Any = None,
     criteria: SearchCriteria | None = None,
+    **separate: Unpack[SearchKeywords],
 ) -> Any:
     """Run a STAC item search and return the matched `ItemCollection`.
 
@@ -250,32 +257,21 @@ def search(
             (opened via :func:`pyramids.stac.open_client`, wiring `signer`).
         collections: Collection id, or a sequence of collection ids, to search.
         ids: Optional item id, or sequence of item ids, to fetch directly.
-        bbox: Optional `(minx, miny, maxx, maxy)` lon/lat box, forwarded to the
-            API. Mutually exclusive with `intersects` (STAC API rule).
         intersects: Optional AOI geometry — a shapely geometry (anything with a
             `__geo_interface__`) or a GeoJSON-geometry dict. A shapely geometry
-            is converted to GeoJSON before the request.
-        datetime: Optional RFC 3339 datetime or interval string
-            (e.g. `"2023-06/2023-08"`), forwarded to the API.
-        query: Optional `query` extension dict (e.g.
-            `{"eo:cloud_cover": {"lt": 20}}`).
-        filter: Optional CQL2 filter (cql2-json dict or cql2-text string). When
-            given, the endpoint must advertise the `FILTER` conformance class.
-        sortby: Optional sort specification forwarded to the API.
-        fields: Optional `fields` extension selection — an include/exclude dict
-            (`{"include": ["id"], "exclude": ["geometry"]}`) or a list of field
-            names. Trimming required fields can yield Items that no longer
-            validate, so prefer reading such a response as dicts.
+            is converted to GeoJSON before the request. Mutually exclusive with
+            `bbox` (STAC API rule).
         max_items: Optional cap on the total number of items returned (bounds
             paging at the API).
-        limit: Optional page size forwarded to the API.
         signer: Optional signer used only when `client_or_url` is a URL (to open
             the client). Ignored when an open client is passed; a client opened
             from a URL here is closed again once the items are materialised.
-
-        criteria: `bbox`, `datetime`, `query`, `filter`, `sortby`, `fields` and
-            `limit` as one :class:`~pyramids.stac.SearchCriteria`, instead of the
-            separate keywords.
+        criteria: What to match and how to return it, as one
+            :class:`~pyramids.stac.SearchCriteria`. Takes the place of the separate
+            keywords below.
+        **separate: The same options one by one: `bbox`, `datetime`, `query`,
+            `filter`, `sortby`, `fields` and `limit`. Each is optional, and
+            :class:`~pyramids.stac.SearchCriteria` describes them.
 
     Returns:
         The `pystac.ItemCollection` of matched items, ready to hand to
@@ -283,6 +279,7 @@ def search(
 
     Raises:
         OptionalPackageDoesNotExist: When `pystac-client` is not installed.
+        TypeError: When `separate` holds any other name.
         ValueError: When both `bbox` and `intersects` are given (mutually
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
@@ -317,18 +314,7 @@ def search(
 
             ```
     """
-    criteria = resolve_options(
-        criteria,
-        SearchCriteria,
-        "criteria",
-        bbox=bbox,
-        datetime=datetime,
-        query=query,
-        filter=filter,
-        sortby=sortby,
-        fields=fields,
-        limit=limit,
-    )
+    criteria = _resolve_criteria("search", criteria, separate)
     _reject_both_aois(criteria.bbox, intersects)
     # Guarded here as well as in `item_search`: this function resolves the
     # client itself (to own its lifetime), so the missing-dependency error must

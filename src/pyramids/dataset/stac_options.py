@@ -824,8 +824,10 @@ class SearchCriteria:
         filter: CQL2 filter, as a cql2-json dict or cql2-text. An item search needs an
             endpoint that advertises the `FILTER` conformance class.
         sortby: Sort specification.
-        fields: Selection of the `fields` extension: an include/exclude dict, or a
-            list of field names.
+        fields: Selection of the `fields` extension: an include/exclude dict such as
+            `{"include": ["id"], "exclude": ["geometry"]}`, or a list of field names.
+            Items without their required fields may not validate, so read such a
+            response as dicts.
         limit: Page size.
 
     Examples:

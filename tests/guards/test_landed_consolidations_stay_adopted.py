@@ -324,12 +324,12 @@ def test_raster_and_mesh_items_share_their_writers():
 def test_the_stac_entry_points_resolve_their_option_objects():
     """Each group of STAC keywords is turned into its object once per entry point (#2048).
 
-    `search` hands the object on to `item_search` instead of the seven separate keywords, and the
-    three downloads share one resolving function. A `limit=limit` outside a `resolve_options` call
-    means that the keywords are being threaded through by hand again.
+    `search` and `item_search` share one resolving function, and so do the three downloads. A
+    `sortby=sortby` in `stac/search.py` means that the seven search keywords are being threaded
+    through by hand again.
     """
     expected = {
-        "stac/search.py": {"SearchCriteria": 2},
+        "stac/search.py": {"SearchCriteria": 1},
         "stac/collections.py": {"SearchCriteria": 1},
         "stac/download.py": {"AssetSelection": 1, "DownloadPolicy": 1},
         "dataset/engines/io.py": {"ItemTime": 1, "ItemAsset": 1},
@@ -352,7 +352,7 @@ def test_the_stac_entry_points_resolve_their_option_objects():
             )
 
     search = _read("stac/search.py")
-    assert search.count("sortby=sortby") == 2 == search.count("resolve_options("), (
+    assert "sortby=sortby" not in search and search.count("_resolve_criteria(") == 3, (
         "stac/search.py passes the search keywords on one by one; pass `criteria=` instead (#2048)."
     )
 
