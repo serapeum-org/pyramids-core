@@ -4278,24 +4278,35 @@ class TestBandNamesAndMetadata:
         merge_rasters(tiles, out, method=method)
         assert self._read(out) == (["B04", ""], [{"unit": "1"}, {"unit": "1"}])
 
-    @pytest.mark.filterwarnings("ignore:.*does not support heterogeneous")
-    @pytest.mark.parametrize("difference", ["type", "colour"])
-    def test_a_tile_that_gdal_leaves_out_has_no_say(self, tmp_path, difference):
-        """`BuildVRT` skips a tile of another type or colour, so its names do not count."""
-        other = np.full((2, 4, 4), 2, "float32" if difference == "type" else "int16")
+    @pytest.mark.filterwarnings("ignore:.*does not support")
+    @pytest.mark.parametrize("order", [1, -1], ids=["first", "second"])
+    @pytest.mark.parametrize(
+        "kind, change",
+        [
+            ("float32", lambda raster: None),
+            ("int16", lambda r: r.GetRasterBand(1).SetColorInterpretation(3)),
+            ("int16", lambda raster: raster.GetRasterBand(1).SetScale(0.1)),
+            ("int16", lambda raster: raster.GetRasterBand(1).SetOffset(5.0)),
+            ("int16", lambda raster: raster.SetGeoTransform((2, 1, 0, 0, 0, 1))),
+        ],
+        ids=["type", "colour", "scale", "offset", "south-up"],
+    )
+    def test_a_tile_that_gdal_leaves_out_has_no_say(
+        self, tmp_path, kind, change, order
+    ):
+        """`BuildVRT` skips a tile unlike the first one, so its names do not count."""
+        cells = np.full((2, 4, 4), 2, kind)
         tiles = [
             self._tile(tmp_path, "a.tif", 0),
-            self._tile(tmp_path, "b.tif", 2, ("red", "nir"), {"day": "2"}, other),
+            self._tile(tmp_path, "b.tif", 2, ("red", "nir"), {"day": "2"}, cells),
         ]
-        if difference == "colour":
-            raster = gdal.Open(tiles[1], gdal.GA_Update)
-            raster.GetRasterBand(1).SetColorInterpretation(gdal.GCI_RedBand)
-            raster = None
+        raster = gdal.Open(tiles[1], gdal.GA_Update)
+        change(raster)
+        raster = None
         out = str(tmp_path / "out.tif")
-        merge_rasters(tiles, out)
-        names, metadata = self._read(out)
-        assert names == ["B04", "B08"]
-        assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
+        merge_rasters(tiles[::order], out)
+        used = tiles[0] if (gdal.Open(out).ReadAsArray() == 0).any() else tiles[1]
+        assert self._read(out) == self._read(used)
 
     @pytest.mark.parametrize("method", ["first", "last", "sum"])
     def test_statistics_the_tiles_share_are_left_out(self, tmp_path, method):

@@ -550,9 +550,27 @@ def _bands(source: gdal.Dataset) -> list[gdal.Band]:
     return [source.GetRasterBand(i) for i in range(1, source.RasterCount + 1)]
 
 
-def _band_layout(source: gdal.Dataset) -> list[tuple[int, int]]:
-    """The type and colour of each band; `BuildVRT` skips a source that differs in them."""
-    return [(band.DataType, band.GetColorInterpretation()) for band in _bands(source)]
+def _composited(ordered: Sequence[gdal.Dataset]) -> list[gdal.Dataset]:
+    """The sources that :func:`gdal.BuildVRT` uses, so that the others do not name its bands.
+
+    It skips a source that is south-up, and one whose bands differ from those of the first
+    in number, type, colour, scale or offset. It also skips a palette of another length,
+    which is not looked for here.
+    """
+    north_up = [source for source in ordered if source.GetGeoTransform()[5] < 0]
+    layouts = [
+        [
+            (
+                band.DataType,
+                band.GetColorInterpretation(),
+                band.GetScale() or 1.0,
+                band.GetOffset() or 0.0,
+            )
+            for band in _bands(source)
+        ]
+        for source in north_up
+    ]
+    return [src for src, layout in zip(north_up, layouts) if layout == layouts[0]]
 
 
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
@@ -2211,8 +2229,7 @@ def _write_z_order(
         subject=f"sources {src_paths!r}",
         hint=_READABLE_RASTERS_HINT,
     )
-    layout = _band_layout(ordered[0])
-    _carry_band_info(vrt_ds, [src for src in ordered if _band_layout(src) == layout])
+    _carry_band_info(vrt_ds, _composited(ordered))
     proj_win = src_win = None
     if bbox is not None:
         # Resolve the window here, in the mosaic's own CRS, and hand Translate a
