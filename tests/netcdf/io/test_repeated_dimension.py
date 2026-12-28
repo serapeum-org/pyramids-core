@@ -369,6 +369,25 @@ def test_one_name_for_two_axes_that_differ_is_refused(second):
         )
 
 
+@pytest.mark.parametrize("first", ["w", "z"], ids=["before", "after"])
+def test_the_two_axes_share_a_dimension_in_any_variable_of_a_file(first, tmp_path):
+    """As the second variable, it had its two axes on dimensions called `k_3` and `k_3_2`."""
+    path = _write(tmp_path / "repeated.nc", ("t", "k", "k", "lat", "lon"))
+    store = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = store.GetRootGroup()
+    dims = {dim.GetName(): dim for dim in root.GetDimensions()}
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    other = root.CreateMDArray(
+        first, [dims[n] for n in ("t", "k", "lat", "lon")], number
+    )
+    other.Write(np.zeros((2, 3, 20, 24)))
+    del other, dims, root, store
+    built = NetCDF.read_file(path).reduce("t", "mean")
+    names = built.get_variable("v")._band_dim_names
+    assert len(names) == 2
+    assert len(set(names)) == 1
+
+
 def test_a_step_of_one_of_the_two_leaves_axes_that_differ(tmp_path):
     """`isel` takes from the first `k`, so the two are no longer one dimension."""
     path = _write(tmp_path / "repeated.nc", ("t", "k", "k", "lat", "lon"))

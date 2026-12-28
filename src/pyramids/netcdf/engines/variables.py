@@ -991,15 +991,20 @@ def _create_multi_band_dims(
     default, the same decision the single-band path makes, matching `from_array`. A newly
     created, labelled axis also carries its CF `(units, calendar)` from `dim_attrs` onto its
     coordinate array, so a variable a join adds after the first keeps them through `to_file`
-    (#1179).
+    (#1179). Two axes of one name and size, as in a kernel on `(time, level, level)`, are one
+    dimension, whatever name the store gives it.
     """
-    return [
-        _create_band_dimension(
+    made: dict[tuple[str, int], Any] = {}
+    for i, axis in enumerate(zip(names, map(int, sizes))):
+        if axis in made:
+            continue
+        dim_name, size = axis
+        made[axis] = _create_band_dimension(
             nc,
             rg,
             dim_name,
             values_map.get(dim_name),
-            int(sizes[i]),
+            size,
             coord_dtype,
             gdal.DIM_TYPE_TEMPORAL if i == 0 else None,
             dim_attrs,
@@ -1007,8 +1012,7 @@ def _create_multi_band_dims(
             # from the same evidence (#1201 N3).
             coordinate_less=dim_name in values_map,
         )
-        for i, dim_name in enumerate(names)
-    ]
+    return [made[axis] for axis in zip(names, map(int, sizes))]
 
 
 def _restore_single_band_axis(arr: np.ndarray, names: tuple) -> np.ndarray:
