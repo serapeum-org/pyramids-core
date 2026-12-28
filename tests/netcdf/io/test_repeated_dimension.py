@@ -22,16 +22,22 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import geopandas as gpd
 import numpy as np
 import pytest
+
+# A platform wheel holds `osgeo`, and some the vector packages too, inside `pyramids`, which puts them
+# on the path when it is imported. `tests/conftest.py` does that first for a test run, but a child
+# process that runs this file has no conftest.
+# isort: off
+import pyramids
+import geopandas as gpd
 from osgeo import gdal
 from shapely.geometry import Point, box
 
-import pyramids
+# isort: on
 from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDF, NetCDFBase
 from pyramids.netcdf._mdim import repeated_dimension
 
 pytestmark = pytest.mark.core
@@ -111,6 +117,7 @@ def _set_crs_then_read(variable: Any) -> np.ndarray:
 
 
 POINTS = gpd.GeoDataFrame(geometry=[Point(33.1, 12.1), Point(36.2, 15.3)], crs=4326)
+AREA = gpd.GeoDataFrame(geometry=[box(32.0, 12.0, 37.0, 16.0)], crs=4326)
 OTHER_GRID = GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326)
 
 #: What a caller can do with a variable that makes GDAL read a part of it.
@@ -127,6 +134,11 @@ OPERATIONS: dict[str, Callable[[Any], Any]] = {
     "to_file": lambda v: _saved(v.to_file),
     "to_cog": lambda v: _saved(v.cog.to_cog),
     "copy": lambda v: v.copy().read_array(),
+    "georeference": lambda v: [*v.geotransform, v.epsg, *v.total_bounds],
+    "georeference of the raster": lambda v: v.raster.GetGeoTransform(),
+    "one band": lambda v: v.read_array(band=v.band_count - 1),
+    "one step": lambda v: v.isel(**{v._band_dim_names[0]: 1}).read_array(),
+    "crop": lambda v: v.crop(AREA).read_array(),
     "change_no_data_value": lambda v: v.bands.change_no_data_value(-5).read_array(),
     "add_band": lambda v: v.bands.add_band(
         np.zeros((v.rows, v.columns))
@@ -196,18 +208,28 @@ def _run_child(paths: list[Path], name: str, operations: list[str]) -> dict[str,
 
 
 @pytest.fixture(scope="module")
-def gridded(tmp_path_factory) -> list[Path]:
-    """A kernel on `(k, k, lat, lon)`, and its twin on `(k, j, lat, lon)`."""
-    folder = tmp_path_factory.mktemp("gridded")
-    return [
-        _write(folder / "repeated.nc", ("k", "k", "lat", "lon")),
-        _write(folder / "twin.nc", ("k", "j", "lat", "lon")),
-    ]
+def files(tmp_path_factory) -> dict[str, list[Path]]:
+    """By plane, a kernel on `(k, k, lat, lon)` and its twin on `(k, j, lat, lon)`."""
+    written = {}
+    for plane in ("grid", "curvilinear"):
+        folder = tmp_path_factory.mktemp(plane)
+        written[plane] = [
+            _write(folder / "repeated.nc", ("k", "k", "lat", "lon"), plane),
+            _write(folder / "twin.nc", ("k", "j", "lat", "lon"), plane),
+        ]
+    return written
 
 
-def test_every_operation_gives_the_right_values(gridded):
-    """Each of these ended the process, whether or not it copied the raster first."""
-    results = _run_child(gridded, "v", list(OPERATIONS))
+@pytest.fixture
+def gridded(files) -> list[Path]:
+    """The two files whose `lat` and `lon` are the raster's own axes."""
+    return files["grid"]
+
+
+@pytest.mark.parametrize("plane", ["grid", "curvilinear"])
+def test_every_operation_gives_the_right_values(files, plane):
+    """Most of these ended the process, whether or not they copied the raster first."""
+    results = _run_child(files[plane], "v", list(OPERATIONS))
     assert results == dict.fromkeys(OPERATIONS, True)
 
 
@@ -217,16 +239,12 @@ def test_every_operation_gives_the_right_values(gridded):
         (("t", "p", "p"), ("t", "p", "q"), "grid"),
         (("p", "p"), ("p", "q"), "grid"),
         (("p", "q", "p"), ("p", "q", "r"), "grid"),
-        (("k", "k", "lat", "lon"), ("k", "j", "lat", "lon"), "curvilinear"),
         (("k", "k", "lat", "lon"), ("k", "j", "lat", "lon"), "nested"),
     ],
-    ids=["the-plane", "two-dimensions", "apart", "curvilinear", "one-name-two-groups"],
+    ids=["the-plane", "two-dimensions", "apart", "one-name-two-groups"],
 )
 def test_every_layout_can_be_read(repeated, twin, plane, tmp_path):
-    """The curvilinear one could not even be opened.
-
-    In the last one the two dimensions differ, `/k` and `/g/k`. GDAL trips on the name.
-    """
+    """In the last one the two dimensions differ, `/k` and `/g/k`. GDAL trips on the name."""
     paths = [
         _write(tmp_path / "repeated.nc", repeated, plane),
         _write(tmp_path / "twin.nc", twin, plane),
@@ -240,8 +258,8 @@ def test_the_averaging_kernel_of_the_omi_file(tmp_path):
     whole = NetCDF.read_file(FIXTURE).get_variable(KERNEL).read_array()
     code = (
         "import sys, numpy as np\n"
-        "from osgeo import gdal\n"
         "from pyramids.netcdf import NetCDF\n"
+        "from osgeo import gdal\n"
         "source, out = sys.argv[1:]\n"
         f"open_kernel = lambda: NetCDF.read_file(source).get_variable({KERNEL!r})\n"
         "part = open_kernel().read_array(window=[3, 5, 4, 2])\n"
@@ -258,24 +276,50 @@ def test_the_averaging_kernel_of_the_omi_file(tmp_path):
     np.testing.assert_array_equal(read["cog"], whole)
 
 
-def test_looking_at_a_file_reads_no_kernel(gridded, monkeypatch):
+@pytest.fixture
+def copies(monkeypatch) -> list[str]:
+    """The variables whose values were copied into memory, in order."""
+    made = []
+    copy = NetCDFBase._materialize_md_view
+
+    def recording(self):
+        if not self._md_view_materialized and self._is_subset:
+            made.append(self._source_var_name)
+        copy(self)
+
+    monkeypatch.setattr(NetCDFBase, "_materialize_md_view", recording)
+    return made
+
+
+@pytest.mark.parametrize("plane", ["grid", "curvilinear"])
+def test_looking_at_a_file_reads_no_kernel(files, plane, copies):
     """The values are taken when they are asked for, not when the file is described."""
-    copied = []
-    monkeypatch.setattr(
-        NetCDF, "_materialize_md_view", lambda self: copied.append(self)
-    )
-    container = NetCDF.read_file(gridded[0])
-    assert container.dtypes == {"v": "int16"}
-    assert container.nbytes == 3 * 3 * 20 * 24 * 2
+    container = NetCDF.read_file(files[plane][0])
+    assert container.dtypes["v"] == "int16"
+    assert container.nbytes >= 3 * 3 * 20 * 24 * 2
     container.info(io.StringIO())
     variable = container.get_variable("v")
-    monkeypatch.setattr(
-        type(variable), "_materialize_md_view", lambda self: copied.append(self)
-    )
     described = [str(container), str(variable), repr(variable)]
     described += [variable.dtype, variable.band_names, variable.crs, variable.epsg]
+    bands = variable.bands
+    described += [bands.scale, bands.offset, bands.band_color, variable.geotransform]
     assert all(described)
-    assert copied == []
+    assert bands.color_table.empty
+    assert copies == []
+
+
+@pytest.mark.parametrize("plane", ["grid", "curvilinear"])
+def test_one_band_or_step_is_read_without_the_others(files, plane, copies):
+    """GDAL reads a whole band of the view safely, so a large kernel need not fit in memory."""
+    variable = NetCDF.read_file(files[plane][0]).get_variable("v")
+    one = variable.read_array(band=4)
+    step = variable.isel(k=1).read_array()
+    assert copies == []
+    whole = variable.read_array()
+    np.testing.assert_array_equal(one, whole[1, 1])
+    np.testing.assert_array_equal(np.squeeze(step), whole[1])
+    assert variable.raster.RasterCount == 9
+    assert copies == ["v"]
 
 
 @pytest.mark.parametrize(
@@ -335,6 +379,23 @@ class TestTheRasterHandedOut:
         assert copy.GetDriver().ShortName == "MEM"
         assert self._described(copy) == view
         assert variable.raster is copy
+
+    def test_the_copy_is_read_from_the_rows_as_stored(self, gridded, monkeypatch):
+        """Through the reversed view it took 9 s for a file of 6 MB."""
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        view = variable._raster
+        assert variable._md_y_flipped
+        read = []
+        whole_band = gdal.Band.ReadAsArray
+
+        def recording(band, *args, **kwargs):
+            read.append(band.GetDataset().GetGeoTransform())
+            return whole_band(band, *args, **kwargs)
+
+        monkeypatch.setattr(gdal.Band, "ReadAsArray", recording)
+        assert variable.raster.GetGeoTransform() == view.GetGeoTransform()
+        assert len(read) >= view.RasterCount
+        assert read[0][5] > 0, "the first read is of rows from south to north"
 
     def test_any_other_variable_keeps_its_view(self, gridded):
         """A small read of a large file reads only what it needs."""

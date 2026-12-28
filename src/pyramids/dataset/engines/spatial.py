@@ -2504,7 +2504,7 @@ class _Spatial(_Engine["Dataset"]):
                 The clipped window, or None to fall back.
         """
         window: Bbox | None = None
-        geotransform = src._raster.GetGeoTransform()
+        geotransform = src.raster.GetGeoTransform()
         source_crs = src.crs
         north_up = GeoTransform(*geotransform).is_north_up
         same_crs = (
@@ -2566,7 +2566,7 @@ class _Spatial(_Engine["Dataset"]):
             return None
         length: float | None = None
         try:
-            x0, dx, _, y0, _, dy = src._raster.GetGeoTransform()
+            x0, dx, _, y0, _, dy = src.raster.GetGeoTransform()
             pixel = min(abs(dx), abs(dy))
             to_cutline = Transformer.from_crs(
                 crs_from_user_input(src.crs), feature.crs, always_xy=True
@@ -2685,7 +2685,7 @@ class _Spatial(_Engine["Dataset"]):
                 The windowed crop, or `None` when the fast path does not apply.
         """
         result: Dataset | None = None
-        geotransform = self._ds._raster.GetGeoTransform()
+        geotransform = self._ds.raster.GetGeoTransform()
         x0, dx, _, y0, _, dy = geotransform
         north_up = GeoTransform(*geotransform).is_north_up
         source_crs = self._ds.crs
@@ -2725,7 +2725,7 @@ class _Spatial(_Engine["Dataset"]):
                 # exactly; what the shared one adds is carrying the rotation
                 # terms through instead of writing zeros, so it stays correct
                 # by construction rather than by the gate above.
-                new_gt = window.transform(self._ds._raster.GetGeoTransform())
+                new_gt = window.transform(self._ds.raster.GetGeoTransform())
                 # Rebuild on the base Dataset class (never a subclass like NetCDFBase), whose
                 # from_array has the plain array->raster behaviour this path needs.
                 base_cls = _Spatial._base_dataset_class(self._ds.__class__)
@@ -2811,7 +2811,7 @@ class _Spatial(_Engine["Dataset"]):
         fills = self._derived_crop_fills()
         # Pin the resolution to the source's own so the windowed warp is a pixel-exact
         # subset and cannot resample; only needed when a window is set.
-        gt = self._ds._raster.GetGeoTransform() if window else None
+        gt = self._ds.raster.GetGeoTransform() if window else None
         with _feature_ogr.as_vsimem_path(feature) as cutline_path:
             warp_options = gdal.WarpOptions(
                 format="VRT",
@@ -2978,7 +2978,7 @@ class _Spatial(_Engine["Dataset"]):
         # Use the source's separate X/Y pixel sizes (gt[1], gt[5]) rather than a single cell_size, so
         # a non-square grid (e.g. 2° lon, 1° lat) keeps its true latitude spacing. Identical to the
         # old cell_size form on square grids (gt[1] == -gt[5] == cell_size).
-        warp_gt = src._raster.GetGeoTransform()
+        warp_gt = src.raster.GetGeoTransform()
         x_cell, y_cell = warp_gt[1], warp_gt[5]
         new_x = src.x[y_ind] - x_cell / 2
         new_y = src.y[x_ind] - y_cell / 2
