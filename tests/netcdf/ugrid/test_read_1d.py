@@ -123,7 +123,7 @@ def _many_meshes(path, names) -> str:
     return str(path)
 
 
-def _dflowfm_file(path, *, x_and_y=True, results=True, surface=False) -> str:
+def _dflowfm_file(path, *, x_and_y=True, results=True, surface=False, epsg=0) -> str:
     """Write a 1D model the way D-Flow FM does.
 
     Args:
@@ -131,6 +131,8 @@ def _dflowfm_file(path, *, x_and_y=True, results=True, surface=False) -> str:
         x_and_y: List x and y after the branch and the offset of each node.
         results: Add a variable on the 1D mesh. Without one nothing in the file refers to that mesh.
         surface: Add a two-face `mesh2d` with a variable on its faces.
+        epsg: The code of the CRS. D-Flow FM writes 0 for none, and a `grid_mapping_name` that names
+            no projection either way.
     """
     store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     rg = store.GetRootGroup()
@@ -140,6 +142,8 @@ def _dflowfm_file(path, *, x_and_y=True, results=True, surface=False) -> str:
         size |= {"mesh2d_nNodes": 4, "mesh2d_nFaces": 2, "Three": 3}
     dim = {name: rg.CreateDimension(name, None, None, n) for name, n in size.items()}
     x, y = "projection_x_coordinate", "projection_y_coordinate"
+    crs = {"epsg": epsg, "grid_mapping_name": "Unknown projected"}
+    _array(rg, "projected_coordinate_system", [], **crs)
     topology = {"cf_role": "mesh_topology", "topology_dimension": 1}
     _array(
         rg,
@@ -478,6 +482,21 @@ class TestDFlowFM:
         assert back.mesh.edge_node_connectivity.data.tolist() == EDGES.tolist()
         assert back["mesh1d_s1"].data.tolist() == [1.0, 2.0, 3.0]
         assert back.network.geom_x.tolist() == NODE_X.tolist()
+
+    def test_the_crs_is_the_code_of_the_file(self, tmp_path):
+        """The mesh and its branch layer get it; the 2D mesh of the file is read as it always was."""
+        path = _dflowfm_file(tmp_path / "map.nc", surface=True, epsg=28992)
+        back = MeshDataset.read_file(path, mesh_name="mesh1d")
+        assert (back.epsg, back.network.crs.to_epsg()) == (28992, 28992)
+        assert back.spatial.to_crs(4326).epsg == 4326
+        assert MeshDataset.read_file(path, mesh_name="mesh2d").epsg is None
+
+    @pytest.mark.parametrize("code", [0, -5])
+    def test_a_code_that_is_none(self, tmp_path, code):
+        """D-Flow FM writes 0 where no CRS is set."""
+        back = MeshDataset.read_file(_dflowfm_file(tmp_path / "map.nc", epsg=code))
+        assert back.epsg is None
+        assert back.network.crs is None
 
     def test_the_branch_ids_come_without_their_filling(self, tmp_path):
         """The file pads every id with blanks to one width, and a lookup by name then finds none."""

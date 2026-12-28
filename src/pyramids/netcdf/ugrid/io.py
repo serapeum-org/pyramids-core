@@ -11,6 +11,7 @@ Depends on:
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
     from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 from pyramids.netcdf.cf import (
     build_coordinate_attrs,
@@ -428,7 +430,7 @@ def _parse_single_topology(
                 if isinstance(location, str):
                     data_variables[var_name] = location
 
-        crs_wkt = _detect_crs(scan, node_x_var)
+        crs_wkt = _detect_crs(scan, node_x_var, by_code=topo_dim == 1)
 
         result = MeshTopologyInfo(
             mesh_name=mesh_name,
@@ -453,20 +455,24 @@ def _parse_single_topology(
     return result
 
 
-def _crs_wkt_from_grid_mapping_attrs(crs_attrs: dict) -> tuple[bool, str | None]:
+def _crs_wkt_from_grid_mapping_attrs(
+    crs_attrs: dict, by_code: bool = False
+) -> tuple[bool, str | None]:
     """Resolve a CRS WKT from a candidate CRS / grid-mapping variable's attributes.
 
-    Returns ``(matched, wkt)``. ``matched`` is ``True`` when the variable carries a CRS
-    signal (a ``crs_wkt`` / ``spatial_ref`` WKT string, or a ``grid_mapping_name``) — in
-    which case the search stops even if the grid-mapping conversion fails and ``wkt`` is
-    ``None``. ``matched`` is ``False`` when the variable has no CRS signal, so the caller
+    Returns `(matched, wkt)`. `matched` is `True` when the variable carries a CRS
+    signal (a `crs_wkt` / `spatial_ref` WKT string, or a `grid_mapping_name`) — in
+    which case the search stops even if the grid-mapping conversion fails and `wkt` is
+    `None`. `matched` is `False` when the variable has no CRS signal, so the caller
     should keep scanning further candidates.
 
     Args:
         crs_attrs: Attributes of a candidate CRS / grid-mapping variable.
+        by_code: Whether to take the `epsg` attribute where the name cannot be converted. D-Flow FM
+            gives its projected CRS that way, beside the name "Unknown projected".
 
     Returns:
-        tuple: ``(matched, wkt)`` as described above.
+        tuple: `(matched, wkt)` as described above.
     """
     wkt = crs_attrs.get("crs_wkt") or crs_attrs.get("spatial_ref")
     if isinstance(wkt, str):
@@ -476,21 +482,35 @@ def _crs_wkt_from_grid_mapping_attrs(crs_attrs: dict) -> tuple[bool, str | None]
         try:
             return True, grid_mapping_to_srs(gmn, crs_attrs).ExportToWkt()
         except (ValueError, RuntimeError):
-            return True, None
+            return True, _wkt_of_code(crs_attrs.get("epsg")) if by_code else None
     return False, None
 
 
-def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
+def _wkt_of_code(code: Any) -> str | None:
+    """The WKT of an EPSG code from a file, or `None` for no code, for 0 and for an unknown one."""
+    result = None
+    with suppress(ValueError, TypeError, RuntimeError):
+        if code:
+            result = cast("str", sr_from_epsg(int(code)).ExportToWkt())
+    return result
+
+
+def _detect_crs(
+    scan: _MeshArrayScan, node_x_var: str, by_code: bool = False
+) -> str | None:
     """Detect CRS from node coordinate spatial reference or grid_mapping variable.
 
     Tries multiple strategies:
     1. Spatial reference on node coordinate variable.
     2. projected_coordinate_system / crs / spatial_ref variable with crs_wkt.
-    3. Grid mapping variable with grid_mapping_name (uses cf.grid_mapping_to_srs).
+    3. Grid mapping variable with grid_mapping_name (uses cf.grid_mapping_to_srs), or
+       with an epsg code if that name is no projection.
 
     Args:
         scan: One-pass scan of the root group's arrays and their attributes.
         node_x_var: Name of the node x-coordinate variable.
+        by_code: As in :func:`_crs_wkt_from_grid_mapping_attrs`. Asked for a 1D mesh only: a 2D
+            one has always been read without that CRS, and results would change with it.
 
     Returns:
         CRS WKT string, or None if no CRS can be determined.
@@ -505,7 +525,8 @@ def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
         crs_arr = scan.open(candidate)
         if crs_arr is None:
             continue
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(_read_attributes(crs_arr))
+        attrs = _read_attributes(crs_arr)
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code)
         if matched:
             return wkt
 
@@ -1478,7 +1499,8 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
         arr = open_mdarray(rg, candidate)
         if arr is None:
             continue
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(_read_attributes(arr))
+        attrs = _read_attributes(arr)
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code=True)
         if matched:
             result = wkt
             break
