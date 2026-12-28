@@ -70,9 +70,9 @@ class BandMetadata:
     band; `with_eo` joins them because it is the third opt-in band block. They
     share one property no other
     :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` option has — each asks GDAL
-    to look at the raster's bands, and each degrades by omitting its field
-    with a warning rather than failing the Item — so they are one concept: how
-    much band measuring this Item pays for.
+    to look at the raster's bands, and each omits its field with a warning when
+    a band cannot be measured, rather than failing the Item — so they are one
+    concept: how much band measuring this Item pays for.
 
     Attributes:
         with_stats: Add a per-band `statistics` object (`minimum`, `maximum`,
@@ -81,7 +81,8 @@ class BandMetadata:
         with_histogram: Add a per-band `histogram` object (`count`, `min`,
             `max`, `buckets`) to `raster:bands`. A band with no value range
             (constant or all-nodata) is skipped with a warning.
-        histogram_bins: Number of histogram buckets when `with_histogram`.
+        histogram_bins: Number of histogram buckets when `with_histogram`, at
+            least 1. `to_stac_item` raises a `ValueError` for less.
         with_eo: Add `eo:bands` (band names) to the asset and the `eo` schema to
             `stac_extensions`.
         stats_approx_ok: Let GDAL answer `with_stats` from overviews or a

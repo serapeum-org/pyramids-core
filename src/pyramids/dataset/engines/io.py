@@ -2269,7 +2269,8 @@ class _IO(_Engine["Dataset"]):
             dict: Plain STAC-JSON (pystac is not required).
 
         Raises:
-            ValueError: `time` or `asset` was given next to one of the keywords it stands for.
+            ValueError: `time` or `asset` was given next to one of the keywords it stands for, or
+                `bands` asks for a histogram of less than one bin.
         """
         # Inline because `_stac` imports `dataset.dataset`, which imports this module.
         from pyramids.dataset._stac import to_stac_item

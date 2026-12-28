@@ -4024,7 +4024,8 @@ def to_stac_item(
     Raises:
         ValueError: The `footprint`'s mode is neither `"bbox"` nor `"data"`
             (raised by :class:`~pyramids.dataset.stac_options.Footprint` itself,
-            when it is constructed).
+            when it is constructed), or `bands` asks for a histogram of less than
+            one bin.
 
     Examples:
         - Round-trip a dataset to a STAC Item dict (via the Dataset method):
