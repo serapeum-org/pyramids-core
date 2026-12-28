@@ -8096,6 +8096,8 @@ class is unfinished work and not a pattern to copy.</p>
   fails the guard.</li>
 <li>The 29 of <code>DatasetCollection</code> stay until their code moves, which is separate work. The other four were turned round
   in #2059, so the class now calls the engine.</li>
+<li>The 27 analytics along time, such as <code>cumsum</code> and <code>rolling</code>, had no accessor. They are implemented on <code>series</code> since
+  #2087, and the collection calls them.</li>
 <li>The direct methods of <code>NetCDFBase</code>, such as <code>nc.sel(...)</code>, are the other direction, class to engine. They are
   supported and stay. See <a href="../../reference/netcdf/public-api/">where an operation lives</a>.</li>
 </ul>
