@@ -3080,8 +3080,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # True once the AsClassicDataset view has been replaced by a window-readable MEM raster
         # (see _materialize_md_view). Tracks the raster, so _update_inplace carries it over.
         self._md_view_materialized: bool = False
-        # The array and the view that `_raw_view` gives, once `_read_whole_band` has needed them.
-        self._stored_rows: tuple[gdal.MDArray, gdal.Dataset] | None = None
+        # The array in the file, as stored, once `_read_whole_band` has needed it.
+        self._stored_array: gdal.MDArray | None = None
         # The raster `get_variable` built from the store, while this variable still holds it (see
         # `_reads_as_its_store`). Dropped by `close()` and by a swap to another raster through
         # `_update_inplace` or `_replace_raster`, so it neither keeps the source file open nor keeps
@@ -3222,7 +3222,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._cached_variables = None
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
-        self._stored_rows = None
+        self._stored_array = None
         # The ad-hoc view/warp keep-alive pins are set only on some code paths (a
         # GetView Y-flip or a to_crs warp), so they are not initialised in __init__;
         # clear them here too — otherwise they hold their backing GDAL handle past
@@ -9738,7 +9738,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset.
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
-        self._stored_rows = None
+        self._stored_array = None
         self._md_view_materialized = True
 
     def _raster_to_hand_out(self) -> gdal.Dataset:
@@ -10090,24 +10090,57 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Read one whole band at full size, or its GDAL mask; see `RasterBase._read_whole_band`.
 
         A reversed view gives the same values far more slowly: 16.8 s for 400 bands of 60 by 60,
-        against 0.1 s for the rows as stored. So a band of such a view is read from the file as
-        stored and turned around here. Nothing is copied into the variable.
-
-        GDAL builds every band to show the rows as stored, so they are opened once and kept until
-        the variable is closed or its raster is replaced.
+        against 0.1 s from the array in the file. So a band of such a view is read from that array
+        and turned around here. Nothing is copied into the variable. The array is opened once, and
+        let go when the variable is closed or its raster is replaced.
         """
-        if self._is_reversed_view() and self._stored_rows is None:
-            self._stored_rows = self._raw_view()
-        if self._stored_rows is None:
-            return super()._read_whole_band(index, mask=mask)
-        shown = self._iloc(index, whole=True)
-        band = self._stored_rows[1].GetRasterBand(index + 1)
-        if mask:
-            if repr(shown.GetNoDataValue()) != repr(band.GetNoDataValue()):
-                # Another no-data value was set on the raster in front of the file.
-                return super()._read_whole_band(index, mask=True)
-            band = band.GetMaskBand()
-        return self._turned(band.ReadAsArray())
+        if not self._is_reversed_view():
+            values = super()._read_whole_band(index, mask=mask)
+        elif mask:
+            _raster, band = self._band_for_gdal(index)
+            values = band.GetMaskBand().ReadAsArray()
+        else:
+            # Asked only for its errors: a closed variable, or a band that is not there.
+            self._iloc(index, whole=True)
+            plane = self._stored_plane(index)
+            values = (
+                super()._read_whole_band(index)
+                if plane is None
+                else self._turned(plane)
+            )
+        return cast(np.ndarray, values)
+
+    def _stored_plane(self, index: int) -> np.ndarray | None:
+        """One band from the array in the file, `(rows, columns)` with both as stored.
+
+        The bands run over the other dimensions in the file's order, the last one fastest.
+
+        Args:
+            index: Band index (0-based), within range.
+
+        Returns:
+            np.ndarray | None: The plane, or `None` when the array cannot be opened or read.
+        """
+        if self._stored_array is None and self._gdal_rg_ref and self._source_var_name:
+            self._stored_array = open_mdarray(self._gdal_rg_ref, self._source_var_name)
+        array, spatial = self._stored_array, self._md_spatial_dims
+        plane: np.ndarray | None = None
+        if array is not None and spatial is not None:
+            x_index, y_index = spatial
+            sizes = [dim.GetSize() for dim in array.GetDimensions()]
+            others = [axis for axis in range(len(sizes)) if axis not in spatial]
+            starts, counts = [0] * len(sizes), list(sizes)
+            steps = np.unravel_index(index, [sizes[axis] for axis in others] or [1])
+            for axis, step in zip(others, steps):
+                starts[axis], counts[axis] = int(step), 1
+            try:
+                block = array.ReadAsArray(array_start_idx=starts, count=counts)
+            except RuntimeError:
+                block = None
+            if block is not None:
+                stored = np.asarray(block).transpose(*others, y_index, x_index)
+                plane = stored[(0,) * len(others)]
+        return plane
 
     def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
         """One band that a GDAL algorithm can read any part of; see `RasterBase._band_for_gdal`.

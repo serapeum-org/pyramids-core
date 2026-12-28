@@ -16,6 +16,9 @@ from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
+TEMPERATURE = (
+    Path(__file__).parents[2] / "data" / "netcdf" / "cf__5v__1d4-4d1__y-asc.nc"
+)
 STEPS, ROWS, COLUMNS = 3, 20, 24
 REVERSED = [("lat",), ("lon",), ("lat", "lon")]
 
@@ -174,27 +177,44 @@ def test_proximity_is_that_of_the_band_as_drawn(variable, as_drawn, options):
     assert not variable._md_view_materialized, "the other bands were copied too"
 
 
-def test_the_rows_as_stored_are_opened_once(tmp_path, monkeypatch):
-    """GDAL builds every band to open them, so once per band took 34 s for 400 bands."""
+def test_the_file_is_opened_once_and_no_other_view_of_it_is_built(
+    tmp_path, monkeypatch
+):
+    """A view builds every band, which took 0.7 s for 8760 steps, to read one of them."""
     path = _write(tmp_path / "reversed.nc", ("lat",), None)
     variable = NetCDF.read_file(path).get_variable("v")
-    opened = []
-    as_classic = gdal.MDArray.AsClassicDataset
+    opened, views = [], []
+    open_array = gdal.Group.OpenMDArray
 
-    def recording(array, *args, **kwargs):
-        opened.append(array.GetName())
-        return as_classic(array, *args, **kwargs)
+    def recording(group, name, *args, **kwargs):
+        opened.append(name)
+        return open_array(group, name, *args, **kwargs)
 
-    monkeypatch.setattr(gdal.MDArray, "AsClassicDataset", recording)
+    monkeypatch.setattr(gdal.Group, "OpenMDArray", recording)
+    monkeypatch.setattr(gdal.MDArray, "AsClassicDataset", lambda *a: views.append(a))
     for band in range(STEPS):
         variable.read_array(band=band)
-    variable.analysis.apply(np.sqrt)
     assert opened == ["v"]
+    variable.analysis.apply(np.sqrt)
+    assert views == []
+
+
+def test_each_band_of_two_dimensions_is_the_one_its_view_shows():
+    """The bands run over the times and levels in the order that GDAL gives them."""
+    shown = NetCDF.read_file(TEMPERATURE).get_variable("temperature")
+    read = NetCDF.read_file(TEMPERATURE).get_variable("temperature")
+    assert shown._is_reversed_view()
+    assert shown._band_dim_sizes == (4, 3)
+    for band in range(shown.band_count):
+        np.testing.assert_array_equal(
+            read._read_whole_band(band),
+            shown._raster.GetRasterBand(band + 1).ReadAsArray(),
+        )
 
 
 @pytest.mark.parametrize("how", ["closed", "copied", "changed"])
-def test_the_rows_as_stored_are_let_go(tmp_path, how):
-    """They would keep the file open, or give its values after the variable has others."""
+def test_the_file_is_let_go(tmp_path, how):
+    """Its array would keep the file open, or give its values after the variable has others."""
     path = _write(tmp_path / "reversed.nc", ("lat",), None)
     variable = NetCDF.read_file(path).get_variable("v")
     before = variable.read_array(band=0)
@@ -206,7 +226,7 @@ def test_the_rows_as_stored_are_let_go(tmp_path, how):
     else:
         variable.analysis.apply(lambda values: values * 0 + 7, inplace=True)
         assert (variable.read_array(band=0) == 7).all()
-    assert variable._stored_rows is None
+    assert variable._stored_array is None
 
 
 def test_a_no_data_value_set_in_front_of_the_file_decides_the_mask(tmp_path):
@@ -220,3 +240,21 @@ def test_a_no_data_value_set_in_front_of_the_file_decides_the_mask(tmp_path):
     np.testing.assert_array_equal(
         variable.analysis.get_mask(0) == 0, variable.read_array(band=0) == 3
     )
+
+
+@pytest.mark.parametrize("why", ["it cannot be opened", "it cannot be read"])
+def test_the_view_serves_when_the_array_does_not(tmp_path, monkeypatch, why):
+    """Slowly, and with the same values."""
+    path = _write(tmp_path / "reversed.nc", ("lat",), None)
+    expected = NetCDF.read_file(path).get_variable("v").read_array()
+    variable = NetCDF.read_file(path).get_variable("v")
+    if why == "it cannot be opened":
+        variable._gdal_rg_ref = None
+    else:
+
+        def refusing(array, *args, **kwargs):
+            raise RuntimeError("no values")
+
+        monkeypatch.setattr(gdal.MDArray, "ReadAsArray", refusing)
+    assert variable._stored_plane(0) is None
+    np.testing.assert_array_equal(variable.read_array(), expected)
