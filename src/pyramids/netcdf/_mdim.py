@@ -94,6 +94,25 @@ def repeated_dimension(md_arr: gdal.MDArray | None) -> str | None:
 
     Returns:
         str | None: The first name that comes back.
+
+    Examples:
+        - A kernel on two levels per time step repeats `level`:
+            ```python
+            >>> from osgeo import gdal
+            >>> from pyramids.netcdf._mdim import repeated_dimension
+            >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+            >>> root = store.GetRootGroup()
+            >>> time = root.CreateDimension("time", None, None, 2)
+            >>> level = root.CreateDimension("level", None, None, 4)
+            >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+            >>> kernel = root.CreateMDArray("kernel", [time, level, level], number)
+            >>> repeated_dimension(kernel)
+            'level'
+            >>> profile = root.CreateMDArray("profile", [time, level], number)
+            >>> print(repeated_dimension(profile))
+            None
+
+            ```
     """
     names = [] if md_arr is None else [dim.GetName() for dim in md_arr.GetDimensions()]
     return next((name for name in names if names.count(name) > 1), None)

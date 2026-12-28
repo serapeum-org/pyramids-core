@@ -3255,7 +3255,33 @@ class Dataset(RasterBase):
 
     @property
     def raster(self) -> gdal.Dataset:
-        """Base GDAL Dataset (read-only)."""
+        """Base GDAL Dataset (read-only).
+
+        For a NetCDF variable that uses one dimension twice, such as `(time, level, level)`, this
+        is a copy in memory, made the first time it is asked for. GDAL ends the process when it
+        reads a part of the original.
+
+        Returns:
+            gdal.Dataset: The raster, or `None` once the dataset is closed.
+
+        Raises:
+            RuntimeError: Such a NetCDF variable cannot be read into memory.
+
+        Examples:
+            - Ask GDAL for something this class has no member for:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> ds = Dataset.from_array(
+              ...     np.arange(12.0).reshape(3, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
+              ... )
+              >>> ds.raster.GetRasterBand(1).ReadAsArray(1, 0, 2, 2).tolist()
+              [[1.0, 2.0], [5.0, 6.0]]
+
+              ```
+        """
         return self._raster_to_hand_out()
 
     @property
