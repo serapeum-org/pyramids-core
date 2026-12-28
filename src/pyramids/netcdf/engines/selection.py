@@ -10243,11 +10243,10 @@ def _read_selected_bands(nc: NetCDFBase, band_indices: list[int]) -> np.typing.N
     :meth:`Selection.sel`.
     """
     if len(band_indices) == 1:
-        band = nc._iloc(band_indices[0], whole=True)
-        return cast("np.typing.NDArray", band.ReadAsArray())
+        return nc._read_whole_band(band_indices[0])
     selected: np.typing.NDArray = np.empty(
         (len(band_indices), nc.rows, nc.columns), dtype=nc.numpy_dtype[0]
     )
     for out_i, band_index in enumerate(band_indices):
-        selected[out_i, :, :] = nc._iloc(band_index, whole=True).ReadAsArray()
+        selected[out_i, :, :] = nc._read_whole_band(band_index)
     return selected

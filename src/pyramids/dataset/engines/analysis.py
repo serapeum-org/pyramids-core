@@ -5501,8 +5501,7 @@ class _Analysis(_Engine["Dataset"]):
             np.ndarray:
                 Array of the mask. 0 value for cells out of the domain, and 255 for cells in the domain.
         """
-        arr = np.asarray(self._ds._iloc(band).GetMaskBand().ReadAsArray())
-        return arr
+        return self._ds._read_whole_band(band, mask=True)
 
     def mask_flags(self, band: int = 0) -> MaskFlags:
         """Decode the GDAL mask flags of ``band`` into a :class:`MaskFlags`.
@@ -5580,9 +5579,8 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
         """
-        if window is None:
-            read_args: tuple = ()
-        else:
+        read_args = None
+        if window is not None:
             clamped = window.crop(self._ds.rows, self._ds.columns)
             if clamped is None:
                 raise OutOfBoundsError(
@@ -5591,10 +5589,13 @@ class _Analysis(_Engine["Dataset"]):
                 )
             read_args = clamped.to_read_args()
         bands = [band] if band is not None else range(self._ds.band_count)
-        masks = [
-            np.asarray(self._ds._iloc(index).GetMaskBand().ReadAsArray(*read_args))
-            for index in bands
-        ]
+        if read_args is None:
+            masks = [self._ds._read_whole_band(index, mask=True) for index in bands]
+        else:
+            masks = [
+                np.asarray(self._ds._iloc(index).GetMaskBand().ReadAsArray(*read_args))
+                for index in bands
+            ]
         result = masks[0] if band is not None else np.stack(masks)
         return result
 

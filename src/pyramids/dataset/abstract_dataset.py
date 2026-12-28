@@ -903,6 +903,26 @@ class RasterBase(ABC):
         raster = self._raster if whole else self.raster
         return raster.GetRasterBand(i + 1)
 
+    def _read_whole_band(self, index: int, *, mask: bool = False) -> np.ndarray:
+        """Read one whole band at full size, or its GDAL mask.
+
+        A hook: a NetCDF variable whose rows or columns are stored the other way round overrides
+        it, because GDAL reads such a band slowly.
+
+        Args:
+            index: Band index (0-based).
+            mask: Read the mask band instead: 0 for a cell out of the domain, 255 for one in it.
+
+        Returns:
+            np.ndarray: The band, `(rows, columns)`.
+
+        Raises:
+            IndexError: If the index is negative or out of bounds.
+            RuntimeError: If the dataset has been closed.
+        """
+        band = self._iloc(index, whole=True)
+        return cast(np.ndarray, (band.GetMaskBand() if mask else band).ReadAsArray())
+
     @property
     def block_size(self) -> list[tuple[int, int]]:
         """Block Size.

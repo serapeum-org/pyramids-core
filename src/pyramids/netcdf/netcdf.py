@@ -3080,6 +3080,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # True once the AsClassicDataset view has been replaced by a window-readable MEM raster
         # (see _materialize_md_view). Tracks the raster, so _update_inplace carries it over.
         self._md_view_materialized: bool = False
+        # The array and the view that `_raw_view` gives, once `_read_whole_band` has needed them.
+        self._stored_rows: tuple[gdal.MDArray, gdal.Dataset] | None = None
         # The raster `get_variable` built from the store, while this variable still holds it (see
         # `_reads_as_its_store`). Dropped by `close()` and by a swap to another raster through
         # `_update_inplace` or `_replace_raster`, so it neither keeps the source file open nor keeps
@@ -3220,6 +3222,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._cached_variables = None
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
+        self._stored_rows = None
         # The ad-hoc view/warp keep-alive pins are set only on some code paths (a
         # GetView Y-flip or a to_crs warp), so they are not initialised in __init__;
         # clear them here too — otherwise they hold their backing GDAL handle past
@@ -9725,6 +9728,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset.
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
+        self._stored_rows = None
         self._md_view_materialized = True
 
     def _raster_to_hand_out(self) -> gdal.Dataset:
@@ -10072,19 +10076,55 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 result = None
         return result
 
+    def _read_whole_band(self, index: int, *, mask: bool = False) -> np.ndarray:
+        """Read one whole band at full size, or its GDAL mask; see `RasterBase._read_whole_band`.
+
+        A reversed view gives the same values far more slowly: 16.8 s for 400 bands of 60 by 60,
+        against 0.1 s for the rows as stored. So a band of such a view is read from the file as
+        stored and turned around here. Nothing is copied into the variable.
+
+        GDAL builds every band to show the rows as stored, so they are opened once and kept until
+        the variable is closed or its raster is replaced.
+        """
+        if self._is_reversed_view() and self._stored_rows is None:
+            self._stored_rows = self._raw_view()
+        if self._stored_rows is None:
+            return super()._read_whole_band(index, mask=mask)
+        shown = self._iloc(index, whole=True)
+        band = self._stored_rows[1].GetRasterBand(index + 1)
+        if mask:
+            if repr(shown.GetNoDataValue()) != repr(band.GetNoDataValue()):
+                # Another no-data value was set on the raster in front of the file.
+                return super()._read_whole_band(index, mask=True)
+            band = band.GetMaskBand()
+        return self._turned(band.ReadAsArray())
+
+    def _is_reversed_view(self) -> bool:
+        """Whether the backing raster is a view that shows the file's rows or columns reversed."""
+        return bool(
+            self._is_md_array
+            and self._is_subset
+            and not self._md_view_materialized
+            and (self._md_y_flipped or self._md_x_flipped)
+        )
+
+    def _turned(self, plane: np.ndarray) -> np.ndarray:
+        """A plane as stored, with the axes reversed that :meth:`_read_md_array` reversed."""
+        rows = slice(None, None, -1) if self._md_y_flipped else slice(None)
+        cols = slice(None, None, -1) if self._md_x_flipped else slice(None)
+        return np.ascontiguousarray(plane[rows, cols])
+
     def _flip_bands_in_place(self, target: gdal.Dataset) -> None:
-        """Reverse whichever spatial axes ``_read_md_array`` reversed, one band at a time.
+        """Reverse whichever spatial axes `_read_md_array` reversed, one band at a time.
 
         Reading the whole cube and writing back a reversed (negative-stride) view would hold the
         full raster twice over, plus the contiguous copy GDAL makes of the strided buffer;
         band-wise, the peak stays at the MEM raster plus two bands.
         """
         if self._md_y_flipped or self._md_x_flipped:
-            rows = slice(None, None, -1) if self._md_y_flipped else slice(None)
-            cols = slice(None, None, -1) if self._md_x_flipped else slice(None)
             for index in range(1, target.RasterCount + 1):
                 band = target.GetRasterBand(index)
-                band.WriteArray(np.ascontiguousarray(band.ReadAsArray()[rows, cols]))
+                band.WriteArray(self._turned(band.ReadAsArray()))
 
     def _reconcile_band_no_data(self, target: gdal.Dataset) -> None:
         """Copy the wrapper's per-band no-data onto a raster built from the same MDArray.
