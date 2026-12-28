@@ -8789,6 +8789,19 @@ one its data type cannot store (<code>NaN</code> in an integer file), the corner
 as <code>0</code>. They overwrote other tiles, won every <code>min</code>, and pulled <code>mean</code> down. They are gaps now, and a mosaic with such
 corners declares a no-data value for them. Rebuild a mosaic that was made from such tiles in different CRSs
 (<a href="https://github.com/serapeum-org/pyramids-core/issues/2054">#2054</a>).</p>
+<p><strong><code>merge_rasters</code> combines the values of packed tiles, not their stored counts.</strong> Tiles with a scale or an offset used
+to give a mosaic of raw counts with <code>min</code>, <code>max</code>, <code>sum</code> and <code>mean</code>, and nothing in the file said so. The mosaic now
+holds the decoded values, and declares <code>NaN</code> unless you pass a <code>no_data_value</code>. Remove any step that decodes such a
+mosaic, or it is decoded twice. A tile with another scale or data type than the first one is no longer cut off at the
+edge of the first. <code>first</code> and <code>last</code> are unchanged
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2091">#2091</a>).</p>
+<p><strong>A reduction by <code>merge_rasters</code> needs the same number of bands in every tile.</strong> A one-band tile beside tiles of two
+bands used to be copied into both, or to fail with an error about array shapes. It now raises a <code>ValueError</code> that names
+the tile. Leave it out, or merge it on its own
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2092">#2092</a>).</p>
+<p><strong><code>merge_rasters</code> keeps the band names and metadata that all tiles agree on.</strong> <code>min</code>, <code>max</code>, <code>sum</code>, <code>count</code> and <code>mean</code>
+lost them everywhere, and <code>first</code> and <code>last</code> on Windows ARM64. Code that looks for <code>Band_1</code> in such a mosaic finds the
+name of the tiles instead (<a href="https://github.com/serapeum-org/pyramids-core/pull/2085">#2085</a>).</p>
 <p><strong>One tolerance decides when an edge is on a grid line: a millionth of a cell.</strong> <code>io.read_array(bbox=...)</code>,
 <code>spatial.crop(bbox=...)</code> and <code>Dataset.from_features(snap_to_template=True)</code> used a billionth, and <code>merge_rasters</code> a
 millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
