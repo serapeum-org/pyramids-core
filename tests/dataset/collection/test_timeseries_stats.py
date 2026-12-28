@@ -935,3 +935,65 @@ class TestInterpTargetValidation:
         target = [pd.Timestamp("2000-01-01 12:00"), pd.NaT]
         with pytest.raises(ValueError, match="unparseable"):
             coll.interp(times, target)
+
+
+_DAYS = list(pd.date_range("2000-01-01", periods=4, freq="D"))
+
+
+class TestSameLengthKeepsTime:
+    """An analytic that keeps the time axis hands on the collection's own `time`."""
+
+    @pytest.mark.parametrize(
+        ("name", "args"),
+        [
+            ("anomaly", (_DAYS,)),
+            ("bfill", ()),
+            ("cumprod", ()),
+            ("cumsum", ()),
+            ("cumulative_integrate", (_DAYS,)),
+            ("differentiate", (_DAYS,)),
+            ("ffill", ()),
+            ("interpolate_na", (_DAYS,)),
+            ("rank", ()),
+            ("rolling", (2,)),
+            ("rolling_exp", (0.5,)),
+            ("shift", ()),
+        ],
+    )
+    def test_the_result_carries_the_time_of_the_stack(self, name, args):
+        """Four dated steps in, the same four dates out."""
+        coll = _collection({(0, 0): [1.0, 2.0, 4.0, 3.0]})
+        coll.time = _DAYS
+        out = getattr(coll.series, name)(*args)
+        assert out.time_length == 4, f"four steps kept, got {out.time_length}"
+        assert list(out.time) == _DAYS, f"the same dates, got {out.time}"
+
+
+class TestRefusals:
+    """Input an analytic cannot answer for is refused with a message that says why."""
+
+    @pytest.mark.parametrize(
+        ("name", "args", "message"),
+        [
+            ("interp", (["2000", "nope", "2002", "2003"], _DAYS), "unparseable / NaT"),
+            ("weighted", ([1.0, 1.0, 1.0],), "one weight per timestep"),
+            ("dropna", (), "nothing would remain"),
+        ],
+    )
+    def test_input_that_does_not_fit_the_stack(self, name, args, message):
+        """An unreadable date, a weight too few, and a stack with a gap in every step."""
+        coll = _collection({(0, 0): [np.nan] * 4})
+        with pytest.raises(ValueError, match=message):
+            getattr(coll.series, name)(*args)
+
+    def test_dropna_rejects_unknown_how(self):
+        """`how` is `any` or `all`."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        with pytest.raises(ValueError, match="how must be 'any' or 'all', got 'some'"):
+            coll.series.dropna(how="some")
+
+    def test_interp_like_needs_a_time_on_the_other_collection(self):
+        """A collection without `time` gives nothing to interpolate onto."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        with pytest.raises(ValueError, match="carries no time axis"):
+            coll.series.interp_like(_DAYS, coll)
