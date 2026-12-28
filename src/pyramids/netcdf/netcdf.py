@@ -3270,6 +3270,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         is that raster, as the `epsg` setter passes it. Any other `src` drops it, so the variable
         stops streaming a reduction from its store and the replaced raster is not kept alive.
 
+        A variable whose raster is replaced also stops being a view of its file: it counts as
+        copied (`_md_view_materialized`), so a later window read keeps the values of `src`.
+
         The rebuild measures its geotransform and cell size from `src`, which is not the grid a
         collapsed spatial axis was stamped with, so `_restore_stamped_grid` runs once the
         snapshot is back: the stamp itself is in `preserved`, but the cell size derived from it
