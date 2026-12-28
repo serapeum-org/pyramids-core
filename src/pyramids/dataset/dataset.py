@@ -5584,8 +5584,9 @@ class Dataset(RasterBase):
             ValueError: `value_column` missing, output bounds degenerate, or
                 neither `cell_size` nor `width`+`height` provided. Also when
                 `metric="spherical"` comes with another algorithm, with a CRS that is
-                not geographic or missing, or with other geometries than `Point`, and
-                when `max_distance` is not positive or comes without it.
+                not geographic or missing, with other geometries than `Point`, or with
+                a latitude beyond a pole, and when `max_distance` is not positive or
+                comes without it.
             FailedToSaveError: `gdal.Grid` produced no dataset.
 
         Examples:

@@ -236,8 +236,9 @@ def _check_metric(
         )
     elif output_srs is None or not sr_from_user_input(output_srs).IsGeographic():
         raise ValueError(
-            "metric='spherical' needs longitude and latitude: pass the geographic CRS of the "
-            "points as epsg= or crs=, for example epsg=4326."
+            "metric='spherical' needs points in longitude and latitude, with a geographic CRS "
+            "such as EPSG:4326. Name the CRS if the points have none, and reproject the points "
+            "if they are in another one."
         )
     elif max_distance is not None and (np.isnan(max_distance) or max_distance <= 0):
         raise ValueError(f"max_distance must be positive, got {max_distance}.")

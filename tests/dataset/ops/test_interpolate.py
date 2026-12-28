@@ -1040,8 +1040,9 @@ class TestFromPointsSpherical:
     def test_the_layer_needs_a_geographic_crs(self, crs):
         """The layer's own CRS is checked, and `epsg` can supply a missing one."""
         layer, options = _layer(NEAR, crs=crs)
-        with pytest.raises(ValueError, match="geographic"):
+        with pytest.raises(ValueError, match="geographic") as refused:
             Dataset.from_points(layer, "z", **options, metric="spherical")
+        assert "crs=" not in str(refused.value), "from_points has no such argument"
         if crs is None:
             ds = Dataset.from_points(
                 layer, "z", **options, epsg=4326, metric="spherical"
