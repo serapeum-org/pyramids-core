@@ -195,8 +195,7 @@ def _check_metric(
             "metric='spherical' needs longitude and latitude: pass the geographic CRS of the "
             "points as epsg= or crs=, for example epsg=4326."
         )
-    # Written this way round so that NaN is refused as well.
-    elif max_distance is not None and not max_distance > 0:
+    elif max_distance is not None and (np.isnan(max_distance) or max_distance <= 0):
         raise ValueError(f"max_distance must be positive, got {max_distance}.")
 
 
