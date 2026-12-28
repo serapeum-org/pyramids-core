@@ -2786,7 +2786,7 @@ def _point_aoi_bbox(
 
 #: The shape of one end of a search range: a year, a month, a day or a timestamp. It is looser than
 #: what `pystac-client` reads, so it never refuses a date the search would have accepted.
-_SEARCH_DATE = re.compile(r"\d{4}(-\d{2}){0,2}([Tt][\d:.]+([Zz]|[-+][\d:]+)?)?$")
+_SEARCH_DATE = re.compile(r"\d{4}(-\d{2}){0,2}([Tt][\d:.Zz+-]+)?$")
 
 
 def _check_search_dates(**dates: Any) -> None:
