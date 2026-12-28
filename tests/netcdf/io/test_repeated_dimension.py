@@ -397,6 +397,24 @@ class TestTheRasterHandedOut:
         assert len(read) >= view.RasterCount
         assert read[0][5] > 0, "the first read is of rows from south to north"
 
+    @pytest.mark.parametrize("lost", ["the group", "the array"])
+    def test_the_view_serves_when_the_stored_rows_cannot(
+        self, gridded, monkeypatch, lost
+    ):
+        """Slower, and the same values the same way up."""
+        variable = NetCDF.read_file(gridded[0]).get_variable("v")
+        view = self._described(variable._raster)
+        if lost == "the group":
+            variable._gdal_rg_ref = None
+        else:
+
+            def refusing(array, *args, **kwargs):
+                raise RuntimeError("no classic view")
+
+            monkeypatch.setattr(gdal.MDArray, "AsClassicDataset", refusing)
+        assert variable._raw_view() is None
+        assert self._described(variable.raster) == view
+
     def test_any_other_variable_keeps_its_view(self, gridded):
         """A small read of a large file reads only what it needs."""
         variable = NetCDF.read_file(gridded[1]).get_variable("v")
@@ -450,6 +468,14 @@ def test_a_variable_without_a_repeat_is_copied_by_gdal(gridded, monkeypatch):
     )
     variable.read_array(window=[0, 0, 2, 2])
     assert copies == [variable]
+
+
+def test_a_curvilinear_view_stays_when_gdal_builds_no_vrt(files, monkeypatch):
+    """The variable is not said to be on a grid that its raster is not on."""
+    monkeypatch.setattr(gdal, "Translate", lambda *args, **kwargs: None)
+    variable = NetCDF.read_file(files["curvilinear"][1]).get_variable("v")
+    assert variable._raster.GetDriver() is None
+    assert variable.geotransform[1:3] == (1.0, 0.0), "still the index grid"
 
 
 if __name__ == "__main__":
