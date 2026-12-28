@@ -4420,10 +4420,12 @@ class TestPackedSources:
     """A reduction combines the values that packed tiles decode to (#2091)."""
 
     @staticmethod
-    def _tile(folder, name, cells, scale=1.0, offset=0.0, no_data=-1, epsg=4326):
+    def _tile(
+        folder, name, cells, scale=1.0, offset=0.0, no_data=-1, epsg=4326, left=0
+    ):
         """Write `cells`, stored counts of one row or more, with their packing."""
         path = write_raster(
-            folder / name, np.atleast_2d(cells), (0, 2), nodata=no_data, epsg=epsg
+            folder / name, np.atleast_2d(cells), (left, 2), nodata=no_data, epsg=epsg
         )
         raster = gdal.Open(path, gdal.GA_Update)
         for index in range(1, raster.RasterCount + 1):
@@ -4460,6 +4462,44 @@ class TestPackedSources:
         merge_rasters(tiles, out, method="min")
         merged = Dataset.read_file(out).io.read_array()
         assert merged == pytest.approx(np.array([[1.0, 5.0]]))
+
+    @pytest.mark.parametrize("order", [1, -1], ids=["west first", "east first"])
+    @pytest.mark.parametrize(
+        "west, east",
+        [
+            ((100, "int16", 0.01), (200, "int16", 0.1)),
+            ((100, "int16", 0.01), (20, "int16", 1.0)),
+            ((1, "int16", 1.0), (20, "float32", 1.0)),
+        ],
+        ids=["another scale", "not packed", "another type"],
+    )
+    def test_the_mosaic_covers_every_tile(self, tmp_path, west, east, order):
+        """GDAL skips a tile unlike the first, and the part of it outside was cut off."""
+        tiles = [
+            self._tile(tmp_path, name, np.full((1, 2), count, kind), scale, left=left)
+            for name, left, (count, kind, scale) in (
+                ("w.tif", 0, west),
+                ("e.tif", 1, east),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles[::order], out, method="max")
+        merged = Dataset.read_file(out)
+        assert merged.io.read_array() == pytest.approx(np.array([[1.0, 20.0, 20.0]]))
+        assert merged.geotransform[0] == 0
+
+    def test_markers_that_are_not_used_are_not_compared(self, tmp_path, recwarn):
+        """Each tile goes by its own, and the mosaic declares neither of the two."""
+        tiles = [
+            self._tile(
+                tmp_path, name, np.array([[100, gap]], "int16"), 0.01, no_data=gap
+            )
+            for name, gap in (("a.tif", -1), ("b.tif", -2))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="max")
+        assert np.isnan(Dataset.read_file(out).no_data_value[0])
+        assert not [w for w in recwarn if "disagree" in str(w.message)]
 
     def test_each_band_is_decoded_with_its_own_packing(self, tmp_path):
         """One band of a file can be packed and the next one not."""

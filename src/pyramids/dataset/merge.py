@@ -563,6 +563,20 @@ def _is_packed(source: gdal.Dataset) -> bool:
     )
 
 
+def _footprint(source: gdal.Dataset) -> gdal.Dataset:
+    """A blank raster on the grid of `source`, for :func:`gdal.BuildVRT` to measure.
+
+    It skips a source whose bands differ from those of the first, in type or packing for
+    example, and the mosaic would not cover it. The footprints have one kind of band.
+    """
+    blank = gdal.GetDriverByName("VRT").Create(
+        "", source.RasterXSize, source.RasterYSize, 1, gdal.GDT_Byte
+    )
+    blank.SetGeoTransform(source.GetGeoTransform())
+    blank.SetProjection(source.GetProjection())
+    return blank
+
+
 def _composited(ordered: Sequence[gdal.Dataset]) -> list[gdal.Dataset]:
     """The sources that :func:`gdal.BuildVRT` uses, so that the others do not name its bands.
 
@@ -1758,7 +1772,8 @@ def merge_rasters(
         n (float | int | str):
             Source pixels matching this value are ignored — both when building
             the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
-            union grid (the reduction methods, likewise). It is an **override**,
+            union grid (the reduction methods, likewise). For a packed source it
+            is the stored count, not the value. It is an **override**,
             applied to every source alike, and it *replaces* each source's own
             declaration rather than adding to it: over tiles declaring `-9999`
             and `-32768`, `n=-9999` composites the second tile's holes as
@@ -2143,7 +2158,11 @@ def merge_rasters(
         # `no_data_value` keeps meaning "what the caller asked for" throughout --
         # including the sentinel, which `inheriting` above is the only reading of.
         resolved_no_data = requested
-        if inheriting:
+        if inheriting and method in _REDUCE_METHODS and any(map(_is_packed, sources)):
+            # What a packed source declares is a count, which a decoded value can be
+            # equal to. No value is equal to NaN, and the reduction writes Float64.
+            resolved_no_data = float("nan")
+        elif inheriting:
             # Read it off the files as they were opened: a warped source need not
             # declare it any more. Reopening is billable under Requester-Pays.
             resolved_no_data = inherit_no_data(
@@ -2157,13 +2176,10 @@ def merge_rasters(
                 _Source(f"{index + 1}/{len(src_paths)} {path!r}", handle)
                 for index, (path, handle) in enumerate(zip(src_paths, sources))
             ]
-            if inheriting and (
-                resolved_no_data is None or any(map(_is_packed, sources))
-            ):
-                # Nothing to inherit, or a count that a decoded value can be equal
-                # to. The reduction writes Float64, so NaN is storable and no real
-                # cell can hold it -- the same rule the z-order path applies,
-                # answered by the dtype it writes.
+            if inheriting and resolved_no_data is None:
+                # Nothing to inherit. The reduction writes Float64, so NaN is
+                # storable and no real cell can hold it -- the same rule the
+                # z-order path applies, answered by the dtype it writes.
                 resolved_no_data = float("nan")
             if (
                 method == "count"
@@ -2798,7 +2814,7 @@ def _merge_reduce(
                 )
             )
     template = run_gdal_op(
-        partial(gdal.BuildVRT, "", [source.handle for source in sources]),
+        partial(gdal.BuildVRT, "", [_footprint(tile) for tile in tiles]),
         error=RuntimeError,
         action="building the union mosaic",
         subject="sources [" + ", ".join(source.label for source in sources) + "]",
