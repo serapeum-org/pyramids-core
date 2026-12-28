@@ -19,11 +19,16 @@ from pyramids.dataset.grid import Grid
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
+    AssetSelection,
     BandMetadata,
     CubeProvenance,
+    DownloadPolicy,
     Footprint,
     GroupFusion,
+    ItemAsset,
+    ItemTime,
     ReadTolerance,
+    SearchCriteria,
     StacExtensions,
 )
 
@@ -32,11 +37,16 @@ pytestmark = pytest.mark.core
 OPTION_CLASSES = (
     Alignment,
     AssetRead,
+    AssetSelection,
     BandMetadata,
     CubeProvenance,
+    DownloadPolicy,
     Footprint,
     GroupFusion,
+    ItemAsset,
+    ItemTime,
     ReadTolerance,
+    SearchCriteria,
     StacExtensions,
 )
 
@@ -777,7 +787,7 @@ class TestModuleSurface:
         with pytest.raises(dataclasses.FrozenInstanceError):
             delattr(instance, field_name)
 
-    def test_dunder_all_lists_exactly_the_eight_groups(self):
+    def test_dunder_all_lists_exactly_the_defined_groups(self):
         """`__all__` matches the public names the module actually defines, sorted.
 
         Test scenario:

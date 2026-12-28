@@ -22,7 +22,7 @@ from contextlib import contextmanager
 
 import geopandas as gpd
 from geopandas import GeoDataFrame
-from osgeo import gdal, ogr
+from osgeo import gdal, ogr, osr
 from pyproj.exceptions import CRSError as _PyprojCRSError
 
 from pyramids.base._artifacts import mint_vsimem
@@ -411,6 +411,60 @@ def _read_geojson_bytes(data: bytes, ds: ogr.DataSource | gdal.Dataset) -> GeoDa
     if source_wkt:
         gdf = gdf.set_crs(crs_from_user_input(source_wkt), allow_override=True)
     return gdf
+
+
+@contextmanager
+def scratch_layer(
+    name: str, *, srs: osr.SpatialReference | None, geom_type: int = ogr.wkbUnknown
+) -> Iterator[tuple[ogr.DataSource, ogr.Layer]]:
+    """Yield an empty in-memory OGR layer for a GDAL algorithm to write to.
+
+    :func:`gdal.Polygonize` and :func:`gdal.ContourGenerateEx` write their
+    features to a layer the caller supplies. Read the result back with
+    :func:`datasource_to_gdf` inside the `with` block: the datasource is
+    closed on exit, and using either object after that raises.
+
+    Args:
+        name (str):
+            Name of the layer.
+        srs (osr.SpatialReference | None):
+            Spatial reference of the layer, or `None` for a layer without one.
+        geom_type (int):
+            OGR geometry type of the layer. The default, `ogr.wkbUnknown`,
+            accepts any geometry.
+
+    Yields:
+        tuple[ogr.DataSource, ogr.Layer]: The datasource and its only layer.
+
+    Raises:
+        RuntimeError: The in-memory driver could not create the datasource.
+
+    Examples:
+        - Write a point to a scratch layer and read it back as a frame:
+            ```python
+            >>> from osgeo import ogr
+            >>> from pyramids.feature._ogr import datasource_to_gdf, scratch_layer
+            >>> with scratch_layer("points", srs=None) as (ds, layer):
+            ...     feature = ogr.Feature(layer.GetLayerDefn())
+            ...     _ = feature.SetGeometry(ogr.CreateGeometryFromWkt("POINT (1 2)"))
+            ...     _ = layer.CreateFeature(feature)
+            ...     gdf = datasource_to_gdf(ds)
+            >>> [point.wkt for point in gdf.geometry]
+            ['POINT (1 2)']
+
+            ```
+
+    See Also:
+        as_datasource: The other direction, for a GeoDataFrame that a GDAL
+            algorithm has to read.
+    """
+    ds = ogr.GetDriverByName("MEM").CreateDataSource(name)
+    if ds is None:
+        raise RuntimeError("Failed to create in-memory OGR DataSource")
+    try:
+        yield ds, ds.CreateLayer(name, srs=srs, geom_type=geom_type)
+    finally:
+        ds.Close()
 
 
 def datasource_to_gdf(ds: ogr.DataSource | gdal.Dataset) -> GeoDataFrame:

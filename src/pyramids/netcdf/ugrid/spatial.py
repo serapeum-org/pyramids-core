@@ -27,6 +27,7 @@ from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.ops import unary_union
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._bbox import transform as transform_bbox
 from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf.ugrid.connectivity import Connectivity
@@ -36,10 +37,6 @@ from pyramids.netcdf.ugrid.models import _KEEP_ACTIVE, MeshVariable
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
-
-
-#: `(west, south, east, north)`.
-Box = tuple[float, float, float, float]
 
 
 class MeshSpatialIndex:
@@ -336,7 +333,7 @@ def subset_by_bounds(
 
 
 def crop_to_box(
-    dataset: Any, bbox: Box, source: CRS | None = None, densify: int = 21
+    dataset: Any, bbox: Bbox, source: CRS | None = None, densify: int = 21
 ) -> tuple[Mesh2d, dict[str, MeshVariable]]:
     """Subset a mesh to the faces whose centres are in a box.
 
@@ -368,7 +365,7 @@ def crop_to_box(
     )
 
 
-def _moved_box(bbox: Box, source: CRS, native: CRS, densify: int) -> list[Box]:
+def _moved_box(bbox: Bbox, source: CRS, native: CRS, densify: int) -> list[Bbox]:
     """The boxes in the mesh CRS that cover one given in another.
 
     In degrees a box is cut at the 180 line on both sides of the move. Before it, as a box across
@@ -391,7 +388,7 @@ def _moved_box(bbox: Box, source: CRS, native: CRS, densify: int) -> list[Box]:
     return moved
 
 
-def _within_one_turn(bbox: Box) -> list[Box]:
+def _within_one_turn(bbox: Bbox) -> list[Bbox]:
     """A box in degrees as boxes between -180 and 180, cut at the 180 line.
 
     One wider than half the globe is cut at 0 as well: moved to another datum in one piece, its
@@ -414,7 +411,7 @@ def _within_one_turn(bbox: Box) -> list[Box]:
 
 
 def _require_the_180_line(
-    mesh: Mesh2d, bbox: Box, native: CRS | None, frame: CRS | None
+    mesh: Mesh2d, bbox: Bbox, native: CRS | None, frame: CRS | None
 ) -> None:
     """Refuse a box across the 180 line on a mesh that ends before it.
 
@@ -443,7 +440,7 @@ def _require_the_180_line(
         )
 
 
-def checked_box(bbox: Any, *, wraps: bool) -> Box:
+def checked_box(bbox: Any, *, wraps: bool) -> Bbox:
     """A `(west, south, east, north)` box as four floats, refused when it cannot be one.
 
     Args:
@@ -474,7 +471,7 @@ def checked_box(bbox: Any, *, wraps: bool) -> Box:
 
 
 def _faces_in_boxes(
-    mesh: Mesh2d, boxes: list[Box], *, turns: bool = False
+    mesh: Mesh2d, boxes: list[Bbox], *, turns: bool = False
 ) -> list[int]:
     """The faces whose centres are in any of the boxes.
 

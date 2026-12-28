@@ -1,8 +1,8 @@
-"""Read STAC ``proj`` / ``raster`` / ``eo`` extension metadata (PB-1).
+"""Read STAC `proj` / `raster` / `eo` extension metadata (PB-1).
 
 This module builds a cube/grid skeleton — CRS, geotransform, shape, per-band
 nodata / scale / offset, band names — directly from the STAC Item JSON, without
-opening any asset: pure dict reads (via :func:`pyramids.stac._item.asset_field`,
+opening any asset: pure dict reads (via :func:`pyramids.base._stac_item.asset_field`,
 no pystac
 dependency) that yield a grid/band-metadata dict downstream code can use to build
 a VRT (PB-5), a multi-asset cube (PB-2), or a grid match (PC-2) **without** a
@@ -11,9 +11,9 @@ header open.
 Scope note: these are *readers* only. They deliberately do **not** stamp the
 metadata onto a :class:`~pyramids.dataset.Dataset` returned by
 :func:`pyramids.stac.load_asset`, because that reader opens assets read-only
-(remote ``/vsicurl`` COGs cannot be opened for write), and mutating a read-only
-GDAL handle (``SetProjection`` / ``SetNoDataValue`` / ``SetScale``) raises under
-``gdal.UseExceptions()``. Writable consumers (VRT/stack builders) apply the
+(remote `/vsicurl` COGs cannot be opened for write), and mutating a read-only
+GDAL handle (`SetProjection` / `SetNoDataValue` / `SetScale`) raises under
+`gdal.UseExceptions()`. Writable consumers (VRT/stack builders) apply the
 metadata themselves from the dict this module returns.
 """
 
@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyramids.stac._item import asset_field, get_asset, item_properties
+from pyramids.base._stac_item import asset_field, get_asset, item_properties
 
 _NODATA_STRINGS = {
     "nan": float("nan"),
@@ -38,13 +38,13 @@ _NODATA_STRINGS = {
 def parse_number(value: Any, default: Any = None) -> Any:
     """Coerce a STAC numeric field to a float, honouring nan/inf strings.
 
-    The ``raster`` extension allows non-finite nodata values to be encoded as
-    the strings ``"nan"`` / ``"inf"`` / ``"-inf"``.
+    The `raster` extension allows non-finite nodata values to be encoded as
+    the strings `"nan"` / `"inf"` / `"-inf"`.
 
     Args:
         value: The raw field value (number, numeric string, nan/inf string,
-            or ``None``).
-        default: Returned when `value` is ``None`` or cannot be parsed.
+            or `None`).
+        default: Returned when `value` is `None` or cannot be parsed.
 
     Returns:
         A float for numeric / nan-inf inputs, otherwise `default`.
@@ -52,12 +52,12 @@ def parse_number(value: Any, default: Any = None) -> Any:
     Examples:
         - A plain number passes through as a float:
             ```python
-            >>> from pyramids.stac._extensions import parse_number
+            >>> from pyramids.base._stac_extensions import parse_number
             >>> parse_number(-9999)
             -9999.0
 
             ```
-        - The string ``"-inf"`` becomes negative infinity:
+        - The string `"-inf"` becomes negative infinity:
             ```python
             >>> parse_number("-inf")
             -inf
@@ -88,17 +88,17 @@ def parse_number(value: Any, default: Any = None) -> Any:
 
 
 def affine_to_geotransform(transform: Any) -> tuple[float, ...]:
-    """Convert a STAC ``proj:transform`` affine to a GDAL geotransform.
+    """Convert a STAC `proj:transform` affine to a GDAL geotransform.
 
-    ``proj:transform`` is the affine ordering ``[a, b, c, d, e, f]``
-    (mapping ``(col, row)`` to ``(x, y)``: ``x = a*col + b*row + c``,
-    ``y = d*col + e*row + f``). GDAL's geotransform is the reordering
-    ``(c, a, b, f, d, e)`` — i.e. ``(x_origin, x_res, x_rot, y_origin, y_rot,
-    y_res)``. A 9-element affine (with a trailing ``[0, 0, 1]`` row) is
+    `proj:transform` is the affine ordering `[a, b, c, d, e, f]`
+    (mapping `(col, row)` to `(x, y)`: `x = a*col + b*row + c`,
+    `y = d*col + e*row + f`). GDAL's geotransform is the reordering
+    `(c, a, b, f, d, e)` — i.e. `(x_origin, x_res, x_rot, y_origin, y_rot,
+    y_res)`. A 9-element affine (with a trailing `[0, 0, 1]` row) is
     accepted; only the first six coefficients are used.
 
     Args:
-        transform: A 6- or 9-element ``proj:transform`` sequence.
+        transform: A 6- or 9-element `proj:transform` sequence.
 
     Returns:
         The 6-tuple GDAL geotransform.
@@ -109,12 +109,12 @@ def affine_to_geotransform(transform: Any) -> tuple[float, ...]:
     Examples:
         - A north-up 30 m grid reorders to the GDAL geotransform:
             ```python
-            >>> from pyramids.stac._extensions import affine_to_geotransform
+            >>> from pyramids.base._stac_extensions import affine_to_geotransform
             >>> affine_to_geotransform([30.0, 0.0, 224985.0, 0.0, -30.0, 6790215.0])
             (224985.0, 30.0, 0.0, 6790215.0, 0.0, -30.0)
 
             ```
-        - The trailing ``[0, 0, 1]`` row of a 9-element affine is ignored:
+        - The trailing `[0, 0, 1]` row of a 9-element affine is ignored:
             ```python
             >>> affine_to_geotransform([10.0, 0.0, 100.0, 0.0, -10.0, 200.0, 0.0, 0.0, 1.0])
             (100.0, 10.0, 0.0, 200.0, 0.0, -10.0)
@@ -132,18 +132,18 @@ def affine_to_geotransform(transform: Any) -> tuple[float, ...]:
 
 
 def geotransform_to_affine(geotransform: Any) -> list[float]:
-    """Convert a GDAL geotransform to a STAC ``proj:transform`` affine.
+    """Convert a GDAL geotransform to a STAC `proj:transform` affine.
 
     The inverse of :func:`affine_to_geotransform`. GDAL's geotransform is
-    ``(c, a, b, f, d, e)`` — ``(x_origin, x_res, x_rot, y_origin, y_rot,
-    y_res)`` — and ``proj:transform`` is the affine ordering
-    ``[a, b, c, d, e, f]``.
+    `(c, a, b, f, d, e)` — `(x_origin, x_res, x_rot, y_origin, y_rot,
+    y_res)` — and `proj:transform` is the affine ordering
+    `[a, b, c, d, e, f]`.
 
     Args:
         geotransform: A 6-element GDAL geotransform.
 
     Returns:
-        The 6-element ``proj:transform`` affine.
+        The 6-element `proj:transform` affine.
 
     Raises:
         ValueError: When `geotransform` has fewer than six coefficients.
@@ -151,7 +151,7 @@ def geotransform_to_affine(geotransform: Any) -> list[float]:
     Examples:
         - A north-up 30 m grid maps back to the affine order:
             ```python
-            >>> from pyramids.stac._extensions import geotransform_to_affine
+            >>> from pyramids.base._stac_extensions import geotransform_to_affine
             >>> geotransform_to_affine((224985.0, 30.0, 0.0, 6790215.0, 0.0, -30.0))
             [30.0, 0.0, 224985.0, 0.0, -30.0, 6790215.0]
 
@@ -167,32 +167,32 @@ def geotransform_to_affine(geotransform: Any) -> list[float]:
 
 
 def read_extension_metadata(item: Any, asset_key: str | None = None) -> dict[str, Any]:
-    """Read ``proj`` / ``raster`` / ``eo`` extension fields for a STAC asset.
+    """Read `proj` / `raster` / `eo` extension fields for a STAC asset.
 
-    Item-level fields (under ``properties``) are read first and an asset-level
+    Item-level fields (under `properties`) are read first and an asset-level
     value of the same key overrides them, matching the STAC convention that an
     asset narrows item-level metadata. No asset file is opened.
 
     Args:
         item: A STAC Item (pystac object or raw dict). When `asset_key` is
-            ``None`` the `item` is treated as the asset itself.
-        asset_key: The asset key whose metadata to read, or ``None`` to read
+            `None` the `item` is treated as the asset itself.
+        asset_key: The asset key whose metadata to read, or `None` to read
             a bare asset.
 
     Returns:
         A dict with keys:
 
-        * ``epsg`` — ``proj:epsg`` (int) or ``None``.
-        * ``crs`` — ``proj:code`` (e.g. ``"EPSG:32633"``) when present, else
-            derived from ``proj:epsg``, else ``None``.
-        * ``transform`` — raw ``proj:transform`` list or ``None``.
-        * ``geotransform`` — the GDAL geotransform derived from ``transform``,
-            or ``None`` when no transform is present.
-        * ``shape`` — ``proj:shape`` ``[rows, cols]`` or ``None``.
-        * ``raster_bands`` — ``raster:bands`` list or ``None``.
-        * ``eo_bands`` — ``eo:bands`` list or ``None``.
-        * ``band_names`` — names derived from ``eo:bands`` (``name`` or
-            ``common_name``) when every band has one, else ``None``.
+        * `epsg` — `proj:epsg` (int) or `None`.
+        * `crs` — `proj:code` (e.g. `"EPSG:32633"`) when present, else
+            derived from `proj:epsg`, else `None`.
+        * `transform` — raw `proj:transform` list or `None`.
+        * `geotransform` — the GDAL geotransform derived from `transform`,
+            or `None` when no transform is present.
+        * `shape` — `proj:shape` `[rows, cols]` or `None`.
+        * `raster_bands` — `raster:bands` list or `None`.
+        * `eo_bands` — `eo:bands` list or `None`.
+        * `band_names` — names derived from `eo:bands` (`name` or
+            `common_name`) when every band has one, else `None`.
 
     Raises:
         StacAssetError: When `asset_key` is given but absent from the item.
@@ -200,7 +200,7 @@ def read_extension_metadata(item: Any, asset_key: str | None = None) -> dict[str
     Examples:
         - Read a Sentinel-2-style asset's projection metadata from raw JSON:
             ```python
-            >>> from pyramids.stac._extensions import read_extension_metadata
+            >>> from pyramids.base._stac_extensions import read_extension_metadata
             >>> item = {
             ...     "properties": {"proj:epsg": 32633},
             ...     "assets": {"B04": {
@@ -220,7 +220,7 @@ def read_extension_metadata(item: Any, asset_key: str | None = None) -> dict[str
             ['B04']
 
             ```
-        - An asset-level ``proj:epsg`` overrides the item-level value:
+        - An asset-level `proj:epsg` overrides the item-level value:
             ```python
             >>> item = {
             ...     "properties": {"proj:epsg": 4326},

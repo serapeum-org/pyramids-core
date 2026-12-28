@@ -450,19 +450,13 @@ class _Vector(_Engine["Dataset"]):
         gdal_band = self._ds.raster.GetRasterBand(band + 1)
         srs = sr_from_wkt(self._ds.crs)
 
-        # Build the OGR DataSource directly â€” FeatureCollection.create_ds
-        # was deleted because it exposed ogr.DataSource on the public API.
-        # Here the DataSource is purely local scratch space for gdal.Polygonize.
-        dst_ds = ogr.GetDriverByName("MEM").CreateDataSource("memData")
-        if dst_ds is None:
-            raise RuntimeError("Failed to create in-memory OGR DataSource")
-        dst_layer = dst_ds.CreateLayer(col_name, srs=srs)
-        dtype = gdal_to_ogr_dtype(self._ds.raster)
-        new_field = ogr.FieldDefn(col_name, dtype)
-        dst_layer.CreateField(new_field)
-        gdal.Polygonize(gdal_band, gdal_band, dst_layer, 0, [], callback=None)
-
-        return _feature_ogr.datasource_to_gdf(dst_ds)
+        with _feature_ogr.scratch_layer(col_name, srs=srs) as (dst_ds, dst_layer):
+            dtype = gdal_to_ogr_dtype(self._ds.raster)
+            new_field = ogr.FieldDefn(col_name, dtype)
+            dst_layer.CreateField(new_field)
+            gdal.Polygonize(gdal_band, gdal_band, dst_layer, 0, [], callback=None)
+            gdf = _feature_ogr.datasource_to_gdf(dst_ds)
+        return gdf
 
     def contour(
         self,
@@ -564,35 +558,38 @@ class _Vector(_Engine["Dataset"]):
         srs = sr_from_wkt(self._ds.crs)
         geom_type = ogr.wkbPolygon if polygonize else ogr.wkbLineString
 
-        dst_ds = ogr.GetDriverByName("MEM").CreateDataSource("contourData")
-        if dst_ds is None:
-            raise RuntimeError("Failed to create in-memory OGR DataSource")
-        dst_layer = dst_ds.CreateLayer("contour", srs=srs, geom_type=geom_type)
-        dst_layer.CreateField(ogr.FieldDefn("id", ogr.OFTInteger))
+        with _feature_ogr.scratch_layer("contour", srs=srs, geom_type=geom_type) as (
+            dst_ds,
+            dst_layer,
+        ):
+            dst_layer.CreateField(ogr.FieldDefn("id", ogr.OFTInteger))
 
-        options = ["ID_FIELD=0"]
-        if polygonize:
-            dst_layer.CreateField(ogr.FieldDefn(f"{attribute}_min", ogr.OFTReal))
-            dst_layer.CreateField(ogr.FieldDefn(f"{attribute}_max", ogr.OFTReal))
-            options += ["POLYGONIZE=YES", "ELEV_FIELD_MIN=1", "ELEV_FIELD_MAX=2"]
-        else:
-            dst_layer.CreateField(ogr.FieldDefn(attribute, ogr.OFTReal))
-            options.append("ELEV_FIELD=1")
+            options = ["ID_FIELD=0"]
+            if polygonize:
+                dst_layer.CreateField(ogr.FieldDefn(f"{attribute}_min", ogr.OFTReal))
+                dst_layer.CreateField(ogr.FieldDefn(f"{attribute}_max", ogr.OFTReal))
+                options += ["POLYGONIZE=YES", "ELEV_FIELD_MIN=1", "ELEV_FIELD_MAX=2"]
+            else:
+                dst_layer.CreateField(ogr.FieldDefn(attribute, ogr.OFTReal))
+                options.append("ELEV_FIELD=1")
 
-        if interval is not None:
-            options += [f"LEVEL_INTERVAL={interval}", f"LEVEL_BASE={base}"]
-        else:
-            # The exactly-one-of guard above proves fixed_levels is not None here.
-            assert fixed_levels is not None
-            options.append("FIXED_LEVELS=" + ",".join(str(lvl) for lvl in fixed_levels))
+            if interval is not None:
+                options += [f"LEVEL_INTERVAL={interval}", f"LEVEL_BASE={base}"]
+            else:
+                # The exactly-one-of guard above proves fixed_levels is not None here.
+                assert fixed_levels is not None
+                options.append(
+                    "FIXED_LEVELS=" + ",".join(str(lvl) for lvl in fixed_levels)
+                )
 
-        no_data_value = gdal_band.GetNoDataValue()
-        if no_data_value is not None:
-            options.append(f"NODATA={no_data_value}")
+            no_data_value = gdal_band.GetNoDataValue()
+            if no_data_value is not None:
+                options.append(f"NODATA={no_data_value}")
 
-        gdal.ContourGenerateEx(gdal_band, dst_layer, options=options)
+            gdal.ContourGenerateEx(gdal_band, dst_layer, options=options)
+            gdf = _feature_ogr.datasource_to_gdf(dst_ds)
 
-        return FeatureCollection(_feature_ogr.datasource_to_gdf(dst_ds))
+        return FeatureCollection(gdf)
 
     def _check_trace_arguments(
         self,

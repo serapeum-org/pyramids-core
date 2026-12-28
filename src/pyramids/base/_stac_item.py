@@ -5,27 +5,57 @@ Both :mod:`pyramids.stac._loader` (asset → reader dispatch) and
 need to read the same fields off a STAC Item / Asset that may be a
 :class:`pystac.Item` / :class:`pystac.Asset` object **or** a raw STAC JSON
 dict. Before this module those two readers each carried their own
-``getattr``-then-dict-fallback resolver, which duplicated the contract and
+`getattr`-then-dict-fallback resolver, which duplicated the contract and
 risked drifting apart.
 
 Centralising the access here gives one duck-typed contract:
 
 * :class:`pystac.Item` / :class:`pystac.Asset` objects (attribute access:
-  ``item.assets``, ``asset.href``, ``asset.media_type``, ``asset.extra_fields``).
-* Raw STAC JSON dicts (``item["assets"]``, ``asset["href"]``, ``asset["type"]``,
+  `item.assets`, `asset.href`, `asset.media_type`, `asset.extra_fields`).
+* Raw STAC JSON dicts (`item["assets"]`, `asset["href"]`, `asset["type"]`,
   and extension fields as top-level keys on the asset dict).
 
 pyramids does **not** import or depend on pystac. The extension-field accessor
-(:func:`asset_field`) is the extension point for reading ``proj`` / ``raster`` /
-``eo`` metadata (PB-1).
+(:func:`asset_field`) is the extension point for reading `proj` / `raster` /
+`eo` metadata (PB-1).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
-from pyramids.base._errors import StacAssetError
+from pyramids.base._bbox import Bbox
+from pyramids.base._errors import StacAssetError, UnsupportedAssetError
+
+_GEOTIFF_EXTS = (".tif", ".tiff")
+_JP2_EXTS = (".jp2", ".jpx")
+_NETCDF_EXTS = (".nc", ".nc4", ".cdf")
+_GRIB_EXTS = (".grib", ".grib2", ".grb", ".grb2")
+_ZARR_EXTS = (".zarr",)
+
+# Media-type prefix -> reader. Matched on a normalized lowercase *prefix* (via
+# str.startswith) rather than a bare substring, so a vendor media type that
+# merely contains e.g. "zarr" cannot mis-route (L4). The prefix sets are
+# disjoint, so iteration order is irrelevant. "image/tiff" as a prefix also
+# catches the COG profile string "image/tiff; application=geotiff; ...".
+_MEDIA_TYPE_ENGINES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("gdal", ("image/tiff", "image/geotiff", "image/vnd.stac.geotiff")),
+    ("gdal", ("image/jp2", "image/jpeg2000", "image/jpx")),
+    ("grib", ("application/wmo-grib2", "application/x-grib", "application/grib")),
+    ("netcdf", ("application/x-netcdf", "application/netcdf")),
+    ("zarr", ("application/vnd+zarr", "application/vnd.zarr", "application/zarr")),
+)
+
+# Href extension -> reader (fallback used when the media type is absent or
+# unrecognised). GDAL reads both GeoTIFF and JPEG2000.
+_EXTENSION_ENGINES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("grib", _GRIB_EXTS),
+    ("netcdf", _NETCDF_EXTS),
+    ("zarr", _ZARR_EXTS),
+    ("gdal", _GEOTIFF_EXTS + _JP2_EXTS),
+)
 
 
 def item_id(item: Any) -> Any:
@@ -40,7 +70,7 @@ def item_id(item: Any) -> Any:
     Examples:
         - A raw dict item exposes its id:
             ```python
-            >>> from pyramids.stac._item import item_id
+            >>> from pyramids.base._stac_item import item_id
             >>> item_id({"id": "scene-1", "assets": {}})
             'scene-1'
 
@@ -70,7 +100,7 @@ def item_properties(item: Any) -> Mapping[str, Any]:
     Examples:
         - Properties carry item-level extension fields (e.g. `proj:epsg`):
             ```python
-            >>> from pyramids.stac._item import item_properties
+            >>> from pyramids.base._stac_item import item_properties
             >>> item_properties({"properties": {"proj:epsg": 32633}})["proj:epsg"]
             32633
 
@@ -106,7 +136,7 @@ def item_bbox(item: Any) -> Sequence[float] | None:
     Examples:
         - A raw dict item exposes its bbox:
             ```python
-            >>> from pyramids.stac._item import item_bbox
+            >>> from pyramids.base._stac_item import item_bbox
             >>> item_bbox({"bbox": [1.0, 2.0, 3.0, 4.0]})
             [1.0, 2.0, 3.0, 4.0]
 
@@ -153,9 +183,7 @@ def _require_bbox_length(bbox: Sequence[Any], owner: str) -> None:
         )
 
 
-def horizontal_bounds(
-    bbox: Sequence[float], owner: str = "bbox"
-) -> tuple[float, float, float, float]:
+def horizontal_bounds(bbox: Sequence[float], owner: str = "bbox") -> Bbox:
     """Extract `(west, south, east, north)` from a 2D or 3D bbox.
 
     A GeoJSON / STAC bbox (RFC 7946 §5) is `[west, south, east, north]` in 2D
@@ -177,7 +205,7 @@ def horizontal_bounds(
     Examples:
         - A 3D bbox loses its elevation members:
             ```python
-            >>> from pyramids.stac._item import horizontal_bounds
+            >>> from pyramids.base._stac_item import horizontal_bounds
             >>> horizontal_bounds([1, 2, 0, 3, 4, 100])
             (1.0, 2.0, 3.0, 4.0)
 
@@ -230,7 +258,7 @@ def checked_item_bbox(item: Any) -> list[Any] | None:
     Examples:
         - An empty bbox is the same as none at all:
             ```python
-            >>> from pyramids.stac._item import checked_item_bbox
+            >>> from pyramids.base._stac_item import checked_item_bbox
             >>> checked_item_bbox({"id": "a", "bbox": []}) is None
             True
 
@@ -252,7 +280,7 @@ def checked_item_bbox(item: Any) -> list[Any] | None:
     return checked
 
 
-def item_horizontal_bounds(item: Any) -> tuple[float, float, float, float] | None:
+def item_horizontal_bounds(item: Any) -> Bbox | None:
     """Return a STAC Item's `(west, south, east, north)`, or `None` without a bbox.
 
     Args:
@@ -269,7 +297,7 @@ def item_horizontal_bounds(item: Any) -> tuple[float, float, float, float] | Non
     Examples:
         - Elevation members are dropped:
             ```python
-            >>> from pyramids.stac._item import item_horizontal_bounds
+            >>> from pyramids.base._stac_item import item_horizontal_bounds
             >>> item_horizontal_bounds({"id": "a", "bbox": [1, 2, 0, 3, 4, 100]})
             (1.0, 2.0, 3.0, 4.0)
 
@@ -297,7 +325,7 @@ def get_assets(item: Any) -> Mapping[str, Any] | None:
     Examples:
         - A raw item exposes its assets mapping:
             ```python
-            >>> from pyramids.stac._item import get_assets
+            >>> from pyramids.base._stac_item import get_assets
             >>> sorted(get_assets({"assets": {"B04": {"href": "b04.tif"}}}))
             ['B04']
 
@@ -332,7 +360,7 @@ def get_asset(item: Any, asset_key: str) -> Any:
     Examples:
         - Resolve a named asset dict:
             ```python
-            >>> from pyramids.stac._item import get_asset
+            >>> from pyramids.base._stac_item import get_asset
             >>> get_asset({"assets": {"B04": {"href": "b04.tif"}}}, "B04")["href"]
             'b04.tif'
 
@@ -373,7 +401,7 @@ def asset_href(asset: Any, *, item: Any = None, asset_key: str | None = None) ->
     Examples:
         - Read the href from a dict asset:
             ```python
-            >>> from pyramids.stac._item import asset_href
+            >>> from pyramids.base._stac_item import asset_href
             >>> asset_href({"href": "s3://b/scene.tif", "type": "image/tiff"})
             's3://b/scene.tif'
 
@@ -416,7 +444,7 @@ def asset_alternate_entry(asset: Any, name: str) -> Mapping[str, Any] | None:
     Examples:
         - Read a typed `s3` mirror's whole entry:
             ```python
-            >>> from pyramids.stac._item import asset_alternate_entry
+            >>> from pyramids.base._stac_item import asset_alternate_entry
             >>> asset = {
             ...     "href": "https://h/a.tif",
             ...     "alternate": {"s3": {"href": "s3://b/a", "type": "application/vnd+zarr"}},
@@ -462,7 +490,7 @@ def asset_alternate_href(asset: Any, name: str) -> str | None:
     Examples:
         - Read an `s3` mirror published beside the canonical href:
             ```python
-            >>> from pyramids.stac._item import asset_alternate_href
+            >>> from pyramids.base._stac_item import asset_alternate_href
             >>> asset = {
             ...     "href": "https://h/a.tif",
             ...     "alternate": {"s3": {"href": "s3://b/a.tif"}},
@@ -522,7 +550,7 @@ def preferred_asset_href(
     Examples:
         - A requested alternate wins over the canonical href:
             ```python
-            >>> from pyramids.stac._item import preferred_asset_href
+            >>> from pyramids.base._stac_item import preferred_asset_href
             >>> asset = {
             ...     "href": "https://h/a.tif",
             ...     "alternate": {"s3": {"href": "s3://b/a.tif"}},
@@ -597,7 +625,7 @@ def preferred_asset_source(
     Examples:
         - A typed alternate reports its own media type:
             ```python
-            >>> from pyramids.stac._item import preferred_asset_source
+            >>> from pyramids.base._stac_item import preferred_asset_source
             >>> asset = {
             ...     "href": "https://h/a.tif",
             ...     "type": "image/tiff",
@@ -656,7 +684,7 @@ def asset_media_type(asset: Any) -> str | None:
     Examples:
         - A dict asset stores the media type under `"type"`:
             ```python
-            >>> from pyramids.stac._item import asset_media_type
+            >>> from pyramids.base._stac_item import asset_media_type
             >>> asset_media_type({"href": "x.tif", "type": "image/tiff"})
             'image/tiff'
 
@@ -692,7 +720,7 @@ def asset_field(asset: Any, key: str, default: Any = None) -> Any:
     Examples:
         - Read a projection field from a dict asset:
             ```python
-            >>> from pyramids.stac._item import asset_field
+            >>> from pyramids.base._stac_item import asset_field
             >>> asset_field({"href": "x.tif", "proj:epsg": 32633}, "proj:epsg")
             32633
 
@@ -728,3 +756,122 @@ __all__ = [
     "preferred_asset_href",
     "preferred_asset_source",
 ]
+
+
+def engine_for(media_type: str | None, href: str) -> str:
+    """Pick a reader name from a media type, falling back to the href extension.
+
+    Args:
+        media_type: The asset's media type (may be `None`).
+        href: The asset href (used for the extension fallback).
+
+    Returns:
+        One of `"gdal"` (GeoTIFF/COG/JPEG2000), `"netcdf"`, `"grib"`, `"zarr"`.
+
+    Raises:
+        UnsupportedAssetError: Neither media type nor extension identifies a
+            reader (subclasses :class:`ValueError`).
+
+    Examples:
+        - The media type decides, whatever the file is called:
+            ```python
+            >>> from pyramids.base._stac_item import engine_for
+            >>> engine_for("image/tiff; application=geotiff", "s3://b/scene")
+            'gdal'
+
+            ```
+        - Without a media type the extension decides, and a query string is ignored:
+            ```python
+            >>> from pyramids.base._stac_item import engine_for
+            >>> engine_for(None, "https://h/era5.nc?token=abc")
+            'netcdf'
+
+            ```
+    """
+    mt = (media_type or "").lower().strip()
+    result: str | None = None
+    if mt:
+        for engine, prefixes in _MEDIA_TYPE_ENGINES:
+            if mt.startswith(prefixes):
+                result = engine
+                break
+    if result is None:
+        low = href.lower().split("?")[0].rstrip("/")
+        for engine, exts in _EXTENSION_ENGINES:
+            if low.endswith(exts):
+                result = engine
+                break
+    if result is None:
+        raise UnsupportedAssetError(
+            f"Cannot determine a reader for media_type={media_type!r} and "
+            f"href={href!r}; supported: GeoTIFF/COG, JPEG2000, NetCDFBase, GRIB, Zarr."
+        )
+    return result
+
+
+def parse_rfc3339(value: Any) -> datetime | None:
+    """Coerce an RFC 3339 string (or datetime) to an aware UTC `datetime`.
+
+    Args:
+        value: An RFC 3339 timestamp string, a `datetime`, or `None`.
+
+    Returns:
+        datetime | None: The timezone-aware datetime, or `None` when `value` is
+            `None` / an empty string.
+
+    Raises:
+        ValueError: When `value` is a string that is not RFC 3339.
+        TypeError: When `value` is neither a string, a `datetime`, nor `None`.
+
+    Examples:
+        - A `Z` suffix and a value without a zone both mean UTC:
+            ```python
+            >>> from pyramids.base._stac_item import parse_rfc3339
+            >>> parse_rfc3339("2024-01-02T03:04:05Z").isoformat()
+            '2024-01-02T03:04:05+00:00'
+            >>> parse_rfc3339("2024-01-02T03:04:05") == parse_rfc3339("2024-01-02T03:04:05Z")
+            True
+
+            ```
+    """
+    moment: datetime | None = None
+    if isinstance(value, datetime):
+        moment = value
+    elif value is None:
+        moment = None
+    elif isinstance(value, str):
+        text = value.strip()
+        if text:
+            if text.endswith(("Z", "z")):
+                text = f"{text[:-1]}+00:00"
+            moment = datetime.fromisoformat(text)
+    else:
+        raise TypeError(f"not a timestamp: {type(value).__name__}")
+    if moment is not None and moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment
+
+
+def format_rfc3339(value: datetime) -> str:
+    """Render an aware `datetime` as the RFC 3339 spelling STAC uses.
+
+    Args:
+        value: The datetime to render (naive values are read as UTC).
+
+    Returns:
+        str: `YYYY-MM-DDTHH:MM:SSZ`, with fractional seconds only when the
+            value carries microseconds.
+
+    Examples:
+        - Any zone is written in UTC:
+            ```python
+            >>> from pyramids.base._stac_item import format_rfc3339, parse_rfc3339
+            >>> format_rfc3339(parse_rfc3339("2024-01-02T03:00:00+02:00"))
+            '2024-01-02T01:00:00Z'
+
+            ```
+    """
+    moment = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    moment = moment.astimezone(UTC)
+    pattern = "%Y-%m-%dT%H:%M:%S.%f" if moment.microsecond else "%Y-%m-%dT%H:%M:%S"
+    return f"{moment.strftime(pattern)}Z"

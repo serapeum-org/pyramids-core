@@ -54,7 +54,7 @@ a lazy VRT, download assets locally, and round-trip Items through GeoParquet.
 
 ## Extension metadata (proj / raster / eo)
 
-::: pyramids.stac._extensions
+::: pyramids.base._stac_extensions
     options:
         show_root_heading: true
         show_source: true
@@ -72,7 +72,7 @@ a lazy VRT, download assets locally, and round-trip Items through GeoParquet.
 
 ## Alternate asset hrefs
 
-::: pyramids.stac._item
+::: pyramids.base._stac_item
     options:
         show_root_heading: true
         show_source: true

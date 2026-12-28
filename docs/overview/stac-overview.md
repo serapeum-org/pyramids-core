@@ -15,7 +15,7 @@ Two decisions shape everything below:
 1. **No `pystac` dependency in the core path.** pyramids never imports `pystac`.
    Every entry point is **duck-typed** over the STAC Item / Asset contract, so a
    raw STAC-JSON `dict` works exactly like a `pystac.Item` object. The shared
-   accessors live in `src/pyramids/stac/_item.py` (`get_asset`, `asset_href`,
+   accessors live in `src/pyramids/base/_stac_item.py` (`get_asset`, `asset_href`,
    `asset_media_type`, `asset_field`, `item_bbox`, `item_properties`, …) and are
    used identically by the reader (`_loader.py`) and the cube builder
    (`dataset/_stac.py`), so the two never drift apart.
@@ -34,22 +34,36 @@ in only behind extras and imported lazily so the core stays light.
 
 | Module | Responsibility |
 |--------|----------------|
+| `base/_stac_item.py` | Duck-typed accessors for Items/Assets (no pystac), timestamps, media type → reader |
+| `base/_stac_extensions.py` | Read `proj` / `raster` / `eo` metadata + affine⇄geotransform |
 | `stac/__init__.py` | Public façade / re-exports for the subpackage |
-| `stac/_item.py` | Duck-typed accessors for Items/Assets (no pystac) |
 | `stac/client.py` | `open_client` — wire a signer into a `pystac-client` Client |
 | `stac/search.py` | `search` — typed item search, bounded at the API |
 | `stac/signers.py` | `Signer` protocol + `Anonymous` / `AWSRequesterPays` / `BearerToken` signers |
 | `stac/_loader.py` | `load_asset`, `which_engine`, `resolved_href` — asset → reader dispatch |
 | `stac/_vrt.py` | `build_vrt_from_stac` — lazy VRT mosaic of one asset across items |
-| `stac/_extensions.py` | Read `proj` / `raster` / `eo` metadata + affine⇄geotransform |
 | `stac/_geoparquet.py` | `to_geoparquet` / `from_geoparquet` — ItemCollection round-trip |
 | `stac/download.py` | `download_item` — fetch assets locally via `stac-asset` |
 | `dataset/_stac.py` | `from_stac`, `from_point`, `to_stac_item` (impl behind the public class methods) |
+| `dataset/_stac_config.py` | Rescaling and `stac_cfg` overrides, applied to an opened asset |
+| `dataset/stac_options.py` | The option objects of the public class methods |
 
 The public class methods are `DatasetCollection.from_stac`,
 `DatasetCollection.from_point`, and `Dataset.to_stac_item`; `dataset/_stac.py`
-holds the implementation, separated out purely to break the
-`dataset → stac → dataset` import cycle (note the many lazy imports inside it).
+holds the implementation.
+
+The three directories are layers, and imports go one way: `stac` imports `dataset`,
+and `dataset` imports `base`.
+
+- **`base`** reads what an Item or Asset *says*: fields, bbox, times, media type and
+  extension metadata. It opens nothing.
+- **`dataset`** turns resolved assets into a `Dataset` or `DatasetCollection`, and
+  describes a dataset as an Item.
+- **`stac`** is the catalog side: searching, signing, choosing a reader for an asset,
+  downloading and GeoParquet. It also re-exports the public names of the other two.
+
+The one exception is `DatasetCollection.from_point`, which has to search a catalog. It
+imports `pyramids.stac.search` when it is called.
 
 ---
 

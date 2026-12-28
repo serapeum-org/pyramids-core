@@ -28,6 +28,7 @@ import numpy as np
 from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
 
+from pyramids.base._bbox import Bbox
 from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
@@ -338,7 +339,7 @@ class Mesh1d(MeshBase):
         return self._edge_node_connectivity.n_elements
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
+    def bounds(self) -> Bbox:
         """Network bounding box as (xmin, ymin, xmax, ymax).
 
         Raises:

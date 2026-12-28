@@ -29,8 +29,11 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pandas import DataFrame
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.base._option_objects import resolve_options
 from pyramids.dataset._stac import mesh_to_stac_item
+from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
@@ -302,6 +305,8 @@ class _MeshIO(_MeshEngine):
         asset_roles: Sequence[str] = ("data",),
         footprint: Footprint | None = None,
         variable_name: str | None = None,
+        time: ItemTime | None = None,
+        asset: ItemAsset | None = None,
     ) -> dict[str, Any]:
         """Describe this mesh as a STAC Item: a GeoJSON feature a catalogue can hold.
 
@@ -323,9 +328,13 @@ class _MeshIO(_MeshEngine):
                 bounding rectangle; `Footprint(mode="data")` is the outline of the faces
                 `variable_name` holds data on, at any of its steps, or the rectangle again,
                 with a `RuntimeWarning`, when there are none or the mesh has no EPSG code. Its
-                `band` and `max_samples` do not apply.
+                `band` and `max_samples` are for rasters, and an outline refuses them.
             variable_name: The variable `Footprint(mode="data")` outlines (default: the only
                 one).
+            time: `datetime`, `start_datetime` and `end_datetime` as one
+                :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+            asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+                :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
         Returns:
             dict: The STAC Item.
@@ -333,7 +342,8 @@ class _MeshIO(_MeshEngine):
         Raises:
             KeyError: `Footprint(mode="data")` is asked for a variable the mesh does not have.
             ValueError: It is asked for a variable that is not on the faces, or for none by name
-                when the mesh has several.
+                when the mesh has several, or it sets `band` or `max_samples`. Also when `time` or
+                `asset` was given next to one of the keywords it stands for.
 
         Examples:
             - A mesh with no dates, given one:
@@ -357,14 +367,25 @@ class _MeshIO(_MeshEngine):
             self._ds,
             item_id,
             asset_href=asset_href,
-            datetime=datetime,
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            asset_key=asset_key,
-            asset_media_type=asset_media_type,
-            asset_roles=asset_roles,
             footprint=footprint,
             variable_name=variable_name,
+            time=resolve_options(
+                time,
+                ItemTime,
+                "time",
+                datetime=datetime,
+                start_datetime=start_datetime,
+                end_datetime=end_datetime,
+            ),
+            asset=resolve_options(
+                asset,
+                ItemAsset,
+                "asset",
+                prefix="asset_",
+                asset_key=asset_key,
+                asset_media_type=asset_media_type,
+                asset_roles=asset_roles,
+            ),
         )
 
     def to_dataset(
@@ -372,7 +393,7 @@ class _MeshIO(_MeshEngine):
         variable_name: str,
         cell_size: float,
         method: str = "nearest",
-        bounds: tuple[float, float, float, float] | None = None,
+        bounds: Bbox | None = None,
         epsg: int | None = None,
         nodata: float = -9999.0,
     ) -> Dataset:

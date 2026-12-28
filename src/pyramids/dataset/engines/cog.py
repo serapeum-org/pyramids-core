@@ -21,6 +21,7 @@ from pyproj import Transformer
 
 from pyramids._io import read_vsi_bytes, silent_unlink
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
+from pyramids.base._bbox import Bbox
 from pyramids.base._errors import FailedToSaveError, OutOfBoundsError
 from pyramids.base._resampling import (
     is_integer_gdal_dtype,
@@ -113,7 +114,7 @@ _WEB_MERCATOR_HALF_EXTENT: float = 20037508.342789244
 """Half the Web-Mercator (EPSG:3857) world extent in metres."""
 
 
-def _xyz_bounds_3857(z: int, x: int, y: int) -> tuple[float, float, float, float]:
+def _xyz_bounds_3857(z: int, x: int, y: int) -> Bbox:
     """Return the EPSG:3857 bounds of an XYZ/slippy-map tile.
 
     Args:
@@ -810,7 +811,7 @@ class _COG(_Engine["Dataset"]):
     @overload
     def read_part(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         dst_width: int | None = ...,
         dst_height: int | None = ...,
@@ -824,7 +825,7 @@ class _COG(_Engine["Dataset"]):
     @overload
     def read_part(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         dst_width: int | None = ...,
         dst_height: int | None = ...,
@@ -838,7 +839,7 @@ class _COG(_Engine["Dataset"]):
     @overload
     def read_part(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         dst_width: int | None = ...,
         dst_height: int | None = ...,
@@ -855,7 +856,7 @@ class _COG(_Engine["Dataset"]):
     @under_gdal_env
     def read_part(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         *,
         dst_width: int | None = None,
         dst_height: int | None = None,
@@ -1152,7 +1153,7 @@ class _COG(_Engine["Dataset"]):
 
     @staticmethod
     def _gsd_output_size(
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         gsd: float | None,
         dst_width: int | None,
         dst_height: int | None,
@@ -1510,9 +1511,7 @@ class _COG(_Engine["Dataset"]):
             band=band,
         )
 
-    def _reproject_bbox(
-        self, bbox: tuple[float, float, float, float], bbox_crs: int | str | None
-    ) -> tuple[float, float, float, float]:
+    def _reproject_bbox(self, bbox: Bbox, bbox_crs: int | str | None) -> Bbox:
         """Reproject a bbox into the dataset CRS, returning its envelope.
 
         Args:

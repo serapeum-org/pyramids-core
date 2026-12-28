@@ -1,4 +1,4 @@
-"""Unit tests for pyramids.stac._config (rescale + stac_cfg overrides/aliases)."""
+"""Unit tests for pyramids.dataset._stac_config (rescale + stac_cfg overrides/aliases)."""
 
 from __future__ import annotations
 
@@ -9,9 +9,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDFBase
-from pyramids.stac import load_asset
-from pyramids.stac._config import (
+from pyramids.dataset._stac_config import (
     AssetMetadataWarning,
     AssetOverrides,
     band_packing,
@@ -22,6 +20,8 @@ from pyramids.stac._config import (
     resolve_overrides,
     warnings_ignored,
 )
+from pyramids.netcdf import NetCDFBase
+from pyramids.stac import load_asset
 
 pytestmark = pytest.mark.core
 

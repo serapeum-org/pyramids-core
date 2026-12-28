@@ -10,10 +10,10 @@ import pytest
 from pyramids.base import _artifacts as artifacts
 from pyramids.base._errors import StacAssetError
 from pyramids.base.georeference import GeoReference
-from pyramids.dataset import Dataset, DatasetCollection, Grid
+from pyramids.dataset import Dataset, DatasetCollection, Grid, _stac
 from pyramids.dataset._stac import from_stac
+from pyramids.dataset._stac_config import AssetMetadataWarning
 from pyramids.stac import Alignment, AssetRead, GroupFusion, ReadTolerance
-from pyramids.stac._config import AssetMetadataWarning
 
 pytestmark = pytest.mark.core
 
@@ -456,12 +456,11 @@ class TestFailedMaterialisationIsNeverSilent:
             truncated range response or a decompression error mid-read. With
             `errors_as_nodata=True` that used to return the unrescaled href.
         """
-        import pyramids.stac._config as config
 
         def boom(_dataset, _overrides):
             raise RuntimeError("truncated range response mid-read")
 
-        monkeypatch.setattr(config, "materialise", boom)
+        monkeypatch.setattr(_stac, "materialise", boom)
         tolerance = ReadTolerance(errors_as_nodata=True)
         read = AssetRead(rescale=True)
         with pytest.raises(RuntimeError, match="truncated range response"):
@@ -480,9 +479,7 @@ class TestFailedMaterialisationIsNeverSilent:
             build succeeded with timestep 0 physical (1.0 / 2.0 / 3.0) and
             timestep 1 raw (100 / 200 / 300); now nothing is returned at all.
         """
-        import pyramids.stac._config as config
-
-        real = config.materialise
+        real = _stac.materialise
         calls = {"n": 0}
 
         def flaky(dataset, overrides):
@@ -491,7 +488,7 @@ class TestFailedMaterialisationIsNeverSilent:
                 return real(dataset, overrides)
             raise OSError("the second asset died mid-read")
 
-        monkeypatch.setattr(config, "materialise", flaky)
+        monkeypatch.setattr(_stac, "materialise", flaky)
         tolerance = ReadTolerance(errors_as_nodata=True)
         read = AssetRead(rescale=True)
         with pytest.raises(OSError, match="died mid-read"):

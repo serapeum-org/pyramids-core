@@ -19,6 +19,7 @@ question, covered only by ``-m live``.
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -26,7 +27,9 @@ from osgeo import gdal, osr
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, _wms
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.errors import WMSError
+from pyramids.ogc import OgcOutput
 
 pytestmark = pytest.mark.core
 
@@ -230,6 +233,14 @@ class TestWmsDescriptor:
         assert "token=a&amp;b" in xml
         assert "&b" not in xml.replace("&amp;", "")
 
+    @pytest.mark.parametrize("text", ["a&b", "<x>", "a&amp;b", "it's \"it\"", "élan"])
+    def test_every_text_value_survives_an_xml_parser(self, text):
+        """A value with markup characters reads back from the descriptor as it was given."""
+        xml = _wms._wms_descriptor(text, text, text, text, "1.3.0", BBOX, (10, 10), 3)
+        service = ET.fromstring(xml).find("Service")
+        tags = ("ServerUrl", "Layers", "CRS", "ImageFormat")
+        assert [service.findtext(tag) for tag in tags] == [text] * 4
+
 
 class TestCrsElementTag:
     @pytest.mark.parametrize(
@@ -362,11 +373,11 @@ class TestReprojectTail:
     def test_noop_without_output_crs(self):
         """No output_crs -> the dataset is returned unchanged."""
         ds = _tiny_dataset()
-        assert _wms._reproject_tail(ds, None, "nearest") is ds
+        assert finish_read(ds, OgcOutput()) is ds
 
     def test_reprojects_to_output_crs(self):
         """output_crs reprojects; no cell_size is forced (no unit mismatch)."""
-        out = _wms._reproject_tail(_tiny_dataset(4326), "EPSG:3857", "nearest")
+        out = finish_read(_tiny_dataset(4326), OgcOutput(crs="EPSG:3857"))
         assert out.epsg == 3857
 
 

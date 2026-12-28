@@ -33,6 +33,7 @@ from osgeo import gdal
 from shapely import box, contains_xy
 
 from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import AlignmentError
 from pyramids.base._packing import (
@@ -171,7 +172,7 @@ class _Selection(_Engine["NetCDFBase"]):
         mask: Any = None,
         touch: bool = True,
         *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
         chunks: Any = None,
         path: str | Path | None = None,
@@ -323,7 +324,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
     def _try_antimeridian(
         self,
-        bbox: tuple[float, float, float, float] | list[float] | None,
+        bbox: Bbox | list[float] | None,
         mask: Any,
         epsg: Any,
         is_container: bool,
@@ -355,7 +356,7 @@ class _Selection(_Engine["NetCDFBase"]):
             ds_geo = nc.epsg is not None and sr_from_user_input(nc.epsg).IsGeographic()
             if west > east and crs_geo and ds_geo:
                 # The unpacking above already asserts the 4-element shape a bbox has.
-                bbox_tuple = cast("tuple[float, float, float, float]", tuple(bbox))
+                bbox_tuple = cast("Bbox", tuple(bbox))
                 _require_antimeridian_seam(nc, bbox_tuple)
                 if is_container:
                     result = self._crop_antimeridian_container(
@@ -367,7 +368,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
     def _crop_antimeridian_container(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: Any,
         touch: bool,
         chunks: Any,
@@ -407,7 +408,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
     def _crop_antimeridian(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: Any,
         touch: bool,
         chunks: Any,
@@ -452,7 +453,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
     def _crop_antimeridian_curvilinear(
         self,
-        bbox: tuple[float, float, float, float],
+        bbox: Bbox,
         crs: Any,
         coords2d: tuple[np.ndarray, np.ndarray],
         touch: bool,
@@ -511,7 +512,7 @@ class _Selection(_Engine["NetCDFBase"]):
     def _resolve_crop_mask(
         self,
         mask: Any,
-        bbox: tuple[float, float, float, float] | list[float] | None,
+        bbox: Bbox | list[float] | None,
         epsg: Any,
     ) -> Any:
         """Resolve the crop selector to a single polygon mask.
@@ -2143,7 +2144,7 @@ class _Selection(_Engine["NetCDFBase"]):
         variable: str,
         *,
         time: int | slice | tuple[int, int] | None = None,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         crs: int | str = 4326,
         densify: int = 25,
         y_dim: str | None = None,
@@ -2272,7 +2273,7 @@ class _Selection(_Engine["NetCDFBase"]):
             y_start, y_stop = 0, dim_sizes[y_axis]
         else:
             min_x, min_y, max_x, max_y = nc._reproject_bbox_envelope(
-                cast("tuple[float, float, float, float]", tuple(bbox)),
+                cast("Bbox", tuple(bbox)),
                 crs,
                 srs,
                 densify,

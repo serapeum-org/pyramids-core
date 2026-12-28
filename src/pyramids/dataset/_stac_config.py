@@ -67,9 +67,9 @@ from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
 )
+from pyramids.base._stac_extensions import parse_number, read_extension_metadata
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.dataset import Dataset
-from pyramids.stac._extensions import parse_number, read_extension_metadata
 
 _WILDCARD = "*"
 
@@ -146,7 +146,7 @@ def item_collection_id(item: Any) -> str | None:
     Examples:
         - Raw STAC JSON carries it as the `collection` member:
             ```python
-            >>> from pyramids.stac._config import item_collection_id
+            >>> from pyramids.dataset._stac_config import item_collection_id
             >>> item_collection_id({"collection": "sentinel-2-l2a", "assets": {}})
             'sentinel-2-l2a'
 
@@ -250,7 +250,7 @@ def resolve_asset_metadata(
     Examples:
         - A named asset's entry wins over the `'*'` defaults:
             ```python
-            >>> from pyramids.stac._config import resolve_asset_metadata
+            >>> from pyramids.dataset._stac_config import resolve_asset_metadata
             >>> cfg = {"c": {"assets": {"*": {"nodata": 0, "data_type": "uint16"},
             ...                         "SCL": {"data_type": "uint8"}}}}
             >>> resolve_asset_metadata(cfg, "c", "SCL") == {
@@ -306,7 +306,7 @@ def resolve_alias(cfg: Any, collection_id: str | None, name: str) -> str:
     Examples:
         - A configured alias resolves; anything else passes through:
             ```python
-            >>> from pyramids.stac._config import resolve_alias
+            >>> from pyramids.dataset._stac_config import resolve_alias
             >>> cfg = {"c": {"aliases": {"red": "B04"}}}
             >>> resolve_alias(cfg, "c", "red")
             'B04'
@@ -339,7 +339,7 @@ def warnings_ignored(cfg: Any, collection_id: str | None) -> bool:
     Examples:
         - Only the configured collection is silenced:
             ```python
-            >>> from pyramids.stac._config import warnings_ignored
+            >>> from pyramids.dataset._stac_config import warnings_ignored
             >>> cfg = {"c": {"warnings": "ignore"}}
             >>> warnings_ignored(cfg, "c"), warnings_ignored(cfg, "d")
             (True, False)
@@ -354,7 +354,7 @@ def warnings_ignored(cfg: Any, collection_id: str | None) -> bool:
 def band_packing(raster_bands: Any) -> tuple[tuple[float, ...], tuple[float, ...]]:
     """Read per-band `scale` / `offset` out of a STAC `raster:bands` list.
 
-    Values go through :func:`pyramids.stac._extensions.parse_number`, so the
+    Values go through :func:`pyramids.base._stac_extensions.parse_number`, so the
     `raster` extension's `"nan"` / `"inf"` spellings and numeric strings are
     honoured and an unparseable entry falls back to the identity.
 
@@ -368,7 +368,7 @@ def band_packing(raster_bands: Any) -> tuple[tuple[float, ...], tuple[float, ...
     Examples:
         - A one-band packed asset:
             ```python
-            >>> from pyramids.stac._config import band_packing
+            >>> from pyramids.dataset._stac_config import band_packing
             >>> band_packing([{"scale": 0.01, "offset": 5}])
             ((0.01,), (5.0,))
 
@@ -525,7 +525,7 @@ def resolve_overrides(
     Examples:
         - `rescale` picks the packing out of `raster:bands`:
             ```python
-            >>> from pyramids.stac._config import resolve_overrides
+            >>> from pyramids.dataset._stac_config import resolve_overrides
             >>> asset = {"href": "a.tif", "raster:bands": [{"scale": 0.01}]}
             >>> overrides = resolve_overrides(asset, rescale=True)
             >>> overrides.packing(0), overrides.rescales
@@ -736,7 +736,7 @@ def _band_identity(metadata: Mapping[str, str]) -> dict[str, str]:
     Examples:
         - The decode tags go, the band's own identity stays:
             ```python
-            >>> from pyramids.stac._config import _band_identity
+            >>> from pyramids.dataset._stac_config import _band_identity
             >>> _band_identity(
             ...     {"scale_factor": "0.01", "units": "m", "WAVELENGTH": "665"}
             ... ) == {"units": "m", "WAVELENGTH": "665"}
@@ -947,7 +947,7 @@ def materialise(
             >>> import numpy as np
             >>> from pyramids.base.georeference import GeoReference
             >>> from pyramids.dataset import Dataset
-            >>> from pyramids.stac._config import AssetOverrides, materialise
+            >>> from pyramids.dataset._stac_config import AssetOverrides, materialise
             >>> packed = Dataset.from_array(
             ...     np.array([[0, 100], [200, 300]], dtype="int16"),
             ...     no_data_value=0,

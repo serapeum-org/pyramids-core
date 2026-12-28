@@ -254,6 +254,7 @@ nav:
     - CRS helpers: reference/base/crs.md
     - Geodesy helpers: reference/base/geodesy.md
     - UTM helpers: reference/utm.md
+    - OGC reader options: reference/ogc.md
     - Basemap: reference/basemap.md
     - GDAL driver plugins: reference/gdal-driver-plugins.md
     - Plot backends: reference/plot-backends.md

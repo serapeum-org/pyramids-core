@@ -29,6 +29,7 @@ from pyramids.base._artifacts import unregister_vsimem
 from pyramids.base._band_layout import (
     normalize_band_selection,
 )
+from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
@@ -47,6 +48,7 @@ from pyramids.base._file_manager import (
     gdal_raster_open,
 )
 from pyramids.base._locks import DummyLock, default_lock
+from pyramids.base._option_objects import resolve_options
 from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
@@ -69,8 +71,8 @@ from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
-    from pyramids.dataset._stac import BandMetadata, Footprint, StacExtensions
     from pyramids.dataset.dataset import Dataset
+    from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.engines._base import _Engine
@@ -82,6 +84,7 @@ from pyramids.dataset.engines._validate import (
     window_out_of_bounds,
 )
 from pyramids.dataset.engines._write_target import WriteTarget
+from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.dataset.terrain_options import TerrainEncoding, TilePyramidSpec
 
 _VSIMEM_PREFIX = "/vsimem/"
@@ -303,7 +306,7 @@ class _IO(_Engine["Dataset"]):
         *,
         chunks: int | tuple | dict | str | None = None,
         lock: Any = None,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
+        bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
         out_shape: tuple[int, int] | None = None,
         resampling: str = "nearest",
@@ -2234,6 +2237,8 @@ class _IO(_Engine["Dataset"]):
         bands: BandMetadata | None = None,
         footprint: Footprint | None = None,
         extensions: StacExtensions | None = None,
+        time: ItemTime | None = None,
+        asset: ItemAsset | None = None,
     ) -> dict:
         """Describe this raster as a STAC Item dict (proj + raster extensions).
 
@@ -2255,26 +2260,44 @@ class _IO(_Engine["Dataset"]):
             bands: Per-band metadata for the raster extension.
             footprint: Override for the computed footprint.
             extensions: Extra STAC extensions to declare.
+            time: `datetime`, `start_datetime` and `end_datetime` as one
+                :class:`~pyramids.stac.ItemTime`, instead of the separate keywords.
+            asset: `asset_key`, `asset_media_type` and `asset_roles` as one
+                :class:`~pyramids.stac.ItemAsset`, instead of the separate keywords.
 
         Returns:
             dict: Plain STAC-JSON (pystac is not required).
+
+        Raises:
+            ValueError: `time` or `asset` was given next to one of the keywords it stands for.
         """
-        # Inline to avoid the dataset <-> stac import cycle at load time.
+        # Inline because `_stac` imports `dataset.dataset`, which imports this module.
         from pyramids.dataset._stac import to_stac_item
 
         return to_stac_item(
             self._ds,
             item_id,
             asset_href=asset_href,
-            datetime=datetime,
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            asset_key=asset_key,
-            asset_media_type=asset_media_type,
-            asset_roles=asset_roles,
             bands=bands,
             footprint=footprint,
             extensions=extensions,
+            time=resolve_options(
+                time,
+                ItemTime,
+                "time",
+                datetime=datetime,
+                start_datetime=start_datetime,
+                end_datetime=end_datetime,
+            ),
+            asset=resolve_options(
+                asset,
+                ItemAsset,
+                "asset",
+                prefix="asset_",
+                asset_key=asset_key,
+                asset_media_type=asset_media_type,
+                asset_roles=asset_roles,
+            ),
         )
 
     def _flatten_cells(

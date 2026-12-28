@@ -29,6 +29,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
+from pyramids.base._bbox import Bbox
 from pyramids.base._deprecation import renamed_module_attributes
 
 if TYPE_CHECKING:
@@ -852,7 +853,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         )
 
-    def _calculate_bbox(self) -> tuple[float, float, float, float]:
+    def _calculate_bbox(self) -> Bbox:
         """Return the mesh's bounding box as `(minx, miny, maxx, maxy)`.
 
         The single source of the box: `total_bounds`, `top_left_corner` and `bounds` all derive
@@ -860,7 +861,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         the same role for a raster.
 
         Returns:
-            tuple[float, float, float, float]: The box `(minx, miny, maxx, maxy)`.
+            Bbox: The box `(minx, miny, maxx, maxy)`.
         """
         return self._mesh.bounds
 
@@ -1495,7 +1496,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         variable_name: str,
         cell_size: float,
         method: str = "nearest",
-        bounds: tuple[float, float, float, float] | None = None,
+        bounds: Bbox | None = None,
         epsg: int | None = None,
         nodata: float = -9999.0,
     ) -> Dataset:

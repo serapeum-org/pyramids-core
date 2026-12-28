@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 
 from pyramids.base._errors import StacAssetError
-from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.stac._item import (
+from pyramids.base._stac_item import (
     asset_alternate_href,
     preferred_asset_href,
     preferred_asset_source,
 )
+from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.stac._loader import load_asset, resolved_href, which_engine
 from pyramids.stac._vrt import build_vrt_from_stac
 from tests._helpers import write_raster

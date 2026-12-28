@@ -47,16 +47,18 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from functools import lru_cache
 from math import ceil
-from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 from xml.etree import ElementTree as ET  # nosec B405 - server XML; DoS accepted, no XXE
+from xml.sax.saxutils import escape  # nosec B406 - output escaping only
 
 from osgeo import gdal
 from pyproj.exceptions import CRSError as _PyprojCRSError
 
 from pyramids.base._artifacts import mint_vsimem, unregister_vsimem
+from pyramids.base._bbox import Bbox
 from pyramids.base._coverage import check_seam_bbox as _check_seam_bbox
 from pyramids.base._coverage import native_projwin as _native_projwin
 from pyramids.base._coverage import native_resolution as _native_resolution
@@ -81,6 +83,7 @@ from pyramids.base._ogc_api import (
 from pyramids.base._ogc_api import gdal_http_config as _gdal_http_config
 from pyramids.base._ogc_api import http_get_with_retry as _http_get_with_retry
 from pyramids.base._ogc_api import read_http_error as _read_http_error
+from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 from pyramids.base.crs import crs_from_user_input
 
 # The stitch the crop engine already owns: it concatenates two longitude-adjacent
@@ -89,6 +92,7 @@ from pyramids.base.crs import crs_from_user_input
 # than reimplemented so a WCS / OGC API seam read and `Dataset.crop` produce the
 # same raster. Importing it here is not a cycle: `engines.spatial` pulls in
 # `Dataset` only under TYPE_CHECKING and through a function-local import.
+from pyramids.dataset._ogc_output import finish_read
 from pyramids.dataset.engines.spatial import _stitch_lon_halves
 
 # Cap on how much of an HTTP-error body is inlined into a WCSError message; the
@@ -389,23 +393,18 @@ def _service_descriptor(
     """Build the GDAL ``<WCS_GDAL>`` service-description XML for one coverage."""
     lines = [
         "<WCS_GDAL>",
-        f"  <ServiceURL>{_xml_escape(endpoint)}</ServiceURL>",
-        f"  <CoverageName>{_xml_escape(coverage)}</CoverageName>",
+        f"  <ServiceURL>{escape(endpoint)}</ServiceURL>",
+        f"  <CoverageName>{escape(coverage)}</CoverageName>",
     ]
     if version:
-        lines.append(f"  <Version>{_xml_escape(version)}</Version>")
+        lines.append(f"  <Version>{escape(version)}</Version>")
     if wcs_format:
-        lines.append(f"  <PreferredFormat>{_xml_escape(wcs_format)}</PreferredFormat>")
+        lines.append(f"  <PreferredFormat>{escape(wcs_format)}</PreferredFormat>")
     if extra_params:
         extra = "".join(f"&{k}={v}" for k, v in extra_params.items())
-        lines.append(f"  <GetCoverageExtra>{_xml_escape(extra)}</GetCoverageExtra>")
+        lines.append(f"  <GetCoverageExtra>{escape(extra)}</GetCoverageExtra>")
     lines.append("</WCS_GDAL>")
     return "\n".join(lines) + "\n"
-
-
-def _xml_escape(text: str) -> str:
-    """Minimal XML escaping for descriptor text nodes."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _open_service(descriptor: str, coverage: str) -> gdal.Dataset:
@@ -442,7 +441,7 @@ def _getcoverage_url(
     endpoint: str,
     coverage: str,
     crs: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     version: str | None,
     wcs_format: str | None,
     resolution: float | tuple[float, float] | None,
@@ -581,17 +580,17 @@ def _open_getcoverage_bytes(payload: bytes, coverage: str) -> gdal.Dataset:
 
 
 class _DirectRequest(NamedTuple):
-    """Everything a direct ``GetCoverage`` needs except the window itself.
+    """Everything a direct `GetCoverage` needs except the window itself.
 
-    These thirteen values travel together from :func:`from_wcs` to every window's
+    These eleven values travel together from :func:`from_wcs` to every window's
     request, unchanged -- only the bbox differs between the two halves of a seam
     read. Naming the group keeps the helpers that forward it to a readable
-    signature instead of a fourteen-parameter list where the one argument that
+    signature instead of a twelve-parameter list where the one argument that
     actually varies is lost among the ones that do not.
 
     Attributes:
         dataset_cls: The class each part is wrapped as.
-        endpoint: The WCS service URL.
+        service: The WCS service.
         coverage: The coverage identifier.
         crs: The CRS the request windows are expressed in.
         version: The WCS protocol version, or `None` for the default.
@@ -599,13 +598,11 @@ class _DirectRequest(NamedTuple):
         resolution: The caller's raw resolution, forwarded to the request.
         subset_axes: WCS 2.0 axis labels, or `None` for the default.
         coverage_crs: The CRS shim, or `None`.
-        auth: Optional basic-auth credentials.
-        timeout: HTTP timeout in seconds.
         extra_params: Optional extra KVP overrides.
     """
 
     dataset_cls: type[Dataset]
-    endpoint: str
+    service: OgcService
     coverage: str
     crs: str
     version: str | None
@@ -613,14 +610,12 @@ class _DirectRequest(NamedTuple):
     resolution: float | tuple[float, float] | None
     subset_axes: tuple[str, str] | None
     coverage_crs: str | None
-    auth: tuple[str, str] | None
-    timeout: float
     extra_params: dict[str, str] | None
 
 
 def _collect_direct_parts(
     request: _DirectRequest,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     res: tuple[float, float] | None,
 ) -> tuple[list[Dataset], str | None, tuple[float, float] | None]:
     """Fetch every window through direct mode and report how to finalize them.
@@ -657,7 +652,7 @@ def _collect_direct_parts(
     for window in windows:
         part, native_wkt = _from_wcs_direct(
             request.dataset_cls,
-            request.endpoint,
+            request.service,
             request.coverage,
             window,
             request.crs,
@@ -666,8 +661,6 @@ def _collect_direct_parts(
             request.resolution,
             request.subset_axes,
             request.coverage_crs,
-            request.auth,
-            request.timeout,
             request.extra_params,
         )
         parts.append(part)
@@ -679,30 +672,30 @@ def _collect_direct_parts(
 
 
 def _snap_direct_halves(
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     res: tuple[float, float],
-) -> list[tuple[float, float, float, float]]:
+) -> list[Bbox]:
     """Put two direct-mode seam halves on one lattice by snapping each to `res`.
 
     The discovery path reads both halves off a single open coverage, so they share
     a lattice by construction, and the WMS path divides one pixel width between
-    them. Direct mode has neither: it issues two independent ``GetCoverage``
+    them. Direct mode has neither: it issues two independent `GetCoverage`
     requests and the server grids each from its own extent, so the west half's east
-    edge lands on 180 only by luck. A request of ``(170.3, -10, -170, 10)`` at
-    ``0.5`` degrees puts the seam 0.6 of a pixel out, and the alignment check then
+    edge lands on 180 only by luck. A request of `(170.3, -10, -170, 10)` at
+    `0.5` degrees puts the seam 0.6 of a pixel out, and the alignment check then
     refuses the pair.
 
-    Snapping each half outward to a whole number of ``res`` cells from the seam
+    Snapping each half outward to a whole number of `res` cells from the seam
     makes both edges land on the same lattice, so the halves abut exactly. It grows
     the request by under one cell per side, which is the same bargain
     :func:`pyramids.dataset._wms._seam_windows` strikes.
 
     Args:
-        windows: The two ``west < east`` halves, in west-to-east order.
-        res: The caller's ``(x_res, y_res)``, already normalised.
+        windows: The two `west < east` halves, in west-to-east order.
+        res: The caller's `(x_res, y_res)`, already normalised.
 
     Returns:
-        list[tuple[float, float, float, float]]: The snapped halves.
+        list[Bbox]: The snapped halves.
 
     Examples:
         - A west half that does not end on a cell boundary is widened until it
@@ -738,17 +731,15 @@ def _snap_direct_halves(
 
 def _from_wcs_direct(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     coverage: str,
-    bbox: tuple[float, float, float, float],
+    bbox: Bbox,
     crs: str,
     version: str | None,
     wcs_format: str | None,
     resolution: float | tuple[float, float] | None,
     subset_axes: tuple[str, str] | None,
     coverage_crs: str | None,
-    auth: tuple[str, str] | None,
-    timeout: float,
     extra_params: dict[str, str] | None,
 ) -> tuple[Dataset, str | None]:
     """Direct ``GetCoverage`` path: build the KVP request, fetch, wrap.
@@ -759,7 +750,7 @@ def _from_wcs_direct(
     shim was supplied.
     """
     url = _getcoverage_url(
-        endpoint,
+        service.endpoint,
         coverage,
         crs,
         bbox,
@@ -769,7 +760,7 @@ def _from_wcs_direct(
         subset_axes,
         extra_params,
     )
-    payload = _http_get(url, auth, timeout, "GetCoverage")
+    payload = _http_get(url, service.auth, service.timeout, "GetCoverage")
     mem = _open_getcoverage_bytes(payload, coverage)
     if not mem.GetSpatialRef() and coverage_crs is not None:
         mem.SetSpatialRef(_resolve_native_srs(mem, coverage_crs))
@@ -780,63 +771,60 @@ def _from_wcs_direct(
 
 
 def _from_wcs_discovery(
-    endpoint: str,
+    service: OgcService,
     coverage: str,
-    windows: list[tuple[float, float, float, float]],
+    windows: list[Bbox],
     crs: str,
     version: str | None,
     wcs_format: str | None,
     coverage_crs: str | None,
-    auth: tuple[str, str] | None,
-    timeout: float,
     extra_params: dict[str, str] | None,
 ) -> tuple[list[gdal.Dataset], osr.SpatialReference]:
     """Discovery path: validate the coverage, then read every window off one handle.
 
-    ``GetCapabilities`` validates the coverage name, GDAL's WCS driver is opened
+    `GetCapabilities` validates the coverage name, GDAL's WCS driver is opened
     once on the service descriptor, and each window in `windows` is materialised
     from that single handle. `windows` holds one box for an ordinary request and
     two for one crossing the antimeridian, so a seam read costs one connection and
-    two ``GetCoverage`` calls rather than two full handshakes -- and, because both
+    two `GetCoverage` calls rather than two full handshakes -- and, because both
     halves come off the same source lattice, they land on a shared grid and stitch
     without resampling.
 
     Args:
-        endpoint: The WCS service URL.
+        service: The WCS service.
         coverage: The coverage identifier to read.
-        windows: One or two ``(minx, miny, maxx, maxy)`` boxes in `crs`, each with
-            ``minx < maxx``, in west-to-east order.
+        windows: One or two `(minx, miny, maxx, maxy)` boxes in `crs`, each with
+            `minx < maxx`, in west-to-east order.
         crs: The CRS the windows are expressed in.
-        version: The WCS version to pin, or ``None`` to let GDAL negotiate.
-        wcs_format: The preferred response format, or ``None``.
+        version: The WCS version to pin, or `None` to let GDAL negotiate.
+        wcs_format: The preferred response format, or `None`.
         coverage_crs: The CRS shim for a coverage whose advertised CRS is absent
-            from PROJ, or ``None``.
-        auth: Optional ``(user, password)`` for HTTP Basic auth.
-        timeout: Request timeout in seconds.
-        extra_params: Extra ``GetCoverage`` query parameters, or ``None``.
+            from PROJ, or `None`.
+        extra_params: Extra `GetCoverage` query parameters, or `None`.
 
     Returns:
-        tuple[list[gdal.Dataset], osr.SpatialReference]: The ``MEM`` raster for
+        tuple[list[gdal.Dataset], osr.SpatialReference]: The `MEM` raster for
             each window that had data, and the coverage's native CRS. With two
             windows a half that misses the coverage entirely is dropped, so the
             list can be shorter than `windows` -- and empty when neither half
             overlaps.
 
     Raises:
-        ValueError: `coverage` is not advertised by the service, ``coverage_crs``
+        ValueError: `coverage` is not advertised by the service, `coverage_crs`
             cannot be interpreted, or a window does not project to a finite
             native-CRS extent.
         WCSError: The service could not be reached, the coverage has no resolvable
             CRS, or GDAL could not produce a raster for a window.
     """
-    _, coverages = _get_capabilities(endpoint, version, auth, timeout)
+    endpoint = service.endpoint
+    _, coverages = _get_capabilities(endpoint, version, service.auth, service.timeout)
     if coverages and coverage not in coverages:
         raise not_advertised("coverage", coverage, endpoint, coverages)
     descriptor = _service_descriptor(
         endpoint, coverage, version, wcs_format, extra_params
     )
     mems: list[gdal.Dataset] = []
-    with gdal.config_options(_gdal_http_config(auth, timeout)):
+    with gdal.config_options(_gdal_http_config(service.auth, service.timeout)):
         src = _open_service(descriptor, coverage)
         try:
             native_srs = _resolve_native_srs(src, coverage_crs)
@@ -873,52 +861,36 @@ def _from_wcs_discovery(
 
 def _finalize(
     ds: Dataset,
-    output_crs: str | None,
+    output: OgcOutput,
     res: tuple[float, float] | None,
-    resample: str,
     native_wkt: str | None,
-    output: str | Path | None,
 ) -> Dataset:
     """Apply the optional reproject/resample + write shared by both WCS paths.
 
-    With ``output_crs`` set, reproject to it; with only ``res`` set, resample
-    within the coverage's own CRS (``native_wkt``); otherwise leave the raster
-    as fetched. Write to ``output`` last, only after a valid raster exists.
+    With `output.crs` set, reproject to it; with only `res` set, resample
+    within the coverage's own CRS (`native_wkt`); otherwise leave the raster
+    as fetched. Write to `output.path` last, only after a valid raster exists.
     """
-    if (output_crs is not None or res) and native_wkt is None:
+    if (output.crs is not None or res) and native_wkt is None:
         raise WCSError(
             "reproject/resample requested but the returned coverage has no CRS to "
             "work from; pass coverage_crs=... so the raster carries a source CRS."
         )
-    if output_crs is not None:
-        target: str | None = output_crs
-    elif res:
-        target = native_wkt
-    else:
-        target = None
-    if target is not None:
-        ds = ds.spatial.to_crs(target, method=resample, cell_size=res)
-    if output is not None:
-        ds.io.to_file(output)
-    return ds
+    if output.crs is None and res:
+        output = replace(output, crs=native_wkt)
+    return finish_read(ds, output, cell_size=res)
 
 
 def from_wcs(
     dataset_cls: type[Dataset],
-    endpoint: str,
+    service: OgcService,
     *,
     coverage: str,
-    bbox: tuple[float, float, float, float],
-    crs: str = "EPSG:4326",
-    output_crs: str | None = None,
-    resolution: float | tuple[float, float] | None = None,
+    window: OgcWindow,
     version: str | None = None,
     coverage_crs: str | None = None,
     wcs_format: str | None = None,
-    output: str | Path | None = None,
-    resample: str = "nearest",
-    auth: tuple[str, str] | None = None,
-    timeout: float = 60.0,
+    output: OgcOutput,
     extra_params: dict[str, str] | None = None,
     direct: bool = False,
     subset_axes: tuple[str, str] | None = None,
@@ -963,6 +935,7 @@ def from_wcs(
         WCSError: The server could not be reached or returned an error / a
             non-raster body.
     """
+    bbox, crs, resolution = window.bbox, window.crs, window.resolution
     box = _validate_bbox(bbox, allow_antimeridian=True)
     # A wrap only means anything in a lon/lat crs, and only inside -180..180.
     # Without this the split cuts a projected bbox at +/-180 metres.
@@ -981,7 +954,7 @@ def from_wcs(
             direct_parts, native_wkt, finalize_res = _collect_direct_parts(
                 _DirectRequest(
                     dataset_cls,
-                    endpoint,
+                    service,
                     coverage,
                     crs,
                     version,
@@ -989,8 +962,6 @@ def from_wcs(
                     resolution,
                     subset_axes,
                     coverage_crs,
-                    auth,
-                    timeout,
                     extra_params,
                 ),
                 windows,
@@ -1006,15 +977,13 @@ def from_wcs(
             stitch_offset = 360.0
         else:
             mems, native_srs = _from_wcs_discovery(
-                endpoint,
+                service,
                 coverage,
                 windows,
                 crs,
                 version,
                 wcs_format,
                 coverage_crs,
-                auth,
-                timeout,
                 extra_params,
             )
             # WKT round-trips more faithfully than proj4 for exotic / compound CRS.
@@ -1061,7 +1030,7 @@ def from_wcs(
         for mem in mems[adopted:]:
             mem.Close()
 
-    return _finalize(ds, output_crs, finalize_res, resample, native_wkt, output)
+    return _finalize(ds, output, finalize_res, native_wkt)
 
 
 def _translate_window(

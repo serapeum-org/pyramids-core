@@ -10,14 +10,15 @@ import warnings
 import numpy as np
 import pytest
 from osgeo import gdal
-from shapely.geometry import shape
+from shapely.geometry import Polygon, shape
 
 from pyramids.base.georeference import GeoReference
-from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.dataset import Dataset, DatasetCollection, _stac
 from pyramids.dataset._stac import (
     _bbox_ring,
+    _cut_around_pole,
     _encode_nodata,
-    _LonSpan,
+    _seam_turns,
     _split_antimeridian,
     _to_iso,
     to_stac_item,
@@ -1100,74 +1101,70 @@ class TestDataFootprintSeamDiscriminator:
         )
 
 
-class TestSeamDiscriminatorNonFinite:
-    """M1: a non-finite centre longitude is no centre at all.
+class TestSeamTurnsNonFinite:
+    """A point outside the projection's domain does not decide that an outline crosses.
 
-    `osr.CoordinateTransformation.TransformPoints` does not raise for a point
-    outside the projection's domain — it answers `inf` / `nan`. `round(nan, 6)`
-    is `nan`, and `not (west <= nan <= east)` is `True`, so a non-finite centre
-    used to force a split and publish the complement of the extent.
+    `osr.CoordinateTransformation.TransformPoints` does not raise for such a point, it answers
+    `inf` or `nan`. Read as a longitude, that lies between no two others, which used to force a
+    split and publish the complement of the extent.
     """
 
-    @pytest.mark.parametrize("centre", [float("nan"), float("inf"), float("-inf")])
-    def test_non_finite_centre_does_not_force_a_split(self, centre):
-        """A non-finite centre falls back to the range test alone.
+    OUTLINE = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
 
-        Test scenario:
-            `_split_antimeridian` over the non-crossing bbox [-20, 0, 10, 10]
-            with a `nan` / `inf` centre must return the input untouched, exactly
-            as `center_lon=None` does.
-        """
-        bbox = [-20.0, 0.0, 10.0, 10.0]
+    @pytest.mark.parametrize("halfway", [float("nan"), float("inf"), float("-inf")])
+    def test_a_non_finite_halfway_point_is_no_crossing(self, monkeypatch, halfway):
+        """An edge whose middle cannot be reprojected keeps the longitudes it has."""
+        monkeypatch.setattr(
+            _stac,
+            "_transform_to_4326",
+            lambda points, *_: [(halfway, 0.0)] * len(points),
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            turns = _seam_turns(
+                self.OUTLINE, np.array([-20.0, 100.0, 100.0, -20.0]), 32660
+            )
+        assert not turns.any(), f"no edge crosses, got {turns}"
+
+    def test_a_ring_around_the_pole_without_a_known_middle_is_not_cut(
+        self, monkeypatch
+    ):
+        """The point that decides about such a ring has no longitude, so nothing is moved."""
+        monkeypatch.setattr(
+            _stac,
+            "_transform_to_4326",
+            lambda points, *_: [(float("nan"), 0.0)] * len(points),
+        )
+        assert (
+            _seam_turns(self.OUTLINE, np.array([0.0, 120.0, -120.0, 0.0]), 3031) is None
+        )
+        lonlat = Polygon([(-120.0, -80.0), (120.0, -80.0), (10.0, -70.0)])
+        inside = lonlat.representative_point()
+        assert _cut_around_pole(lonlat, inside, 3031, 6) is None
+
+    @pytest.mark.parametrize("unknown", [float("nan"), float("inf"), float("-inf")])
+    def test_a_vertex_without_a_longitude_moves_no_other(self, unknown):
+        """The vertices next to one that cannot be reprojected keep the longitudes they have."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            turns = _seam_turns(
+                self.OUTLINE, np.array([10.0, unknown, 20.0, 10.0]), 4326
+            )
+        assert not turns.any(), f"no known vertex is across the line, got {turns}"
+
+    def test_a_non_finite_bbox_is_returned_as_it_is(self):
+        """A footprint with an infinite edge has no width to compare with a whole turn."""
+        bbox = [-20.0, 0.0, float("inf"), 10.0]
         geometry = _bbox_ring(bbox)
-        geom, out = _split_antimeridian(geometry, list(bbox), 6, centre)
-        assert geom["type"] == "Polygon", (
-            f"centre={centre} must not turn a plain extent into {geom['type']}"
-        )
-        assert out == bbox, (
-            f"centre={centre} must leave the bbox alone, got {out} instead of {bbox}"
-        )
-
-    def test_non_finite_centre_still_detects_an_out_of_range_crossing(self):
-        """Ignoring a non-finite centre does not disable the range test.
-
-        Test scenario:
-            A ring running lon 178..186 is past the seam in stored
-            coordinates, so it must still split even when the centre is `nan`.
-        """
-        bbox = [178.0, 0.0, 186.0, 4.0]
-        geom, out = _split_antimeridian(_bbox_ring(bbox), list(bbox), 6, float("nan"))
-        assert geom["type"] == "MultiPolygon", (
-            f"an out-of-range ring must still split, got {geom['type']}"
-        )
-        assert out[0] > out[2], f"expected a west > east bbox, got {out}"
-
-    def test_lon_span_crosses_ignores_a_non_finite_centre(self):
-        """`_LonSpan.crosses` is where the guard lives, so it is pinned there.
-
-        Test scenario:
-            The same span answers `False` for `None`, `nan` and `inf`, and
-            `True` for a centre that really falls outside it.
-        """
-        span = _LonSpan(-20.0, 10.0)
-        assert span.crosses(None) is False, "no centre means the range test alone"
-        assert span.crosses(float("nan")) is False, "nan is not a centre"
-        assert span.crosses(float("inf")) is False, "inf is not a centre"
-        assert span.crosses(20.0) is True, (
-            "a finite centre outside the span is still a crossing"
-        )
+        assert _split_antimeridian(geometry, bbox, 6) == (geometry, bbox)
 
 
 class TestPolarBboxLimitation:
     """L3: the four-corner bbox ring loses a polar scene's latitude span.
 
-    Densifying the bbox ring was the obvious fix and is the wrong one: a
-    16-segment ring over a seam-straddling UTM 60N extent measures
-    `span=(-179.9684, 179.9227)`, which no `[west, east]` containment test can
-    tell apart from a wide ordinary extent, so the genuine crossing H1 is about
-    goes undetected (measured). The limitation is therefore documented and the
-    `footprint="data", densify=` path is the supported answer; these tests pin
-    both halves so neither can drift.
+    The default footprint is the plain rectangle, with four corners in every CRS.
+    What that loses for a polar scene is documented, and `footprint="data", densify=`
+    is the supported answer; these tests pin both halves so neither can drift.
     """
 
     @staticmethod
@@ -1543,7 +1540,7 @@ class TestStacItemDatetimeCarriesAnOffset:
         [
             (dt.datetime(2020, 1, 1, 12), "2020-01-01T12:00:00Z"),
             (
-                dt.datetime(2020, 1, 1, 12, tzinfo=dt.timezone.utc),
+                dt.datetime(2020, 1, 1, 12, tzinfo=dt.UTC),
                 "2020-01-01T12:00:00Z",
             ),
             (
@@ -1589,7 +1586,7 @@ class TestStacItemDatetimeCarriesAnOffset:
         Test scenario:
             Issue #1954's passthrough arm, widened in review round 1. An empty or blank
             string parses to `None`, a non-string is not a timestamp at all, and a string
-            that is not RFC 3339 makes `_parse_rfc3339` raise `ValueError` -- which this
+            that is not RFC 3339 makes `parse_rfc3339` raise `ValueError` -- which this
             function swallows, because such a string passed through before the rewrite and
             these arguments are typed `Any`. None of the four must be rewritten and none
             must raise, because `to_stac_item` relies on `None` reaching the STAC-valid

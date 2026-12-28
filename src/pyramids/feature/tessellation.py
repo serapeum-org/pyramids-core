@@ -18,6 +18,8 @@ import shapely
 from shapely import voronoi_polygons
 from shapely.geometry import MultiPoint
 
+from pyramids.base._bbox import Bbox
+
 NAN_REDUCERS: dict[str, Callable[..., Any]] = {
     "mean": np.nanmean,
     "sum": np.nansum,
@@ -172,7 +174,7 @@ def dedupe_xy(
 
 
 def fishnet_cells(
-    bounds: tuple[float, float, float, float],
+    bounds: Bbox,
     cell_size: float,
 ) -> tuple[list, list[int], list[int]]:
     """Build a row-major grid of square cell polygons covering ``bounds``.
@@ -391,7 +393,7 @@ def resolve_reducer(agg: Any) -> Callable[..., Any]:
 
 def _emit_cell(
     out: list,
-    bounds: tuple[float, float, float, float],
+    bounds: Bbox,
     idx: np.ndarray,
     agg_fn: Callable[[np.ndarray], float],
     nmin: int,
@@ -410,7 +412,7 @@ def _emit_cell(
 
 
 def _split_quads(
-    bounds: tuple[float, float, float, float],
+    bounds: Bbox,
     xs: np.ndarray,
     ys: np.ndarray,
     idx: np.ndarray,
