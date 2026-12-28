@@ -361,7 +361,6 @@ class TestSearchCollections:
         )
 
 
-@pytest.mark.stac
 class _RefusingClient(_FakeClient):
     """A client whose `collection_search` raises the given error."""
 
@@ -438,6 +437,7 @@ class TestRefusedQuery:
             search_collections(client, **criteria)
 
 
+@pytest.mark.stac
 class TestRealConformanceClasses:
     """The gates name conformance classes that exist in pystac-client itself.
 
