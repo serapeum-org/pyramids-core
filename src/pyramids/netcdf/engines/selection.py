@@ -850,7 +850,9 @@ class _Selection(_Engine["NetCDFBase"]):
             ValueError: No indexers were given; a name is not a band dimension of the receiver,
                 or is a spatial axis; the receiver tracks no band dimension at all; a
                 named dimension is not one of them, or a selector keeps no position — an
-                empty `list` or `tuple` as much as a `slice` whose bounds cross.
+                empty `list` or `tuple` as much as a `slice` whose bounds cross. Also when the
+                name stands for two axes, as in a kernel on `(time, level, level)`, and a `slice`
+                reverses it: only the first axis would be reversed.
             IndexError: An index is outside the dimension's range.
             TypeError: A selector is not an index, a `list`/`tuple` of indices, or a
                 `slice`. That includes a `float`, a `str`, a `range`, a `set`, and an
@@ -1794,7 +1796,8 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase: A variable with `dim` in sorted order.
 
         Raises:
-            ValueError: `dim` is not a band dimension, or has no coordinates to sort by.
+            ValueError: `dim` is not a band dimension, or has no coordinates to sort by, or stands
+                for two axes that are not in order: only the first would be sorted.
 
         Examples:
             - Put an out-of-order axis back in order:
@@ -4166,8 +4169,9 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Raises:
             ValueError: No `coords` given; an unknown `method`; a named dimension that is spatial
-                (with the regrid pointer), unknown, text, or coordinate-less; or a target that is
-                empty or holds NaN.
+                (with the regrid pointer), unknown, text, or coordinate-less; a target that is
+                empty or holds NaN; or a dimension that stands for two axes, when the targets are
+                as many as its coordinates but others.
 
         Examples:
             - Interpolate a time axis onto stamps between the source's:
