@@ -900,6 +900,8 @@ class _Analysis(_Engine["Dataset"]):
                 Default is False. In place, the dataset's packing is spent along with its values: it
                 declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`
                 too, so the next read does not apply the recipe to the computed values a second time.
+                With an `int` `band` only that band is left, and a `NetCDFBase` variable then has no
+                band dimensions, as the new dataset would have none.
             elementwise (bool):
                 Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming
                 block map instead. Opt-in streaming mode: when `True`, `func` is applied
@@ -914,10 +916,10 @@ class _Analysis(_Engine["Dataset"]):
                 `False`. Default `False` (whole-array, unchanged behaviour).
 
         Returns:
-            Dataset | None:
+            Dataset:
                 A new Dataset with the function applied -- single-band for an `int`
-                `band`, or the source's band count for `band=None` -- or `None` when
-                `inplace=True`, which changes this dataset instead.
+                `band`, or the source's band count for `band=None` -- or this dataset
+                when `inplace=True`, which changes it instead.
 
         Raises:
             TypeError: `func` is not callable.

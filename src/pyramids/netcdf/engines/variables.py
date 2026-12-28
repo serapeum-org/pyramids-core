@@ -1195,7 +1195,8 @@ def from_array(
         ValueError: `geo_ref` resolves to no geotransform — it carries neither
             a `geo` nor a complete `top_left_corner` + `cell_size` pair — or
             the requested extra dimensions do not match `arr`'s non-spatial
-            axes; `spatial_names` is not two distinct non-empty strings; or
+            axes, or give one name to two axes that differ in length or
+            coordinates; `spatial_names` is not two distinct non-empty strings; or
             `dims.attrs` is keyed by a dimension this array does not have (a
             misspelled key wrote nothing at all before, which looked exactly like
             the bug the parameter exists to fix).
