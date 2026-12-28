@@ -328,8 +328,9 @@ class TestMeshMiscParity:
             _run(["mesh", "read", "mesh1d", str(nx), str(ny), str(edges), str(out)])
             == 0
         )
-        assert out.exists(), "the 1D mesh file must be written"
-        assert out.stat().st_size > 0, "the 1D mesh file must be non-empty"
+        assert _run(["mesh", "read", "read-all", str(out), str(tmp_path)]) == 0
+        back = MeshDataset.read_file(tmp_path / "mesh1d.nc")
+        assert (back.n_node, back.n_edge) == (3, 2), "the CLI should read its own file"
 
     def test_read_mesh1d_puts_data_where_it_is_told(self, tmp_path):
         """`--data` and `--data-location` name the same variable, and the values land on its edges.

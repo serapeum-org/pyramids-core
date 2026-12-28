@@ -332,6 +332,14 @@ class TestBranchLayer:
         again = MeshDataset.read_file(tmp_path / "again.nc")
         assert again.network.branch_ids.tolist() == ["Rhine"]
 
+    def test_a_model_without_a_crs(self, tmp_path):
+        """Its coordinates have no `standard_name`, and are told by their `axis` alone."""
+        net = Mesh1d.from_arrays(NODE_X, NODE_Y, EDGES)
+        net.to_file(tmp_path / "model.nc", network=_branches())
+        back = MeshDataset.read_file(tmp_path / "model.nc")
+        assert back.mesh.node_x.tolist() == NODE_X.tolist()
+        assert back.crs is None and back.network.n_branch == 1
+
     def test_read_all_answers_the_mesh_alone(self, path):
         """The layer has no edges of its own, and the mesh already carries it, so nothing is lost."""
         with warnings.catch_warnings():
@@ -475,8 +483,9 @@ class TestDFlowFM:
         """One mesh that needs a plugin does not take the others down with it."""
         options = {"x_and_y": False, "surface": True}
         path = _dflowfm_file(tmp_path / "map.nc", **options)
-        with pytest.warns(UserWarning, match="'mesh1d'.*no x and y"):
+        with pytest.warns(UserWarning, match="'mesh1d'.*no x and y") as caught:
             meshes = MeshDataset.read_all(path)
+        assert caught[0].filename == __file__
         assert list(meshes) == ["network", "mesh2d"]
         assert meshes["mesh2d"]["depth"].data.tolist() == [7.0, 8.0]
 
@@ -500,6 +509,17 @@ class TestDFlowFM:
         _array(rg, "neta", [])
         assert "max_nvdll" in rg.GetMDArrayNames(["SHOW_ALL=YES"])
         assert _MeshArrayScan(rg).hidden == ["neta"]
+
+    def test_a_surface_nothing_refers_to_is_left_to_a_plugin(self, tmp_path):
+        """Only a 1D mesh is looked up by itself, so a surface file goes where it went before."""
+        path = tmp_path / "surface.nc"
+        store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        topology = {"cf_role": "mesh_topology", "topology_dimension": 2}
+        rg = store.GetRootGroup()
+        _array(rg, "mesh2d", [], **topology, node_coordinates="node_x node_y")
+        rg = store = None
+        with pytest.raises(NoMeshTopologyError, match="No UGRID mesh topology found"):
+            MeshDataset.mesh_names(path)
 
     def test_the_order_of_the_meshes_is_that_of_the_file(self, tmp_path):
         """The names went through a set, so the default mesh changed from one run to the next."""
