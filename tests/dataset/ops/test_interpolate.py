@@ -820,8 +820,8 @@ DATELINE = {
 }
 
 
-def _nearest_by_haversine(ds: Dataset, x, y, z) -> np.ndarray:
-    """The value of the closest point for every pixel, from every distance and not a tree."""
+def _nearest_by_haversine(ds: Dataset, x, y, z, max_distance) -> np.ndarray:
+    """What every pixel should hold, from its distance to every point and not from a tree."""
     left, width, _, top, _, height = ds.geotransform
     lon = np.radians(left + (np.arange(ds.columns) + 0.5) * width)[None, :, None]
     lat = np.radians(top + (np.arange(ds.rows) + 0.5) * height)[:, None, None]
@@ -830,7 +830,10 @@ def _nearest_by_haversine(ds: Dataset, x, y, z) -> np.ndarray:
         np.sin((phi - lat) / 2) ** 2
         + np.cos(lat) * np.cos(phi) * np.sin((lam - lon) / 2) ** 2
     )
-    return np.asarray(z)[a.argmin(axis=-1)]
+    metres = 2 * 6_371_008.8 * np.arcsin(np.sqrt(a))
+    return np.where(
+        metres.min(axis=-1) <= max_distance, np.asarray(z)[a.argmin(axis=-1)], np.nan
+    )
 
 
 class TestSphericalNearest:
@@ -883,15 +886,19 @@ class TestSphericalNearest:
         )
         np.testing.assert_equal(ds.io.read_array().item(), expected)
 
+    @pytest.mark.parametrize("limited", [False, True])
     @pytest.mark.parametrize(
-        "west, south, east, north",
-        [(5, 45, 15, 55), (175, -10, 185, 10), (-180, 60, 180, 90)],
+        "west, south, east, north, max_distance",
+        [(5, 45, 15, 55, 2e4), (175, -10, 185, 10, 4e4), (-180, 60, 180, 90, 1e5)],
         ids=["mid-latitude", "across the dateline", "around the pole"],
     )
     def test_every_pixel_against_all_the_distances(
-        self, monkeypatch, west, south, east, north
+        self, monkeypatch, west, south, east, north, max_distance, limited
     ):
-        """Random points give what a search through every distance gives, in blocks of rows too."""
+        """Random points give what a search through every distance gives, in blocks of rows too.
+
+        The limits leave some pixels of a row without a value and fill others.
+        """
         rng = np.random.default_rng(2067)
         x = rng.uniform(west, east, 500)
         y = rng.uniform(south, north, 500)
@@ -904,14 +911,19 @@ class TestSphericalNearest:
             "bbox": (west, south, east, north),
             "epsg": 4326,
             "metric": "spherical",
+            "max_distance": max_distance if limited else None,
         }
         whole = Dataset.from_point_arrays(x, y, z, **grid)
+        values = whole.io.read_array()
         np.testing.assert_array_equal(
-            whole.io.read_array(), _nearest_by_haversine(whole, x, y, z)
+            values,
+            _nearest_by_haversine(whole, x, y, z, max_distance if limited else np.inf),
         )
+        missing = np.isnan(values)
+        assert (missing.any(axis=1) & ~missing.all(axis=1)).any() == limited
         monkeypatch.setattr(interp_mod, "_PIXELS_PER_SEARCH", 7 * 40)
         blocks = Dataset.from_point_arrays(x, y, z, **grid)
-        np.testing.assert_array_equal(blocks.io.read_array(), whole.io.read_array())
+        np.testing.assert_array_equal(blocks.io.read_array(), values)
 
     def test_the_raster_is_laid_out_like_the_planar_one(self):
         """Only the values may depend on the metric."""
