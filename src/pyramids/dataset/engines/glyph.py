@@ -185,8 +185,8 @@ class _Glyph(_Engine["Dataset"]):
             ValueError: Fewer than two frames, a band that does not exist, a label count that
                 does not match the frames, or an `interval` below 1.
         """
-        require_frame_interval(interval)
         if backend != "matplotlib":
+            require_frame_interval(interval)
             forwarded = forward_kwargs(
                 bands=bands,
                 animation_axis_values=animation_axis_values,
@@ -651,6 +651,7 @@ class _Glyph(_Engine["Dataset"]):
         :meth:`pyramids.dataset.engines.analysis._Analysis.animate` is the public form and documents
         the arguments.
         """
+        require_frame_interval(interval)
         count = self._ds.band_count
         selected = list(range(count)) if bands is None else list(bands)
         if len(selected) < 2:

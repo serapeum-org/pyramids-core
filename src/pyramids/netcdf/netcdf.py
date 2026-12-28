@@ -74,6 +74,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.base.protocols import ArrayLike
 from pyramids.base.remote import is_remote, redact_credentials
 from pyramids.dataset import Dataset
+from pyramids.dataset._exclude import require_frame_interval
 from pyramids.dataset._plot_helpers import nonnull_group_kwargs
 from pyramids.dataset.abstract_dataset import DEFAULT_NO_DATA_VALUE
 from pyramids.dataset.dataset import (
@@ -2848,6 +2849,9 @@ class _NetCDFGlyph(_Glyph):
 
         :meth:`NetCDFBase.plot` documents the arguments.
         """
+        if animate:
+            # `PlotKwargs` has the options of a still plot, so it does not know this one.
+            require_frame_interval(cast("float | None", kwargs.get("interval")))
         if backend != "matplotlib":
             reject_mpl_only_params(
                 backend,
@@ -5948,8 +5952,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ValueError: If called on a root MDIM container without
                 `variable=`, if `variable=` is passed on a subset and
                 does not match the pinned variable name, if the resolved
-                selectors do not pin to a single 2-D slice, or if
-                `axes.coords` is malformed.
+                selectors do not pin to a single 2-D slice, if
+                `axes.coords` is malformed, or if the `interval` of an
+                animation is less than 1.
 
         Examples:
             - Plot the first time step of a variable on a container. Tagged

@@ -1,9 +1,10 @@
 """Small shared helpers for the analysis / collection plot and animate paths.
 
 `build_exclude_list` assembles the no-data-plus-extra exclusion list that
-`read_array` / `render_array` accept. `require_one_label_per_frame` and
-`require_frame_interval` are what every animate entry point asks of its
-arguments: one label per frame, and a delay between frames of 1 ms or more.
+`read_array` / `render_array` accept. `require_one_label_per_frame` is the
+"one label per frame" guard of the raster and the collection, and
+`require_frame_interval` the guard of every `animate` on the delay between
+two frames.
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ def require_frame_interval(interval: float | None) -> None:
     saved without an `fps`: `0` is a division by zero there, and `-1` a rate that ffmpeg refuses.
 
     Args:
-        interval: Milliseconds between frames. `None`, the default delay of matplotlib, passes.
+        interval: Milliseconds between frames. `None`, for a caller that gave none, passes.
 
     Raises:
         ValueError: `interval` is below 1.

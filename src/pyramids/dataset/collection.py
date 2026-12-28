@@ -84,7 +84,11 @@ from pyramids.base.remote import (
     _bucket_prefix,
     cloud_config_from_env,
 )
-from pyramids.dataset._exclude import build_exclude_list, require_one_label_per_frame
+from pyramids.dataset._exclude import (
+    build_exclude_list,
+    require_frame_interval,
+    require_one_label_per_frame,
+)
 from pyramids.dataset._plot_helpers import (
     ModeSpec,
     RenderRequest,
@@ -5423,40 +5427,40 @@ class DatasetCollection(CFHistoryMixin):
         r"""Render the collection as an animated stack of band slices.
 
             - read the values stored in a given band across every
-              ``Dataset`` in the collection and hand the resulting
-              ``(time, rows, cols)`` array to cleopatra's animation
-              path; or, when ``rgb`` is set, composite the requested
+              `Dataset` in the collection and hand the resulting
+              `(time, rows, cols)` array to cleopatra's animation
+              path; or, when `rgb` is set, composite the requested
               bands per timestep into a true-colour
-              ``(time, rows, cols, 3)`` stack for an RGB time-lapse.
+              `(time, rows, cols, 3)` stack for an RGB time-lapse.
 
         Implementation note: this method is a thin caller around the
         shared :func:`pyramids.dataset._plot_helpers.render_array`
         helper. For the single-band default it stacks one band per
-        ``Dataset`` into a 3-D ``(time, rows, cols)`` array; when
-        ``rgb`` is given it stacks the full multi-band array per
-        ``Dataset`` into a 4-D ``(time, bands, rows, cols)`` array and
+        `Dataset` into a 3-D `(time, rows, cols)` array; when
+        `rgb` is given it stacks the full multi-band array per
+        `Dataset` into a 4-D `(time, bands, rows, cols)` array and
         the helper composites the true-colour frames. Both forward to
-        ``render_array(..., mode="animate", animation_axis_values=...)``.
-        The duplicated ``ArrayGlyph`` construction that used to live
+        `render_array(..., mode="animate", animation_axis_values=...)`.
+        The duplicated `ArrayGlyph` construction that used to live
         here is gone — the helper owns the cleopatra dispatch and the
-        same code path serves the single-frame ``Dataset.plot`` and the
-        multi-panel ``NetCDFBase.plot`` facets. See
+        same code path serves the single-frame `Dataset.plot` and the
+        multi-panel `NetCDFBase.plot` facets. See
         :mod:`pyramids.dataset._plot_helpers` for the three-mode
         contract.
 
         Args:
             band (int):
                 The band you want to get its data. Default is 0.
-                Ignored when ``rgb`` is set (RGB reads every band).
+                Ignored when `rgb` is set (RGB reads every band).
             backend (str, optional):
-                Renderer backend. ``"matplotlib"`` (default) draws the animation through
-                cleopatra and returns an ``ArrayGlyph``. Any other name (e.g.
-                ``"interactive"`` / ``"3d"`` / ``"web"``) is routed to a registered
-                ``pyramids.plot_backends`` plugin — in practice ``digitalearth`` — with
-                ``animate=True``, and returns that backend's own object. The matplotlib-only
-                render groups (``color`` / ``contour`` / ``cells`` / ``data_style`` /
-                ``points`` / ``frame_label`` / a ``ColorBar`` instance) then raise a
-                :class:`ValueError` if set, and ``fig`` / ``ax`` do not apply. Requires the
+                Renderer backend. `"matplotlib"` (default) draws the animation through
+                cleopatra and returns an `ArrayGlyph`. Any other name (e.g.
+                `"interactive"` / `"3d"` / `"web"`) is routed to a registered
+                `pyramids.plot_backends` plugin — in practice `digitalearth` — with
+                `animate=True`, and returns that backend's own object. The matplotlib-only
+                render groups (`color` / `contour` / `cells` / `data_style` /
+                `points` / `frame_label` / a `ColorBar` instance) then raise a
+                :class:`ValueError` if set, and `fig` / `ax` do not apply. Requires the
                 backend's package installed.
             exclude_value (Any):
                 Value to exclude from the plot, in addition to the no-data
@@ -5468,71 +5472,71 @@ class DatasetCollection(CFHistoryMixin):
                 a :class:`UserWarning`.
             rgb_options (dict, optional):
                 Grouped Sentinel-imagery options for a true-colour time-lapse (mirrors
-                :meth:`Dataset.plot`). Accepted keys: ``"rgb"`` (band indices
-                ``[red, green, blue(, alpha)]`` — every timestep renders as an RGB frame,
-                a ``(time, rows, cols, 3)`` animation with no colorbar; each ``Dataset``
-                must carry at least ``max(rgb) + 1`` bands), ``"surface_reflectance"``
-                (scale for normalising RGB bands, e.g. ``10000`` for Sentinel-2),
-                ``"cutoff"`` (per-band clip values), ``"percentile"`` (percentile stretch,
-                takes precedence over ``surface_reflectance``). Default ``None``
+                :meth:`Dataset.plot`). Accepted keys: `"rgb"` (band indices
+                `[red, green, blue(, alpha)]` — every timestep renders as an RGB frame,
+                a `(time, rows, cols, 3)` animation with no colorbar; each `Dataset`
+                must carry at least `max(rgb) + 1` bands), `"surface_reflectance"`
+                (scale for normalising RGB bands, e.g. `10000` for Sentinel-2),
+                `"cutoff"` (per-band clip values), `"percentile"` (percentile stretch,
+                takes precedence over `surface_reflectance`). Default `None`
                 (single-band colormapped animation).
             basemap (bool, str, or Basemap, optional):
-                Reference layer under the animation, dispatched by type. ``True``
-                or a tile-provider string (e.g. ``"CartoDB.Positron"``) overlays a
-                pyramids web-tile basemap; a ``pyramids.plot.Basemap(relief=...,
-                features=...)`` draws a shaded-relief /
+                Reference layer under the animation, dispatched by type. `True`
+                or a tile-provider string (e.g. `"CartoDB.Positron"`) overlays a
+                pyramids web-tile basemap; a `pyramids.plot.Basemap(relief=...,
+                features=...)` draws a shaded-relief /
                 coastline layer instead. The base raster's CRS is supplied
-                automatically. Default ``None`` (no basemap). Requires the
-                ``[viz]`` extra.
+                automatically. Default `None` (no basemap). Requires the
+                `[viz]` extra.
             frame_label (FrameLabel, optional):
-                Typed per-frame label spec ``pyramids.plot.FrameLabel(...)``
+                Typed per-frame label spec `pyramids.plot.FrameLabel(...)`
                 that styles the animation's frame caption
-                (colour, size, placement). ``animation_axis_values`` sets the
-                label *text* per frame; ``frame_label`` styles it. Default
-                ``None`` (cleopatra's default frame label).
+                (colour, size, placement). `animation_axis_values` sets the
+                label *text* per frame; `frame_label` styles it. Default
+                `None` (cleopatra's default frame label).
             colorbar (bool or ColorBar, optional):
-                Colour-bar spec ``pyramids.plot.ColorBar(label=…, length=…,
+                Colour-bar spec `pyramids.plot.ColorBar(label=…, length=…,
                 orientation=…, label_size=…, label_rotation=…, label_location=…,
-                ticks_spacing=…)``. The loose ``cbar_*`` / ``ticks_spacing`` kwargs it
+                ticks_spacing=…)`. The loose `cbar_*` / `ticks_spacing` kwargs it
                 replaces were removed — passing one now raises a :class:`ValueError`.
-                ``False`` hides it, ``None`` uses the default. Default ``None``.
+                `False` hides it, `None` uses the default. Default `None`.
             points (np.ndarray or PointOverlay, optional):
-                Point overlay. A 3-column array ``(value, row, col)`` draws unstyled
-                points; to style them pass a ``pyramids.plot.PointOverlay(points,
-                color=…, size=…, label_color=…, label_size=…)`` instead (the loose
-                ``point_*`` / ``pid_*`` styling kwargs were removed). Default ``None``.
+                Point overlay. A 3-column array `(value, row, col)` draws unstyled
+                points; to style them pass a `pyramids.plot.PointOverlay(points,
+                color=…, size=…, label_color=…, label_size=…)` instead (the loose
+                `point_*` / `pid_*` styling kwargs were removed). Default `None`.
             color (ColorScaling, optional):
-                Colour-scale spec ``pyramids.plot.ColorScaling`` (linear / power / sym-log /
-                boundary / midpoint norm), e.g. ``ColorScaling.power(gamma=0.7)``. Default
-                ``None``.
+                Colour-scale spec `pyramids.plot.ColorScaling` (linear / power / sym-log /
+                boundary / midpoint norm), e.g. `ColorScaling.power(gamma=0.7)`. Default
+                `None`.
             contour (Contour, optional):
-                Contour-line spec ``pyramids.plot.Contour(levels=…, labels=…, label_kw=…)``.
-                Default ``None``.
+                Contour-line spec `pyramids.plot.Contour(levels=…, labels=…, label_kw=…)`.
+                Default `None`.
             cells (CellValues, optional):
-                Per-cell value annotation ``pyramids.plot.CellValues(show=…, size=…,
-                background_threshold=…)``. Default ``None``.
+                Per-cell value annotation `pyramids.plot.CellValues(show=…, size=…,
+                background_threshold=…)`. Default `None`.
             data_style (DataStyle, optional):
-                Data-style / relief spec ``pyramids.plot.DataStyle(style=…, hillshade=…)``.
-                Default ``None``.
+                Data-style / relief spec `pyramids.plot.DataStyle(style=…, hillshade=…)`.
+                Default `None`.
             animation_axis_values (sequence, optional):
                 Per-frame labels for the animation, one per timestep. Defaults to the
-                collection's ``time`` axis when set (e.g. dates parsed by
-                ``from_files``), else ``range(time_length)`` (index labels).
-                Pass a sequence to override (e.g. ``range(2000, 2024)``); it must carry
+                collection's `time` axis when set (e.g. dates parsed by
+                `from_files`), else `range(time_length)` (index labels).
+                Pass a sequence to override (e.g. `range(2000, 2024)`); it must carry
                 exactly one label per timestep or a :class:`ValueError` is raised.
-                Default ``None``.
+                Default `None`.
             fig (matplotlib.figure.Figure, optional):
-                Draw into this figure instead of creating one. Pass it alongside ``ax``;
-                supplying ``fig`` on its own currently raises inside cleopatra
-                (serapeum-org/cleopatra#326). Default is ``None``.
+                Draw into this figure instead of creating one. Pass it alongside `ax`;
+                supplying `fig` on its own currently raises inside cleopatra
+                (serapeum-org/cleopatra#326). Default is `None`.
             ax (matplotlib.axes.Axes, optional):
                 Animate into these axes instead of creating them, so the time-lapse can
-                sit in a caller-owned layout (e.g. one panel of a ``plt.subplots`` grid).
-                An axes already carries its figure, so ``ax`` on its own is sufficient.
-                Default is ``None``.
+                sit in a caller-owned layout (e.g. one panel of a `plt.subplots` grid).
+                An axes already carries its figure, so `ax` on its own is sufficient.
+                Default is `None`.
             **kwargs:
                 Still-loose cleopatra render kwargs (colour-scale, contour, and cell-value
-                styling moved onto the ``color`` / ``contour`` / ``cells`` params above):
+                styling moved onto the `color` / `contour` / `cells` params above):
 
                 | Parameter                  | Type                  | Description |
                 |----------------------------|-----------------------|-------------|
@@ -5544,29 +5548,29 @@ class DatasetCollection(CFHistoryMixin):
 
         Returns:
             ArrayGlyph: A plotting/animation handle (from cleopatra.ArrayGlyph).
-                For the single-band default its ``arr`` is the
-                ``(time, rows, cols)`` stack and it carries a colorbar; for
-                an RGB time-lapse its ``arr`` is the composited
-                ``(time, rows, cols, 3)`` stack and ``cbar`` is ``None``.
+                For the single-band default its `arr` is the
+                `(time, rows, cols)` stack and it carries a colorbar; for
+                an RGB time-lapse its `arr` is the composited
+                `(time, rows, cols, 3)` stack and `cbar` is `None`.
 
         Raises:
-            ValueError: When the collection is empty (``time_length == 0``),
-                so there are no frames to animate; when ``rgb`` does not list
+            ValueError: When the collection is empty (`time_length == 0`),
+                so there are no frames to animate; when `rgb` does not list
                 exactly 3 (RGB) or 4 (RGBA) band indices, when any index is
                 negative, or when the collection's datasets carry fewer than
-                ``max(rgb) + 1`` bands. Also raised (via
-                ``_unpack_rgb_options``) for an unknown key in
-                ``rgb_options``.
+                `max(rgb) + 1` bands; when the `interval` between frames is
+                less than 1. Also raised (via `_unpack_rgb_options`) for an
+                unknown key in `rgb_options`.
 
         Warns:
-            UserWarning: When ``exclude_value`` is passed together with
-                ``rgb`` — true-colour frames are not masked, so the value is
+            UserWarning: When `exclude_value` is passed together with
+                `rgb` — true-colour frames are not masked, so the value is
                 ignored.
 
         Examples:
             - Animate a single band across the collection's timesteps. The
-              call is tagged ``+SKIP`` because it renders through cleopatra /
-              matplotlib (the optional ``[viz]`` extra):
+              call is tagged `+SKIP` because it renders through cleopatra /
+              matplotlib (the optional `[viz]` extra):
 
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
@@ -5579,8 +5583,8 @@ class DatasetCollection(CFHistoryMixin):
 
                 ```
             - Composite a true-colour time-lapse from three bands via the
-              grouped ``rgb_options`` form. Every timestep becomes one RGB
-              frame, so the rendered stack is ``(time, rows, cols, 3)`` with
+              grouped `rgb_options` form. Every timestep becomes one RGB
+              frame, so the rendered stack is `(time, rows, cols, 3)` with
               no colorbar:
 
                 ```python
@@ -5598,8 +5602,8 @@ class DatasetCollection(CFHistoryMixin):
 
         See Also:
             - :meth:`pyramids.dataset.Dataset.plot`: The single-frame
-              renderer (still or RGB still) for one ``Dataset``; shares the
-              ``rgb_options`` contract via ``_unpack_rgb_options``.
+              renderer (still or RGB still) for one `Dataset`; shares the
+              `rgb_options` contract via `_unpack_rgb_options`.
             - :func:`pyramids.dataset._plot_helpers.render_array`: The shared
               cleopatra dispatch that composites the true-colour frames for
               the animate path.
@@ -5613,6 +5617,8 @@ class DatasetCollection(CFHistoryMixin):
             raise ValueError(
                 "plot: cannot render an empty collection (time_length == 0)."
             )
+        # `PlotKwargs` has the options of a still plot, so it does not know this one.
+        require_frame_interval(cast("float | None", kwargs.get("interval")))
         if backend != "matplotlib":
             # A non-matplotlib backend returns its own object, not an ArrayGlyph; the annotation
             # documents the default (matplotlib) contract.

@@ -83,7 +83,6 @@ from pyramids.base.crs import crs_from_user_input, crs_spec
 # :func:`render_array` so monkeypatching the module attribute is
 # honoured at call time.
 from pyramids.basemap import basemap as _basemap_module
-from pyramids.dataset._exclude import require_frame_interval
 
 if TYPE_CHECKING:
     from cleopatra.basemap.geo import Basemap
@@ -943,39 +942,38 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     """Build an ArrayGlyph from a :class:`RenderRequest` and dispatch by mode.
 
     Thin orchestrator: validate the request, composite RGB animate frames, route
-    the styling `**kwargs` to the right cleopatra call site, build the glyph,
-    resolve the basemap, and run the `plot` / `animate` / `facet` dispatch.
+    the styling ``**kwargs`` to the right cleopatra call site, build the glyph,
+    resolve the basemap, and run the ``plot`` / ``animate`` / ``facet`` dispatch.
     The per-field contract lives on :class:`RenderRequest`, :class:`RgbSpec`, and
     :class:`ModeSpec`.
 
     Args:
         request: The grouped render input (see :class:`RenderRequest`).
         **kwargs: Styling forwarded to the cleopatra entry point selected by
-            `request.mode.mode` — constructor options (`cmap` / `vmin` /
-            `colorbar=` / ...) and render-call params (`points` / `kind` /
-            `full_bleed` / the typed render groups). The removed loose
-            `cbar_*` / `ticks_spacing` forms are rejected here (use
-            `colorbar=ColorBar`); a form cleopatra dropped (`color_scale` /
-            `style` / `levels` / `point_*` / ...) surfaces cleopatra's own
+            ``request.mode.mode`` — constructor options (``cmap`` / ``vmin`` /
+            ``colorbar=`` / ...) and render-call params (``points`` / ``kind`` /
+            ``full_bleed`` / the typed render groups). The removed loose
+            ``cbar_*`` / ``ticks_spacing`` forms are rejected here (use
+            ``colorbar=ColorBar``); a form cleopatra dropped (``color_scale`` /
+            ``style`` / ``levels`` / ``point_*`` / ...) surfaces cleopatra's own
             "moved onto a grouped parameter object" error from the render call.
 
     Returns:
         The object cleopatra returns for that mode — an
-        :class:`cleopatra.glyphs.gridded.array_glyph.ArrayGlyph` for `"plot"`
-        and `"animate"`, a
-        :class:`cleopatra.glyphs.gridded.array_glyph.FacetGrid` for `"facet"`.
+        :class:`cleopatra.glyphs.gridded.array_glyph.ArrayGlyph` for ``"plot"``
+        and ``"animate"``, a
+        :class:`cleopatra.glyphs.gridded.array_glyph.FacetGrid` for ``"facet"``.
 
     Raises:
         ValueError: If the request is invalid (see
             :meth:`RenderRequest.validate`), if RGB animate gets a non-4-D
-            stack, if a cleopatra `Basemap` is passed on the `"facet"` path,
-            if the `interval` of an animation is below 1, or if a removed loose
-            colour-bar kwarg is passed.
+            stack, if a cleopatra ``Basemap`` is passed on the ``"facet"`` path,
+            or if a removed loose colour-bar kwarg is passed.
         OptionalPackageDoesNotExist: If the installed cleopatra is too old to
-            provide `RgbBands`.
+            provide ``RgbBands``.
 
     Examples:
-        - Single-slice plot request (`+SKIP` — rendering needs the `[viz]`
+        - Single-slice plot request (``+SKIP`` — rendering needs the ``[viz]``
           extra):
 
             ```python
@@ -988,7 +986,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
 
             ```
 
-        - RGB animation request — a 4-D `(time, bands, rows, cols)` stack with
+        - RGB animation request — a 4-D ``(time, bands, rows, cols)`` stack with
           an :class:`RgbSpec` selecting the channels:
 
             ```python
@@ -1026,7 +1024,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
 
             ```
 
-        - Invalid `mode` values are rejected up-front:
+        - Invalid ``mode`` values are rejected up-front:
 
             ```python
             >>> import numpy as np
@@ -1107,8 +1105,6 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # ValueError here before the deprecation warning fires, instead of warning (or
     # raising a coercion TypeError) first. Every such case was — and stays — an error.
     request.validate()
-    if mode == "animate":
-        require_frame_interval(kwargs.get("interval"))
     # Translate the deprecated ``dict`` basemap alias to a ``Basemap``.
     if isinstance(basemap, dict) and basemap:
         warnings.warn(
