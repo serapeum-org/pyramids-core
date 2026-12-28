@@ -5544,6 +5544,7 @@ class DatasetCollection(CFHistoryMixin):
                 | title                      | str, optional         | Title of the plot. Default is `'Total Discharge'`. |
                 | title_size                 | int, optional         | Title size. Default is `15`. |
                 | cmap                       | str, optional         | Color map style. Default is `'coolwarm_r'`. |
+                | interval                   | int, optional         | Milliseconds between frames, from 1. Default is `200`. |
 
 
         Returns:
@@ -5617,7 +5618,7 @@ class DatasetCollection(CFHistoryMixin):
             raise ValueError(
                 "plot: cannot render an empty collection (time_length == 0)."
             )
-        # `PlotKwargs` has the options of a still plot, so it does not know this one.
+        # cleopatra takes an `interval`, but its `AnimateKwargs` does not list it.
         require_frame_interval(cast("float | None", kwargs.get("interval")))
         if backend != "matplotlib":
             # A non-matplotlib backend returns its own object, not an ArrayGlyph; the annotation

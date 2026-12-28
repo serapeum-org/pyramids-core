@@ -2850,7 +2850,7 @@ class _NetCDFGlyph(_Glyph):
         :meth:`NetCDFBase.plot` documents the arguments.
         """
         if animate:
-            # `PlotKwargs` has the options of a still plot, so it does not know this one.
+            # `PlotKwargs` lists the options of a still plot, so `interval` is not in it.
             require_frame_interval(cast("float | None", kwargs.get("interval")))
         if backend != "matplotlib":
             reject_mpl_only_params(
