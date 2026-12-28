@@ -32,6 +32,13 @@ from typing import Any
 
 _LOCKS: weakref.WeakValueDictionary[str, threading.Lock] = weakref.WeakValueDictionary()
 
+_LOCKS_GUARD = threading.RLock()
+"""Makes the lookup and the store of a token in `_LOCKS` one step.
+
+Without it, two threads that use a token for the first time can each store a mutex and
+hold "the" lock of one resource together. It is re-entrant because garbage collection can
+run a finalizer in between, and one that asks for a lock would wait for its own thread."""
+
 
 class SerializableLock:
     """Pickleable lock keyed by a UUID token.
@@ -69,10 +76,11 @@ class SerializableLock:
 
     def __init__(self, token: str | None = None):
         self.token = token or str(uuid.uuid4())
-        lock = _LOCKS.get(self.token)
-        if lock is None:
-            lock = threading.Lock()
-            _LOCKS[self.token] = lock
+        with _LOCKS_GUARD:
+            lock = _LOCKS.get(self.token)
+            if lock is None:
+                lock = threading.Lock()
+                _LOCKS[self.token] = lock
         self.lock = lock
 
     def __getstate__(self) -> str:

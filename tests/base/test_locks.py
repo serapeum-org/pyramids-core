@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import pickle
 import threading
+import weakref
 
 import pytest
 
+from pyramids.base import _locks
 from pyramids.base._locks import DummyLock, SerializableLock, default_lock
 
 pytestmark = pytest.mark.core
@@ -106,6 +108,22 @@ class TestDefaultLock:
         assert not lk.locked()
 
 
+class _PausingRegistry(weakref.WeakValueDictionary):
+    """Holds each lookup until a second thread has looked up too, or a second has passed."""
+
+    def __init__(self):
+        super().__init__()
+        self.barrier = threading.Barrier(2)
+
+    def get(self, key, default=None):
+        found = super().get(key, default)
+        try:
+            self.barrier.wait(timeout=1)
+        except threading.BrokenBarrierError:
+            pass
+        return found
+
+
 class TestCrossThread:
     """SerializableLock genuinely protects across threads."""
 
@@ -124,3 +142,27 @@ class TestCrossThread:
         for t in threads:
             t.join()
         assert counter["n"] == 800
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            lambda: default_lock("data/a.nc"),
+            lambda payload=pickle.dumps(SerializableLock("data/a.nc")): pickle.loads(
+                payload
+            ),
+        ],
+        ids=["default_lock", "unpickling"],
+    )
+    def test_first_use_of_a_token_by_two_threads_gives_one_mutex(
+        self, make, monkeypatch
+    ):
+        """Neither thread stores a mutex between the lookup and the store of the other (#2106)."""
+        monkeypatch.setattr(_locks, "_LOCKS", _PausingRegistry())
+        made = []
+        threads = [threading.Thread(target=lambda: made.append(make())) for _ in "ab"]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        first, second = made
+        assert first.lock is second.lock
