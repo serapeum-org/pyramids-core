@@ -1,7 +1,10 @@
 """Guard: what every CLI module needs has one home, `src/pyramids/_cli_shared.py`.
 
 A new CLI verb is written by copying the nearest module, and a copy keeps every test green. That is how one
-sentence about `--overwrite` came to be declared in 25 modules and spelled differently in three more (#2075).
+sentence about `--overwrite` came to be declared in 25 modules and spelled differently in three more (#2075),
+how `KEY=VALUE` came to be split in twelve places to three standards (#2081), and how 65 calls came to print
+JSON without going through `emit` (#2082).
+
 These checks read the CLI modules as syntax trees, so that a call or an assignment split over several lines is
 still seen, and fail when a module declares something the shared home already holds.
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -24,6 +28,8 @@ pytestmark = pytest.mark.core
 _REPO = Path(__file__).resolve().parents[2]
 _SRC = _REPO / "src" / "pyramids"
 _SHARED = "src/pyramids/_cli_shared.py"
+
+_STRING_SPLITTERS = {"partition", "rpartition", "split", "rsplit", "count"}
 
 _HELP_NAME = re.compile(r"_?HELP_")
 
@@ -88,6 +94,46 @@ def _inline_help(tree: ast.Module) -> list[tuple[str, int]]:
         if keyword.arg == "help"
         and isinstance(keyword.value, ast.Constant)
         and isinstance(keyword.value.value, str)
+    ]
+
+
+def _splits_a_pair(call: ast.Call) -> bool:
+    """Return whether `call` splits a string at `=` or counts the `=` in it."""
+    arguments = [*call.args, *(keyword.value for keyword in call.keywords)]
+    return (
+        isinstance(call.func, ast.Attribute)
+        and call.func.attr in _STRING_SPLITTERS
+        and any(
+            isinstance(argument, ast.Constant) and argument.value == "="
+            for argument in arguments
+        )
+    )
+
+
+def _prints_json(call: ast.Call) -> bool:
+    """Return whether `call` is a `print` with a `json.dumps` anywhere in its arguments."""
+    return (
+        isinstance(call.func, ast.Name)
+        and call.func.id == "print"
+        and any(
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func) in {"json.dumps", "dumps"}
+            for argument in call.args
+            for node in ast.walk(argument)
+        )
+    )
+
+
+def _calls_outside_the_home(
+    sources: dict[str, str], matches: Callable[[ast.Call], bool]
+) -> list[str]:
+    """Return `file:line` for each call that `matches` in a module other than the shared home."""
+    return [
+        f"{path}:{node.lineno}"
+        for path, text in sources.items()
+        if path != _SHARED
+        for node in ast.walk(ast.parse(text))
+        if isinstance(node, ast.Call) and matches(node)
     ]
 
 
@@ -225,3 +271,75 @@ class TestHelpProse:
         }
         assert not _repeated_constants(sources)
         assert not _retyped_shared_prose(sources)
+
+
+class TestPairTokens:
+    """`KEY=VALUE` is split by `split_pair`, so a malformed token gives one error everywhere."""
+
+    def test_no_module_splits_a_pair_itself(self):
+        """A module that needs the two halves calls `split_pair`."""
+        found = _calls_outside_the_home(_cli_sources(), _splits_a_pair)
+        assert not found, (
+            f"these calls split a `KEY=VALUE` token by hand. Use `split_pair` from {_SHARED}, "
+            f"which rejects a malformed token and names the flag it was given to: {found}"
+        )
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            'key, _, value = token.partition("=")',
+            'old, new = token.split("=")',
+            'key, value = token.split("=", 1)',
+            'key, value = token.split(sep="=")',
+            'bad = token.count("=") != 1',
+            'key, _, value = token.rpartition(\n    "="\n)',
+        ],
+    )
+    def test_each_way_of_splitting_is_found(self, statement):
+        """The scan sees every string method that takes a pair apart.
+
+        Args:
+            statement: One statement of a CLI module.
+        """
+        assert _calls_outside_the_home({"cli_new.py": statement}, _splits_a_pair)
+
+    def test_splitting_at_something_else_is_left_alone(self):
+        """A comma-separated list is not a pair."""
+        source = {"cli_new.py": 'items = raw.split(",")\n'}
+        assert not _calls_outside_the_home(source, _splits_a_pair)
+
+
+class TestJsonSink:
+    """JSON is printed by `emit`, which turns NaN into `null` and NumPy scalars into numbers."""
+
+    def test_no_module_prints_json_itself(self):
+        """A module that has a payload passes it to `emit`."""
+        found = _calls_outside_the_home(_cli_sources(), _prints_json)
+        assert not found, (
+            f"these calls print JSON without `emit` from {_SHARED}. A bare `json.dumps` writes "
+            f"NaN, which is not JSON, and fails on a NumPy scalar: {found}"
+        )
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            "print(json.dumps(payload))",
+            "print(\n    json.dumps(\n        payload\n    )\n)",
+            "print(json.dumps(json_sanitize(payload)))",
+            "print(dumps(payload))",
+            'print(f"{json.dumps(payload)}")',
+        ],
+        ids=["one-line", "split", "sanitised", "imported-name", "f-string"],
+    )
+    def test_each_way_of_printing_json_is_found(self, statement):
+        """The scan reports the call however it is laid out.
+
+        Args:
+            statement: One statement of a CLI module.
+        """
+        assert _calls_outside_the_home({"cli_new.py": statement}, _prints_json)
+
+    def test_writing_json_to_a_file_is_left_alone(self):
+        """Only printing is the sink's job."""
+        source = {"cli_new.py": "handle.write(json.dumps(payload))\n"}
+        assert not _calls_outside_the_home(source, _prints_json)

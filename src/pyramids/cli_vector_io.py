@@ -24,8 +24,8 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_SRC_VECTOR,
     ProgressReporter,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
     resolve_vector_driver,
@@ -161,7 +161,7 @@ def _cmd_vector_to_geo_dict(args: argparse.Namespace) -> int:
     """
     payload = FeatureCollection.read_file(args.src, layer=args.layer).to_geo_dict()
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         print(f"type: {payload.get('type')}")
         print(f"features: {len(payload.get('features', []))}")

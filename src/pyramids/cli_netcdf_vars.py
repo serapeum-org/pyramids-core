@@ -25,6 +25,7 @@ from pyramids._cli_shared import (
     HELP_SRC_NETCDF,
     info_print,
     refuse_existing,
+    split_pair,
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
@@ -35,48 +36,44 @@ _HELP_METHOD = "resampling method (default: nearest neighbor)"
 
 
 def _parse_pairs(items: list[str]) -> dict[str, str]:
-    """Parse ``KEY=VALUE`` tokens into a mapping, splitting on the first ``=``.
+    """Parse `OLD=NEW` tokens into a mapping, splitting on the first `=`.
 
     Args:
-        items: Tokens such as ``["time=t", "plev=level"]``.
+        items: Tokens such as `["time=t", "plev=level"]`.
 
     Returns:
-        dict[str, str]: The ``{key: value}`` mapping, order preserved.
+        dict[str, str]: The `{old: new}` mapping, order preserved.
 
     Raises:
-        ValueError: A token carries no ``=`` separator.
+        ValueError: A token is not of the form `OLD=NEW`.
     """
     pairs: dict[str, str] = {}
     for item in items:
-        key, sep, value = item.partition("=")
-        if not sep:
-            raise ValueError(f"expected KEY=VALUE, got {item!r}")
+        key, value = split_pair(item, "--map", "OLD=NEW")
         pairs[key] = value
     return pairs
 
 
 def _parse_coord_lists(items: list[str]) -> dict[str, list[float]]:
-    """Parse ``DIM=v1,v2,...`` tokens into a ``{dim: [float, ...]}`` mapping.
+    """Parse `DIM=v1,v2,...` tokens into a `{dim: [float, ...]}` mapping.
 
     Each token names a band dimension and the comma-separated coordinate values to
-    restamp it with; the values are coerced to ``float`` (band-dimension coordinates
+    restamp it with; the values are coerced to `float` (band-dimension coordinates
     are numeric, e.g. hours-since or pressure levels).
 
     Args:
-        items: ``--coord`` tokens, each ``DIM=v1,v2,...`` (e.g. ``time=0,6,12,18``).
+        items: `--coord` tokens, each `DIM=v1,v2,...` (e.g. `time=0,6,12,18`).
 
     Returns:
         dict[str, list[float]]: Dimension name mapped to its list of coordinate values.
 
     Raises:
-        ValueError: A token has no ``=``, an empty dimension name, an empty value list,
+        ValueError: A token has no `=`, an empty dimension name, an empty value list,
             or a value that is not a float.
     """
     mapping: dict[str, list[float]] = {}
     for item in items:
-        name, sep, raw = item.partition("=")
-        if not sep or not name:
-            raise ValueError(f"expected DIM=v1,v2,..., got {item!r}")
+        name, raw = split_pair(item, "--coord", "DIM=v1,v2,...")
         tokens = [piece for piece in raw.split(",") if piece != ""]
         if not tokens:
             raise ValueError(f"--coord token {item!r} lists no values")

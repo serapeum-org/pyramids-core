@@ -29,7 +29,6 @@ No methods are deferred — each of the twelve is a natural one-shot verb.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from typing import cast
 
@@ -43,9 +42,9 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     resolve_vector_driver,
+    split_pair,
 )
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.cli_dataset import _HELP_INSPECT_RASTER
@@ -100,7 +99,7 @@ def _cmd_stats(args: argparse.Namespace) -> int:
         for name, row in frame.iterrows()
     ]
     if args.json:
-        print(json.dumps(json_sanitize({"stats": records})))
+        emit(args, {"stats": records})
     else:
         for record in records:
             print(
@@ -137,7 +136,7 @@ def _cmd_histogram(args: argparse.Namespace) -> int:
         "ranges": [[float(low), float(high)] for low, high in ranges],
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for count, (low, high) in zip(counts, ranges):
             print(f"[{low}, {high}): {int(count)}")
@@ -156,7 +155,7 @@ def _cmd_get_meta_data(args: argparse.Namespace) -> int:
     ds = Dataset.read_file(args.file)
     meta = ds.get_metadata(domain=args.domain)
     if args.json:
-        print(json.dumps(json_sanitize({"domain": args.domain, "metadata": meta})))
+        emit(args, {"domain": args.domain, "metadata": meta})
     elif isinstance(meta, dict):
         for key, value in meta.items():
             print(f"{key}: {value}")
@@ -180,9 +179,7 @@ def _cmd_get_attribute_table(args: argparse.Namespace) -> int:
         frame = ds.bands.get_attribute_table(band=args.band)
     records = None if frame is None else frame.to_dict(orient="records")
     if args.json:
-        print(
-            json.dumps(json_sanitize({"band": args.band, "attribute_table": records}))
-        )
+        emit(args, {"band": args.band, "attribute_table": records})
     elif records is None:
         print(f"band {args.band} has no attribute table")
     else:
@@ -234,7 +231,7 @@ def _cmd_mask_flags(args: argparse.Namespace) -> int:
         "nodata": flags.nodata,
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -263,7 +260,7 @@ def _cmd_footprint(args: argparse.Namespace) -> int:
         )
     if gdf is None:
         if args.json:
-            print(json.dumps({"type": "FeatureCollection", "features": []}))
+            emit(args, {"type": "FeatureCollection", "features": []})
         else:
             info_print(args, "footprint: no covered cells (band is all no-data)")
     elif args.output:
@@ -311,7 +308,7 @@ def _cmd_cell_area(args: argparse.Namespace) -> int:
         "total": float(areas.sum()),
     }
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -365,7 +362,7 @@ def _cmd_same_grid(args: argparse.Namespace) -> int:
     second = Dataset.read_file(args.b)
     same = bool(first.spatial.same_grid(second, compare_crs=not args.no_compare_crs))
     if args.json:
-        print(json.dumps({"same_grid": same}))
+        emit(args, {"same_grid": same})
     else:
         print("true" if same else "false")
     return 0
@@ -390,14 +387,14 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
     if args.band is None:
         checksums = [int(value) for value in cast("list[int]", result)]
         if args.json:
-            print(json.dumps({"checksums": checksums}))
+            emit(args, {"checksums": checksums})
         else:
             for index, value in enumerate(checksums):
                 print(f"band {index}: {value}")
     else:
         single = int(cast("int", result))
         if args.json:
-            print(json.dumps({"band": args.band, "checksum": single}))
+            emit(args, {"band": args.band, "checksum": single})
         else:
             print(single)
     return 0
@@ -413,13 +410,11 @@ def _parse_band_color(tokens: list[str]) -> dict[int, str]:
         dict[int, str]: Zero-based band index mapped to its colour interpretation.
 
     Raises:
-        ValueError: A token has no `=` or a non-integer band index.
+        ValueError: A token is not of the form `BAND=COLOR`, or the band is not an integer.
     """
     mapping: dict[int, str] = {}
     for token in tokens:
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise ValueError(f"--set expects BAND=COLOR tokens; got {token!r}")
+        key, value = split_pair(token, "--set", "BAND=COLOR")
         try:
             mapping[int(key)] = value
         except ValueError as exc:
@@ -445,7 +440,7 @@ def _cmd_xy(args: argparse.Namespace) -> int:
         "x": np.asarray(x).ravel().tolist(),
         "y": np.asarray(y).ravel().tolist(),
     }
-    print(json.dumps(json_sanitize(payload)))
+    emit(args, payload)
     return 0
 
 
@@ -465,7 +460,7 @@ def _cmd_rowcol(args: argparse.Namespace) -> int:
         "row": np.asarray(row).ravel().tolist(),
         "col": np.asarray(col).ravel().tolist(),
     }
-    print(json.dumps(json_sanitize(payload)))
+    emit(args, payload)
     return 0
 
 
@@ -483,7 +478,7 @@ def _cmd_cell_coords(args: argparse.Namespace) -> int:
         coords = ds.cell.get_cell_coords(
             location=args.location, domain_only=args.domain_only
         )
-    print(json.dumps(json_sanitize({"coords": np.asarray(coords).tolist()})))
+    emit(args, {"coords": np.asarray(coords).tolist()})
     return 0
 
 
@@ -508,7 +503,7 @@ def _cmd_band_color(args: argparse.Namespace) -> int:
         info_print(args, f"set band colour(s) on {args.file}")
     else:
         ds = Dataset.read_file(args.file)
-        print(json.dumps(json_sanitize(ds.bands.band_color)))
+        emit(args, ds.bands.band_color)
     return 0
 
 
@@ -532,7 +527,7 @@ def _cmd_band_units(args: argparse.Namespace) -> int:
         info_print(args, f"set band unit(s) on {args.file}")
     else:
         ds = Dataset.read_file(args.file)
-        print(json.dumps(json_sanitize({"band_units": list(ds.bands.band_units)})))
+        emit(args, {"band_units": list(ds.bands.band_units)})
     return 0
 
 
@@ -560,7 +555,7 @@ def _cmd_color_table(args: argparse.Namespace) -> int:
         with map_lookup_errors():
             table = ds.bands.color_table
         records = None if table is None else table.to_dict(orient="records")
-        print(json.dumps(json_sanitize({"color_table": records})))
+        emit(args, {"color_table": records})
     return 0
 
 
@@ -578,9 +573,7 @@ def _cmd_set_metadata(args: argparse.Namespace) -> int:
     """
     items: dict[str, str] = {}
     for token in args.item:
-        key, sep, value = token.partition("=")
-        if not sep:
-            raise ValueError(f"--item expects KEY=VALUE, got {token!r}")
+        key, value = split_pair(token, "--item")
         items[key] = value
     ds = Dataset.read_file(args.file, read_only=False)
     with map_lookup_errors():

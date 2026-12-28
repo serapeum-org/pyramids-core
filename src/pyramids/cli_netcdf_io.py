@@ -24,8 +24,8 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_SRC_NETCDF,
+    emit,
     info_print,
-    json_sanitize,
     needs_lazy_backend,
     refuse_existing,
 )
@@ -82,7 +82,7 @@ def _cmd_nc_to_dict(args: argparse.Namespace) -> int:
     nc = NetCDFBase.read_file(args.file)
     payload = nc.to_dict(data=args.data)
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -190,7 +190,7 @@ def _cmd_nc_open_mf(args: argparse.Namespace) -> int:
         "chunksize": list(stack.chunksize),
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")

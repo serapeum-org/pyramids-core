@@ -44,6 +44,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     ProgressReporter,
+    emit,
     force_agg_backend,
     info_print,
     json_safe,
@@ -185,7 +186,7 @@ def _cmd_collection_info(args: argparse.Namespace) -> int:
         "time": None if time_axis is None else [str(value) for value in time_axis],
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -924,7 +925,7 @@ def _add_merge(csub: argparse._SubParsersAction) -> None:
         "--bbox",
         nargs=4,
         type=float,
-        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="restrict the mosaic to this window",
     )
     c.add_argument(
@@ -1050,7 +1051,7 @@ def _add_crop(csub: argparse._SubParsersAction) -> None:
         "--bbox",
         nargs=4,
         type=float,
-        metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+        metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="crop to this bounding box instead of a mask",
     )
     c.add_argument(

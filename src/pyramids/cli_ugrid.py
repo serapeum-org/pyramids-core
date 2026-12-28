@@ -9,7 +9,6 @@ no mesh logic lives here — each command maps 1:1 onto an existing method.
 from __future__ import annotations
 
 import argparse
-import json
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
@@ -19,6 +18,7 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_MESH,
     HELP_OVERWRITE,
+    emit,
     info_print,
     json_safe,
     refuse_existing,
@@ -89,7 +89,7 @@ def _cmd_mesh_info(args: argparse.Namespace) -> int:
         "time_steps": 0 if time_values is None else len(time_values),
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")

@@ -27,6 +27,7 @@ from pyramids._cli_shared import (
     info_print,
     map_lookup_errors,
     refuse_existing,
+    split_pair,
 )
 from pyramids.netcdf import NetCDFBase
 
@@ -34,28 +35,27 @@ _METAVAR_DIM_N = "DIM=N"
 
 
 def _dim_value_map(
-    tokens: list[str], *, cast: Callable[[str], Any] = str
+    tokens: list[str], flag: str, *, cast: Callable[[str], Any] = str
 ) -> dict[str, Any]:
-    """Parse ``DIM=VALUE`` tokens into a ``{dimension: cast(value)}`` mapping.
+    """Parse `DIM=VALUE` tokens into a `{dimension: cast(value)}` mapping.
 
     Args:
-        tokens: The raw ``DIM=VALUE`` strings from a ``nargs="+"`` flag.
-        cast: How to coerce each value. ``int`` for a band index (raising ``ValueError``
-            on a non-integer, as ``int("x")`` does); the default ``str`` keeps a label
+        tokens: The raw `DIM=VALUE` strings from a `nargs="+"` flag.
+        flag: The flag they were given to, for the error message.
+        cast: How to coerce each value. `int` for a band index (raising `ValueError`
+            on a non-integer, as `int("x")` does); the default `str` keeps a label
             verbatim.
 
     Returns:
-        dict[str, Any]: One entry per token, the value coerced by ``cast``.
+        dict[str, Any]: One entry per token, the value coerced by `cast`.
 
     Raises:
-        ValueError: A token is not of the form ``DIM=VALUE`` (no ``=`` or an empty
-            dimension), or ``cast`` rejects the value.
+        ValueError: A token is not of the form `DIM=VALUE` (no `=` or an empty
+            dimension), or `cast` rejects the value.
     """
     indexers: dict[str, Any] = {}
     for token in tokens:
-        dim, sep, value = token.partition("=")
-        if not sep or not dim:
-            raise ValueError(f"expected DIM=VALUE, got {token!r}")
+        dim, value = split_pair(token, flag, "DIM=VALUE")
         indexers[dim] = cast(value)
     return indexers
 
@@ -115,7 +115,7 @@ def _cmd_nc_isel(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    indexers = _dim_value_map(args.index, cast=int)
+    indexers = _dim_value_map(args.index, "--index", cast=int)
     nc = NetCDFBase.read_file(args.file)
     result = _selected(lambda: nc.isel(drop=args.drop, **indexers))
     result.to_file(args.output)
@@ -133,7 +133,7 @@ def _cmd_nc_thin(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    steps = _dim_value_map(args.step, cast=int)
+    steps = _dim_value_map(args.step, "--step", cast=int)
     variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.thin(**steps))
     result.to_file(args.output)
@@ -151,7 +151,7 @@ def _cmd_nc_head(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    counts = _dim_value_map(args.count, cast=int)
+    counts = _dim_value_map(args.count, "--count", cast=int)
     variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.head(**counts))
     result.to_file(args.output)
@@ -169,7 +169,7 @@ def _cmd_nc_tail(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    counts = _dim_value_map(args.count, cast=int)
+    counts = _dim_value_map(args.count, "--count", cast=int)
     variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.tail(**counts))
     result.to_file(args.output)
@@ -187,7 +187,7 @@ def _cmd_nc_drop_isel(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    indexers = _dim_value_map(args.index, cast=int)
+    indexers = _dim_value_map(args.index, "--index", cast=int)
     variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.drop_isel(**indexers))
     result.to_file(args.output)
@@ -205,7 +205,7 @@ def _cmd_nc_drop_sel(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    labels = _dim_value_map(args.label, cast=str)
+    labels = _dim_value_map(args.label, "--label", cast=str)
     variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.drop_sel(errors=args.errors, **labels))
     result.to_file(args.output)
@@ -259,7 +259,7 @@ def _cmd_nc_pad(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    pad_width = _dim_value_map(args.width, cast=int)
+    pad_width = _dim_value_map(args.width, "--width", cast=int)
     nc = NetCDFBase.read_file(args.file)
     result = _selected(
         lambda: nc.pad(mode=args.mode, constant_values=args.value, **pad_width)
@@ -291,7 +291,7 @@ def _cmd_nc_subset(args: argparse.Namespace) -> int:
             unselected, or the bbox selects no cells (raised by ``subset``).
     """
     refuse_existing(args.output, args.overwrite)
-    dims = _dim_value_map(args.dim, cast=int) if args.dim else {}
+    dims = _dim_value_map(args.dim, "--dim", cast=int) if args.dim else {}
     bbox = tuple(args.bbox) if args.bbox else None
     nc = NetCDFBase.read_file(args.file)
     result = _selected(

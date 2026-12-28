@@ -24,6 +24,7 @@ from pyramids._cli_shared import (
     HELP_SRC_NETCDF,
     info_print,
     refuse_existing,
+    split_pair,
 )
 from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
@@ -36,25 +37,20 @@ _WEIGHTS_AREA = "area"
 
 
 def _parse_coords(items: list[str]) -> dict[str, float]:
-    """Parse ``DIM=VALUE`` tokens into a ``{dim: float(value)}`` mapping.
+    """Parse `DIM=VALUE` tokens into a `{dim: float(value)}` mapping.
 
     Args:
-        items: ``--coord`` tokens, each ``DIM=VALUE`` (e.g. ``time=5.0``).
+        items: `--coord` tokens, each `DIM=VALUE` (e.g. `time=5.0`).
 
     Returns:
         dict[str, float]: Dimension name mapped to its target coordinate value.
 
     Raises:
-        ValueError: A token has no ``=``, an empty dimension name, or a value that
-            is not a float.
+        ValueError: A token is not of the form `DIM=VALUE`, or the value is not a float.
     """
     coords: dict[str, float] = {}
     for item in items:
-        name, sep, raw = item.partition("=")
-        if not sep:
-            raise ValueError(f"--coord expects DIM=VALUE tokens; got {item!r} (no '=')")
-        if not name:
-            raise ValueError(f"--coord token {item!r} has an empty dimension name")
+        name, raw = split_pair(item, "--coord", "DIM=VALUE")
         try:
             coords[name] = float(raw)
         except ValueError as exc:

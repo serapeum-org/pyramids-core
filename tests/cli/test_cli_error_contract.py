@@ -25,19 +25,45 @@ This drives every leaf verb that takes a single positional with a path that does
 one user error every such verb shares -- and requires each to land in the handled branch. The two
 acceptable outcomes are spelled out in `_classify`; `unexpected failure`, a traceback, and an
 escaping exception are all failures.
+
+A second table does the same for the other error those verbs share: a name or an index that is not in the
+input (#2084). Each verb gets inputs that exist and one wrong token. The error has to quote the token, which is
+what shows that the token was the cause and not something else in the command.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io
-from argparse import ArgumentParser
+from argparse import Action, ArgumentParser
 
+import geopandas as gpd
+import numpy as np
 import pytest
+from shapely.geometry import Point, box
 
+from pyramids import cli
+from pyramids.base.georeference import GeoReference
 from pyramids.cli import _build_parser, main
+from pyramids.dataset import Dataset
+from pyramids.feature import FeatureCollection
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
+from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = pytest.mark.core
+
+_PARSER = _build_parser()
+
+
+@pytest.fixture(autouse=True)
+def one_parser(monkeypatch):
+    """Let `main` reuse one parser. Building it takes longer than most of the cases below.
+
+    Args:
+        monkeypatch: Restores the real builder.
+    """
+    monkeypatch.setattr(cli, "_build_parser", lambda: _PARSER)
+
 
 _MISSING = "no_such_input_file_xyz.tif"
 
@@ -79,7 +105,7 @@ def _single_positional_verbs() -> list[tuple[str, list[str], bool]]:
     `{bash,zsh,fish}`.
     """
     verbs = []
-    for prefix, leaf in _leaf_verbs(_build_parser()):
+    for prefix, leaf in _leaf_verbs(_PARSER):
         positionals = [
             action
             for action in leaf._actions
@@ -192,3 +218,357 @@ def test_the_verb_table_covers_the_cli_surface():
         f"rejects the argv at exit 2 before `cli.py:220-240` runs -- so it stops exercising the "
         f"contract while the parametrized case still passes as `rejected`."
     )
+
+
+_WRONG_NAME = "no_such_name"
+_WRONG_INDEX = "999"
+
+# 276 when this landed. The margin is for verbs that are removed.
+_MINIMUM_LOOKUP_VERBS = 260
+
+# Options whose value is looked up in the input. A verb is driven through the first one it has, so the ones that
+# say more about the verb come before `--var` and `--layer`, which most verbs of a group share.
+_NAME_FLAGS = (
+    *("--concat-dims", "--index-col", "--value-column", "--groupby", "--group"),
+    *("--column", "--by", "--values", "--old", "--names", "--vars", "--variables"),
+    *("--index", "--label", "--map", "--coord", "--step", "--count", "--width"),
+    *("--dims", "--dim", "--time", "--cond", "--u", "--x", "--var", "--layer"),
+)
+_INDEX_FLAGS = (
+    *("--overview-index", "--source-band", "--reference-band", "--element"),
+    *("--indices", "--index", "--time-index", "--u-bands", "--u-band"),
+    *("--bands", "--band"),
+)
+_NAME_POSITIONALS = ("variable", "key", "name")
+
+_NO_NETWORK = "reads from a service, so it fails on the connection first"
+_NO_BACKEND = "asks for the lazy backend before it looks at the name"
+_NEW_NAME = "the option names something to create"
+_HOW_MANY = "the option is a count"
+_ANSWERS = "answers that there is no such thing, and exits 0"
+_LAYERS = "a column of the mesh without that layer becomes a gap, which is not an error"
+_OLD_NAME = (
+    "prints a deprecation warning first, and the verb that replaced it is driven"
+)
+
+# Verbs that have one of the options above and are not driven, with the reason.
+_NOT_DRIVEN = {
+    "raster create": _HOW_MANY,
+    "raster create-empty": _HOW_MANY,
+    "raster empty-like": _HOW_MANY,
+    "nc vars set-var": _NEW_NAME,
+    "nc advanced expand-dims": _NEW_NAME,
+    "nc inspect dim-values": _ANSWERS,
+    "nc inspect time-values": _ANSWERS,
+    "mesh inspect dim-values": _ANSWERS,
+    "collection export file": "GeoTIFF output has every band, as the help says",
+    "mesh select isel-layer": _LAYERS,
+    "mesh select clip-values": _OLD_NAME,
+    "vector warp": _OLD_NAME,
+    "vector import vectortileserver": _NO_NETWORK,
+    "collection import stac": _NO_NETWORK,
+    "nc import open-mf": _NO_BACKEND,
+    "nc export combine-kerchunk": _NO_BACKEND,
+}
+
+# Verbs that take a wrong index for a right one. `MeshDataset.drop_isel` wraps an index at the number of steps, so
+# 999 drops step 0 of 3. The case turns red once that is fixed, and the entry goes.
+_ACCEPTS_A_WRONG_INDEX = {"mesh advanced drop-isel"}
+
+# Verbs that ask for the plotting extra before they look at the band.
+_NEEDS_PLOTTING = {
+    "raster export image",
+    "raster plot-histogram",
+    "raster plot-vector-field",
+}
+
+# Verbs whose error is clean but does not quote the token, with what it says.
+_UNQUOTED = {
+    "raster extract": "tuple index out of range",
+    "raster export polygons": "GetRasterBand(1000)",
+    "raster advanced read-overview-array": "overview_level should be less than 1",
+}
+
+# The input of each group, then the positionals and the verbs that need another one. `fetch` and `stac` are left
+# out as groups: they read from a service, so a wrong name fails on the connection first.
+_SOURCES = {
+    "raster": "{raster}",
+    "vector": "{polygons}",
+    "nc": "{cube}",
+    "mesh": "{mesh}",
+    "collection": "{stack}",
+    "process": "{raster}",
+}
+_POSITIONALS = {
+    "csv": "{table}",
+    "table": "{table}",
+    "zones": "{polygons}",
+    "vector": "{points}",
+    "raster": "{raster}",
+    **dict.fromkeys(("x", "y", "z"), "0"),
+}
+_SOURCE_OF_VERB = {
+    "nc import dataframe": "{table}",
+    "raster rasterize": "{polygons}",
+    "vector tess interpolate-to-raster": "{points}",
+    "vector tess quadtree": "{points}",
+    "vector tess voronoi": "{points}",
+}
+_SUFFIXES = {"raster": ".tif", "nc": ".nc", "mesh": ".nc", "vector": ".geojson"}
+_OUTPUTS = {"output", "dst", "out", "output_dir"}
+
+# A valid value for each option that a driven verb requires, and what single verbs need on top.
+_REQUIRED = {
+    **dict.fromkeys(("--var", "--u", "--v"), ["v"]),
+    **dict.fromkeys(("--mask", "--other", "--right", "--geometry"), ["{polygons}"]),
+    **dict.fromkeys(("--inputs", "--paths"), ["{cube}", "{cube}"]),
+    **dict.fromkeys(("--bbox", "--rect", "--bounds"), ["1", "1", "3", "3"]),
+    "--calendar": ["noleap"],
+    "--coords": ["0", "0", "1", "1"],
+    "--line": ["0,0;4,4"],
+    "--n": ["5"],
+    "--p0": ["1", "1"],
+    "--features": ["{points}"],
+    "--raster": ["{raster}"],
+    "--source": ["{cube}"],
+    "--target": ["{cube}"],
+    "--times": ["0", "1"],
+    "--v-bands": ["0", "1"],
+    "--weights": ["area"],
+}
+_EXTRA = {
+    "mesh export regrid": ["--target", "{mesh}"],
+    "raster add-band": ["--source", "{raster}"],
+    "raster rasterize": ["--cell-size", "1"],
+}
+
+
+def _is_a_lookup(action: Action) -> bool:
+    """Return whether `action` takes a name or an index that the input has to contain."""
+    flag = action.option_strings[0] if action.option_strings else None
+    if action.choices is not None or action.nargs == 0:
+        found = False
+    elif flag is None:
+        found = action.dest in _NAME_POSITIONALS
+    elif action.type is None:
+        found = flag in _NAME_FLAGS
+    else:
+        found = action.type is int and flag in _INDEX_FLAGS
+    return found
+
+
+def _rank(action: Action) -> int:
+    """Return the place of `action` among the options that a verb can be driven through."""
+    order = [*_NAME_POSITIONALS, *_INDEX_FLAGS, *_NAME_FLAGS]
+    return order.index(
+        action.option_strings[0] if action.option_strings else action.dest
+    )
+
+
+def _wrong_value(action: Action) -> list[str]:
+    """Return a value of the right form that names nothing in the input."""
+    if action.type is int and action.nargs == "+":
+        value = [_WRONG_INDEX, _WRONG_INDEX]
+    elif action.type is int:
+        value = [_WRONG_INDEX]
+    elif "=" in str(action.metavar):
+        value = [f"{_WRONG_NAME}=1"]
+    elif "--cond" in action.option_strings:
+        value = [f"{_WRONG_NAME} > 1"]
+    else:
+        value = [_WRONG_NAME]
+    return value
+
+
+def _valid_value(action: Action) -> list[str]:
+    """Return a value that `action` accepts."""
+    count = action.nargs if isinstance(action.nargs, int) else 1
+    if action.choices is not None:
+        value = [str(next(iter(action.choices)))]
+    elif action.option_strings and action.option_strings[0] in _REQUIRED:
+        value = _REQUIRED[action.option_strings[0]]
+    else:
+        value = ["1"] * count
+    return value
+
+
+def _positional_value(verb: str, action: Action, has_driver: bool) -> str:
+    """Return the input or output path that `verb` takes as the positional `action`."""
+    group = verb.split()[0]
+    if action.dest in _OUTPUTS:
+        suffix = ".geojson" if has_driver else _SUFFIXES.get(group, "")
+        value = "{out}" + suffix
+    elif action.dest in _POSITIONALS:
+        value = _POSITIONALS[action.dest]
+    else:
+        value = _SOURCE_OF_VERB.get(verb, _SOURCES[group])
+    return value
+
+
+def _argv_with_a_wrong_token(verb: str, leaf: ArgumentParser, wrong: Action) -> list:
+    """Return the argv that drives `verb` with valid inputs and one wrong token, at `wrong`."""
+    actions = [action for action in leaf._actions if action.dest != "help"]
+    has_driver = any("--driver" in action.option_strings for action in actions)
+    satisfied = {
+        id(member)
+        for group in leaf._mutually_exclusive_groups
+        if wrong in group._group_actions
+        for member in group._group_actions
+    }
+    first_of_group = {
+        id(group._group_actions[0])
+        for group in leaf._mutually_exclusive_groups
+        if group.required
+    }
+    positionals, options = [], [*_EXTRA.get(verb, [])]
+    for action in actions:
+        if action is wrong:
+            options += [*action.option_strings[:1], *_wrong_value(action)]
+        elif not action.option_strings:
+            positionals.append(_positional_value(verb, action, has_driver))
+        elif action.option_strings[0] in options or id(action) in satisfied:
+            continue
+        elif action.required or id(action) in first_of_group:
+            options += [action.option_strings[0], *_valid_value(action)]
+    if not wrong.option_strings:
+        place = [a for a in actions if not a.option_strings].index(wrong)
+        positionals.insert(place, options.pop(options.index(_WRONG_NAME)))
+    return [*verb.split(), *positionals, *options]
+
+
+def _verbs_with_a_lookup() -> dict[str, list[str]]:
+    """Map each verb that looks up a name or an index to an argv in which that one is wrong."""
+    table = {}
+    for prefix, leaf in _leaf_verbs(_PARSER):
+        verb = " ".join(prefix)
+        lookups = sorted(filter(_is_a_lookup, leaf._actions), key=_rank)
+        if lookups and prefix[0] in _SOURCES:
+            table[verb] = _argv_with_a_wrong_token(verb, leaf, lookups[0])
+    return table
+
+
+_LOOKUP_TABLE = _verbs_with_a_lookup()
+
+
+def _marks(verb: str) -> list[pytest.MarkDecorator]:
+    """Return the markers of the case that drives `verb`."""
+    marks = []
+    if verb in _NEEDS_PLOTTING:
+        marks.append(pytest.mark.plot)
+    if verb in _ACCEPTS_A_WRONG_INDEX:
+        marks.append(pytest.mark.xfail(strict=True, reason="takes a wrong index"))
+    return marks
+
+
+@pytest.fixture(scope="module")
+def inputs(tmp_path_factory) -> dict[str, str]:
+    """Write one small valid input per kind and return their paths by name.
+
+    Args:
+        tmp_path_factory: Makes the directory they share. No case changes them, because each one fails.
+    """
+    folder = tmp_path_factory.mktemp("contract")
+    grid = GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326)
+    paths = {
+        "raster": folder / "raster.tif",
+        "polygons": folder / "polygons.geojson",
+        "points": folder / "points.geojson",
+        "cube": folder / "cube.nc",
+        "mesh": folder / "mesh.nc",
+        "table": folder / "table.csv",
+    }
+    bands = np.arange(192, dtype="float32").reshape(3, 8, 8)
+    Dataset.from_array(bands, geo_ref=grid).io.to_file(paths["raster"])
+    raster = Dataset.read_file(paths["raster"], read_only=False)
+    raster.io.create_overviews(overview_levels=[2])
+    raster.close()
+    for step in range(3):
+        name = folder / f"step{step}.tif"
+        Dataset.from_array(bands[step], geo_ref=grid).io.to_file(name)
+    for name, geometry in {
+        "polygons": [box(0, 0, 3, 3), box(4, 4, 7, 7)],
+        "points": [Point(1, 1), Point(4, 1), Point(1, 4), Point(4, 5)],
+    }.items():
+        frame = gpd.GeoDataFrame(
+            {"value": np.arange(len(geometry), dtype=float)},
+            geometry=geometry,
+            crs="EPSG:4326",
+        )
+        FeatureCollection(frame).to_file(paths[name])
+    NetCDFBase.from_array(
+        bands.astype("float64"),
+        geo_ref=grid,
+        variable_name="v",
+        no_data_value=-9999.0,
+        dims=ExtraDimensions(name="time", values=[0.0, 6.0, 12.0]),
+    ).io.to_file(paths["cube"])
+    mesh = MeshDataset.from_arrays(
+        node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+        data={"v": np.arange(6, dtype="float64").reshape(3, 2)},
+        data_locations={"v": "face"},
+    )
+    mesh["v"].dimensions = ("time", "mesh2d_nFaces")
+    mesh["v"].attributes = {**mesh["v"].attributes, "time_values": [0, 1, 2]}
+    mesh.io.to_file(paths["mesh"])
+    paths["table"].write_text("x,y,value\n0,0,1\n1,0,2\n0,1,3\n", encoding="utf-8")
+    return {
+        "stack": str(folder / "step*.tif"),
+        **{name: str(path) for name, path in paths.items()},
+    }
+
+
+@pytest.mark.parametrize(
+    "verb",
+    [
+        pytest.param(verb, id=verb.replace(" ", "-"), marks=_marks(verb))
+        for verb in _LOOKUP_TABLE
+        if verb not in _NOT_DRIVEN
+    ],
+)
+def test_a_wrong_name_or_index_is_a_handled_user_error(verb, inputs, tmp_path):
+    """A name or an index that is not in the input ends in one error line that quotes it.
+
+    Args:
+        verb: The command path.
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the output.
+    """
+    argv = [
+        token.format(**inputs, out=tmp_path / "out") for token in _LOOKUP_TABLE[verb]
+    ]
+    outcome, stderr = _classify(argv)
+    assert outcome == "handled", (
+        f"`pyramids {' '.join(_LOOKUP_TABLE[verb])}` ended as {outcome!r}: "
+        f"{stderr.strip()[:300]!r}. If a `KeyError` or `IndexError` from the library reached "
+        f"`main`, wrap the call in `map_lookup_errors`."
+    )
+    quoted = _UNQUOTED.get(verb) or (
+        _WRONG_NAME if _WRONG_NAME in " ".join(argv) else _WRONG_INDEX
+    )
+    assert quoted in stderr, (
+        f"`pyramids {' '.join(_LOOKUP_TABLE[verb])}` failed for another reason than the wrong "
+        f"token, or does not say which token was wrong: {stderr.strip()[:300]!r}"
+    )
+
+
+def test_the_lookup_table_covers_the_cli_surface():
+    """The table holds verbs of every group, and no exception outlives its verb.
+
+    A change to the parser walk or to the option names would otherwise empty the table without a failure.
+    """
+    driven = [verb for verb in _LOOKUP_TABLE if verb not in _NOT_DRIVEN]
+    assert len(driven) >= _MINIMUM_LOOKUP_VERBS, (
+        f"only {len(driven)} verbs are driven with a wrong name or index, below the floor of "
+        f"{_MINIMUM_LOOKUP_VERBS}"
+    )
+    assert {verb.split()[0] for verb in driven} == set(_SOURCES)
+    exceptions = {
+        *_NOT_DRIVEN,
+        *_ACCEPTS_A_WRONG_INDEX,
+        *_NEEDS_PLOTTING,
+        *_UNQUOTED,
+    }
+    stale = exceptions - set(_LOOKUP_TABLE)
+    assert not stale, f"these verbs are gone or look nothing up any more: {stale}"

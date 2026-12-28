@@ -190,21 +190,28 @@ def _cmd_vector_clip(args: argparse.Namespace) -> int:
 
 
 def _cmd_vector_plot(args: argparse.Namespace) -> int:
-    """Handle ``pyramids vector plot`` — render features to an image (headless).
+    """Handle `pyramids vector plot` — render features to an image (headless).
 
     The Agg backend is forced before any plot import so a headless CLI/CI run never pops a
     blocking GUI window.
 
     Args:
-        args: Parsed args with ``src``, ``output``, ``column``, ``basemap``, ``title``,
-            ``dpi``, ``layer``, ``overwrite``.
+        args: Parsed args with `src`, `output`, `column`, `basemap`, `title`,
+            `dpi`, `layer`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
+
+    Raises:
+        ValueError: `--column` is not a column of the layer.
     """
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    if args.column is not None and args.column not in fc.columns:
+        raise ValueError(
+            f"column {args.column!r} not found; available columns are {list(fc.columns)}"
+        )
     result = fc.plot(column=args.column, basemap=args.basemap, title=args.title)
     figure = getattr(result, "fig", None)
     if figure is None:

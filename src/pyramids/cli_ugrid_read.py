@@ -34,6 +34,7 @@ from pyramids._cli_shared import (
     map_lookup_errors,
     needs_lazy_backend,
     refuse_existing,
+    split_pair,
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
@@ -43,23 +44,22 @@ _HELP_MESH_NAME = "topology name to stamp on the mesh (default: mesh2d)"
 _HELP_DRIVER = "mesh driver name, bypassing detection (default: detect)"
 
 
-def _parse_kv(pairs: list[str] | None) -> dict[str, str]:
-    """Parse a list of ``NAME=VALUE`` tokens into a dictionary.
+def _parse_kv(pairs: list[str] | None, flag: str) -> dict[str, str]:
+    """Parse a list of `NAME=VALUE` tokens into a dictionary.
 
     Args:
-        pairs: Raw ``NAME=VALUE`` strings (or ``None`` for an empty mapping).
+        pairs: Raw `NAME=VALUE` strings (or `None` for an empty mapping).
+        flag: The flag they were given to, for the error message.
 
     Returns:
-        dict[str, str]: The parsed mapping (empty when ``pairs`` is ``None``).
+        dict[str, str]: The parsed mapping (empty when `pairs` is `None`).
 
     Raises:
-        ValueError: A token does not contain a single ``=`` separator.
+        ValueError: A token is not of the form `NAME=VALUE`.
     """
     mapping: dict[str, str] = {}
     for token in pairs or []:
-        if "=" not in token:
-            raise ValueError(f"expected NAME=VALUE but got {token!r}")
-        name, _, value = token.partition("=")
+        name, value = split_pair(token, flag, "NAME=VALUE")
         mapping[name] = value
     return mapping
 
@@ -104,14 +104,14 @@ def _cmd_from_arrays(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    data_paths = _parse_kv(args.data)
+    data_paths = _parse_kv(args.data, "--data")
     data = {
         name: np.load(path, allow_pickle=False) for name, path in data_paths.items()
     }
     kwargs: dict = {"epsg": args.epsg, "mesh_name": args.mesh_name}
     if data:
         kwargs["data"] = data
-        kwargs["data_locations"] = _parse_kv(args.data_location)
+        kwargs["data_locations"] = _parse_kv(args.data_location, "--data-location")
     mesh = MeshDataset.from_arrays(
         np.load(args.node_x, allow_pickle=False),
         np.load(args.node_y, allow_pickle=False),
@@ -400,7 +400,7 @@ def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
             "--data-location has no effect without --data; pass the variable's values "
             "with --data NAME=PATH too, or drop --data-location"
         )
-    data_paths = _parse_kv(args.data)
+    data_paths = _parse_kv(args.data, "--data")
     data = {
         name: np.load(path, allow_pickle=False) for name, path in data_paths.items()
     }
@@ -411,7 +411,7 @@ def _cmd_from_mesh1d(args: argparse.Namespace) -> int:
     }
     if data:
         kwargs["data"] = data
-        kwargs["data_locations"] = _parse_kv(args.data_location)
+        kwargs["data_locations"] = _parse_kv(args.data_location, "--data-location")
     mesh = MeshDataset.from_mesh1d(
         np.load(args.node_x, allow_pickle=False),
         np.load(args.node_y, allow_pickle=False),

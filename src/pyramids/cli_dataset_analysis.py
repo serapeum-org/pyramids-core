@@ -21,7 +21,6 @@ Deferred:
 from __future__ import annotations
 
 import argparse
-import json
 from typing import Any, cast
 
 import numpy as np
@@ -33,6 +32,7 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_SRC_RASTER,
+    emit,
     info_print,
     json_sanitize,
     map_lookup_errors,
@@ -145,7 +145,7 @@ def _cmd_zonal_stats(args: argparse.Namespace) -> int:
     else:
         records = json_sanitize(table.reset_index().to_dict(orient="records"))
         if args.json:
-            print(json.dumps(records))
+            emit(args, records)
         else:
             for record in records:
                 print(record)
@@ -347,7 +347,7 @@ def _cmd_data_extent(args: argparse.Namespace) -> int:
     extent = ds.analysis.data_extent(band=args.band)
     payload = {"data_extent": None if extent is None else np.asarray(extent).tolist()}
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         print(f"data_extent: {payload['data_extent']}")
     return 0

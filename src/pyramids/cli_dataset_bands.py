@@ -30,8 +30,8 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
 )
 from pyramids._cli_shared import refuse_existing as _refuse_existing
@@ -124,7 +124,7 @@ def _cmd_get_band_by_color(args: argparse.Namespace) -> int:
     ds = Dataset.read_file(args.file)
     band = ds.bands.get_band_by_color(args.color)
     if args.json:
-        print(json.dumps(json_sanitize({"color": args.color, "band": band})))
+        emit(args, {"color": args.color, "band": band})
     else:
         print(band if band is not None else "none")
     return 0

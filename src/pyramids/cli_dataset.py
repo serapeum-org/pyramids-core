@@ -11,7 +11,6 @@ together — every handler still maps 1:1 onto an existing `Dataset` call.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from dataclasses import replace
 from typing import Any
@@ -30,9 +29,11 @@ from pyramids._cli_shared import (
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
     HELP_SRC_VECTOR,
+    emit,
     force_agg_backend,
     info_print,
     map_lookup_errors,
+    split_pair,
     warn_renamed_command,
 )
 from pyramids._cli_shared import json_safe as _json_safe
@@ -90,7 +91,7 @@ def _report_cog_create(args: argparse.Namespace, out: object) -> int:
     emit_json = getattr(args, "json", False)
     if args.no_validate:
         if emit_json:
-            print(json.dumps({"output": str(out), "validated": False}))
+            emit(args, {"output": str(out), "validated": False})
         else:
             info_print(args, f"wrote {out}")
         return 0
@@ -101,7 +102,7 @@ def _report_cog_create(args: argparse.Namespace, out: object) -> int:
             "is_valid": report.is_valid,
             "errors": list(report.errors),
         }
-        print(json.dumps(payload))
+        emit(args, payload)
         return 0 if report.is_valid else 1
     info_print(args, f"wrote {out}")
     if report.is_valid:
@@ -159,15 +160,14 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     """
     report = validate(args.file, strict=args.strict)
     if getattr(args, "json", False):
-        print(
-            json.dumps(
-                {
-                    "file": args.file,
-                    "is_valid": report.is_valid,
-                    "errors": list(report.errors),
-                    "warnings": list(report.warnings),
-                }
-            )
+        emit(
+            args,
+            {
+                "file": args.file,
+                "is_valid": report.is_valid,
+                "errors": list(report.errors),
+                "warnings": list(report.warnings),
+            },
         )
         return 0 if report.is_valid else 1
     if report.is_valid:
@@ -240,7 +240,7 @@ def _cmd_raster_info(args: argparse.Namespace) -> int:
         "bounds": [_json_safe(float(value)) for value in ds.total_bounds],
     }
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -282,7 +282,7 @@ def _cmd_blocks(args: argparse.Namespace) -> int:
             }
         )
     if args.json:
-        print(json.dumps(records))
+        emit(args, records)
     else:
         for record in records:
             window = record["window"]
@@ -331,7 +331,7 @@ def _cmd_bounds(args: argparse.Namespace) -> int:
     # corners to null instead (ARC-26).
     payload = {"bounds": [_json_safe(value) for value in (min_x, min_y, max_x, max_y)]}
     if args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         print(f"{min_x} {min_y} {max_x} {max_y}")
     return 0
@@ -741,9 +741,11 @@ def _cmd_edit_info(args: argparse.Namespace) -> int:
 
     Raises:
         ValueError: The input's format cannot be opened in update mode (B-4), an
-            invalid CRS is given, or `--nodata` is not a number / `nan` /
-            `none` (B-3).
+            invalid CRS is given, `--nodata` is not a number / `nan` / `none` (B-3),
+            or a `--tag` is not of the form KEY=VALUE.
     """
+    # Checked before the file is opened, so that a bad tag leaves the file untouched.
+    tags = [split_pair(tag, "--tag") for tag in args.tag or []]
     try:
         ds = Dataset.read_file(args.input, read_only=False)
     except (RuntimeError, OSError) as exc:
@@ -771,8 +773,7 @@ def _cmd_edit_info(args: argparse.Namespace) -> int:
     if args.nodata is not None:
         _apply_nodata(ds, args.nodata)
         edited = True
-    for tag in args.tag or []:
-        key, _, value = tag.partition("=")
+    for key, value in tags:
         ds.raster.SetMetadataItem(key, value)
         edited = True
     if edited:
@@ -901,7 +902,7 @@ def _cmd_sample(args: argparse.Namespace) -> int:
     # Out-of-bounds points come back as NaN — emit them as None/null.
     per_point = [[_json_safe(value) for value in row] for row in values.T.tolist()]
     if args.json:
-        print(json.dumps({"values": per_point}))
+        emit(args, {"values": per_point})
     else:
         for (x, y), point_values in zip(zip(xs, ys), per_point):
             print(f"{x},{y}: {point_values}")

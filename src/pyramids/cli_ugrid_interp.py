@@ -33,6 +33,7 @@ from pyramids._cli_shared import (
     info_print,
     map_lookup_errors,
     refuse_existing,
+    split_pair,
 )
 from pyramids.netcdf.ugrid import MeshDataset
 
@@ -637,24 +638,22 @@ def _cmd_mesh_assign_coords(args: argparse.Namespace) -> int:
 
 
 def _parse_dim_renames(tokens: list[str]) -> dict[str, str]:
-    """Parse ``OLD=NEW`` dimension-rename tokens into a mapping.
+    """Parse `OLD=NEW` dimension-rename tokens into a mapping.
 
     Args:
-        tokens: One or more ``OLD=NEW`` strings.
+        tokens: One or more `OLD=NEW` strings.
 
     Returns:
-        dict[str, str]: The ``{old: new}`` mapping.
+        dict[str, str]: The `{old: new}` mapping.
 
     Raises:
-        ValueError: A token is not of the form ``OLD=NEW``.
+        ValueError: A token is not of the form `OLD=NEW`.
     """
     mapping: dict[str, str] = {}
     for token in tokens:
-        if token.count("=") != 1 or token.startswith("=") or token.endswith("="):
-            raise ValueError(
-                f"--map expects OLD=NEW tokens, got {token!r}; e.g. --map face=element"
-            )
-        old, new = token.split("=")
+        old, new = split_pair(token, "--map", "OLD=NEW")
+        if not new or "=" in new:
+            raise ValueError(f"--map expects OLD=NEW, got {token!r}")
         mapping[old] = new
     return mapping
 

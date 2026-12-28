@@ -10,11 +10,11 @@ commands only raise a clear install hint when actually run without it.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 
 from pyramids._cli_shared import (
     HELP_JSON,
+    emit,
     info_print,
     refuse_existing,
 )
@@ -40,7 +40,7 @@ def _cmd_stac_search(args: argparse.Namespace) -> int:
     )
     ids = [item.id for item in items]
     if args.json:
-        print(json.dumps({"items": ids}))
+        emit(args, {"items": ids})
     else:
         for item_id in ids:
             print(item_id)

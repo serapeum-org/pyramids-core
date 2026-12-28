@@ -40,6 +40,7 @@ from pyramids._cli_shared import (
     json_sanitize,
     refuse_existing,
     resolve_vector_driver,
+    split_pair,
 )
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.dataset import Dataset
@@ -92,24 +93,20 @@ def _needs_lazy_backend() -> Iterator[None]:
 
 
 def _parse_creation_options(pairs: list[str] | None) -> dict[str, str]:
-    """Parse repeated ``KEY=VALUE`` creation-option tokens into a mapping.
+    """Parse repeated `KEY=VALUE` creation-option tokens into a mapping.
 
     Args:
-        pairs: The raw ``--creation-option`` tokens (``None`` when not passed).
+        pairs: The raw `--creation-option` tokens (`None` when not passed).
 
     Returns:
-        dict[str, str]: The parsed options (empty when ``pairs`` is ``None``).
+        dict[str, str]: The parsed options (empty when `pairs` is `None`).
 
     Raises:
-        ValueError: A token is not of the form ``KEY=VALUE``.
+        ValueError: A token is not of the form `KEY=VALUE`.
     """
     options: dict[str, str] = {}
     for token in pairs or []:
-        key, sep, value = token.partition("=")
-        if not sep or not key:
-            raise ValueError(
-                f"bad creation option {token!r}; expected KEY=VALUE (e.g. COMPRESS=DEFLATE)."
-            )
+        key, value = split_pair(token, "--creation-option")
         options[key] = value
     return options
 

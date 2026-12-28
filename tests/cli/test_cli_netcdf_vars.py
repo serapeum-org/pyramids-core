@@ -94,7 +94,7 @@ class TestParsePairs:
 
     def test_bad_token_raises(self):
         """A token with no ``=`` is refused with a clear message."""
-        with pytest.raises(ValueError, match="expected KEY=VALUE"):
+        with pytest.raises(ValueError, match="--map expects OLD=NEW"):
             _parse_pairs(["noequals"])
 
 

@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import warnings
 
 import numpy as np
@@ -39,8 +38,8 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     require_matching_crs,
     resolve_vector_driver,
@@ -302,7 +301,7 @@ def _write_transect(args: argparse.Namespace, profile) -> None:
         )
     ]
     if args.json:
-        print(json.dumps(json_sanitize(records)))
+        emit(args, records)
     elif args.output.lower().endswith(".csv"):
         with open(args.output, "w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=["distance", "value", "x", "y"])
@@ -378,7 +377,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
         [None if np.isnan(value) else float(value) for value in row] for row in values
     ]
     if args.json:
-        print(json.dumps(json_sanitize({"values": rows})))
+        emit(args, {"values": rows})
     else:
         with open(args.output, "w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)

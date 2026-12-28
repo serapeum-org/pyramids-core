@@ -55,13 +55,13 @@ class TestParseKv:
 
     def test_parses_pairs(self):
         """NAME=VALUE tokens become a mapping; None is an empty mapping."""
-        assert _parse_kv(["a=1", "b=2"]) == {"a": "1", "b": "2"}
-        assert _parse_kv(None) == {}
+        assert _parse_kv(["a=1", "b=2"], "--data") == {"a": "1", "b": "2"}
+        assert _parse_kv(None, "--data") == {}
 
     def test_rejects_bad_token(self):
         """A token without '=' is a clean ValueError."""
         with pytest.raises(ValueError, match="NAME=VALUE"):
-            _parse_kv(["noequals"])
+            _parse_kv(["noequals"], "--data")
 
 
 class TestReadAll:

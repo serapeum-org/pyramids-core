@@ -3,7 +3,7 @@
 The top-level CLI (:mod:`pyramids.cli`) and the per-domain command groups
 (:mod:`pyramids.cli_vector`, :mod:`pyramids.cli_netcdf`, …) all need the same
 few primitives: the overwrite guard, the JSON non-finite scrubber, the
-quiet-aware informational printer, and the help sentences that read the same on
+quiet-aware informational printer, the `KEY=VALUE` splitter, and the help sentences that read the same on
 every verb (`HELP_*`). They live here — in a module that imports nothing from the
 CLI package — so the groups can share them without creating an import cycle with
 :mod:`pyramids.cli`.
@@ -148,6 +148,46 @@ def validate_index_pattern(pattern: str, **sample: object) -> None:
             f"--pattern {pattern!r} must include the {{i}} index placeholder so each "
             "item is written to a distinct path"
         )
+
+
+def split_pair(token: str, flag: str, form: str = "KEY=VALUE") -> tuple[str, str]:
+    """Split a `KEY=VALUE` command-line token at its first `=`.
+
+    The value may be empty and may contain `=`. What the value means, and whether an
+    empty one makes sense, is up to the command.
+
+    Args:
+        token: The token as the user typed it.
+        flag: The option it was given to, for the error message.
+        form: The shape the option documents, for the error message.
+
+    Returns:
+        tuple[str, str]: The text before and after the first `=`.
+
+    Raises:
+        ValueError: The token has no `=`, or nothing before it.
+
+    Examples:
+        - Only the first `=` separates:
+            ```python
+            >>> from pyramids._cli_shared import split_pair
+            >>> split_pair("units=a=b", "--tag")
+            ('units', 'a=b')
+
+            ```
+        - A token without `=` names the option and the shape it takes:
+            ```python
+            >>> split_pair("time", "--index", "DIM=N")
+            Traceback (most recent call last):
+                ...
+            ValueError: --index expects DIM=N, got 'time'
+
+            ```
+    """
+    key, separator, value = token.partition("=")
+    if not (key and separator):
+        raise ValueError(f"{flag} expects {form}, got {token!r}")
+    return key, value
 
 
 def require_matching_crs(left: Any, right: Any) -> None:

@@ -377,22 +377,22 @@ def _cmd_mesh_thin(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_where(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh where`` — mask the elements a comparison does not select.
+    """Handle `pyramids mesh where` — mask the elements a comparison does not select.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``cond``, ``other``, ``var``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `cond`, `other`, `var`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
     match = _COND_PATTERN.match(args.cond)
     cond_var = None if match is None else match.group("var")
     variable_name = _resolve_variable(mesh, cond_var or args.var)
-    cond = _build_condition(mesh, variable_name, args.cond)
     with map_lookup_errors():
+        cond = _build_condition(mesh, variable_name, args.cond)
         result = mesh.analysis.where(
             cond, other=args.other, variable_name=variable_name
         )

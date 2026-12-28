@@ -27,7 +27,6 @@ Deferred (no sensible one-shot file/stdout result, so intentionally not shipped)
 from __future__ import annotations
 
 import argparse
-import json
 
 import numpy as np
 
@@ -37,6 +36,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
+    emit,
     info_print,
     json_safe,
 )
@@ -195,16 +195,15 @@ def _cmd_read_overview_array(args: argparse.Namespace) -> int:
         ds.io.read_overview_array(band=args.band, overview_index=args.overview_index)
     )
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "shape": list(array.shape),
-                    "dtype": str(array.dtype),
-                    "min": json_safe(float(np.min(array))),
-                    "max": json_safe(float(np.max(array))),
-                    "mean": json_safe(float(np.mean(array))),
-                }
-            )
+        emit(
+            args,
+            {
+                "shape": list(array.shape),
+                "dtype": str(array.dtype),
+                "min": json_safe(float(np.min(array))),
+                "max": json_safe(float(np.max(array))),
+                "mean": json_safe(float(np.mean(array))),
+            },
         )
     else:
         geotransform = _scaled_geotransform(ds, array.shape[-2], array.shape[-1])
@@ -308,7 +307,7 @@ def _cmd_point(args: argparse.Namespace) -> int:
     )
     values = [json_safe(value) for value in sampled.reshape(-1).tolist()]
     if args.json:
-        print(json.dumps({"x": args.x, "y": args.y, "values": values}))
+        emit(args, {"x": args.x, "y": args.y, "values": values})
     else:
         print(f"{args.x},{args.y}: {values}")
     return 0

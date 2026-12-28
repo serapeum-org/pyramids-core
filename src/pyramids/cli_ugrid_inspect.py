@@ -20,7 +20,6 @@ call. Registered by :func:`add_ugrid_inspect_commands` onto the ``mesh`` sub-act
 from __future__ import annotations
 
 import argparse
-import json
 
 import geopandas as gpd
 import numpy as np
@@ -35,7 +34,6 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     mark_format_support,
     refuse_existing,
@@ -113,7 +111,7 @@ def _cmd_summary(args: argparse.Namespace) -> int:
         )
     records = frame.reset_index().to_dict(orient="records")
     if args.json:
-        print(json.dumps(json_sanitize({"summary": records})))
+        emit(args, {"summary": records})
     else:
         for record in records:
             print(record)
@@ -151,7 +149,7 @@ def _cmd_get(args: argparse.Namespace) -> int:
         variable = mesh[args.variable]
     payload = _describe_variable(variable)
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -170,7 +168,7 @@ def _cmd_keys(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     names = mesh.keys()
     if args.json:
-        print(json.dumps({"keys": names}))
+        emit(args, {"keys": names})
     else:
         for name in names:
             print(name)
@@ -189,7 +187,7 @@ def _cmd_items(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     payload = [_describe_variable(variable) for _, variable in mesh.items()]
     if args.json:
-        print(json.dumps(json_sanitize({"items": payload})))
+        emit(args, {"items": payload})
     else:
         for record in payload:
             print(record)
@@ -208,7 +206,7 @@ def _cmd_values(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     payload = [_describe_variable(variable) for variable in mesh.values()]
     if args.json:
-        print(json.dumps(json_sanitize({"values": payload})))
+        emit(args, {"values": payload})
     else:
         for record in payload:
             print(record)
@@ -228,7 +226,7 @@ def _cmd_mesh_dim_values(args: argparse.Namespace) -> int:
     values = mesh.get_dimension_values(args.dim)
     listed = None if values is None else np.asarray(values).tolist()
     if args.json:
-        print(json.dumps(json_sanitize({"dimension": args.dim, "values": listed})))
+        emit(args, {"dimension": args.dim, "values": listed})
     else:
         print(f"{args.dim}: {listed}")
     return 0
@@ -326,7 +324,7 @@ def _cmd_sparse_adjacency(args: argparse.Namespace) -> int:
         save_npz(args.output, matrix)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -356,7 +354,7 @@ def _cmd_connected_components(args: argparse.Namespace) -> int:
         np.save(args.output, labels)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -391,7 +389,7 @@ def _cmd_aspect_ratios(args: argparse.Namespace) -> int:
         np.save(args.output, scores)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -428,7 +426,7 @@ def _cmd_active_mask(args: argparse.Namespace) -> int:
     elif args.output:
         raise ValueError(f"variable {args.variable!r} has no active mask to write")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -461,7 +459,7 @@ def _cmd_masked_values(args: argparse.Namespace) -> int:
         np.save(args.output, values)
         info_print(args, f"wrote {args.output}")
     elif args.json:
-        print(json.dumps(payload))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")

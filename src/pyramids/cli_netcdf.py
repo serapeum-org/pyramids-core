@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 from typing import Any
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
@@ -75,7 +74,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
             "time_end": None if not time_var else time_var[-1],
         }
         if args.json:
-            print(json.dumps(payload))
+            emit(args, payload)
         else:
             for key, value in payload.items():
                 print(f"{key}: {value}")

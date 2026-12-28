@@ -133,7 +133,7 @@ pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEM
 crop every timestep to a mask or bbox
 
 ```text
-pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
+pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox MINX MINY MAXX MAXY) [--epsg EPSG] [--no-touch] [--overwrite] glob output
 ```
 
 | argument | | description |
@@ -145,7 +145,7 @@ pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEM
 |---|---|---|
 | `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
 | `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
-| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %Y.%m.%d), giving the stack a time axis |
 | `--mask` | optional | raster whose footprint crops the stack |
 | `--bbox` | optional | crop to this bounding box instead of a mask |
 | `--epsg` | optional | CRS of --bbox (default: the stack's own CRS) |
@@ -176,7 +176,7 @@ pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEM
 mosaic every timestep into one raster
 
 ```text
-pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
+pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox MINX MINY MAXX MAXY] [--bbox-crs BBOX_CRS] [--overwrite] glob output
 ```
 
 | argument | | description |
@@ -188,7 +188,7 @@ pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob ME
 |---|---|---|
 | `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
 | `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
-| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %Y.%m.%d), giving the stack a time axis |
 | `--method` | optional | overlap-resolution rule (default: last) (choices: `first`, `last`, `min`, `max`, `sum`, `count`, `mean`) |
 | `--nodata` | optional | no-data value for the mosaic (default: inherit from the timesteps) |
 | `--bbox` | optional | restrict the mosaic to this window |

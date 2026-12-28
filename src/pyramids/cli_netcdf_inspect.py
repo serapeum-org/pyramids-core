@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 from typing import Any, cast
 
 import numpy as np
@@ -21,9 +20,9 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_SRC_NETCDF,
+    emit,
     info_print,
     json_safe,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
 )
@@ -60,7 +59,7 @@ def _cmd_nc_summary(args: argparse.Namespace) -> int:
     with map_lookup_errors():
         frame = nc.summary(variables=args.vars or None)
     if args.json:
-        print(json.dumps(json_sanitize(frame.to_dict(orient="index"))))
+        emit(args, frame.to_dict(orient="index"))
     else:
         print(frame.to_string())
     return 0
@@ -77,7 +76,7 @@ def _cmd_nc_metadata(args: argparse.Namespace) -> int:
     """
     payload = _metadata_payload(NetCDFBase.read_file(args.file).refresh_metadata())
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         print(payload)
     return 0
@@ -95,7 +94,7 @@ def _cmd_nc_dim_values(args: argparse.Namespace) -> int:
     values = NetCDFBase.read_file(args.file).get_dimension_values(args.dim)
     listed = [] if values is None else [json_safe(v) for v in values.tolist()]
     if args.json:
-        print(json.dumps({"dim": args.dim, "values": listed}))
+        emit(args, {"dim": args.dim, "values": listed})
     elif values is None:
         print(f"{args.dim}: no coordinate values")
     else:
@@ -124,7 +123,7 @@ def _cmd_nc_time_values(args: argparse.Namespace) -> int:
     else:
         listed = nc.get_time_variable(var_name=args.var, time_format=args.format) or []
     if args.json:
-        print(json.dumps({"var": args.var, "values": listed}))
+        emit(args, {"var": args.var, "values": listed})
     else:
         print(f"{args.var}: {listed}")
     return 0
@@ -191,7 +190,7 @@ def _cmd_nc_curvilinear_coords(args: argparse.Namespace) -> int:
     coords = target.curvilinear_coords()
     if coords is None:
         if args.json:
-            print(json.dumps({"variable": args.var, "curvilinear": False}))
+            emit(args, {"variable": args.var, "curvilinear": False})
         else:
             print(f"{args.var or '<default>'}: not curvilinear (regular 1-D-axis grid)")
     else:
@@ -201,15 +200,14 @@ def _cmd_nc_curvilinear_coords(args: argparse.Namespace) -> int:
             np.savez(args.output, lon=lon, lat=lat)
             info_print(args, f"wrote {args.output}")
         elif args.json:
-            print(
-                json.dumps(
-                    {
-                        "variable": args.var,
-                        "curvilinear": True,
-                        "lon_shape": list(lon.shape),
-                        "lat_shape": list(lat.shape),
-                    }
-                )
+            emit(
+                args,
+                {
+                    "variable": args.var,
+                    "curvilinear": True,
+                    "lon_shape": list(lon.shape),
+                    "lat_shape": list(lat.shape),
+                },
             )
         else:
             print(

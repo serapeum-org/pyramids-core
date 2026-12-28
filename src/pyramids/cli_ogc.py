@@ -25,6 +25,7 @@ from pyramids._cli_shared import (
     refuse_existing,
     resolve_vector_driver,
 )
+from pyramids.base._bbox import Bbox
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.ogc import OgcOutput, OgcService, OgcWindow
@@ -63,7 +64,7 @@ def _service(args: argparse.Namespace) -> OgcService:
     return OgcService(args.endpoint, **_given(auth=auth, timeout=args.timeout))
 
 
-def _bbox(corners: Sequence[float]) -> tuple[float, float, float, float]:
+def _bbox(corners: Sequence[float]) -> Bbox:
     """Return the four numbers of `--bbox` as the readers take them.
 
     Args:

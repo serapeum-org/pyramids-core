@@ -24,7 +24,6 @@ CLI (handlers raise; :func:`pyramids.cli.main` reports).
 from __future__ import annotations
 
 import argparse
-import json
 from typing import Any
 
 import geopandas as gpd
@@ -35,8 +34,8 @@ from pyramids._cli_shared import (
     HELP_LAYER,
     HELP_OVERWRITE,
     HELP_SRC_VECTOR,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
     require_matching_crs,
@@ -108,7 +107,7 @@ def _emit_series(args: argparse.Namespace, series: Any, label: str) -> None:
         label: The measurement name used in the plain summary.
     """
     if args.json:
-        print(json.dumps(json_sanitize(series.tolist())))
+        emit(args, series.tolist())
     else:
         print(_series_summary(series, label))
 
@@ -544,7 +543,7 @@ def _cmd_vector_get_coordinates(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src)
     frame = fc.get_coordinates()
     if args.json:
-        print(json.dumps(json_sanitize(frame.to_dict(orient="list"))))
+        emit(args, frame.to_dict(orient="list"))
     else:
         refuse_existing(args.dst, args.overwrite)
         frame.to_csv(args.dst, index=False)

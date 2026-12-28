@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 from typing import Any
 
 from pyramids._cli_shared import (
@@ -24,8 +23,8 @@ from pyramids._cli_shared import (
     HELP_LAYER,
     HELP_OVERWRITE,
     HELP_SRC_VECTOR,
+    emit,
     info_print,
-    json_sanitize,
     map_lookup_errors,
     refuse_existing,
 )
@@ -66,7 +65,7 @@ def _cmd_vector_feature_count(args: argparse.Namespace) -> int:
     with map_lookup_errors():
         count = FeatureCollection.feature_count(args.src, layer=args.layer)
     if args.json:
-        print(json.dumps(json_sanitize({"path": args.src, "features": count})))
+        emit(args, {"path": args.src, "features": count})
     else:
         print(count)
     return 0
@@ -85,7 +84,7 @@ def _cmd_vector_feature_info(args: argparse.Namespace) -> int:
         info = FeatureCollection.feature_info(args.src, layer=args.layer)
     payload = _info_payload(info)
     if args.json:
-        print(json.dumps(json_sanitize(payload)))
+        emit(args, payload)
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
@@ -103,7 +102,7 @@ def _cmd_vector_list_layers(args: argparse.Namespace) -> int:
     """
     layers = FeatureCollection.list_layers(args.src)
     if args.json:
-        print(json.dumps(json_sanitize({"layers": layers})))
+        emit(args, {"layers": layers})
     else:
         for layer in layers:
             print(layer)
@@ -123,7 +122,7 @@ def _cmd_vector_estimate_utm(args: argparse.Namespace) -> int:
     crs = fc.estimate_utm_crs()
     epsg = crs.to_epsg()
     if args.json:
-        print(json.dumps(json_sanitize({"epsg": epsg, "crs": str(crs)})))
+        emit(args, {"epsg": epsg, "crs": str(crs)})
     else:
         print(epsg if epsg is not None else str(crs))
     return 0
@@ -141,7 +140,7 @@ def _cmd_vector_is_valid_reason(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     reasons = fc.is_valid_reason()
     if args.json:
-        print(json.dumps(json_sanitize({"reasons": reasons.tolist()})))
+        emit(args, {"reasons": reasons.tolist()})
     else:
         print(reasons.to_string())
     return 0
@@ -201,7 +200,7 @@ def _cmd_vector_count(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     counts = getattr(fc, args.count_method)()
     if args.json:
-        print(json.dumps(json_sanitize({args.count_key: counts.tolist()})))
+        emit(args, {args.count_key: counts.tolist()})
     else:
         print(counts.to_string())
     return 0
@@ -231,7 +230,7 @@ def _cmd_vector_schema(args: argparse.Namespace) -> int:
     schema = dict(fc.schema)
     schema["crs"] = None if schema.get("crs") is None else str(schema["crs"])
     if args.json:
-        print(json.dumps(json_sanitize(schema)))
+        emit(args, schema)
     else:
         for key, value in schema.items():
             print(f"{key}: {value}")

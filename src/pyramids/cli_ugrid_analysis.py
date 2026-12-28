@@ -26,7 +26,6 @@ keep their own faster verbs), and `curvefit --model` selects a
 from __future__ import annotations
 
 import argparse
-import json
 from typing import Any
 
 import geopandas as gpd
@@ -79,7 +78,7 @@ def _emit_records(args: argparse.Namespace, frame: pd.DataFrame) -> None:
     else:
         records = json_sanitize(frame.to_dict(orient="records"))
         if args.json:
-            print(json.dumps(records))
+            emit(args, records)
         else:
             for record in records:
                 print(record)
