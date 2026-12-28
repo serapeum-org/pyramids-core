@@ -2911,6 +2911,11 @@ def from_point(
     )
 
 
+#: Steps in which a line is followed to see how far its longitude moves. An edge is long, and
+#: followed at all, when it is longer than one such step along the longest side of its outline.
+_LINE_STEPS = 16
+
+
 def _bbox_ring(bbox: Sequence[float]) -> dict[str, Any]:
     """Return a closed GeoJSON Polygon ring for `[minx, miny, maxx, maxy]`."""
     minx, miny, maxx, maxy = bbox
@@ -3123,16 +3128,48 @@ def _shift_lon(geom: Any, offset: float) -> Any:
     )
 
 
+def _whole_turns(degrees: np.ndarray) -> np.ndarray:
+    """Round to the nearest multiple of 360, with 0 for a value that is not known."""
+    return 360.0 * np.round(np.nan_to_num(degrees) / 360.0)
+
+
+def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.ndarray:
+    """How far the longitude moves along straight lines in a native CRS.
+
+    The longitudes of two points say where a line begins and ends, but not which way
+    around the globe it runs, nor whether it goes more than halfway. So each line is
+    followed in steps that are short enough to go the shorter way.
+
+    Args:
+        starts: The `(n, 2)` first points, in the native CRS.
+        ends: The `(n, 2)` last points.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        The degrees of each line, positive to the east. `nan` when a point of the line
+        is outside the projection's domain.
+    """
+    steps = np.linspace(0.0, 1.0, _LINE_STEPS + 1)[:, None]
+    lines = starts[:, None] + steps * (ends - starts)[:, None]
+    lonlat = _transform_to_4326(lines.reshape(-1, 2).tolist(), epsg, 9)
+    # Reshaped before it is indexed, for the outline without a line to follow.
+    lons = np.reshape(lonlat, (len(starts), len(steps), 2))[..., 0]
+    # Such a point comes back as `inf` or `nan`, which says nothing about the line.
+    lons[~np.isfinite(lons)] = np.nan
+    lons = np.unwrap(lons, period=360.0, axis=1)
+    return lons[:, -1] - lons[:, 0]
+
+
 def _seam_turns(
     points: np.ndarray, lons: np.ndarray, ring_ends: np.ndarray, epsg: int
 ) -> np.ndarray:
     """The whole turns that make the longitudes of an outline run on across the antimeridian.
 
     Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
-    +/-180 to the other. Two vertices that are far apart in longitude are then either
-    joined across the antimeridian or the long way round, and their longitudes cannot
-    tell which. The outline is continuous in the native CRS, so the point halfway along
-    the edge does: joined the long way round, its longitude lies between the other two.
+    +/-180 to the other. The outline is continuous in the native CRS, so a jump is undone
+    by the whole turns that bring it to what its edge really travels. A short edge goes
+    the shorter way. A long one is followed by :func:`_longitude_travelled`, because it
+    can cover more than half the globe.
 
     The rings are followed as one path, with a straight line from each to the next. That
     puts holes and separate parts on the same turn as the ring before them.
@@ -3148,26 +3185,17 @@ def _seam_turns(
         not cross the antimeridian, and when a ring goes once around a pole: following
         that one ends a whole turn from where it began, so it cannot be cut anywhere.
     """
-    turns = np.zeros(len(lons))
-    jumps = np.diff(lons)
-    # A quarter turn is far more than two neighbours of an ordinary outline are apart,
-    # and well below the 180 degrees from which the shorter way is the wrong one.
-    far = np.flatnonzero(np.abs(jumps) > 90.0)
-    if far.size:
-        halfway = (points[far] + points[far + 1]) / 2.0
-        middle = np.array(_transform_to_4326(halfway.tolist(), epsg, 9))[:, 0]
-        low, high = (
-            np.minimum(lons[far], lons[far + 1]),
-            np.maximum(lons[far], lons[far + 1]),
-        )
-        # A point outside the projection's domain comes back as `inf` or `nan`, which says
-        # nothing about the edge.
-        across = np.isfinite(middle) & ~((low < middle) & (middle < high))
-        turns[far + 1] = np.where(across, -360.0 * np.sign(jumps[far]), 0.0)
-        turns = np.cumsum(turns)
-        ring_starts = np.concatenate([[0], ring_ends[:-1]])
-        if (turns[ring_starts] != turns[ring_ends - 1]).any():
-            turns = np.zeros(len(lons))
+    jumps = np.diff(np.where(np.isfinite(lons), lons, np.nan))
+    travelled = np.zeros(len(jumps))
+    lengths = np.hypot(*np.diff(points, axis=0).T)
+    long = np.flatnonzero(lengths > np.ptp(points, axis=0).max() / _LINE_STEPS)
+    travelled[long] = np.nan_to_num(
+        _longitude_travelled(points[long], points[long + 1], epsg)
+    )
+    turns = np.concatenate([[0.0], np.cumsum(_whole_turns(travelled - jumps))])
+    ring_starts = np.concatenate([[0], ring_ends[:-1]])
+    if (turns[ring_starts] != turns[ring_ends - 1]).any():
+        turns = np.zeros(len(lons))
     return turns
 
 

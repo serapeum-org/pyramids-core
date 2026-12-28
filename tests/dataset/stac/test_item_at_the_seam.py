@@ -18,6 +18,9 @@ GAP = np.nan
 FULL = [[1] * 5] * 2
 #: Easting of the 180 degree meridian in EPSG:3832.
 SEAM_3832 = 3339584.7237979
+#: Ten degrees of longitude in EPSG:3832, which is centred on 150 E.
+TEN_3832 = 1113194.9079327358
+WIDE = {columns: [[1] * columns] * 2 for columns in (28, 34, 36)}
 
 #: West edge, north edge, cell size, EPSG code, cells, and the west and east of the right bbox.
 RASTERS = {
@@ -41,6 +44,33 @@ RASTERS = {
     "global-0-to-360": (0.0, 90.0, 60.0, 4326, [[1] * 6] * 3, -180.0, 180.0),
     "global-centred-cells": (-0.5, 90.0, 60.0, 4326, [[1] * 6] * 3, -180.0, 180.0),
     "0-to-360-without-europe": (20.0, 60.0, 40.0, 4326, [[1] * 8] * 3, 20.0, -20.0),
+    "pacific-280-wide": (
+        -14 * TEN_3832,
+        TEN_3832,
+        TEN_3832,
+        3832,
+        WIDE[28],
+        10.0,
+        -70.0,
+    ),
+    "pacific-340-wide": (
+        -17 * TEN_3832,
+        TEN_3832,
+        TEN_3832,
+        3832,
+        WIDE[34],
+        -20.0,
+        -40.0,
+    ),
+    "pacific-global": (
+        -18 * TEN_3832,
+        TEN_3832,
+        TEN_3832,
+        3832,
+        WIDE[36],
+        -180.0,
+        180.0,
+    ),
 }
 #: Rasters whose items were right already, and have to stay as they are.
 AWAY = {
