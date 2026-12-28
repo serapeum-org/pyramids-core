@@ -52,7 +52,7 @@ import numpy as np
 import shapely
 from osgeo import osr
 from pyproj import Transformer
-from shapely.geometry import MultiPolygon, box, mapping, shape
+from shapely.geometry import MultiPolygon, Polygon, box, mapping, shape
 
 from pyramids.base._artifacts import artifact_dir
 from pyramids.base._bbox import Bbox, split_lon_interval
@@ -3031,9 +3031,7 @@ def _footprint_4326(
     else:
         corners = _native_bbox_ring(native_bbox)
         ring = np.asarray(_transform_to_4326(corners, int(epsg), precision))
-        ring[:, 0] += _seam_turns(
-            np.asarray(corners), ring[:, 0], np.array([len(ring)]), int(epsg)
-        )
+        ring[:, 0] += _seam_turns(Polygon(corners), ring[:, 0], int(epsg))
         points = [
             [round(lon, precision), round(lat, precision)] for lon, lat in ring.tolist()
         ]
@@ -3130,7 +3128,8 @@ def _shift_lon(geom: Any, offset: float) -> Any:
 
 def _whole_turns(degrees: np.ndarray) -> np.ndarray:
     """Round to the nearest multiple of 360, with 0 for a value that is not known."""
-    return 360.0 * np.round(np.nan_to_num(degrees) / 360.0)
+    turns: np.ndarray = 360.0 * np.round(np.nan_to_num(degrees) / 360.0)
+    return turns
 
 
 def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.ndarray:
@@ -3157,12 +3156,11 @@ def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.
     # Such a point comes back as `inf` or `nan`, which says nothing about the line.
     lons[~np.isfinite(lons)] = np.nan
     lons = np.unwrap(lons, period=360.0, axis=1)
-    return lons[:, -1] - lons[:, 0]
+    travelled: np.ndarray = lons[:, -1] - lons[:, 0]
+    return travelled
 
 
-def _seam_turns(
-    points: np.ndarray, lons: np.ndarray, ring_ends: np.ndarray, epsg: int
-) -> np.ndarray:
+def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray:
     """The whole turns that make the longitudes of an outline run on across the antimeridian.
 
     Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
@@ -3171,13 +3169,9 @@ def _seam_turns(
     the shorter way. A long one is followed by :func:`_longitude_travelled`, because it
     can cover more than half the globe.
 
-    The rings are followed as one path, with a straight line from each to the next. That
-    puts holes and separate parts on the same turn as the ring before them.
-
     Args:
-        points: The `(n, 2)` vertices in the native CRS, ring after ring.
-        lons: Their longitudes, each within one turn.
-        ring_ends: The index after the last vertex of each ring.
+        native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
+        lons: The longitudes of its vertices, each within one turn.
         epsg: The EPSG code of the native CRS.
 
     Returns:
@@ -3185,17 +3179,69 @@ def _seam_turns(
         not cross the antimeridian, and when a ring goes once around a pole: following
         that one ends a whole turn from where it began, so it cannot be cut anywhere.
     """
-    jumps = np.diff(np.where(np.isfinite(lons), lons, np.nan))
-    travelled = np.zeros(len(jumps))
+    points = shapely.get_coordinates(native)
+    rings, polygons = shapely.get_rings(shapely.get_parts(native), return_index=True)
+    sizes = shapely.get_num_coordinates(rings)
+    firsts = np.cumsum(sizes) - sizes
+    lons = np.where(np.isfinite(lons), lons, np.nan)
+
     lengths = np.hypot(*np.diff(points, axis=0).T)
-    long = np.flatnonzero(lengths > np.ptp(points, axis=0).max() / _LINE_STEPS)
-    travelled[long] = np.nan_to_num(
-        _longitude_travelled(points[long], points[long + 1], epsg)
+    long = lengths > np.ptp(points, axis=0).max() / _LINE_STEPS
+    # The step from one ring to the next is not an edge.
+    long[firsts[1:] - 1] = False
+    edges = np.flatnonzero(long)
+    travelled = np.zeros(len(lengths))
+    travelled[edges] = np.nan_to_num(
+        _longitude_travelled(points[edges], points[edges + 1], epsg)
     )
-    turns = np.concatenate([[0.0], np.cumsum(_whole_turns(travelled - jumps))])
-    ring_starts = np.concatenate([[0], ring_ends[:-1]])
-    if (turns[ring_starts] != turns[ring_ends - 1]).any():
+    turns = np.append(0.0, np.cumsum(_whole_turns(travelled - np.diff(lons))))
+    turns -= np.repeat(turns[firsts], sizes)
+
+    if turns[firsts + sizes - 1].any():
         turns = np.zeros(len(lons))
+    else:
+        turns += np.repeat(
+            _ring_turns(points, lons + turns, firsts, polygons, epsg), sizes
+        )
+    return turns
+
+
+def _ring_turns(
+    points: np.ndarray,
+    lons: np.ndarray,
+    firsts: np.ndarray,
+    polygons: np.ndarray,
+    epsg: int,
+) -> np.ndarray:
+    """The whole turns that bring the rings of an outline together.
+
+    Each ring runs on by itself, from the longitude that its first vertex happens to
+    have. A gap belongs inside its polygon, so it goes to the turn on which its middle is
+    nearest to that of the polygon. Separate polygons are placed by a straight line from
+    the first one.
+
+    Args:
+        points: The vertices of all rings in the native CRS.
+        lons: Their longitudes, which run on within a ring.
+        firsts: The index of the first vertex of each ring.
+        polygons: The number of the polygon that each ring belongs to. The first ring of
+            a polygon is its shell.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        What to add to the longitudes of each ring, a multiple of 360.
+    """
+    shells = np.flatnonzero(np.diff(polygons, prepend=-1))
+    starts = firsts[shells]
+    travelled = _longitude_travelled(
+        np.repeat(points[:1], len(starts), axis=0), points[starts], epsg
+    )
+    placed = _whole_turns(travelled - (lons[starts] - lons[0]))
+    middles = (np.fmin.reduceat(lons, firsts) + np.fmax.reduceat(lons, firsts)) / 2.0
+    # A shell is zero turns away from itself, so this holds for shells and gaps alike.
+    turns: np.ndarray = placed[polygons] + _whole_turns(
+        middles[shells][polygons] - middles
+    )
     return turns
 
 
@@ -3210,13 +3256,7 @@ def _run_on_across_seam(native: Any, lonlat: Any, epsg: int) -> Any:
     Returns:
         `lonlat` itself when it does not cross the antimeridian.
     """
-    rings = shapely.get_rings(shapely.get_parts(native))
-    turns = _seam_turns(
-        shapely.get_coordinates(native),
-        shapely.get_coordinates(lonlat)[:, 0],
-        np.cumsum(shapely.get_num_coordinates(rings)),
-        epsg,
-    )
+    turns = _seam_turns(native, shapely.get_coordinates(lonlat)[:, 0], epsg)
     if turns.any():
         lonlat = shapely.transform(
             lonlat, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
@@ -3331,9 +3371,12 @@ def _whole_turn(geom: Any) -> Any:
     Returns:
         The same area with longitudes in `[-180, 180]`, as one polygon where it joins up.
     """
-    _, south, _, north = geom.bounds
+    _, south, east, north = geom.bounds
     domain = box(-180.0, south - 1.0, 180.0, north + 1.0)
-    turned = [_shift_lon(geom, offset).intersection(domain) for offset in (0.0, -360.0)]
+    turned = [
+        _shift_lon(geom, -360.0 * turn).intersection(domain)
+        for turn in range(math.ceil((east + 180.0) / 360.0))
+    ]
     parts = [part for piece in turned for part in _polygon_parts(piece)]
     return shapely.union_all(parts)
 

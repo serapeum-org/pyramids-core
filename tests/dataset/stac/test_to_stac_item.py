@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 import pytest
 from osgeo import gdal
-from shapely.geometry import shape
+from shapely.geometry import Polygon, shape
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection, _stac
@@ -1116,9 +1116,9 @@ class TestSeamTurnsNonFinite:
             "_transform_to_4326",
             lambda points, *_: [(halfway, 0.0)] * len(points),
         )
-        points = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]])
+        outline = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
         lons = np.array([-20.0, 100.0, 100.0, -20.0])
-        assert not _seam_turns(points, lons, np.array([4]), 32660).any()
+        assert not _seam_turns(outline, lons, 32660).any()
 
     def test_a_non_finite_bbox_is_returned_as_it_is(self):
         """A footprint with an infinite edge has no width to compare with a whole turn."""

@@ -186,3 +186,23 @@ def test_a_gap_close_to_a_long_edge_can_be_cut():
     assert item["bbox"][0] > item["bbox"][2]
     assert shape(item["geometry"]).is_valid
     assert not _cells_inside(raster, item)[1, 9]
+
+
+@pytest.mark.parametrize("centre", [90, 180, -120, 0])
+def test_a_gap_in_a_swath_around_the_pole_stays_empty(centre):
+    """The gap is on the same turn as the swath, whichever side of the pole it lies on.
+
+    Test scenario:
+        A ring of data around the south pole that is open between 60 W and 30 W, with a gap
+        around one longitude. Nothing is published as covered inside the gap.
+    """
+    y, x = np.indices((80, 80)) * -1.0
+    x, y = (-x - 39.5) * 25000.0, (y + 39.5) * 25000.0
+    radius, lon = np.hypot(x, y), np.degrees(np.arctan2(x, y))
+    swath = (radius > 5e5) & (radius < 9.5e5) & ~((lon > -60) & (lon < -30))
+    away = np.abs((lon - centre + 180.0) % 360.0 - 180.0)
+    gap = swath & (away < 5) & (radius > 6.5e5) & (radius < 8e5)
+    raster = _raster(-1e6, 1e6, 25000.0, 3031, np.where(swath & ~gap, 1.0, GAP))
+    inside = _cells_inside(raster, _item(raster, "densified"))
+    assert gap.sum() > 20
+    assert (inside == (swath & ~gap)).all()
