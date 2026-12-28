@@ -37,7 +37,8 @@ that it returned what its caller asked for.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
@@ -896,6 +897,31 @@ def _no_driver_message(path: str | Path, type_label: str, builtin: str) -> str:
     return "\n".join(lines)
 
 
+@contextmanager
+def _pointing_at_the_builtin(cls: type, applies: bool) -> Iterator[None]:
+    """Add the built-in reader to the error of a plugin that did not read a file.
+
+    A plugin that claims a file is asked first, and can still fail on it or return another type. The
+    built-in reader may read that file, and only a caller who knows its name can ask for it.
+
+    Args:
+        cls: The class the entry point returns, named in the call.
+        applies: Whether there is such a reader for this file and the caller named no driver.
+
+    Raises:
+        UnsupportedMeshFormatError: The error of the plugin, with the way out if one applies.
+    """
+    try:
+        yield
+    except UnsupportedMeshFormatError as error:
+        if not applies:
+            raise
+        raise UnsupportedMeshFormatError(
+            f"{error} pyramids' own reader may read the file: "
+            f"{cls.__name__}.read_file(path, driver='ugrid')."
+        ) from error
+
+
 def _read_through_builtin(
     builtin: Callable[[str | Path, str | None], _MeshObject],
     path: str | Path,
@@ -1005,14 +1031,21 @@ def _read_object_through_driver(
     if selected is None:
         selected = _netcdf_fallback_driver(path, driver, cls.__name__)
     if selected is not None:
-        result = _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
+        applies = builtin is not None and native and driver is None
+        with _pointing_at_the_builtin(cls, applies):
+            result = _read_through_driver(
+                selected, path, mesh_name, cls, lazy, **options
+            )
     elif Path(path).is_dir():
         raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
     elif builtin is None:
         reason = f"is not a route to {type_label}: it builds a 1D or a 2D mesh."
         raise UnsupportedMeshFormatError(_no_driver_message(path, type_label, reason))
     elif not native:
-        reason = f"reads {type_label} from a NetCDF file only."
+        reason = (
+            f"is tried on a NetCDF suffix only. If this is a NetCDF file, name that reader: "
+            f"{cls.__name__}.read_file(path, driver='ugrid')."
+        )
         raise UnsupportedMeshFormatError(_no_driver_message(path, type_label, reason))
     else:
         result = _read_through_builtin(

@@ -428,11 +428,25 @@ class TestMesh1dReadFile:
         assert Mesh1d.read_file(tmp_path / "river.nc").n_node == 2
         assert Mesh1d.read_file(tmp_path / "river.nc", driver="ugrid").n_node == 3
 
+    def test_a_plugin_that_fails_leaves_a_way_to_the_built_in_reader(
+        self, tmp_path, registered
+    ):
+        """A plugin can take a file of pyramids and not read it. The error names the reader that does."""
+        registered(_Plugin(dataset=True))
+        _river().io.to_file(tmp_path / "river.nc")
+        with pytest.raises(UnsupportedMeshFormatError) as caught:
+            Mesh1d.read_file(tmp_path / "river.nc")
+        assert "'plugin1d' driver read" in str(caught.value)
+        assert "driver='ugrid'" in str(caught.value)
+        with pytest.raises(UnsupportedMeshFormatError) as named:
+            Mesh1d.read_file(tmp_path / "river.nc", driver="plugin1d")
+        assert "driver='ugrid'" not in str(named.value)
+
     def test_an_unusual_suffix_needs_the_name(self, tmp_path):
         """Only a NetCDF suffix is tried by default, but any file by name."""
         _river().io.to_file(tmp_path / "river.nc")
         renamed = (tmp_path / "river.nc").rename(tmp_path / "river.dat")
-        with pytest.raises(UnsupportedMeshFormatError, match="NetCDF file only"):
+        with pytest.raises(UnsupportedMeshFormatError, match="driver='ugrid'"):
             Mesh1d.read_file(renamed)
         assert Mesh1d.read_file(renamed, driver="ugrid").n_node == 3
 
