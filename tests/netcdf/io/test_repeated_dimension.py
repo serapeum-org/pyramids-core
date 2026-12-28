@@ -38,7 +38,7 @@ from shapely.geometry import Point, box
 # isort: on
 from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf import NetCDF, NetCDFBase
+from pyramids.netcdf import ExtraDimensions, NetCDF, NetCDFBase
 from pyramids.netcdf._mdim import repeated_dimension
 
 pytestmark = pytest.mark.core
@@ -182,6 +182,38 @@ OPERATIONS: dict[str, Callable[[Any], Any]] = {
 }
 
 
+def _rebuilt(result: Any) -> np.ndarray:
+    """The values of `v` in what an operation built, a variable or a container."""
+    return (result if result._is_subset else result.get_variable("v")).read_array()
+
+
+def _through_a_file(variable: Any) -> np.ndarray:
+    """The values of the variable after it was saved to a `.nc` file."""
+    path = str(Path(tempfile.mkdtemp()) / "out.nc")
+    variable.to_file(path)
+    return _rebuilt(NetCDF.read_file(path))
+
+
+#: What builds a new container, from a variable that has a `t` dimension (#2102).
+REBUILDS: dict[str, Callable[[Any], Any]] = {
+    "cumsum": lambda v: _rebuilt(v.cumsum("t")),
+    "diff": lambda v: _rebuilt(v.diff("t")),
+    "shift": lambda v: _rebuilt(v.shift("t")),
+    "pad": lambda v: _rebuilt(v.pad(t=1)),
+    "reduce": lambda v: _rebuilt(v.reduce("t", "mean")),
+    "to a .nc file": _through_a_file,
+}
+#: The same, on the whole file. It needs a grid: an ordinary file without one is refused too.
+ON_THE_GRID: dict[str, Callable[[Any], Any]] = {
+    "isel of the file": lambda v: _rebuilt(v._parent_nc.isel(t=1)),
+    "cumsum of the file": lambda v: _rebuilt(v._parent_nc.cumsum("t")),
+    "reduce of the file": lambda v: _rebuilt(v._parent_nc.reduce("t", "max")),
+    "to_crs of the file": lambda v: _rebuilt(v._parent_nc.to_crs(3857)),
+    "resample of the file": lambda v: _rebuilt(v._parent_nc.resample(1.0)),
+    "crop of the file": lambda v: _rebuilt(v._parent_nc.crop(AREA)),
+}
+
+
 def _compare(paths: list[str], name: str, operations: list[str]) -> None:
     """Run in the child: print each operation before it runs, then whether the two files agree."""
     warnings.simplefilter("ignore")
@@ -194,9 +226,12 @@ def _compare(paths: list[str], name: str, operations: list[str]) -> None:
                 # The twin is read as the in-memory raster these operations always end up with, so
                 # that what is compared is the values and not how each one reads a view.
                 variable._materialize_md_view()
-            answers.append(np.asarray(OPERATIONS[operation](variable)))
+            answers.append(np.asarray(EVERYTHING[operation](variable)))
         same = np.array_equal(*answers, equal_nan=answers[0].dtype.kind == "f")
         print(json.dumps(["done", operation, bool(same)]), flush=True)
+
+
+EVERYTHING = {**OPERATIONS, **REBUILDS, **ON_THE_GRID}
 
 
 def _python(*arguments: Any) -> subprocess.CompletedProcess[str]:
@@ -269,6 +304,61 @@ def test_every_layout_can_be_read(repeated, twin, plane, tmp_path):
     ]
     name = "g/v" if plane == "nested" else "v"
     assert _run_child(paths, name, list(READS)) == dict.fromkeys(READS, True)
+
+
+@pytest.mark.parametrize(
+    "repeated, twin, operations",
+    [
+        ("t k k lat lon", "t k j lat lon", [*REBUILDS, *ON_THE_GRID]),
+        ("t p p", "t p q", list(REBUILDS)),
+        ("t p q p", "t p q r", list(REBUILDS)),
+    ],
+    ids=["two-bands", "the-plane", "a-band-and-a-column"],
+)
+def test_a_container_can_be_built(repeated, twin, operations, tmp_path):
+    """Each raised `A dimension with same name already exists`, or refused the raster's axes."""
+    paths = [
+        _write(tmp_path / "repeated.nc", tuple(repeated.split())),
+        _write(tmp_path / "twin.nc", tuple(twin.split())),
+    ]
+    assert _run_child(paths, "v", operations) == dict.fromkeys(operations, True)
+
+
+def _dimensions(path: Path) -> list[str]:
+    """The names of the dimensions of `v` in a file."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    return [dim.GetName() for dim in root.OpenMDArray("v").GetDimensions()]
+
+
+def test_a_saved_variable_uses_its_dimension_twice(tmp_path):
+    """One `k` of 3, not a second dimension under another name."""
+    path = _write(tmp_path / "repeated.nc", ("t", "k", "k", "lat", "lon"))
+    variable = NetCDF.read_file(path).get_variable("v")
+    variable.to_file(str(tmp_path / "saved.nc"))
+    assert _dimensions(tmp_path / "saved.nc") == ["t", "k", "k", "y", "x"]
+    summed = variable.cumsum("t")
+    assert summed._band_dim_names == ("t", "k", "k")
+    assert summed._band_dim_sizes == (2, 3, 3)
+
+
+@pytest.mark.parametrize("second", [[4.0, 5.0, 6.0], [1.0, 2.0]])
+def test_one_name_for_two_axes_that_differ_is_refused(second):
+    """A dimension has one length and one set of coordinates."""
+    with pytest.raises(ValueError, match="'k' is given twice"):
+        NetCDF.from_array(
+            np.zeros((3, len(second), 4, 5)),
+            geo_ref=OTHER_GRID,
+            dims=ExtraDimensions(dims=[("k", [1.0, 2.0, 3.0]), ("k", second)]),
+        )
+
+
+def test_a_step_of_one_of_the_two_leaves_axes_that_differ(tmp_path):
+    """`isel` takes from the first `k`, so the two are no longer one dimension."""
+    path = _write(tmp_path / "repeated.nc", ("t", "k", "k", "lat", "lon"))
+    one = NetCDF.read_file(path).get_variable("v").isel(k=0)
+    assert one._band_dim_sizes == (2, 1, 3)
+    with pytest.raises(ValueError, match="'k' is given twice"):
+        one.cumsum("t")
 
 
 def test_the_averaging_kernel_of_the_omi_file(tmp_path):

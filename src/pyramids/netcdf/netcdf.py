@@ -9464,6 +9464,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # (tests/netcdf/selection/test_weighted_edges.py).
         if spatial_names is not None and not NetCDFBase._same_grid(source, arr, geo):
             spatial_names = None
+        # The raster axes need a name each that no band axis has. A variable that repeats a
+        # dimension may not have two, and its raster axes are then `y` / `x`.
+        if spatial_names is not None and len({*spatial_names, *band_names}) < 2 + len(
+            set(band_names)
+        ):
+            spatial_names = None
         if time_attrs is not None:
             dim_attrs = NetCDFBase._cf_axis_attributes(time_attrs)
         if dim_attrs:

@@ -1540,16 +1540,18 @@ def _resolve_explicit_extra_dims(
     extra_dim_values: list | None,
     expected: int,
 ) -> list[tuple[str, list]]:
-    """Normalise the explicit ``extra_dims`` list-of-pairs path.
+    """Normalise the explicit `extra_dims` list-of-pairs path.
 
-    Validates it is not combined with the legacy ``extra_dim_values``, that its
-    length matches the non-spatial axis count, and that each per-dim ``values``
-    matches the corresponding ``arr.shape[i]`` (filling ``None`` with integer
-    indices). Helper of :func:`_resolve_extra_dims`.
+    Validates it is not combined with the legacy `extra_dim_values`, that its
+    length matches the non-spatial axis count, and that each per-dim `values`
+    matches the corresponding `arr.shape[i]` (filling `None` with integer
+    indices). Two axes may have one name, as in a kernel on `(time, level, level)`,
+    when they are the same dimension. Helper of :func:`_resolve_extra_dims`.
 
     Raises:
         ValueError: On mutual-exclusion, length-mismatch, or per-dim
-            value-length-mismatch (see :func:`_resolve_extra_dims`).
+            value-length-mismatch (see :func:`_resolve_extra_dims`), or when two axes of one name
+            differ in length or coordinates.
     """
     if extra_dim_values is not None:
         raise ValueError(
@@ -1563,6 +1565,9 @@ def _resolve_explicit_extra_dims(
         )
     resolved: list[tuple[str, list]] = []
     for i, (name, values) in enumerate(extra_dims):
+        shared = next((held for held_name, held in resolved if held_name == name), None)
+        if shared is not None and len(shared) != int(arr.shape[i]):
+            raise _one_name_for_two(name)
         if values is None:
             values = list(range(int(arr.shape[i])))
         elif len(values) != int(arr.shape[i]):
@@ -1572,8 +1577,19 @@ def _resolve_explicit_extra_dims(
             )
         else:
             values = list(values)
+        if shared is not None and shared != values:
+            raise _one_name_for_two(name)
         resolved.append((name, values))
     return resolved
+
+
+def _one_name_for_two(name: str) -> ValueError:
+    """The error for two axes of one name that cannot be the same dimension."""
+    return ValueError(
+        f"{name!r} is given twice, for axes that differ in length or coordinates. Two axes can "
+        "share a dimension, but it has one length and one set of coordinates; give the second "
+        "axis a name of its own."
+    )
 
 
 def _build_create_options(
@@ -1601,14 +1617,14 @@ def _create_extra_dimensions(
 ) -> list:
     """Create one GDAL dimension per non-spatial axis, in storage order.
 
-    The first non-spatial dim is tagged ``DIM_TYPE_TEMPORAL`` (matching the
+    The first non-spatial dim is tagged `DIM_TYPE_TEMPORAL` (matching the
     legacy 3-D path); the rest are left untagged so the netCDF driver does not
     second-guess their semantics.
 
-    The coordinate type is chosen by ``_coordinate_dtype``: an **integer** axis
-    keeps its own integer dtype, a **text** axis (``_is_text_axis`` — WRF's
-    ``Time`` stamps, a scenario name) is stored as GDAL strings, and everything
-    else is written in ``dtype`` (float64). The float64 rule was written for the
+    The coordinate type is chosen by `_coordinate_dtype`: an **integer** axis
+    keeps its own integer dtype, a **text** axis (`_is_text_axis` — WRF's
+    `Time` stamps, a scenario name) is stored as GDAL strings, and everything
+    else is written in `dtype` (float64). The float64 rule was written for the
     *spatial* axes, where sharing the data array's integer type truncated a
     2.5-degree grid to whole degrees -- a real defect it fixes. Applied to a
     non-spatial axis it costs the opposite: an `int64` nanosecond-epoch `time`
@@ -1622,9 +1638,12 @@ def _create_extra_dimensions(
     back gets `0` where it used to get `0.0` -- facet panel labels most
     noticeably (`NetCDFPlot._build_facet_stack`).
 
+    Two axes of one name, as in a kernel on `(time, level, level)`, are one dimension. It is
+    created once and given for both.
+
     Args:
         rg: The group to create the dimensions in.
-        extra_dims: ``(name, values)`` per non-spatial axis, in storage order.
+        extra_dims: `(name, values)` per non-spatial axis, in storage order.
         dim_attrs: CF attributes to write onto an axis' coordinate array, keyed by
             dimension name — `{"time": {"units": …, "calendar": …}}`. A computed result
             carries its `(units, calendar)` on the Python object; without writing them
@@ -1632,17 +1651,22 @@ def _create_extra_dimensions(
             calendar died at the write (#1179).
         dtype: The coordinate :class:`osgeo.gdal.ExtendedDataType` to use for
             any axis that is not integer-valued.
-        use_set_indexing: Whether ``SetIndexingVariable`` is supported by the
+        use_set_indexing: Whether `SetIndexingVariable` is supported by the
             driver being written to.
 
     Returns:
-        list: The created :class:`osgeo.gdal.Dimension` objects, in order.
+        list: The :class:`osgeo.gdal.Dimension` of each axis, in order.
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle.
     from pyramids.netcdf.netcdf import NetCDFBase
 
     gdal_extra_dims = []
+    made: dict[str, Any] = {}
     for i, (dim_name, dim_values) in enumerate(extra_dims):
+        if dim_name in made:
+            # Two axes on one dimension, as in a kernel on `(time, level, level)`.
+            gdal_extra_dims.append(made[dim_name])
+            continue
         dim_type = gdal.DIM_TYPE_TEMPORAL if i == 0 else None
         values = np.asarray(dim_values)
         dim_dtype = _coordinate_dtype(values, dtype)
@@ -1658,6 +1682,7 @@ def _create_extra_dimensions(
             indexing = created.GetIndexingVariable() or rg.OpenMDArray(dim_name)
             if indexing is not None:
                 write_attributes_to_md_array(indexing, carried)
+        made[dim_name] = created
         gdal_extra_dims.append(created)
     return gdal_extra_dims
 
