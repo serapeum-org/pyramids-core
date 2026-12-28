@@ -1600,8 +1600,13 @@ class TestNetwork1dEntryPoint:
         registered(FakeDriver())
         target = tmp_path / "mesh.fake"
         target.write_bytes(b"")
-        with pytest.raises(UnsupportedMeshFormatError, match="MeshDataset.read_file"):
+        with pytest.raises(
+            UnsupportedMeshFormatError, match="MeshDataset.read_file"
+        ) as caught:
             Mesh1d.read_file(target)
+        assert "driver='ugrid'" not in str(caught.value), (
+            "that reader takes NetCDF only"
+        )
 
     def test_read_file_pointing_at_network1d_names_a_method_that_exists(
         self, tmp_path, registered
