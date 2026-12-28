@@ -142,6 +142,19 @@ def test_polygons_are_those_of_the_band_as_drawn(variable, as_drawn):
     assert not variable._md_view_materialized, "the other bands were copied too"
 
 
+def test_contours_do_not_fail_after_statistics_were_saved(
+    tmp_path, reversed_axes, chunks, as_drawn
+):
+    """GDAL writes them beside the file, and then reads the band for contours in another way."""
+    path = _write(tmp_path / "reversed.nc", reversed_axes, chunks)
+    NetCDF.read_file(path).get_variable("v").stats()
+    assert (tmp_path / "reversed.nc.aux.xml").exists()
+    variable = NetCDF.read_file(path).get_variable("v")
+    lines = variable.vector.contour(interval=2, band=1)
+    assert len(lines) == len(as_drawn.vector.contour(interval=2, band=1)) > 50
+    assert not variable._md_view_materialized, "the other bands were copied too"
+
+
 @pytest.mark.parametrize(
     "options",
     [
