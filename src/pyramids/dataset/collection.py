@@ -5544,7 +5544,7 @@ class DatasetCollection(CFHistoryMixin):
                 | title                      | str, optional         | Title of the plot. Default is `'Total Discharge'`. |
                 | title_size                 | int, optional         | Title size. Default is `15`. |
                 | cmap                       | str, optional         | Color map style. Default is `'coolwarm_r'`. |
-                | interval                   | int, optional         | Milliseconds between frames, from 1. Default is `200`. |
+                | interval                   | int, optional         | Frame delay in ms, at least 1. Default is `200`. |
 
 
         Returns:
