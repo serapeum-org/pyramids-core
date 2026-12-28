@@ -3160,7 +3160,31 @@ def _longitude_travelled(starts: np.ndarray, ends: np.ndarray, epsg: int) -> np.
     return travelled
 
 
-def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray:
+def _pole_turns(lons: np.ndarray, inside: Any, epsg: int) -> np.ndarray:
+    """The turns for an outline that goes once around a pole.
+
+    Such an outline covers every longitude, so no cut at the antimeridian describes it
+    exactly. It is cut there when a point inside it has a longitude that lies outside
+    those of the vertices, and left as it is otherwise.
+
+    Args:
+        lons: The longitudes of the vertices, each within one turn.
+        inside: A point inside the outline, in the native CRS.
+        epsg: The EPSG code of the native CRS.
+
+    Returns:
+        What to add to each longitude: 360 to the negative ones, or nothing.
+    """
+    ((middle, _),) = _transform_to_4326([(inside.x, inside.y)], epsg, 9)
+    west, east = np.nanmin(lons), np.nanmax(lons)
+    whole_globe = west <= -180.0 and east >= 180.0
+    cut = math.isfinite(middle) and not whole_globe and not west <= middle <= east
+    return np.where(cut & (lons < 0.0), 360.0, 0.0)
+
+
+def _seam_turns(
+    native: Any, lons: np.ndarray, epsg: int, inside: Any = None
+) -> np.ndarray:
     """The whole turns that make the longitudes of an outline run on across the antimeridian.
 
     Reprojecting an outline vertex by vertex gives longitudes that jump from one side of
@@ -3173,11 +3197,13 @@ def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray:
         native: The outline in its native CRS, a `Polygon` or a `MultiPolygon`.
         lons: The longitudes of its vertices, each within one turn.
         epsg: The EPSG code of the native CRS.
+        inside: A point inside the outline, in the native CRS. `None` takes the
+            representative point of `native`.
 
     Returns:
         What to add to each longitude, a multiple of 360. All zero when the outline does
-        not cross the antimeridian, and when a ring goes once around a pole: following
-        that one ends a whole turn from where it began, so it cannot be cut anywhere.
+        not cross the antimeridian. A ring that goes once around a pole ends a whole turn
+        from where it began, so it cannot run on, and :func:`_pole_turns` decides.
     """
     points = shapely.get_coordinates(native)
     rings, polygons = shapely.get_rings(shapely.get_parts(native), return_index=True)
@@ -3198,7 +3224,7 @@ def _seam_turns(native: Any, lons: np.ndarray, epsg: int) -> np.ndarray:
     turns -= np.repeat(turns[firsts], sizes)
 
     if turns[firsts + sizes - 1].any():
-        turns = np.zeros(len(lons))
+        turns = _pole_turns(lons, inside or native.representative_point(), epsg)
     else:
         turns += np.repeat(
             _ring_turns(points, lons + turns, firsts, polygons, epsg), sizes
@@ -3245,18 +3271,19 @@ def _ring_turns(
     return turns
 
 
-def _run_on_across_seam(native: Any, lonlat: Any, epsg: int) -> Any:
+def _run_on_across_seam(native: Any, lonlat: Any, epsg: int, inside: Any) -> Any:
     """Return a reprojected outline with longitudes that run on across the antimeridian.
 
     Args:
         native: The outline in its native CRS.
         lonlat: The same outline in lon/lat, vertex for vertex.
         epsg: The EPSG code of the native CRS.
+        inside: A point inside the outline, in the native CRS.
 
     Returns:
         `lonlat` itself when it does not cross the antimeridian.
     """
-    turns = _seam_turns(native, shapely.get_coordinates(lonlat)[:, 0], epsg)
+    turns = _seam_turns(native, shapely.get_coordinates(lonlat)[:, 0], epsg, inside)
     if turns.any():
         lonlat = shapely.transform(
             lonlat, lambda c: np.column_stack([c[:, 0] + turns, c[:, 1]])
@@ -3447,11 +3474,13 @@ def _outline_footprint_4326(
         where the outline crosses the antimeridian, for :func:`_split_antimeridian` to
         cut.
     """
+    # Before densifying, so that the point does not depend on it.
+    inside = native.representative_point()
     if densify:
         native = shapely.segmentize(native, max_segment_length=densify)
     geom = _reproject_geometry_4326(native, int(epsg), precision)
     # Before simplifying, which would otherwise drop vertices of a ring that jumps.
-    geom = _run_on_across_seam(native, geom, int(epsg))
+    geom = _run_on_across_seam(native, geom, int(epsg), inside)
     if simplify_tolerance is not None:
         geom = geom.simplify(simplify_tolerance, preserve_topology=True)
     bounds = [round(float(v), precision) for v in geom.bounds]

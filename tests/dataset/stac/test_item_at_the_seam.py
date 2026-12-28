@@ -172,6 +172,20 @@ def test_an_outline_around_the_pole_is_left_alone():
     assert item["geometry"]["type"] == "Polygon"
 
 
+@pytest.mark.parametrize(
+    ("epsg", "west", "north", "shape_", "bbox"),
+    [
+        (3031, -1225000.0, 625000.0, (96, 99), (63.434949, -62.96914)),
+        (3413, -2750000.0, 2275000.0, (105, 214), (37.333196, -127.746805)),
+    ],
+)
+def test_a_rectangle_around_the_pole_keeps_its_item(epsg, west, north, shape_, bbox):
+    """A raster that holds the pole away from its centre is described as it was before #2071."""
+    raster = _raster(west, north, 25000.0, epsg, np.ones(shape_))
+    published = _item(raster, "bbox")["bbox"]
+    assert (published[0], published[2]) == pytest.approx(bbox, abs=1e-5)
+
+
 def test_a_gap_close_to_a_long_edge_can_be_cut():
     """An edge that is not densified becomes a chord, and a gap next to it can lie outside.
 
