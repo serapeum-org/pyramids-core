@@ -57,6 +57,22 @@ class Argument:
         keyword: The keyword of the engine method. `None` means the same name as `flag`.
         options: Further keywords of `add_argument`, `help` included.
         convert: Turns the parsed value into the engine's form.
+
+    Examples:
+        - A width in cells that the engine takes as a radius:
+            ```python
+            >>> import argparse
+            >>> from pyramids._cli_analysis import Argument
+            >>> width = Argument(
+            ...     "--window-width", "radius", {"type": int}, convert=lambda n: n // 2
+            ... )
+            >>> parser = argparse.ArgumentParser()
+            >>> width.add_to(parser)
+            >>> args = parser.parse_args(["--window-width", "5"])
+            >>> {width.keyword: width.read(args)}
+            {'radius': 2}
+
+            ```
     """
 
     flag: str
