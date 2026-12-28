@@ -637,7 +637,12 @@ class MeshDataset(_MeshFacades):
 
     @classmethod
     def _read_every_ugrid_mesh(
-        cls, path: str | Path, driver: str | None, wrap_unreadable: bool, lazy: bool
+        cls,
+        path: str | Path,
+        driver: str | None,
+        wrap_unreadable: bool,
+        lazy: bool,
+        options: dict[str, Any],
     ) -> dict[str, MeshDataset]:
         """Read every mesh of a UGRID NetCDF file, starting with the built-in reader.
 
@@ -649,6 +654,7 @@ class MeshDataset(_MeshFacades):
             driver: The driver the caller named, or `None`. No plugin is asked if one was named.
             wrap_unreadable: As in :meth:`_read_ugrid_netcdf`.
             lazy: As in :meth:`_read_ugrid_netcdf`.
+            options: Format-specific settings for the plugin. The built-in reader takes none.
 
         Returns:
             dict[str, MeshDataset]: Each topology name mapped to its dataset, in file order.
@@ -656,6 +662,7 @@ class MeshDataset(_MeshFacades):
         Raises:
             NoMeshTopologyError: The file declares no topology, or none the built-in reader can
                 build.
+            TypeError: `options` were given, and no plugin read any mesh.
 
         Warns:
             UserWarning: A mesh was left out, because neither the built-in reader nor a plugin
@@ -679,19 +686,59 @@ class MeshDataset(_MeshFacades):
             for mesh in result.values()
             if mesh._topology_info is not None and mesh.network is not None
         }
-        for name in [name for name in refused if name not in carried]:
+        wanted = {name: why for name, why in refused.items() if name not in carried}
+        by_plugin = cls._read_refused_meshes(path, driver, wanted, lazy, options)
+        if options and not by_plugin:
+            # The built-in reader interprets no format options, so accepting them here would drop
+            # a caller's `crs=` on the floor -- the same refusal `read_file` makes on its built-in
+            # path (issue #1749).
+            raise TypeError(
+                f"read_all() got unexpected keyword argument(s) {sorted(options)}; format "
+                f"options need a driver, and the built-in UGRID reader handled this file."
+            )
+        result |= by_plugin
+        return {name: result[name] for name in names if name in result}
+
+    @classmethod
+    def _read_refused_meshes(
+        cls,
+        path: str | Path,
+        driver: str | None,
+        refused: dict[str, str],
+        lazy: bool,
+        options: dict[str, Any],
+    ) -> dict[str, MeshDataset]:
+        """Offer the meshes the built-in reader cannot build to a plugin that claims the file.
+
+        Args:
+            path: The file.
+            driver: The driver the caller named, or `None`. No plugin is asked if one was named.
+            refused: The name of each mesh, and why the built-in reader refused it.
+            lazy: Forwarded to the plugin.
+            options: Format-specific settings, forwarded to the plugin.
+
+        Returns:
+            dict[str, MeshDataset]: The meshes a plugin read.
+
+        Warns:
+            UserWarning: No plugin read a mesh. The reason is that of the plugin, if one tried.
+        """
+        found: dict[str, MeshDataset] = {}
+        for name, why in refused.items():
+            reason = why
             try:
                 plugin = _netcdf_fallback_driver(path, driver)
                 if plugin is not None:
-                    result[name] = _read_through_driver(plugin, path, name, cls, lazy)
+                    found[name] = _read_through_driver(
+                        plugin, path, name, cls, lazy, **options
+                    )
             except UnsupportedMeshFormatError as error:
-                refused[name] = str(error)
-            if name not in result:
+                reason = str(error)
+            if name not in found:
                 warnings.warn(
-                    f"read_all() left out the mesh {name!r}. {refused[name]}",
-                    stacklevel=3,
+                    f"read_all() left out the mesh {name!r}. {reason}", stacklevel=4
                 )
-        return {name: result[name] for name in names if name in result}
+        return found
 
     @property
     def mesh(self) -> Mesh2d | Mesh1d:
@@ -2924,7 +2971,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         result: dict[str, MeshDataset] = {}
         if selected is None:
             try:
-                result = cls._read_every_ugrid_mesh(path, driver, not native, lazy)
+                result = cls._read_every_ugrid_mesh(
+                    path, driver, not native, lazy, options
+                )
             except NoMeshTopologyError:
                 # The file opened as NetCDF but declares no UGRID topology this reader can build;
                 # fall back to a driver claiming the suffix, as read_file does. If none claims it,
@@ -2932,16 +2981,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 selected = _netcdf_fallback_driver(path, driver)
                 if selected is None:
                     raise
-            else:
-                if options:
-                    # The built-in reader interprets no format options, so accepting them here
-                    # would drop a caller's `crs=` on the floor -- the same refusal `read_file`
-                    # makes on its built-in path (issue #1749).
-                    raise TypeError(
-                        f"read_all() got unexpected keyword argument(s) {sorted(options)}; "
-                        f"format options need a driver, and the built-in UGRID reader handled "
-                        f"this file."
-                    )
         if selected is not None:
             names = _mesh_names_through_driver(selected, path)
             result = {

@@ -219,6 +219,7 @@ class _Plugin:
     def __init__(self, dataset: bool = False):
         self.dataset = dataset
         self.lazy_seen: list[bool] = []
+        self.options_seen: list[dict] = []
 
     def can_open(self, path):
         """Take any file."""
@@ -231,6 +232,7 @@ class _Plugin:
     def read(self, path, mesh_name=None, lazy=True, **options):
         """Answer the one-edge mesh, bare or in a dataset."""
         self.lazy_seen.append(lazy)
+        self.options_seen.append(options)
         one_edge = np.array([0.0, 9.0]), np.array([0.0, 9.0]), np.array([[0, 1]])
         maker = MeshDataset.from_mesh1d if self.dataset else Mesh1d.from_arrays
         return maker(*one_edge)
@@ -559,6 +561,16 @@ class TestDFlowFM:
         assert list(meshes) == MeshDataset.mesh_names(path)
         assert meshes["mesh1d"].mesh.node_x.tolist() == [0.0, 9.0]
         assert meshes["mesh2d"].n_face == 2
+
+    def test_read_all_passes_format_options_to_the_plugin(self, tmp_path, registered):
+        """They go where `read_file` sends them, and are refused where no plugin takes part."""
+        plugin = registered(_Plugin(dataset=True))
+        path = _dflowfm_file(tmp_path / "net.nc", x_and_y=False)
+        assert list(MeshDataset.read_all(path, crs=28992)) == ["network", "mesh1d"]
+        assert plugin.options_seen == [{"crs": 28992}]
+        readable = _dflowfm_file(tmp_path / "map.nc")
+        with pytest.raises(TypeError, match=r"read_all.*\['crs'\]"):
+            MeshDataset.read_all(readable, crs=28992)
 
     def test_read_all_says_why_a_plugin_failed(self, tmp_path, registered):
         """A plugin that takes the file and cannot give a dataset costs that one mesh."""
