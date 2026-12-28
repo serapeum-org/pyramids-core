@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8695,6 +8695,11 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>merge_rasters</code> no longer writes false zeros around a reprojected raster.</strong> When a file declares no no-data value, or
+one its data type cannot store (<code>NaN</code> in an integer file), the corners that reprojecting leaves empty used to be merged
+as <code>0</code>. They overwrote other tiles, won every <code>min</code>, and pulled <code>mean</code> down. They are gaps now, and a mosaic with such
+corners declares a no-data value for them. Rebuild a mosaic that was made from such tiles in different CRSs
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2054">#2054</a>).</p>
 <p><strong>One tolerance decides when an edge is on a grid line: a millionth of a cell.</strong> <code>io.read_array(bbox=...)</code>,
 <code>spatial.crop(bbox=...)</code> and <code>Dataset.from_features(snap_to_template=True)</code> used a billionth, and <code>merge_rasters</code> a
 millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
