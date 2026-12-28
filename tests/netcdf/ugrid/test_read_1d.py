@@ -158,6 +158,9 @@ def _dflowfm_file(path, *, x_and_y=True, results=True, surface=False) -> str:
     _array(rg, "network_geom_y", [dim["network_nGeometryNodes"]], NODE_Y)
     counts = [dim["network_nEdges"]]
     _array(rg, "network_geom_node_count", counts, np.array([3], dtype=np.int32))
+    fixed_width = gdal.ExtendedDataType.CreateString(40)
+    ids = rg.CreateMDArray("network_branch_id", counts, fixed_width)
+    ids.Write(["Rhine".ljust(40)])
     listed = "mesh1d_node_branch mesh1d_node_offset"
     if x_and_y:
         listed += " mesh1d_node_x mesh1d_node_y"
@@ -444,6 +447,11 @@ class TestDFlowFM:
         assert back.mesh.edge_node_connectivity.data.tolist() == EDGES.tolist()
         assert back["mesh1d_s1"].data.tolist() == [1.0, 2.0, 3.0]
         assert back.network.geom_x.tolist() == NODE_X.tolist()
+
+    def test_the_branch_ids_come_without_their_filling(self, tmp_path):
+        """The file pads every id with blanks to one width, and a lookup by name then finds none."""
+        back = MeshDataset.read_file(_dflowfm_file(tmp_path / "map.nc"))
+        assert back.network.branch_ids.tolist() == ["Rhine"]
 
     def test_a_mesh_nothing_refers_to_is_found(self, tmp_path, registered):
         """A network file has no results, so only the coarse branch graph used to be found."""

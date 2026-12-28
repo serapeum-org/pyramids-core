@@ -1660,8 +1660,9 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             )
         elif ids_arr.GetDataType().GetClass() == gdal.GEDTC_STRING:
             # A string array is unreadable through `ReadAsArray` (the SWIG bindings reject the
-            # string buffer type); `Read` hands back a Python list instead.
-            branch_ids = list(ids_arr.Read())
+            # string buffer type); `Read` hands back a Python list instead. D-Flow FM stores ids
+            # of a fixed width, and the blanks that fill one up are not part of it.
+            branch_ids = [str(value).rstrip() for value in ids_arr.Read()]
         else:
             branch_ids = list(np.asarray(ids_arr.ReadAsArray()))
         length_arr = open_mdarray(rg, f"{mesh_name}_edge_length")
