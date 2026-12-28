@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4505,6 +4505,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../dataset/glyph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../dataset/merge/" class="md-nav__link">
         
   
@@ -7940,6 +7968,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0008-engine-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0008 Engine ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -8170,13 +8226,13 @@
 
 <h1 id="netcdfbase-the-shared-netcdf-public-api"><a class="toclink" href="#netcdfbase-the-shared-netcdf-public-api"><code>NetCDFBase</code> — the shared NetCDF public API</a><a class="headerlink" href="#netcdfbase-the-shared-netcdf-public-api" title="Permanent link">#</a></h1>
 <p>A one-line map of every public member the <code>NetCDFBase</code> base class itself defines — inherited unchanged by both
-concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> — 137 in all: 101 methods, 27 properties,
+concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> — 138 in all: 101 methods, 28 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (<code>__getitem__</code>, <code>__contains__</code>, <code>__iter__</code>,
 <code>__len__</code>). <code>concat</code> and <code>merge</code> are counted among the methods: each is callable on the class
 (<code>NetCDF.concat([a, b], dim)</code>) and on a cube (<code>a.concat([b], dim)</code>, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 <a href="../">NetCDF Class</a> reference; this page is the index you scan to find the member you want.</p>
-<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 52 public members it does not redefine: 39 of those are
+<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 51 public members it does not redefine: 38 of those are
 declared in <code>Dataset</code>'s own body, the remaining 12 come from <code>RasterBase</code>, and the last one, <code>cf_history</code>, is the CF
 <code>history</code> provenance chain contributed by the <code>CFHistoryMixin</code> (shared with <code>DatasetCollection</code>).</p>
 <p>The rest of the raster API is reached through the engine accessors rather than inherited flat: the missing-data
@@ -8186,17 +8242,20 @@ on <code>.analysis</code>, band handling on <code>.bands</code>, and the COG sur
 <a href="../../dataset/analysis/#missing-data-and-comparison">Missing data and comparison</a> and the four cell-wise
 members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise transforms</a>.</p>
 <h2 id="where-an-operation-lives-class-by-class"><a class="toclink" href="#where-an-operation-lives-class-by-class">Where an operation lives, class by class</a><a class="headerlink" href="#where-an-operation-lives-class-by-class" title="Permanent link">#</a></h2>
-<p>The classes do not follow one rule, and that is deliberate:</p>
+<p>The classes do not follow one rule, and that is deliberate. The reasons are in
+<a href="../../../adr/0008-engine-ownership/">ADR-0008</a>.</p>
 <ul>
-<li><strong><code>Dataset</code></strong> has no forwarding method. An operation is reached through its engine only, <code>ds.spatial.crop(...)</code>,
-  and the class itself keeps construction, properties and <code>plot</code>.</li>
+<li><strong><code>Dataset</code></strong> forwards <code>plot</code> and <code>animate</code> to <code>ds.glyph</code>. Any other operation is reached through its engine only,
+  <code>ds.spatial.crop(...)</code>, and the class itself keeps construction and properties.</li>
 <li><strong><code>NetCDFBase</code></strong> also offers some engine operations directly, so <code>nc.sel(...)</code> is <code>nc.selection.sel(...)</code>. Of its
-  members, 62 only forward: 54 to <code>selection</code>, 4 to <code>variables</code>, 3 to <code>interop</code> and 1 to <code>analysis</code>. They keep the
+  members, 66 only forward: 54 to <code>selection</code>, 4 to <code>variables</code>, 3 to <code>interop</code>, 2 to <code>glyph</code>, 2 to <code>io</code> and 1 to
+  <code>analysis</code>. They keep the
   spelling xarray users know, they are supported, and they are not deprecated.</li>
 <li><strong><code>MeshDataset</code></strong> follows <code>Dataset</code>: operations are on its engines, <code>mesh.spatial.crop(...)</code>. <code>plot</code> forwards, and
   the few operations the class does itself, such as <code>drop_sel</code> and <code>concat</code>, are not on an engine.</li>
-<li><strong><code>DatasetCollection</code></strong> is the other way round: its operations are its own methods, <code>collection.crop(...)</code>, and
-  accessors such as <code>collection.spatial</code> group those same methods.</li>
+<li><strong><code>DatasetCollection</code></strong> is the other way round for now: its operations are its own methods, <code>collection.crop(...)</code>,
+  and accessors such as <code>collection.spatial</code> group those same methods.</li>
+<li><strong><code>FeatureCollection</code></strong>, <strong><code>SamplingDataset</code></strong> and <strong><code>LabeledDataset</code></strong> have no accessors.</li>
 </ul>
 <p>A new operation goes on an engine. It gets a forwarding method on <code>NetCDFBase</code> only when it belongs with the ones
 there now, and it is then added to the list in <code>tests/guards/test_netcdf_forwarders_census.py</code>.</p>
@@ -8253,8 +8312,8 @@ there now, and it is then added to the list in <code>tests/guards/test_netcdf_fo
 </tbody>
 </table>
 <h2 id="engine-accessors"><a class="toclink" href="#engine-accessors">Engine accessors</a><a class="headerlink" href="#engine-accessors" title="Permanent link">#</a></h2>
-<p>The four engines <code>NetCDFBase</code> defines itself. <code>spatial</code>, <code>vector</code>, <code>cell</code>, <code>bands</code>, <code>cog</code>, <code>glyph</code>, <code>georef</code> and
-<code>terrain</code> are inherited from <code>Dataset</code>.</p>
+<p>The five engines <code>NetCDFBase</code> defines itself. <code>spatial</code>, <code>vector</code>, <code>cell</code>, <code>bands</code>, <code>cog</code>, <code>georef</code> and <code>terrain</code> are
+inherited from <code>Dataset</code>.</p>
 <table>
 <thead>
 <tr>
@@ -8266,6 +8325,10 @@ there now, and it is then added to the list in <code>tests/guards/test_netcdf_fo
 <tr>
 <td><code>analysis</code></td>
 <td>Statistics, missing data and cell-wise operations.</td>
+</tr>
+<tr>
+<td><code>glyph</code></td>
+<td>Plotting, by variable and dimension.</td>
 </tr>
 <tr>
 <td><code>interop</code></td>

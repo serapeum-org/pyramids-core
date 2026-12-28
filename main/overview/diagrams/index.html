@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4498,6 +4498,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/dataset/glyph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/dataset/merge/" class="md-nav__link">
         
   
@@ -7903,6 +7931,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0008-engine-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0008 Engine ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -8159,15 +8215,20 @@ Hold "Ctrl" to enable pan &amp; zoom
   }
   class _Engine {
     &lt;&lt;abstract&gt;&gt;
-    -_ds : weakref.proxy
+    -_ds
   }
   class IO
   class Spatial
   class Bands
   class Analysis {
     +stats()
-    +histogram()
+    +get_histogram()
+  }
+  class Glyph {
     +plot(band, ...)
+    +animate(bands, ...)
+    +histogram()
+    +vector_field()
   }
   class Cell
   class Vectorize
@@ -8179,6 +8240,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   _Engine &lt;|-- Spatial
   _Engine &lt;|-- Bands
   _Engine &lt;|-- Analysis
+  _Engine &lt;|-- Glyph
   _Engine &lt;|-- Cell
   _Engine &lt;|-- Vectorize
   _Engine &lt;|-- COG
@@ -8186,6 +8248,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   Dataset *-- Spatial : ds.spatial
   Dataset *-- Bands : ds.bands
   Dataset *-- Analysis : ds.analysis
+  Dataset *-- Glyph : ds.glyph
   Dataset *-- Cell : ds.cell
   Dataset *-- Vectorize : ds.vectorize
   Dataset *-- COG : ds.cog</code></pre> 
@@ -8237,7 +8300,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     +plot(variable_name, ...)
     +plot_outline(...)
   }
-  class Analysis {
+  class Glyph {
     +plot(band, ...)
   }
   class NetCDFPlot {
@@ -8295,9 +8358,10 @@ Hold "Ctrl" to enable pan &amp; zoom
     +tiles.get_provider(name)
   }
 
-  Dataset ..&gt; Analysis : ds.analysis.plot
-  Analysis ..&gt; plot_helpers : render_array
+  Dataset ..&gt; Glyph : ds.glyph.plot
+  Glyph ..&gt; plot_helpers : render_array
   NetCDF ..&gt; NetCDFPlot : delegates plot
+  NetCDFPlot ..&gt; Glyph : one pinned slice
   NetCDFPlot ..&gt; plot_helpers : render_array
   NetCDFPlot ..&gt; Selectors : uses
   NetCDFPlot ..&gt; CoordinateSpec : uses
@@ -8824,8 +8888,12 @@ Hold "Ctrl" to enable pan &amp; zoom
     class engines_Analysis {
         +stats · count_domain_cells · domain_area
         +apply · map_blocks
-        +overlay · histogram
-        +plot
+        +overlay · get_histogram
+    }
+    class engines_Glyph {
+        +plot · animate
+        +histogram · vector_field
+        +set_color_ramp
     }
     class engines_Cell {
         +get_cell_coords · cell_area
@@ -8870,6 +8938,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     dataset_Dataset *-- engines_Spatial : ds.spatial
     dataset_Dataset *-- engines_Bands : ds.bands
     dataset_Dataset *-- engines_Analysis : ds.analysis
+    dataset_Dataset *-- engines_Glyph : ds.glyph
     dataset_Dataset *-- engines_Cell : ds.cell
     dataset_Dataset *-- engines_Vectorize : ds.vectorize
     dataset_Dataset *-- engines_COG : ds.cog
@@ -8889,7 +8958,8 @@ Hold "Ctrl" to enable pan &amp; zoom
     netcdf_NetCDFPlot ..&gt; netcdf_CoordinateSpec : uses
     netcdf_NetCDFPlot ..&gt; netcdf_FacetSpec : uses
     netcdf_NetCDFPlot ..&gt; plot_helpers_module : render_array
-    engines_Analysis ..&gt; plot_helpers_module : render_array
+    netcdf_NetCDFPlot ..&gt; engines_Glyph : one pinned slice
+    engines_Glyph ..&gt; plot_helpers_module : render_array
     collection_DatasetCollection ..&gt; plot_helpers_module : render_array(mode="animate")
     ugrid_MeshDataset ..&gt; plot_helpers_module : mesh_render
     feature_FeatureCollection ..&gt; basemap_module : add_basemap

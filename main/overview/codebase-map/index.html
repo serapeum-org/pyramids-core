@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4498,6 +4498,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/dataset/glyph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/dataset/merge/" class="md-nav__link">
         
   
@@ -7837,6 +7865,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0008-engine-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0008 Engine ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -8050,10 +8106,10 @@ Hold "Ctrl" to enable pan &amp; zoom
     <code>pyramids.dataset.merge</code>. Reduction op dispatcher in
     <code>pyramids.dataset._reduce_ops</code>.</li>
 <li><code>pyramids.dataset.engines</code></li>
-<li>The seven Dataset engine classes: <code>IO</code>, <code>Spatial</code>, <code>Bands</code>, <code>Analysis</code>,
-    <code>Cell</code>, <code>Vectorize</code>, <code>COG</code>. Each engine instance lives on the parent
-    <code>Dataset</code> (e.g. <code>ds.spatial</code>, <code>ds.io</code>). Engines hold a <code>weakref.proxy</code>
-    back-reference to the Dataset.</li>
+<li>The ten <code>Dataset</code> engines: <code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>, <code>ds.cell</code>,
+    <code>ds.vector</code>, <code>ds.cog</code>, <code>ds.georef</code>, <code>ds.terrain</code> and <code>ds.glyph</code>. Each accessor builds its
+    engine on access, and the engine holds a reference to the dataset. Which class owns an
+    operation is in <a href="../../adr/0008-engine-ownership/">ADR-0008</a>.</li>
 <li><code>pyramids.dataset.cog</code></li>
 <li>COG creation options, validate / write helpers backing <code>ds.cog</code>.</li>
 <li><code>pyramids.netcdf</code></li>
@@ -8200,7 +8256,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   }
   class _Engine {
     &lt;&lt;abstract&gt;&gt;
-    -_ds : weakref.proxy
+    -_ds
   }
   class IO
   class Spatial
@@ -8233,8 +8289,8 @@ Hold "Ctrl" to enable pan &amp; zoom
     
 </div>
 <p>Notes:
-- Engines hold a <code>weakref.proxy</code> back-reference to their Dataset to keep
-  GDAL handle release deterministic on Windows. See
+- An engine holds a reference to its dataset, and the dataset stores no engine, so there is no
+  cycle and a dropped dataset releases its GDAL handle at once. See
   <code>pyramids.dataset.engines._base._Engine</code>.
 - The <code>pyramids.base.*</code> helpers (CRS, file manager, domain mask, raster
   meta) are used by every concrete class and engine but elided from this

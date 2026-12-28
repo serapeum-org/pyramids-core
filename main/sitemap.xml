@@ -105,6 +105,10 @@
          <lastmod>2026-12-28</lastmod>
     </url>
     <url>
+         <loc>https://serapeum-org.github.io/pyramids-core/main/adr/0008-engine-ownership/</loc>
+         <lastmod>2026-12-28</lastmod>
+    </url>
+    <url>
          <loc>https://serapeum-org.github.io/pyramids-core/main/examples/</loc>
          <lastmod>2026-12-28</lastmod>
     </url>
@@ -566,6 +570,10 @@
     </url>
     <url>
          <loc>https://serapeum-org.github.io/pyramids-core/main/reference/dataset/georef/</loc>
+         <lastmod>2026-12-28</lastmod>
+    </url>
+    <url>
+         <loc>https://serapeum-org.github.io/pyramids-core/main/reference/dataset/glyph/</loc>
          <lastmod>2026-12-28</lastmod>
     </url>
     <url>

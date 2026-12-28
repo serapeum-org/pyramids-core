@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4498,6 +4498,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/dataset/glyph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/dataset/merge/" class="md-nav__link">
         
   
@@ -7826,6 +7854,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0008-engine-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0008 Engine ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -8166,7 +8222,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     NC["NetCDF.plot&lt;br/&gt;(variable, selectors, facet,&lt;br/&gt;axes, kind, animate, chunks, **kwargs)"]
     DC["DatasetCollection.plot&lt;br/&gt;(animate mode)"]
     UG["MeshDataset.plot / plot_outline"]
-    AN["Analysis.plot&lt;br/&gt;(generic engine)"]
+    GL["ds.glyph&lt;br/&gt;(plotting engine)"]
 
     NCP["netcdf._plot.NetCDFPlot&lt;br/&gt;resolve variable · selectors&lt;br/&gt;curvilinear coords · facet · animate"]
     OPTS["netcdf.plot_options&lt;br/&gt;Selectors · CoordinateSpec · FacetSpec"]
@@ -8174,8 +8230,9 @@ Hold "Ctrl" to enable pan &amp; zoom
     BM["basemap&lt;br/&gt;add_basemap · get_provider"]
     CLEO(["cleopatra&lt;br/&gt;ArrayGlyph (plot · facet · animate)&lt;br/&gt;MeshGlyph · styles.ColorScale · tiles"])
 
-    DS --&gt; AN --&gt; RC
-    NC --&gt; NCP --&gt; RC
+    DS --&gt; GL --&gt; RC
+    NC --&gt; NCP --&gt; GL
+    NCP --&gt; RC
     NCP --&gt; OPTS
     DC --&gt; RC
     UG --&gt; RC
