@@ -661,7 +661,8 @@ def test_a_statistic_that_needs_another_option_is_not_offered(inputs, tmp_path, 
     argv = ["collection", "analytics", "rolling", inputs["stack"], str(tmp_path / "o")]
     assert main([*argv, "--window", "2", "--how", "quantile"]) == 1
     listed, _, given = capsys.readouterr().err.partition(", got ")
-    assert "'median'" in listed and "quantile" not in listed
+    assert "'median'" in listed
+    assert "quantile" not in listed
     assert given == "'quantile'\n"
 
 
