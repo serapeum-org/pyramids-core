@@ -3209,6 +3209,31 @@ def _polygon_parts(geom: Any) -> list[Any]:
     return [g for g in geoms if g.geom_type == "Polygon" and not g.is_empty]
 
 
+def _repaired(geom: Any) -> Any:
+    """Return an outline without crossing rings, so that it can be cut.
+
+    An edge that is long and not densified becomes a chord in lon/lat, and a gap next to
+    it can end up on the other side of that chord. The outline then covers what its
+    shells cover and its gaps do not.
+
+    Args:
+        geom: A `Polygon` or `MultiPolygon` in lon/lat.
+
+    Returns:
+        `geom` itself when it is valid already.
+    """
+    repaired = geom
+    if not geom.is_valid:
+        parts = shapely.get_parts(geom)
+        for index in np.flatnonzero(~shapely.is_valid(parts)):
+            rings = shapely.polygons(shapely.get_rings(parts[index]))
+            # The empty buffer drops the lines and points that a repair can leave.
+            shell, *gaps = shapely.buffer(shapely.make_valid(rings), 0.0)
+            parts[index] = shell.difference(shapely.union_all(gaps))
+        repaired = shapely.union_all(parts)
+    return repaired
+
+
 def _split_at_seam(
     geom: Any, precision: int
 ) -> tuple[dict[str, Any], list[float]] | None:
@@ -3316,7 +3341,7 @@ def _split_antimeridian(
         # Whole turns first, so that the footprint starts inside the range and only its
         # east side can still be outside.
         offset = -360.0 * math.floor((west + 180.0) / 360.0)
-        geom = _shift_lon(shape(geometry), offset)
+        geom = _repaired(_shift_lon(shape(geometry), offset))
         split = None
         # A global grid can fall short of 360 by the rounding of its cell size.
         if east - west >= 360.0 - 1e-6:

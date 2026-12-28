@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import shapely
 from pyproj import Transformer
 from shapely.geometry import shape
 
@@ -77,6 +78,16 @@ def _item(raster: Dataset, options: str) -> dict:
     return raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
 
 
+def _cells_inside(raster: Dataset, item: dict) -> np.ndarray:
+    """Which cell centres the geometry of the item covers, projected without the code under test."""
+    west, size, _, north, _, _ = raster.geotransform
+    rows, columns = np.indices((raster.rows, raster.columns))
+    x, y = west + (columns + 0.5) * size, north - (rows + 0.5) * size
+    lon, lat = Transformer.from_crs(raster.epsg, 4326, always_xy=True).transform(x, y)
+    lon = (np.asarray(lon) + 180.0) % 360.0 - 180.0
+    return shapely.covers(shape(item["geometry"]), shapely.points(lon, lat))
+
+
 def _longitudes(geometry: dict) -> np.ndarray:
     """Every longitude of a GeoJSON polygon or multi-polygon."""
     polygons = geometry["coordinates"]
@@ -111,21 +122,9 @@ def test_the_geometry_covers_the_cells_and_nothing_else(epsg, options):
     middle = {32660: 834000.0, 32601: 166000.0, 3832: SEAM_3832, 4326: 180.0}[epsg]
     rng = np.random.default_rng(epsg)
     cells = np.where(rng.random((6, 9)) < 0.3, np.nan, 1.0)
-    west, north = middle - 4.3 * size, 10 * size
-    item = _item(_raster(west, north, size, epsg, cells), options)
-
-    rows, columns = np.indices(cells.shape)
-    x, y = west + (columns + 0.5) * size, north - (rows + 0.5) * size
-    lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(x, y)
-    lon = (np.asarray(lon) + 180.0) % 360.0 - 180.0
-    geometry = shape(item["geometry"])
-    inside = np.array(
-        [
-            geometry.covers(shape({"type": "Point", "coordinates": (a, b)}))
-            for a, b in zip(lon.ravel(), np.ravel(lat), strict=True)
-        ]
-    )
-    assert (inside == np.isfinite(cells.ravel())).all()
+    raster = _raster(middle - 4.3 * size, 10 * size, size, epsg, cells)
+    item = _item(raster, options)
+    assert (_cells_inside(raster, item) == np.isfinite(cells)).all()
     west, _, east, _ = item["bbox"]
     assert west > east
     assert 360.0 + east - west < 10.0
@@ -141,3 +140,19 @@ def test_an_outline_around_the_pole_is_left_alone():
     item = raster.io.to_stac_item("a", asset_href="a.tif", footprint=footprint)
     assert item["bbox"] == [-180.0, 64.311742, 178.531199, 71.688607]
     assert item["geometry"]["type"] == "Polygon"
+
+
+def test_a_gap_close_to_a_long_edge_can_be_cut():
+    """An edge that is not densified becomes a chord, and a gap next to it can lie outside.
+
+    Test scenario:
+        One empty cell in the second row of a raster 1000 km wide at 70 N. The rings of the outline
+        cross in lon/lat, and cutting such an outline at the meridian raised a `GEOSException`.
+    """
+    cells = np.ones((20, 20))
+    cells[1, 9] = GAP
+    raster = _raster(534000.0, 7.8e6, 5e4, 32660, cells)
+    item = _item(raster, "data")
+    assert item["bbox"][0] > item["bbox"][2]
+    assert shape(item["geometry"]).is_valid
+    assert not _cells_inside(raster, item)[1, 9]
