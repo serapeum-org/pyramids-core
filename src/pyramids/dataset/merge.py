@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import warnings
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -33,6 +33,11 @@ from pyramids.base._domain import (
 from pyramids.base._dtypes import (
     gdal_to_numpy_type,
 )
+from pyramids.base._packing import (
+    STORED_VALUE_TAGS,
+    _is_identity_packing,
+    apply_unpack,
+)
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
@@ -46,6 +51,7 @@ from pyramids.base.remote import (
 from pyramids.dataset._driver import default_creation_options, resolve_output_driver
 from pyramids.dataset._read_settings import read_config
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.ops._geobox_zarr import _CF_REFERENCE_ATTRS
 from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 from pyramids.feature.bbox import normalise_longitude
@@ -67,6 +73,13 @@ _DEFERRED_METHODS = {
         "Use method='mean' for a central value, or 'min'/'max' for an envelope."
     )
 }
+
+# Band metadata that a reduction leaves out even when its sources agree on it. It writes new
+# values, so what describes the stored ones is wrong. And a mosaic does not have the other
+# variables of a netCDF source: with the `grid_mapping` of one it would lose its CRS.
+_NOT_REDUCED = STORED_VALUE_TAGS.union(
+    _CF_REFERENCE_ATTRS, ("cell_measures", "_unsigned")
+)
 
 # Rows per strip for every reduction method. The union grid is reduced one
 # full-width strip at a time so peak memory is O(strip) rather than O(grid).
@@ -502,6 +515,117 @@ def _cells_on(grid: GeoTransform, source: gdal.Dataset) -> Window | None:
     return block
 
 
+def _carry_band_info(
+    target: gdal.Dataset,
+    sources: Sequence[gdal.Dataset],
+    dropped: Collection[str] = (),
+    names_only: bool = False,
+) -> None:
+    """Give the bands of `target` the names and metadata that all of `sources` share.
+
+    These are the rules of :func:`gdal.BuildVRT`, which only applies them from GDAL 3.13
+    on. The Windows ARM64 wheel has an older one, so a merge does not count on GDAL here.
+    Statistics are left out even when shared: they describe the cells of one source.
+
+    Args:
+        target: The raster to describe. What its bands were called before is replaced.
+        sources: The rasters it is made of, with the same number of bands.
+        dropped: Metadata keys to leave out as well, in lower case.
+        names_only: Leave out all metadata.
+    """
+    for index in range(1, target.RasterCount + 1):
+        bands = [source.GetRasterBand(index) for source in sources]
+        names = {band.GetDescription() for band in bands}
+        first, *others = [band.GetMetadata() for band in bands]
+        view = target.GetRasterBand(index)
+        view.SetDescription(names.pop() if len(names) == 1 else "")
+        view.SetMetadata(
+            {
+                key: value
+                for key, value in first.items()
+                if not (names_only or key.startswith("STATISTICS_"))
+                and key.lower() not in dropped
+                and all(other.get(key) == value for other in others)
+            }
+        )
+
+
+def _bands(source: gdal.Dataset) -> list[gdal.Band]:
+    """The bands of a raster, in order."""
+    return [source.GetRasterBand(i) for i in range(1, source.RasterCount + 1)]
+
+
+def _is_packed(source: gdal.Dataset) -> bool:
+    """Whether a band holds counts, which its scale and offset turn into values."""
+    return not all(
+        _is_identity_packing(band.GetScale(), band.GetOffset())
+        for band in _bands(source)
+    )
+
+
+def _markers_to_inherit(
+    method: str, sources: Sequence[gdal.Dataset], opened: Sequence[gdal.Dataset]
+) -> list[float | None]:
+    """The no-data values that a mosaic can inherit, for :func:`inherit_no_data`.
+
+    A reduction writes Float64, so it can declare `NaN`, which no real cell holds. It does
+    so when no source declares anything, and when one is packed: what that declares is a
+    count, which a decoded value can be equal to.
+
+    Args:
+        method: The merge method.
+        sources: What is merged, reprojected where needed.
+        opened: The files as they were opened. A reprojected source need not declare its
+            no-data value any more, and to open one again costs under Requester-Pays.
+
+    Returns:
+        list[float | None]: What each file declares, or `NaN` alone.
+    """
+    declared = [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
+    if method in _REDUCE_METHODS and (
+        all(value is None for value in declared) or any(map(_is_packed, sources))
+    ):
+        declared = [float("nan")]
+    return declared
+
+
+def _footprint(source: gdal.Dataset) -> gdal.Dataset:
+    """A blank raster on the grid of `source`, for :func:`gdal.BuildVRT` to measure.
+
+    It skips a source whose bands differ from those of the first, in type or packing for
+    example, and the mosaic would not cover it. The footprints have one kind of band.
+    """
+    blank = gdal.GetDriverByName("VRT").Create(
+        "", source.RasterXSize, source.RasterYSize, 1, gdal.GDT_Byte
+    )
+    blank.SetGeoTransform(source.GetGeoTransform())
+    blank.SetProjection(source.GetProjection())
+    return blank
+
+
+def _composited(ordered: Sequence[gdal.Dataset]) -> list[gdal.Dataset]:
+    """The sources that :func:`gdal.BuildVRT` uses, so that the others do not name its bands.
+
+    It skips a source that is south-up, and one whose bands differ from those of the first
+    in number, type, colour, scale or offset. It also skips a palette of another length,
+    which is not looked for here.
+    """
+    north_up = [source for source in ordered if source.GetGeoTransform()[5] < 0]
+    layouts = [
+        [
+            (
+                band.DataType,
+                band.GetColorInterpretation(),
+                band.GetScale() or 1.0,
+                band.GetOffset() or 0.0,
+            )
+            for band in _bands(source)
+        ]
+        for source in north_up
+    ]
+    return [src for src, layout in zip(north_up, layouts) if layout == layouts[0]]
+
+
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
 """Metadata domain in which :func:`_warped` notes that a source may have empty corners.
 
@@ -572,18 +696,8 @@ def _warped(
             action=action,
             subject=subject,
         )
-        # GDAL carries these through a warp only when the band count stays the same. Like
-        # GDAL, leave out the statistics: resampling changes them.
-        for band in bands:
-            view, original = warped.GetRasterBand(band), source.GetRasterBand(band)
-            view.SetDescription(original.GetDescription())
-            view.SetMetadata(
-                {
-                    key: value
-                    for key, value in original.GetMetadata().items()
-                    if not key.startswith("STATISTICS_")
-                }
-            )
+        # GDAL carries these through a warp only when the band count stays the same.
+        _carry_band_info(warped, [source])
     if masked or (marks and override is not None):
         # The mosaic cannot inherit a value for these gaps: the file declares none, or
         # `n` replaced it.
@@ -1684,7 +1798,8 @@ def merge_rasters(
         n (float | int | str):
             Source pixels matching this value are ignored — both when building
             the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
-            union grid (the reduction methods, likewise). It is an **override**,
+            union grid (the reduction methods, likewise). For a packed source it
+            is the stored count, not the value. It is an **override**,
             applied to every source alike, and it *replaces* each source's own
             declaration rather than adding to it: over tiles declaring `-9999`
             and `-32768`, `n=-9999` composites the second tile's holes as
@@ -1829,6 +1944,19 @@ def merge_rasters(
         real `0` (or the type's minimum for Int32) and be folded into the
         result as data.
 
+        Each band keeps its name, and every metadata item, that all merged sources
+        agree on; a netCDF file has no place for the name. Statistics are always
+        left out. The reduction methods write new values, so they also leave out
+        what describes the stored ones, such as `scale_factor` and `_FillValue`,
+        and what names another variable of a netCDF source, such as
+        `grid_mapping`. `"count"` keeps the names only.
+
+        A packed source, whose scale and offset turn stored counts into values,
+        stays packed under the z-order methods. The reduction methods combine the
+        values, so their mosaic is not packed. It then declares `NaN` and not the
+        no-data value of the sources, which is a count that a value can be equal to.
+        A `no_data_value` that you pass is kept.
+
     Raises:
         NotImplementedError: `method="median"` — recognised, deliberately not
             implemented, and refused rather than approximated.
@@ -1836,9 +1964,9 @@ def merge_rasters(
             (a string, a scalar, or a sequence holding a non-numeric element).
         ValueError: `method`/`resampling` is not a supported value,
             `dst_crs` cannot be parsed as a CRS, a source carries no CRS,
-            `no_data_value`, `init` or `n` names no number, or `bbox` is
-            malformed
-            (wrong length, non-finite, inverted, zero-area), crosses the
+            `no_data_value`, `init` or `n` names no number, a reduction method
+            is given sources with different numbers of bands, or `bbox` is
+            malformed (wrong length, non-finite, inverted, zero-area), crosses the
             antimeridian or the mosaic's longitude seam once reprojected, selects
             no whole pixel, does not overlap the mosaic, or cannot be projected
             into its CRS.
@@ -1868,6 +1996,33 @@ def merge_rasters(
             nothing.
 
     Examples:
+        - The bands keep the names that the tiles agree on, so the mosaic can be read by
+          them:
+            ```python
+            >>> import tempfile
+            >>> import numpy as np
+            >>> from pyramids.dataset import Dataset, GeoReference
+            >>> from pyramids.dataset.merge import merge_rasters
+            >>> folder = tempfile.TemporaryDirectory()
+            >>> tiles = [f"{folder.name}/west.tif", f"{folder.name}/east.tif"]
+            >>> for path, west in zip(tiles, (0.0, 2.0)):
+            ...     tile = Dataset.from_array(
+            ...         np.full((2, 2, 2), west),
+            ...         geo_ref=GeoReference(top_left_corner=(west, 2.0), cell_size=1.0, epsg=4326),
+            ...     )
+            ...     tile.band_names = ["B04", "B08"]
+            ...     tile.io.to_file(path)
+            ...     tile.close()
+            >>> merge_rasters(tiles, f"{folder.name}/mosaic.tif", method="max")
+            >>> mosaic = Dataset.read_file(f"{folder.name}/mosaic.tif")
+            >>> mosaic.band_names
+            ['B04', 'B08']
+            >>> mosaic.io.read_array(band=0)[0].tolist()
+            [0.0, 0.0, 2.0, 2.0]
+            >>> mosaic.close()
+            >>> folder.cleanup()
+
+            ```
         - Mosaic two tiles, keeping the larger value wherever they overlap:
             ```python
             >>> from pyramids.dataset.merge import merge_rasters
@@ -2030,10 +2185,8 @@ def merge_rasters(
         # including the sentinel, which `inheriting` above is the only reading of.
         resolved_no_data = requested
         if inheriting:
-            # Read it off the files as they were opened: a warped source need not
-            # declare it any more. Reopening is billable under Requester-Pays.
             resolved_no_data = inherit_no_data(
-                [handle.GetRasterBand(1).GetNoDataValue() for handle in opened]
+                _markers_to_inherit(method, sources, opened)
             )
 
         if method in _REDUCE_METHODS:
@@ -2043,11 +2196,6 @@ def merge_rasters(
                 _Source(f"{index + 1}/{len(src_paths)} {path!r}", handle)
                 for index, (path, handle) in enumerate(zip(src_paths, sources))
             ]
-            if inheriting and resolved_no_data is None:
-                # Nothing to inherit. The reduction writes Float64, so NaN is
-                # storable and no real cell can hold it -- the same rule the
-                # z-order path applies, answered by the dtype it writes.
-                resolved_no_data = float("nan")
             if (
                 method == "count"
                 and not inheriting
@@ -2134,6 +2282,7 @@ def _write_z_order(
         subject=f"sources {src_paths!r}",
         hint=_READABLE_RASTERS_HINT,
     )
+    _carry_band_info(vrt_ds, _composited(ordered))
     proj_win = src_win = None
     if bbox is not None:
         # Resolve the window here, in the mosaic's own CRS, and hand Translate a
@@ -2434,20 +2583,24 @@ def _warp_onto_strip(
 
     The warp is asked for a Float64 destination whatever the source's own type,
     because the strip's contract is that everything the source does not cover
-    comes back as ``NaN`` — which only a floating destination can hold. Cells
-    the source declares as no-data are turned into ``NaN`` too, so the fold that
+    comes back as `NaN` — which only a floating destination can hold. Cells
+    the source declares as no-data are turned into `NaN` too, so the fold that
     follows has one question to ask of a cell rather than two.
+
+    A packed band is decoded, each with its own scale and offset. The counts of two
+    sources cannot be combined: their packing may differ, and a sum of them holds the
+    offset once and not twice (#2091).
 
     Args:
         source: The source to warp, paired with the label to report it by.
-        strip_bounds: The strip's ``(west, south, east, north)`` window.
+        strip_bounds: The strip's `(west, south, east, north)` window.
         x_size: Strip width in pixels.
         ysize: Strip height in pixels.
-        src_nodata: A value to treat as no-data in every source, overriding what
-            each declares, or `None` to leave each with its own.
+        src_nodata: A stored value to treat as no-data in every source, overriding
+            what each declares, or `None` to leave each with its own.
 
     Returns:
-        np.ndarray: The warped strip, always ``(bands, rows, cols)`` even for a
+        np.ndarray: The warped strip, always `(bands, rows, cols)` even for a
         single-band source, in float64, with no-data and no coverage alike as NaN.
 
     Raises:
@@ -2484,6 +2637,8 @@ def _warp_onto_strip(
     array = np.asarray(warped.ReadAsArray()).astype("float64", copy=False)
     if array.ndim == 2:
         array = array[np.newaxis, ...]
+    for index, band in enumerate(_bands(warped)):
+        array[index] = apply_unpack(array[index], band.GetScale(), band.GetOffset())
     return array
 
 
@@ -2654,11 +2809,27 @@ def _merge_reduce(
             output back on the map; `None` when they are in map coordinates.
 
     Raises:
+        ValueError: A source has another number of bands than the first one.
         RuntimeError: GDAL failed to build the union mosaic or to warp a source.
     """
     sources = [_Source.of(source) for source in src_paths]
+    tiles = [
+        gdal.Open(source.handle) if isinstance(source.handle, str) else source.handle
+        for source in sources
+    ]
+    band_count = tiles[0].RasterCount
+    for source, tile in zip(sources, tiles):
+        # NumPy would spread a single band over all bands of the mosaic (#2092).
+        if tile.RasterCount != band_count:
+            raise ValueError(
+                redact_credentials(
+                    f"method={method!r} needs the same number of bands in every source: "
+                    f"{source.label} has {tile.RasterCount}, the first source has "
+                    f"{band_count}."
+                )
+            )
     template = run_gdal_op(
-        partial(gdal.BuildVRT, "", [source.handle for source in sources]),
+        partial(gdal.BuildVRT, "", [_footprint(tile) for tile in tiles]),
         error=RuntimeError,
         action="building the union mosaic",
         subject="sources [" + ", ".join(source.label for source in sources) + "]",
@@ -2667,7 +2838,6 @@ def _merge_reduce(
     geotransform = template.GetGeoTransform()
     projection = template.GetProjection()
     x_size, y_size = template.RasterXSize, template.RasterYSize
-    band_count = template.RasterCount
     template = None
 
     # Clip the grid itself, not just the strip loop: the output is created at
@@ -2725,6 +2895,9 @@ def _merge_reduce(
     if no_data_value is not None and method != "count":
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
+    # Before the cells, so that a GeoTIFF is not rewritten for it. No metadata is true of a
+    # tally.
+    _carry_band_info(out_ds, tiles, _NOT_REDUCED, names_only=method == "count")
 
     for yoff in range(0, y_size, _MERGE_STRIP_ROWS):
         ysize = min(_MERGE_STRIP_ROWS, y_size - yoff)

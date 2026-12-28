@@ -4216,6 +4216,354 @@ class TestReprojectedCorners:
         assert found["std"] == pytest.approx(cells.std())
 
 
+class TestBandNamesAndMetadata:
+    """The mosaic's bands carry the names and metadata that every tile agrees on."""
+
+    NAMES = ("B04", "B08")
+    METHODS = [method for method in merge_mod._MERGE_METHODS if method != "count"]
+
+    @staticmethod
+    def _tile(folder, name, left, names=NAMES, metadata=None, cells=None, epsg=4326):
+        """Write a two-band 4x4 tile whose first column is `left`, on a shared grid."""
+        cells = np.full((2, 4, 4), left, "int16") if cells is None else cells
+        path = write_raster(folder / name, cells, (left, 4), epsg=epsg)
+        raster = gdal.Open(path, gdal.GA_Update)
+        for index, title in enumerate(names):
+            band = raster.GetRasterBand(index + 1)
+            band.SetDescription(title)
+            band.SetMetadata(metadata or {"wavelength": str(600 + 200 * index)})
+        band = raster = None
+        return path
+
+    @staticmethod
+    def _read(path):
+        """The names of a raster's two bands, and their metadata."""
+        raster = gdal.Open(path)
+        bands = [raster.GetRasterBand(index) for index in (1, 2)]
+        return [b.GetDescription() for b in bands], [b.GetMetadata() for b in bands]
+
+    @pytest.mark.parametrize("method", METHODS)
+    def test_they_are_kept_when_gdal_drops_them(self, tmp_path, monkeypatch, method):
+        """`BuildVRT` copies neither before GDAL 3.13, which the Windows ARM64 wheel predates."""
+        build = gdal.BuildVRT
+
+        def build_as_before_3_13(*args, **kwargs):
+            mosaic = build(*args, **kwargs)
+            for index in range(1, mosaic.RasterCount + 1):
+                mosaic.GetRasterBand(index).SetDescription("")
+                mosaic.GetRasterBand(index).SetMetadata({})
+            return mosaic
+
+        monkeypatch.setattr(gdal, "BuildVRT", build_as_before_3_13)
+        tiles = [self._tile(tmp_path, "a.tif", 0), self._tile(tmp_path, "b.tif", 2)]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        names, metadata = self._read(out)
+        assert names == ["B04", "B08"]
+        assert metadata == [{"wavelength": "600"}, {"wavelength": "800"}]
+
+    @pytest.mark.parametrize("method", METHODS)
+    def test_what_the_tiles_disagree_on_is_left_out(self, tmp_path, method):
+        """A name or an item that is true of one tile only says nothing of the mosaic."""
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0, ("B04", "red"), {"unit": "1", "day": "1"}),
+            self._tile(
+                tmp_path,
+                "b.tif",
+                2,
+                ("B04", "nir"),
+                {"unit": "1", "day": "2", "x": "y"},
+            ),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        assert self._read(out) == (["B04", ""], [{"unit": "1"}, {"unit": "1"}])
+
+    @pytest.mark.filterwarnings("ignore:.*does not support")
+    @pytest.mark.parametrize("order", [1, -1], ids=["first", "second"])
+    @pytest.mark.parametrize(
+        "kind, change",
+        [
+            ("float32", lambda raster: None),
+            ("int16", lambda r: r.GetRasterBand(1).SetColorInterpretation(3)),
+            ("int16", lambda raster: raster.GetRasterBand(1).SetScale(0.1)),
+            ("int16", lambda raster: raster.GetRasterBand(1).SetOffset(5.0)),
+            ("int16", lambda raster: raster.SetGeoTransform((2, 1, 0, 0, 0, 1))),
+        ],
+        ids=["type", "colour", "scale", "offset", "south-up"],
+    )
+    def test_a_tile_that_gdal_leaves_out_has_no_say(
+        self, tmp_path, kind, change, order
+    ):
+        """`BuildVRT` skips a tile unlike the first one, so its names do not count."""
+        cells = np.full((2, 4, 4), 2, kind)
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0),
+            self._tile(tmp_path, "b.tif", 2, ("red", "nir"), {"day": "2"}, cells),
+        ]
+        raster = gdal.Open(tiles[1], gdal.GA_Update)
+        change(raster)
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles[::order], out)
+        used = tiles[0] if (gdal.Open(out).ReadAsArray() == 0).any() else tiles[1]
+        assert self._read(out) == self._read(used)
+
+    @pytest.mark.parametrize("method", ["first", "last", "sum"])
+    def test_statistics_the_tiles_share_are_left_out(self, tmp_path, method):
+        """Two tiles with the same mean overlap into a mosaic with another one."""
+        cells = np.tile(np.array([0, 0, 9, 9], "int16"), (2, 4, 1))
+        tiles = []
+        for name, left in (("a.tif", 0), ("b.tif", 2)):
+            tiles.append(self._tile(tmp_path, name, left, cells=cells))
+            dataset = Dataset.read_file(tiles[-1])
+            dataset.analysis.stats()
+            dataset.close()
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        merged = Dataset.read_file(out)
+        expected = merged.io.read_array(band=0).mean()
+        assert expected != cells.mean()
+        assert merged.analysis.stats().iloc[0]["mean"] == pytest.approx(expected)
+
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
+    def test_a_reduction_leaves_out_what_describes_stored_values(
+        self, tmp_path, method
+    ):
+        """It writes new cells and its own marker, without the variables of a tile."""
+        stored = {"_FillValue": "3", "_Unsigned": "true", "VALID_MIN": "1"}
+        stored |= {"grid_mapping": "crs_x", "cell_measures": "area: cell_area"}
+        kept = {"units": "K", "wavelength": "600"}
+        tiles = [
+            self._tile(tmp_path, name, left, metadata={**stored, **kept})
+            for name, left in (("a.tif", 0), ("b.tif", 2))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        assert self._read(out) == (["B04", "B08"], [kept, kept])
+
+    def test_a_tally_keeps_the_names_only(self, tmp_path):
+        """What describes the values of a tile, `flag_meanings` say, is untrue of a count."""
+        flags = {"units": "K", "flag_values": "1 2", "flag_meanings": "good bad"}
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0, metadata=flags),
+            self._tile(tmp_path, "b.tif", 2, metadata=flags),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="count")
+        assert self._read(out) == (["B04", "B08"], [{}, {}])
+
+    @pytest.mark.parametrize("method", ["last", "min"])
+    def test_a_netcdf_mosaic_keeps_its_crs(self, tmp_path, method):
+        """`grid_mapping` names the CRS variable of the tile's own file, not the mosaic's."""
+        tiles = [
+            self._tile(
+                tmp_path, name, left, metadata={"grid_mapping": "crs_x"}, epsg=32632
+            )
+            for name, left in (("a.tif", 0), ("b.tif", 2))
+        ]
+        out = str(tmp_path / "out.nc")
+        merge_rasters(tiles, out, method=method)
+        assert "32632" in gdal.Open(f'NETCDF:"{out}":Band1').GetProjection()
+
+
+class TestBandCounts:
+    """A reduction needs the same number of bands in every source (#2092)."""
+
+    @staticmethod
+    def _tiles(folder):
+        """A tile of two bands, and one of a single band that overlaps it."""
+        two = write_raster(folder / "two.tif", np.ones((2, 4, 4), "int16"), (0, 4))
+        one = write_raster(folder / "one.tif", np.full((4, 4), 7, "int16"), (2, 4))
+        return two, one
+
+    @pytest.mark.parametrize("method", merge_mod._REDUCE_METHODS)
+    @pytest.mark.parametrize("order", [1, -1], ids=["two first", "one first"])
+    def test_another_number_of_bands_raises(self, tmp_path, method, order):
+        """The single band was spread over both, or the call failed on an array shape."""
+        tiles = self._tiles(tmp_path)[::order]
+        out = tmp_path / "out.tif"
+        with pytest.raises(ValueError, match="same number of bands") as caught:
+            merge_rasters(tiles, str(out), method=method)
+        message = str(caught.value)
+        counts = [gdal.Open(tile).RasterCount for tile in tiles]
+        assert f"has {counts[1]}, the first source has {counts[0]}" in message
+        assert Path(tiles[1]).name in message
+        assert not out.exists()
+
+    def test_the_message_hides_a_credential(self, tmp_path, monkeypatch):
+        """The path of a source can be a signed URL."""
+        two, one = self._tiles(tmp_path)
+        signed = "https://host/one.tif?X-Amz-Signature=hunter2"
+        opened = merge_mod._open_source
+        monkeypatch.setattr(
+            merge_mod,
+            "_open_source",
+            lambda path, subject: opened(one if path == signed else path, subject),
+        )
+        with pytest.raises(ValueError, match="same number of bands") as caught:
+            merge_rasters([two, signed], str(tmp_path / "out.tif"), method="min")
+        assert "hunter2" not in str(caught.value)
+
+    @pytest.mark.filterwarnings("ignore:.*heterogeneous band numbers")
+    @pytest.mark.parametrize("method", ["first", "last"])
+    def test_the_z_order_methods_leave_it_out(self, tmp_path, method):
+        """GDAL skips it and says so, whichever of the two wins an overlap."""
+        two, one = self._tiles(tmp_path)
+        tiles = [two, one] if method == "last" else [one, two]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        assert np.unique(Dataset.read_file(out).io.read_array()).tolist() == [1]
+
+
+class TestPackedSources:
+    """A reduction combines the values that packed tiles decode to (#2091)."""
+
+    @staticmethod
+    def _tile(
+        folder, name, cells, scale=1.0, offset=0.0, no_data=-1, epsg=4326, left=0
+    ):
+        """Write `cells`, stored counts of one row or more, with their packing."""
+        path = write_raster(
+            folder / name, np.atleast_2d(cells), (left, 2), nodata=no_data, epsg=epsg
+        )
+        raster = gdal.Open(path, gdal.GA_Update)
+        for index in range(1, raster.RasterCount + 1):
+            band = raster.GetRasterBand(index)
+            band.SetScale(scale)
+            band.SetOffset(offset)
+            band.SetMetadata({"units": "K"})
+        band = raster = None
+        return path
+
+    @pytest.mark.parametrize(
+        "method, expected",
+        [("min", 6.0), ("max", 6.02), ("sum", 12.02), ("mean", 6.01), ("count", 2)],
+    )
+    def test_the_decoded_values_are_combined(self, tmp_path, method, expected):
+        """The offset of 5 is in the sum of two tiles twice, and the mosaic is not packed."""
+        tiles = [
+            self._tile(tmp_path, name, np.full((2, 2), count, "int16"), 0.01, 5.0)
+            for name, count in (("a.tif", 100), ("b.tif", 102))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method)
+        merged = Dataset.read_file(out)
+        assert merged.io.read_array() == pytest.approx(np.full((2, 2), expected))
+        assert (merged.bands.scale, merged.bands.offset) == ([1.0], [0])
+
+    def test_each_tile_is_decoded_with_its_own_packing(self, tmp_path):
+        """`50` at a scale of 0.1 is more than `100` at a scale of 0.01."""
+        tiles = [
+            self._tile(tmp_path, "a.tif", np.array([[100, -1]], "int16"), 0.01),
+            self._tile(tmp_path, "b.tif", np.array([[50, 50]], "int16"), 0.1),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="min")
+        merged = Dataset.read_file(out).io.read_array()
+        assert merged == pytest.approx(np.array([[1.0, 5.0]]))
+
+    @pytest.mark.parametrize("order", [1, -1], ids=["west first", "east first"])
+    @pytest.mark.parametrize(
+        "west, east",
+        [
+            ((100, "int16", 0.01), (200, "int16", 0.1)),
+            ((100, "int16", 0.01), (20, "int16", 1.0)),
+            ((1, "int16", 1.0), (20, "float32", 1.0)),
+        ],
+        ids=["another scale", "not packed", "another type"],
+    )
+    def test_the_mosaic_covers_every_tile(self, tmp_path, west, east, order):
+        """GDAL skips a tile unlike the first, and the part of it outside was cut off."""
+        tiles = [
+            self._tile(tmp_path, name, np.full((1, 2), count, kind), scale, left=left)
+            for name, left, (count, kind, scale) in (
+                ("w.tif", 0, west),
+                ("e.tif", 1, east),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles[::order], out, method="max")
+        merged = Dataset.read_file(out)
+        assert merged.io.read_array() == pytest.approx(np.array([[1.0, 20.0, 20.0]]))
+        assert merged.geotransform[0] == 0
+
+    @pytest.mark.parametrize("method", ["last", "min"])
+    def test_the_warning_about_markers_names_the_line_of_the_caller(
+        self, tmp_path, recwarn, method
+    ):
+        """It is for whoever chose the tiles, not for a line of the package."""
+        tiles = [
+            self._tile(tmp_path, name, np.array([[7, gap]], "int16"), no_data=gap)
+            for name, gap in (("a.tif", -1), ("b.tif", -2))
+        ]
+        merge_rasters(tiles, str(tmp_path / "out.tif"), method=method)
+        blamed = [w.filename for w in recwarn if "disagree" in str(w.message)]
+        assert blamed == [__file__]
+
+    def test_markers_that_are_not_used_are_not_compared(self, tmp_path, recwarn):
+        """Each tile goes by its own, and the mosaic declares neither of the two."""
+        tiles = [
+            self._tile(
+                tmp_path, name, np.array([[100, gap]], "int16"), 0.01, no_data=gap
+            )
+            for name, gap in (("a.tif", -1), ("b.tif", -2))
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method="max")
+        assert np.isnan(Dataset.read_file(out).no_data_value[0])
+        assert not [w for w in recwarn if "disagree" in str(w.message)]
+
+    def test_each_band_is_decoded_with_its_own_packing(self, tmp_path):
+        """One band of a file can be packed and the next one not."""
+        tile = self._tile(tmp_path, "a.tif", np.full((2, 2, 2), 100, "int16"))
+        raster = gdal.Open(tile, gdal.GA_Update)
+        raster.GetRasterBand(2).SetScale(0.01)
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="max")
+        merged = Dataset.read_file(out).io.read_array()
+        assert merged[:, 0, 0] == pytest.approx([100.0, 1.0])
+
+    @pytest.mark.parametrize("method", ["min", "max", "sum", "mean"])
+    def test_an_inherited_marker_does_not_hide_a_decoded_value(self, tmp_path, method):
+        """The count `1000` decodes to 0.0, which is the no-data value of the counts."""
+        cells = np.array([[1000, 2000, 0]], "uint16")
+        tile = self._tile(tmp_path, "a.tif", cells, 0.0001, -0.1, no_data=0)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method=method)
+        merged = Dataset.read_file(out)
+        values = merged.io.read_array(masked=True)
+        assert values.mask.tolist() == [[False, False, True]]
+        assert values.compressed() == pytest.approx([0.0, 0.1])
+        assert np.isnan(merged.no_data_value[0])
+
+    @pytest.mark.parametrize(
+        "packing, no_data, expected",
+        [((0.1, 0.0), {"no_data_value": -5}, -5), ((1.0, 0.0), {}, -1)],
+        ids=["named by the caller", "not packed"],
+    )
+    def test_any_other_marker_is_kept(self, tmp_path, packing, no_data, expected):
+        """The caller means a value of the mosaic, and counts that are values keep theirs."""
+        tile = self._tile(tmp_path, "a.tif", np.array([[7, -1]], "int16"), *packing)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="min", **no_data)
+        merged = Dataset.read_file(out)
+        assert merged.no_data_value == (expected,)
+        assert merged.io.read_array(masked=True).mask.tolist() == [[False, True]]
+
+    @pytest.mark.parametrize("options", [{}, {"dst_crs": 32633}])
+    def test_the_unit_is_kept(self, tmp_path, options):
+        """The cells hold what `units` names, reprojected or not."""
+        cells = np.full((2, 2), 100, "int16")
+        tile = self._tile(tmp_path, "a.tif", cells, 0.01, epsg=32632)
+        out = str(tmp_path / "out.tif")
+        merge_rasters([tile], out, method="max", **options)
+        merged = gdal.Open(out)
+        assert merged.GetRasterBand(1).GetMetadataItem("units") == "K"
+        assert np.nanmax(merged.ReadAsArray()) == pytest.approx(1.0)
+
+
 class TestMasksThatCameWithAFile:
     """A mask in a source file is passed on to the mosaic, as it was before #2054."""
 

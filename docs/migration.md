@@ -207,6 +207,22 @@ as `0`. They overwrote other tiles, won every `min`, and pulled `mean` down. The
 corners declares a no-data value for them. Rebuild a mosaic that was made from such tiles in different CRSs
 ([#2054](https://github.com/serapeum-org/pyramids-core/issues/2054)).
 
+**`merge_rasters` combines the values of packed tiles, not their stored counts.** Tiles with a scale or an offset used
+to give a mosaic of raw counts with `min`, `max`, `sum` and `mean`, and nothing in the file said so. The mosaic now
+holds the decoded values, and declares `NaN` unless you pass a `no_data_value`. Remove any step that decodes such a
+mosaic, or it is decoded twice. A tile with another scale or data type than the first one is no longer cut off at the
+edge of the first. `first` and `last` are unchanged
+([#2091](https://github.com/serapeum-org/pyramids-core/issues/2091)).
+
+**A reduction by `merge_rasters` needs the same number of bands in every tile.** A one-band tile beside tiles of two
+bands used to be copied into both, or to fail with an error about array shapes. It now raises a `ValueError` that names
+the tile. Leave it out, or merge it on its own
+([#2092](https://github.com/serapeum-org/pyramids-core/issues/2092)).
+
+**`merge_rasters` keeps the band names and metadata that all tiles agree on.** `min`, `max`, `sum`, `count` and `mean`
+lost them everywhere, and `first` and `last` on Windows ARM64. Code that looks for `Band_1` in such a mosaic finds the
+name of the tiles instead ([#2085](https://github.com/serapeum-org/pyramids-core/pull/2085)).
+
 **One tolerance decides when an edge is on a grid line: a millionth of a cell.** `io.read_array(bbox=...)`,
 `spatial.crop(bbox=...)` and `Dataset.from_features(snap_to_template=True)` used a billionth, and `merge_rasters` a
 millionth, so one box could select different cells. On grids of 1 m and finer the smaller value was below rounding
