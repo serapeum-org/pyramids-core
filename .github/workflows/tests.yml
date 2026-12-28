@@ -198,13 +198,15 @@ jobs:
           # Elsewhere the `lazy` mark auto-skips them (conftest's requires_lazy), so this row is
           # where they execute. The collection test has no mesh in it: it computes a stack-wide
           # operation in a dask worker process, which shows a graph that a worker cannot unpickle
-          # and the threaded default hides (#2060). It shares the row because it needs the same env.
+          # and the threaded default hides (#2060). It shares the row because it needs the same env,
+          # and so does the chunked read of a raster file (#2052).
           - name: mesh_lazy
             env: e2e
             paths: >-
               tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py
               tests/netcdf/ugrid/test_kerchunk_lazy_e2e.py
               tests/dataset/collection/test_collection_lazy_e2e.py
+              tests/dataset/io/test_read_array_lazy_e2e.py
             markexpr: "lazy and not live"
             strict: ""
           # benchmark_smoke: execute every benchmark body ONCE, with timing disabled. This is the

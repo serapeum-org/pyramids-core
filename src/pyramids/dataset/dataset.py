@@ -3296,7 +3296,11 @@ class Dataset(RasterBase):
 
     @property
     def shape(self) -> tuple[int, int, int]:
-        """Shape `(band_count, rows, columns)`, the band count included when there is one band."""
+        """Shape `(band_count, rows, columns)`, the band count included when there is one band.
+
+        `io.read_array()` drops the band axis of a single band. `io.read_array(squeeze=False)`
+        keeps it, and returns an array of this shape.
+        """
         return self.band_count, self.rows, self.columns
 
     @property
