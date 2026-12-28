@@ -145,6 +145,30 @@ def test_polygons_are_those_of_the_band_as_drawn(variable, as_drawn):
     assert not variable._md_view_materialized, "the other bands were copied too"
 
 
+def test_polygons_lie_on_their_cells_without_coordinates(tmp_path):
+    """GDAL gives the view no place on the map then, and the polygons came back upside down."""
+    path = tmp_path / "bare.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    axes = [
+        root.CreateDimension(n, None, None, 3) for n in ("south_north", "west_east")
+    ]
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+    root.CreateMDArray("v", axes, number).Write(
+        np.arange(1, 10, dtype="int32").reshape(3, 3)
+    )
+    del axes, root, store
+    variable = NetCDF.read_file(path).get_variable("v")
+    polygons = variable.vector.to_polygons()
+    values = variable.read_array()
+    transform = variable.geotransform
+    assert len(polygons) == 9
+    for value, shape in zip(polygons.iloc[:, 0], polygons.geometry):
+        column = int((shape.centroid.x - transform[0]) / transform[1])
+        row = int((shape.centroid.y - transform[3]) / transform[5])
+        assert values[row, column] == value
+
+
 def test_contours_do_not_fail_after_statistics_were_saved(
     tmp_path, reversed_axes, chunks, as_drawn
 ):
