@@ -1,9 +1,9 @@
 """Small shared helpers for the analysis / collection plot and animate paths.
 
 `build_exclude_list` assembles the no-data-plus-extra exclusion list that
-`read_array` / `render_array` accept; `require_one_label_per_frame` is the
-shared "one label per frame" guard for the animate entry points. Both were
-inlined in several copies across `engines.analysis` and `collection`.
+`read_array` / `render_array` accept. `require_one_label_per_frame` and
+`require_frame_interval` are what every animate entry point asks of its
+arguments: one label per frame, and a delay between frames of 1 ms or more.
 """
 
 from __future__ import annotations
@@ -46,3 +46,19 @@ def require_one_label_per_frame(label_count: int, frame_count: int) -> None:
             f"animate() got {label_count} frame label(s) for {frame_count} frame(s); "
             f"there must be one label per frame."
         )
+
+
+def require_frame_interval(interval: float | None) -> None:
+    """Raise when the delay between the frames of an animation is below 1 ms.
+
+    matplotlib accepts such a value, and derives the frame rate from it when the animation is
+    saved without an `fps`: `0` is a division by zero there, and `-1` a rate that ffmpeg refuses.
+
+    Args:
+        interval: Milliseconds between frames. `None`, the default delay of matplotlib, passes.
+
+    Raises:
+        ValueError: `interval` is below 1.
+    """
+    if interval is not None and interval < 1:
+        raise ValueError(f"interval must be >= 1, got {interval}.")

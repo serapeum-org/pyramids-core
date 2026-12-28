@@ -749,6 +749,21 @@ class TestPreview:
         assert thumb.shape == direct.shape == (2, 4, 4), thumb.shape
         np.testing.assert_array_equal(thumb, direct)
 
+    @pytest.mark.parametrize("max_size", [0, -1])
+    def test_max_size_below_one_is_refused_before_a_read(
+        self, ramp_4326, monkeypatch, max_size
+    ):
+        """0 divided by zero, and -1 read the raster at its full size (#2098)."""
+        reads = []
+        monkeypatch.setattr(
+            ramp_4326.io, "read_array", lambda *args, **kwargs: reads.append(kwargs)
+        )
+        with pytest.raises(
+            ValueError, match=rf"^max_size must be >= 1, got {max_size}\.$"
+        ):
+            ramp_4326.cog.preview(max_size=max_size)
+        assert reads == [], f"the raster was read: {reads}"
+
 
 class TestReadPartInsideArmDelegation:
     """A fully-inside read_part window delegates to read_array (audit F4a)."""

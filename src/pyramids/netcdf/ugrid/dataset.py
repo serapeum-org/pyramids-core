@@ -72,6 +72,7 @@ from pyramids.base.crs import (
 )
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset._exclude import require_frame_interval
 from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature.geometry import create_polygon
@@ -5695,6 +5696,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         **kwargs: Any,
     ) -> Any:
         """Implementation of :meth:`_MeshGlyph.animate`; see that method for the contract."""
+        require_frame_interval(interval)
         if backend != "matplotlib":
             # interval defaults to 200 ms; forward it only when the user changed it, so a backend
             # keeps its own default frame interval.

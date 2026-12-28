@@ -324,6 +324,18 @@ class TestPreview:
             == 1
         )
 
+    @pytest.mark.parametrize("size", ["0", "-1"])
+    def test_max_size_below_one_writes_nothing(
+        self, cli_raster, tmp_path, capsys, size
+    ):
+        """`--max-size -1` exited 0 and wrote a full-size preview (#2098)."""
+        out = tmp_path / "thumb.tif"
+        argv = ["raster", "advanced", "preview", cli_raster, str(out)]
+        assert main([*argv, "--max-size", size]) == 1
+        err = capsys.readouterr().err
+        assert err == f"error: max_size must be >= 1, got {size}.\n"
+        assert not out.exists()
+
 
 class TestPoint:
     """`pyramids point` samples band value(s) at a map coordinate."""

@@ -120,6 +120,12 @@ class TestHistogram:
         assert main(["raster", "histogram", raster, "--band", "9"]) == 1
         assert "unexpected failure" not in capsys.readouterr().err
 
+    @pytest.mark.parametrize("bins", ["0", "-1"])
+    def test_bins_below_one_is_one_clear_line(self, raster, capsys, bins):
+        """`--bins 0` printed `unexpected failure: division by zero` (#2098)."""
+        assert main(["raster", "histogram", raster, "--bins", bins]) == 1
+        assert capsys.readouterr().err == f"error: bins must be >= 1, got {bins}.\n"
+
 
 class TestGetMetaData:
     """`pyramids get-metadata` reads a GDAL metadata domain."""

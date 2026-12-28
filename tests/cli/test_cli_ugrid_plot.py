@@ -26,6 +26,7 @@ matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")
 
 from pyramids._cli_groups import add_group
+from pyramids.cli import main  # noqa: E402
 from pyramids.cli_ugrid_plot import add_ugrid_plot_commands  # noqa: E402
 from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
 
@@ -317,3 +318,23 @@ class TestMeshAnimate:
             _dispatch(
                 ["mesh", "plot", "animate", str(_MESH), out, "--var", "mesh2d_node_z"]
             )
+
+    @pytest.mark.parametrize("value", ["0", "-1"])
+    @pytest.mark.parametrize(
+        "option, message",
+        [
+            ("--interval", "interval must be >= 1, got {}."),
+            ("--dpi", "dpi must be positive"),
+        ],
+    )
+    def test_a_value_below_one_is_one_clear_line(
+        self, tmp_path, capfd, option, message, value
+    ):
+        """0 printed `division by zero`, -1 the command line of ffmpeg (#2098)."""
+        mesh = _write_mesh(
+            tmp_path / "temporal.nc", {"d": [[1.0, 2.0], [3.0, 4.0]]}, {"d": "face"}
+        )
+        out = tmp_path / "anim.gif"
+        assert main(["mesh", "plot", "animate", mesh, str(out), option, value]) == 1
+        assert capfd.readouterr().err == f"error: {message.format(value)}\n"
+        assert not out.exists()

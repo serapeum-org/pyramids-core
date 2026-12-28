@@ -1541,8 +1541,8 @@ class Dataset(RasterBase):
             reference to it** — matplotlib warns and stops an animation held only as a temporary.
 
         Raises:
-            ValueError: Fewer than two frames, an out-of-range band, or a label count that
-                does not match the frames.
+            ValueError: Fewer than two frames, an out-of-range band, a label count that
+                does not match the frames, or an `interval` below 1.
 
         See Also:
             plot: One band, statically.

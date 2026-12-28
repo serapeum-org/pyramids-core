@@ -50,6 +50,12 @@ class TestGetHistogram:
         hist, _ = ds.analysis.get_histogram(band=0, bins=4, min_value=5, max_value=20)
         assert len(hist) == 4, "Should have 4 bins"
 
+    @pytest.mark.parametrize("bins", [0, -1])
+    def test_histogram_refuses_bins_below_one(self, single_band_dataset, bins):
+        """A bin count below 1 is named, not a `division by zero` or a GDAL message (#2098)."""
+        with pytest.raises(ValueError, match=rf"^bins must be >= 1, got {bins}\.$"):
+            single_band_dataset.analysis.get_histogram(bins=bins)
+
 
 class TestIloc:
     """Tests for the _iloc method."""

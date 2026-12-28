@@ -225,6 +225,35 @@ def check_band(ds: Any, band: int | None) -> None:
         )
 
 
+def check_dpi(dpi: int) -> None:
+    """Refuse a resolution that no image can be saved at.
+
+    matplotlib refuses such a value for a figure, but not for an animation, where `0` ends in a
+    division by zero and `-1` in the command line of ffmpeg. A command that saves an animation
+    calls this before it reads anything.
+
+    Args:
+        dpi: The dots per inch from `--dpi`.
+
+    Raises:
+        ValueError: `dpi` is zero or negative.
+
+    Examples:
+        - The message is the one that matplotlib has for a figure:
+            ```python
+            >>> from pyramids._cli_shared import check_dpi
+            >>> check_dpi(100)
+            >>> check_dpi(0)
+            Traceback (most recent call last):
+                ...
+            ValueError: dpi must be positive
+
+            ```
+    """
+    if dpi <= 0:
+        raise ValueError("dpi must be positive")
+
+
 def require_matching_crs(left: Any, right: Any) -> None:
     """Raise if two layers carry a different CRS.
 

@@ -485,27 +485,27 @@ class _MeshGlyph(_MeshEngine):
         Args:
             variable_name: Variable to animate (default: the only temporal one).
             interval: Milliseconds between frames. Defaults to 200.
-            backend: Renderer backend. ``"matplotlib"`` (default) animates through cleopatra;
-                any other name routes to a ``pyramids.plot_backends`` plugin (in practice
-                ``digitalearth``) with ``animate=True`` and returns that backend's own object.
+            backend: Renderer backend. `"matplotlib"` (default) animates through cleopatra;
+                any other name routes to a `pyramids.plot_backends` plugin (in practice
+                `digitalearth`) with `animate=True` and returns that backend's own object.
                 Requires the backend's package installed.
-            **kwargs: Forwarded to cleopatra's ``MeshGlyph.animate`` — ``colorbar``, ``color``,
-                ``contour``, ``data_style``, ``edgecolor``, ``text_loc``, …
+            **kwargs: Forwarded to cleopatra's `MeshGlyph.animate` — `colorbar`, `color`,
+                `contour`, `data_style`, `edgecolor`, `text_loc`, …
 
         Returns:
             matplotlib.animation.FuncAnimation: The animation — save it with
-            ``anim.save("out.gif")``. Note this differs from :meth:`Dataset.animate` and
-            :meth:`NetCDFBase.animate`, which return a glyph whose ``anim`` attribute holds the
+            `anim.save("out.gif")`. Note this differs from :meth:`Dataset.animate` and
+            :meth:`NetCDFBase.animate`, which return a glyph whose `anim` attribute holds the
             animation: cleopatra's mesh and array glyph families return different objects and
             pyramids passes each through rather than wrapping one to look like the other.
             **Keep a reference to it** — matplotlib warns and stops an animation that is only
-            a temporary, so ``anim = ds.glyph.animate()`` plays where a bare
-            ``ds.glyph.animate()`` may not.
+            a temporary, so `anim = ds.glyph.animate()` plays where a bare
+            `ds.glyph.animate()` may not.
 
         Raises:
-            ValueError: The variable has no time dimension (there would be one frame), or it
+            ValueError: The variable has no time dimension (there would be one frame), it
                 has a dimension besides time and the elements — a layered variable needs a
-                layer picked before it can be drawn.
+                layer picked before it can be drawn — or `interval` is less than 1.
 
         See Also:
             plot: A single frame.

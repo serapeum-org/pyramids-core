@@ -149,6 +149,17 @@ class TestAnimate:
         with pytest.raises(ValueError, match=message):
             three_bands.glyph.animate(bands=bands)
 
+    @pytest.mark.parametrize("backend", ["matplotlib", "another"])
+    def test_an_interval_below_one(self, three_bands, monkeypatch, backend):
+        """Refused before the bands are read, whichever backend is to draw them (#2098)."""
+        reads = []
+        monkeypatch.setattr(
+            three_bands.io, "read_array", lambda *args, **kwargs: reads.append(kwargs)
+        )
+        with pytest.raises(ValueError, match="interval must be >= 1, got 0"):
+            three_bands.glyph.animate(interval=0, backend=backend)
+        assert reads == [], f"the raster was read: {reads}"
+
     @pytest.mark.plot
     def test_one_band_can_be_every_frame(self, byte_raster):
         """A single-band raster reads back without a band axis, which the frames need."""

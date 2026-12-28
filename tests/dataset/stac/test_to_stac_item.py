@@ -430,6 +430,12 @@ class TestToStacItemBandMetadata:
             f"{[type(c).__name__ for c in histogram['buckets']]}"
         )
 
+    def test_a_bin_count_below_one_is_not_blamed_on_the_band(self, ramp_dataset):
+        """-1 used to drop the histogram and warn that the band has no value range (#2098)."""
+        bands = BandMetadata(with_histogram=True, histogram_bins=-1)
+        with pytest.raises(ValueError, match="bins must be >= 1, got -1"):
+            ramp_dataset.io.to_stac_item("x", asset_href="s.tif", bands=bands)
+
     def test_with_histogram_constant_band_warns_and_omits(self, wgs84_dataset):
         """A band with no value range is skipped with a warning.
 

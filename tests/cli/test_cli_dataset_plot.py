@@ -95,3 +95,20 @@ class TestAnimate:
             ["raster", "animate", str(tmp_path / "nope.tif"), str(tmp_path / "a.gif")]
         )
         assert rc == 1, "missing input must exit 1"
+
+    @pytest.mark.parametrize("value", ["0", "-1"])
+    @pytest.mark.parametrize(
+        "option, message",
+        [
+            ("--interval", "interval must be >= 1, got {}."),
+            ("--dpi", "dpi must be positive"),
+        ],
+    )
+    def test_a_value_below_one_is_one_clear_line(
+        self, uv_raster, tmp_path, capfd, option, message, value
+    ):
+        """0 printed `division by zero`, -1 the command line of ffmpeg (#2098)."""
+        out = tmp_path / "anim.gif"
+        assert main(["raster", "animate", uv_raster, str(out), option, value]) == 1
+        assert capfd.readouterr().err == f"error: {message.format(value)}\n"
+        assert not out.exists()

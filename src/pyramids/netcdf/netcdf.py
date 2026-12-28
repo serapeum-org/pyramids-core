@@ -5735,8 +5735,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             reference to it** — matplotlib warns and stops an animation held only as a temporary.
 
         Raises:
-            ValueError: No variable was given on a container, or `variable` is not one of
-                its variables.
+            ValueError: No variable was given on a container, `variable` is not one of
+                its variables, or `interval` is less than 1.
             KeyError: `dim` is not a band dimension of that variable.
 
         Note:

@@ -5920,6 +5920,9 @@ class _Analysis(_Engine["Dataset"]):
                 The count in each bucket, and each bucket's `(low, high)` edges in
                 physical units, one pair per bucket and in ascending order.
 
+        Raises:
+            ValueError: `bins` is less than 1.
+
         Hint:
             - The value of the histogram will be stored in an xml file by the name of the raster file with the extension
                 of .aux.xml. On a packed band its `HistMin` / `HistMax` are the **stored** window, so they will not
@@ -6023,6 +6026,8 @@ class _Analysis(_Engine["Dataset"]):
                 ```
 
         """
+        if bins < 1:
+            raise ValueError(f"bins must be >= 1, got {bins}.")
         band_obj = self._ds._iloc(band)
         # `ComputeRasterMinMax` and `GetHistogram` are GDAL metadata calls, so they
         # speak stored units -- exactly like `GetStatistics`, which `stats` already
@@ -6706,8 +6711,8 @@ class _Analysis(_Engine["Dataset"]):
 
         Raises:
             ValueError: The raster has a single band, so there would be one frame; `bands`
-                names an index the raster does not have; or `animation_axis_values` is not
-                one label per frame.
+                names an index the raster does not have; `animation_axis_values` is not
+                one label per frame; or `interval` is less than 1.
 
         See Also:
             plot: A single band, statically.
