@@ -2206,7 +2206,7 @@ pyramids raster import dataframe [-h] --x X --y Y [--band BAND] [--value VALUE] 
 grid raw x/y/z columns of a CSV
 
 ```text
-pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
+pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--metric {planar,spherical}] [--max-distance MAX_DISTANCE] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
 ```
 
 | argument | | description |
@@ -2224,6 +2224,8 @@ pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITH
 | `--width` | optional | output width in pixels |
 | `--height` | optional | output height in pixels |
 | `--bbox` | optional | output extent MINX MINY MAXX MAXY |
+| `--metric` | optional | how nearest measures distance: planar (default), or spherical for longitude and latitude |
+| `--max-distance` | optional | with --metric spherical, leave a pixel empty when no point is within this many metres |
 | `--crs` | optional | CRS to stamp on the output (label only) |
 | `--epsg` | optional | output EPSG code (takes precedence over --crs) |
 | `--overwrite` | optional | replace the output if it already exists |
@@ -2233,7 +2235,7 @@ pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITH
 interpolate a point vector layer to a grid
 
 ```text
-pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--epsg EPSG] [--overwrite] vector output
+pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--metric {planar,spherical}] [--max-distance MAX_DISTANCE] [--epsg EPSG] [--overwrite] vector output
 ```
 
 | argument | | description |
@@ -2249,6 +2251,8 @@ pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGO
 | `--width` | optional | output width in pixels |
 | `--height` | optional | output height in pixels |
 | `--bbox` | optional | output extent MINX MINY MAXX MAXY |
+| `--metric` | optional | how nearest measures distance: planar (default), or spherical for longitude and latitude |
+| `--max-distance` | optional | with --metric spherical, leave a pixel empty when no point is within this many metres |
 | `--epsg` | optional | output EPSG code (default: the points' CRS) |
 | `--overwrite` | optional | replace the output if it already exists |
 

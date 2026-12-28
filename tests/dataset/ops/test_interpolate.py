@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from geopandas import GeoDataFrame
 from osgeo import gdal
-from shapely.geometry import Point, Polygon
+from shapely.geometry import MultiPoint, Point, Polygon
 
 from pyramids.base._errors import FailedToSaveError
 from pyramids.dataset import Dataset
@@ -981,3 +981,69 @@ class TestSphericalNearest:
         """Every request that would otherwise be ignored or answered wrongly names its reason."""
         with pytest.raises(ValueError, match=message):
             Dataset.from_point_arrays(**{**NEAR, "metric": "spherical", **changes})
+
+
+def _layer(case: dict, crs="EPSG:4326") -> tuple[FeatureCollection, dict]:
+    """The points of a case as a layer with the column `z`, and the options left for `from_points`."""
+    options = {k: v for k, v in case.items() if k not in ("x", "y", "z", "epsg")}
+    points = [Point(x, y) for x, y in zip(case["x"], case["y"])]
+    frame = GeoDataFrame({"z": case["z"]}, geometry=points, crs=crs)
+    return FeatureCollection(frame), options
+
+
+class TestFromPointsSpherical:
+    """`from_points(algorithm="nearest", metric="spherical")` (#2094)."""
+
+    @pytest.mark.parametrize(
+        "case, metric, expected",
+        [
+            (NEAR, {}, 2.0),
+            (NEAR, {"metric": "spherical"}, 1.0),
+            (NEAR, {"metric": "spherical", "max_distance": 7200}, 1.0),
+            (NEAR, {"metric": "spherical", "max_distance": 7000}, np.nan),
+            (DATELINE, {}, 1.0),
+            (DATELINE, {"metric": "spherical"}, 2.0),
+        ],
+    )
+    def test_a_layer_gives_what_its_arrays_give(self, case, metric, expected):
+        """The CRS comes from the layer, and the default stays planar."""
+        layer, options = _layer(case)
+        ds = Dataset.from_points(layer, "z", **options, **metric)
+        np.testing.assert_equal(ds.io.read_array().item(), expected)
+        arrays = Dataset.from_point_arrays(**case, **metric)
+        np.testing.assert_equal(ds.io.read_array(), arrays.io.read_array())
+        np.testing.assert_equal(ds.no_data_value, arrays.no_data_value)
+
+    @pytest.mark.parametrize(
+        "geometry, found",
+        [
+            ([Polygon([(9, 49), (11, 49), (10, 51)])], "Polygon"),
+            ([MultiPoint([(10.1, 50.0), (10.0, 50.08)])], "MultiPoint"),
+            ([], "no features"),
+        ],
+        ids=["polygon", "multipoint", "empty"],
+    )
+    def test_a_layer_without_plain_points_is_refused(self, geometry, found):
+        """Such a layer goes to GDAL by another way, which would ignore the metric."""
+        frame = GeoDataFrame({"z": [1.0] * len(geometry)}, geometry=geometry, crs=4326)
+        _, options = _layer(NEAR)
+        with pytest.raises(ValueError, match=f"Point geometries.*{found}"):
+            Dataset.from_points(
+                FeatureCollection(frame), "z", **options, metric="spherical"
+            )
+        with pytest.raises(ValueError, match="needs metric='spherical'"):
+            Dataset.from_points(
+                FeatureCollection(frame), "z", **options, max_distance=7000
+            )
+
+    @pytest.mark.parametrize("crs", ["EPSG:3857", None])
+    def test_the_layer_needs_a_geographic_crs(self, crs):
+        """The layer's own CRS is checked, and `epsg` can supply a missing one."""
+        layer, options = _layer(NEAR, crs=crs)
+        with pytest.raises(ValueError, match="geographic"):
+            Dataset.from_points(layer, "z", **options, metric="spherical")
+        if crs is None:
+            ds = Dataset.from_points(
+                layer, "z", **options, epsg=4326, metric="spherical"
+            )
+            assert ds.io.read_array().item() == 1.0

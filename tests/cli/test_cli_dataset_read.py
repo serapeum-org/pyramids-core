@@ -337,6 +337,73 @@ class TestFromPointArrays:
         assert main(argv) == 1
 
 
+class TestSphericalNearest:
+    """`--metric` and `--max-distance` of `raster import points` and `raster import point-arrays` (#2094)."""
+
+    @pytest.fixture(params=["points", "point-arrays"])
+    def grid(self, request, tmp_path):
+        """Run one of the two commands on one pixel at 10 E, 50 N, with more options.
+
+        The first point is 7.147 km from the pixel. The second is 8.896 km from it, and closer in
+        degrees.
+        """
+        out = str(tmp_path / "o.tif")
+        frame = pd.DataFrame({"x": [10.10, 10.0], "y": [50.0, 50.08], "z": [1.0, 2.0]})
+        if request.param == "points":
+            source = str(tmp_path / "near.geojson")
+            geometry = [Point(x, y) for x, y in zip(frame.x, frame.y)]
+            layer = GeoDataFrame({"z": frame.z}, geometry=geometry, crs="EPSG:4326")
+            FeatureCollection(layer).to_file(source, driver="geojson")
+            columns = ["--value-column", "z"]
+        else:
+            source = str(tmp_path / "near.csv")
+            frame.to_csv(source, index=False)
+            columns = ["--x", "x", "--y", "y", "--z", "z", "--epsg", "4326"]
+        size = ["--cell-size", "0.1", "--bbox", "9.95", "49.95", "10.05", "50.05"]
+
+        def run(*options: str) -> tuple[int, str]:
+            command = ["raster", "import", request.param, source, out]
+            return main([*command, *columns, *size, *options]), out
+
+        return run
+
+    @pytest.mark.parametrize(
+        "options, expected",
+        [
+            ([], 2.0),
+            (["--metric", "planar"], 2.0),
+            (["--metric", "spherical"], 1.0),
+            (["--metric", "spherical", "--max-distance", "7200"], 1.0),
+            (["--metric", "spherical", "--max-distance", "7000"], np.nan),
+        ],
+    )
+    def test_which_point_the_pixel_gets(self, grid, options, expected):
+        """The options reach the search, and without them the result is the old one."""
+        code, out = grid("--algorithm", "nearest", *options)
+        assert code == 0
+        written = Dataset.read_file(out)
+        np.testing.assert_equal(written.io.read_array().item(), expected)
+        if "spherical" in options:
+            assert np.isnan(written.no_data_value[0])
+
+    @pytest.mark.parametrize(
+        "options, message",
+        [
+            (["--metric", "spherical"], "algorithm='nearest'"),
+            (
+                ["--algorithm", "nearest", "--max-distance", "7000"],
+                "metric='spherical'",
+            ),
+        ],
+    )
+    def test_a_request_that_cannot_be_met_exits_1(self, grid, capsys, options, message):
+        """The reason is printed, and no raster is written."""
+        code, out = grid(*options)
+        assert code == 1
+        assert message in capsys.readouterr().err
+        assert not Path(out).exists()
+
+
 class TestFromBandFiles:
     """`pyramids from-band-files`."""
 
