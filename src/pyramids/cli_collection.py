@@ -54,6 +54,7 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
+from pyramids.base._reductions import REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
@@ -87,6 +88,8 @@ _HELP_DST_DIR = "destination directory (one file per timestep)"
 _HELP_TIMES = (
     "comma-separated timestamps, one per timestep (default: the stack's own time axis)"
 )
+# A quantile needs a level, which the command has no flag for.
+_ROLLING_STATISTICS = sorted(REDUCERS.keys() - {"quantile"})
 _HELP_TIME_OP = "reduction to apply (mean, sum, min, max, std, median, ...)"
 _HELP_SKIPNA_C = "propagate NaN instead of ignoring it within the reduction"
 
@@ -712,6 +715,10 @@ def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
 
 def _cmd_collection_rolling(args: argparse.Namespace) -> int:
     """Handle `pyramids collection analytics rolling` — moving-window reduction."""
+    if args.how not in _ROLLING_STATISTICS:
+        raise ValueError(
+            f"--how must be one of {_ROLLING_STATISTICS}, got {args.how!r}"
+        )
     return _write_stack(
         args,
         lambda c: c.rolling(

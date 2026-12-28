@@ -29,6 +29,7 @@ from pyramids._cli_shared import (
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
     HELP_SRC_VECTOR,
+    check_band,
     emit,
     force_agg_backend,
     info_print,
@@ -260,10 +261,7 @@ def _cmd_blocks(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.file)
-    if args.band < 0 or args.band >= ds.band_count:
-        raise ValueError(
-            f"band {args.band} out of range for a {ds.band_count}-band raster"
-        )
+    check_band(ds, args.band)
     geotransform = ds.geotransform
     records: list[dict[str, Any]] = []
     for index, win in enumerate(ds.block_windows(band=args.band)):

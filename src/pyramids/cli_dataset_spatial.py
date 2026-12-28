@@ -38,6 +38,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
+    check_band,
     emit,
     info_print,
     map_lookup_errors,
@@ -358,6 +359,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     if not args.json:
         _refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
+    check_band(ds, args.band)
     mask = None
     if args.mask is not None:
         mask = FeatureCollection.read_file(args.mask)

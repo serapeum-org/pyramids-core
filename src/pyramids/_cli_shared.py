@@ -190,6 +190,39 @@ def split_pair(token: str, flag: str, form: str = "KEY=VALUE") -> tuple[str, str
     return key, value
 
 
+def check_band(ds: Any, band: int | None) -> None:
+    """Refuse a band that a raster does not have.
+
+    Args:
+        ds: The raster, with a `band_count`.
+        band: The 0-based index from `--band`. `None`, for all bands, is accepted.
+
+    Raises:
+        ValueError: The band is negative, or not below the number of bands.
+
+    Examples:
+        - A raster with three bands has bands 0, 1 and 2:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids._cli_shared import check_band
+            >>> from pyramids.base.georeference import GeoReference
+            >>> from pyramids.dataset import Dataset
+            >>> grid = GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326)
+            >>> ds = Dataset.from_array(np.zeros((3, 2, 2)), geo_ref=grid)
+            >>> check_band(ds, 2)
+            >>> check_band(ds, 3)
+            Traceback (most recent call last):
+                ...
+            ValueError: band 3 is out of range for a 3-band raster
+
+            ```
+    """
+    if band is not None and not 0 <= band < ds.band_count:
+        raise ValueError(
+            f"band {band} is out of range for a {ds.band_count}-band raster"
+        )
+
+
 def require_matching_crs(left: Any, right: Any) -> None:
     """Raise if two layers carry a different CRS.
 

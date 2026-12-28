@@ -282,11 +282,15 @@ _NEEDS_PLOTTING = {
     "raster plot-vector-field",
 }
 
-# Verbs whose error is clean but does not quote the token, with what it says.
-_UNQUOTED = {
-    "raster extract": "tuple index out of range",
-    "raster export polygons": "GetRasterBand(1000)",
-    "raster advanced read-overview-array": "overview_level should be less than 1",
+# Verbs that take a second name or index, which fails in a place of its own: a name out of a fixed list the library
+# holds, or an index before the first one.
+_ALSO_DRIVEN = {
+    "raster export image": ("--cmap", _WRONG_NAME),
+    "vector overlay dissolve": ("--aggfunc", _WRONG_NAME),
+    "collection analytics rolling": ("--how", _WRONG_NAME),
+    "raster export polygons": ("--band", "-7"),
+    "raster extract": ("--band", "-7"),
+    "raster advanced read-overview-array": ("--overview-index", "-7"),
 }
 
 # The input of each group, then the positionals and the verbs that need another one. `fetch` and `stac` are left
@@ -324,6 +328,8 @@ _REQUIRED = {
     **dict.fromkeys(("--inputs", "--paths"), ["{cube}", "{cube}"]),
     **dict.fromkeys(("--bbox", "--rect", "--bounds"), ["1", "1", "3", "3"]),
     "--calendar": ["noleap"],
+    "--dim": ["time"],
+    "--window": ["2"],
     "--coords": ["0", "0", "1", "1"],
     "--line": ["0,0;4,4"],
     "--n": ["5"],
@@ -337,6 +343,10 @@ _REQUIRED = {
     "--weights": ["area"],
 }
 _EXTRA = {
+    **dict.fromkeys(
+        ("raster import dataframe", "raster import point-arrays", "vector import xyz"),
+        ["--y", "y"],
+    ),
     "mesh export regrid": ["--target", "{mesh}"],
     "raster add-band": ["--source", "{raster}"],
     "raster rasterize": ["--cell-size", "1"],
@@ -544,13 +554,36 @@ def test_a_wrong_name_or_index_is_a_handled_user_error(verb, inputs, tmp_path):
         f"{stderr.strip()[:300]!r}. If a `KeyError` or `IndexError` from the library reached "
         f"`main`, wrap the call in `map_lookup_errors`."
     )
-    quoted = _UNQUOTED.get(verb) or (
-        _WRONG_NAME if _WRONG_NAME in " ".join(argv) else _WRONG_INDEX
-    )
+    quoted = _WRONG_NAME if _WRONG_NAME in " ".join(argv) else _WRONG_INDEX
     assert quoted in stderr, (
         f"`pyramids {' '.join(_LOOKUP_TABLE[verb])}` failed for another reason than the wrong "
         f"token, or does not say which token was wrong: {stderr.strip()[:300]!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "verb",
+    [
+        pytest.param(verb, id=verb.replace(" ", "-"), marks=_marks(verb))
+        for verb in _ALSO_DRIVEN
+    ],
+)
+def test_the_other_name_of_a_verb_is_checked_too(verb, inputs, tmp_path):
+    """These six options ended in `unexpected failure`, or in an error that did not quote the token.
+
+    Args:
+        verb: The command path.
+        inputs: Paths of the valid inputs.
+        tmp_path: Directory for the output.
+    """
+    flag, token = _ALSO_DRIVEN[verb]
+    leaf = dict((" ".join(path), leaf) for path, leaf in _leaf_verbs(_PARSER))[verb]
+    wrong = next(a for a in leaf._actions if flag in a.option_strings)
+    argv = _argv_with_a_wrong_token(verb, leaf, wrong)
+    argv[argv.index(flag) + 1] = token
+    argv = [part.format(**inputs, out=tmp_path / "out") for part in argv]
+    outcome, stderr = _classify(argv)
+    assert (outcome, token in stderr) == ("handled", True), stderr.strip()[:300]
 
 
 def test_the_lookup_table_covers_the_cli_surface():
@@ -568,7 +601,6 @@ def test_the_lookup_table_covers_the_cli_surface():
         *_NOT_DRIVEN,
         *_ACCEPTS_A_WRONG_INDEX,
         *_NEEDS_PLOTTING,
-        *_UNQUOTED,
     }
     stale = exceptions - set(_LOOKUP_TABLE)
     assert not stale, f"these verbs are gone or look nothing up any more: {stale}"

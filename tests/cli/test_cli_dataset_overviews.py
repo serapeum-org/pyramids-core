@@ -77,6 +77,26 @@ class TestReadOverviewArray:
         result = Dataset.read_file(out)
         assert (result.rows, result.columns) == (8, 8)
 
+    @pytest.mark.parametrize("band", [[], ["--band", "0"]], ids=["every", "one"])
+    def test_an_overview_that_is_not_there_is_refused(self, band, cli_raster, capsys):
+        """The index is checked for one band, and for all of them when `--band` is left out.
+
+        Args:
+            band: The `--band` option, or nothing.
+            cli_raster: Path of a small raster.
+            capsys: Captures stderr.
+        """
+        Dataset.read_file(cli_raster, read_only=False).io.create_overviews(
+            overview_levels=[2]
+        )
+        argv = ["raster", "advanced", "read-overview-array", cli_raster, "--json"]
+        assert main([*argv, *band, "--overview-index", "0"]) == 0
+        for index in ("1", "-1"):
+            assert main([*argv, *band, f"--overview-index={index}"]) == 1
+            assert f"overview {index} is out of range; there are 1 level(s)" in (
+                capsys.readouterr().err
+            )
+
     def test_json_stats(self, raster_with_overviews, capsys):
         """--json prints the level's shape and stats without writing a file."""
         assert (

@@ -230,10 +230,12 @@ def _cmd_vector_dissolve(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
-    # A bad --by column raises KeyError, which main() does not catch; map it to a
-    # clean ValueError so a typo'd column is a one-line error, not a crash.
-    with map_lookup_errors():
-        result = fc.dissolve(by=args.by, aggfunc=args.aggfunc)
+    # pandas raises KeyError for an unknown --by column, and AttributeError for an unknown --aggfunc.
+    try:
+        with map_lookup_errors():
+            result = fc.dissolve(by=args.by, aggfunc=args.aggfunc)
+    except AttributeError as exc:
+        raise ValueError(f"--aggfunc: {exc}") from exc
     return _write_collection(args, result, fc.crs)
 
 

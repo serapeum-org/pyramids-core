@@ -36,6 +36,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_RESAMPLING,
     HELP_SRC_RASTER,
+    check_band,
     emit,
     info_print,
     json_safe,
@@ -50,24 +51,6 @@ from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _xyz_bounds_3857
 
 _HELP_BAND = "0-based band index (default: all bands)"
-
-
-def _check_band(ds: Dataset, band: int | None) -> None:
-    """Raise a clean ``ValueError`` when ``band`` is out of range.
-
-    A negative band would otherwise wrap to a different GDAL band (or an opaque
-    GDAL error); refuse it up front with the same message the ``blocks`` command
-    uses.
-
-    Args:
-        ds: The open dataset.
-        band: The requested 0-based band, or ``None`` for all bands.
-
-    Raises:
-        ValueError: ``band`` is given and not in ``[0, band_count)``.
-    """
-    if band is not None and (band < 0 or band >= ds.band_count):
-        raise ValueError(f"band {band} out of range for a {ds.band_count}-band raster")
 
 
 def _output_nodata(ds: Dataset, band: int | None):
@@ -188,7 +171,14 @@ def _cmd_read_overview_array(args: argparse.Namespace) -> int:
             "(--json prints stats instead of writing the array)."
         )
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
+    counts = ds.io.overview_count
+    levels = min(counts) if args.band is None else counts[args.band]
+    # Without any overviews the library says how to make them.
+    if levels and not 0 <= args.overview_index < levels:
+        raise ValueError(
+            f"overview {args.overview_index} is out of range; there are {levels} level(s)"
+        )
     if args.output and not args.json:
         _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
@@ -232,7 +222,7 @@ def _cmd_read_part(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     kwargs: dict = {
         "bbox_crs": args.bbox_crs,
@@ -269,7 +259,7 @@ def _cmd_preview(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
         ds.cog.preview(
@@ -301,7 +291,7 @@ def _cmd_point(args: argparse.Namespace) -> int:
         OutOfBoundsError: The point falls outside the raster extent.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     sampled = np.asarray(
         ds.cog.point(args.x, args.y, point_crs=args.point_crs, band=args.band)
     )
@@ -330,7 +320,7 @@ def _cmd_read_tile(args: argparse.Namespace) -> int:
         OutOfBoundsError: The tile does not intersect the raster.
     """
     ds = Dataset.read_file(args.input)
-    _check_band(ds, args.band)
+    check_band(ds, args.band)
     _refuse_existing(args.output, args.overwrite)
     array = np.asarray(
         ds.cog.read_tile(

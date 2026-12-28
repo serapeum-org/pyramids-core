@@ -36,8 +36,10 @@ from pyramids._cli_shared import (
     HELP_DST_VECTOR,
     HELP_OVERWRITE,
     HELP_SRC_RASTER,
+    check_band,
     info_print,
     json_sanitize,
+    map_lookup_errors,
     refuse_existing,
     resolve_vector_driver,
     split_pair,
@@ -204,6 +206,7 @@ def _cmd_to_polygons(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     driver = resolve_vector_driver(args.output, args.driver)
     ds = Dataset.read_file(args.input)
+    check_band(ds, args.band)
     gdf = ds.vector.to_polygons(band=args.band)
     FeatureCollection(gdf).to_file(args.output, driver=driver)
     info_print(args, f"wrote {args.output}")
@@ -233,10 +236,7 @@ def _cmd_to_raster(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     options = _parse_creation_options(args.creation_option)
     ds = Dataset.read_file(args.input)
-    if not 0 <= args.band < ds.band_count:
-        raise ValueError(
-            f"band {args.band} is out of range for a {ds.band_count}-band raster"
-        )
+    check_band(ds, args.band)
     ds.io.to_file(
         args.output,
         band=args.band,
@@ -249,20 +249,21 @@ def _cmd_to_raster(args: argparse.Namespace) -> int:
 
 
 def _cmd_to_image(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster export image`` — write a colour-mapped RGB image of a band.
+    """Handle `pyramids raster export image` — write a colour-mapped RGB image of a band.
 
     Args:
-        args: Parsed args with ``input``, ``output``, ``band``, ``cmap``,
-            ``exclude_value``, ``overwrite``.
+        args: Parsed args with `input`, `output`, `band`, `cmap`,
+            `exclude_value`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
-    image = ds.analysis.to_image(
-        band=args.band, cmap=args.cmap, exclude_value=args.exclude_value
-    )
+    with map_lookup_errors():
+        image = ds.analysis.to_image(
+            band=args.band, cmap=args.cmap, exclude_value=args.exclude_value
+        )
     image.save(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
