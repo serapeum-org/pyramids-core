@@ -31,6 +31,11 @@ import sys
 from collections.abc import Iterator
 
 from pyramids._cli_shared import (
+    HELP_BAND,
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_OVERWRITE,
+    HELP_SRC_RASTER,
     info_print,
     json_sanitize,
     refuse_existing,
@@ -40,10 +45,6 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.dataset import Dataset
 from pyramids.dataset.cog import Layout
 from pyramids.feature import FeatureCollection
-
-_HELP_SRC_RASTER = "source raster path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_BAND = "zero-based band index"
 
 
 @contextlib.contextmanager
@@ -364,63 +365,61 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
         sub: The top-level ``add_subparsers`` action from the main CLI parser.
     """
     to_bytes = sub.add_parser("bytes", help="serialize a raster to raw bytes")
-    to_bytes.add_argument("input", help=_HELP_SRC_RASTER)
+    to_bytes.add_argument("input", help=HELP_SRC_RASTER)
     to_bytes.add_argument(
         "output", nargs="?", help="destination file (default: write to stdout)"
     )
     to_bytes.add_argument(
         "--driver", default="GTiff", help="GDAL raster driver (default: GTiff)"
     )
-    to_bytes.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_bytes.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_bytes.set_defaults(func=_cmd_to_bytes)
 
     to_cog_bytes = sub.add_parser(
         "cog-bytes", help="serialize a raster to Cloud Optimized GeoTIFF bytes"
     )
-    to_cog_bytes.add_argument("input", help=_HELP_SRC_RASTER)
+    to_cog_bytes.add_argument("input", help=HELP_SRC_RASTER)
     to_cog_bytes.add_argument("output", help="destination .tif path")
     to_cog_bytes.add_argument(
         "--compression", help="compression method (e.g. DEFLATE, ZSTD)"
     )
     to_cog_bytes.add_argument("--blocksize", type=int, help="internal tile size")
-    to_cog_bytes.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_cog_bytes.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_cog_bytes.set_defaults(func=_cmd_to_cog_bytes)
 
     to_df = sub.add_parser(
         "dataframe", help="write a per-cell table (CSV, or Parquet by extension)"
     )
-    to_df.add_argument("input", help=_HELP_SRC_RASTER)
+    to_df.add_argument("input", help=HELP_SRC_RASTER)
     to_df.add_argument("output", help="destination .csv or .parquet path")
     to_df.add_argument(
         "--bands",
         nargs="+",
         type=int,
-        help="zero-based band indices to include (default: all)",
+        help="0-based band indices to include (default: all)",
     )
     to_df.add_argument("--dropna", action="store_true", help="drop no-data (NaN) cells")
-    to_df.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_df.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_df.set_defaults(func=_cmd_to_dataframe)
 
     to_poly = sub.add_parser(
         "polygons",
         help="dissolve connected equal-valued cells into polygons (vector file)",
     )
-    to_poly.add_argument("input", help=_HELP_SRC_RASTER)
-    to_poly.add_argument("output", help="destination vector path")
-    to_poly.add_argument(
-        "--band", type=int, default=0, help=_HELP_BAND + " (default 0)"
-    )
+    to_poly.add_argument("input", help=HELP_SRC_RASTER)
+    to_poly.add_argument("output", help=HELP_DST_VECTOR)
+    to_poly.add_argument("--band", type=int, default=0, help=HELP_BAND + " (default 0)")
     to_poly.add_argument(
         "--driver", help="OGR vector driver (default: inferred from the extension)"
     )
-    to_poly.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_poly.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_poly.set_defaults(func=_cmd_to_polygons)
 
     to_raster = sub.add_parser(
         "raster", help="write a raster (to_file alias) with band/tiling options"
     )
-    to_raster.add_argument("input", help=_HELP_SRC_RASTER)
-    to_raster.add_argument("output", help="destination raster path")
+    to_raster.add_argument("input", help=HELP_SRC_RASTER)
+    to_raster.add_argument("output", help=HELP_DST_RASTER)
     to_raster.add_argument(
         "--band",
         type=int,
@@ -441,16 +440,16 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
         metavar="KEY=VALUE",
         help="GDAL creation option; repeat for each",
     )
-    to_raster.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_raster.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_raster.set_defaults(func=_cmd_to_raster)
 
     to_image = sub.add_parser(
         "image", help="write a colour-mapped RGB image of a band (PNG/JPEG)"
     )
-    to_image.add_argument("input", help=_HELP_SRC_RASTER)
+    to_image.add_argument("input", help=HELP_SRC_RASTER)
     to_image.add_argument("output", help="destination image path (e.g. out.png)")
     to_image.add_argument(
-        "--band", type=int, default=0, help=_HELP_BAND + " (default 0)"
+        "--band", type=int, default=0, help=HELP_BAND + " (default 0)"
     )
     to_image.add_argument(
         "--cmap", default="viridis", help="matplotlib colormap (default: viridis)"
@@ -461,30 +460,30 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="an extra value to mask out, besides no-data",
     )
-    to_image.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_image.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_image.set_defaults(func=_cmd_to_image)
 
     to_xyz = sub.add_parser("xyz", help="write a lon/lat/value XYZ point table")
-    to_xyz.add_argument("input", help=_HELP_SRC_RASTER)
+    to_xyz.add_argument("input", help=HELP_SRC_RASTER)
     to_xyz.add_argument("output", help="destination .xyz path")
     to_xyz.add_argument(
         "--bands",
         nargs="+",
         type=int,
-        help="zero-based band indices to include (default: all)",
+        help="0-based band indices to include (default: all)",
     )
-    to_xyz.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_xyz.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_xyz.set_defaults(func=_cmd_to_xyz)
 
     to_zarr = sub.add_parser("zarr", help="write the raster to a Zarr store")
-    to_zarr.add_argument("input", help=_HELP_SRC_RASTER)
+    to_zarr.add_argument("input", help=HELP_SRC_RASTER)
     to_zarr.add_argument("output", help="destination Zarr store path")
     to_zarr.add_argument("--mode", default="w", help="Zarr open mode (default: w)")
-    to_zarr.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_zarr.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_zarr.set_defaults(func=_cmd_to_zarr)
 
     to_stac = sub.add_parser("stac-item", help="write a STAC Item JSON document")
-    to_stac.add_argument("input", help=_HELP_SRC_RASTER)
+    to_stac.add_argument("input", help=HELP_SRC_RASTER)
     to_stac.add_argument("output", help="destination .json path")
     to_stac.add_argument("--item-id", required=True, help="STAC item identifier")
     to_stac.add_argument(
@@ -493,7 +492,7 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
     to_stac.add_argument(
         "--datetime", help="item datetime (ISO 8601; default: the item's own default)"
     )
-    to_stac.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_stac.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_stac.set_defaults(func=_cmd_to_stac_item)
 
     to_terrain = sub.add_parser(
@@ -510,7 +509,7 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
         help="RGB encoding (default: mapbox)",
     )
     to_terrain.add_argument(
-        "--band", type=int, default=0, help="zero-based elevation band (default 0)"
+        "--band", type=int, default=0, help="0-based elevation band (default 0)"
     )
     to_terrain.add_argument(
         "--tiles",
@@ -526,5 +525,5 @@ def add_dataset_export_commands(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="highest XYZ zoom (with --tiles; default: from resolution)",
     )
-    to_terrain.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    to_terrain.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     to_terrain.set_defaults(func=_cmd_to_terrain_rgb)

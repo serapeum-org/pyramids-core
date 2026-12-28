@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import argparse
 
-from pyramids._cli_shared import info_print, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_MESH,
+    HELP_OVERWRITE,
+    HELP_SRC_MESH,
+    info_print,
+    refuse_existing,
+)
 from pyramids.netcdf.ugrid import MeshDataset
-
-_HELP_MESH_FILE = "source UGRID NetCDF path"
-_HELP_OUTPUT = "destination UGRID NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 
 
 def _cmd_mesh_set_attr(args: argparse.Namespace) -> int:
@@ -68,20 +70,20 @@ def add_ugrid_attrs_commands(msub: argparse._SubParsersAction) -> None:
     m_set = msub.add_parser(
         "set-attr", help="set a global attribute into a new mesh file"
     )
-    m_set.add_argument("file", help=_HELP_MESH_FILE)
-    m_set.add_argument("output", help=_HELP_OUTPUT)
+    m_set.add_argument("file", help=HELP_SRC_MESH)
+    m_set.add_argument("output", help=HELP_DST_MESH)
     m_set.add_argument("--name", required=True, help="attribute name")
     m_set.add_argument(
         "--value", required=True, help="attribute value (stored as a string)"
     )
-    m_set.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_set.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_set.set_defaults(func=_cmd_mesh_set_attr)
 
     m_del = msub.add_parser(
         "del-attr", help="delete a global attribute into a new mesh file"
     )
-    m_del.add_argument("file", help=_HELP_MESH_FILE)
-    m_del.add_argument("output", help=_HELP_OUTPUT)
+    m_del.add_argument("file", help=HELP_SRC_MESH)
+    m_del.add_argument("output", help=HELP_DST_MESH)
     m_del.add_argument("--name", required=True, help="attribute name")
-    m_del.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_del.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_del.set_defaults(func=_cmd_mesh_del_attr)

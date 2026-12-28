@@ -16,18 +16,17 @@ import argparse
 import geopandas as gpd
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     info_print,
     refuse_existing,
     require_matching_crs,
     resolve_vector_driver,
 )
 from pyramids.feature import FeatureCollection
-
-_HELP_SRC = "source vector path"
-_HELP_OUT = "destination vector path"
-_HELP_LAYER = "layer name/index for multi-layer sources"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DRIVER = "OGR driver (default: inferred from extension)"
 
 
 def _write_result(args: argparse.Namespace, result: object) -> None:
@@ -522,10 +521,10 @@ def _add_io(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The subcommand parser to register the common arguments on.
     """
-    parser.add_argument("src", help=_HELP_SRC)
-    parser.add_argument("output", help=_HELP_OUT)
-    parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
+    parser.add_argument("--layer", help=HELP_LAYER)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_vector_geom_commands(
@@ -724,10 +723,10 @@ def add_vector_geom_commands(
         "with-coordinates", help="attach per-vertex x/y coordinate columns"
     )
     _add_io(wc)
-    wc.add_argument("--driver", help=_HELP_DRIVER)
+    wc.add_argument("--driver", help=HELP_DRIVER)
     wc.set_defaults(func=_cmd_vector_with_coordinates)
 
     wcen = adv.add_parser("with-centroid", help="attach per-feature centroid columns")
     _add_io(wcen)
-    wcen.add_argument("--driver", help=_HELP_DRIVER)
+    wcen.add_argument("--driver", help=HELP_DRIVER)
     wcen.set_defaults(func=_cmd_vector_with_centroid)

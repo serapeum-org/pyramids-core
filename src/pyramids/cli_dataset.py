@@ -22,6 +22,14 @@ from pandas import DataFrame
 
 from pyramids._cli_groups import add_group
 from pyramids._cli_shared import (
+    HELP_DPI,
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
+    HELP_SRC_RASTER,
+    HELP_SRC_VECTOR,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -46,12 +54,7 @@ from pyramids.dataset.cog import PROFILES, Compression, Layout, cog_info, valida
 from pyramids.dataset.merge import merge_rasters
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_RASTER = "source raster path"
-_HELP_DST_RASTER = "destination raster path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_RESAMPLING = "resampling method"
 _HELP_INSPECT_RASTER = "raster path to inspect"
-_HELP_JSON = "emit JSON"
 
 
 def _bbox_disjoint(a, b) -> bool:
@@ -439,15 +442,15 @@ def _add_raster_reproject_args(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The `reproject` (canonical) or `warp` (deprecated alias) sub-parser.
     """
-    parser.add_argument("input", help=_HELP_SRC_RASTER)
-    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument("input", help=HELP_SRC_RASTER)
+    parser.add_argument("output", help=HELP_DST_RASTER)
     parser.add_argument(
         "--crs", required=True, help="target CRS (EPSG code, WKT, PROJ4)"
     )
     parser.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
+        "--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING
     )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def _cmd_georeference(args: argparse.Namespace) -> int:
@@ -999,7 +1002,7 @@ def _add_cog_commands(sub: argparse._SubParsersAction) -> None:
     cog_sub = cog.add_subparsers(dest="command", required=True)
 
     create = cog_sub.add_parser("create", help="write a raster as a COG")
-    create.add_argument("input", help=_HELP_SRC_RASTER)
+    create.add_argument("input", help=HELP_SRC_RASTER)
     create.add_argument("output", help="destination COG path")
     create.add_argument(
         "--profile", choices=sorted(PROFILES), help="named compression profile"
@@ -1013,7 +1016,7 @@ def _add_cog_commands(sub: argparse._SubParsersAction) -> None:
     create.add_argument(
         "--no-validate", action="store_true", help="skip post-write validation"
     )
-    create.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    create.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     create.add_argument(
         "--json", action="store_true", help="emit a JSON result instead of text"
     )
@@ -1060,7 +1063,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
 
     raster_info = sub.add_parser("info", help="print raster metadata")
     raster_info.add_argument("file", help=_HELP_INSPECT_RASTER)
-    raster_info.add_argument("--json", action="store_true", help=_HELP_JSON)
+    raster_info.add_argument("--json", action="store_true", help=HELP_JSON)
     raster_info.set_defaults(func=_cmd_raster_info)
 
     bounds = sub.add_parser("bounds", help="print the raster bounding box")
@@ -1068,12 +1071,12 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     bounds.add_argument(
         "--crs", help="reproject the corners to this CRS (corner-based approximation)"
     )
-    bounds.add_argument("--json", action="store_true", help=_HELP_JSON)
+    bounds.add_argument("--json", action="store_true", help=HELP_JSON)
     bounds.set_defaults(func=_cmd_bounds)
 
     crop = sub.add_parser("crop", help="crop a raster by bbox or vector mask")
-    crop.add_argument("input", help=_HELP_SRC_RASTER)
-    crop.add_argument("output", help=_HELP_DST_RASTER)
+    crop.add_argument("input", help=HELP_SRC_RASTER)
+    crop.add_argument("output", help=HELP_DST_RASTER)
     crop_how = crop.add_mutually_exclusive_group(required=True)
     crop_how.add_argument(
         "--bbox",
@@ -1083,17 +1086,17 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         help="crop extent in the raster CRS",
     )
     crop_how.add_argument("--vector", help="vector file whose polygons crop the raster")
-    crop.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    crop.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     crop.set_defaults(func=_cmd_crop)
 
     # `clip` clamps and `crop` subsets, the rule the Python API and the mesh CLI follow
     # (#1854). The clamp goes through `analysis.clip` so a declared gap survives.
     clip = sub.add_parser("clip", help="clamp a raster's values to [lower, upper]")
-    clip.add_argument("input", help=_HELP_SRC_RASTER)
-    clip.add_argument("output", help=_HELP_DST_RASTER)
+    clip.add_argument("input", help=HELP_SRC_RASTER)
+    clip.add_argument("output", help=HELP_DST_RASTER)
     clip.add_argument("--lower", type=float, default=None, help="minimum allowed value")
     clip.add_argument("--upper", type=float, default=None, help="maximum allowed value")
-    clip.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    clip.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     clip.set_defaults(func=_cmd_clip)
 
     reproject = sub.add_parser("reproject", help="reproject a raster to a target CRS")
@@ -1106,7 +1109,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
 
     merge = sub.add_parser("merge", help="mosaic rasters into one file")
     merge.add_argument("inputs", nargs="+", help="source raster paths (two or more)")
-    merge.add_argument("output", help=_HELP_DST_RASTER)
+    merge.add_argument("output", help=HELP_DST_RASTER)
     merge.add_argument(
         "--bbox",
         nargs=4,
@@ -1119,7 +1122,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         dest="bbox_crs",
         help="CRS of --bbox (default: the mosaic's own CRS)",
     )
-    merge.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    merge.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     merge.set_defaults(func=_cmd_merge)
 
     overview = overview_group.add_parser(
@@ -1145,17 +1148,17 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     sample.add_argument(
         "--points", required=True, help="semicolon-separated 'x,y' pairs"
     )
-    sample.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sample.add_argument("--json", action="store_true", help=HELP_JSON)
     sample.set_defaults(func=_cmd_sample)
 
     convert = sub.add_parser("convert", help="re-save a raster in another format")
-    convert.add_argument("input", help=_HELP_SRC_RASTER)
-    convert.add_argument("output", help=_HELP_DST_RASTER)
+    convert.add_argument("input", help=HELP_SRC_RASTER)
+    convert.add_argument("output", help=HELP_DST_RASTER)
     convert.add_argument(
         "--driver",
         help="catalog (geotiff) or GDAL (GTiff) driver name (default: from extension)",
     )
-    convert.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    convert.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     convert.set_defaults(func=_cmd_convert)
 
     subdataset = sub.add_parser(
@@ -1165,15 +1168,15 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     subdataset.add_argument(
         "key", help="0-based subdataset index (negatives allowed) or its full name"
     )
-    subdataset.add_argument("output", help=_HELP_DST_RASTER)
-    subdataset.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    subdataset.add_argument("output", help=HELP_DST_RASTER)
+    subdataset.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     subdataset.set_defaults(func=_cmd_subdataset)
 
     georeference = sub.add_parser(
         "georeference", help="warp a raster from ground-control points"
     )
-    georeference.add_argument("input", help=_HELP_SRC_RASTER)
-    georeference.add_argument("output", help=_HELP_DST_RASTER)
+    georeference.add_argument("input", help=HELP_SRC_RASTER)
+    georeference.add_argument("output", help=HELP_DST_RASTER)
     georeference.add_argument(
         "--gcp",
         nargs=4,
@@ -1197,16 +1200,16 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     )
     georeference.add_argument("--to-crs", help="reproject the result to this CRS")
     georeference.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
+        "--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING
     )
-    georeference.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    georeference.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     georeference.set_defaults(func=_cmd_georeference)
 
     orthorectify = sub.add_parser(
         "orthorectify", help="orthorectify a raster from its RPC sensor model"
     )
-    orthorectify.add_argument("input", help=_HELP_SRC_RASTER)
-    orthorectify.add_argument("output", help=_HELP_DST_RASTER)
+    orthorectify.add_argument("input", help=HELP_SRC_RASTER)
+    orthorectify.add_argument("output", help=HELP_DST_RASTER)
     orthorectify.add_argument("--dem", help="elevation model raster path")
     orthorectify.add_argument(
         "--rpc-height",
@@ -1214,8 +1217,8 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         help="constant elevation (map units) to use when no --dem is given",
     )
     orthorectify.add_argument("--to-crs", help="reproject the result to this CRS")
-    orthorectify.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
-    orthorectify.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    orthorectify.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
+    orthorectify.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     orthorectify.set_defaults(func=_cmd_orthorectify)
 
     edit_info = sub.add_parser(
@@ -1245,7 +1248,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         default=0,
         help="0-based band whose native blocking to report (default 0)",
     )
-    blocks.add_argument("--json", action="store_true", help=_HELP_JSON)
+    blocks.add_argument("--json", action="store_true", help=HELP_JSON)
     blocks.set_defaults(func=_cmd_blocks)
 
     calc = sub.add_parser("calc", help="evaluate a band expression into a new raster")
@@ -1259,14 +1262,14 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         help="one or more input rasters followed by the output path",
     )
     calc.add_argument("--dtype", help="output numpy dtype (e.g. float32)")
-    calc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    calc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     calc.set_defaults(func=_cmd_calc)
 
     shapes = sub.add_parser(
         "shapes", help="vectorize a raster to a vector file (one feature per cell)"
     )
-    shapes.add_argument("input", help=_HELP_SRC_RASTER)
-    shapes.add_argument("output", help="destination vector path")
+    shapes.add_argument("input", help=HELP_SRC_RASTER)
+    shapes.add_argument("output", help=HELP_DST_VECTOR)
     shapes.add_argument(
         "--geometry",
         choices=["polygon", "point"],
@@ -1282,12 +1285,12 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         help="proceed even when the raster has more than ~4M cells "
         "(one feature per cell can exhaust memory)",
     )
-    shapes.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    shapes.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     shapes.set_defaults(func=_cmd_shapes)
 
     rasterize = sub.add_parser("rasterize", help="burn a vector into a new raster")
-    rasterize.add_argument("input", help="source vector path")
-    rasterize.add_argument("output", help=_HELP_DST_RASTER)
+    rasterize.add_argument("input", help=HELP_SRC_VECTOR)
+    rasterize.add_argument("output", help=HELP_DST_RASTER)
     rasterize.add_argument(
         "--cell-size",
         type=float,
@@ -1299,7 +1302,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     rasterize.add_argument(
         "--column", help="attribute column to burn (default: all non-geometry columns)"
     )
-    rasterize.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    rasterize.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     rasterize.set_defaults(func=_cmd_rasterize)
 
     render = sub.add_parser("render", help="save a quick-look PNG of a raster")
@@ -1309,10 +1312,8 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         "--band", type=int, default=None, help="band index to render (default: auto)"
     )
     render.add_argument("--title", help="plot title")
-    render.add_argument(
-        "--dpi", type=int, default=150, help="output DPI (default: 150)"
-    )
-    render.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    render.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    render.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     render.set_defaults(func=_cmd_render)
 
     # Imported here, not at module top, to break the import cycle: these sibling

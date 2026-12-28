@@ -18,6 +18,12 @@ import json
 from typing import Any
 
 from pyramids._cli_shared import (
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     info_print,
     json_sanitize,
     map_lookup_errors,
@@ -28,9 +34,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC = "source vector path"
-_HELP_LAYER = "layer name/index for multi-layer sources"
-_HELP_JSON = "emit JSON"
 _HELP_GAP = "coverage gap-width tolerance in CRS units"
 
 
@@ -210,9 +213,9 @@ def _add_src_layer_json(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The sub-command parser to extend.
     """
-    parser.add_argument("src", help=_HELP_SRC)
-    parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--json", action="store_true", help=_HELP_JSON)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("--layer", help=HELP_LAYER)
+    parser.add_argument("--json", action="store_true", help=HELP_JSON)
 
 
 def _cmd_vector_schema(args: argparse.Namespace) -> int:
@@ -256,8 +259,8 @@ def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     v_schema.set_defaults(func=_cmd_vector_schema)
 
     v_layers = vsub.add_parser("list-layers", help="list the vector-layer names")
-    v_layers.add_argument("src", help=_HELP_SRC)
-    v_layers.add_argument("--json", action="store_true", help=_HELP_JSON)
+    v_layers.add_argument("src", help=HELP_SRC_VECTOR)
+    v_layers.add_argument("--json", action="store_true", help=HELP_JSON)
     v_layers.set_defaults(func=_cmd_vector_list_layers)
 
     v_utm = vsub.add_parser("estimate-utm", help="estimate the best UTM CRS")
@@ -273,24 +276,20 @@ def add_vector_inspect_commands(vsub: argparse._SubParsersAction) -> None:
     v_cov = vsub.add_parser(
         "is-valid-coverage", help="whether polygons form a valid coverage"
     )
-    v_cov.add_argument("src", help=_HELP_SRC)
-    v_cov.add_argument("--layer", help=_HELP_LAYER)
+    v_cov.add_argument("src", help=HELP_SRC_VECTOR)
+    v_cov.add_argument("--layer", help=HELP_LAYER)
     v_cov.add_argument("--gap-width", type=float, default=0.0, help=_HELP_GAP)
     v_cov.set_defaults(func=_cmd_vector_is_valid_coverage)
 
     v_edges = vsub.add_parser(
         "invalid-coverage-edges", help="write the invalid coverage edges"
     )
-    v_edges.add_argument("src", help=_HELP_SRC)
-    v_edges.add_argument("out", help="destination vector path")
-    v_edges.add_argument("--layer", help=_HELP_LAYER)
+    v_edges.add_argument("src", help=HELP_SRC_VECTOR)
+    v_edges.add_argument("out", help=HELP_DST_VECTOR)
+    v_edges.add_argument("--layer", help=HELP_LAYER)
     v_edges.add_argument("--gap-width", type=float, default=0.0, help=_HELP_GAP)
-    v_edges.add_argument(
-        "--driver", help="OGR driver (default: inferred from extension)"
-    )
-    v_edges.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    v_edges.add_argument("--driver", help=HELP_DRIVER)
+    v_edges.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_edges.set_defaults(func=_cmd_vector_invalid_coverage_edges)
 
     v_coords = vsub.add_parser("count-coordinates", help="per-feature coordinate count")

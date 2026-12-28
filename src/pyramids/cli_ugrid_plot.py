@@ -23,17 +23,16 @@ from __future__ import annotations
 import argparse
 
 from pyramids._cli_shared import (
+    HELP_DPI,
+    HELP_DST_IMAGE,
+    HELP_OVERWRITE,
+    HELP_SRC_MESH,
     force_agg_backend,
     info_print,
     map_lookup_errors,
     refuse_existing,
 )
 from pyramids.netcdf.ugrid import MeshDataset
-
-_HELP_MESH_FILE = "source UGRID NetCDF path"
-_HELP_OUTPUT = "destination image path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DPI = "output DPI (default: 150)"
 
 
 def _cmd_mesh_plot(args: argparse.Namespace) -> int:
@@ -158,8 +157,8 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` group's ``add_subparsers`` action.
     """
     m_plot = msub.add_parser("plot", help="save a filled plot of a mesh variable (PNG)")
-    m_plot.add_argument("file", help=_HELP_MESH_FILE)
-    m_plot.add_argument("output", help=_HELP_OUTPUT + " (e.g. mesh.png)")
+    m_plot.add_argument("file", help=HELP_SRC_MESH)
+    m_plot.add_argument("output", help=HELP_DST_IMAGE + " (e.g. mesh.png)")
     m_plot.add_argument("--var", required=True, help="mesh variable to plot")
     m_plot.add_argument(
         "--cmap", default="viridis", help="matplotlib colormap (default: viridis)"
@@ -170,29 +169,29 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
         default=None,
         help="web-tile basemap provider name (default: none; needs a CRS)",
     )
-    m_plot.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    m_plot.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_plot.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    m_plot.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_plot.set_defaults(func=_cmd_mesh_plot)
 
     m_outline = msub.add_parser(
         "plot-outline", help="save the mesh wireframe/outline (PNG)"
     )
-    m_outline.add_argument("file", help=_HELP_MESH_FILE)
-    m_outline.add_argument("output", help=_HELP_OUTPUT + " (e.g. outline.png)")
+    m_outline.add_argument("file", help=HELP_SRC_MESH)
+    m_outline.add_argument("output", help=HELP_DST_IMAGE + " (e.g. outline.png)")
     m_outline.add_argument(
         "--basemap",
         default=None,
         help="web-tile basemap provider name (default: none; needs a CRS)",
     )
-    m_outline.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    m_outline.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_outline.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    m_outline.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_outline.set_defaults(func=_cmd_mesh_plot_outline)
 
     m_vfield = msub.add_parser(
         "plot-vector-field", help="save a two-variable (u, v) vector-field plot (PNG)"
     )
-    m_vfield.add_argument("file", help=_HELP_MESH_FILE)
-    m_vfield.add_argument("output", help=_HELP_OUTPUT + " (e.g. field.png)")
+    m_vfield.add_argument("file", help=HELP_SRC_MESH)
+    m_vfield.add_argument("output", help=HELP_DST_IMAGE + " (e.g. field.png)")
     m_vfield.add_argument("--u", required=True, help="x-component variable name")
     m_vfield.add_argument("--v", required=True, help="y-component variable name")
     m_vfield.add_argument(
@@ -213,15 +212,15 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
         default=0,
         help="time step to draw for a temporal component (default: 0)",
     )
-    m_vfield.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    m_vfield.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_vfield.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    m_vfield.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_vfield.set_defaults(func=_cmd_mesh_plot_vector_field)
 
     m_hist = msub.add_parser(
         "plot-histogram", help="save a variable's value-distribution histogram (PNG)"
     )
-    m_hist.add_argument("file", help=_HELP_MESH_FILE)
-    m_hist.add_argument("output", help=_HELP_OUTPUT + " (e.g. hist.png)")
+    m_hist.add_argument("file", help=HELP_SRC_MESH)
+    m_hist.add_argument("output", help=HELP_DST_IMAGE + " (e.g. hist.png)")
     m_hist.add_argument(
         "--var",
         default=None,
@@ -230,14 +229,14 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
     m_hist.add_argument(
         "--bins", type=int, default=15, help="number of bins (default 15)"
     )
-    m_hist.add_argument("--dpi", type=int, default=150, help=_HELP_DPI)
-    m_hist.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_hist.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
+    m_hist.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_hist.set_defaults(func=_cmd_mesh_plot_histogram)
 
     m_anim = msub.add_parser(
         "animate", help="save an animation of a temporal mesh variable (GIF/MP4)"
     )
-    m_anim.add_argument("file", help=_HELP_MESH_FILE)
+    m_anim.add_argument("file", help=HELP_SRC_MESH)
     m_anim.add_argument("output", help="destination animation path (e.g. out.gif)")
     m_anim.add_argument(
         "--var",
@@ -250,5 +249,5 @@ def add_ugrid_plot_commands(msub: argparse._SubParsersAction) -> None:
     m_anim.add_argument(
         "--dpi", type=int, default=100, help="output DPI (default: 100)"
     )
-    m_anim.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    m_anim.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     m_anim.set_defaults(func=_cmd_mesh_animate)

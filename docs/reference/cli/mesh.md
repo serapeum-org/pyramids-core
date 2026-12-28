@@ -183,7 +183,7 @@ pyramids mesh convert [-h] [--var VAR] [--location LOCATION] [--driver DRIVER] [
 | `--var` | optional | mesh variable to carry onto each cell (optional) |
 | `--location` | optional | mesh location to convert: face / node / edge (default: face) |
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh extract`
 
@@ -203,7 +203,7 @@ pyramids mesh extract [-h] --like LIKE [--var VAR] [--method METHOD] [--overwrit
 | `--like` | **required** | template raster whose grid/CRS the output adopts |
 | `--var` | optional | mesh variable to rasterize; required when the mesh has >1 data variable |
 | `--method` | optional | rasterization method (default: nearest) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh info`
 
@@ -243,7 +243,7 @@ pyramids mesh advanced active-mask [-h] [--output OUTPUT] [--overwrite] [--json]
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced argmax`
@@ -488,7 +488,7 @@ pyramids mesh advanced connected-components [-h] [--output OUTPUT] [--overwrite]
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced cumulative-integrate`
@@ -720,7 +720,7 @@ pyramids mesh advanced masked-values [-h] [--output OUTPUT] [--overwrite] [--jso
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced rename-variable`
@@ -818,7 +818,7 @@ pyramids mesh advanced sparse-adjacency [-h] [--kind KIND] [--output OUTPUT] [--
 |---|---|---|
 | `--kind` | optional | adjacency kind: face / node / edge (default: face) |
 | `--output` | optional | write the matrix to this .npz file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh advanced squeeze`
@@ -1493,7 +1493,7 @@ pyramids mesh analysis proximity [-h] --target-faces TARGET_FACES [TARGET_FACES 
 
 | option | | description |
 |---|---|---|
-| `--target-faces` | **required** | zero-based face indices to measure distance from |
+| `--target-faces` | **required** | 0-based face indices to measure distance from |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh analysis sample`
@@ -2054,7 +2054,7 @@ pyramids mesh inspect aspect-ratios [-h] [--output OUTPUT] [--overwrite] [--json
 | option | | description |
 |---|---|---|
 | `--output` | optional | write the array to this .npy file |
-| `--overwrite` | optional | replace --output if it exists |
+| `--overwrite` | optional | replace --output if it already exists |
 | `--json` | optional | emit JSON |
 
 #### `pyramids mesh inspect bounding-polygon`
@@ -2073,7 +2073,7 @@ pyramids mesh inspect bounding-polygon [-h] [--driver DRIVER] [--overwrite] file
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect circumcenters`
 
@@ -2091,7 +2091,7 @@ pyramids mesh inspect circumcenters [-h] [--driver DRIVER] [--overwrite] file ou
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect exterior-edges`
 
@@ -2109,7 +2109,7 @@ pyramids mesh inspect exterior-edges [-h] [--driver DRIVER] [--overwrite] file o
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect exterior-faces`
 
@@ -2127,7 +2127,7 @@ pyramids mesh inspect exterior-faces [-h] [--driver DRIVER] [--overwrite] file o
 | option | | description |
 |---|---|---|
 | `--driver` | optional | OGR driver (default: inferred from extension) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids mesh inspect mesh-names`
 

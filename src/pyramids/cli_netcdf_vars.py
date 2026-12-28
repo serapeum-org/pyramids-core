@@ -19,14 +19,17 @@ from __future__ import annotations
 
 import argparse
 
-from pyramids._cli_shared import info_print, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_NETCDF,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
+    info_print,
+    refuse_existing,
+)
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "variable name"
 _HELP_METHOD = "resampling method (default: nearest neighbor)"
 
@@ -462,43 +465,43 @@ def add_nc_vars_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
     nc_rnv = ncsub.add_parser("rename-var", help="rename a variable")
-    nc_rnv.add_argument("file", help=_HELP_NC_FILE)
-    nc_rnv.add_argument("output", help=_HELP_OUTPUT)
+    nc_rnv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rnv.add_argument("output", help=HELP_DST_NETCDF)
     nc_rnv.add_argument("--old", required=True, help="current variable name")
     nc_rnv.add_argument("--new", required=True, help="new variable name")
-    nc_rnv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rnv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rnv.set_defaults(func=_cmd_nc_rename_var)
 
     nc_rmv = ncsub.add_parser("remove-var", help="remove a variable")
-    nc_rmv.add_argument("file", help=_HELP_NC_FILE)
-    nc_rmv.add_argument("output", help=_HELP_OUTPUT)
+    nc_rmv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rmv.add_argument("output", help=HELP_DST_NETCDF)
     nc_rmv.add_argument("--var", required=True, help=_HELP_VAR)
-    nc_rmv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rmv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rmv.set_defaults(func=_cmd_nc_remove_var)
 
     nc_rpv = ncsub.add_parser("reproject-var", help="reproject one variable")
-    nc_rpv.add_argument("file", help=_HELP_NC_FILE)
-    nc_rpv.add_argument("output", help=_HELP_OUTPUT)
+    nc_rpv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rpv.add_argument("output", help=HELP_DST_NETCDF)
     nc_rpv.add_argument("--var", required=True, help=_HELP_VAR)
     nc_rpv.add_argument("--epsg", type=int, required=True, help="target EPSG code")
     nc_rpv.add_argument("--method", default="nearest neighbor", help=_HELP_METHOD)
-    nc_rpv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rpv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rpv.set_defaults(func=_cmd_nc_reproject_var)
 
     nc_rsv = ncsub.add_parser("resample-var", help="resample one variable")
-    nc_rsv.add_argument("file", help=_HELP_NC_FILE)
-    nc_rsv.add_argument("output", help=_HELP_OUTPUT)
+    nc_rsv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rsv.add_argument("output", help=HELP_DST_NETCDF)
     nc_rsv.add_argument("--var", required=True, help=_HELP_VAR)
     nc_rsv.add_argument("--cell-size", type=float, required=True, help="new cell size")
     nc_rsv.add_argument("--method", default="nearest neighbor", help=_HELP_METHOD)
-    nc_rsv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rsv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rsv.set_defaults(func=_cmd_nc_resample_var)
 
     nc_rnd = (advanced or ncsub).add_parser(
         "rename-dims", help="rename band dimensions"
     )
-    nc_rnd.add_argument("file", help=_HELP_NC_FILE)
-    nc_rnd.add_argument("output", help=_HELP_OUTPUT)
+    nc_rnd.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rnd.add_argument("output", help=HELP_DST_NETCDF)
     nc_rnd.add_argument(
         "--map",
         nargs="+",
@@ -506,12 +509,12 @@ def add_nc_vars_commands(
         metavar="OLD=NEW",
         help="one or more OLD=NEW dimension renames",
     )
-    nc_rnd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rnd.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rnd.set_defaults(func=_cmd_nc_rename_dims)
 
     nc_drd = (advanced or ncsub).add_parser("drop-dims", help="drop band dimensions")
-    nc_drd.add_argument("file", help=_HELP_NC_FILE)
-    nc_drd.add_argument("output", help=_HELP_OUTPUT)
+    nc_drd.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_drd.add_argument("output", help=HELP_DST_NETCDF)
     nc_drd.add_argument(
         "--dims", nargs="+", required=True, help="band dimensions to drop"
     )
@@ -521,67 +524,67 @@ def add_nc_vars_commands(
         default="raise",
         help="how to treat an unknown dimension (default: raise)",
     )
-    nc_drd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_drd.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_drd.set_defaults(func=_cmd_nc_drop_dims)
 
     nc_stc = (advanced or ncsub).add_parser(
         "set-coords", help="promote variables to aux coordinates"
     )
-    nc_stc.add_argument("file", help=_HELP_NC_FILE)
-    nc_stc.add_argument("output", help=_HELP_OUTPUT)
+    nc_stc.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_stc.add_argument("output", help=HELP_DST_NETCDF)
     nc_stc.add_argument(
         "--names", nargs="+", required=True, help="variables to promote"
     )
-    nc_stc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_stc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_stc.set_defaults(func=_cmd_nc_set_coords)
 
     nc_rtc = (advanced or ncsub).add_parser(
         "reset-coords", help="demote aux coordinates to variables"
     )
-    nc_rtc.add_argument("file", help=_HELP_NC_FILE)
-    nc_rtc.add_argument("output", help=_HELP_OUTPUT)
+    nc_rtc.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_rtc.add_argument("output", help=HELP_DST_NETCDF)
     nc_rtc.add_argument(
         "--names", nargs="*", default=None, help="coordinates to demote (default: all)"
     )
-    nc_rtc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_rtc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_rtc.set_defaults(func=_cmd_nc_reset_coords)
 
     nc_sqz = (advanced or ncsub).add_parser(
         "squeeze", help="drop length-one band dimensions"
     )
-    nc_sqz.add_argument("file", help=_HELP_NC_FILE)
-    nc_sqz.add_argument("output", help=_HELP_OUTPUT)
+    nc_sqz.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_sqz.add_argument("output", help=HELP_DST_NETCDF)
     nc_sqz.add_argument(
         "--dim",
         default=None,
         help="the one length-one dimension to drop (default: all)",
     )
-    nc_sqz.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sqz.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_sqz.set_defaults(func=_cmd_nc_squeeze)
 
     nc_adv = ncsub.add_parser("add-var", help="copy variables in from another NetCDF")
-    nc_adv.add_argument("file", help=_HELP_NC_FILE)
-    nc_adv.add_argument("output", help=_HELP_OUTPUT)
+    nc_adv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_adv.add_argument("output", help=HELP_DST_NETCDF)
     nc_adv.add_argument("--source", required=True, help="NetCDF to copy variables from")
     nc_adv.add_argument(
         "--var", default=None, help="one variable to copy (default: all of the source)"
     )
-    nc_adv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_adv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_adv.set_defaults(func=_cmd_nc_add_var)
 
     nc_sev = ncsub.add_parser("set-var", help="write a raster in as a variable")
-    nc_sev.add_argument("file", help=_HELP_NC_FILE)
-    nc_sev.add_argument("output", help=_HELP_OUTPUT)
+    nc_sev.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_sev.add_argument("output", help=HELP_DST_NETCDF)
     nc_sev.add_argument("--var", required=True, help="name for the new variable")
     nc_sev.add_argument(
         "--raster", required=True, help="raster to store as the variable"
     )
-    nc_sev.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sev.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_sev.set_defaults(func=_cmd_nc_set_var)
 
     nc_cpv = ncsub.add_parser("crop-var", help="crop one variable to a vector mask")
-    nc_cpv.add_argument("file", help=_HELP_NC_FILE)
-    nc_cpv.add_argument("output", help=_HELP_OUTPUT)
+    nc_cpv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_cpv.add_argument("output", help=HELP_DST_NETCDF)
     nc_cpv.add_argument("--var", required=True, help=_HELP_VAR)
     nc_cpv.add_argument("--mask", required=True, help="polygon vector mask to crop to")
     nc_cpv.add_argument(
@@ -589,14 +592,14 @@ def add_nc_vars_commands(
         action="store_true",
         help="exclude cells that only touch the mask boundary",
     )
-    nc_cpv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cpv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_cpv.set_defaults(func=_cmd_nc_crop_var)
 
     nc_exd = (advanced or ncsub).add_parser(
         "expand-dims", help="lift a variable onto a new band dim"
     )
-    nc_exd.add_argument("file", help=_HELP_NC_FILE)
-    nc_exd.add_argument("output", help=_HELP_OUTPUT)
+    nc_exd.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_exd.add_argument("output", help=HELP_DST_NETCDF)
     nc_exd.add_argument("--var", required=True, help=_HELP_VAR)
     nc_exd.add_argument(
         "--dim", required=True, help="name of the new length-one band dim"
@@ -607,14 +610,14 @@ def add_nc_vars_commands(
         default=None,
         help="the new dimension's single coordinate value (default: none)",
     )
-    nc_exd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_exd.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_exd.set_defaults(func=_cmd_nc_expand_dims)
 
     nc_asc = (advanced or ncsub).add_parser(
         "assign-coords", help="restamp existing band dimensions"
     )
-    nc_asc.add_argument("file", help=_HELP_NC_FILE)
-    nc_asc.add_argument("output", help=_HELP_OUTPUT)
+    nc_asc.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_asc.add_argument("output", help=HELP_DST_NETCDF)
     nc_asc.add_argument(
         "--coord",
         nargs="+",
@@ -622,5 +625,5 @@ def add_nc_vars_commands(
         metavar="DIM=v1,v2,...",
         help="one or more DIM=v1,v2,... band-dimension restamps",
     )
-    nc_asc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_asc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_asc.set_defaults(func=_cmd_nc_assign_coords)

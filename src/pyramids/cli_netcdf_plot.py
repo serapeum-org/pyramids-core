@@ -14,6 +14,9 @@ import argparse
 from typing import cast
 
 from pyramids._cli_shared import (
+    HELP_DST_IMAGE,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -21,8 +24,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "variable to plot"
 
 
@@ -98,8 +99,8 @@ def add_nc_plot_commands(ncsub: argparse._SubParsersAction) -> None:
         ncsub: The ``nc`` group's ``add_subparsers`` action.
     """
     nc_plot = ncsub.add_parser("render", help="save a map of one variable (PNG)")
-    nc_plot.add_argument("file", help=_HELP_NC_FILE)
-    nc_plot.add_argument("output", help="destination image path")
+    nc_plot.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_plot.add_argument("output", help=HELP_DST_IMAGE)
     nc_plot.add_argument("--var", required=True, help=_HELP_VAR)
     nc_plot.add_argument(
         "--kind",
@@ -109,24 +110,24 @@ def add_nc_plot_commands(ncsub: argparse._SubParsersAction) -> None:
     )
     nc_plot.add_argument("--title", help="plot title")
     nc_plot.add_argument("--dpi", type=int, default=150, help="output DPI")
-    nc_plot.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_plot.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_plot.set_defaults(func=_cmd_nc_plot)
 
     nc_hist = ncsub.add_parser(
         "plot-histogram", help="save a variable's value histogram (PNG)"
     )
-    nc_hist.add_argument("file", help=_HELP_NC_FILE)
-    nc_hist.add_argument("output", help="destination image path")
+    nc_hist.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_hist.add_argument("output", help=HELP_DST_IMAGE)
     nc_hist.add_argument("--var", required=True, help=_HELP_VAR)
     nc_hist.add_argument("--dpi", type=int, default=150, help="output DPI")
-    nc_hist.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_hist.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_hist.set_defaults(func=_cmd_nc_plot_histogram)
 
     nc_anim = ncsub.add_parser("animate", help="save an animation over a dimension")
-    nc_anim.add_argument("file", help=_HELP_NC_FILE)
+    nc_anim.add_argument("file", help=HELP_SRC_NETCDF)
     nc_anim.add_argument("output", help="destination animation path (e.g. .gif)")
     nc_anim.add_argument("--var", required=True, help=_HELP_VAR)
     nc_anim.add_argument("--dim", default="time", help="dimension to animate over")
     nc_anim.add_argument("--fps", type=int, default=2, help="frames per second")
-    nc_anim.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_anim.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_anim.set_defaults(func=_cmd_nc_animate)

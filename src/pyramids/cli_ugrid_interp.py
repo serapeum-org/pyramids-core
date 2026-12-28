@@ -23,17 +23,21 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_KEEPS_MESH,
+    HELP_INTERPOLATION,
+    HELP_MAX_GAP,
+    HELP_MESH,
+    HELP_OVERWRITE,
+    HELP_SKIPNA,
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+)
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "UGRID NetCDF path"
-_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDF)"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "data variable to act on; required only when the mesh has >1 data variable"
 _HELP_DIM = "the dimension to operate along (default: the time dimension)"
-_HELP_LIMIT = "maximum number of consecutive gaps to fill (default: no limit)"
-_HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
-_HELP_METHOD = "interpolation method (default: linear)"
 _HELP_Q = "quantile in [0, 1] when --how quantile"
 
 
@@ -734,9 +738,9 @@ def _add_writer_io(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The subcommand parser to extend.
     """
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_OUTPUT)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("file", help=HELP_MESH)
+    parser.add_argument("output", help=HELP_DST_KEEPS_MESH)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_ugrid_interp_commands(
@@ -774,7 +778,7 @@ def add_ugrid_interp_commands(
         "--method",
         default="linear",
         choices=("linear", "nearest"),
-        help=_HELP_METHOD,
+        help=HELP_INTERPOLATION,
     )
     m_it.add_argument(
         "--bounds",
@@ -809,8 +813,8 @@ def add_ugrid_interp_commands(
         "interpolate-na", help="fill gaps by interpolating along a dimension"
     )
     _add_writer_io(m_in)
-    m_in.add_argument("--method", default="linear", help=_HELP_METHOD)
-    m_in.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
+    m_in.add_argument("--method", default="linear", help=HELP_INTERPOLATION)
+    m_in.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     m_in.add_argument("--dim", default=None, help=_HELP_DIM)
     m_in.add_argument(
         "--no-use-coordinate",
@@ -830,13 +834,13 @@ def add_ugrid_interp_commands(
 
     m_ff = adv.add_parser("ffill", help="forward-fill gaps along a dimension")
     _add_writer_io(m_ff)
-    m_ff.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
+    m_ff.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     m_ff.add_argument("--dim", default=None, help=_HELP_DIM)
     m_ff.set_defaults(func=_cmd_mesh_ffill)
 
     m_bf = adv.add_parser("bfill", help="back-fill gaps along a dimension")
     _add_writer_io(m_bf)
-    m_bf.add_argument("--limit", type=int, default=None, help=_HELP_LIMIT)
+    m_bf.add_argument("--limit", type=int, default=None, help=HELP_MAX_GAP)
     m_bf.add_argument("--dim", default=None, help=_HELP_DIM)
     m_bf.set_defaults(func=_cmd_mesh_bfill)
 
@@ -874,42 +878,42 @@ def add_ugrid_interp_commands(
     m_cs = adv.add_parser("cumsum", help="running sum along time")
     _add_writer_io(m_cs)
     m_cs.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_cs.set_defaults(func=_cmd_mesh_cumsum, skipna=True)
 
     m_cp = adv.add_parser("cumprod", help="running product along time")
     _add_writer_io(m_cp)
     m_cp.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_cp.set_defaults(func=_cmd_mesh_cumprod, skipna=True)
 
     m_am = adv.add_parser("argmin", help="index of the minimum along time")
     _add_writer_io(m_am)
     m_am.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_am.set_defaults(func=_cmd_mesh_argmin, skipna=True)
 
     m_ax = adv.add_parser("argmax", help="index of the maximum along time")
     _add_writer_io(m_ax)
     m_ax.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_ax.set_defaults(func=_cmd_mesh_argmax, skipna=True)
 
     m_im = adv.add_parser("idxmin", help="coordinate of the minimum along time")
     _add_writer_io(m_im)
     m_im.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_im.set_defaults(func=_cmd_mesh_idxmin, skipna=True)
 
     m_ix = adv.add_parser("idxmax", help="coordinate of the maximum along time")
     _add_writer_io(m_ix)
     m_ix.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_ix.set_defaults(func=_cmd_mesh_idxmax, skipna=True)
 
@@ -1091,7 +1095,7 @@ def add_ugrid_interp_commands(
         help="minimum valid cells a reduced slice needs to carry a value (default: 0)",
     )
     m_rd.add_argument(
-        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+        "--no-skipna", dest="skipna", action="store_false", help=HELP_SKIPNA
     )
     m_rd.set_defaults(func=_cmd_mesh_reduce, skipna=True)
 
@@ -1119,7 +1123,7 @@ def add_ugrid_interp_commands(
     m_ip.add_argument(
         "--method",
         default="linear",
-        help=_HELP_METHOD,
+        help=HELP_INTERPOLATION,
     )
     m_ip.set_defaults(func=_cmd_mesh_interp)
 

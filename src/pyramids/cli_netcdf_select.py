@@ -20,12 +20,16 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_KEEPS_NETCDF,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+)
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _METAVAR_DIM_N = "DIM=N"
 
 
@@ -313,8 +317,8 @@ def add_nc_select_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
     nc_isel = ncsub.add_parser("isel", help="select bands by position")
-    nc_isel.add_argument("file", help=_HELP_NC_FILE)
-    nc_isel.add_argument("output", help=_HELP_OUTPUT)
+    nc_isel.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_isel.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_isel.add_argument(
         "--index",
         nargs="+",
@@ -325,12 +329,12 @@ def add_nc_select_commands(
     nc_isel.add_argument(
         "--drop", action="store_true", help="drop axes a scalar index collapsed"
     )
-    nc_isel.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_isel.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_isel.set_defaults(func=_cmd_nc_isel)
 
     nc_thin = ncsub.add_parser("thin", help="keep every N-th band")
-    nc_thin.add_argument("file", help=_HELP_NC_FILE)
-    nc_thin.add_argument("output", help=_HELP_OUTPUT)
+    nc_thin.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_thin.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_thin.add_argument(
         "--step",
         nargs="+",
@@ -338,12 +342,12 @@ def add_nc_select_commands(
         metavar=_METAVAR_DIM_N,
         help="DIM=N pairs, N the stride (at least 1)",
     )
-    nc_thin.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_thin.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_thin.set_defaults(func=_cmd_nc_thin)
 
     nc_head = ncsub.add_parser("head", help="keep the first N bands")
-    nc_head.add_argument("file", help=_HELP_NC_FILE)
-    nc_head.add_argument("output", help=_HELP_OUTPUT)
+    nc_head.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_head.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_head.add_argument(
         "--count",
         nargs="+",
@@ -351,12 +355,12 @@ def add_nc_select_commands(
         metavar=_METAVAR_DIM_N,
         help="DIM=N pairs, N how many leading bands to keep",
     )
-    nc_head.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_head.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_head.set_defaults(func=_cmd_nc_head)
 
     nc_tail = ncsub.add_parser("tail", help="keep the last N bands")
-    nc_tail.add_argument("file", help=_HELP_NC_FILE)
-    nc_tail.add_argument("output", help=_HELP_OUTPUT)
+    nc_tail.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_tail.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_tail.add_argument(
         "--count",
         nargs="+",
@@ -364,12 +368,12 @@ def add_nc_select_commands(
         metavar=_METAVAR_DIM_N,
         help="DIM=N pairs, N how many trailing bands to keep",
     )
-    nc_tail.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_tail.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_tail.set_defaults(func=_cmd_nc_tail)
 
     nc_di = (advanced or ncsub).add_parser("drop-isel", help="drop bands by position")
-    nc_di.add_argument("file", help=_HELP_NC_FILE)
-    nc_di.add_argument("output", help=_HELP_OUTPUT)
+    nc_di.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_di.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_di.add_argument(
         "--index",
         nargs="+",
@@ -377,14 +381,14 @@ def add_nc_select_commands(
         metavar=_METAVAR_DIM_N,
         help="DIM=N pairs, N a 0-based band index to drop",
     )
-    nc_di.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_di.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_di.set_defaults(func=_cmd_nc_drop_isel)
 
     nc_ds = (advanced or ncsub).add_parser(
         "drop-sel", help="drop bands by coordinate label"
     )
-    nc_ds.add_argument("file", help=_HELP_NC_FILE)
-    nc_ds.add_argument("output", help=_HELP_OUTPUT)
+    nc_ds.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_ds.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_ds.add_argument(
         "--label",
         nargs="+",
@@ -398,14 +402,14 @@ def add_nc_select_commands(
         default="raise",
         help="'raise' (default) refuses an absent label; 'ignore' skips it",
     )
-    nc_ds.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ds.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_ds.set_defaults(func=_cmd_nc_drop_sel)
 
     nc_dd = (advanced or ncsub).add_parser(
         "drop-duplicates", help="drop repeated-stamp bands"
     )
-    nc_dd.add_argument("file", help=_HELP_NC_FILE)
-    nc_dd.add_argument("output", help=_HELP_OUTPUT)
+    nc_dd.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_dd.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_dd.add_argument("--dim", required=True, help="band dimension to de-duplicate")
     nc_dd.add_argument(
         "--keep",
@@ -413,12 +417,12 @@ def add_nc_select_commands(
         default="first",
         help="which plane of a repeated stamp to keep",
     )
-    nc_dd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_dd.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_dd.set_defaults(func=_cmd_nc_drop_duplicates)
 
     nc_dn = ncsub.add_parser("dropna", help="drop steps that hold missing cells")
-    nc_dn.add_argument("file", help=_HELP_NC_FILE)
-    nc_dn.add_argument("output", help=_HELP_OUTPUT)
+    nc_dn.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_dn.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_dn.add_argument(
         "--dim", required=True, help="non-spatial dimension to drop from"
     )
@@ -434,14 +438,14 @@ def add_nc_select_commands(
         default=None,
         help="keep a step with at least this many valid cells (overrides --how)",
     )
-    nc_dn.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_dn.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_dn.set_defaults(func=_cmd_nc_dropna)
 
     nc_pad = (advanced or ncsub).add_parser(
         "pad", help="grow dimensions with a constant fill"
     )
-    nc_pad.add_argument("file", help=_HELP_NC_FILE)
-    nc_pad.add_argument("output", help=_HELP_OUTPUT)
+    nc_pad.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_pad.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_pad.add_argument(
         "--width",
         nargs="+",
@@ -458,14 +462,14 @@ def add_nc_select_commands(
         default=None,
         help="constant fill (default: the variable's no-data value)",
     )
-    nc_pad.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_pad.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_pad.set_defaults(func=_cmd_nc_pad)
 
     nc_sub = ncsub.add_parser(
         "subset", help="read a windowed (variable, time, bbox) slice"
     )
-    nc_sub.add_argument("file", help=_HELP_NC_FILE)
-    nc_sub.add_argument("output", help=_HELP_OUTPUT)
+    nc_sub.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_sub.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_sub.add_argument("--var", required=True, help="data variable to window")
     nc_sub.add_argument(
         "--time", type=int, default=None, help="0-based time-step index (default: all)"
@@ -490,5 +494,5 @@ def add_nc_select_commands(
         metavar=_METAVAR_DIM_N,
         help="DIM=N index per extra non-spatial dimension (e.g. plev=0)",
     )
-    nc_sub.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_sub.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_sub.set_defaults(func=_cmd_nc_subset)

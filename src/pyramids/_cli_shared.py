@@ -1,11 +1,12 @@
-"""Shared helpers for the ``pyramids`` CLI command groups.
+"""Shared helpers for the `pyramids` CLI command groups.
 
 The top-level CLI (:mod:`pyramids.cli`) and the per-domain command groups
 (:mod:`pyramids.cli_vector`, :mod:`pyramids.cli_netcdf`, …) all need the same
-few primitives: the overwrite guard, the JSON non-finite scrubber, and the
-quiet-aware informational printer. They live here — in a module that imports
-nothing from the CLI package — so the groups can share them without creating an
-import cycle with :mod:`pyramids.cli`.
+few primitives: the overwrite guard, the JSON non-finite scrubber, the
+quiet-aware informational printer, and the help sentences that read the same on
+every verb (`HELP_*`). They live here — in a module that imports nothing from the
+CLI package — so the groups can share them without creating an import cycle with
+:mod:`pyramids.cli`.
 """
 
 from __future__ import annotations
@@ -25,6 +26,31 @@ from typing import Any, TextIO
 from pyramids.base._errors import OptionalPackageDoesNotExist
 
 OUTPUT_FORMATS = ("text", "json", "csv", "table")
+
+# Help prose that means the same on every verb that uses it. A sentence that says what one verb does
+# stays in that verb's module. `tests/guards/test_cli_shared_home.py` keeps the two apart.
+HELP_OVERWRITE = "replace the output if it already exists"
+HELP_JSON = "emit JSON"
+HELP_DRIVER = "OGR driver (default: inferred from extension)"
+HELP_LAYER = "layer name/index for multi-layer sources"
+HELP_BAND = "0-based band index"
+HELP_RESAMPLING = "resampling method"
+HELP_INTERPOLATION = "interpolation method (default: linear)"
+HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
+HELP_MAX_GAP = "maximum number of consecutive gaps to fill (default: no limit)"
+HELP_DPI = "output DPI (default: 150)"
+HELP_SRC_RASTER = "source raster path"
+HELP_SRC_VECTOR = "source vector path"
+HELP_SRC_NETCDF = "NetCDF path"
+HELP_MESH = "UGRID NetCDF path"
+HELP_SRC_MESH = "source UGRID NetCDF path"
+HELP_DST_RASTER = "destination raster path"
+HELP_DST_VECTOR = "destination vector path"
+HELP_DST_IMAGE = "destination image path"
+HELP_DST_NETCDF = "destination NetCDF path"
+HELP_DST_MESH = "destination UGRID NetCDF path"
+HELP_DST_KEEPS_NETCDF = "destination path (.nc keeps it a NetCDF)"
+HELP_DST_KEEPS_MESH = "destination mesh path (.nc keeps it a UGRID NetCDF)"
 
 
 @contextlib.contextmanager

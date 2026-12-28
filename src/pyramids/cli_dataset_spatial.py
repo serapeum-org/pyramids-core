@@ -34,6 +34,11 @@ import numpy as np
 from shapely.geometry import LineString
 
 from pyramids._cli_shared import (
+    HELP_BAND,
+    HELP_DST_RASTER,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
+    HELP_SRC_RASTER,
     info_print,
     json_sanitize,
     map_lookup_errors,
@@ -50,12 +55,7 @@ from pyramids.base._resampling import (
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_RASTER = "source raster path"
-_HELP_DST_RASTER = "destination raster path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_RESAMPLING = "resampling method"
 _HELP_JSON = "emit JSON instead of text"
-_HELP_BAND = "zero-based band index"
 
 # Named element-wise binary operations for `combine`, each a numpy ufunc taking
 # the two operands' matching cells. Kept to the unambiguous, order-independent or
@@ -391,21 +391,19 @@ def _cmd_extract(args: argparse.Namespace) -> int:
 def _add_align(sub: argparse._SubParsersAction) -> None:
     """Register the ``align`` command on ``sub``."""
     align = sub.add_parser("align", help="resample a raster onto a reference grid")
-    align.add_argument("input", help=_HELP_SRC_RASTER)
+    align.add_argument("input", help=HELP_SRC_RASTER)
     align.add_argument("reference", help="reference raster whose grid/CRS to adopt")
-    align.add_argument("output", help=_HELP_DST_RASTER)
-    align.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
-    )
-    align.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    align.add_argument("output", help=HELP_DST_RASTER)
+    align.add_argument("--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING)
+    align.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     align.set_defaults(func=_cmd_align)
 
 
 def _add_resample(sub: argparse._SubParsersAction) -> None:
     """Register the `resample` command on `sub`."""
     resample = sub.add_parser("resample", help="resample a raster to a new cell size")
-    resample.add_argument("input", help=_HELP_SRC_RASTER)
-    resample.add_argument("output", help=_HELP_DST_RASTER)
+    resample.add_argument("input", help=HELP_SRC_RASTER)
+    resample.add_argument("output", help=HELP_DST_RASTER)
     resample.add_argument(
         "--cell-size",
         dest="cell_size",
@@ -416,9 +414,9 @@ def _add_resample(sub: argparse._SubParsersAction) -> None:
         help="target cell size: one value (square) or two (x y)",
     )
     resample.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
+        "--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING
     )
-    resample.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    resample.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     resample.set_defaults(func=_cmd_resample)
 
 
@@ -427,7 +425,7 @@ def _add_combine(sub: argparse._SubParsersAction) -> None:
     combine = sub.add_parser("combine", help="combine two aligned rasters cell by cell")
     combine.add_argument("a", help="first raster")
     combine.add_argument("b", help="second raster (must share a's grid)")
-    combine.add_argument("output", help=_HELP_DST_RASTER)
+    combine.add_argument("output", help=HELP_DST_RASTER)
     combine.add_argument(
         "--op",
         required=True,
@@ -440,7 +438,7 @@ def _add_combine(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="combine only this band (default: every band)",
     )
-    combine.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    combine.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     combine.set_defaults(func=_cmd_combine)
 
 
@@ -450,13 +448,13 @@ def _add_warped_view(sub: argparse._SubParsersAction) -> None:
         "warped-view",
         help="write an on-the-fly reprojected raster (optional grid/window)",
     )
-    warped.add_argument("input", help=_HELP_SRC_RASTER)
-    warped.add_argument("output", help=_HELP_DST_RASTER)
+    warped.add_argument("input", help=HELP_SRC_RASTER)
+    warped.add_argument("output", help=HELP_DST_RASTER)
     warped.add_argument(
         "--crs", required=True, help="target CRS (EPSG code, WKT, PROJ4)"
     )
     warped.add_argument(
-        "--resampling", default=DEFAULT_RESAMPLING, help=_HELP_RESAMPLING
+        "--resampling", default=DEFAULT_RESAMPLING, help=HELP_RESAMPLING
     )
     warped.add_argument(
         "--cell-size",
@@ -472,7 +470,7 @@ def _add_warped_view(sub: argparse._SubParsersAction) -> None:
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
         help="output extent in the target CRS",
     )
-    warped.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    warped.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     warped.set_defaults(func=_cmd_warped_view)
 
 
@@ -482,9 +480,9 @@ def _add_wrap_longitude(sub: argparse._SubParsersAction) -> None:
         "wrap-longitude",
         help="shift a global grid from the 0..360 to the -180..180 frame",
     )
-    wrap.add_argument("input", help=_HELP_SRC_RASTER)
-    wrap.add_argument("output", help=_HELP_DST_RASTER)
-    wrap.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    wrap.add_argument("input", help=HELP_SRC_RASTER)
+    wrap.add_argument("output", help=HELP_DST_RASTER)
+    wrap.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     wrap.set_defaults(func=_cmd_wrap_longitude)
 
 
@@ -493,8 +491,8 @@ def _add_translate(sub: argparse._SubParsersAction) -> None:
     translate = sub.add_parser(
         "translate", help="subset / rescale / retype a raster (gdal_translate-style)"
     )
-    translate.add_argument("input", help=_HELP_SRC_RASTER)
-    translate.add_argument("output", help=_HELP_DST_RASTER)
+    translate.add_argument("input", help=HELP_SRC_RASTER)
+    translate.add_argument("output", help=HELP_DST_RASTER)
     translate.add_argument(
         "--unscale",
         action="store_true",
@@ -539,7 +537,7 @@ def _add_translate(sub: argparse._SubParsersAction) -> None:
     translate.add_argument(
         "--resampling", default=None, help="resampling for a resolution change"
     )
-    translate.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    translate.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     translate.set_defaults(func=_cmd_translate)
 
 
@@ -548,7 +546,7 @@ def _add_transect(sub: argparse._SubParsersAction) -> None:
     transect = sub.add_parser(
         "transect", help="sample a band along a line into a profile"
     )
-    transect.add_argument("input", help=_HELP_SRC_RASTER)
+    transect.add_argument("input", help=HELP_SRC_RASTER)
     transect.add_argument(
         "output", help="destination profile path (.csv or a vector file)"
     )
@@ -564,12 +562,12 @@ def _add_transect(sub: argparse._SubParsersAction) -> None:
     density.add_argument(
         "--step", type=float, help="ground spacing between positions, in metres"
     )
-    transect.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    transect.add_argument("--band", type=int, default=0, help=HELP_BAND)
     transect.add_argument(
         "--driver", help="OGR driver for a vector output (default: from extension)"
     )
     transect.add_argument("--json", action="store_true", help=_HELP_JSON)
-    transect.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    transect.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     transect.set_defaults(func=_cmd_transect)
 
 
@@ -578,9 +576,9 @@ def _add_extract(sub: argparse._SubParsersAction) -> None:
     extract = sub.add_parser(
         "extract", help="pull a raster's values (optionally at point locations)"
     )
-    extract.add_argument("input", help=_HELP_SRC_RASTER)
+    extract.add_argument("input", help=HELP_SRC_RASTER)
     extract.add_argument("output", help="destination CSV path (one row per band)")
-    extract.add_argument("--band", type=int, default=None, help=_HELP_BAND)
+    extract.add_argument("--band", type=int, default=None, help=HELP_BAND)
     extract.add_argument(
         "--exclude-value",
         dest="exclude_value",
@@ -591,7 +589,7 @@ def _add_extract(sub: argparse._SubParsersAction) -> None:
         "--mask", help="point vector at which to read values instead of every cell"
     )
     extract.add_argument("--json", action="store_true", help=_HELP_JSON)
-    extract.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    extract.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     extract.set_defaults(func=_cmd_extract)
 
 

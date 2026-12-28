@@ -17,6 +17,10 @@ from typing import Any, cast
 import numpy as np
 
 from pyramids._cli_shared import (
+    HELP_DST_NETCDF,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
     info_print,
     json_safe,
     json_sanitize,
@@ -24,10 +28,6 @@ from pyramids._cli_shared import (
     refuse_existing,
 )
 from pyramids.netcdf import NetCDFBase
-
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_JSON = "emit JSON"
 
 
 def _metadata_payload(metadata: object) -> object:
@@ -225,28 +225,28 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
         ncsub: The ``nc`` group's ``add_subparsers`` action.
     """
     nc_sum = ncsub.add_parser("summary", help="per-variable statistics")
-    nc_sum.add_argument("file", help=_HELP_NC_FILE)
+    nc_sum.add_argument("file", help=HELP_SRC_NETCDF)
     nc_sum.add_argument(
         "--vars", nargs="+", help="variables to summarize (default: all)"
     )
-    nc_sum.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_sum.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_sum.set_defaults(func=_cmd_nc_summary)
 
     nc_meta = ncsub.add_parser("metadata", help="the full metadata record")
-    nc_meta.add_argument("file", help=_HELP_NC_FILE)
-    nc_meta.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_meta.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_meta.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_meta.set_defaults(func=_cmd_nc_metadata)
 
     nc_dim = ncsub.add_parser("dim-values", help="a dimension's coordinate values")
-    nc_dim.add_argument("file", help=_HELP_NC_FILE)
+    nc_dim.add_argument("file", help=HELP_SRC_NETCDF)
     nc_dim.add_argument("--dim", required=True, help="dimension name")
-    nc_dim.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_dim.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_dim.set_defaults(func=_cmd_nc_dim_values)
 
     nc_cc = ncsub.add_parser(
         "curvilinear-coords", help="the 2-D (lon, lat) arrays of a curvilinear variable"
     )
-    nc_cc.add_argument("file", help=_HELP_NC_FILE)
+    nc_cc.add_argument("file", help=HELP_SRC_NETCDF)
     nc_cc.add_argument(
         "--var", default=None, help="variable to read (required for a container)"
     )
@@ -255,12 +255,12 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
         default=None,
         help="write lon/lat to this .npz path (default: print shapes)",
     )
-    nc_cc.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    nc_cc.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_cc.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
+    nc_cc.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_cc.set_defaults(func=_cmd_nc_curvilinear_coords)
 
     nc_time = ncsub.add_parser("time-values", help="the formatted time-axis labels")
-    nc_time.add_argument("file", help=_HELP_NC_FILE)
+    nc_time.add_argument("file", help=HELP_SRC_NETCDF)
     nc_time.add_argument(
         "--var",
         default="time",
@@ -274,20 +274,20 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="emit the stored numeric offsets instead of decoded labels",
     )
-    nc_time.add_argument("--json", action="store_true", help=_HELP_JSON)
+    nc_time.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_time.set_defaults(func=_cmd_nc_time_values)
 
     nc_set = ncsub.add_parser("set-attr", help="set a global attribute")
-    nc_set.add_argument("file", help=_HELP_NC_FILE)
-    nc_set.add_argument("output", help="destination NetCDF path")
+    nc_set.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_set.add_argument("output", help=HELP_DST_NETCDF)
     nc_set.add_argument("--name", required=True, help="attribute name")
     nc_set.add_argument("--value", required=True, help="attribute value")
-    nc_set.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_set.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_set.set_defaults(func=_cmd_nc_set_attr)
 
     nc_del = ncsub.add_parser("del-attr", help="delete a global attribute")
-    nc_del.add_argument("file", help=_HELP_NC_FILE)
-    nc_del.add_argument("output", help="destination NetCDF path")
+    nc_del.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_del.add_argument("output", help=HELP_DST_NETCDF)
     nc_del.add_argument("--name", required=True, help="attribute name")
-    nc_del.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_del.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_del.set_defaults(func=_cmd_nc_del_attr)

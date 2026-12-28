@@ -31,17 +31,20 @@ import json
 
 import numpy as np
 
-from pyramids._cli_shared import info_print, json_safe
+from pyramids._cli_shared import (
+    HELP_DST_RASTER,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_RESAMPLING,
+    HELP_SRC_RASTER,
+    info_print,
+    json_safe,
+)
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.cli_dataset import (
-    _HELP_DST_RASTER,
     _HELP_INSPECT_RASTER,
-    _HELP_JSON,
-    _HELP_OVERWRITE,
-    _HELP_RESAMPLING,
-    _HELP_SRC_RASTER,
 )
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _xyz_bounds_3857
@@ -401,14 +404,14 @@ def add_dataset_overviews_commands(
     read_overview.add_argument(
         "--json", action="store_true", help="print shape/dtype/stats instead of writing"
     )
-    read_overview.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_overview.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_overview.set_defaults(func=_cmd_read_overview_array)
 
     read_part = (advanced or sub).add_parser(
         "read-part", help="read a geographic window to a raster (overview-decimated)"
     )
-    read_part.add_argument("input", help=_HELP_SRC_RASTER)
-    read_part.add_argument("output", help=_HELP_DST_RASTER)
+    read_part.add_argument("input", help=HELP_SRC_RASTER)
+    read_part.add_argument("output", help=HELP_DST_RASTER)
     read_part.add_argument(
         "--bbox",
         nargs=4,
@@ -431,25 +434,25 @@ def add_dataset_overviews_commands(
     read_part.add_argument(
         "--bbox-crs", dest="bbox_crs", help="CRS of --bbox (default: the raster's CRS)"
     )
-    read_part.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    read_part.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     read_part.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    read_part.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_part.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_part.set_defaults(func=_cmd_read_part)
 
     preview = (advanced or sub).add_parser(
         "preview", help="write a whole-image decimated thumbnail raster"
     )
-    preview.add_argument("input", help=_HELP_SRC_RASTER)
-    preview.add_argument("output", help=_HELP_DST_RASTER)
+    preview.add_argument("input", help=HELP_SRC_RASTER)
+    preview.add_argument("output", help=HELP_DST_RASTER)
     preview.add_argument(
         "--max-size",
         type=int,
         default=1024,
         help="maximum pixels on the longer edge (default: 1024)",
     )
-    preview.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    preview.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     preview.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    preview.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    preview.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     preview.set_defaults(func=_cmd_preview)
 
     point = (advanced or sub).add_parser(
@@ -464,14 +467,14 @@ def add_dataset_overviews_commands(
         help="CRS of the coordinate (default: the raster's own CRS)",
     )
     point.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    point.add_argument("--json", action="store_true", help=_HELP_JSON)
+    point.add_argument("--json", action="store_true", help=HELP_JSON)
     point.set_defaults(func=_cmd_point)
 
     read_tile = (advanced or sub).add_parser(
         "read-tile", help="read a Web-Mercator XYZ tile to an EPSG:3857 raster"
     )
-    read_tile.add_argument("input", help=_HELP_SRC_RASTER)
-    read_tile.add_argument("output", help=_HELP_DST_RASTER)
+    read_tile.add_argument("input", help=HELP_SRC_RASTER)
+    read_tile.add_argument("output", help=HELP_DST_RASTER)
     read_tile.add_argument("z", type=int, help="zoom level")
     read_tile.add_argument("x", type=int, help="tile column index")
     read_tile.add_argument("y", type=int, help="tile row index (origin north-west)")
@@ -481,7 +484,7 @@ def add_dataset_overviews_commands(
         default=256,
         help="output tile size in pixels (default: 256)",
     )
-    read_tile.add_argument("--resampling", default="bilinear", help=_HELP_RESAMPLING)
+    read_tile.add_argument("--resampling", default="bilinear", help=HELP_RESAMPLING)
     read_tile.add_argument("--band", type=int, default=None, help=_HELP_BAND)
-    read_tile.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    read_tile.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     read_tile.set_defaults(func=_cmd_read_tile)

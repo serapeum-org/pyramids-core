@@ -37,7 +37,7 @@ pyramids fetch ogc-coverages [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY
 | `--coverage-crs` | optional | coverage CRS when the service omits one |
 | `--output-crs` | optional | reproject the result to this CRS |
 | `--resample` | optional | resampling method (default: nearest) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids fetch wcs`
 
@@ -57,7 +57,7 @@ pyramids fetch wcs [-h] --coverage COVERAGE --bbox MINX MINY MAXX MAXY [--crs CR
 | `--coverage` | **required** | coverage identifier |
 | `--bbox` | **required** | request window (lon/lat unless --crs says otherwise) |
 | `--crs` | optional | bbox CRS (default: the service default) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids fetch wfs`
 
@@ -77,7 +77,7 @@ pyramids fetch wfs [-h] --typename TYPENAME [--bbox MINX MINY MAXX MAXY] [--driv
 | `--typename` | **required** | feature type name |
 | `--bbox` | optional | request window (lon/lat unless --crs says otherwise) |
 | `--driver` | optional | OGR driver (default: geojson) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids fetch wms`
 
@@ -99,7 +99,7 @@ pyramids fetch wms [-h] --layers LAYERS --bbox MINX MINY MAXX MAXY [--crs CRS] (
 | `--crs` | optional | request CRS (default: the service default) |
 | `--size` | optional | output pixel size |
 | `--resolution` | optional | output cell size in CRS units |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids fetch wmts`
 
@@ -124,4 +124,4 @@ pyramids fetch wmts [-h] --layer LAYER --bbox MINX MINY MAXX MAXY [--crs CRS] [-
 | `--layer-crs` | optional | layer CRS when the service omits one |
 | `--output-crs` | optional | reproject the result to this CRS |
 | `--resample` | optional | resampling method (default: nearest) |
-| `--overwrite` | optional | replace the output if it exists |
+| `--overwrite` | optional | replace the output if it already exists |

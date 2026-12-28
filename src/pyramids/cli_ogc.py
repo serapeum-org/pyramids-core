@@ -12,6 +12,9 @@ from __future__ import annotations
 import argparse
 
 from pyramids._cli_shared import (
+    HELP_DST_RASTER,
+    HELP_DST_VECTOR,
+    HELP_OVERWRITE,
     info_print,
     refuse_existing,
 )
@@ -20,9 +23,6 @@ from pyramids._cli_shared import (
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-
-_HELP_OVERWRITE = "replace the output if it exists"
-_HELP_DST_RASTER = "destination raster path"
 
 
 def _cmd_fetch_wms(args: argparse.Namespace) -> int:
@@ -177,7 +177,7 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
 
     wms = fsub.add_parser("wms", help="render a WMS map window to a raster")
     wms.add_argument("url", help="WMS endpoint URL")
-    wms.add_argument("output", help=_HELP_DST_RASTER)
+    wms.add_argument("output", help=HELP_DST_RASTER)
     wms.add_argument("--layers", required=True, help="WMS layer name")
     _add_bbox(wms, required=True)
     wms.add_argument("--crs", help="request CRS (default: the service default)")
@@ -190,21 +190,21 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
     wms_grid.add_argument(
         "--resolution", type=float, help="output cell size in CRS units"
     )
-    wms.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    wms.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     wms.set_defaults(func=_cmd_fetch_wms)
 
     wcs = fsub.add_parser("wcs", help="pull a WCS coverage window to a raster")
     wcs.add_argument("url", help="WCS endpoint URL")
-    wcs.add_argument("output", help=_HELP_DST_RASTER)
+    wcs.add_argument("output", help=HELP_DST_RASTER)
     wcs.add_argument("--coverage", required=True, help="coverage identifier")
     _add_bbox(wcs, required=True)
     wcs.add_argument("--crs", help="bbox CRS (default: the service default)")
-    wcs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    wcs.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     wcs.set_defaults(func=_cmd_fetch_wcs)
 
     wmts = fsub.add_parser("wmts", help="crop a WMTS tile-pyramid window to a raster")
     wmts.add_argument("endpoint", help="WMTS GetCapabilities URL")
-    wmts.add_argument("output", help=_HELP_DST_RASTER)
+    wmts.add_argument("output", help=HELP_DST_RASTER)
     wmts.add_argument("--layer", required=True, help="WMTS layer identifier")
     _add_bbox(wmts, required=True)
     wmts.add_argument("--crs", help="CRS of --bbox (default: EPSG:4326)")
@@ -225,14 +225,14 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
     wmts.add_argument(
         "--resample", default="nearest", help="resampling method (default: nearest)"
     )
-    wmts.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    wmts.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     wmts.set_defaults(func=_cmd_fetch_wmts)
 
     cov = fsub.add_parser(
         "ogc-coverages", help="read an OGC API Coverages subset to a raster"
     )
     cov.add_argument("endpoint", help="OGC API landing-page / base URL")
-    cov.add_argument("output", help=_HELP_DST_RASTER)
+    cov.add_argument("output", help=HELP_DST_RASTER)
     cov.add_argument("--coverage", required=True, help="coverage identifier")
     _add_bbox(cov, required=True)
     cov.add_argument(
@@ -251,14 +251,14 @@ def add_ogc_commands(sub: argparse._SubParsersAction) -> None:
     cov.add_argument(
         "--resample", default="nearest", help="resampling method (default: nearest)"
     )
-    cov.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    cov.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     cov.set_defaults(func=_cmd_fetch_ogc_coverages)
 
     wfs = fsub.add_parser("wfs", help="pull WFS features to a vector file")
     wfs.add_argument("url", help="WFS endpoint URL")
-    wfs.add_argument("output", help="destination vector path")
+    wfs.add_argument("output", help=HELP_DST_VECTOR)
     wfs.add_argument("--typename", required=True, help="feature type name")
     _add_bbox(wfs, required=False)
     wfs.add_argument("--driver", help="OGR driver (default: geojson)")
-    wfs.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    wfs.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     wfs.set_defaults(func=_cmd_fetch_wfs)

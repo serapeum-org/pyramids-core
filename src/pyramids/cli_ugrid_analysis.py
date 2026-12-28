@@ -36,6 +36,10 @@ import pandas as pd
 import shapely
 
 from pyramids._cli_shared import (
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_MESH,
+    HELP_OVERWRITE,
     emit,
     info_print,
     json_sanitize,
@@ -48,13 +52,9 @@ from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 from pyramids.netcdf.ugrid.focal import FOCAL_REDUCERS
 
-_HELP_MESH_FILE = "UGRID NetCDF path"
 _HELP_MESH_OUT = "destination mesh (NetCDFBase) path"
-_HELP_VECTOR_OUT = "destination vector path"
 _HELP_VAR = "mesh variable to act on; defaults to the only data variable"
 _HELP_CSV_OUT = "write x/y/value to this CSV path"
-_HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_JSON = "emit JSON"
 _HELP_DRIVER = "OGR vector driver (default: inferred from the output extension)"
 _HELP_RINGS = "neighbourhood radius in rings (default: 1)"
 
@@ -720,7 +720,7 @@ def _add_overwrite(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The sub-command parser to extend.
     """
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def _register_terrain(msub: argparse._SubParsersAction) -> None:
@@ -730,7 +730,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-command action to register on.
     """
     slope = msub.add_parser("slope", help="per-face slope magnitude")
-    slope.add_argument("file", help=_HELP_MESH_FILE)
+    slope.add_argument("file", help=HELP_MESH)
     slope.add_argument("output", help=_HELP_MESH_OUT)
     slope.add_argument(
         "--units",
@@ -743,14 +743,14 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
     slope.set_defaults(func=_cmd_slope)
 
     aspect = msub.add_parser("aspect", help="per-face aspect (clockwise from north)")
-    aspect.add_argument("file", help=_HELP_MESH_FILE)
+    aspect.add_argument("file", help=HELP_MESH)
     aspect.add_argument("output", help=_HELP_MESH_OUT)
     _add_var(aspect)
     _add_overwrite(aspect)
     aspect.set_defaults(func=_cmd_aspect)
 
     hill = msub.add_parser("hillshade", help="per-face shaded relief")
-    hill.add_argument("file", help=_HELP_MESH_FILE)
+    hill.add_argument("file", help=HELP_MESH)
     hill.add_argument("output", help=_HELP_MESH_OUT)
     hill.add_argument(
         "--azimuth", type=float, default=315.0, help="light azimuth (default: 315)"
@@ -763,7 +763,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
     hill.set_defaults(func=_cmd_hillshade)
 
     fmean = msub.add_parser("focal-mean", help="k-ring neighbourhood mean")
-    fmean.add_argument("file", help=_HELP_MESH_FILE)
+    fmean.add_argument("file", help=HELP_MESH)
     fmean.add_argument("output", help=_HELP_MESH_OUT)
     fmean.add_argument(
         "--rings",
@@ -776,7 +776,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
     fmean.set_defaults(func=_cmd_focal_mean)
 
     fstd = msub.add_parser("focal-std", help="k-ring neighbourhood standard deviation")
-    fstd.add_argument("file", help=_HELP_MESH_FILE)
+    fstd.add_argument("file", help=HELP_MESH)
     fstd.add_argument("output", help=_HELP_MESH_OUT)
     fstd.add_argument(
         "--rings",
@@ -791,7 +791,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
     freduce = msub.add_parser(
         "focal-reduce", help="k-ring neighbourhood aggregated with a named reducer"
     )
-    freduce.add_argument("file", help=_HELP_MESH_FILE)
+    freduce.add_argument("file", help=HELP_MESH)
     freduce.add_argument("output", help=_HELP_MESH_OUT)
     freduce.add_argument(
         "--reducer",
@@ -810,7 +810,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
     freduce.set_defaults(func=_cmd_focal_reduce)
 
     prox = msub.add_parser("proximity", help="topological hop distance to target faces")
-    prox.add_argument("file", help=_HELP_MESH_FILE)
+    prox.add_argument("file", help=HELP_MESH)
     prox.add_argument("output", help=_HELP_MESH_OUT)
     prox.add_argument(
         "--target-faces",
@@ -818,7 +818,7 @@ def _register_terrain(msub: argparse._SubParsersAction) -> None:
         nargs="+",
         type=int,
         required=True,
-        help="zero-based face indices to measure distance from",
+        help="0-based face indices to measure distance from",
     )
     _add_overwrite(prox)
     prox.set_defaults(func=_cmd_proximity)
@@ -831,7 +831,7 @@ def _register_morphology(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-command action to register on.
     """
     sieve = msub.add_parser("sieve", help="drop value-connected groups below a size")
-    sieve.add_argument("file", help=_HELP_MESH_FILE)
+    sieve.add_argument("file", help=HELP_MESH)
     sieve.add_argument("output", help=_HELP_MESH_OUT)
     sieve.add_argument(
         "--threshold", type=int, required=True, help="minimum group size to keep"
@@ -843,7 +843,7 @@ def _register_morphology(msub: argparse._SubParsersAction) -> None:
     cluster = msub.add_parser(
         "cluster", help="label connected faces whose values fall in a range"
     )
-    cluster.add_argument("file", help=_HELP_MESH_FILE)
+    cluster.add_argument("file", help=HELP_MESH)
     cluster.add_argument("output", help=_HELP_MESH_OUT)
     cluster.add_argument(
         "--lower", type=float, required=True, help="lower bound of the value range"
@@ -858,7 +858,7 @@ def _register_morphology(msub: argparse._SubParsersAction) -> None:
     dilate = msub.add_parser(
         "binary-dilation", help="grow a boolean face mask over its neighbours"
     )
-    dilate.add_argument("file", help=_HELP_MESH_FILE)
+    dilate.add_argument("file", help=HELP_MESH)
     dilate.add_argument("output", help=_HELP_MESH_OUT)
     dilate.add_argument(
         "--iterations", type=int, default=1, help="how many times to grow (default: 1)"
@@ -876,7 +876,7 @@ def _register_morphology(msub: argparse._SubParsersAction) -> None:
     erode = msub.add_parser(
         "binary-erosion", help="shrink a boolean face mask at its border"
     )
-    erode.add_argument("file", help=_HELP_MESH_FILE)
+    erode.add_argument("file", help=HELP_MESH)
     erode.add_argument("output", help=_HELP_MESH_OUT)
     erode.add_argument(
         "--iterations",
@@ -904,7 +904,7 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     zonal = msub.add_parser(
         "zonal-stats", help="per-zone statistics of a mesh variable"
     )
-    zonal.add_argument("file", help=_HELP_MESH_FILE)
+    zonal.add_argument("file", help=HELP_MESH)
     zonal.add_argument("zones", help="polygon vector file defining the zones")
     _add_var(zonal, required=True)
     zonal.add_argument(
@@ -926,14 +926,14 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
         help="time step to summarise (default: 0)",
     )
     zonal.add_argument("--output", help="write the table to this CSV path")
-    zonal.add_argument("--json", action="store_true", help=_HELP_JSON)
+    zonal.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(zonal)
     zonal.set_defaults(func=_cmd_zonal_stats)
 
     hist = msub.add_parser(
         "histogram", help="the variable's value distribution as data"
     )
-    hist.add_argument("file", help=_HELP_MESH_FILE)
+    hist.add_argument("file", help=HELP_MESH)
     hist.add_argument(
         "--bins",
         type=int,
@@ -951,56 +951,56 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     hist.add_argument(
         "--output", help="write bin_left/bin_right/count to this CSV path"
     )
-    hist.add_argument("--json", action="store_true", help=_HELP_JSON)
+    hist.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(hist)
     hist.set_defaults(func=_cmd_histogram)
 
     area = msub.add_parser(
         "domain-area", help="area of the mesh, or of the faces a variable holds data on"
     )
-    area.add_argument("file", help=_HELP_MESH_FILE)
+    area.add_argument("file", help=HELP_MESH)
     _add_var(area)
     area.add_argument(
         "--unit",
         choices=("m2", "km2", "ha"),
         help="measure on the ground in this unit (default: the mesh's coordinate units)",
     )
-    area.add_argument("--json", action="store_true", help=_HELP_JSON)
+    area.add_argument("--json", action="store_true", help=HELP_JSON)
     area.set_defaults(func=_cmd_domain_area)
 
     count = msub.add_parser(
         "count-domain-cells",
         help="number of faces, or of those a variable holds data on",
     )
-    count.add_argument("file", help=_HELP_MESH_FILE)
+    count.add_argument("file", help=HELP_MESH)
     _add_var(count)
-    count.add_argument("--json", action="store_true", help=_HELP_JSON)
+    count.add_argument("--json", action="store_true", help=HELP_JSON)
     count.set_defaults(func=_cmd_count_domain_cells)
 
     footprint = msub.add_parser(
         "footprint", help="dissolved outline of the valid-value faces"
     )
-    footprint.add_argument("file", help=_HELP_MESH_FILE)
+    footprint.add_argument("file", help=HELP_MESH)
     _add_var(footprint)
     footprint.add_argument(
         "--output", help="write the outline polygon to this vector path"
     )
     footprint.add_argument("--driver", help=_HELP_DRIVER)
-    footprint.add_argument("--json", action="store_true", help=_HELP_JSON)
+    footprint.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(footprint)
     footprint.set_defaults(func=_cmd_footprint)
 
     stats = msub.add_parser("stats", help="min/max/mean/std of each data variable")
-    stats.add_argument("file", help=_HELP_MESH_FILE)
+    stats.add_argument("file", help=HELP_MESH)
     stats.add_argument("--output", help="write the table to this CSV path")
-    stats.add_argument("--json", action="store_true", help=_HELP_JSON)
+    stats.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(stats)
     stats.set_defaults(func=_cmd_mesh_stats)
 
     weighted = msub.add_parser(
         "weighted", help="area-weighted statistic of a face variable"
     )
-    weighted.add_argument("file", help=_HELP_MESH_FILE)
+    weighted.add_argument("file", help=HELP_MESH)
     _add_var(weighted, required=True)
     weighted.add_argument(
         "--how",
@@ -1017,13 +1017,13 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     weighted.add_argument(
         "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
     )
-    weighted.add_argument("--json", action="store_true", help=_HELP_JSON)
+    weighted.add_argument("--json", action="store_true", help=HELP_JSON)
     weighted.set_defaults(func=_cmd_mesh_weighted)
 
     combine = msub.add_parser(
         "combine", help="combine one variable of two meshes element by element"
     )
-    combine.add_argument("file", help=_HELP_MESH_FILE)
+    combine.add_argument("file", help=HELP_MESH)
     combine.add_argument("other", help="second mesh, on the same topology")
     combine.add_argument("output", help=_HELP_MESH_OUT)
     combine.add_argument(
@@ -1039,7 +1039,7 @@ def _register_summaries(msub: argparse._SubParsersAction) -> None:
     series = msub.add_parser(
         "extract-series", help="a variable's series at each feature, as CSV"
     )
-    series.add_argument("file", help=_HELP_MESH_FILE)
+    series.add_argument("file", help=HELP_MESH)
     series.add_argument("output", help="destination CSV path")
     series.add_argument(
         "--features", required=True, help="point vector file of the stations to read at"
@@ -1065,7 +1065,7 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
         "sample-point",
         help="variable values at arbitrary x/y coordinates, at the first step",
     )
-    sample_point.add_argument("file", help=_HELP_MESH_FILE)
+    sample_point.add_argument("file", help=HELP_MESH)
     sample_point.add_argument(
         "--x", nargs="+", type=float, required=True, help="query x-coordinate(s)"
     )
@@ -1074,14 +1074,14 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
     )
     _add_var(sample_point)
     sample_point.add_argument("--output", help=_HELP_CSV_OUT)
-    sample_point.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sample_point.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(sample_point)
     sample_point.set_defaults(func=_cmd_sample_point)
 
     sample = msub.add_parser(
         "sample", help="element-resolved values at point locations"
     )
-    sample.add_argument("file", help=_HELP_MESH_FILE)
+    sample.add_argument("file", help=HELP_MESH)
     _add_var(sample, required=True)
     sample.add_argument(
         "--x", nargs="+", type=float, required=True, help="query x-coordinate(s)"
@@ -1103,14 +1103,14 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
         help="time step to sample (default: 0)",
     )
     sample.add_argument("--output", help=_HELP_CSV_OUT)
-    sample.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sample.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(sample)
     sample.set_defaults(func=_cmd_sample)
 
     sample_line = msub.add_parser(
         "sample-line", help="one sample per face crossing along a line"
     )
-    sample_line.add_argument("file", help=_HELP_MESH_FILE)
+    sample_line.add_argument("file", help=HELP_MESH)
     sample_line.add_argument(
         "--coords",
         nargs="+",
@@ -1122,29 +1122,29 @@ def _register_sampling(msub: argparse._SubParsersAction) -> None:
     sample_line.add_argument(
         "--output", help="write distance/value/face_index to this CSV path"
     )
-    sample_line.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sample_line.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(sample_line)
     sample_line.set_defaults(func=_cmd_sample_line)
 
     sample_random = msub.add_parser(
         "sample-random", help="draw spatially random samples from the domain"
     )
-    sample_random.add_argument("file", help=_HELP_MESH_FILE)
+    sample_random.add_argument("file", help=HELP_MESH)
     sample_random.add_argument(
         "-n", "--n", type=int, required=True, help="number of samples"
     )
     _add_var(sample_random)
     sample_random.add_argument("--seed", type=int, help="RNG seed for reproducibility")
     sample_random.add_argument("--output", help=_HELP_CSV_OUT)
-    sample_random.add_argument("--json", action="store_true", help=_HELP_JSON)
+    sample_random.add_argument("--json", action="store_true", help=HELP_JSON)
     _add_overwrite(sample_random)
     sample_random.set_defaults(func=_cmd_sample_random)
 
     contour = msub.add_parser(
         "contour", help="trace iso-value contour lines to a vector"
     )
-    contour.add_argument("file", help=_HELP_MESH_FILE)
-    contour.add_argument("output", help=_HELP_VECTOR_OUT)
+    contour.add_argument("file", help=HELP_MESH)
+    contour.add_argument("output", help=HELP_DST_VECTOR)
     contour.add_argument(
         "--levels",
         nargs="+",
@@ -1295,7 +1295,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     mk = msub.add_parser(
         "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per element"
     )
-    mk.add_argument("file", help=_HELP_MESH_FILE)
+    mk.add_argument("file", help=HELP_MESH)
     mk.add_argument("output", help=_HELP_MESH_OUT)
     mk.add_argument(
         "--alpha", type=float, default=0.05, help="two-sided significance level"
@@ -1307,7 +1307,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     hm = msub.add_parser(
         "harmonic", help="harmonic (seasonal) decomposition per element"
     )
-    hm.add_argument("file", help=_HELP_MESH_FILE)
+    hm.add_argument("file", help=HELP_MESH)
     hm.add_argument("output", help=_HELP_MESH_OUT)
     hm.add_argument(
         "--n-harmonics",
@@ -1326,7 +1326,7 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     an = msub.add_parser(
         "anomaly", help="departure from a per-calendar-group climatology"
     )
-    an.add_argument("file", help=_HELP_MESH_FILE)
+    an.add_argument("file", help=HELP_MESH)
     an.add_argument("output", help=_HELP_MESH_OUT)
     an.add_argument(
         "--climatology",
@@ -1354,7 +1354,7 @@ def _register_fitting(msub: argparse._SubParsersAction) -> None:
     pf = msub.add_parser(
         "polyfit", help="per-element polynomial trend along time (writes coefficients)"
     )
-    pf.add_argument("file", help=_HELP_MESH_FILE)
+    pf.add_argument("file", help=HELP_MESH)
     pf.add_argument("output", help=_HELP_MESH_OUT)
     pf.add_argument(
         "--degree", "-d", type=int, required=True, help="polynomial degree (>= 0)"
@@ -1367,7 +1367,7 @@ def _register_fitting(msub: argparse._SubParsersAction) -> None:
         "curvefit",
         help="per-element fit of a named model along time (writes parameters)",
     )
-    cf.add_argument("file", help=_HELP_MESH_FILE)
+    cf.add_argument("file", help=HELP_MESH)
     cf.add_argument("output", help=_HELP_MESH_OUT)
     cf.add_argument(
         "--model",

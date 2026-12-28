@@ -30,7 +30,11 @@ from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Any
 
-from pyramids._cli_shared import emit, mark_format_support
+from pyramids._cli_shared import (
+    HELP_JSON,
+    emit,
+    mark_format_support,
+)
 from pyramids.base._driver_discovery import PLUGIN_CONTRACTS
 from pyramids.base.gdal_plugin_conformance import assert_gdal_plugin_path_conforms
 
@@ -252,6 +256,6 @@ def add_plugins_commands(sub: argparse._SubParsersAction) -> None:
     listing = plugins_sub.add_parser(
         "list", help="list installed pyramids plugins and their load status"
     )
-    listing.add_argument("--json", action="store_true", help="emit JSON")
+    listing.add_argument("--json", action="store_true", help=HELP_JSON)
     listing.set_defaults(func=_cmd_plugins_list)
     mark_format_support(listing)

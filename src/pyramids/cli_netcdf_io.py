@@ -20,6 +20,10 @@ import numpy as np
 import pandas as pd
 
 from pyramids._cli_shared import (
+    HELP_DST_NETCDF,
+    HELP_JSON,
+    HELP_OVERWRITE,
+    HELP_SRC_NETCDF,
     info_print,
     json_sanitize,
     needs_lazy_backend,
@@ -27,10 +31,7 @@ from pyramids._cli_shared import (
 )
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_INPUTS = "two or more NetCDF paths"
-_HELP_DST_NETCDF = "destination NetCDF path"
 
 
 def _cmd_nc_convert(args: argparse.Namespace) -> int:
@@ -402,38 +403,38 @@ def add_nc_io_commands(
         import_sub: The ``nc import`` subgroup's ``add_subparsers`` action (readers).
     """
     nc_conv = export_sub.add_parser("convert", help="re-write a file as a NetCDF")
-    nc_conv.add_argument("file", help=_HELP_NC_FILE)
-    nc_conv.add_argument("output", help=_HELP_DST_NETCDF)
-    nc_conv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_conv.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_conv.add_argument("output", help=HELP_DST_NETCDF)
+    nc_conv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_conv.set_defaults(func=_cmd_nc_convert)
 
     nc_df = export_sub.add_parser("dataframe", help="export variables to a CSV table")
-    nc_df.add_argument("file", help=_HELP_NC_FILE)
+    nc_df.add_argument("file", help=HELP_SRC_NETCDF)
     nc_df.add_argument("output", help="destination CSV path")
     nc_df.add_argument("--vars", nargs="+", help="variables to export (default: all)")
     nc_df.add_argument(
         "--dropna", action="store_true", help="drop rows with any missing value"
     )
-    nc_df.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_df.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_df.set_defaults(func=_cmd_nc_to_dataframe)
 
     nc_dict = export_sub.add_parser("dict", help="print the file's structure as a dict")
-    nc_dict.add_argument("file", help=_HELP_NC_FILE)
-    nc_dict.add_argument("--json", action="store_true", help="emit JSON")
+    nc_dict.add_argument("file", help=HELP_SRC_NETCDF)
+    nc_dict.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_dict.add_argument(
         "--data", action="store_true", help="include variable arrays (large)"
     )
     nc_dict.set_defaults(func=_cmd_nc_to_dict)
 
     nc_zarr = export_sub.add_parser("zarr", help="write one variable to a Zarr store")
-    nc_zarr.add_argument("file", help=_HELP_NC_FILE)
+    nc_zarr.add_argument("file", help=HELP_SRC_NETCDF)
     nc_zarr.add_argument("output", help="destination .zarr store path")
     nc_zarr.add_argument("--var", required=True, help="variable to store")
-    nc_zarr.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_zarr.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_zarr.set_defaults(func=_cmd_nc_to_zarr)
 
     nc_k = export_sub.add_parser("kerchunk", help="write a kerchunk reference manifest")
-    nc_k.add_argument("file", help=_HELP_NC_FILE)
+    nc_k.add_argument("file", help=HELP_SRC_NETCDF)
     nc_k.add_argument("output", help="destination manifest JSON path")
     nc_k.add_argument(
         "--inline-threshold",
@@ -448,7 +449,7 @@ def add_nc_io_commands(
         dest="vlen_encode",
         help="variable-length string encoding mode (default: embed)",
     )
-    nc_k.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_k.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_k.set_defaults(func=_cmd_nc_to_kerchunk)
 
     nc_ck = export_sub.add_parser(
@@ -477,7 +478,7 @@ def add_nc_io_commands(
         dest="inline_threshold",
         help="embed chunks smaller than this many bytes (default: 500)",
     )
-    nc_ck.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_ck.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_ck.set_defaults(func=_cmd_nc_combine_kerchunk)
 
     nc_mf = import_sub.add_parser(
@@ -489,14 +490,14 @@ def add_nc_io_commands(
     nc_mf.add_argument(
         "--var", required=True, help="variable to stack across the files"
     )
-    nc_mf.add_argument("--json", action="store_true", help="emit JSON")
+    nc_mf.add_argument("--json", action="store_true", help=HELP_JSON)
     nc_mf.set_defaults(func=_cmd_nc_open_mf)
 
     nc_fdf = import_sub.add_parser(
         "dataframe", help="build a cube from a MultiIndex CSV"
     )
     nc_fdf.add_argument("file", help="source CSV path")
-    nc_fdf.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_fdf.add_argument("output", help=HELP_DST_NETCDF)
     nc_fdf.add_argument(
         "--index-col",
         nargs="+",
@@ -523,7 +524,7 @@ def add_nc_io_commands(
         dest="no_data_value",
         help="sentinel for gaps (default: NaN)",
     )
-    nc_fdf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fdf.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_fdf.set_defaults(func=_cmd_nc_from_dataframe)
 
     nc_fd = import_sub.add_parser(
@@ -532,15 +533,15 @@ def add_nc_io_commands(
     nc_fd.add_argument(
         "file", help="source JSON path (as 'nc export dict --json --data')"
     )
-    nc_fd.add_argument("output", help=_HELP_DST_NETCDF)
-    nc_fd.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fd.add_argument("output", help=HELP_DST_NETCDF)
+    nc_fd.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_fd.set_defaults(func=_cmd_nc_from_dict)
 
     nc_fa = import_sub.add_parser(
         "from-array", help="build a cube from a NumPy .npy array"
     )
     nc_fa.add_argument("file", help="source NumPy .npy array path")
-    nc_fa.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_fa.add_argument("output", help=HELP_DST_NETCDF)
     nc_fa.add_argument("--variable", default=None, help="name for the created variable")
     nc_fa.add_argument(
         "--geo",
@@ -573,35 +574,35 @@ def add_nc_io_commands(
         default=None,
         help="comma-separated coordinate values for --dim-name (default: 0..n-1)",
     )
-    nc_fa.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fa.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_fa.set_defaults(func=_cmd_nc_from_array)
 
     nc_fb = import_sub.add_parser(
         "bytes", help="open a NetCDF held as raw bytes in a file"
     )
     nc_fb.add_argument("file", help="source file of raw NetCDF bytes")
-    nc_fb.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_fb.add_argument("output", help=HELP_DST_NETCDF)
     nc_fb.add_argument(
         "--suffix",
         default=".nc",
         help="format hint for the in-memory open (default: .nc)",
     )
-    nc_fb.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_fb.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_fb.set_defaults(func=_cmd_nc_from_bytes)
 
     nc_cat = import_sub.add_parser(
         "concat", help="join cubes end to end along a dimension"
     )
-    nc_cat.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_cat.add_argument("output", help=HELP_DST_NETCDF)
     nc_cat.add_argument("--inputs", nargs="+", required=True, help=_HELP_INPUTS)
     nc_cat.add_argument("--dim", required=True, help="dimension to join along")
-    nc_cat.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cat.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_cat.set_defaults(func=_cmd_nc_concat)
 
     nc_mg = import_sub.add_parser(
         "merge", help="put the variables of several cubes together"
     )
-    nc_mg.add_argument("output", help=_HELP_DST_NETCDF)
+    nc_mg.add_argument("output", help=HELP_DST_NETCDF)
     nc_mg.add_argument("--inputs", nargs="+", required=True, help=_HELP_INPUTS)
     nc_mg.add_argument(
         "--compat",
@@ -609,5 +610,5 @@ def add_nc_io_commands(
         choices=("no_conflicts", "override"),
         help="how to treat a shared variable (default: no_conflicts)",
     )
-    nc_mg.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_mg.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_mg.set_defaults(func=_cmd_nc_merge)

@@ -17,6 +17,7 @@ import yaml
 
 from pyramids._cli_groups import add_group
 from pyramids._cli_shared import (
+    HELP_OVERWRITE,
     info_print,
     refuse_existing,
     refuse_non_empty_dir,
@@ -232,9 +233,7 @@ def add_processing_commands(sub: argparse._SubParsersAction) -> None:
         metavar="KEY=VALUE",
         help="set a tool parameter; repeat for each (see 'pyramids process tool show NAME')",
     )
-    apply_p.add_argument(
-        "--overwrite", action="store_true", help="replace the output if it exists"
-    )
+    apply_p.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     apply_p.set_defaults(func=_cmd_apply)
 
     # The `tools` (list) / `tool` (show schema) pair becomes a `tool` subgroup, resolving the

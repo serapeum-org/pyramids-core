@@ -16,6 +16,9 @@ import argparse
 from geopandas import GeoDataFrame, GeoSeries
 
 from pyramids._cli_shared import (
+    HELP_DST_VECTOR,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     info_print,
     map_lookup_errors,
     refuse_existing,
@@ -24,10 +27,7 @@ from pyramids._cli_shared import (
 )
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_VECTOR = "source vector path"
-_HELP_OUT_VECTOR = "destination vector path"
 _HELP_LAYER = "layer name/index for a multi-layer source"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_OTHER = "second vector path (the right-hand operand)"
 _HELP_RIGHT = "right-hand vector path to combine with the source"
 
@@ -368,10 +368,10 @@ def _add_src_out(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The sub-command parser to populate.
     """
-    parser.add_argument("src", help=_HELP_SRC_VECTOR)
-    parser.add_argument("output", help=_HELP_OUT_VECTOR)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("output", help=HELP_DST_VECTOR)
     parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_vector_overlay_commands(

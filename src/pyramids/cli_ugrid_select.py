@@ -30,13 +30,17 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    HELP_DST_KEEPS_MESH,
+    HELP_OVERWRITE,
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+)
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
 _HELP_MESH_FILE = "source mesh path (UGRID NetCDF)"
-_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDF)"
-_HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "variable to act on (default: the mesh's only data variable)"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")
 
@@ -514,8 +518,8 @@ def _add_io_arguments(parser: argparse.ArgumentParser) -> None:
         parser: The subparser to extend.
     """
     parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_OUTPUT)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("output", help=HELP_DST_KEEPS_MESH)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def add_ugrid_select_commands(

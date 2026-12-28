@@ -13,6 +13,13 @@ import argparse
 
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
+    HELP_DPI,
+    HELP_DRIVER,
+    HELP_DST_VECTOR,
+    HELP_JSON,
+    HELP_LAYER,
+    HELP_OVERWRITE,
+    HELP_SRC_VECTOR,
     emit,
     force_agg_backend,
     info_print,
@@ -31,11 +38,7 @@ from pyramids.cli_vector_overlay import add_vector_overlay_commands
 from pyramids.cli_vector_tess import add_vector_tess_commands
 from pyramids.feature import FeatureCollection
 
-_HELP_SRC_VECTOR = "source vector path"
-_HELP_DST_VECTOR = "destination vector path"
 _HELP_LAYER = "layer name/index"
-_HELP_DRIVER = "OGR driver (default: inferred from extension)"
-_HELP_OVERWRITE = "replace the output if it exists"
 
 
 def _cmd_vector_info(args: argparse.Namespace) -> int:
@@ -144,12 +147,12 @@ def _add_vector_reproject_args(parser: argparse.ArgumentParser) -> None:
     Args:
         parser: The ``reproject`` (canonical) or ``warp`` (deprecated alias) sub-parser.
     """
-    parser.add_argument("src", help=_HELP_SRC_VECTOR)
-    parser.add_argument("dst", help=_HELP_DST_VECTOR)
+    parser.add_argument("src", help=HELP_SRC_VECTOR)
+    parser.add_argument("dst", help=HELP_DST_VECTOR)
     parser.add_argument("--crs", required=True, help="target CRS (EPSG, WKT, PROJ4)")
-    parser.add_argument("--driver", help=_HELP_DRIVER)
+    parser.add_argument("--driver", help=HELP_DRIVER)
     parser.add_argument("--layer", help=_HELP_LAYER)
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
 
 
 def _cmd_vector_clip(args: argparse.Namespace) -> int:
@@ -223,7 +226,7 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     )
 
     v_plot = vsub.add_parser("plot", help="render features to an image (headless)")
-    v_plot.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_plot.add_argument("src", help=HELP_SRC_VECTOR)
     v_plot.add_argument("output", help="destination image path (e.g. .png)")
     v_plot.add_argument("--column", default=None, help="attribute column to colour by")
     v_plot.add_argument(
@@ -234,34 +237,32 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
         help="draw a basemap (bare flag, or a named provider)",
     )
     v_plot.add_argument("--title", default=None, help="plot title")
-    v_plot.add_argument(
-        "--dpi", type=int, default=150, help="output DPI (default: 150)"
-    )
+    v_plot.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
     v_plot.add_argument("--layer", help=_HELP_LAYER)
-    v_plot.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_plot.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_plot.set_defaults(func=_cmd_vector_plot)
 
     v_info = vsub.add_parser("info", help="print vector metadata")
-    v_info.add_argument("src", help=_HELP_SRC_VECTOR)
-    v_info.add_argument("--layer", help="layer name/index for multi-layer sources")
-    v_info.add_argument("--json", action="store_true", help="emit JSON")
+    v_info.add_argument("src", help=HELP_SRC_VECTOR)
+    v_info.add_argument("--layer", help=HELP_LAYER)
+    v_info.add_argument("--json", action="store_true", help=HELP_JSON)
     v_info.set_defaults(func=_cmd_vector_info)
     mark_format_support(v_info)
 
     v_bounds = vsub.add_parser("bounds", help="print the vector bounding box")
-    v_bounds.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_bounds.add_argument("src", help=HELP_SRC_VECTOR)
     v_bounds.add_argument("--layer", help=_HELP_LAYER)
     v_bounds.add_argument("--crs", help="reproject bounds to this CRS first")
-    v_bounds.add_argument("--json", action="store_true", help="emit JSON")
+    v_bounds.add_argument("--json", action="store_true", help=HELP_JSON)
     v_bounds.set_defaults(func=_cmd_vector_bounds)
     mark_format_support(v_bounds)
 
     v_conv = vsub.add_parser("convert", help="re-save a vector in another format")
-    v_conv.add_argument("src", help=_HELP_SRC_VECTOR)
-    v_conv.add_argument("dst", help=_HELP_DST_VECTOR)
-    v_conv.add_argument("--driver", help=_HELP_DRIVER)
+    v_conv.add_argument("src", help=HELP_SRC_VECTOR)
+    v_conv.add_argument("dst", help=HELP_DST_VECTOR)
+    v_conv.add_argument("--driver", help=HELP_DRIVER)
     v_conv.add_argument("--layer", help=_HELP_LAYER)
-    v_conv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_conv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_conv.set_defaults(func=_cmd_vector_convert)
 
     v_reproject = vsub.add_parser(
@@ -275,8 +276,8 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     v_warp.set_defaults(func=_cmd_vector_warp)
 
     v_clip = vsub.add_parser("clip", help="spatially subset a vector")
-    v_clip.add_argument("src", help=_HELP_SRC_VECTOR)
-    v_clip.add_argument("dst", help=_HELP_DST_VECTOR)
+    v_clip.add_argument("src", help=HELP_SRC_VECTOR)
+    v_clip.add_argument("dst", help=HELP_DST_VECTOR)
     v_clip_how = v_clip.add_mutually_exclusive_group(required=True)
     v_clip_how.add_argument(
         "--bbox",
@@ -286,9 +287,9 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
         help="keep features intersecting this window (source CRS)",
     )
     v_clip_how.add_argument("--mask", help="vector file whose polygons clip the source")
-    v_clip.add_argument("--driver", help=_HELP_DRIVER)
+    v_clip.add_argument("--driver", help=HELP_DRIVER)
     v_clip.add_argument("--layer", help=_HELP_LAYER)
-    v_clip.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_clip.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     v_clip.set_defaults(func=_cmd_vector_clip)
 
     # Power-user primitives (geometry micro-ops rarely run one-shot) collect under a single
