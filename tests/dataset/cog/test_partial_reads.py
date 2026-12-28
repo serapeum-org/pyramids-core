@@ -18,6 +18,7 @@ from pyramids.base._errors import OutOfBoundsError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _COG, _xyz_bounds_3857
+from pyramids.dataset.engines.io import _IO
 from tests.dataset.cog.conftest import COG_GEOTRANSFORM
 
 pytestmark = pytest.mark.core
@@ -756,7 +757,7 @@ class TestPreview:
         """0 divided by zero, and -1 read the raster at its full size (#2098)."""
         reads = []
         monkeypatch.setattr(
-            ramp_4326.io, "read_array", lambda *args, **kwargs: reads.append(kwargs)
+            _IO, "read_array", lambda *args, **kwargs: reads.append(kwargs)
         )
         with pytest.raises(
             ValueError, match=rf"^max_size must be >= 1, got {max_size}\.$"
