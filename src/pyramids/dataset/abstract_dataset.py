@@ -563,7 +563,7 @@ class RasterBase(ABC):
         Returns:
             str | None: A name that reopens to the same grid, or `None`.
         """
-        description = self.raster.GetDescription()
+        description = self._raster.GetDescription()
         source = None
         if description and self.driver_type != "memory":
             # The probe must reopen the way the real reopen will, options and all.
@@ -590,7 +590,7 @@ class RasterBase(ABC):
                     # with itself and a readable raster would be refused.
                     and np.allclose(
                         candidate.GetGeoTransform(),
-                        self.raster.GetGeoTransform(),
+                        self._raster.GetGeoTransform(),
                         rtol=0,
                         atol=1e-9,
                     )
@@ -1075,7 +1075,7 @@ class RasterBase(ABC):
     def driver_type(self):
         """Driver Type."""
         self._require_open()
-        drv = self.raster.GetDriver()
+        drv = self._raster.GetDriver()
         driver_type = drv.GetDescription() if drv is not None else None
         return CATALOG.get_driver_name(driver_type)
 

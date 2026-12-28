@@ -581,7 +581,7 @@ class _Bands(_Engine["Dataset"]):
             else:
                 src = self._ds._raster
         else:
-            src = gdal.GetDriverByName("MEM").CreateCopy("", self._ds._raster)
+            src = gdal.GetDriverByName("MEM").CreateCopy("", self._ds.raster)
 
         dtype = numpy_to_gdal_dtype(array.dtype)
         num_bands = src.RasterCount

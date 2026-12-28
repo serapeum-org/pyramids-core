@@ -1,0 +1,309 @@
+"""A variable that uses one dimension twice is read without ending the process (#2086).
+
+GDAL's netCDF driver caches a region it is about to read in memory, and creates the region's
+dimensions there by name. The second one of a name is refused, and GDAL then uses it anyway. It does
+this for every read that is resampled or does not start and end on the file's chunks.
+
+Nothing can catch that, so each layout is read in a child process: this file, run as a script. Every
+operation there is taken on the variable and on a twin whose dimensions all differ, and has to give
+the same answer. A child that dies fails the test with the operation it died in.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import warnings
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import numpy as np
+import pytest
+from osgeo import gdal
+from shapely.geometry import Point, box
+
+import pyramids
+from pyramids.dataset import Dataset, GeoReference
+from pyramids.netcdf import NetCDF
+
+pytestmark = pytest.mark.core
+
+FIXTURE = (
+    Path(__file__).parents[2] / "data" / "netcdf" / "cf__40v__1d28-2d9-3d3__nc4.nc"
+)
+KERNEL = "O3.COLUMN.PARTIAL_AVK"
+SIZES = {"t": 2, "k": 3, "j": 3, "p": 18, "q": 18, "r": 18, "lat": 20, "lon": 24}
+
+
+def _write(path: Path, dims: tuple[str, ...], plane: str = "grid") -> Path:
+    """A chunked, packed `v` on `dims`, whose rows are stored from south to north.
+
+    Args:
+        path: The file to write.
+        dims: The names of `v`'s dimensions, from `SIZES`; the same name twice is one dimension.
+        plane: `"grid"` gives `lat` and `lon` their coordinates, `"curvilinear"` gives the grid
+            2-D ones, and `"nested"` puts `v` in a group with a `k` of its own.
+    """
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {
+        name: root.CreateDimension(name, None, None, SIZES[name])
+        for name in dict.fromkeys(dims)
+    }
+    home, spans = root, [axes[name] for name in dims]
+    if plane == "nested":
+        home = root.CreateGroup("g")
+        spans[1] = home.CreateDimension(dims[1], None, None, SIZES[dims[1]])
+    latitudes = 10.0 + 0.5 * np.arange(SIZES["lat"])
+    longitudes = 30.0 + 0.5 * np.arange(SIZES["lon"])
+    if plane == "curvilinear":
+        lon, lat = np.meshgrid(longitudes, latitudes[::-1])
+        coordinates = [("yc", lat + 0.01 * lon, spans[-2:]), ("xc", lon, spans[-2:])]
+    else:
+        coordinates = [
+            (name, values, [axes[name]])
+            for name, values in (("lat", latitudes), ("lon", longitudes))
+            if name in axes
+        ]
+    for (name, values, on), unit in zip(coordinates, ("degrees_north", "degrees_east")):
+        array = root.CreateMDArray(name, on, number)
+        array.SetUnit(unit)
+        array.Write(np.ascontiguousarray(values))
+    chunks = ",".join(["1"] * (len(dims) - 2) + ["8", "8"])
+    counts = gdal.ExtendedDataType.Create(gdal.GDT_Int16)
+    array = home.CreateMDArray("v", spans, counts, [f"BLOCKSIZE={chunks}"])
+    array.SetScale(0.5)
+    array.SetOffset(1.0)
+    array.SetUnit("1")
+    array.SetNoDataValueDouble(-999)
+    if plane == "curvilinear":
+        text = gdal.ExtendedDataType.CreateString()
+        array.CreateAttribute("coordinates", [], text).Write("xc yc")
+    shape = [SIZES[name] for name in dims]
+    values = np.arange(np.prod(shape), dtype="int16").reshape(shape)
+    values[..., 3, 4] = -999
+    array.Write(values)
+    return path
+
+
+def _saved(write: Callable[[str], Any]) -> np.ndarray:
+    """The values of the GeoTIFF that `write` puts at the path it is given."""
+    path = str(Path(tempfile.mkdtemp()) / "out.tif")
+    write(path)
+    return gdal.Open(path).ReadAsArray()
+
+
+def _set_crs_then_read(variable: Any) -> np.ndarray:
+    """A window read after the CRS setter, which keeps the raster and rebuilds the rest."""
+    variable.epsg = 4326
+    return variable.read_array(window=[1, 2, 5, 3])
+
+
+POINTS = gpd.GeoDataFrame(geometry=[Point(33.1, 12.1), Point(36.2, 15.3)], crs=4326)
+OTHER_GRID = GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326)
+
+#: What a caller can do with a variable that makes GDAL read a part of it.
+READS: dict[str, Callable[[Any], Any]] = {
+    "window": lambda v: v.read_array(window=[1, 2, 5, 3]),
+    "window of a band": lambda v: v.read_array(
+        band=v.band_count - 1, window=[1, 2, 5, 3]
+    ),
+    "the raster itself": lambda v: v.raster.GetRasterBand(1).ReadAsArray(1, 2, 5, 3),
+    "all of it": lambda v: v.read_array(),
+}
+OPERATIONS: dict[str, Callable[[Any], Any]] = {
+    **READS,
+    "to_file": lambda v: _saved(v.to_file),
+    "to_cog": lambda v: _saved(v.cog.to_cog),
+    "copy": lambda v: v.copy().read_array(),
+    "change_no_data_value": lambda v: v.bands.change_no_data_value(-5).read_array(),
+    "add_band": lambda v: v.bands.add_band(
+        np.zeros((v.rows, v.columns))
+    ).raster.ReadAsArray(),
+    "iter_blocks": lambda v: len(list(v.iter_blocks())),
+    "get_tile": lambda v: np.concatenate([np.ravel(tile) for tile in v.io.get_tile(7)]),
+    "preview": lambda v: v.cog.preview(max_size=6),
+    "point": lambda v: v.cog.point(33.1, 12.1),
+    "read_part": lambda v: v.cog.read_part([32.0, 12.0, 36.0, 16.0]),
+    "to_crs": lambda v: v.to_crs(3857).read_array(),
+    "resample": lambda v: v.resample(1.0).read_array(),
+    "align": lambda v: v.spatial.align(
+        Dataset.from_array(np.zeros((10, 12)), geo_ref=OTHER_GRID)
+    ).read_array(),
+    "sample": lambda v: v.analysis.sample(POINTS),
+    "proximity": lambda v: v.analysis.proximity().read_array(),
+    "to_polygons": lambda v: len(v.vector.to_polygons()),
+    "contour": lambda v: len(v.vector.contour(interval=20)),
+    "epsg, then a window": _set_crs_then_read,
+    "assign_coords, then a window": lambda v: v.assign_coords(
+        **{v._band_dim_names[0]: [7.0, 8.0, 9.0]}
+    ).read_array(window=[1, 2, 5, 3]),
+}
+
+
+def _compare(paths: list[str], name: str, operations: list[str]) -> None:
+    """Run in the child: print each operation before it runs, then whether the two files agree."""
+    warnings.simplefilter("ignore")
+    for operation in operations:
+        print(json.dumps(["start", operation]), flush=True)
+        answers = []
+        for path in paths:
+            variable = NetCDF.read_file(path).get_variable(name)
+            if path == paths[1]:
+                # The twin is read as the in-memory raster these operations always end up with, so
+                # that what is compared is the values and not how each one reads a view.
+                variable._materialize_md_view()
+            answers.append(np.asarray(OPERATIONS[operation](variable)))
+        same = np.array_equal(*answers, equal_nan=answers[0].dtype.kind == "f")
+        print(json.dumps(["done", operation, bool(same)]), flush=True)
+
+
+def _python(*arguments: Any) -> subprocess.CompletedProcess[str]:
+    """Run Python in a child process, on the pyramids that these tests import."""
+    return subprocess.run(
+        [sys.executable, *map(str, arguments)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(Path(pyramids.__file__).parents[1])},
+        timeout=240,
+    )
+
+
+def _run_child(paths: list[Path], name: str, operations: list[str]) -> dict[str, bool]:
+    """Whether each operation gives the twin's answer, by name.
+
+    Raises:
+        AssertionError: The child ended early. The message names the operation it was in.
+    """
+    child = _python(__file__, name, *paths, *operations)
+    lines = [json.loads(line) for line in child.stdout.splitlines() if line[:1] == "["]
+    assert child.returncode == 0, (
+        f"the process ended with {child.returncode} in {lines[-1:]}\n"
+        f"{child.stderr[-2000:]}"
+    )
+    return {line[1]: line[2] for line in lines if line[0] == "done"}
+
+
+@pytest.fixture(scope="module")
+def gridded(tmp_path_factory) -> list[Path]:
+    """A kernel on `(k, k, lat, lon)`, and its twin on `(k, j, lat, lon)`."""
+    folder = tmp_path_factory.mktemp("gridded")
+    return [
+        _write(folder / "repeated.nc", ("k", "k", "lat", "lon")),
+        _write(folder / "twin.nc", ("k", "j", "lat", "lon")),
+    ]
+
+
+def test_every_operation_gives_the_right_values(gridded):
+    """Each of these ended the process, whether or not it copied the raster first."""
+    results = _run_child(gridded, "v", list(OPERATIONS))
+    assert results == dict.fromkeys(OPERATIONS, True)
+
+
+@pytest.mark.parametrize(
+    "repeated, twin, plane",
+    [
+        (("t", "p", "p"), ("t", "p", "q"), "grid"),
+        (("p", "p"), ("p", "q"), "grid"),
+        (("p", "q", "p"), ("p", "q", "r"), "grid"),
+        (("k", "k", "lat", "lon"), ("k", "j", "lat", "lon"), "curvilinear"),
+        (("k", "k", "lat", "lon"), ("k", "j", "lat", "lon"), "nested"),
+    ],
+    ids=["the-plane", "two-dimensions", "apart", "curvilinear", "one-name-two-groups"],
+)
+def test_every_layout_can_be_read(repeated, twin, plane, tmp_path):
+    """The curvilinear one could not even be opened.
+
+    In the last one the two dimensions differ, `/k` and `/g/k`. GDAL trips on the name.
+    """
+    paths = [
+        _write(tmp_path / "repeated.nc", repeated, plane),
+        _write(tmp_path / "twin.nc", twin, plane),
+    ]
+    name = "g/v" if plane == "nested" else "v"
+    assert _run_child(paths, name, list(READS)) == dict.fromkeys(READS, True)
+
+
+def test_the_averaging_kernel_of_the_omi_file(tmp_path):
+    """The case of the issue, against the file's own values."""
+    whole = NetCDF.read_file(FIXTURE).get_variable(KERNEL).read_array()
+    code = (
+        "import sys, numpy as np\n"
+        "from osgeo import gdal\n"
+        "from pyramids.netcdf import NetCDF\n"
+        "source, out = sys.argv[1:]\n"
+        f"open_kernel = lambda: NetCDF.read_file(source).get_variable({KERNEL!r})\n"
+        "part = open_kernel().read_array(window=[3, 5, 4, 2])\n"
+        "open_kernel().io.to_file(out + '/plain.tif')\n"
+        "open_kernel().cog.to_cog(out + '/cog.tif')\n"
+        "tifs = [gdal.Open(f'{out}/{n}.tif').ReadAsArray() for n in ('plain', 'cog')]\n"
+        "np.savez(out + '/read.npz', part=part, plain=tifs[0], cog=tifs[1])\n"
+    )
+    child = _python("-c", code, FIXTURE, tmp_path)
+    assert child.returncode == 0, child.stderr[-2000:]
+    read = np.load(tmp_path / "read.npz")
+    np.testing.assert_array_equal(read["part"], whole[:, 5:7, 3:7])
+    np.testing.assert_array_equal(read["plain"], whole)
+    np.testing.assert_array_equal(read["cog"], whole)
+
+
+def test_looking_at_a_file_reads_no_kernel(gridded, monkeypatch):
+    """The values are taken when they are asked for, not when the file is described."""
+    copied = []
+    monkeypatch.setattr(
+        NetCDF, "_materialize_md_view", lambda self: copied.append(self)
+    )
+    container = NetCDF.read_file(gridded[0])
+    assert container.dtypes == {"v": "int16"}
+    assert container.nbytes == 3 * 3 * 20 * 24 * 2
+    container.info(io.StringIO())
+    variable = container.get_variable("v")
+    monkeypatch.setattr(
+        type(variable), "_materialize_md_view", lambda self: copied.append(self)
+    )
+    described = [str(container), str(variable), repr(variable)]
+    described += [variable.dtype, variable.band_names, variable.crs, variable.epsg]
+    assert all(described)
+    assert copied == []
+
+
+def test_a_kernel_that_cannot_be_read_says_so(gridded):
+    """An error that names the variable and the dimension, where GDAL would end the process."""
+    code = (
+        "import sys\n"
+        "from osgeo import gdal\n"
+        "from pyramids.netcdf import NetCDF\n"
+        "variable = NetCDF.read_file(sys.argv[1]).get_variable('v')\n"
+        "gdal.Band.ReadAsArray = lambda self, *args, **kwargs: None\n"
+        "variable.read_array(window=[0, 0, 2, 2])\n"
+    )
+    child = _python("-c", code, gridded[0])
+    assert child.returncode == 1, f"ended with {child.returncode}: {child.stderr}"
+    error = child.stderr.strip().splitlines()[-1]
+    assert error.startswith("RuntimeError: ")
+    assert "'v'" in error and "'k'" in error
+
+
+def test_a_variable_without_a_repeat_is_copied_by_gdal(gridded, monkeypatch):
+    """The twin keeps the path it had."""
+    copies = []
+    by_gdal = NetCDF._copy_raw_view
+    variable = NetCDF.read_file(gridded[1]).get_variable("v")
+    monkeypatch.setattr(
+        type(variable),
+        "_copy_raw_view",
+        lambda self: (copies.append(self), by_gdal(self))[1],
+    )
+    variable.read_array(window=[0, 0, 2, 2])
+    assert copies == [variable]
+
+
+if __name__ == "__main__":
+    _compare(sys.argv[2:4], sys.argv[1], sys.argv[4:])

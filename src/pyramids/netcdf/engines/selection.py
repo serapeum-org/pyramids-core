@@ -9792,7 +9792,9 @@ def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
     # Local import breaks the netcdf.py <-> engines.selection cycle, as `subset` does.
     from pyramids.netcdf.netcdf import Variable
 
-    shared = Variable(nc._raster, access=nc._access, open_as_multi_dimensional=False)
+    # `nc.raster`: the wrapper does not know that the raster is a view, so it has to be one that
+    # any part can be read of.
+    shared = Variable(nc.raster, access=nc._access, open_as_multi_dimensional=False)
     result = nc._preserve_netcdf_metadata(shared)
     result._rebuilt_in_memory = nc._rebuilt_in_memory
     result._store_raster = getattr(nc, "_store_raster", None)

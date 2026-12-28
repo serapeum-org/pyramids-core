@@ -1723,7 +1723,7 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             RuntimeError: GDAL could not read the band to compute its range.
         """
-        raster_band = self._ds._raster.GetRasterBand(band + 1)
+        raster_band = self._ds.raster.GetRasterBand(band + 1)
         if raster_band.GetMaskFlags() != gdal.GMF_ALL_VALID:
             # A mask or alpha band hides cells from GDAL that `read_array`
             # returns, so its range is not an answer about this band.
