@@ -383,8 +383,9 @@ class TestRefusedQuery:
     def test_plain_exception_becomes_a_value_error(self):
         """The message and the original error are both kept."""
         original = Exception("invalid datetime component: yesterday")
+        client = _RefusingClient(original)
         with pytest.raises(ValueError) as caught:
-            search_collections(_RefusingClient(original), datetime="yesterday")
+            search_collections(client, datetime="yesterday")
         assert str(caught.value) == (
             "Invalid STAC query: invalid datetime component: yesterday"
         )
@@ -393,8 +394,9 @@ class TestRefusedQuery:
     def test_any_other_error_is_left_alone(self):
         """Only the exact type `Exception` is converted."""
         error = _ServerError("503")
+        client = _RefusingClient(error)
         with pytest.raises(_ServerError) as caught:
-            search_collections(_RefusingClient(error))
+            search_collections(client)
         assert caught.value is error
 
     def test_an_error_while_reading_the_results_is_left_alone(self):

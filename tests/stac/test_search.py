@@ -419,8 +419,9 @@ class TestRefusedQuery:
             function: The entry point under test.
         """
         original = Exception("invalid datetime component: yesterday")
+        client = _RefusingClient(original)
         with pytest.raises(ValueError) as caught:
-            function(_RefusingClient(original), "c", datetime="yesterday")
+            function(client, "c", datetime="yesterday")
         assert str(caught.value) == (
             "Invalid STAC query: invalid datetime component: yesterday"
         )
@@ -436,8 +437,9 @@ class TestRefusedQuery:
             function: The entry point under test.
             error: What the client raises.
         """
+        client = _RefusingClient(error)
         with pytest.raises(type(error)) as caught:
-            function(_RefusingClient(error), "c")
+            function(client, "c")
         assert caught.value is error
 
     def test_the_client_it_opened_is_closed(self, function, monkeypatch):
