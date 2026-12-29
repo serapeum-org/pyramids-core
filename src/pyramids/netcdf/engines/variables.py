@@ -70,7 +70,7 @@ from pyramids.netcdf.cf import (
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionInfo
-from pyramids.netcdf.utils import _scalar_names, is_cf_time_units
+from pyramids.netcdf.utils import _make_room, is_cf_time_units
 
 logger = logging.getLogger(__name__)
 
@@ -530,19 +530,6 @@ class _Variables(_Engine["NetCDFBase"]):
         rg.DeleteMDArray(old_name)
         nc._replace_raster(dst)
         nc._invalidate_caches()
-
-
-def _make_room(group: Any, name: str) -> None:
-    """Delete the variable without a dimension that has this name, if there is one.
-
-    No list of variables holds it, so the caller cannot have been told that the name is taken.
-
-    Args:
-        group: The writable group that is to get a variable of this name.
-        name: The name.
-    """
-    if name in _scalar_names(group):
-        group.DeleteMDArray(name)
 
 
 def _is_dimension_coordinate(rg: Any, name: str, md_arr: Any) -> bool:

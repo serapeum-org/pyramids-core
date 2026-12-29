@@ -150,6 +150,7 @@ from pyramids.netcdf.plot_options import CoordinateSpec, FacetSpec, Selectors
 from pyramids.netcdf.utils import (
     _WITH_SCALARS,
     _is_scalar,
+    _make_room,
     _read_attributes,
     _scalar_names,
     create_time_conversion_func,
@@ -14095,7 +14096,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         nor a loop over `GetMDArrayNames()` brings it along. The groups below are done as well,
         where the copy has them.
 
-        A grid mapping variable is left out: GDAL writes the one that it links to the variables.
+        A grid mapping variable is left out: GDAL writes the one that it links to the variables. So
+        is a scalar whose name a dimension of the copy has taken.
 
         Args:
             source: The group that was copied, or `None` for a store without groups.
@@ -14106,7 +14108,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if source is None or target is None:
             return
-        taken = set(target.GetMDArrayNames(_WITH_SCALARS) or [])
+        taken = {
+            *(target.GetMDArrayNames(_WITH_SCALARS) or []),
+            *(one.GetName() for one in target.GetDimensions() or []),
+        }
         refused = []
         for name in _scalar_names(source):
             if name not in taken:
@@ -14447,6 +14452,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dim_type = gdal.DIM_TYPE_TEMPORAL
         else:
             dim_type = None
+        _make_room(group, dim_name)
         dim = group.CreateDimension(dim_name, dim_type, None, values.shape[0])
         x_values = group.CreateMDArray(dim_name, [dim], dtype)
         if dtype.GetClass() == gdal.GEDTC_STRING:
@@ -14811,6 +14817,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
         if name in existing:
             return existing[name]
+        _make_room(dst_group, name)
         return dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), size
         )
@@ -14882,6 +14889,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             gdal.Dimension: The new dimension.
         """
         name = source.GetName()
+        _make_room(dst_group, name)
         created = dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), source.GetSize()
         )
@@ -15360,6 +15368,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         for src_sub, dst_sub in scope:
             for array_name in src_sub.GetMDArrayNames() or []:
                 src_arr = src_sub.OpenMDArray(array_name)
+                if _is_scalar(src_arr):
+                    # Added at the end, where no dimension took its name.
+                    continue
                 spans_dropped = {
                     axis.GetName() for axis in src_arr.GetDimensions()
                 } & drop
@@ -15492,6 +15503,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     "Select on the result under that name.",
                     stacklevel=2,
                 )
+            _make_room(rg, target)
             result = rg.CreateDimension(target, dim_type or "", None, size)
         return result
 

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF, NetCDFBase
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF, NetCDFBase
 from pyramids.netcdf.utils import _scalar_names
 
 pytestmark = pytest.mark.core
@@ -204,6 +204,49 @@ def test_a_variable_can_take_the_name_of_a_scalar(tmp_path):
     renamed = NetCDF.read_file(ERA5)
     renamed.variables.rename("t2m", "number")
     assert renamed.get_variable("number").shape == raster.shape
+
+
+def _members() -> NetCDF:
+    """Another variable, on three members."""
+    return NetCDF.from_array(
+        np.ones((3, 4, 5)),
+        geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
+        variable_name="ensemble",
+        dims=ExtraDimensions(name="number", values=[0, 1, 2]),
+    )
+
+
+def _lifted(nc: NetCDF, label) -> NetCDF:
+    """The store with its variable on a dimension named like the scalar."""
+    nc.variables.set("t2m", nc.get_variable("t2m").expand_dims("number", label))
+    return nc
+
+
+def _with_members(nc: NetCDF) -> NetCDF:
+    """The store with the variable of another one that has such a dimension."""
+    nc.variables.add(_members())
+    return nc
+
+
+@pytest.mark.parametrize(
+    "make, size",
+    [
+        (lambda nc: _lifted(nc, 0), 1),
+        (lambda nc: _lifted(nc, None), 1),
+        (_with_members, 3),
+        (lambda nc: nc.rename_dims(valid_time="number"), 12),
+        (lambda nc: nc.copy().rename_dims(valid_time="number"), 12),
+    ],
+    ids=["labelled", "without labels", "added", "renamed", "renamed in memory"],
+)
+def test_a_dimension_can_take_the_name_of_a_scalar(make, size, tmp_path):
+    """The scalar gives way, for one name in a file is a dimension or a scalar."""
+    make(NetCDF.read_file(ERA5)).to_file(tmp_path / "saved.nc")
+    assert "number" not in _scalars(tmp_path / "saved.nc")
+    saved = NetCDF.read_file(tmp_path / "saved.nc")
+    assert saved.dimension_sizes["number"] == size
+    for name in saved.variable_names:
+        assert saved.get_variable(name).read_array().size
 
 
 def test_one_that_cannot_be_copied_is_named(store, tmp_path, monkeypatch):

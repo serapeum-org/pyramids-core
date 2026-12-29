@@ -198,6 +198,22 @@ def _without_the_axis_remark() -> Iterator[None]:
                 gdal.Error(kind, number, text)
 
 
+def _make_room(group: gdal.Group, name: str) -> None:
+    """Delete the variable without a dimension that has this name, if there is one.
+
+    For a variable or a dimension that is about to be created. No list of variables holds a scalar,
+    so the caller cannot have been told that the name is taken. A dimension beside a scalar of the
+    same name would be written without an error, but GDAL cannot read that scalar from the file.
+
+    Args:
+        group: The writable group that is to get a variable or a dimension of this name.
+        name: The name.
+    """
+    names = group.GetMDArrayNames(_WITH_SCALARS) or []
+    if name in names and _is_scalar(group.OpenMDArray(name)):
+        group.DeleteMDArray(name)
+
+
 def _safe_group_names(group: gdal.Group) -> list[str]:
     """List sub-group names in a group, sorted.
 
