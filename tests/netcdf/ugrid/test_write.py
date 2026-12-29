@@ -129,18 +129,18 @@ class TestWriteUgrid:
         assert not (tmp_path / "empty.nc").exists()
 
     def test_a_variable_without_layers_is_refused(self, tmp_path):
-        """So does selecting no layer."""
+        """Selecting no layer empties an axis in the middle, and not the first one."""
         layered = MeshVariable(
             name="salinity",
             location="face",
             mesh_name="mesh2d",
-            shape=(2, 3),
-            _data=np.arange(6.0).reshape(2, 3),
-            dimensions=("mesh2d_nFaces", "mesh2d_nLayers"),
+            shape=(3, 4, 2),
+            _data=np.arange(24.0).reshape(3, 4, 2),
+            dimensions=("time", "mesh2d_nLayers", "mesh2d_nFaces"),
         )
         mesh = MeshDataset(self._temporal_ramp().mesh, {"salinity": layered}, {})
         empty = mesh.selection.isel_layer(slice(5, 5))
-        with pytest.raises(ValueError, match="'salinity' has no values"):
+        with pytest.raises(ValueError, match=r"'salinity' has no values.*\(3, 0, 2\)"):
             empty.io.to_file(tmp_path / "empty.nc")
         assert not (tmp_path / "empty.nc").exists()
 
