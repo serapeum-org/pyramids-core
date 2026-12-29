@@ -5,9 +5,10 @@ them from the ones a fixture needs, such as the colour table in `coello-with-col
 A contributor who added such a raster committed the `.tif` alone, and it read differently in CI.
 
 Sidecars below `tests/data` are no longer ignored, and `tests/_sidecars.py` removes the ones a test run
-adds. What is left next to a tracked raster was either forgotten or left by a run that was killed.
+adds. What is left next to a tracked raster was forgotten, or left by a run that was killed, or belongs
+to another run that has not finished.
 
-The module asks git, so it has no `core` marker: the wheel jobs run the tests without a checkout.
+The module asks git, so it has no `core` marker: some wheel jobs run the tests in an image without git.
 """
 
 from __future__ import annotations
