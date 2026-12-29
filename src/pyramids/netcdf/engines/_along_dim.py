@@ -2198,17 +2198,7 @@ def _variable_from_applied(
     unlabelled = [
         dim_name for dim_name in band_names if values_map.get(dim_name) is None
     ]
-    for dim_name in unlabelled:
-        variable._band_dim_values_map[dim_name] = None
-    if unlabelled:
-        variable._band_dim_name, variable._band_dim_values = (
-            variable._derive_primary_band_view(
-                variable._band_dim_names,
-                variable._band_dim_values_map,
-                variable._band_dim_sizes,
-                variable._band_count,
-            )
-        )
+    variable._band_axes = variable._band_axes.labelled(dict.fromkeys(unlabelled))
     # The rebuilt container has no store to read time units from, so carry the operand's for
     # the dimensions that kept their stamps.
     variable._band_dim_time_attrs = nc._kept_time_attrs(

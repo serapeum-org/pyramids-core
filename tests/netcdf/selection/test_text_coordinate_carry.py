@@ -304,8 +304,9 @@ class TestConcatComparesTheTextOtherDimension:
         """
         base = _smois()
         other = _smois()
-        other._band_dim_values_map = dict(other._band_dim_values_map)
-        other._band_dim_values_map["Time"] = ["1999-01-01_00:00:00"] * 3
+        other._band_axes = other._band_axes.labelled(
+            {"Time": ["1999-01-01_00:00:00"] * 3}
+        )
         with pytest.raises(ValueError, match="agree on every dimension"):
             _check_other_dimensions([base, other], "soil_layers_stag", "SMOIS")
 

@@ -340,7 +340,7 @@ class TestTakeStepsOnAnUnlabelledAxis:
             result's dimension is still unlabelled rather than numbered `0..n-1`.
         """
         variable = _cube([0.0, 1.0, 2.0]).get_variable("v")
-        variable._band_dim_values_map["time"] = None
+        variable._band_axes = variable._band_axes.labelled({"time": None})
 
         applied = _TakeSteps(kept=(0, 2)).apply(variable, variable, "time")
 

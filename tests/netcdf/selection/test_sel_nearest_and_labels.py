@@ -291,8 +291,9 @@ class TestSelUndecodableCoordinateValues:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled(
+            {"time": [0.0, float("nan"), 12.0, 18.0]}
+        )
         with pytest.raises(ValueError, match="cannot convert float NaN"):
             holed._decode_time_labels(
                 "time", holed._band_dim_values_map["time"], FULL_FORMAT
@@ -322,8 +323,7 @@ class TestSelUndecodableCoordinateValues:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [0.0, hole, 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled({"time": [0.0, hole, 12.0, 18.0]})
         with pytest.raises(raises):
             holed._decode_time_labels(
                 "time", holed._band_dim_values_map["time"], FULL_FORMAT
@@ -340,8 +340,9 @@ class TestSelUndecodableCoordinateValues:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [0.0, 9.96920996839e36, 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled(
+            {"time": [0.0, 9.96920996839e36, 12.0, 18.0]}
+        )
         index = NetCDFPlot(holed)._flat_band_index(
             holed, {"time": "2024-01-01 12:00:00", "pressure_level": 850.0}
         )
@@ -359,8 +360,9 @@ class TestSelUndecodableCoordinateValues:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled(
+            {"time": [0.0, float("nan"), 12.0, 18.0]}
+        )
         with pytest.raises(ValueError, match="No bands match"):
             holed.sel(time=slice("2024-01-01", "2024-01-02"))
 
@@ -380,13 +382,8 @@ class TestSelUndecodableCoordinateValues:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         stringy = nc.get_variable("temperature")
-        stringy._band_dim_values_map = dict(stringy._band_dim_values_map)
-        stringy._band_dim_values_map["time"] = [
-            "2024-01-13",
-            "2024-01-14",
-            "2024-01-15",
-            "2024-01-16",
-        ]
+        days = ["2024-01-13", "2024-01-14", "2024-01-15", "2024-01-16"]
+        stringy._band_axes = stringy._band_axes.labelled({"time": days})
         with pytest.raises(ValueError, match="could not convert string to float"):
             stringy._decode_time_labels(
                 "time", stringy._band_dim_values_map["time"], FULL_FORMAT
@@ -535,8 +532,9 @@ class TestSelectionErrorMessages:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled(
+            {"time": [0.0, float("nan"), 12.0, 18.0]}
+        )
         with pytest.raises(
             ValueError, match="declares CF units, but a coordinate value"
         ):
@@ -565,8 +563,9 @@ class TestSelectionErrorMessages:
         """
         nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
-        holed._band_dim_values_map = dict(holed._band_dim_values_map)
-        holed._band_dim_values_map["time"] = [float("nan"), 6.0, 12.0, 18.0]
+        holed._band_axes = holed._band_axes.labelled(
+            {"time": [float("nan"), 6.0, 12.0, 18.0]}
+        )
         with pytest.raises(
             ValueError, match="declares CF units, but a coordinate value"
         ):

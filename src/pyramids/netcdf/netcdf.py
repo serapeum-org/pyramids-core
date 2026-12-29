@@ -30,6 +30,7 @@ from pyramids.base._axes import (
     X_AXIS_NAMES_ORDERED,
     Y_AXIS_NAMES_ORDERED,
 )
+from pyramids.base._band_axes import BandAxes
 from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import (
     CFHistoryMixin,
@@ -101,7 +102,6 @@ from pyramids.netcdf._axis import (
 from pyramids.netcdf._mdim import (
     GEOSTATIONARY_PROJECTION,
     axis_flips,
-    copy_band_values_map,
     dataset_is_geostationary,
     needs_x_flip,
     needs_y_flip,
@@ -3117,16 +3117,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # `None` (no CRS) from "not looked yet" (see the `epsg` property).
         self._epsg_resolved: bool = False
         self._md_array_dims: list[str] = []
-        self._band_dim_name: str | None = None
-        self._band_dim_values: list[Any] | None = None
-        self._band_dim_names: tuple[str, ...] = ()
-        self._band_dim_values_map: dict[str, list[Any] | None] = {}
+        # The dimensions the bands run over. `_band_dim_names`, `_band_dim_sizes`,
+        # `_band_dim_values_map`, `_band_dim_name` and `_band_dim_values` are read from it.
+        self._band_axes = BandAxes()
         # `(units, calendar)` of the band dimensions whose units are CF time units (not a level's
         # `millibar`), carried by a result computed in memory, and by a variable `get_variable`
         # built, so their stamps still decode without a store to read them from (see
         # `_time_attr_candidates`).
         self._band_dim_time_attrs: dict[str, tuple[str, str]] = {}
-        self._band_dim_sizes: tuple[int, ...] = ()
         self._variable_attrs: dict[str, Any] = {}
         self._scale: float | None = None
         self._offset: float | None = None
@@ -3316,11 +3314,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             or src is not self._raster,
             "_geostationary_scaled": self._geostationary_scaled,
             "_md_array_dims": self._md_array_dims,
-            "_band_dim_name": self._band_dim_name,
-            "_band_dim_values": self._band_dim_values,
-            "_band_dim_names": self._band_dim_names,
-            "_band_dim_values_map": self._band_dim_values_map,
-            "_band_dim_sizes": self._band_dim_sizes,
+            "_band_axes": self._band_axes,
             "_band_dim_time_attrs": self._band_dim_time_attrs,
             "_stamped_geotransform": self._stamped_geotransform,
             "_variable_attrs": self._variable_attrs,
@@ -7165,18 +7159,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         copied over so that methods like `sel()`, `read_array(unpack=True)`, and further
         spatial operations continue to work with consistent return types.
 
-        The canonical multi-band-dim fields (`_band_dim_names`,
-        `_band_dim_values_map`, `_band_dim_sizes`) are propagated, and the
-        legacy single-band-dim view (`_band_dim_name`, `_band_dim_values`) is
-        re-derived from them via :meth:`_derive_primary_band_view` against the
-        wrapped result's live band count. That helper is the single place the
-        staleness guard lives: it nullifies the primary coordinate values when
-        they are provably stale for the new band count (e.g. after a
-        band-shrinking operation outside `sel()`).
-
-        The coordinate lists are copied, not shared (`copy_band_values_map`), and the band
-        dimensions' units are resolved into `_band_dim_time_attrs`, so the result still
-        decodes its time stamps.
+        The result shares the band layout (`_band_axes`), which cannot be changed. The band
+        dimensions' units are resolved into `_band_dim_time_attrs`, so the result still decodes
+        its time stamps.
 
         Args:
             result: The `Dataset` (or `NetCDFBase`) returned by a parent
@@ -7201,21 +7186,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             )
         wrapped._is_md_array = self._is_md_array
         wrapped._is_subset = self._is_subset
-        wrapped._band_dim_names = self._band_dim_names
-        wrapped._band_dim_sizes = self._band_dim_sizes
-        wrapped._band_dim_values_map = copy_band_values_map(self._band_dim_values_map)
-        # Re-derive the legacy primary-dim view from the canonical fields against the
-        # wrapped result's live band count: a band-shrinking spatial op may have
-        # diverged the band count from the cached coords, so the staleness guard lives
-        # once in `_derive_primary_band_view` rather than being repeated here.
-        wrapped._band_dim_name, wrapped._band_dim_values = (
-            self._derive_primary_band_view(
-                wrapped._band_dim_names,
-                wrapped._band_dim_values_map,
-                wrapped._band_dim_sizes,
-                wrapped._band_count,
-            )
-        )
+        wrapped._band_axes = self._band_axes
         wrapped._variable_attrs = self._variable_attrs
         wrapped._scale = self._scale
         wrapped._offset = self._offset
@@ -9550,18 +9521,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 no_data_value=ndv,
                 geo_ref=GeoReference(geo=geo, epsg=epsg),
             )
-            ds._band_dim_names = tuple(band_names)
-            ds._band_dim_values_map = {
-                name: values_map.get(name) for name in band_names
-            }
-            ds._band_dim_sizes = tuple(arr.shape[i] for i in range(len(band_names)))
-            ds._band_dim_name, ds._band_dim_values = (
-                NetCDFBase._derive_primary_band_view(
-                    ds._band_dim_names,
-                    ds._band_dim_values_map,
-                    ds._band_dim_sizes,
-                    ds._band_count,
-                )
+            ds._band_axes = BandAxes.of(
+                band_names, arr.shape[: len(band_names)], values_map
             )
             # `result` is a private container this reduction builds up; nothing else
             # references its raster yet, so mutate in place (copy=False) to avoid an
@@ -13158,11 +13119,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     @staticmethod
     def _drop_band_dimensions(cube: NetCDFBase) -> None:
         """Make `cube` a variable whose bands stand for no dimension."""
-        cube._band_dim_name = None
-        cube._band_dim_values = None
-        cube._band_dim_names = ()
-        cube._band_dim_values_map = {}
-        cube._band_dim_sizes = ()
+        cube._band_axes = BandAxes()
         cube._band_dim_time_attrs = {}
 
     @staticmethod
@@ -13172,16 +13129,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Map every non-spatial dimension onto bands so `sel()` can address 4-D+ variables.
 
         The spatial (X/Y) dimensions are taken from `spatial_dim_indices` (resolved on the unflipped
-        array) when available, else the last two. The legacy `_band_dim_name`/`_band_dim_values`
-        fields point at the first non-spatial dim so existing 3-D consumers are unaffected.
+        array) when available, else the last two. A variable of rank 2 or less has no others, and
+        so no band dimensions.
 
         `cube` is always a raster-backed `NetCDFBase` (see `_read_md_array`): an array with no raster
-        plane is materialised by `get_variable` and never reaches here. A rank <= 2 variable takes
-        the empty-`band_dims` exit below, which clears all five fields; a rank >= 3 one gets the
-        per-dimension `_band_dim_names` / `_band_dim_sizes` / `_band_dim_values_map` tracking, and
-        its legacy pair is derived from `cube._band_count`. That derivation is why the raw
-        `gdal.MDArray` this used to be handed had to be special-cased: it carries no band model, so
-        it has no `_band_count` to derive from, and the legacy pair was left `None` (#1067).
+        plane is materialised by `get_variable` and never reaches here (#1067).
         """
         if len(dims) > 2:
             spatial = (
@@ -13197,18 +13149,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             NetCDFBase._drop_band_dimensions(cube)
             return
 
-        cube._band_dim_names = tuple(d.GetName() for d in band_dims)
-        cube._band_dim_sizes = tuple(d.GetSize() for d in band_dims)
-        cube._band_dim_values_map = {
-            d.GetName(): NetCDFBase._read_band_dim_values(d) for d in band_dims
-        }
-        cube._band_dim_name, cube._band_dim_values = (
-            NetCDFBase._derive_primary_band_view(
-                cube._band_dim_names,
-                cube._band_dim_values_map,
-                cube._band_dim_sizes,
-                cube._band_count,
-            )
+        cube._band_axes = BandAxes.of(
+            [d.GetName() for d in band_dims],
+            [d.GetSize() for d in band_dims],
+            {d.GetName(): NetCDFBase._read_band_dim_values(d) for d in band_dims},
         )
 
     @staticmethod
@@ -13349,78 +13293,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     break
         return dst, group
 
-    @staticmethod
-    def _derive_primary_band_view(
-        names: tuple[str, ...],
-        values_map: dict[str, list[Any] | None],
-        sizes: tuple[int, ...],
-        band_count: int,
-    ) -> tuple[str | None, list[Any] | None]:
-        """Derive the legacy ``(_band_dim_name, _band_dim_values)`` view from the canonical fields.
+    @property
+    def _band_dim_names(self) -> tuple[str, ...]:
+        """The band dimensions, in storage order."""
+        return self._band_axes.names
 
-        The legacy single-band-dim pair is a *view* of the canonical multi-band-dim
-        state: the name is the first (primary) band dimension and the values are that
-        dim's entry in ``values_map``. This staticmethod is the single source of truth
-        for that derivation — it replaces the per-call-site reconciliation that the
-        wrap/build/``sel`` paths used to repeat. The primary coordinate values are
-        exposed only when they are provably current for ``band_count``; otherwise they
-        come back ``None`` because a band-shrinking operation left the cached primary
-        view stale.
+    @property
+    def _band_dim_sizes(self) -> tuple[int, ...]:
+        """The lengths of the band dimensions."""
+        return self._band_axes.sizes
 
-        Args:
-            names: Canonical band-dimension names (``_band_dim_names``); the first is
-                the primary dim the legacy view points at.
-            values_map: Per-dim coordinate values (``_band_dim_values_map``).
-            sizes: Per-dim sizes (``_band_dim_sizes``); their product is the expected
-                band count for a multi-band-dim variable.
-            band_count: The live band count of the backing raster.
+    @property
+    def _band_dim_values_map(self) -> Mapping[str, list[Any] | None]:
+        """The coordinates of each band dimension, by its name; see `BandAxes.labels`."""
+        return self._band_axes.labels
 
-        Returns:
-            tuple: ``(name, values)`` for the primary band dim. ``name`` is ``None``
-            when there is no band dimension; ``values`` is ``None`` when there are no
-            coordinates or the cached primary view is stale for ``band_count``.
-        """
-        name = names[0] if names else None
-        if name is None:
-            return None, None
-        values = values_map.get(name)
-        if values is None or band_count <= 0:
-            return name, values
-        if len(names) > 1:
-            # Multi-band-dim: the primary view is valid iff the product of the cached
-            # sizes still equals the live band count (e.g. a band-shrinking op outside
-            # ``sel()`` would diverge them, making the cached primary view stale).
-            return name, (values if math.prod(sizes) == band_count else None)
-        # Single-band-dim: valid iff the values' own length matches the band count.
-        return name, (values if len(values) == band_count else None)
+    @property
+    def _band_dim_name(self) -> str | None:
+        """The first band dimension, or `None`."""
+        return self._band_axes.names[0] if self._band_axes.axes else None
+
+    @property
+    def _band_dim_values(self) -> list[Any] | None:
+        """The coordinates of the first band dimension; see `BandAxes.first_labels`."""
+        return self._band_axes.first_labels(self._band_count)
 
     @staticmethod
     def _copy_band_dim_metadata(dst: Any, src: Any) -> None:
         """Copy the band-dimension bookkeeping from `src` onto `dst`.
 
-        Carries the multi-band-dim fields (`_band_dim_names` / `_band_dim_values_map`
-        / `_band_dim_sizes`) and re-derives the legacy single-band-dim view
-        (`_band_dim_name` / `_band_dim_values`) from them via
-        :meth:`_derive_primary_band_view`, so a derived view keeps the same non-spatial
-        axis layout. The values map is copied together with its coordinate lists
-        (`copy_band_values_map`), so editing one object's stamps leaves the other's alone, and
-        `src`'s band-dimension units are resolved into `dst._band_dim_time_attrs`, so `dst`
-        still decodes its stamps without a store of its own.
+        The layout (`_band_axes`) cannot be changed, so both share it. `src`'s band-dimension
+        units are resolved into `dst._band_dim_time_attrs`, so `dst` still decodes its stamps
+        without a store of its own.
 
         Args:
             dst: The object to label, such as an operator result.
             src: The object whose band layout describes `dst`.
         """
-        dst._band_dim_names = src._band_dim_names
-        dst._band_dim_values_map = copy_band_values_map(src._band_dim_values_map)
-        dst._band_dim_sizes = src._band_dim_sizes
+        dst._band_axes = src._band_axes
         dst._band_dim_time_attrs = src._resolved_band_dim_time_attrs()
-        dst._band_dim_name, dst._band_dim_values = NetCDFBase._derive_primary_band_view(
-            dst._band_dim_names,
-            dst._band_dim_values_map,
-            dst._band_dim_sizes,
-            dst._band_count,
-        )
 
     def combine(
         self,
@@ -13686,18 +13597,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             )
             for name in result._band_dim_names:
                 if name in disagreeing:
-                    result._band_dim_values_map[name] = None
+                    result._band_axes = result._band_axes.labelled({name: None})
                     result._band_dim_time_attrs.pop(name, None)
                 elif partner is not None:
                     NetCDFBase._fill_band_label(result, partner, name, partner_units)
-            result._band_dim_name, result._band_dim_values = (
-                NetCDFBase._derive_primary_band_view(
-                    result._band_dim_names,
-                    result._band_dim_values_map,
-                    result._band_dim_sizes,
-                    result._band_count,
-                )
-            )
 
     @staticmethod
     def _fill_band_label(
@@ -13725,7 +13628,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         theirs = partner._band_dim_values_map.get(name)
         if theirs is not None and result._band_dim_values_map.get(name) is None:
-            result._band_dim_values_map[name] = list(theirs)
+            result._band_axes = result._band_axes.labelled({name: theirs})
             result._band_dim_time_attrs.pop(name, None)
             if name in partner_units:
                 result._band_dim_time_attrs[name] = partner_units[name]

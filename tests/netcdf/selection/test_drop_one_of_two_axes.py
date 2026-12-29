@@ -101,6 +101,7 @@ def test_squeeze_takes_the_axes_of_length_one():
     row = _store(VALUES, LEVELS).get_variable("v").isel(k=1).squeeze()
     assert (row._band_dim_names, row._band_dim_sizes) == (("t", "k"), (2, 3))
     np.testing.assert_array_equal(row.read_array(), VALUES[:, 1])
+    assert list(row._band_dim_values_map["k"]) == LEVELS
 
 
 @pytest.mark.parametrize("dim", [None, "k"])

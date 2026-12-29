@@ -269,7 +269,7 @@ class TestConcatRefusals:
         first = _cube(np.ones((2, 2, 2)), [0.0, 6.0])
         second = _cube(np.full((2, 2, 2), 3.0), [12.0, 18.0])
         unlabelled = second.get_variable("t")
-        unlabelled._band_dim_values_map["time"] = None
+        unlabelled._band_axes = unlabelled._band_axes.labelled({"time": None})
         assert second.get_variable("t")._band_dim_values_map["time"] == [12.0, 18.0], (
             "precondition: `get_variable` answers a fresh view, so the unlabelled cube "
             "must be the very object handed to concat"

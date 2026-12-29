@@ -209,6 +209,28 @@ def test_two_stores_joined():
     _check(joined, {"time": [*DAYS, 120.0, 151.0, 181.0, 212.0], "level": LEVELS})
 
 
+def test_a_band_added_in_place_has_no_label():
+    """Storing the variable raised `arrayStartIdx[0] + (count[0]-1) * arrayStep[0] >= 4`."""
+    grown = _store().get_variable("v").isel(level=0, drop=True)
+    grown.bands.add_band(np.zeros((4, 5)), inplace=True)
+    assert (grown.band_count, grown._band_dim_values) == (5, None)
+    assert grown._band_dim_values_map["time"] == DAYS
+    store = NetCDF.from_array(np.zeros((4, 5)), geo_ref=PLACE, variable_name="other")
+    store.variables.set("grown", grown)
+    np.testing.assert_array_equal(
+        store.get_variable("grown").read_array(), grown.read_array()
+    )
+
+
+def test_the_layout_is_read_only():
+    """A result shares it with its source, so nothing may edit it in place."""
+    variable = _store().get_variable("v")
+    with pytest.raises(TypeError, match="item assignment"):
+        variable._band_dim_values_map["time"] = None
+    with pytest.raises(AttributeError):
+        variable._band_dim_names = ("day", "level")
+
+
 def test_editing_a_result_leaves_its_source_alone():
     """A result has labels of its own."""
     variable = _store().get_variable("v")

@@ -602,8 +602,7 @@ class TestNetCDFPlotIselNoCoordValues:
         """
         nc = make_plot_3d_nc()
         var = nc.get_variable("t2m")
-        var._band_dim_values_map = dict(var._band_dim_values_map)
-        var._band_dim_values_map["time"] = None
+        var._band_axes = var._band_axes.labelled({"time": None})
         sel = Selectors(isel={"time": 1})
         with pytest.raises(ValueError, match=r"No coordinate values"):
             var.plot(selectors=sel)
@@ -666,8 +665,7 @@ class TestNetCDFPlotSelectorMethodPerDim:
         nc = _make_4d_nc()
         var = nc.get_variable("temperature")
         stamps = ["2024-01-13", "2024-01-14", "2024-01-15"]
-        var._band_dim_values_map = dict(var._band_dim_values_map)
-        var._band_dim_values_map["time"] = list(stamps)
+        var._band_axes = var._band_axes.labelled({"time": list(stamps)})
         expected = (
             var.sel(time="2024-01-14").sel(pressure_level=500).read_array(squeeze=True)
         )

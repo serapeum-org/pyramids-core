@@ -29,6 +29,7 @@ import pandas as pd
 from osgeo import gdal, osr
 
 from pyramids.base._axes import X_AXIS_NAMES_ORDERED, Y_AXIS_NAMES_ORDERED
+from pyramids.base._band_axes import BandAxes
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
     column_array,
@@ -735,24 +736,33 @@ def _resolve_band_metadata(
 ) -> tuple[str | None, list | None, dict | None, dict]:
     """Resolve `set_variable` band metadata, auto-detecting from the source dataset.
 
-    Fills ``band_dim_name`` / ``band_dim_values`` / ``attrs`` from the source's
-    tracked origin attributes (``_band_dim_name`` etc., set by ``get_variable``)
-    when not given explicitly, and bundles the multi-band-dim metadata
-    (``_band_dim_names`` / ``_band_dim_sizes`` / ``_band_dim_values_map``) into a
-    ``band`` dict consumed by :func:`_build_variable_mdarray`.
+    Fills `band_dim_name` / `band_dim_values` / `attrs` from the source's
+    band layout (`_band_axes`, set by `get_variable`) when not given explicitly, and
+    bundles that layout into a `band` dict consumed by :func:`_build_variable_mdarray`.
     """
-    if band_dim_name is None and hasattr(dataset, "_band_dim_name"):
-        band_dim_name = dataset._band_dim_name
-    if band_dim_values is None and hasattr(dataset, "_band_dim_values"):
-        band_dim_values = dataset._band_dim_values
+    axes = getattr(dataset, "_band_axes", BandAxes())
+    # A plain raster has the two attributes when a caller set them.
+    if band_dim_name is None:
+        band_dim_name = getattr(
+            dataset, "_band_dim_name", axes.names[0] if axes.axes else None
+        )
+    if band_dim_values is None:
+        band_dim_values = _first_band_labels(dataset)
     if attrs is None and hasattr(dataset, "_variable_attrs"):
         attrs = dataset._variable_attrs
     band = {
-        "names": tuple(getattr(dataset, "_band_dim_names", ()) or ()),
-        "sizes": tuple(getattr(dataset, "_band_dim_sizes", ()) or ()),
-        "values_map": dict(getattr(dataset, "_band_dim_values_map", {}) or {}),
+        "names": axes.names,
+        "sizes": axes.sizes,
+        "values_map": dict(axes.labels),
     }
     return band_dim_name, band_dim_values, attrs, band
+
+
+def _first_band_labels(dataset: Dataset) -> list | None:
+    """The labels of the first band dimension that a raster carries, or that a caller set on it."""
+    axes: BandAxes = getattr(dataset, "_band_axes", BandAxes())
+    labels = axes.first_labels(dataset.band_count)
+    return cast("list | None", getattr(dataset, "_band_dim_values", labels))
 
 
 def _source_time_attrs(
@@ -773,7 +783,7 @@ def _source_time_attrs(
     from pyramids.netcdf.netcdf import NetCDFBase
 
     own = band_dim_values is None or list(band_dim_values) == list(
-        getattr(dataset, "_band_dim_values", None) or []
+        _first_band_labels(dataset) or []
     )
     if not own:
         carried = {}

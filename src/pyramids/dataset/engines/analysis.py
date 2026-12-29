@@ -42,6 +42,7 @@ from pyramids.base._array_ops import (
 from pyramids.base._array_ops import (
     fillna as fillna_kernel,
 )
+from pyramids.base._band_axes import BandAxes
 from pyramids.base._domain import (
     fits_dtype,
     free_no_data,
@@ -3926,26 +3927,9 @@ class _Analysis(_Engine["Dataset"]):
         Returns:
             Dataset: `trimmed`.
         """
-        names = list(getattr(self._ds, "_band_dim_names", ()))
-        if len(names) == 1 and len(bands) != self._ds.band_count:
-            dim = names[0]
-            trimmed._band_dim_sizes = (len(bands),)  # type: ignore[attr-defined]
-            stamps = dict(getattr(self._ds, "_band_dim_values_map", {}))
-            coords = stamps.get(dim)
-            if coords is not None:
-                stamps[dim] = [coords[int(one)] for one in bands]
-            trimmed._band_dim_values_map = stamps  # type: ignore[attr-defined]
-            # The legacy `(name, values)` pair is a view of the canonical fields, and
-            # one staticmethod owns that derivation — including the staleness guard for
-            # a band-shrinking operation, which this is.
-            trimmed._band_dim_name, trimmed._band_dim_values = (  # type: ignore[attr-defined]
-                trimmed._derive_primary_band_view(  # type: ignore[attr-defined]
-                    tuple(trimmed._band_dim_names),
-                    trimmed._band_dim_values_map,
-                    tuple(trimmed._band_dim_sizes),
-                    trimmed.band_count,
-                )
-            )
+        axes = getattr(self._ds, "_band_axes", BandAxes())
+        if len(axes.names) == 1 and len(bands) != self._ds.band_count:
+            trimmed._band_axes = axes.cut(0, bands.tolist())
         return trimmed
 
     def _extract_streamed(
