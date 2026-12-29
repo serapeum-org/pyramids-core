@@ -454,9 +454,9 @@ class FeatureCollection(GeoDataFrame):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.engines.spatial.Spatial.crop`: accepts
+            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: accepts
               `bbox=` / `epsg=` directly and routes through this helper.
-            - :meth:`pyramids.dataset.engines.io.IO.read_array`: same.
+            - :meth:`pyramids.dataset.engines.io._IO.read_array`: same.
         """
         return _read.from_bbox(cls, bbox, epsg=epsg)
 
