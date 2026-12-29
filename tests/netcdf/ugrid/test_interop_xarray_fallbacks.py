@@ -258,14 +258,17 @@ class TestCrsOfAnotherWriter:
         assert MeshDataset.from_xarray(ds).epsg == 28992
         assert from_xarray(ds)[0].crs.to_epsg() == 28992
 
-    @pytest.mark.parametrize("place", ["attrs", "encoding"])
-    def test_the_crs_the_nodes_name_goes_first(self, place):
-        """As in `read_file`. xarray can move the name from the attributes to the encoding."""
+    @pytest.mark.parametrize("decode_coords", ["coordinates", "all"])
+    def test_the_crs_the_nodes_name_goes_first(self, decode_coords):
+        """As in `read_file`. With "all", xarray keeps the names in the encoding."""
         utm = {"crs_wkt": PyProjCRS.from_epsg(32631).to_wkt()}
         other = {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()}
         ds = self._declaring("utm", utm).assign(crs=xr.DataArray(0, attrs=other))
-        getattr(ds["mesh2d_node_x"], place)["grid_mapping"] = "utm"
-        assert MeshDataset.from_xarray(ds).epsg == 32631
+        ds["mesh2d_node_x"].attrs["grid_mapping"] = "utm"
+        opened = xr.decode_cf(ds, decode_coords=decode_coords)
+        back = MeshDataset.from_xarray(opened)
+        assert back.epsg == back.mesh.crs.to_epsg() == 32631
+        np.testing.assert_array_equal(back.mesh.node_x, NODE_X)
 
     @pytest.mark.parametrize("name", ["missing", "mesh2d_node_y"])
     def test_a_name_that_leads_nowhere_is_passed_over(self, name):

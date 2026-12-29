@@ -504,6 +504,22 @@ def _topology_name(ds: Any) -> str:
     return DEFAULT_MESH_NAME
 
 
+def _names_in(variable: Any, attribute: str) -> Any:
+    """An attribute of a variable that names other variables.
+
+    `decode_coords="all"` makes xarray keep `node_coordinates` and `grid_mapping` in the encoding of
+    the variable instead of its attributes.
+
+    Args:
+        variable: The `xarray` variable.
+        attribute: The attribute to read.
+
+    Returns:
+        Any: Its value, or `None` when the variable does not have it.
+    """
+    return variable.attrs.get(attribute, variable.encoding.get(attribute))
+
+
 def _split_pair(value: Any) -> tuple[str | None, str | None]:
     """Split a UGRID ``"<x> <y>"`` coordinate-list attribute into its two variable names.
 
@@ -547,7 +563,7 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
             "A UGRID-CF dataset declares its topology on a dummy variable."
         )
     topo_attrs = ds[mesh_name].attrs
-    node_x_var, node_y_var = _split_pair(topo_attrs.get("node_coordinates"))
+    node_x_var, node_y_var = _split_pair(_names_in(ds[mesh_name], "node_coordinates"))
     node_x = np.asarray(ds[node_x_var].values, dtype=np.float64)
     node_y = np.asarray(ds[node_y_var].values, dtype=np.float64)
 
@@ -696,12 +712,11 @@ def read_crs_wkt(ds: Any) -> str | None:
         """The attributes of a variable, and none for a name the dataset does not have."""
         return ds.variables[name].attrs if name in ds.variables else {}
 
-    named = None
-    node_x, _ = _split_pair(attributes_of(_topology_name(ds)).get("node_coordinates"))
-    if node_x in ds.variables:
-        nodes = ds.variables[node_x]
-        # `decode_coords="all"` moves the name from the attributes to the encoding.
-        named = nodes.attrs.get("grid_mapping") or nodes.encoding.get("grid_mapping")
+    named: str | None = _topology_name(ds)
+    for attribute in ("node_coordinates", "grid_mapping"):
+        variable = ds.variables.get(named)
+        names = None if variable is None else _names_in(variable, attribute)
+        named, _ = _split_pair(names)
     _, wkt = _crs_wkt_from_grid_mapping_attrs(attributes_of(named))
     return declared_crs_wkt(attributes_of) if wkt is None else wkt
 
