@@ -22,6 +22,7 @@ from pyramids.netcdf.models import (
 from pyramids.netcdf.utils import (
     _get_driver_name,
     _get_root_group,
+    _is_scalar,
     _read_attributes,
     _safe_array_names,
     _safe_group_names,
@@ -537,7 +538,7 @@ class GroupTraverser:
                 )
                 md_arr = None
 
-            if md_arr is None:
+            if md_arr is None or _is_scalar(md_arr):
                 continue
 
             variable_info = VariableInfo.from_md_array(

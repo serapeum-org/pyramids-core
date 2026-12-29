@@ -145,7 +145,10 @@ from pyramids.netcdf.models import (
 )
 from pyramids.netcdf.plot_options import CoordinateSpec, FacetSpec, Selectors
 from pyramids.netcdf.utils import (
+    _WITH_SCALARS,
+    _is_scalar,
     _read_attributes,
+    _scalar_names,
     create_time_conversion_func,
     is_cf_time_units,
     read_cf_attributes,
@@ -3908,8 +3911,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             units)`, lower-cased.
         """
         arrays = {
-            name.rsplit("/", 1)[-1].lower(): group.OpenMDArray(name)
+            name.rsplit("/", 1)[-1].lower(): array
             for name in group.GetMDArrayNames()
+            if not _is_scalar(array := group.OpenMDArray(name))
         }
         coordinate_names = NetCDFBase._coordinate_names(arrays.values())
         axis_units: set[str] = set()
@@ -7607,12 +7611,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _carry_aux_variables(
         self, result: NetCDFBase, aux_vars: list[str], operation: str
     ) -> None:
-        """Copy non-spatial auxiliary variables into ``result`` unchanged.
+        """Copy non-spatial auxiliary variables into `result` unchanged.
 
         They can't be cropped/reprojected/reduced through the raster path but must
         survive the op, so each is copied verbatim (dims / values / attrs) via
         :meth:`add_variable`. Best-effort: a copy failure for one variable warns
         rather than failing the whole operation.
+
+        The variables without a dimension come along too (:meth:`_carry_scalars`); no list of
+        names holds them.
 
         The coordinate arrays those auxiliaries are indexed by are carried by
         :meth:`_carry_aux_dimension_coordinates`, which the fan-out calls right
@@ -7624,12 +7631,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             operation: Operation name, for the warning message.
 
         Returns:
-            None: ``result`` is mutated in place — each carried variable is
+            None: `result` is mutated in place — each carried variable is
             added to it. A copy failure for one variable emits a
             :class:`UserWarning` naming that variable and continues.
 
         Examples:
-            - Carry an ERA5 cube's 1-D ``number`` auxiliary into a freshly
+            - Carry an ERA5 cube's 1-D `number` auxiliary into a freshly
               cropped result so it survives the op (requires an open store):
                 ```python
                 >>> cropped = nc._apply_to_all_variables("crop", {"mask": mask})  # doctest: +SKIP
@@ -7639,6 +7646,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
                 ```
         """
+        self._carry_scalars(self._working_group(), result._working_group())
         dropped: list[tuple[str, Exception]] = []
         follow = self._dimensions_followed(result) if aux_vars else {}
         for var_name in aux_vars:
@@ -7835,6 +7843,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             for name in aux_vars:
                 if name in aux_data:
                     writer.write_whole(name, aux_data[name])
+        if _scalar_names(rg):
+            written = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+            self._carry_scalars(rg, written.GetRootGroup())
+            written = None
 
         return NetCDFBase.read_file(str(path))
 
@@ -12752,6 +12764,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if rg is None:
             return None, self._classic_subdataset_variable_names()
         present = list(rg.GetMDArrayNames() or [])
+        if self.driver_type == "memory":
+            # A file does not list them, and one value is no axis.
+            scalars = set(_scalar_names(rg))
+            present = [name for name in present if name not in scalars]
         bounds = self._bounds_array_names(rg, present)
         return rg, [name for name in present if name not in bounds]
 
@@ -13247,6 +13263,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         dst = gdal.GetDriverByName("MEM").CreateCopy("", self._raster, 0)
         group = dst.GetRootGroup()
+        self._carry_scalars(self._raster.GetRootGroup(), group)
         if group is not None and self._group_path:
             for part in self._group_path.split("/"):
                 group = group.OpenGroup(part)
@@ -14027,6 +14044,47 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         container._cf_history_inherited = self._cf_history_inherited
         return container
 
+    @staticmethod
+    def _carry_scalars(source: gdal.Group | None, target: gdal.Group | None) -> None:
+        """Add the variables without a dimension that a copy of `source` left out.
+
+        GDAL lists such a variable only when it is asked to, so neither `CreateCopy` from a file
+        nor a loop over `GetMDArrayNames()` brings it along. The groups below are done as well,
+        where the copy has them.
+
+        A grid mapping variable is left out: GDAL writes the one that it links to the variables.
+
+        Args:
+            source: The group that was copied, or `None` for a store without groups.
+            target: Its copy, which must take new variables.
+
+        Warns:
+            UserWarning: A variable cannot be copied. The others are.
+        """
+        if source is None or target is None:
+            return
+        taken = set(target.GetMDArrayNames(_WITH_SCALARS) or [])
+        refused = []
+        for name in _scalar_names(source):
+            if name not in taken:
+                try:
+                    NetCDFBase._recreate_md_array(
+                        target, name, source.OpenMDArray(name), []
+                    )
+                except (RuntimeError, TypeError, ValueError) as exc:
+                    refused.append(f"{name!r}: {exc}")
+        if refused:
+            warnings.warn(
+                f"{len(refused)} variable(s) without a dimension could not be copied: "
+                f"{'; '.join(refused)}",
+                stacklevel=_caller_stacklevel(),
+            )
+        for name in source.GetGroupNames() or []:
+            if name in (target.GetGroupNames() or []):
+                NetCDFBase._carry_scalars(
+                    source.OpenGroup(name), target.OpenGroup(name)
+                )
+
     def _write_netcdf(self, path: Path) -> None:
         """Write this dataset to a netCDF file, preserving the declared (or absent) convention.
 
@@ -14050,6 +14108,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         else:
             if dst is None:
                 raise RuntimeError(f"Failed to save NetCDF to {path}")
+            self._carry_scalars(source.GetRootGroup(), dst.GetRootGroup())
             dst.FlushCache()
             dst = None
         if source_conventions is None:
@@ -14123,6 +14182,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # dimension as its coordinate, whatever that array holds.
             same = {one.GetFullName(): one.GetName() for one in array.GetDimensions()}
             self._add_md_array_to_group(dst_rg, var_name, array, follow=same)
+        self._carry_scalars(src_rg, dst_rg)
         dst_rg = None
         dst.FlushCache()
         dst = None
@@ -14193,6 +14253,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         src = gdal.GetDriverByName(driver).CreateCopy(str(path), self._copy_source)
         if src is None:
             raise RuntimeError(f"Failed to copy NetCDF dataset to '{path}'")
+        self._carry_scalars(self._copy_source.GetRootGroup(), src.GetRootGroup())
         # Preserve both the concrete type AND the variable-subset / origin identity: a copy
         # of a container is a container; a copy of a variable is a usable variable subset.
         # The fresh CreateCopy would otherwise reset these flags through __init__ (defaulting
@@ -15247,6 +15308,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 } & drop
                 if not (spans_dropped or src_arr.GetFullName() in coordinates):
                     remap.recreate(dst_sub, array_name, src_arr)
+        NetCDFBase._carry_scalars(src_group, dst_group)
         rebuilt = NetCDF(dst_ds)
         rebuilt._inherit_cf_history(self)
         return rebuilt if not self._group_path else rebuilt.get_group(self._group_path)

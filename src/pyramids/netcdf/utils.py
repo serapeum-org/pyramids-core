@@ -116,6 +116,66 @@ def _safe_array_names(group: gdal.Group) -> list[str]:
     return sorted(names)
 
 
+#: The option with which GDAL lists the variables without a dimension as well.
+_WITH_SCALARS = ["SHOW_ZERO_DIM=YES"]
+
+#: What marks a grid mapping variable; the last two where CF has no name for the projection.
+_GRID_MAPPING_MARKS = {"grid_mapping_name", "crs_wkt", "spatial_ref"}
+
+
+def _is_scalar(array: gdal.MDArray) -> bool:
+    """Whether a variable has no dimension and is not a grid mapping variable.
+
+    A store in memory lists such a variable beside the others, and a file does not. It says nothing
+    about the grid, so what looks for the axes or the CRS of a store has to leave it out.
+
+    Args:
+        array: The variable.
+
+    Returns:
+        bool: `True` for a single value, such as the member of an ensemble.
+    """
+    return not array.GetDimensions() and not (
+        {attribute.GetName() for attribute in array.GetAttributes()}
+        & _GRID_MAPPING_MARKS
+    )
+
+
+def _scalar_names(group: gdal.Group) -> list[str]:
+    """The variables of a group that have no dimension, without its grid mapping variables.
+
+    Args:
+        group: A GDAL multidimensional group object.
+
+    Returns:
+        list[str]: Their names, in the order GDAL lists them.
+
+    Examples:
+        - The variable with a dimension, and the grid mapping, are not among them:
+
+          ```python
+          >>> from osgeo import gdal
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> root = store.GetRootGroup()
+          >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+          >>> x = root.CreateDimension("x", None, None, 3)
+          >>> temperature = root.CreateMDArray("temperature", [x], number)
+          >>> member = root.CreateMDArray("member", [], number)
+          >>> crs = root.CreateMDArray("crs", [], number)
+          >>> text = gdal.ExtendedDataType.CreateString()
+          >>> mapping = crs.CreateAttribute("grid_mapping_name", [], text)
+          >>> _scalar_names(root)
+          ['member']
+
+          ```
+    """
+    return [
+        name
+        for name in group.GetMDArrayNames(_WITH_SCALARS) or []
+        if (array := group.OpenMDArray(name)) is not None and _is_scalar(array)
+    ]
+
+
 def _safe_group_names(group: gdal.Group) -> list[str]:
     """List sub-group names in a group, sorted.
 
