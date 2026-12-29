@@ -22,6 +22,7 @@ internal 0-indexed / ``-1``-fill arrays are never emitted to xarray.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
 
@@ -37,7 +38,10 @@ from pyramids.base._optional_deps import (
     require_optional,
 )
 from pyramids.netcdf.ugrid.connectivity import Connectivity
-from pyramids.netcdf.ugrid.io import declared_crs_wkt
+from pyramids.netcdf.ugrid.io import (
+    _crs_wkt_from_grid_mapping_attrs,
+    declared_crs_wkt,
+)
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_ATTR,
@@ -678,7 +682,8 @@ def read_crs_wkt(ds: Any) -> str | None:
     two-value contract of `from_xarray` stays as it is.
 
     A dataset opened from a file of another program is read as `MeshDataset.read_file` reads the
-    file: :func:`~pyramids.netcdf.ugrid.io.declared_crs_wkt` says where the CRS can be.
+    file: first the variable that the `grid_mapping` of the node coordinates names, and then the
+    ones of :func:`~pyramids.netcdf.ugrid.io.declared_crs_wkt`.
 
     Args:
         ds: The `xarray.Dataset` to read.
@@ -686,7 +691,19 @@ def read_crs_wkt(ds: Any) -> str | None:
     Returns:
         str | None: The WKT string, or `None` when the dataset declares no CRS.
     """
-    return declared_crs_wkt(lambda name: ds[name].attrs if name in ds.variables else {})
+
+    def attributes_of(name: str | None) -> Mapping[str, Any]:
+        """The attributes of a variable, and none for a name the dataset does not have."""
+        return ds.variables[name].attrs if name in ds.variables else {}
+
+    named = None
+    node_x, _ = _split_pair(attributes_of(_topology_name(ds)).get("node_coordinates"))
+    if node_x in ds.variables:
+        nodes = ds.variables[node_x]
+        # `decode_coords="all"` moves the name from the attributes to the encoding.
+        named = nodes.attrs.get("grid_mapping") or nodes.encoding.get("grid_mapping")
+    _, wkt = _crs_wkt_from_grid_mapping_attrs(attributes_of(named))
+    return declared_crs_wkt(attributes_of) if wkt is None else wkt
 
 
 def to_zarr(

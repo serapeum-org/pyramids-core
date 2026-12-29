@@ -258,6 +258,23 @@ class TestCrsOfAnotherWriter:
         assert MeshDataset.from_xarray(ds).epsg == 28992
         assert from_xarray(ds)[0].crs.to_epsg() == 28992
 
+    @pytest.mark.parametrize("place", ["attrs", "encoding"])
+    def test_the_crs_the_nodes_name_goes_first(self, place):
+        """As in `read_file`. xarray can move the name from the attributes to the encoding."""
+        utm = {"crs_wkt": PyProjCRS.from_epsg(32631).to_wkt()}
+        other = {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()}
+        ds = self._declaring("utm", utm).assign(crs=xr.DataArray(0, attrs=other))
+        getattr(ds["mesh2d_node_x"], place)["grid_mapping"] = "utm"
+        assert MeshDataset.from_xarray(ds).epsg == 32631
+
+    @pytest.mark.parametrize("name", ["missing", "mesh2d_node_y"])
+    def test_a_name_that_leads_nowhere_is_passed_over(self, name):
+        """The file can still declare its CRS in the usual place."""
+        attrs = {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()}
+        ds = self._declaring("crs", attrs)
+        ds["mesh2d_node_x"].attrs["grid_mapping"] = name
+        assert MeshDataset.from_xarray(ds).epsg == 28992
+
     def test_a_dflowfm_file(self):
         """The same file gives the same CRS through xarray as through `read_file`."""
         with xr.open_dataset(DFLOWFM) as ds:
