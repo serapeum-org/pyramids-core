@@ -806,7 +806,7 @@ def test_a_service_login_is_sent_by_the_shared_request_builder():
     asks. Two modules build a request of their own, and neither sends a login:
 
     - `base/remote.py`: asks S3 for the region of a bucket
-    - `stac/_loader.py`: asks a server for the type of an asset, with `HEAD` and then one byte
+    - `stac/_loader.py`: asks for the type of an asset with `HEAD`, or for one byte if that is refused
     """
     _assert_adopted(
         "discovery_request",
@@ -936,7 +936,7 @@ def test_the_blamed_frame_is_found_in_one_place():
 def test_a_virtual_path_is_recognised_by_is_vsi():
     """`is_remote` and the archive reader ask `is_vsi` whether GDAL owns a path (#1969).
 
-    Each had its own list of handlers, and five handlers were on none of them. Five modules look at
+    Each had its own test, and five of GDAL's handlers were taken for local paths. Five modules look at
     the start of a path only. They did so before `is_vsi` was written. It also accepts a path inside
     a connection string such as `NETCDF:"/vsimem/a.nc"`, so using it would change what they do:
 
