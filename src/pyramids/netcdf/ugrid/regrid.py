@@ -282,9 +282,9 @@ def rasterize_like(
         # raw coordinates and stamping the result as co-registered would be a silent
         # georeferencing error in the one call whose whole purpose is co-registration.
         raise ValueError(
-            f"rasterize_like: the mesh has a CRS (source_epsg={source_epsg!r}), but the reference "
-            "raster declares no CRS to reproject into. Give the raster its CRS first, for example "
-            "with `spatial.set_crs`."
+            f"rasterize_like: the mesh is in {crs_from_user_input(source_epsg).name!r} "
+            "(`source_epsg`), but the reference raster declares no CRS to reproject into. Give the "
+            "raster its CRS first, for example with `spatial.set_crs`."
         )
 
     # Cell centres from the full affine, rotation terms included. `x_axis` / `y_axis`

@@ -287,3 +287,12 @@ def test_a_mesh_whose_crs_has_no_code_is_reprojected():
     raster = square.io.rasterize_like(reference, variable_name="h", max_distance=2.0)
     assert raster.epsg == 4326
     assert set(np.unique(raster.io.read_array())) == {1.0, 2.0}
+
+
+def test_the_refusal_names_the_crs_of_the_mesh(mesh):
+    """The name of a CRS without a code says more than the thousand characters of its WKT."""
+    wkt = CRS.from_epsg(28992).to_wkt("WKT1_ESRI").replace("RD_New", "Our own grid")
+    reference = _reference((0.0, 0.5, 0.0, 1.0, 0.0, -0.5), None)
+    with pytest.raises(ValueError, match="'Our own grid'") as refusal:
+        rasterize_like(mesh, np.array([1.0, 2.0]), reference, source_epsg=wkt)
+    assert len(str(refusal.value)) < 250
