@@ -78,8 +78,8 @@ def test_a_store_in_memory_says_nothing():
     assert picked.get_variable("v").band_count == 3
 
 
-def test_from_xarray_warns_as_well(tmp_path):
-    """The labels of a dataset, written in one step."""
+def test_from_xarray_warns_for_a_file_that_was_asked_for(tmp_path):
+    """And not for the temporary one behind the store that it gives back without a path."""
     xr = pytest.importorskip("xarray")
     cube = xr.Dataset(
         {"v": (("level", "y", "x"), np.ones((3, 2, 2)))},
@@ -87,6 +87,10 @@ def test_from_xarray_warns_as_well(tmp_path):
     )
     with pytest.warns(UserWarning, match="'level'.*CF requires"):
         NetCDF.from_xarray(cube, path=tmp_path / "out.nc")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        store = NetCDF.from_xarray(cube)
+    assert store.get_variable("v").band_count == 3
 
 
 @pytest.mark.parametrize(

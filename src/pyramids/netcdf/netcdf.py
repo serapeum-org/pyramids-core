@@ -13987,9 +13987,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         For `.nc` / `.nc4` files the full multidimensional structure
         (groups, dimensions, variables, attributes) is preserved via
-        `CreateCopy` with the netCDF driver. For other extensions
-        (e.g. `.tif`), the parent `Dataset.to_file` is used — but only
-        on variable subsets, not on root MDIM containers.
+        `CreateCopy` with the netCDF driver, and so are the variables
+        without a dimension, such as the member of an ensemble. For other
+        extensions (e.g. `.tif`), the parent `Dataset.to_file` is used —
+        but only on variable subsets, not on root MDIM containers.
 
         Args:
             path: Destination file path. The extension determines the
@@ -14007,6 +14008,37 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 `creation_options`, neither of which it can honour.
             ValueError: If a root MDIM container is saved to a non-NC
                 extension (use `.nc` or extract a variable first).
+
+        Warns:
+            UserWarning: In a `.nc` file, the labels of a dimension neither
+                rise nor fall all the way, which CF requires. They are
+                written as they are.
+            UserWarning: A variable without a dimension cannot be copied. The
+                rest is written.
+
+        Examples:
+            - Labels in an order of their own are written, with a warning:
+
+              ```python
+              >>> import tempfile, warnings
+              >>> import numpy as np
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> members = NetCDF.from_array(
+              ...     np.arange(12.0).reshape(3, 2, 2),
+              ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+              ...     variable_name="t",
+              ...     dims=ExtraDimensions(name="member", values=[3, 1, 2]),
+              ... )
+              >>> path = tempfile.mkdtemp() + "/members.nc"
+              >>> with warnings.catch_warnings(record=True) as caught:
+              ...     warnings.simplefilter("always")
+              ...     members.to_file(path)
+              >>> print(str(caught[0].message).split(",")[0])
+              the labels of 'member' neither rise nor fall all the way
+              >>> NetCDF.read_file(path).sel(member=1).get_variable("t").read_array().tolist()
+              [[[4.0, 5.0], [6.0, 7.0]]]
+
+              ```
         """
         self.io._save(path, **kwargs)
 
@@ -14239,11 +14271,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Create a deep, standalone copy of this dataset.
 
         The copy keeps this instance's concrete type (a container copies to a
-        ``NetCDF``, a variable to a ``Variable``) and its CF packing metadata
-        (``scale`` / ``offset`` / variable attributes / band-dim layout). It
+        `NetCDF`, a variable to a `Variable`) and its CF packing metadata
+        (`scale` / `offset` / variable attributes / band-dim layout). It
         is **independent**, though: a copied variable is a self-contained classic raster, not
-        a live subset of the original's parent, so ``is_subset`` is ``False`` and it carries
-        no ``_parent_nc`` / ``_source_var_name``. That keeps pickling sound — a copy
+        a live subset of the original's parent, so `is_subset` is `False` and it carries
+        no `_parent_nc` / `_source_var_name`. That keeps pickling sound — a copy
         reconstructs from its own data rather than reaching back into the parent store.
 
         Args:
@@ -14251,10 +14283,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 in memory using the MEM driver. Defaults to None.
 
         Returns:
-            NetCDFBase: A new, standalone NetCDFBase object (same concrete subclass as ``self``).
+            NetCDFBase: A new, standalone NetCDFBase object (same concrete subclass as `self`). A
+            container has its variables without a dimension as well, in memory and in a file.
 
         Raises:
             RuntimeError: If `CreateCopy` fails.
+
+        Warns:
+            UserWarning: With a `path`, as :meth:`to_file` warns for a `.nc` file.
         """
         if path is None:
             path = ""
@@ -14438,22 +14474,22 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> NetCDF:
         """Build a :class:`NetCDF` from a NumPy array.
 
-        Declared with the engine's real parameters rather than ``*args,
-        **kwargs``. The bare form made an incompatible override invisible to
+        Declared with the engine's real parameters rather than `*args,
+        **kwargs`. The bare form made an incompatible override invisible to
         static checkers, which is how this constructor came to accept a
         different keyword set from its own base class unnoticed.
 
-        The return type is :class:`NetCDF`, not ``cls``: this always builds a
-        container regardless of the subtype it is invoked on. ``NetCDF`` adds
+        The return type is :class:`NetCDF`, not `cls`: this always builds a
+        container regardless of the subtype it is invoked on. `NetCDF` adds
         no public API over :class:`NetCDFBase`, so nothing is lost — but the
-        annotation now says so instead of implying ``cls`` is honoured.
+        annotation now says so instead of implying `cls` is honoured.
 
         Args:
             arr: The array to wrap. 2-D is `(rows, cols)`; the leading axes of
                 a 3-D+ array are the non-spatial dimensions described by
                 `dims`.
-            geo_ref: How the array maps to space — an affine ``geo`` transform,
-                or a ``top_left_corner`` + ``cell_size``, plus the ``epsg``.
+            geo_ref: How the array maps to space — an affine `geo` transform,
+                or a `top_left_corner` + `cell_size`, plus the `epsg`.
                 Required and keyword-only, exactly as on
                 :meth:`pyramids.dataset.Dataset.from_array`; that shared core
                 is what lets one caller build either class.
@@ -14467,7 +14503,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 (`.nc`, or its `.nc4` alias), and one naming another format
                 raises instead of writing netCDF bytes under a misleading name.
             variable_name: Name for the created variable. Defaults to
-                ``"data"``.
+                `"data"`.
             dims: Non-spatial (time / level / …) dimensions of a 3-D+ array.
                 Ignored for 2-D arrays.
             encoding: On-disk write options (chunking, compression); effective
@@ -14482,8 +14518,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             NetCDF: The newly created store.
 
         Raises:
-            ValueError: `geo_ref` carries neither a ``geo`` nor a complete
-                ``top_left_corner`` + ``cell_size`` pair; `spatial_names` is not
+            ValueError: `geo_ref` carries neither a `geo` nor a complete
+                `top_left_corner` + `cell_size` pair; `spatial_names` is not
                 two distinct non-empty strings; or `dims.attrs` is keyed by a
                 dimension this array does not have.
             DriverNotExistError: `path` has no extension, or one the driver
@@ -14492,6 +14528,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 other than netCDF (e.g. `"out.tif"`). Build the raster with
                 :meth:`pyramids.dataset.Dataset.from_array` to write that
                 format.
+
+        Warns:
+            UserWarning: With a `path`, the labels of a dimension neither rise
+                nor fall all the way, which CF requires. They are written as
+                they are.
 
         Examples:
             - The grid is named `y` / `x` unless the caller says otherwise, and

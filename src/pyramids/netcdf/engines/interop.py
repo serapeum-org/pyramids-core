@@ -1593,13 +1593,13 @@ def from_xarray(
 
     Requires the optional `xarray` package. Install with one of:
 
-    - PyPI: ``pip install xarray``
-    - conda-forge: ``conda install -c conda-forge xarray``
+    - PyPI: `pip install xarray`
+    - conda-forge: `conda install -c conda-forge xarray`
 
     Args:
-        cls: The concrete ``NetCDFBase`` subclass (``NetCDF``) used to
+        cls: The concrete `NetCDFBase` subclass (`NetCDF`) used to
             read the written file back in. Threaded through by the
-            ``NetCDFBase.from_xarray`` classmethod façade.
+            `NetCDFBase.from_xarray` classmethod façade.
         dataset: An `xarray.Dataset` instance.
         path: File path where the NetCDFBase will be written. If
             `None`, a temp `.nc` is created and cleaned up
@@ -1613,6 +1613,10 @@ def from_xarray(
         pyramids.base._errors.OptionalPackageDoesNotExist:
             If `xarray` is not installed.
         TypeError: If *dataset* is not an `xarray.Dataset`.
+
+    Warns:
+        UserWarning: The labels of a dimension neither rise nor fall all the way, which CF
+            requires. Only with a `path`, where they are written as they are.
 
     See Also:
         Interop.to_xarray: The inverse, which puts the CF `units` this reads into
@@ -1633,6 +1637,8 @@ def from_xarray(
         cleanup_temp = True
 
     mem_src = _build_multidim_from_xarray(dataset)
+    if not cleanup_temp:
+        warn_of_unordered(unordered_coordinates(mem_src.GetRootGroup()))
     _create_copy_to_netcdf(mem_src, path)
     mem_src = None
 
@@ -2558,7 +2564,6 @@ def _create_copy_to_netcdf(mem_src: gdal.Dataset, path: str) -> None:
     Raises:
         RuntimeError: When the GDAL netCDF writer returns no dataset.
     """
-    warn_of_unordered(unordered_coordinates(mem_src.GetRootGroup()))
     dst = gdal.GetDriverByName("netCDF").CreateCopy(path, mem_src, 0)
     if dst is None:
         raise RuntimeError(f"Failed to write NetCDF to {path}")
