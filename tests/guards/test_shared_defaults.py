@@ -28,12 +28,12 @@ pytestmark = pytest.mark.core
 _REPO = Path(__file__).resolve().parents[2]
 _SRC = _REPO / "src" / "pyramids"
 
-# Parameter -> the module that declares its default, the constant, and the different value the census runs with.
+# Parameter -> the module that declares its default, and the constant.
 _HOMES = {
-    "alpha": ("pyramids.base._timeseries", "DEFAULT_MANN_KENDALL_ALPHA", 0.01),
-    "period": ("pyramids.base._timeseries", "DEFAULT_HARMONIC_PERIOD", 360.0),
-    "azimuth": ("pyramids.base._terrain", "DEFAULT_HILLSHADE_AZIMUTH", 300.0),
-    "altitude": ("pyramids.base._terrain", "DEFAULT_HILLSHADE_ALTITUDE", 30.0),
+    "alpha": ("pyramids.base._timeseries", "DEFAULT_MANN_KENDALL_ALPHA"),
+    "period": ("pyramids.base._timeseries", "DEFAULT_HARMONIC_PERIOD"),
+    "azimuth": ("pyramids.base._terrain", "DEFAULT_HILLSHADE_AZIMUTH"),
+    "altitude": ("pyramids.base._terrain", "DEFAULT_HILLSHADE_ALTITUDE"),
 }
 
 # Runs in a new interpreter, because a default is read once, when its module is imported. It edits the source of the
@@ -91,17 +91,24 @@ print(json.dumps(found))
 
 def _default(parameter: str) -> float:
     """Return the shared default of `parameter`, read from its home."""
-    home, constant, _ = _HOMES[parameter]
+    home, constant = _HOMES[parameter]
     return getattr(importlib.import_module(home), constant)
+
+
+def _changed(parameter: str) -> float:
+    """Return the different default that the census gives `parameter`."""
+    return _default(parameter) + 1.0
 
 
 @pytest.fixture(scope="module")
 def census() -> list[tuple[str, str, str, float, str | None]]:
     """List what every layer offers once the four defaults differ, as `(parameter, layer, where, default, text)`."""
     edits: dict[str, list[tuple[str, str]]] = {}
-    for parameter, (home, constant, other) in _HOMES.items():
+    for parameter, (home, constant) in _HOMES.items():
         declaration = f"\n{constant} = {_default(parameter)!r}\n"
-        edits.setdefault(home, []).append((declaration, f"\n{constant} = {other!r}\n"))
+        edits.setdefault(home, []).append(
+            (declaration, f"\n{constant} = {_changed(parameter)!r}\n")
+        )
     completed = subprocess.run(
         [sys.executable, "-c", _CENSUS, json.dumps(edits), json.dumps(list(_HOMES))],
         env={
@@ -167,7 +174,7 @@ def test_no_layer_writes_a_shared_default_out():
         for path in sorted(_SRC.rglob("*.py"))
         for name, line in _written_out(path.read_text(encoding="utf-8"))
     ]
-    homes = {name: f"{home}.{constant}" for name, (home, constant, _) in _HOMES.items()}
+    homes = {name: f"{home}.{constant}" for name, (home, constant) in _HOMES.items()}
     assert not offenders, (
         f"these lines write a shared default out as a number: {offenders}. Import it from its home "
         f"instead: {homes}"
@@ -177,14 +184,14 @@ def test_no_layer_writes_a_shared_default_out():
 @pytest.mark.parametrize(
     "source",
     [
-        "def f(x, alpha: float = 0.05): ...",
-        "def f(x, *, alpha=0.05): ...",
-        "class C:\n    alpha: float = 0.05",
-        "alpha = 0.05",
-        "run(data, alpha=0.05)",
-        'parser.add_argument("--alpha", type=float, default=0.05)',
-        'Argument("--alpha", options={"type": float, "default": 0.05})',
-        'Parameter("alpha", "Float", 0.05, True, "Significance level.")',
+        "def f(x, alpha: float = VALUE): ...",
+        "def f(x, *, alpha=VALUE): ...",
+        "class C:\n    alpha: float = VALUE",
+        "alpha = VALUE",
+        "run(data, alpha=VALUE)",
+        'parser.add_argument("--alpha", type=float, default=VALUE)',
+        'Argument("--alpha", options={"type": float, "default": VALUE})',
+        'Parameter("alpha", "Float", VALUE, True, "Significance level.")',
     ],
     ids=[
         "positional",
@@ -201,17 +208,19 @@ def test_each_way_of_writing_a_default_out_is_found(source):
     """The scan sees every form in which a layer can declare a default.
 
     Args:
-        source: One declaration that repeats the significance level.
+        source: One declaration that repeats the significance level, written as `VALUE` here.
     """
+    source = source.replace("VALUE", repr(_default("alpha")))
     assert [name for name, _ in _written_out(source)] == ["alpha"]
 
 
 def test_the_scan_leaves_other_uses_alone():
     """The constant itself, another value for a parameter of that name, and the number elsewhere are no repeats."""
+    level = _default("alpha")
     source = (
         "def f(alpha: float = DEFAULT_MANN_KENDALL_ALPHA): ...\n"
-        "def add_basemap(alpha: float = 1.0): ...\n"
-        "def g(cell_size: float = 0.05): ...\n"
+        f"def add_basemap(alpha: float = {level + 1.0}): ...\n"
+        f"def g(cell_size: float = {level}): ...\n"
     )
     assert not _written_out(source)
 
@@ -233,7 +242,7 @@ def test_a_changed_default_reaches_every_layer(census, parameter, layers):
         parameter: The parameter whose default changed.
         layers: How many places offered the default when this guard landed.
     """
-    old, new = _default(parameter), _HOMES[parameter][2]
+    old, new = _default(parameter), _changed(parameter)
     rows = [row for row in census if row[0] == parameter]
     behind = [where for _, _, where, default, _ in rows if default == old]
     assert not behind, (
@@ -258,15 +267,39 @@ def test_the_help_of_a_flag_shows_its_default(census):
     assert not wrong, f"these help texts do not show the default of their flag: {wrong}"
 
 
-def test_the_significance_level_is_described_in_one_way(census):
-    """The three Mann-Kendall verbs give `--alpha` the same help text."""
+@pytest.mark.parametrize(
+    "parameter, verbs",
+    [
+        (
+            "alpha",
+            {
+                "collection analytics mann-kendall",
+                "nc calc mann-kendall",
+                "mesh analysis mann-kendall",
+            },
+        ),
+        ("period", {"collection analytics harmonic", "mesh analysis harmonic"}),
+    ],
+)
+def test_a_flag_with_one_meaning_is_described_in_one_way(census, parameter, verbs):
+    """The verbs on which a flag means the same give it the same help text.
+
+    `--period` of `nc calc harmonic` is left out: it is in the units of the dimension, not in days.
+
+    Args:
+        census: What every layer offers once the four defaults differ.
+        parameter: The parameter that the flag sets.
+        verbs: The verbs on which it means the same.
+    """
     texts = {
         where: text
         for name, layer, where, _, text in census
-        if (name, layer) == ("alpha", "cli")
+        if (name, layer) == (parameter, "cli") and where in verbs
     }
-    assert len(texts) == 3
-    assert len(set(texts.values())) == 1, f"--alpha is described differently: {texts}"
+    assert set(texts) == verbs
+    assert len(set(texts.values())) == 1, (
+        f"--{parameter} is described differently: {texts}"
+    )
 
 
 def test_the_docstrings_state_the_shared_defaults(census):
@@ -274,7 +307,7 @@ def test_the_docstrings_state_the_shared_defaults(census):
     silent = [
         f"{where} ({parameter} = {_default(parameter):g})"
         for parameter, layer, where, default, text in census
-        if (layer, default) == ("python", _HOMES[parameter][2])
+        if (layer, default) == ("python", _changed(parameter))
         and text
         and f"{_default(parameter):g}" not in text
     ]
