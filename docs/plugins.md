@@ -50,7 +50,7 @@ pip install "pyramids-lazy[parquet]"  # + the lazy vector path (adds dask-geopan
 from pyramids.dataset import Dataset
 
 # with pyramids-lazy installed, read_array returns a dask.array.Array instead of a NumPy array
-chunked = Dataset.read_file("big-raster.tif").read_array(chunks=(1, 2048, 2048))
+chunked = Dataset.read_file("big-raster.tif").io.read_array(chunks=(1, 2048, 2048))
 mean = chunked.mean().compute()   # the graph runs across Dask workers
 ```
 
