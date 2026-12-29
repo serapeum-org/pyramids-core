@@ -4609,3 +4609,88 @@ class TestMasksThatCameWithAFile:
         cells = Dataset.read_file(out).io.read_array(masked=True)
         assert cells.mask[30, 30]
         assert set(np.unique(cells.compressed()).tolist()) == {5}
+
+
+_REDUCED = ("min", "max", "sum", "mean")
+_NAN = float("nan")
+
+
+class TestSettledNoData:
+    """What a merge declares, and what the cells hold that no tile covers (#2115).
+
+    Every way to merge is asked the same questions, over tiles of counts below 9 that leave no
+    gap or one of two columns. The answers were read off the code before the marker, the fill
+    and the data type were settled in one place.
+    """
+
+    @staticmethod
+    def _tiles(folder, declared, packed, left):
+        """Two int16 tiles of 2 x 2 cells, the second one starting at `left`."""
+        paths = []
+        for name, cells, west in (
+            ("west.tif", [[1, 2], [3, 4]], 0),
+            ("east.tif", [[5, 6], [7, 8]], left),
+        ):
+            path = write_raster(
+                folder / name, np.array(cells, "int16"), (west, 2), nodata=declared
+            )
+            if packed:
+                raster = gdal.Open(path, gdal.GA_Update)
+                raster.GetRasterBand(1).SetScale(0.5)
+                raster.GetRasterBand(1).SetOffset(10.0)
+                raster = None
+            paths.append(path)
+        return paths
+
+    @pytest.mark.parametrize(
+        "method, packed, declared, asked, gapless, gapped, gap",
+        [
+            (method, packed, declared, asked, *answer)
+            for methods, packings, declared, asked, answer in (
+                (("first", "last"), (False, True), None, {}, (None, -9999, -9999)),
+                (("first", "last"), (False, True), -5, {}, (-5, -5, -5)),
+                (_REDUCED, (False, True), None, {}, (_NAN, _NAN, _NAN)),
+                (_REDUCED, (False,), -5, {}, (-5, -5, -5)),
+                (_REDUCED, (True,), -5, {}, (_NAN, _NAN, _NAN)),
+                (("count",), (False, True), None, {}, (None, None, 0)),
+                (("count",), (False, True), -5, {}, (None, None, 0)),
+                (("last", "max"), (True,), -5, {"no_data_value": -7}, (-7, -7, -7)),
+                (("last",), (False,), -5, {"no_data_value": None}, (None, None, -5)),
+                (("last",), (False,), None, {"no_data_value": None}, (None, None, 0)),
+                (("max",), (False,), -5, {"no_data_value": None}, (None, None, _NAN)),
+                (("last",), (False,), None, {"init": 30}, (None, 30, 30)),
+                (
+                    ("last",),
+                    (False,),
+                    -5,
+                    {"no_data_value": -7, "init": 30},
+                    (-7, -7, 30),
+                ),
+            )
+            for method in methods
+            for packed in packings
+        ],
+    )
+    def test_a_mosaic(
+        self, tmp_path, method, packed, declared, asked, gapless, gapped, gap
+    ):
+        """The marker of a mosaic without a gap, and the marker and fill of one with a gap."""
+        out = str(tmp_path / "out.tif")
+        for left, expected in ((2, gapless), (4, gapped)):
+            tiles = self._tiles(tmp_path, declared, packed, left)
+            merge_rasters(tiles, out, method=method, **asked)
+            mosaic = gdal.Open(out)
+            band = mosaic.GetRasterBand(1)
+            marker, cells = band.GetNoDataValue(), band.ReadAsArray()
+            band = mosaic = None
+            assert marker == pytest.approx(expected, nan_ok=True)
+        assert cells[:, 2:4] == pytest.approx(np.full((2, 2), gap), nan_ok=True)
+
+    @pytest.mark.parametrize("packed", [False, True])
+    @pytest.mark.parametrize("declared", [None, -5])
+    def test_a_stack(self, tmp_path, packed, declared):
+        """A stack has no uncovered cell, so it declares what its files do or nothing."""
+        files = self._tiles(tmp_path, declared, packed, 0)
+        stacked = stack_bands(files, path=tmp_path / "out.tif")
+        assert stacked.no_data_value == (declared, declared)
+        assert stacked.io.read_array(unpack=False).ravel().tolist() == [*range(1, 9)]
