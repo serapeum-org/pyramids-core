@@ -24,6 +24,10 @@ COLUMN_AXIS = "x"
 """The column dimension's name when nothing else names it. See `ROW_AXIS`."""
 
 
+# The rest of a key after its prefix: a name, which is as short as it can be, and a suffix.
+_DIMENSION_KEY = re.compile(r"([A-Za-z0-9_.-]+?)(?:_(DEF|VALUES))?$")
+
+
 def _strip_braces(value: str) -> str:
     """Extract the inner content of a braced string.
 
@@ -355,6 +359,109 @@ class ClassicDimensionInfo:
         return DimensionInfo.from_classic_metadata(self)
 
 
+def _split_dimension_key(key: str, prefix: str) -> tuple[str, str] | None:
+    """The dimension and the field that a metadata key is about.
+
+    Args:
+        key: The key, such as `NETCDF_DIM_time_DEF`.
+        prefix: What the keys of dimensions start with. Any text.
+
+    Returns:
+        tuple[str, str] | None: The name, with `"DEF"`, `"VALUES"`, or `"_root"` for a key that has
+        neither suffix. `None` for a key of something else, or one whose name is no name.
+
+    Examples:
+        - A key with a suffix, one without, and one of something else:
+            ```python
+            >>> from pyramids.netcdf.dimensions import _split_dimension_key
+            >>> _split_dimension_key("NETCDF_DIM_time_DEF", "NETCDF_DIM_")
+            ('time', 'DEF')
+            >>> _split_dimension_key("NETCDF_DIM_time", "NETCDF_DIM_")
+            ('time', '_root')
+            >>> _split_dimension_key("time#units", "NETCDF_DIM_") is None
+            True
+
+            ```
+    """
+    found = _DIMENSION_KEY.match(key[len(prefix) :]) if key.startswith(prefix) else None
+    return None if found is None else (found[1], found[2] or "_root")
+
+
+def _fields_by_dimension(
+    metadata: Mapping[str, str], prefix: str
+) -> dict[str, dict[str, str]]:
+    """The text that a metadata dictionary holds on each dimension, not read any further.
+
+    Args:
+        metadata: The metadata.
+        prefix: What the keys of dimensions start with.
+
+    Returns:
+        dict[str, dict[str, str]]: The fields of each dimension, under the names that
+        :func:`_split_dimension_key` gives. A dimension that is only listed, under the key
+        `<prefix>EXTRA`, has none.
+
+    Examples:
+        - One dimension is listed only, and the other has a definition:
+            ```python
+            >>> from pyramids.netcdf.dimensions import _fields_by_dimension
+            >>> _fields_by_dimension({"D_EXTRA": "{time}", "D_level_DEF": "{3,6}"}, "D_")
+            {'time': {}, 'level': {'DEF': '{3,6}'}}
+
+            ```
+    """
+    fields: dict[str, dict[str, str]] = {}
+    for key, value in metadata.items():
+        about = _split_dimension_key(key, prefix)
+        if about is None:
+            continue
+        name, field_name = about
+        if name.upper() == "EXTRA" and field_name == "_root":
+            for listed in _smart_split_csv(value):
+                fields.setdefault(listed, {})
+        else:
+            fields.setdefault(name, {})[field_name] = value
+    return fields
+
+
+def _dimension_of(name: str, fields: Mapping[str, str]) -> ClassicDimensionInfo:
+    """What the text on one dimension says.
+
+    The length is the first integer of the definition. Without one it is the number of values.
+
+    Args:
+        name: The dimension.
+        fields: Its fields, from :func:`_fields_by_dimension`.
+
+    Returns:
+        ClassicDimensionInfo: The dimension. What the text does not say is `None`.
+
+    Raises:
+        ValueError: The definition and the values give two lengths.
+
+    Examples:
+        - The length comes from the values when the definition is no number:
+            ```python
+            >>> from pyramids.netcdf.dimensions import _dimension_of
+            >>> one = _dimension_of("time", {"DEF": "{unlimited}", "VALUES": "{0,31}"})
+            >>> one.size, one.values, one.def_fields
+            (2, [0, 31], None)
+
+            ```
+    """
+    definition = tuple(
+        one for one in _parse_values_list(fields.get("DEF", "")) if isinstance(one, int)
+    )
+    values = _parse_values_list(fields.get("VALUES", ""))
+    return ClassicDimensionInfo(
+        name=name,
+        size=definition[0] if definition else len(values) or None,
+        values=values or None,
+        def_fields=definition or None,
+        raw=dict(fields),
+    )
+
+
 @dataclass
 class DimensionsIndex:
     """Index of netCDF dimensions parsed from GDAL metadata.
@@ -466,68 +573,8 @@ class DimensionsIndex:
 
                 ```
         """
-        # Gather candidate keys first
-        dim_names: set[str] = set()
-        buckets: dict[str, dict[str, str]] = {}
-
-        # Build a regex that respects the provided prefix
-        # Example: ^NETCDF_DIM_(<name>)(?:_(DEF|VALUES))?$ when prefix is default
-        _DIM_KEY_RE = re.compile(
-            rf"^{re.escape(prefix)}([A-Za-z0-9_.-]+?)(?:_(DEF|VALUES))?$"
-        )
-
-        for key, value in metadata.items():
-            if not key.startswith(prefix):
-                continue
-            m = _DIM_KEY_RE.match(key)
-            if not m:
-                # Keep unknown but prefixed keys under a synthetic "_misc" bucket
-                buckets.setdefault("_misc", {})[key] = value
-                continue
-            name, suffix = m.groups()
-
-            # Special case: EXTRA carries a comma-separated list of dim names
-            if name.upper() == "EXTRA" and suffix is None:
-                for nm in _smart_split_csv(value):
-                    if nm:
-                        dim_names.add(nm)
-                continue
-
-            # Normal dimension attributes (DEF/VALUES)
-            buckets.setdefault(name, {})[suffix or "_root"] = value
-            dim_names.add(name)
-
-        dims: dict[str, ClassicDimensionInfo] = {}
-        for name in sorted(dim_names):
-            raw_bucket = buckets.get(name, {})
-            # DEF may contain integers, often first item is size
-            def_fields: tuple[int, ...] | None = None
-            size: int | None = None
-            if "DEF" in raw_bucket:
-                def_list = _parse_values_list(raw_bucket["DEF"])
-                # Only keep integers in def_fields; ignore non-ints gracefully
-                ints = tuple(int(x) for x in def_list if isinstance(x, int))
-                def_fields = ints or None
-                if ints:
-                    size = ints[0]
-
-            # VALUES: keep as numbers/strings
-            values: list[str | Number] | None = None
-            if "VALUES" in raw_bucket:
-                values = _parse_values_list(raw_bucket["VALUES"]) or None
-                # If size wasn't in DEF, infer from VALUES length
-                if size is None and values is not None:
-                    size = len(values)
-
-            dims[name] = ClassicDimensionInfo(
-                name=name,
-                size=size,
-                values=values,
-                def_fields=def_fields,
-                raw=dict(raw_bucket),
-            )
-
-        return cls(dims)
+        fields = _fields_by_dimension(metadata, prefix)
+        return cls({name: _dimension_of(name, fields[name]) for name in sorted(fields)})
 
     @property
     def names(self) -> list[str]:
