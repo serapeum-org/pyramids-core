@@ -14,8 +14,7 @@ import numpy as np
 # is half a cell divided by the field's fastest cell, so a single QC spike -- or any
 # outlier -- sets the step for every parcel: a 50x50 field of 1 m/s with one 500 m/s cell
 # asked for 49,000 steps over a day, for parcels that never move faster than 1 m/s. This
-# bounds that the way `_AUTO_TILE_BYTES` above bounds `to_geodataframe`'s whole-array
-# read. Measured at the ceiling: one path is 20,001 vertices x 2 coords x 8 B = 313 KB,
+# bounds that. Measured at the ceiling: one path is 20,001 vertices x 2 coords x 8 B = 313 KB,
 # and the position history for the default 200 seeds is 61 MB, which `np.stack` then
 # copies once more before the geometries are built. That is the per-call peak the figure
 # is chosen against.
