@@ -1884,12 +1884,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _require_writable(self) -> None:
         """Refuse a dataset that the built-in writer cannot put in a file.
 
-        Checked before the file is created. GDAL finds out later, says `count[0] = 0 is invalid`,
-        and leaves a broken file behind.
+        Checked before the file is created. GDAL finds an empty dimension only later, says
+        `count[0] = 0 is invalid`, and leaves a broken file behind.
 
         Raises:
-            ValueError: The mesh has no nodes, a variable has no time steps, or two variables have
-                another number of them.
+            ValueError: The mesh has no nodes, a variable has no time steps, or the variables do not
+                share one number of time steps.
         """
         if self.n_node == 0:
             raise ValueError(

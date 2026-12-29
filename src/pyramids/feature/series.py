@@ -758,7 +758,8 @@ def _same_crs(a: Any, b: Any) -> bool:
     """Whether two declarations name one CRS: they are equal, or they have the same EPSG code.
 
     Neither test is enough alone. Two spellings of a code can order the axes differently, which makes
-    them unequal. And a CRS read from the text ESRI writes loses its code when it is written again.
+    them unequal. And a CRS read from the text ESRI writes can lose its code when it is written as
+    WKT again.
 
     Args:
         a: A WKT string or a CRS object.

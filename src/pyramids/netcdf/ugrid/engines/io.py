@@ -261,8 +261,8 @@ class _MeshIO(_MeshEngine):
                 that is not 1D. The latter two are raised before the output is opened, so a
                 refused write leaves no file behind.
             ValueError: If the built-in writer gets a mesh without nodes, such as the result of a
-                crop that misses the mesh; a variable without time steps; or variables that have
-                another number of them. No file is created.
+                crop that misses the mesh; a variable without time steps; or variables that do not
+                share one number of time steps. No file is created.
         """
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
