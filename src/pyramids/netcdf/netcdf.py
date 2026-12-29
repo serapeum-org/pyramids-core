@@ -8143,12 +8143,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         history = self._history_to_write()
         if history is not None:
             root_attrs["history"] = history
-        try:
-            crs_wkt = template.crs.to_wkt() if template.crs is not None else None
-        except AttributeError:
-            crs_wkt = None
-        if crs_wkt:
-            root_attrs["crs_wkt"] = crs_wkt
+        if template.crs:
+            root_attrs["crs_wkt"] = template.crs
         if template.epsg is not None:
             root_attrs["epsg"] = int(template.epsg)
         root_attrs["GeoTransform"] = " ".join(str(v) for v in template.geotransform)

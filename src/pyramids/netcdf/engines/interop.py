@@ -2681,17 +2681,17 @@ def _build_streaming_multidim(
     When `crs_wkt` is given, the x/y coordinates gain CF `axis`/`standard_name`/`units`
     attributes and a scalar CF grid-mapping variable (`crs` / `transverse_mercator` /
     ..., named by GDAL from the projection) is written and linked
-    from every data variable, so a CF reader can georeference the streamed file.
+    from every variable on both axes, so a CF reader can georeference the streamed file.
 
     Args:
         dataset: A freshly created netCDF multidim dataset.
         dims: Dimension name to length.
-        coords: Coordinate name to a ``(values, attrs)`` pair, or a
-            ``(values, attrs, encoding)`` triple whose encoding names the CF
-            ``units`` a decoded time axis is written back in; entries whose name
+        coords: Coordinate name to a `(values, attrs)` pair, or a
+            `(values, attrs, encoding)` triple whose encoding names the CF
+            `units` a decoded time axis is written back in; entries whose name
             is not a dimension are skipped.
-        var_specs: Variable name to a ``(dimension-name tuple, numpy dtype,
-            attrs)`` triple.
+        var_specs: Variable name to a `(dimension-name tuple, numpy dtype,
+            attrs)` triple.
         global_attrs: Root-group (global) attributes.
         crs_wkt: The dataset CRS as a WKT string, or None. Drives the CF coordinate
             attributes and the `grid_mapping` variable.
@@ -2751,7 +2751,16 @@ def _build_streaming_multidim(
         arrays[var_name] = md_arr
 
     if srs is not None:
-        _apply_grid_mapping(srs, arrays)
+        # Not the auxiliary arrays beside them, such as bounds on `(time, bnds)`.
+        on_the_map = {gdal.DIM_TYPE_HORIZONTAL_X, gdal.DIM_TYPE_HORIZONTAL_Y}
+        _apply_grid_mapping(
+            srs,
+            {
+                name: arrays[name]
+                for name, (var_dims, _dtype, _attrs) in var_specs.items()
+                if on_the_map <= {_dim_type(dim) for dim in var_dims}
+            },
+        )
 
     if global_attrs:
         write_global_attributes(root, dict(global_attrs))
