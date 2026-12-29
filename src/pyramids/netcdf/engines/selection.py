@@ -1356,9 +1356,9 @@ class _Selection(_Engine["NetCDFBase"]):
         # keywords' bands.
         #
         # Resolving against the original receiver rather than the progressively narrowed
-        # one is equivalent: `_subset_along_dim` copies `_band_dim_values_map` and replaces
-        # only its own dimension's entry, so cutting `time` leaves `pressure_level`'s
-        # coordinates exactly as they were, and a selector resolves to the same positions
+        # one is equivalent: `_subset_along_dim` cuts one axis of the band layout and leaves the
+        # others as they are, so cutting `time` leaves `pressure_level`'s coordinates exactly
+        # as they were, and a selector resolves to the same positions
         # either way. An earlier version of this hoisted only the name check, on the stated
         # grounds that a preceding cut could narrow the coordinates a label needs — which
         # is not something any cut does.

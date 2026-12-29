@@ -14401,22 +14401,22 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> NetCDF:
         """Build a :class:`NetCDF` from a NumPy array.
 
-        Declared with the engine's real parameters rather than ``*args,
-        **kwargs``. The bare form made an incompatible override invisible to
+        Declared with the engine's real parameters rather than `*args,
+        **kwargs`. The bare form made an incompatible override invisible to
         static checkers, which is how this constructor came to accept a
         different keyword set from its own base class unnoticed.
 
-        The return type is :class:`NetCDF`, not ``cls``: this always builds a
-        container regardless of the subtype it is invoked on. ``NetCDF`` adds
+        The return type is :class:`NetCDF`, not `cls`: this always builds a
+        container regardless of the subtype it is invoked on. `NetCDF` adds
         no public API over :class:`NetCDFBase`, so nothing is lost — but the
-        annotation now says so instead of implying ``cls`` is honoured.
+        annotation now says so instead of implying `cls` is honoured.
 
         Args:
             arr: The array to wrap. 2-D is `(rows, cols)`; the leading axes of
                 a 3-D+ array are the non-spatial dimensions described by
                 `dims`.
-            geo_ref: How the array maps to space — an affine ``geo`` transform,
-                or a ``top_left_corner`` + ``cell_size``, plus the ``epsg``.
+            geo_ref: How the array maps to space — an affine `geo` transform,
+                or a `top_left_corner` + `cell_size`, plus the `epsg`.
                 Required and keyword-only, exactly as on
                 :meth:`pyramids.dataset.Dataset.from_array`; that shared core
                 is what lets one caller build either class.
@@ -14430,25 +14430,27 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 (`.nc`, or its `.nc4` alias), and one naming another format
                 raises instead of writing netCDF bytes under a misleading name.
             variable_name: Name for the created variable. Defaults to
-                ``"data"``.
+                `"data"`.
             dims: Non-spatial (time / level / …) dimensions of a 3-D+ array.
                 Ignored for 2-D arrays.
             encoding: On-disk write options (chunking, compression); effective
                 only with a `path`.
             attrs: CF global attributes.
             spatial_names: `(row, column)` names for the two spatial dimensions.
-                `None` (default) names them `y` / `x`; a rebuild passes the source
+                `None` (default) names them `y` / `x`, or `yc` / `xc` where a
+                dimension in `dims` has that name; a rebuild passes the source
                 store's own so a result keeps `latitude` / `longitude` (#1180).
-                Two distinct non-empty strings, or a `ValueError`.
+                Two distinct non-empty strings that name no dimension of `dims`, or
+                a `ValueError`.
 
         Returns:
             NetCDF: The newly created store.
 
         Raises:
-            ValueError: `geo_ref` carries neither a ``geo`` nor a complete
-                ``top_left_corner`` + ``cell_size`` pair; `spatial_names` is not
-                two distinct non-empty strings; or `dims.attrs` is keyed by a
-                dimension this array does not have.
+            ValueError: `geo_ref` carries neither a `geo` nor a complete
+                `top_left_corner` + `cell_size` pair; `spatial_names` is not
+                two distinct non-empty strings, or names a dimension of `dims`; or
+                `dims.attrs` is keyed by a dimension this array does not have.
             DriverNotExistError: `path` has no extension, or one the driver
                 catalog does not know.
             FileFormatNotSupportedError: `path`'s extension names a driver
