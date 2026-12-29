@@ -155,7 +155,7 @@ Install: `pip install 'pyramids-lazy[parquet]'`.
 ## Build a one-row FC from a bbox — `from_bbox`
 
 `FeatureCollection.from_bbox((W, S, E, N), epsg=…)` is the shared
-primitive behind `Dataset.crop(bbox=…)`, `Dataset.read_array(bbox=…)`,
+primitive behind `Dataset.spatial.crop(bbox=…)`, `Dataset.io.read_array(bbox=…)`,
 and `DatasetCollection.crop(bbox=…)`. It returns a single-row FC whose
 only geometry is the rectangular polygon — convenient when you want to
 hand the same mask to multiple downstream operations, or when you need

@@ -56,7 +56,7 @@ classDiagram
     +vector_field()
   }
   class Cell
-  class Vectorize
+  class Vector
   class COG
 
   RasterBase <|-- Dataset
@@ -67,7 +67,7 @@ classDiagram
   _Engine <|-- Analysis
   _Engine <|-- Glyph
   _Engine <|-- Cell
-  _Engine <|-- Vectorize
+  _Engine <|-- Vector
   _Engine <|-- COG
   Dataset *-- IO : ds.io
   Dataset *-- Spatial : ds.spatial
@@ -75,7 +75,7 @@ classDiagram
   Dataset *-- Analysis : ds.analysis
   Dataset *-- Glyph : ds.glyph
   Dataset *-- Cell : ds.cell
-  Dataset *-- Vectorize : ds.vectorize
+  Dataset *-- Vector : ds.vector
   Dataset *-- COG : ds.cog
 ```
 
@@ -231,8 +231,8 @@ sequenceDiagram
   participant U as User
   participant DS as Dataset
   participant SP as Spatial (ds.spatial)
-  U->>DS: ds.crop(mask)
-  DS->>SP: spatial.crop(mask) (facade)
+  U->>DS: ds.spatial.crop(mask)
+  DS->>SP: spatial.crop(mask)
   SP->>DS: read_array · build dst MEM
   SP-->>DS: cropped Dataset
   DS-->>U: cropped Dataset
@@ -246,7 +246,7 @@ sequenceDiagram
   participant DS as Dataset
   participant IO as IO (ds.io)
   participant CG as COG (ds.cog)
-  U->>DS: ds.to_file("out.tif")
+  U->>DS: ds.io.to_file("out.tif")
   DS->>IO: io.to_file(...)
   IO-->>U: out.tif
   U->>DS: ds.cog.to_cog("out.tif", compression="zstd")
@@ -292,7 +292,7 @@ sequenceDiagram
   participant U as User
   participant DS as Dataset
   participant SP as Spatial (ds.spatial)
-  U->>DS: ds.to_crs(3857, maintain_alignment=True)
+  U->>DS: ds.spatial.to_crs(3857, maintain_alignment=True)
   DS->>SP: _reproject_with_ReprojectImage
   SP->>SP: reproject one-pixel X-step + one-pixel Y-step
   SP->>SP: build dst (cols, rows, geo from x_spacing, y_spacing)
@@ -516,7 +516,7 @@ classDiagram
         +get_cell_coords · cell_area
         +rowcol · xy
     }
-    class engines_Vectorize {
+    class engines_Vector {
         +to_geodataframe · translate
         +cluster · to_polygons
     }
@@ -557,7 +557,7 @@ classDiagram
     dataset_Dataset *-- engines_Analysis : ds.analysis
     dataset_Dataset *-- engines_Glyph : ds.glyph
     dataset_Dataset *-- engines_Cell : ds.cell
-    dataset_Dataset *-- engines_Vectorize : ds.vectorize
+    dataset_Dataset *-- engines_Vector : ds.vector
     dataset_Dataset *-- engines_COG : ds.cog
 
     %% other relations

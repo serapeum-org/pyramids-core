@@ -56,7 +56,7 @@ mutually exclusive.
 
 ## Lazy reads — `chunks=…`
 
-`Dataset.read_array(chunks=…)` opts in to a lazy `dask.array.Array`
+`Dataset.io.read_array(chunks=…)` opts in to a lazy `dask.array.Array`
 rather than the default eager `numpy.ndarray`. The same switch powers
 every per-pixel op (`focal_*`, `slope`, `aspect`, `hillshade`,
 `focal_apply`). `chunks=None` (the default) preserves the legacy
@@ -66,12 +66,12 @@ numpy path and does not import dask.
 from pyramids.dataset import Dataset
 
 ds = Dataset.read_file("big.tif")
-lazy = ds.read_array(chunks=(1, 1024, 1024))   # dask.array.Array
+lazy = ds.io.read_array(chunks=(1, 1024, 1024))   # dask.array.Array
 lazy.mean(axis=(1, 2)).compute()
 ```
 
 See [Lazy rasters](../../tutorials/lazy/lazy-raster.md) for chunk-size rules,
-locks, `Dataset.to_zarr` / `from_zarr`, and parallel Zarr writes.
+locks, `Dataset.io.to_zarr` / `Dataset.from_zarr`, and parallel Zarr writes.
 
 Install: `pip install 'pyramids-lazy'`.
 

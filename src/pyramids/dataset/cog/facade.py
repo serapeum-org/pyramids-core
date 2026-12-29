@@ -412,17 +412,17 @@ def write_cog(
 
     Thin convenience facade over
     :meth:`pyramids.dataset.engines.cog.COG.to_cog`. It accepts a wider
-    range of inputs (NumPy array, a labeled ``DataArray``, ``gdal.Dataset``,
+    range of inputs (NumPy array, a labeled `DataArray`, `gdal.Dataset`,
     path, or :class:`~pyramids.dataset.Dataset`), normalises them into a
     :class:`~pyramids.dataset.Dataset`, then **delegates the entire write
-    to ``to_cog``** — which owns all COG policy: the house defaults
-    (DEFLATE, 512px tiles, ``BIGTIFF=IF_SAFER``, ``NUM_THREADS=ALL_CPUS``,
-    embedded statistics), the dtype-aware predictor (``2`` for integer,
-    ``3`` for float), the dtype-aware default overview resampling
-    (``mode`` for categorical, ``average`` for continuous), and the
-    ``STATISTICS`` retry. Because policy lives in one place, ``write_cog``
-    and a direct ``ds.to_cog(...)`` produce identical output for identical
-    input. Any caller-supplied ``options`` are forwarded as ``extra`` and
+    to `to_cog`** — which owns all COG policy: the house defaults
+    (DEFLATE, 512px tiles, `BIGTIFF=IF_SAFER`, `NUM_THREADS=ALL_CPUS`,
+    embedded statistics), the dtype-aware predictor (`2` for integer,
+    `3` for float), the dtype-aware default overview resampling
+    (`mode` for categorical, `average` for continuous), and the
+    `STATISTICS` retry. Because policy lives in one place, `write_cog`
+    and a direct `ds.cog.to_cog(...)` produce identical output for identical
+    input. Any caller-supplied `options` are forwarded as `extra` and
     override the defaults. By default the result is round-tripped through
     :func:`pyramids.dataset.cog.validate.validate`.
 
@@ -431,12 +431,12 @@ def write_cog(
 
             - :class:`~pyramids.dataset.Dataset` — used directly.
             - :class:`osgeo.gdal.Dataset` — wrapped in a :class:`Dataset`.
-            - :class:`numpy.ndarray` — requires ``crs`` and ``transform``.
-            - a labeled ``DataArray`` — geotransform is derived from the
-              spatial coordinates; CRS from ``crs`` / DataArray metadata.
+            - :class:`numpy.ndarray` — requires `crs` and `transform`.
+            - a labeled `DataArray` — geotransform is derived from the
+              spatial coordinates; CRS from `crs` / DataArray metadata.
             - :class:`str` / :class:`~pathlib.Path` — an existing raster.
         output: Destination path. The parent directory must exist.
-        crs: CRS for the NumPy-array form (EPSG int, ``"EPSG:XXXX"``, WKT,
+        crs: CRS for the NumPy-array form (EPSG int, `"EPSG:XXXX"`, WKT,
             or PROJ string). Also used as a fallback for DataArrays.
         transform: 6-tuple GDAL geotransform; required for the array form.
         nodata: NoData scalar. For an array input it is passed to array
@@ -445,21 +445,21 @@ def write_cog(
             never mutated.
         options: Caller overrides merged on top of
             :data:`PYRAMIDS_COG_DEFAULTS`. Keys are GDAL COG driver
-            options (validated downstream). When ``PREDICTOR`` is absent it
+            options (validated downstream). When `PREDICTOR` is absent it
             is auto-resolved from the raster dtype.
-        validate: When ``True`` (default), validate the written file and
+        validate: When `True` (default), validate the written file and
             raise :class:`RuntimeError` if it is not a valid COG.
         strict: Promote validation warnings to errors.
 
     Returns:
-        A ``(output_path, report)`` tuple. ``report`` is a
+        A `(output_path, report)` tuple. `report` is a
         :class:`~pyramids.dataset.cog.validate.ValidationReport` when
-        ``validate`` is ``True``, otherwise ``None``.
+        `validate` is `True`, otherwise `None`.
 
     Raises:
-        ValueError: Required ``crs``/``transform`` missing for an array.
-        TypeError: ``data`` is an unsupported type.
-        RuntimeError: ``validate`` is ``True`` and the file failed COG
+        ValueError: Required `crs`/`transform` missing for an array.
+        TypeError: `data` is an unsupported type.
+        RuntimeError: `validate` is `True` and the file failed COG
             validation.
 
     Examples:

@@ -1,10 +1,7 @@
 # Geometry Helpers
 
-Pure functions for building and inspecting shapely geometries. These
-sit on `pyramids.feature.geometry` and are re-exposed as
-`FeatureCollection` static methods for convenience (e.g.
-`FeatureCollection.create_polygon` is a thin delegate to
-`pyramids.feature.geometry.create_polygon`).
+Pure functions for building and inspecting shapely geometries. Import
+them from `pyramids.feature.geometry`.
 
 ## Factories
 

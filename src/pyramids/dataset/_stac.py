@@ -4084,7 +4084,7 @@ def to_stac_item(
             ...         top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326
             ...     ),
             ... )
-            >>> item = ds.to_stac_item("scene-1", asset_href="s3://b/scene.tif")  # doctest: +SKIP
+            >>> item = ds.io.to_stac_item("scene-1", asset_href="s3://b/scene.tif")  # doctest: +SKIP
             >>> item["properties"]["proj:code"]  # doctest: +SKIP
             'EPSG:4326'
 

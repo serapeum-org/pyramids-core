@@ -13,8 +13,8 @@ version core speaks and lists its capabilities. A backend declares that version 
 optional operations are looked up by name, and a missing backend raises. The rules of every seam are
 recorded in `pyramids.base._driver_discovery.PLUGIN_CONTRACTS`.
 
-`ComputeBackend` lists the operations that go through this seam. `Dataset.read_array(chunks=)` and
-`DatasetCollection.data` are among them, so they need the backend even where dask is installed.
+`ComputeBackend` lists the operations that go through this seam. `Dataset.io.read_array(chunks=)`
+and `DatasetCollection.data` are among them, so they need the backend even where dask is installed.
 """
 
 from __future__ import annotations
@@ -207,11 +207,11 @@ class ComputeBackend(Protocol):
     def read_array_lazy(
         self, dataset: Any, *, chunks: Any, lock: Any = None, **kwargs: Any
     ) -> ArrayLike:
-        """Lazy dask-backed read of an MDArray cube *variable* (``NetCDFBase.read_array(chunks=)``).
+        """Lazy dask-backed read of an MDArray cube *variable* (`NetCDFBase.read_array(chunks=)`).
 
-        Reached from the ``NetCDFBase`` read path and the xarray/UGRID interop readers.
-        ``Dataset.read_array(chunks=)`` reads a classic raster band, not an MDArray variable, so it
-        routes through the separate duck-typed ``read_raster_array_lazy`` (see the class docstring),
+        Reached from the `NetCDFBase` read path and the xarray/UGRID interop readers.
+        `Dataset.io.read_array(chunks=)` reads a classic raster band, not an MDArray variable, so it
+        routes through the separate duck-typed `read_raster_array_lazy` (see the class docstring),
         **not** this method.
         """
         ...  # pragma: no cover - protocol

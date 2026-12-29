@@ -62,7 +62,7 @@ graph LR
         MeshDataset
         DatasetCollection
         FeatureCollection
-        subgraph Engines["Dataset engines (ds.io · ds.spatial · ds.bands · ds.analysis · ds.cell · ds.vectorize · ds.cog)"]
+        subgraph Engines["ds.io · spatial · bands · analysis · cell · vector · cog · georef · terrain · glyph"]
         end
         subgraph Plotting["Plotting layer — _plot_helpers.render_array · mesh_render · NetCDFPlot · Selectors / CoordinateSpec / FacetSpec · basemap"]
         end

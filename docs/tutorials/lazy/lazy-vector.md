@@ -222,9 +222,9 @@ correct guard. Typical user code doesn't need it: if you're working
 with lazy frames at all, you already have the extra installed and the
 direct import just works.
 
-## Interop with `Dataset.zonal_stats`
+## Interop with `Dataset.analysis.zonal_stats`
 
-The raster-side `Dataset.zonal_stats(fc)` currently expects an eager
+The raster-side `Dataset.analysis.zonal_stats(fc)` currently expects an eager
 `FeatureCollection`. Until a lazy path lands, call `.compute()` first:
 
 ```python

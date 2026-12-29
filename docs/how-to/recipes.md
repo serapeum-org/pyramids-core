@@ -8,7 +8,7 @@ Practical snippets for common tasks with pyramids.
 from pyramids.dataset import Dataset
 
 ds = Dataset.read_file("tests\\data\\geotiff\\dem.tif")
-arr = ds.read()
+arr = ds.io.read_array()
 print(arr.min(), arr.max(), arr.mean())
 ```
 
@@ -31,9 +31,8 @@ bbox = (xmin, ymin, xmax, ymax)
 src = "tests\\data\\geotiff\\dem.tif"
 
 ds = Dataset.read_file(src)
-# ds.crop_bbox is illustrative; see actual API for cropping/windowing
-# cropped = ds.crop_bbox(bbox)
-# cropped.io.to_file("dem_cropped.tif")
+cropped = ds.spatial.crop(bbox=bbox, epsg=4326)
+cropped.io.to_file("dem_cropped.tif")
 ```
 
 ## Read multiple rasters into a datacube

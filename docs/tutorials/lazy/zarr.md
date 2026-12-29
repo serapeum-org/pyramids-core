@@ -56,7 +56,7 @@ central index to serialize through.
 
 > All Zarr I/O needs the `[lazy]` extra (`zarr>=3`, `dask`, `fsspec`).
 
-### Single raster — `Dataset.to_zarr` / `from_zarr`
+### Single raster — `Dataset.io.to_zarr` / `Dataset.from_zarr`
 
 ```python
 import numpy as np
@@ -139,7 +139,7 @@ remote = Dataset.from_zarr("s3://my-bucket/scene.zarr", storage_options={"anon":
 
 - Zarr stores a large array as **many independently compressed chunk objects + JSON metadata**, which makes
   partial reads, parallel writes, and cloud access natural.
-- pyramids writes/reads Zarr v3 in GeoZarr layout: `Dataset.to_zarr` / `from_zarr` for single rasters,
+- pyramids writes/reads Zarr v3 in GeoZarr layout: `Dataset.io.to_zarr` / `Dataset.from_zarr` for single rasters,
   `DatasetCollection.to_zarr` / `from_zarr` for cubes, with append/region writes and multiscale overviews.
 - Reach for `to_zarr` when you want a real re-chunked cloud-optimized copy; reach for
   [kerchunk](kerchunk.md) when you want to virtualize existing files without copying.

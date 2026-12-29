@@ -355,7 +355,7 @@ of each.
 
 `to_dataframe()` hands the raster to pandas as one row per cell on a `(band, y, x)` `MultiIndex`
 with a single `values` column, and `from_dataframe()` rebuilds a raster from such a frame:
-`Dataset.from_dataframe(ds.to_dataframe(), crs=ds.epsg)` reproduces `ds`'s values, band
+`Dataset.from_dataframe(ds.io.to_dataframe(), crs=ds.epsg)` reproduces `ds`'s values, band
 count/order, grid and CRS. Gaps come back as `NaN` (pass `no_data_value=ds.no_data_value[0]` to
 restore a specific sentinel and dtype). This is the *coordinate-keyed*, geometry-free view for
 pandas analytics; for a geometry-per-cell

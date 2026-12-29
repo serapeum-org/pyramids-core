@@ -105,16 +105,16 @@ cube.io.to_zarr("cube.zarr")  # parallel, chunked write
 | I want to… | Call |
 |------------|------|
 | Open a raster / vector / NetCDF | `Dataset.read_file(p)` · `FeatureCollection.read_file(p)` · `NetCDF.read_file(p)` |
-| Read pixels to NumPy | `ds.read_array(band=0)` |
-| Reproject to another CRS | `ds.to_crs(4326)` |
-| Crop to a bbox / polygon | `ds.crop(bbox=..., epsg=...)` |
-| Align to a reference grid | `ds.align(reference_ds)` |
+| Read pixels to NumPy | `ds.io.read_array(band=0)` |
+| Reproject to another CRS | `ds.spatial.to_crs(4326)` |
+| Crop to a bbox / polygon | `ds.spatial.crop(bbox=..., epsg=...)` |
+| Align to a reference grid | `ds.spatial.align(reference_ds)` |
 | Mosaic tiles / stack bands | `pyramids.dataset.merge.merge_rasters(...)` / `stack_bands(...)` |
-| Write GeoTIFF / COG | `ds.to_file(p)` · `ds.cog.to_cog(p)` |
-| Zonal statistics | `ds.zonal_stats(feature_collection)` |
-| Rasterize / vectorize | `Dataset.from_features(fc, ...)` · `ds.to_geodataframe()` |
+| Write GeoTIFF / COG | `ds.io.to_file(p)` · `ds.cog.to_cog(p)` |
+| Zonal statistics | `ds.analysis.zonal_stats(feature_collection)` |
+| Rasterize / vectorize | `Dataset.from_features(fc, ...)` · `ds.vector.to_geodataframe()` |
 | Read from S3 / GS / Azure | `Dataset.read_file("s3://bucket/key.tif")` |
-| Lazy / Dask-backed read | `ds.read_array(chunks="auto")` |
+| Lazy / Dask-backed read | `ds.io.read_array(chunks="auto")` |
 | Read from a web service | `Dataset.from_wcs(...)` · `Dataset.from_wms(...)` · `FeatureCollection.from_wfs(...)` |
 
 ## Next steps

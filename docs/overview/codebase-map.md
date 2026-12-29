@@ -199,7 +199,7 @@ classDiagram
   class Bands
   class Analysis
   class Cell
-  class Vectorize
+  class Vector
   class COG
 
   RasterBase <|-- Dataset
@@ -209,14 +209,14 @@ classDiagram
   _Engine <|-- Bands
   _Engine <|-- Analysis
   _Engine <|-- Cell
-  _Engine <|-- Vectorize
+  _Engine <|-- Vector
   _Engine <|-- COG
   Dataset *-- "1" IO : ds.io
   Dataset *-- "1" Spatial : ds.spatial
   Dataset *-- "1" Bands : ds.bands
   Dataset *-- "1" Analysis : ds.analysis
   Dataset *-- "1" Cell : ds.cell
-  Dataset *-- "1" Vectorize : ds.vectorize
+  Dataset *-- "1" Vector : ds.vector
   Dataset *-- "1" COG : ds.cog
   DatasetCollection o-- "N" Dataset : per-timestep
   MeshDataset ..> Dataset : interpolate
