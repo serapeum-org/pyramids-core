@@ -16349,7 +16349,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-point-arrays"><a class="toclink" href="#pyramids-raster-import-point-arrays"><code>pyramids raster import point-arrays</code></a><a class="headerlink" href="#pyramids-raster-import-point-arrays" title="Permanent link">#</a></h4>
 <p>grid raw x/y/z columns of a CSV</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pyramids raster import point-arrays [-h] --x X --y Y --z Z [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--metric {planar,spherical}] [--max-distance MAX_DISTANCE] [--crs CRS] [--epsg EPSG] [--overwrite] csv output
 </code></pre></div>
 <table>
 <thead>
@@ -16422,6 +16422,16 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <td>output extent MINX MINY MAXX MAXY</td>
 </tr>
 <tr>
+<td><code>--metric</code></td>
+<td>optional</td>
+<td>how nearest measures distance: planar (default), or spherical for longitude and latitude</td>
+</tr>
+<tr>
+<td><code>--max-distance</code></td>
+<td>optional</td>
+<td>with --metric spherical, leave a pixel empty when no point is within this many metres</td>
+</tr>
+<tr>
 <td><code>--crs</code></td>
 <td>optional</td>
 <td>CRS to stamp on the output (label only)</td>
@@ -16440,7 +16450,7 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-raster-import-points"><a class="toclink" href="#pyramids-raster-import-points"><code>pyramids raster import points</code></a><a class="headerlink" href="#pyramids-raster-import-points" title="Permanent link">#</a></h4>
 <p>interpolate a point vector layer to a grid</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--epsg EPSG] [--overwrite] vector output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pyramids raster import points [-h] --value-column VALUE_COLUMN [--algorithm ALGORITHM] [--cell-size CELL_SIZE] [--width WIDTH] [--height HEIGHT] [--bbox MINX MINY MAXX MAXY] [--metric {planar,spherical}] [--max-distance MAX_DISTANCE] [--epsg EPSG] [--overwrite] vector output
 </code></pre></div>
 <table>
 <thead>
@@ -16501,6 +16511,16 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <td><code>--bbox</code></td>
 <td>optional</td>
 <td>output extent MINX MINY MAXX MAXY</td>
+</tr>
+<tr>
+<td><code>--metric</code></td>
+<td>optional</td>
+<td>how nearest measures distance: planar (default), or spherical for longitude and latitude</td>
+</tr>
+<tr>
+<td><code>--max-distance</code></td>
+<td>optional</td>
+<td>with --metric spherical, leave a pixel empty when no point is within this many metres</td>
 </tr>
 <tr>
 <td><code>--epsg</code></td>
