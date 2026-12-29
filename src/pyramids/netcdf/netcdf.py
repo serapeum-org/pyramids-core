@@ -3537,7 +3537,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         lon = None
         for name in _X_AXIS_VARIABLE_NAMES:
-            lon = self._read_variable(name)
+            lon = self._read_axis(name)
             if lon is not None:
                 break
 
@@ -3596,7 +3596,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         lat = None
         for name in _Y_AXIS_VARIABLE_NAMES:
-            lat = self._read_variable(name)
+            lat = self._read_axis(name)
             if lat is not None:
                 break
 
@@ -11355,6 +11355,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         return needs_x_flip(rg, md_arr)
 
+    def _read_axis(self, name: str) -> np.typing.NDArray | None:
+        """Read a coordinate of the grid by its name.
+
+        Args:
+            name: A name that such coordinates have, such as `longitude`.
+
+        Returns:
+            np.ndarray | None: Its values, or `None` when the store has none of that name, or a
+            single value without a dimension. That is the position of a station, and not an axis.
+        """
+        values = self._read_variable(name)
+        return None if values is None or np.ndim(values) == 0 else values
+
     def _read_variable(
         self,
         var: str,
@@ -12713,7 +12726,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # always an enumerable one.
         with gdal.quiet_errors():
             for name in candidates:
-                array = self._read_variable(name)
+                array = self._read_axis(name)
                 if array is not None:
                     values, found = np.asarray(array), name
                     break

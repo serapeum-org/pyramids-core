@@ -169,30 +169,48 @@ def test_a_scalar_is_no_data_variable(store):
     assert nc.copy().variable_names == nc.variable_names == ["v", "sensor/w"]
 
 
-def test_the_position_of_a_point_is_no_axis(tmp_path):
-    """A scalar `longitude` in degrees gives the copy no CRS that the file does not have."""
-    path = tmp_path / "point.nc"
+@pytest.fixture
+def station(tmp_path) -> Path:
+    """A grid in metres, with the position of a station beside it."""
+    path = tmp_path / "station.nc"
     dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = dataset.GetRootGroup()
     number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-    axes = [root.CreateDimension(n, None, None, k) for n, k in (("y", 3), ("x", 4))]
-    grid = root.CreateMDArray("v", axes, number)
-    grid.Write(np.arange(12.0).reshape(3, 4))
     text = gdal.ExtendedDataType.CreateString()
+    axes = []
+    for name, values in (("t", [0, 1]), ("y", [50, 40, 30]), ("x", [10, 20, 30, 40])):
+        axes.append(root.CreateDimension(name, None, None, len(values)))
+        root.CreateMDArray(name, axes[-1:], number).Write(np.array(values, float))
+    grid = root.CreateMDArray("v", axes, number)
+    grid.Write(np.arange(24.0).reshape(2, 3, 4))
     grid.CreateAttribute("coordinates", [], text).Write("latitude longitude")
     for name, unit in (("latitude", "degrees_north"), ("longitude", "degrees_east")):
         point = root.CreateMDArray(name, [], number)
         point.SetUnit(unit)
         point.CreateAttribute("standard_name", [], text).Write(name)
         point.Write(np.array(5.0))
-    del root, grid, point, axes, dataset
-    nc = NetCDF.read_file(path)
-    copy = nc.copy()
-    assert (copy.epsg, copy.crs) == (nc.epsg, nc.crs) == (None, "")
-    assert copy.geotransform == nc.geotransform
-    assert copy.metadata.variables.keys() == nc.metadata.variables.keys() == {"v"}
-    copy.to_file(tmp_path / "saved.nc")
-    assert _scalars(tmp_path / "saved.nc") == _scalars(path)
+    return path
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda nc, path: nc,
+        lambda nc, path: nc.copy(),
+        lambda nc, path: nc.isel(t=[0]),
+        lambda nc, path: nc.rename_dims(t="when"),
+        lambda nc, path: (nc.to_file(path), NetCDF.read_file(path))[1],
+    ],
+    ids=["the file", "copy", "isel", "rename_dims", "saved"],
+)
+def test_the_position_of_a_station_is_no_axis(make, station, tmp_path):
+    """A scalar `longitude` in degrees moves neither the grid nor its CRS."""
+    nc = make(NetCDF.read_file(station), tmp_path / "saved.nc")
+    assert (nc.epsg, nc.crs) == (None, "")
+    assert nc.x.tolist() == [10, 20, 30, 40]
+    assert nc.y.tolist() == [50, 40, 30]
+    assert nc.geotransform == (5.0, 10.0, 0, 55.0, 0, -10.0)
+    assert "longitude" not in nc.metadata.variables
 
 
 def test_a_variable_can_take_the_name_of_a_scalar(tmp_path):
