@@ -17,7 +17,7 @@ The second case is real: `PNG` and `JP2OpenJPEG` are write-by-copy only, so a
 constructor that builds with `Create` — `Dataset.from_array`,
 `Dataset.create_empty` — cannot produce them. That is the *default* gate, not
 the whole story: the package has as many write paths that go through
-`CreateCopy` or `gdal.Translate` (`Dataset.copy`, `Dataset.to_file`,
+`CreateCopy` or `gdal.Translate` (`Dataset.copy`, `Dataset.io.to_file`,
 `Vectorize.translate`, `Bands.change_no_data_value`, `Terrain.to_terrain_rgb`), and
 those copy a copy-only format perfectly well. They pass `for_copy=True` to
 skip the `Create` check while keeping the extension lookup and its
