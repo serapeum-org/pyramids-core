@@ -485,7 +485,8 @@ def test_a_dotted_operation_path_is_resolved_in_one_place():
 
 
 _ARCHIVE_SUFFIX = re.compile(r"\.?(zip|tar|tgz|gz|tar\.gz)")
-_CLOUD_OPTION = re.compile(r"(AWS|GS|AZURE)_[A-Z_]*[A-Z]")
+_CLOUD_OPTION = re.compile(r"(AWS|GS|AZURE)_[A-Z0-9_]*[A-Z0-9]")
+_EDGE = re.compile(r"max|min|[lu][lr][xy]")
 _UTC_PATTERN = re.compile(r"%Y-%m-%dT%H:%M:%S\S*")
 
 
@@ -625,7 +626,7 @@ def _inverts_a_geotransform(node: ast.AST) -> bool:
 
 
 def _sizes_an_extent(node: ast.AST) -> bool:
-    """Match `round((xmax - xmin) / size)`, and the same with `ceil` or `floor`."""
+    """Match `round((xmax - xmin) / size)`, also with `ceil` or `floor`, or with corners such as `lrx - ulx`."""
     division = (
         node.args[0]
         if isinstance(node, ast.Call)
@@ -640,8 +641,7 @@ def _sizes_an_extent(node: ast.AST) -> bool:
         isinstance(span, ast.BinOp)
         and isinstance(division.op, ast.Div)
         and isinstance(span.op, ast.Sub)
-        and "max" in (_name(span.left) or "")
-        and "min" in (_name(span.right) or "")
+        and all(_EDGE.search(_name(end) or "") for end in (span.left, span.right))
     )
 
 
@@ -687,15 +687,11 @@ def _reads_an_alternate(node: ast.AST) -> bool:
 
 
 def _tells_a_2d_box_from_a_3d_one(node: ast.AST) -> bool:
-    """Match a membership test of a length in `(4, 6)`."""
-    return (
-        isinstance(node, ast.Compare)
-        and isinstance(node.left, ast.Call)
-        and _name(node.left.func) == "len"
-        and any(
-            {getattr(item, "value", None) for item in ast.walk(right)} >= {4, 6}
-            for right in node.comparators
-        )
+    """Match a membership test in `(4, 6)`, the two lengths a STAC bbox may have."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(right, (ast.Tuple, ast.List, ast.Set))
+        and {getattr(item, "value", None) for item in right.elts} == {4, 6}
+        for right in node.comparators
     )
 
 
@@ -1105,6 +1101,11 @@ class TestTheChecksCanFail:
                 'raise ValueError("AWS_REGION is not set")',
             ),
             (
+                _names_a_cloud_option,
+                'gdal.SetConfigOption("AWS_S3_ENDPOINT", host)',
+                'prefix = "AWS_"',
+            ),
+            (
                 _inverts_a_geotransform,
                 "inverse = gdal.InvGeoTransform(geo)",
                 "inverse = transform.inverse()",
@@ -1118,6 +1119,11 @@ class TestTheChecksCanFail:
                 _sizes_an_extent,
                 "rows = max(1, round((ymax - ymin) / size))",
                 "centre = round((ymax + ymin) / 2)",
+            ),
+            (
+                _sizes_an_extent,
+                "cols = int(np.round(abs(lrx - ulx) / x_res))",
+                "column = math.floor((maxx - origin_x) / tile_span)",
             ),
             (
                 _joins_a_mapping,
@@ -1153,6 +1159,11 @@ class TestTheChecksCanFail:
                 _tells_a_2d_box_from_a_3d_one,
                 "bad = len(bbox) not in (4, 6)",
                 "bad = len(bbox) != 4",
+            ),
+            (
+                _tells_a_2d_box_from_a_3d_one,
+                "bad = n not in (4, 6)",
+                "even = n in (2, 4)",
             ),
             (
                 _lists_archive_suffixes,
