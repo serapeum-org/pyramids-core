@@ -1018,15 +1018,19 @@ class _Selection(_Engine["NetCDFBase"]):
         result = nc
         for dim_name, dim_indices in resolved:
             result = _subset_along_dim(result, dim_name, dim_indices)
-        if drop:
+        if drop and scalar_dims:
             # Match xarray: drop only the axes a *scalar* selector collapsed. A length-one
             # `list` or `slice` keeps its axis there, and a pre-existing length-one band dim
             # the call never indexed is kept too — so this is neither a blanket `squeeze()`
             # nor a drop-every-length-one rule (#1193). A scalar always resolves to one
             # index, so each squeezed axis is length one by construction.
-            for dim_name in scalar_dims:
-                if dim_name in result._band_dim_names:
-                    result = result.squeeze(dim_name)
+            # A dimension used twice keeps its second axis, which was not cut, with its labels.
+            uncut = {name: nc._band_dim_values_map.get(name) for name in scalar_dims}
+            result = _without_axes(
+                result,
+                [nc._band_dim_names.index(name) for name in scalar_dims],
+                {**result._band_dim_values_map, **uncut},
+            )
         return result
 
     def sel(
@@ -2022,25 +2026,17 @@ class _Selection(_Engine["NetCDFBase"]):
                     f"squeeze() drops a dimension of length one, and {dim!r} has "
                     f"length {length}. Select one step first with isel({dim}=[0])."
                 )
-            gone = {dim}
-        else:
-            gone = {name for name, size in zip(names, sizes) if size == 1}
+        gone = [
+            axis
+            for axis, (name, size) in enumerate(zip(names, sizes))
+            if size == 1 and dim in (None, name)
+        ]
         if not gone:
             # Nothing to drop: reading and rebuilding every band would copy the whole cube
             # for a call that changes nothing, and would mark the result as rebuilt in
             # memory, forfeiting its lazy read. xarray's squeeze is a free view here.
             return _rewrapped(nc)
-        values_map = {
-            name: stamps
-            for name, stamps in nc._band_dim_values_map.items()
-            if name not in gone
-        }
-        return _relabelled(
-            nc,
-            tuple(name for name in names if name not in gone),
-            tuple(size for name, size in zip(names, sizes) if name not in gone),
-            values_map,
-        )
+        return _without_axes(nc, gone, nc._band_dim_values_map)
 
     def expand_dims(self, dim: str, value: Any = None) -> NetCDFBase:
         """Add a band dimension of length one, outermost.
@@ -7736,9 +7732,15 @@ def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
         # would copy the whole store. It must still be a *fresh* wrapper rather than `nc`, so
         # that the result is an object of its own, as it is when something was dropped.
         return _rewrapped_container(nc)
-    return _cut_container_along(
-        nc, [(name, [0], True) for name in gone], sizes, "squeeze"
-    )
+    result = nc
+    while gone:
+        result = _cut_container_along(
+            result, [(name, [0], True) for name in gone], sizes, "squeeze"
+        )
+        # A dimension that a variable uses twice has another axis to drop.
+        left = _gridded_band_dimensions(result, "squeeze")
+        gone = [name for name in gone if name in left]
+    return result
 
 
 def _container_isel(
@@ -9848,6 +9850,36 @@ def _relabelled(
         result._band_count,
     )
     return result
+
+
+def _without_axes(
+    nc: NetCDFBase, gone: Sequence[int], labels: Mapping[str, Any]
+) -> NetCDFBase:
+    """`nc` without some of its band axes, each of length one.
+
+    By position, since a variable may use a dimension twice, as a kernel on `(time, level, level)`.
+
+    Args:
+        nc: The variable.
+        gone: The indices of the axes to remove.
+        labels: The coordinates of each dimension. An axis of another length has none.
+
+    Returns:
+        NetCDFBase: The variable on the other axes, a new one also when `gone` is empty.
+    """
+    axes = [
+        (name, size)
+        for axis, (name, size) in enumerate(zip(nc._band_dim_names, nc._band_dim_sizes))
+        if axis not in gone
+    ]
+    values_map = {}
+    for name, size in axes:
+        stamps = labels.get(name)
+        fits = stamps is not None and len(stamps) == size
+        values_map[name] = stamps if fits else None
+    return _relabelled(
+        nc, tuple(name for name, _ in axes), tuple(size for _, size in axes), values_map
+    )
 
 
 def _declared_band_sizes(nc: NetCDFBase, known: list[str]) -> dict[str, int]:

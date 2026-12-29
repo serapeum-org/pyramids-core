@@ -1081,6 +1081,30 @@ def _gate_min_count(out: Any, data: Any, axis: int, min_count: int, fill: Any) -
     return np.where(valid_count < min_count, fill, out)
 
 
+def other_axes(band_names: Sequence[str], axis: int) -> list[str]:
+    """The names of every axis but one.
+
+    By position, since a variable may use a dimension twice, as a kernel on `(time, level, level)`.
+
+    Args:
+        band_names: The names, in storage order.
+        axis: The index of the axis left out.
+
+    Returns:
+        list[str]: The other names.
+
+    Examples:
+        - One `level` axis is left out, and the other stays:
+            ```python
+            >>> from pyramids.base._reductions import other_axes
+            >>> other_axes(["time", "level", "level"], 1)
+            ['time', 'level']
+
+            ```
+    """
+    return [name for index, name in enumerate(band_names) if index != axis]
+
+
 def reduce_axis(
     arr: Any,
     axis: int,
@@ -1492,7 +1516,7 @@ def reduce_variable_array(
     """
     if group_positions is None:
         new_arr = reduce_axis(arr, axis, how, skipna, ndv, q, min_count)
-        new_band_names = [name for name in band_names if name != dim]
+        new_band_names = other_axes(band_names, axis)
         new_values_map = {name: values_map.get(name) for name in new_band_names}
     else:
         covered = sum(len(positions) for positions in group_positions)

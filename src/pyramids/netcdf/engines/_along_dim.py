@@ -37,6 +37,7 @@ from pyramids.base._reductions import (
     cumprod_axis,
     cumsum_axis,
     diff_axis,
+    other_axes,
     reduce_axis,
     reduce_variable_array,
     rolling_axis,
@@ -726,7 +727,7 @@ class _Extremum(_AlongDim):
         else:
             values = np.where(missing, np.nan, labels[positions])
             result_ndv = np.nan
-        kept = [name for name in band_names if name != dim]
+        kept = other_axes(band_names, axis)
         return _Applied(
             values, kept, {name: values_map.get(name) for name in kept}, result_ndv
         )
@@ -1398,7 +1399,7 @@ class _Integrate(_AlongDim):
         # so a sentinel of `0.0` must not claim it. The refill stays at this call site.
         fill: Any = np.nan if ndv is None or _is_zero_sentinel(ndv) else ndv
         values = np.where(np.isnan(integral), fill, integral)
-        remaining = [name for name in band_names if name != dim]
+        remaining = other_axes(band_names, axis)
         kept = {name: values_map[name] for name in remaining}
         return _Applied(np.asarray(values), remaining, kept, fill)
 
@@ -1505,7 +1506,7 @@ class _PolyFit(_AlongDim):
         )
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         # Integers, as xarray stamps its own `degree` axis (int64): a power is a count, and a
         # float stamp reads oddly in `sel(degree=2)`.
         kept[self.coord_name] = list(range(self.deg, -1, -1))
@@ -1647,7 +1648,7 @@ class _CurveFit(_AlongDim):
         values = np.moveaxis(shaped, 0, axis)
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         # Positional stamps, and `-1` for the residual so `sel(param=-1)` reaches it by a value
         # that cannot collide with a parameter's index. First, not last, to keep the axis
         # ascending.
@@ -1708,7 +1709,7 @@ class _MannKendall(_AlongDim):
         values = np.stack([tau, p_value, direction, sens], axis=axis)
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         kept[self.coord_name] = list(range(4))
         return _Applied(np.asarray(values), names, kept, np.nan)
 
@@ -1762,7 +1763,7 @@ class _Harmonic(_AlongDim):
         )
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         kept[self.coord_name] = list(range(2 * self.n_harmonics + 1))
         return _Applied(np.asarray(bands), names, kept, np.nan)
 
@@ -1989,8 +1990,9 @@ class _TakeSteps(_AlongDim):
             selected = [coords[index] for index in self.kept]
         if self.squeeze:
             values = np.squeeze(values, axis=axis)
-            band_names = [name for name in band_names if name != dim]
-            values_map.pop(dim, None)
+            band_names = other_axes(band_names, axis)
+            if dim not in band_names:
+                values_map.pop(dim, None)
         else:
             values_map[dim] = selected
         return _Applied(values, band_names, values_map, ndv)
