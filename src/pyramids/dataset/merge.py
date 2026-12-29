@@ -1967,8 +1967,8 @@ def merge_rasters(
             Source pixels matching this value are ignored — both when building
             the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
             union grid (the reduction methods, likewise). For a packed source it
-            is the stored count, not the value. An infinity skips the infinite cells of a
-            floating raster, whichever `method` is asked for. It is an **override**,
+            is the stored count, not the value. In a floating raster it can be an infinity, which
+            skips the cells that hold that same one. It is an **override**,
             applied to every source alike, and it *replaces* each source's own
             declaration rather than adding to it: over tiles declaring `-9999`
             and `-32768`, `n=-9999` composites the second tile's holes as
