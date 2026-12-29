@@ -8779,6 +8779,16 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong>A count or a delay below 1 is refused with a <code>ValueError</code>.</strong> Three of these used to pass without an error, so check
+code that computes the value (<a href="https://github.com/serapeum-org/pyramids-core/issues/2098">#2098</a>):</p>
+<ul>
+<li><code>ds.cog.preview(max_size=-1)</code>, and <code>pyramids raster advanced preview --max-size -1</code>, read the raster at its full
+  size. Pass a <code>max_size</code> of at least the longer edge of the raster for that.</li>
+<li><code>animate(interval=0)</code>, on a raster, a cube, a collection or a mesh, gave an animation. Saving it failed, unless
+  <code>anim.save</code> was given an <code>fps</code>. Pass <code>interval=1</code> for the shortest delay, or leave it out when you pass an <code>fps</code>.</li>
+<li><code>to_stac_item</code> with <code>histogram_bins=-1</code> left out the histogram, with a warning that the band has no value range.</li>
+</ul>
+<p><code>get_histogram(bins=0)</code> and <code>preview(max_size=0)</code> already failed, with a <code>ZeroDivisionError</code>.</p>
 <p><strong><code>to_stac_item</code> publishes a different <code>bbox</code> for some rasters.</strong> Items of rasters at the 180 degree meridian could
 claim to cover almost the whole globe. The item of a global raster that starts at another meridian, such as a grid from
 0 to 360 or one in EPSG:3832, had a box of zero width, and the box of a world map in Equal Earth (EPSG:8857) held a
