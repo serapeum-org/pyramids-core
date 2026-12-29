@@ -50,7 +50,7 @@ from pyramids.base._optional_deps import (
     import_pystac_client,
 )
 from pyramids.dataset.stac_options import SearchCriteria
-from pyramids.stac._clients import resolved_client
+from pyramids.stac._clients import malformed_query_as_value_error, resolved_client
 from pyramids.stac.client import open_client
 
 _STAC_INSTALL_HINT = extra_hint(
@@ -224,7 +224,9 @@ def search_collections(
         ValueError: When the endpoint does not advertise the
             `COLLECTION_SEARCH` conformance class, or when `q` is given and it
             does not advertise `COLLECTION_SEARCH_FREE_TEXT`. Also when
-            `criteria` is given next to one of the keywords it stands for.
+            `criteria` is given next to one of the keywords it stands for, and
+            when `pystac-client` refuses an argument, such as a malformed
+            `datetime` or a `limit` of 0.
 
     Examples:
         - Find the elevation collections of a catalog (requires the `[stac]`
@@ -273,17 +275,18 @@ def search_collections(
                 "against it."
             )
 
-        result = client.collection_search(
-            q=q,
-            bbox=criteria.bbox,
-            datetime=criteria.datetime,
-            query=criteria.query,
-            filter=criteria.filter,
-            sortby=criteria.sortby,
-            fields=criteria.fields,
-            max_collections=max_collections,
-            limit=criteria.limit,
-        )
+        with malformed_query_as_value_error():
+            result = client.collection_search(
+                q=q,
+                bbox=criteria.bbox,
+                datetime=criteria.datetime,
+                query=criteria.query,
+                filter=criteria.filter,
+                sortby=criteria.sortby,
+                fields=criteria.fields,
+                max_collections=max_collections,
+                limit=criteria.limit,
+            )
         # Materialised inside the scope: `collections_as_dicts` is a generator
         # that pages at the API, so it must be drained before the session goes.
         matches = list(result.collections_as_dicts())

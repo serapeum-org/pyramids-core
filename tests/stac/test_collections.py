@@ -20,8 +20,10 @@ from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.stac._clients import close_client
 
 try:  # pragma: no cover - exercised by whether the [stac] extra is installed
+    from pystac_client import CollectionSearch
     from pystac_client.stac_api_io import StacApiIO
 except ImportError:  # pragma: no cover - same
+    CollectionSearch = None
     StacApiIO = None
 
 from pyramids.stac.collections import (
@@ -357,6 +359,84 @@ class TestSearchCollections:
         assert opened == {"url": "https://example.com/v1", "signer": "SIGNER"}, (
             f"URL/signer not forwarded to open_client: {opened}"
         )
+
+
+class _RefusingClient(_FakeClient):
+    """A client whose `collection_search` raises the given error."""
+
+    def __init__(self, error):
+        super().__init__(conforms=[_COLLECTION_SEARCH])
+        self.error = error
+
+    def collection_search(self, **kwargs):
+        """Raise the error the client was built with."""
+        raise self.error
+
+
+class _ServerError(Exception):
+    """A subclass of `Exception`, as `pystac_client.exceptions.APIError` is."""
+
+
+class TestRefusedQuery:
+    """`search_collections` reports a malformed query as `search` does (#2097)."""
+
+    def test_plain_exception_becomes_a_value_error(self):
+        """The message and the original error are both kept."""
+        original = Exception("invalid datetime component: yesterday")
+        client = _RefusingClient(original)
+        with pytest.raises(ValueError) as caught:
+            search_collections(client, datetime="yesterday")
+        assert str(caught.value) == (
+            "Invalid STAC query: invalid datetime component: yesterday"
+        )
+        assert caught.value.__cause__ is original
+
+    def test_any_other_error_is_left_alone(self):
+        """Only the exact type `Exception` is converted."""
+        error = _ServerError("503")
+        client = _RefusingClient(error)
+        with pytest.raises(_ServerError) as caught:
+            search_collections(client)
+        assert caught.value is error
+
+    def test_an_error_while_reading_the_results_is_left_alone(self):
+        """Reading the matches sends requests, so its errors are not about the query."""
+        client = _FakeClient(conforms=[_COLLECTION_SEARCH])
+        error = Exception("connection lost")
+
+        def lose_connection():
+            raise error
+
+        client.collection_search = lambda **kwargs: types.SimpleNamespace(
+            collections_as_dicts=lose_connection
+        )
+        with pytest.raises(Exception) as caught:
+            search_collections(client)
+        assert caught.value is error
+
+    @pytest.mark.stac
+    @pytest.mark.parametrize(
+        "criteria, message",
+        [
+            ({"datetime": "yesterday"}, "invalid datetime component: yesterday"),
+            ({"limit": 0}, "Invalid limit of 0"),
+        ],
+    )
+    def test_the_real_client_refuses_it(self, criteria, message):
+        """`pystac-client` refuses these while it builds the search.
+
+        Args:
+            criteria: The malformed keyword.
+            message: Part of what `pystac-client` says about it.
+        """
+        from pystac_client import ConformanceClasses
+
+        client = _FakeClient(conforms=[ConformanceClasses.COLLECTION_SEARCH])
+        client.collection_search = lambda **kwargs: CollectionSearch(
+            "https://stac.invalid/collections", **kwargs
+        )
+        with pytest.raises(ValueError, match=f"^Invalid STAC query: {message}"):
+            search_collections(client, **criteria)
 
 
 @pytest.mark.stac

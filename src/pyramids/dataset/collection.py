@@ -4386,7 +4386,8 @@ class DatasetCollection(CFHistoryMixin):
         Raises:
             TypeError: When `options` holds a name other than `align` or
                 `alternate`.
-            ValueError: When `units` is invalid, or the search yields no items.
+            ValueError: When `units`, `start_date` or `end_date` is invalid, or
+                the search yields no items.
         """
         kwargs: dict[str, Any] = {
             "collection": collection,

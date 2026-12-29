@@ -46,7 +46,11 @@ from pyramids.base._optional_deps import (
     import_pystac_client,
 )
 from pyramids.dataset.stac_options import SearchCriteria
-from pyramids.stac._clients import close_client, resolved_client
+from pyramids.stac._clients import (
+    close_client,
+    malformed_query_as_value_error,
+    resolved_client,
+)
 from pyramids.stac.client import open_client
 
 _STAC_INSTALL_HINT = extra_hint(
@@ -172,7 +176,8 @@ def item_search(
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
             class. Also when `criteria` is given next to one of the keywords it
-            stands for.
+            stands for, and when `pystac-client` refuses an argument, such as a
+            malformed `datetime` or a `limit` of 0.
 
     Examples:
         - Count the hits before deciding to download anything (requires the
@@ -217,19 +222,20 @@ def item_search(
         if intersects is not None and hasattr(intersects, "__geo_interface__"):
             intersects = intersects.__geo_interface__
 
-        search_object = client.search(
-            collections=collections,
-            ids=ids,
-            bbox=criteria.bbox,
-            intersects=intersects,
-            datetime=criteria.datetime,
-            query=criteria.query,
-            filter=criteria.filter,
-            sortby=criteria.sortby,
-            fields=criteria.fields,
-            max_items=max_items,
-            limit=criteria.limit,
-        )
+        with malformed_query_as_value_error():
+            search_object = client.search(
+                collections=collections,
+                ids=ids,
+                bbox=criteria.bbox,
+                intersects=intersects,
+                datetime=criteria.datetime,
+                query=criteria.query,
+                filter=criteria.filter,
+                sortby=criteria.sortby,
+                fields=criteria.fields,
+                max_items=max_items,
+                limit=criteria.limit,
+            )
         stack.pop_all()
     return search_object
 
@@ -284,7 +290,8 @@ def search(
             exclusive per the STAC API spec), or when a `filter` is given but
             the endpoint does not advertise the CQL2 `FILTER` conformance
             class. Also when `criteria` is given next to one of the keywords it
-            stands for.
+            stands for, and when `pystac-client` refuses an argument, such as a
+            malformed `datetime` or a `limit` of 0.
 
     Examples:
         - Search a collection over an AOI and time window, then build a cube

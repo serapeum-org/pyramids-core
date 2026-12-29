@@ -284,3 +284,56 @@ class TestFromPoint:
         with pytest.raises(TypeError, match="unexpected keyword argument 'aling'"):
             build(46.0, 11.0, **self._POINT, aling=False)
         assert searched == []
+
+    @pytest.mark.parametrize("build", [DatasetCollection.from_point, from_point])
+    @pytest.mark.parametrize("name", ["start_date", "end_date"])
+    @pytest.mark.parametrize(
+        "date", ["2021/06/01", "yesterday", " 2021-06-01", "2021-06-01 00:00:00", None]
+    )
+    def test_malformed_date_is_named_before_searching(
+        self, monkeypatch, build, name, date
+    ):
+        """The error names the date that is wrong, and no request is made (#2097).
+
+        Args:
+            build: The public classmethod, or the function behind it.
+            name: The argument that holds the malformed date.
+            date: The malformed date.
+        """
+        searched = []
+        monkeypatch.setattr(
+            _SEARCH_MOD, "search", lambda *args, **kwargs: searched.append(args)
+        )
+        with pytest.raises(ValueError) as caught:
+            build(46.0, 11.0, **{**self._POINT, name: date})
+        assert str(caught.value) == (
+            f"{name} must be YYYY-MM-DD or an RFC 3339 timestamp, got {date!r}"
+        )
+        assert searched == []
+
+    @pytest.mark.parametrize(
+        "start, end, expected",
+        [
+            ("2021", "2021-06", "2021/2021-06"),
+            ("..", "2021-06-10T12:00:00Z", "../2021-06-10T12:00:00Z"),
+            ("2021-06-01T00:00:00+02:00", "", "2021-06-01T00:00:00+02:00/"),
+        ],
+    )
+    def test_other_dates_still_reach_the_search(
+        self, monkeypatch, start, end, expected
+    ):
+        """A year, a month, a timestamp and an open end are searched as before.
+
+        Args:
+            start: The start date.
+            end: The end date.
+            expected: The range the search receives.
+        """
+        seen: dict = {}
+        monkeypatch.setattr(
+            _SEARCH_MOD, "search", lambda *args, **kwargs: seen.update(kwargs)
+        )
+        monkeypatch.setattr(_STAC_MOD, "from_stac", lambda *args, **kwargs: None)
+        point = {**self._POINT, "start_date": start, "end_date": end}
+        DatasetCollection.from_point(46.0, 11.0, **point)
+        assert seen["datetime"] == expected
