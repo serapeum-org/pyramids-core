@@ -32,21 +32,32 @@ def _store(values: np.ndarray, levels: list[float]) -> NetCDF:
 
 def _trapezoid(values: np.ndarray) -> np.ndarray:
     """The integral over the first level axis."""
-    widths = np.diff(LEVELS)[None, :, None, None, None]
+    widths = np.diff(LEVELS[: values.shape[1]])[None, :, None, None, None]
     return ((values[:, 1:] + values[:, :-1]) / 2 * widths).sum(axis=1)
 
 
+def _weights(one: NetCDF) -> np.ndarray:
+    """A weight for each step of the first level axis."""
+    sizes = getattr(one, "_band_dim_sizes", ()) or (2, 3, 3)
+    return np.array([1.0, 3.0, 2.0])[: sizes[1]]
+
+
 LABELS = np.array(LEVELS)
+#: Each operation, and what NumPy makes of the same values.
 OPERATIONS = {
-    "isel": (lambda one: one.isel(k=1, drop=True), VALUES[:, 1]),
-    "mean": (lambda one: one.reduce("k", "mean"), VALUES.mean(axis=1)),
-    "max": (lambda one: one.reduce("k", "max"), VALUES.max(axis=1)),
-    "median": (lambda one: one.reduce("k", "median"), np.median(VALUES, axis=1)),
-    "argmax": (lambda one: one.argmax("k"), VALUES.argmax(axis=1)),
-    "argmin": (lambda one: one.argmin("k"), VALUES.argmin(axis=1)),
-    "idxmax": (lambda one: one.idxmax("k"), LABELS[VALUES.argmax(axis=1)]),
-    "idxmin": (lambda one: one.idxmin("k"), LABELS[VALUES.argmin(axis=1)]),
-    "integrate": (lambda one: one.integrate("k"), _trapezoid(VALUES)),
+    "isel": (lambda one: one.isel(k=1, drop=True), lambda v: v[:, 1]),
+    "mean": (lambda one: one.reduce("k", "mean"), lambda v: v.mean(axis=1)),
+    "max": (lambda one: one.reduce("k", "max"), lambda v: v.max(axis=1)),
+    "median": (lambda one: one.reduce("k", "median"), lambda v: np.median(v, axis=1)),
+    "argmax": (lambda one: one.argmax("k"), lambda v: v.argmax(axis=1)),
+    "argmin": (lambda one: one.argmin("k"), lambda v: v.argmin(axis=1)),
+    "idxmax": (lambda one: one.idxmax("k"), lambda v: LABELS[v.argmax(axis=1)]),
+    "idxmin": (lambda one: one.idxmin("k"), lambda v: LABELS[v.argmin(axis=1)]),
+    "integrate": (lambda one: one.integrate("k"), _trapezoid),
+    "weighted": (
+        lambda one: one.weighted(_weights(one), "k"),
+        lambda v: np.average(v, axis=1, weights=[1.0, 3.0, 2.0][: v.shape[1]]),
+    ),
 }
 
 
@@ -54,7 +65,8 @@ OPERATIONS = {
 @pytest.mark.parametrize("name", OPERATIONS)
 def test_the_other_axis_stays_with_its_labels(tmp_path, name, on):
     """Both names were dropped: `isel` gave 6 bands on `('t',)`, and the others raised."""
-    operation, expected = OPERATIONS[name]
+    operation, reference = OPERATIONS[name]
+    expected = reference(VALUES)
     store = _store(VALUES, LEVELS)
     if on == "store":
         result = operation(store).get_variable("v")
@@ -66,6 +78,47 @@ def test_the_other_axis_stays_with_its_labels(tmp_path, name, on):
         np.testing.assert_allclose(one.read_array(), expected)
         assert list(one._band_dim_values_map["k"]) == LEVELS
         np.testing.assert_allclose(one.sel(k=850.0).read_array(), expected[:, 1:2])
+
+
+@pytest.mark.parametrize("name", OPERATIONS)
+def test_the_other_axis_stays_after_the_first_was_cut(tmp_path, name):
+    """The labels of the cut axis were given to the other: 2 labels for 3 steps, and an error."""
+    operation, reference = OPERATIONS[name]
+    cut = _store(VALUES, LEVELS).get_variable("v").isel(k=[0, 1])
+    result = operation(cut)
+    result.to_file(tmp_path / "saved.nc")
+    for one in (result, NetCDF.read_file(tmp_path / "saved.nc").get_variable("v")):
+        assert (one._band_dim_names, one._band_dim_sizes) == (("t", "k"), (2, 3))
+        np.testing.assert_allclose(one.read_array(), reference(VALUES[:, :2]))
+        assert list(one._band_dim_values_map["k"]) == LEVELS
+
+
+def test_a_fit_after_the_first_axis_was_cut():
+    """This raised the same error."""
+    cut = _store(VALUES, LEVELS).get_variable("v").isel(k=[0, 1])
+    fitted = cut.polyfit("k", 1)
+    assert (fitted._band_dim_names, fitted._band_dim_sizes) == (
+        ("t", "degree", "k"),
+        (2, 2, 3),
+    )
+    assert list(fitted._band_dim_values_map["k"]) == LEVELS
+    np.testing.assert_allclose(fitted.sel(degree=1).read_array(), 1e4, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda one: one.isel(k=1).pad(k=1),
+        lambda one: one.isel(k=[0, 1]).cumsum("k"),
+        lambda one: one.isel(k=[0, 1]).diff("k"),
+        lambda one: one.isel(k=1).interp(k=[1000.0, 850.0, 600.0]),
+    ],
+    ids=["pad", "cumsum", "diff", "interp"],
+)
+def test_two_axes_that_differ_are_not_given_the_same_labels(change):
+    """`pad` made the first axis as long as the second again, and gave both `[nan, 850, nan]`."""
+    with pytest.raises(ValueError, match="'k' names two axes|at least"):
+        change(_store(VALUES, LEVELS).get_variable("v"))
 
 
 @pytest.mark.parametrize("on", ["variable", "store"])

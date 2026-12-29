@@ -317,9 +317,8 @@ def _weighted_applied(
         ValueError: As `_weighted_axes` and `_weights_for` raise.
     """
     band_names = list(var._band_dim_names)
-    values_map = dict(var._band_dim_values_map)
     ndv = _read_no_data(var)
-    axes, names = _weighted_axes(var, dims)
+    axes, _names = _weighted_axes(var, dims)
     arr = nc._materialize_variable_array(var, lazy=True)
     spread = _weights_for(var, weights, arr.shape, axes)
     values = _weighted_statistic(arr, spread, axes, how, ndv, skipna, q)
@@ -328,12 +327,11 @@ def _weighted_applied(
     band_axes = tuple(axis for axis in axes if axis < len(band_names))
     if band_axes:
         values = np.squeeze(values, axis=band_axes)
-    kept = [name for name in band_names if name not in names]
-    layout = {name: values_map.get(name) for name in kept}
+    kept = var._band_axes.without(band_axes)
     rows = len(band_names) in axes
     columns = len(band_names) + 1 in axes
     return (
-        _Applied(np.asarray(values), kept, layout, np.nan),
+        _Applied(np.asarray(values), list(kept.names), dict(kept.labels), np.nan),
         _weighted_geotransform(var, rows, columns),
     )
 

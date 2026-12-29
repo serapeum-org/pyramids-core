@@ -79,7 +79,11 @@ from pyramids.base._timeseries import (
 )
 from pyramids.base.crs import crs_spec
 from pyramids.dataset.transform import GeoTransform
-from pyramids.netcdf._mdim import require_same_steps, scalar_no_data
+from pyramids.netcdf._mdim import (
+    one_name_for_two,
+    require_same_steps,
+    scalar_no_data,
+)
 
 if TYPE_CHECKING:
     from pyramids.netcdf.netcdf import NetCDFBase
@@ -2076,20 +2080,30 @@ def _apply_along(op: _AlongDim, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _A
         _Applied: What the operation made of the variable.
 
     Raises:
-        ValueError: `dim` names two axes of the result, and the operation gave the first other
-            steps than the second still has (:func:`~pyramids.netcdf._mdim.require_same_steps`).
+        ValueError: `dim` names two axes of the result, and the first has another length or other
+            labels than the second (:func:`~pyramids.netcdf._mdim.one_name_for_two`).
     """
     applied = op.apply(nc, var, dim)
-    names = applied.band_names
-    if isinstance(op, _TakeSteps):
-        size = var._band_dim_sizes[var._band_dim_names.index(dim)]
-        require_same_steps(names, dim, range(size), op.kept)
-    require_same_steps(
-        names,
-        dim,
-        var._band_dim_values_map.get(dim) or [],
-        applied.values_map.get(dim) or [],
-    )
+    axis = var._band_dim_names.index(dim)
+    others = var._band_axes.without([axis])
+    if dim in others.names:
+        second = others.axes[others.names.index(dim)]
+        names = applied.band_names
+        if names.count(dim) == var._band_dim_names.count(dim):
+            # The first axis is still there. One name needs one length and one list of labels.
+            if isinstance(op, _TakeSteps):
+                size = var._band_dim_sizes[axis]
+                require_same_steps(names, dim, range(size), op.kept)
+            labels = applied.values_map.get(dim)
+            if (
+                applied.values.shape[names.index(dim)] != second.size
+                or (None if labels is None else tuple(labels)) != second.labels
+            ):
+                raise one_name_for_two(dim)
+        else:
+            # The first axis is gone, and the labels in `values_map` are its.
+            kept = {**applied.values_map, dim: others.labels[dim]}
+            applied = applied._replace(values_map=kept)
     return applied
 
 
