@@ -84,6 +84,12 @@ WAYS = {
 }
 
 
+def _saved(nc: NetCDF, folder: Path) -> Path:
+    """The file that the store is saved to."""
+    nc.to_file(folder / "saved.nc")
+    return folder / "saved.nc"
+
+
 def _renamed(nc: NetCDF) -> NetCDF:
     """The store with its variable renamed, which happens in memory."""
     nc.variables.rename("t2m", "t")
@@ -239,7 +245,7 @@ def test_the_position_is_not_the_grid_of_a_store_without_axes(tmp_path):
 
 
 def test_a_variable_can_take_the_name_of_a_scalar(tmp_path):
-    """Setting or renaming to it replaces the scalar, as when that was lost."""
+    """Setting, renaming or adding one replaces the scalar, as when that was lost."""
     nc = NetCDF.read_file(ERA5)
     raster = nc.get_variable("t2m")
     nc.variables.set("number", raster)
@@ -247,6 +253,10 @@ def test_a_variable_can_take_the_name_of_a_scalar(tmp_path):
     renamed = NetCDF.read_file(ERA5)
     renamed.variables.rename("t2m", "number")
     assert renamed.get_variable("number").shape == raster.shape
+    added = NetCDF.read_file(ERA5)
+    added.variables.add(renamed, "number")
+    assert added.get_variable("number").shape == raster.shape
+    assert "number" not in _scalars(_saved(added, tmp_path))
 
 
 def _members() -> NetCDF:

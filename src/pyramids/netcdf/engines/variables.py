@@ -396,6 +396,7 @@ class _Variables(_Engine["NetCDFBase"]):
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
+            _make_room(dst_rg, var.rpartition("/")[2])
             # If the variable name already exists in the destination dataset,
             # use a suffixed name to avoid overwriting the original.
             existing = dst_rg.GetMDArrayNames() or []
