@@ -514,6 +514,7 @@ def declared_crs_wkt(
     Examples:
         - D-Flow FM names no projection, and gives the EPSG code beside it:
             ```python
+            >>> from pyramids.base.crs import epsg_from_wkt
             >>> from pyramids.netcdf.ugrid.io import declared_crs_wkt
             >>> file = {
             ...     "projected_coordinate_system": {
@@ -521,9 +522,8 @@ def declared_crs_wkt(
             ...         "epsg": 28992,
             ...     }
             ... }
-            >>> wkt = declared_crs_wkt(lambda name: file.get(name, {}))
-            >>> wkt.split('"')[1]
-            'Amersfoort / RD New'
+            >>> epsg_from_wkt(declared_crs_wkt(lambda name: file.get(name, {})))
+            28992
 
             ```
         - It writes the code 0 when the model has no CRS:

@@ -897,8 +897,8 @@ def stamp_crs(frame: GeoDataFrame, crs: CRS | int | str | None) -> None:
             >>> from pyramids.base.crs import stamp_crs
             >>> frame = gpd.GeoDataFrame(geometry=[box(0, 0, 1, 1)])
             >>> stamp_crs(frame, 28992)
-            >>> frame.crs.name
-            'Amersfoort / RD New'
+            >>> frame.crs.to_epsg()
+            28992
 
             ```
         - An object without a CRS gives a frame without one:
