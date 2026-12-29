@@ -29,6 +29,7 @@ from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 from shapely.geometry import LineString
 
+from pyramids.base.crs import stamp_crs
 from pyramids.netcdf.cf import write_global_attributes
 from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_1d2d
@@ -485,8 +486,7 @@ class Mesh1d2d:
                 "geometry": self.contact_geometries(),
             }
         )
-        if self._crs is not None:
-            gdf = gdf.set_crs(self._crs)
+        stamp_crs(gdf, self._crs)
         return gdf
 
     def mesh1d_geodataframe(self) -> gpd.GeoDataFrame:

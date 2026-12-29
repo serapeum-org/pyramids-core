@@ -16,7 +16,12 @@ from hpc.indexing import get_indices2
 from pandas import DataFrame
 from pyproj import CRS
 
-from pyramids.base.crs import crs_from_user_input, crs_spec, require_crs_spec
+from pyramids.base.crs import (
+    crs_from_user_input,
+    crs_spec,
+    require_crs_spec,
+    stamp_crs,
+)
 from pyramids.base.geodesy import _area_scale
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
@@ -357,21 +362,17 @@ class _Cell(_Engine["Dataset"]):
     def _attach_crs(self, gdf: GeoDataFrame) -> None:
         """Label `gdf` in place with the raster's CRS, or leave it unprojected.
 
-        Uses the resolved CRS *spec* (the EPSG code when it is resolvable downstream,
-        else the WKT), routed through `crs_from_user_input` rather than a bare `epsg=`:
-        geopandas resolves a code with pyproj, which cannot look up a code only GDAL's
-        PROJ database carries (issue #943). Passing the bare `_get_epsg()` code alone was
-        `None` for a valid CRS with no EPSG authority (a custom projection or a proj4/WKT
-        reprojection), which crashed `set_crs` and, before #893, silently mislabelled such
-        cells as EPSG:4326 (issue #979). `crs_spec` is `None` only when the raster truly
-        has no CRS -- then the frame is left unprojected.
+        Stamps the resolved CRS *spec* (the EPSG code when it is resolvable downstream, else
+        the WKT). Passing the bare `_get_epsg()` code alone was `None` for a valid CRS with no
+        EPSG authority (a custom projection or a proj4/WKT reprojection), which crashed
+        `set_crs` and, before #893, silently mislabelled such cells as EPSG:4326 (issue #979).
+        `crs_spec` is `None` only when the raster truly has no CRS -- then the frame is left
+        unprojected.
 
         Args:
             gdf (GeoDataFrame): The frame to label in place.
         """
-        crs = crs_spec(self._ds.epsg, self._ds.crs)
-        if crs is not None:
-            gdf.set_crs(crs_from_user_input(crs), inplace=True)
+        stamp_crs(gdf, crs_spec(self._ds.epsg, self._ds.crs))
 
     def cell_area(self, unit: str = "m2") -> np.ndarray:
         """The ground area each cell covers, honouring the raster's own CRS.

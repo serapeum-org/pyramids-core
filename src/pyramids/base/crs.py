@@ -26,6 +26,7 @@ Public surface:
   no CRS at all (distinct from a CRS that carries no EPSG code).
 * :func:`crs_spec` / :func:`require_crs_spec` — best usable CRS
   specification for a dataset; the latter refuses when there is none.
+* :func:`stamp_crs` — give an exported frame the CRS of the object it comes from.
 * :func:`crs_equal` — whether two such specifications describe the same
   system, tolerant of WKT-spelling differences.
 * :func:`cf_geographic_wkt` — WGS 84 when CF axis units describe a
@@ -50,6 +51,8 @@ from pyproj import CRS, Transformer
 from pyramids.base._errors import CRSError
 
 if TYPE_CHECKING:
+    from geopandas import GeoDataFrame
+
     # `_bbox` imports this module, so a real import here would be circular.
     from pyramids.base._bbox import Bbox
 
@@ -865,6 +868,55 @@ def require_crs_spec(epsg: int | None, wkt: str | None, operation: str) -> int |
             "ungeoreferenced raster."
         )
     return spec
+
+
+def stamp_crs(frame: GeoDataFrame, crs: CRS | int | str | None) -> None:
+    """Give a frame that a raster or a mesh exports its CRS, in place.
+
+    Pass the most exact form the object has. A mesh holds a `pyproj.CRS` and passes that. A raster
+    holds a code and a WKT, and passes :func:`crs_spec` of the two. The code of a CRS is not always
+    the same CRS: EPSG lists some systems with the northing first, and the text ESRI writes for them
+    is read with the easting first. geopandas refuses to combine two frames that differ in this.
+
+    The CRS goes through :func:`crs_from_user_input`, because geopandas looks a code up with pyproj,
+    which does not know every code GDAL has (#943).
+
+    Args:
+        frame: The frame to label. It must not carry another CRS yet.
+        crs: The CRS of its coordinates, or `None` to leave the frame without one.
+
+    Raises:
+        CRSError: `crs` cannot be interpreted.
+
+    Examples:
+        - Label the outline of a raster:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import box
+            >>> from pyramids.base.crs import stamp_crs
+            >>> frame = gpd.GeoDataFrame(geometry=[box(0, 0, 1, 1)])
+            >>> stamp_crs(frame, 28992)
+            >>> frame.crs.name
+            'Amersfoort / RD New'
+
+            ```
+        - An object without a CRS gives a frame without one:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import box
+            >>> from pyramids.base.crs import stamp_crs
+            >>> frame = gpd.GeoDataFrame(geometry=[box(0, 0, 1, 1)])
+            >>> stamp_crs(frame, None)
+            >>> print(frame.crs)
+            None
+
+            ```
+
+    See Also:
+        crs_spec: The best CRS specification of an object that holds a code and a WKT.
+    """
+    if crs is not None:
+        frame.set_crs(crs_from_user_input(crs), inplace=True)
 
 
 def _is_crs_spec(value: int | str) -> bool:

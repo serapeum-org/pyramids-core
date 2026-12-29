@@ -69,6 +69,7 @@ from pyramids.base._summary import DEFAULT_METRICS, variable_summary
 from pyramids.base.crs import (
     crs_spec,
     sr_from_epsg,
+    stamp_crs,
 )
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
@@ -1046,7 +1047,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         x_min, y_min, x_max, y_max = self._calculate_bbox()
         coords = [(x_min, y_max), (x_min, y_min), (x_max, y_min), (x_max, y_max)]
         frame = gpd.GeoDataFrame(geometry=[create_polygon(coords)])
-        frame.set_crs(crs_spec(self.epsg, self.crs_wkt), inplace=True)
+        stamp_crs(frame, self.crs)
         return frame
 
     @property
