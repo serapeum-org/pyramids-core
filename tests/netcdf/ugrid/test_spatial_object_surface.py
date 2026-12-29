@@ -114,10 +114,8 @@ class TestBoundsIsAGeoDataFrame:
         frame = mesh.bounds
 
         assert isinstance(frame, gpd.GeoDataFrame), "fixture must produce a frame"
-        if mesh.epsg is not None:
-            assert frame.crs is not None, (
-                "the mesh declares an EPSG, so the frame must too"
-            )
+        assert frame.crs == mesh.crs
+        assert frame.crs.to_epsg() == 28992
 
 
 class TestThePlotFacade:
@@ -189,11 +187,10 @@ class TestTimeStampIsCanonical:
 
 
 class TestTheCrsAndStampsOnAConstructedMesh:
-    """The branches `ugrid.nc` cannot reach: it declares no EPSG and carries no time stamps."""
+    """The branches `ugrid.nc` cannot reach: it carries no time stamps."""
 
     def test_bounds_declares_the_crs(self):
-        """`set_crs` really runs -- the fixture mesh has `epsg is None`, so this is the only
-        test that exercises a non-None CRS on the frame."""
+        """A mesh built from arrays carries its CRS to the frame, as one read from a file does."""
         mesh = _constructed_mesh()
 
         assert mesh.epsg == 4326, f"from_arrays should default to 4326, got {mesh.epsg}"

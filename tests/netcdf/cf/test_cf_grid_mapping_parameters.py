@@ -246,3 +246,27 @@ def test_a_mesh_without_a_wkt_gets_the_crs_that_was_written(crs: int | str):
     _, wkt = _crs_wkt_from_grid_mapping_attrs({"grid_mapping_name": name, **params})
     expected = source.ExportToProj4().replace("+datum=WGS84", "+ellps=WGS84")
     assert sr_from_user_input(wkt).ExportToProj4() == expected
+
+
+@pytest.mark.parametrize("code", [28992, "28992", 28992.0])
+def test_a_code_stands_in_for_a_name_that_is_no_projection(code):
+    """D-Flow FM gives a projected CRS by its code, beside the name "Unknown projected" (#2119)."""
+    matched, wkt = _crs_wkt_from_grid_mapping_attrs(
+        {"grid_mapping_name": "Unknown projected", "epsg": code}
+    )
+    assert matched
+    assert sr_from_user_input(wkt).GetAuthorityCode(None) == "28992"
+
+
+@pytest.mark.parametrize("attrs", [{}, {"epsg": 0}, {"epsg": -5}, {"epsg": "none"}])
+def test_a_name_without_a_usable_code_is_no_crs(attrs):
+    """The search still ends at this variable, because it is about a CRS."""
+    attrs = {"grid_mapping_name": "Unknown projected", **attrs}
+    assert _crs_wkt_from_grid_mapping_attrs(attrs) == (True, None)
+
+
+def test_a_projection_goes_before_the_code():
+    """The parameters say exactly what the CRS is, so a code beside them is not needed."""
+    attrs = {"grid_mapping_name": "latitude_longitude", "epsg": 28992}
+    _, wkt = _crs_wkt_from_grid_mapping_attrs(attrs)
+    assert sr_from_user_input(wkt).IsGeographic()

@@ -486,12 +486,12 @@ class TestDFlowFM:
         assert back.network.geom_x.tolist() == NODE_X.tolist()
 
     def test_the_crs_is_the_code_of_the_file(self, tmp_path):
-        """The mesh and its branch layer get it; the 2D mesh of the file is read as it always was."""
+        """The mesh, its branch layer and the 2D mesh of the file all get it."""
         path = _dflowfm_file(tmp_path / "map.nc", surface=True, epsg=28992)
         back = MeshDataset.read_file(path, mesh_name="mesh1d")
         assert (back.epsg, back.network.crs.to_epsg()) == (28992, 28992)
         assert back.spatial.to_crs(4326).epsg == 4326
-        assert MeshDataset.read_file(path, mesh_name="mesh2d").epsg is None
+        assert MeshDataset.read_file(path, mesh_name="mesh2d").epsg == 28992
 
     @pytest.mark.parametrize("code", [0, -5])
     def test_a_code_that_is_none(self, tmp_path, code):

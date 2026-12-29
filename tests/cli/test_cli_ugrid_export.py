@@ -457,13 +457,15 @@ class TestReproject:
 
     def test_without_source_crs_raises(self, tmp_path):
         """Reprojecting a mesh with no CRS is a clean error."""
+        bare = str(tmp_path / "bare.nc")
+        MeshDataset(MeshDataset.read_file(_MESH).mesh, {}, {}).io.to_file(bare)
         with pytest.raises(ValueError, match="source CRS"):
             _dispatch(
                 [
                     "mesh",
                     "export",
                     "reproject",
-                    str(_MESH),
+                    bare,
                     str(tmp_path / "x.nc"),
                     "--epsg",
                     "3857",
@@ -475,7 +477,7 @@ class TestSetCrs:
     """`pyramids mesh set-crs`."""
 
     def test_assigns_epsg(self, tmp_path):
-        """set-crs declares a CRS on a mesh that had none."""
+        """set-crs declares a CRS, in place of the one the file has."""
         out = str(tmp_path / "declared.nc")
         assert (
             _dispatch(

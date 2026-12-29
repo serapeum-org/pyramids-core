@@ -1508,6 +1508,25 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**A 2D mesh is read with the CRS its file declares by an EPSG code.** D-Flow FM writes the code of a projected CRS
+beside `grid_mapping_name = "Unknown projected"`, and not always a `crs_wkt` as well. `MeshDataset.read_file` and
+`read_all` returned such a mesh without a CRS. They now return it with the CRS
+([#2119](https://github.com/serapeum-org/pyramids-core/issues/2119)). `from_xarray` finds the CRS in the same places as
+`read_file`; it used to look for a WKT on a variable named `crs` only. What changes for existing code:
+
+- **A mask that declares a CRS is reprojected to the mesh.** This makes a mask in degrees work: `crop` and `burn` used
+  to compare degrees with metres and select nothing. But a GeoJSON file that does not name its CRS counts as EPSG:4326.
+  If you saved a mask in metres as GeoJSON without a CRS, it worked because the mesh had none, and it now selects
+  nothing. Save the mask with its real CRS: `mask.set_crs(28992, allow_override=True).to_file(...)`.
+- **`io.to_dataset` gives the raster the CRS of the mesh.** It labelled such a raster EPSG:4326, with coordinates in
+  metres.
+- `spatial.to_crs` and `crop(bbox=..., epsg=...)` work on such a mesh. They used to raise `ValueError`.
+- If you call `spatial.set_crs` after reading, you can leave it out.
+
+**An empty mesh is not written.** `mesh.io.to_file` and `to_bytes` raise `ValueError` for a mesh without nodes, such as
+the result of a crop that misses the mesh. They used to raise `RuntimeError: count[0] = 0 is invalid` and leave a broken
+file.
+
 **`MeshDataset.drop_isel` refuses a step that does not exist.** On a mesh with three steps, `drop_isel(999)` used to
 drop step 0, and `drop_isel(4)` step 1. An index outside the time axis now raises `IndexError`, as `selection.isel` and
 `NetCDFBase.drop_isel` do, and `mesh advanced drop-isel` exits 1. Negative and repeated indices work as before

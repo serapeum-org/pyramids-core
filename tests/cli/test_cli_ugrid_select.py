@@ -539,9 +539,10 @@ class TestSpatialSubset:
         assert rc == 0
         assert MeshDataset.read_file(out).n_face > 0
 
-    def test_crop_mask(self, tmp_path):
-        """crop with a --mask polygon keeps the faces inside it."""
-        mask = _mask_file(tmp_path)
+    @pytest.mark.parametrize("epsg", [28992, 4326])
+    def test_crop_mask(self, tmp_path, epsg):
+        """crop with a --mask polygon keeps the faces inside it, in whatever CRS the mask is."""
+        mask = _mask_file(tmp_path, epsg)
         out = str(tmp_path / "o.nc")
         assert (
             _run(
@@ -558,7 +559,17 @@ class TestSpatialSubset:
             )
             == 0
         )
-        assert MeshDataset.read_file(out).n_face > 0
+        assert MeshDataset.read_file(out).n_face == 3273
+
+    def test_a_mask_that_misses(self, tmp_path):
+        """A mask in metres that declares degrees selects nothing, and the error says so."""
+        mask = str(tmp_path / "mask.geojson")
+        frame = gpd.read_file(_mask_file(tmp_path, 28992))
+        frame.set_crs(4326, allow_override=True).to_file(mask, driver="GeoJSON")
+        out = tmp_path / "o.nc"
+        with pytest.raises(ValueError, match="mesh is empty"):
+            _run(["mesh", "select", "crop", str(_MESH), str(out), "--mask", mask])
+        assert not out.exists()
 
     def test_isel_element(self, tmp_path):
         """isel --element renumbers the mesh around the chosen faces."""
@@ -708,19 +719,20 @@ class TestWriterContract:
         assert _run(base + ["--overwrite"]) == 0
 
 
-def _mask_file(tmp_path) -> str:
-    """Write a GeoJSON polygon covering the western half of ``ugrid.nc``.
+def _mask_file(tmp_path, epsg: int) -> str:
+    """Write a GeoJSON polygon covering the western half of `ugrid.nc`.
 
     Args:
         tmp_path: The pytest temp directory.
+        epsg: The CRS to write it in.
 
     Returns:
         str: The path of the mask file.
     """
     minx, miny, maxx, maxy = _bbox_left_half()
     path = str(tmp_path / "mask.geojson")
-    gdf = gpd.GeoDataFrame({"geometry": [box(minx, miny, maxx, maxy)]}, crs=None)
-    FeatureCollection(gdf).to_file(path, driver="geojson")
+    gdf = gpd.GeoDataFrame({"geometry": [box(minx, miny, maxx, maxy)]}, crs=28992)
+    FeatureCollection(gdf.to_crs(epsg)).to_file(path, driver="geojson")
     return path
 
 

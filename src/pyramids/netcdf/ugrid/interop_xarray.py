@@ -22,6 +22,7 @@ internal 0-indexed / ``-1``-fill arrays are never emitted to xarray.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Any
 
 import numpy as np
@@ -36,6 +37,7 @@ from pyramids.base._optional_deps import (
     require_optional,
 )
 from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.io import declared_crs_wkt
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_ATTR,
@@ -574,23 +576,20 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
     )
 
 
-def _crs_from_dataset(ds: Any) -> Any:
-    """Reconstruct a pyproj CRS from an exported dataset's ``crs`` variable, or ``None``.
+def _crs_from_dataset(ds: Any) -> PyProjCRS | None:
+    """The CRS a dataset declares, or `None` when it declares none that can be parsed.
 
     Args:
-        ds: The ``xarray.Dataset`` to read.
+        ds: The `xarray.Dataset` to read.
 
     Returns:
-        A ``pyproj.CRS`` when a parseable WKT is present, else ``None``.
+        pyproj.CRS | None: The CRS of the WKT that :func:`read_crs_wkt` finds.
     """
     result = None
-    if "crs" in ds.variables:
-        wkt = ds["crs"].attrs.get("crs_wkt") or ds["crs"].attrs.get("spatial_ref")
-        if isinstance(wkt, str):
-            try:
-                result = PyProjCRS.from_wkt(wkt)
-            except Exception:  # nosec B110 - best-effort CRS parse; falls back to None
-                result = None
+    wkt = read_crs_wkt(ds)
+    if wkt is not None:
+        with suppress(Exception):
+            result = PyProjCRS.from_wkt(wkt)
     return result
 
 
@@ -672,24 +671,22 @@ def read_mesh_name(ds: Any) -> str:
 
 
 def read_crs_wkt(ds: Any) -> str | None:
-    """The CRS WKT a UGRID-CF dataset carries, or ``None``.
+    """The CRS WKT a UGRID-CF dataset declares, or `None`.
 
-    ``from_xarray`` answers the mesh and its variables; the CRS lives beside them on the grid-mapping
-    variable, and the caller needs it to stamp the dataset it builds. Exposed separately so
-    ``from_xarray``'s two-value contract stays as it is.
+    `from_xarray` answers the mesh and its variables; the CRS lives beside them on a variable of its
+    own, and the caller needs it to stamp the dataset it builds. Exposed separately so that the
+    two-value contract of `from_xarray` stays as it is.
+
+    A dataset opened from a file of another program is read as `MeshDataset.read_file` reads the
+    file: :func:`~pyramids.netcdf.ugrid.io.declared_crs_wkt` says where the CRS can be.
 
     Args:
-        ds: The ``xarray.Dataset`` to read.
+        ds: The `xarray.Dataset` to read.
 
     Returns:
-        The WKT string, or ``None`` when the dataset declares no CRS.
+        str | None: The WKT string, or `None` when the dataset declares no CRS.
     """
-    result: str | None = None
-    if "crs" in ds.variables:
-        wkt = ds["crs"].attrs.get("crs_wkt") or ds["crs"].attrs.get("spatial_ref")
-        if isinstance(wkt, str):
-            result = wkt
-    return result
+    return declared_crs_wkt(lambda name: ds[name].attrs if name in ds.variables else {})
 
 
 def to_zarr(
