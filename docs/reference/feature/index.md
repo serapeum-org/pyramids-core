@@ -26,19 +26,12 @@ classDiagram
         +schema
         +epsg
         +top_left_corner
-        +column
         +with_coordinates()
         +with_centroid()
         +voronoi(values, clip)
         +quadtree(column, agg, nmax, nmin, clip)
         +concat(other)
         +plot(column, basemap, **kwargs)
-        +create_polygon(coords)
-        +polygon_wkt(coords)
-        +create_points(coords)
-        +point_collection(coords, crs)
-        +get_epsg_from_prj(prj)
-        +reproject_coordinates(x, y, from_crs, to_crs, precision)
         +__enter__()
         +__exit__(exc_type, exc, tb)
         +close()

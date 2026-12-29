@@ -12,8 +12,6 @@ classDiagram
   class RasterBase {
     <<abstract>>
     +read_file(path, read_only)
-    +to_file(path, band)
-    +read_array(band, window)
   }
   class Dataset {
     +io
@@ -21,13 +19,12 @@ classDiagram
     +bands
     +analysis
     +cell
-    +vectorize
+    +vector
     +cog
+    +georef
+    +terrain
+    +glyph
     +read_file(path)
-    +read_array(band, window)
-    +to_file(path)
-    +crop(mask)
-    +to_crs(crs)
     +plot(band, rgb_options, basemap, ...)
     +_resolve_plot_band(band, rgb)
   }
@@ -103,7 +100,6 @@ classDiagram
   }
   class MeshDataset {
     +plot(variable_name, ...)
-    +plot_outline(...)
   }
   class Glyph {
     +plot(band, ...)
@@ -188,7 +184,6 @@ classDiagram
     +to_file(path, driver)
     +epsg
     +total_bounds
-    +column
     +schema
     +explode()
   }
@@ -366,12 +361,10 @@ classDiagram
         +epsg · crs
         +cell_size
         +no_data_value
-        +meta_data
         +block_size
         +file_name
         +driver_type
         +read_file(path, read_only)
-        +read_array(band, window)
         +plot(...)
     }
 
@@ -379,20 +372,10 @@ classDiagram
     class dataset_Dataset {
         +__init__(src, access)
         +io · spatial · bands · analysis
-        +cell · vectorize · cog
+        +cell · vector · cog · georef
+        +terrain · glyph
         +read_file(path)
         +from_array(arr, geo_ref, no_data_value, path)
-        +read_array(band, window)
-        +to_file(path, driver)
-        +to_cog(path, ...)
-        +is_cog
-        +validate_cog()
-        +to_crs(crs, method, maintain_alignment)
-        +resample(cell_size, method)
-        +align(alignment_src)
-        +crop(mask, touch)
-        +apply(ufunc)
-        +overlay(classes_map, exclude_value)
         +plot(band, rgb_options, basemap, ...)
         +_resolve_plot_band(band, rgb)
     }
@@ -407,11 +390,8 @@ classDiagram
         +read_file(path, read_only, open_as_multi_dimensional)
         +read_array(band, window, unpack, chunks)
         +get_variable_names()
-        +get_variables(read_only)
         +is_subset · is_md_array
         +from_array(arr, geo_ref, ...)
-        +add_variable(dataset, variable_name)
-        +remove_variable(variable_name)
         +plot(variable, *, selectors, facet, axes, kind, animate, chunks, **kwargs)
     }
 
@@ -420,12 +400,10 @@ classDiagram
         +__init__(src)
         +mesh · n_face
         +variable_names
+        +io · spatial · vector · glyph
         +read_file(path)
         +from_arrays(...)
-        +to_dataset(...)
-        +to_geodataframe()
         +plot(variable_name, ...)
-        +plot_outline(...)
     }
 
     %% DatasetCollection: lazy temporal stack
@@ -487,7 +465,7 @@ classDiagram
     class engines_IO {
         +read_array · _lazy_read_array
         +to_file
-        +read_overview · get_block_arrangement
+        +read_overview_array · get_block_arrangement
         +to_xyz
     }
     class engines_Spatial {
@@ -500,12 +478,12 @@ classDiagram
         +_change_no_data_value_attr
         +_check_no_data_value · _set_no_data_value
         +change_no_data_value
-        +rats · stats helpers
+        +get_attribute_table · set_attribute_table
     }
     class engines_Analysis {
         +stats · count_domain_cells · domain_area
         +apply · map_blocks
-        +overlay · get_histogram
+        +get_histogram
     }
     class engines_Glyph {
         +plot · animate
@@ -528,11 +506,10 @@ classDiagram
     class feature_FeatureCollection {
         +__init__(gdf)
         +epsg · total_bounds · top_left_corner
-        +column · schema · file_name
+        +schema
         +read_file(path)
         +to_file(path, driver)
         +explode()
-        +to_dataset(...)
     }
     class feature_Coords {
         +to_polygon()

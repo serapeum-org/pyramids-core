@@ -105,13 +105,15 @@ flowchart TB
 - `Dataset`
   - Constructors: `read_file(path, read_only=True)`, `from_array(arr, ...)`,
     `dataset_like(template, ...)`.
-  - I/O: `to_file(path, ...)`, `to_cog(path, ...)`, `is_cog`, `validate_cog()`.
-  - Spatial: `crop(mask)`, `to_crs(crs)`, `align(reference)`, `resample(...)`.
-  - Data: `read_array(band=None, window=None)`, `apply(ufunc)`, `overlay(...)`.
-  - Engines: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`,
-    `ds.vector`, `ds.cog` — since 0.90.0 these accessors are the API, not a layer behind facades.
+  - Engines: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`, `ds.vector`, `ds.cog`,
+    `ds.georef`, `ds.terrain`, `ds.glyph` — since 0.90.0 these accessors are the API, not a layer
+    behind facades.
+  - I/O: `ds.io.read_array(band=None, window=None)`, `ds.io.to_file(path, ...)`,
+    `ds.cog.to_cog(path, ...)`, `ds.cog.is_cog`, `ds.cog.validate_cog()`.
+  - Spatial: `ds.spatial.crop(mask)`, `.to_crs(crs)`, `.align(reference)`, `.resample(...)`.
+  - Data: `ds.analysis.apply(ufunc)`.
 - `DatasetCollection`
-  - Constructors: `from_files(paths)`, `read_multiple_files(folder, ...)`.
+  - Constructors: `from_files(paths)`, `from_stac(items, ...)`.
   - Lazy stack: `data` (dask `(T, B, R, C)` array), `iloc(i)`, `head/tail/first/last`.
   - Per-timestep ops: `crop`, `to_crs`, `align`, `apply` — all `inplace=False` by default.
   - Reductions: `mean / sum / min / max / std / var` (nan-aware via dask).
@@ -148,7 +150,6 @@ classDiagram
   class RasterBase {
     <<abstract>>
     +read_file(path, read_only)
-    +to_file(path, band)
   }
   class Dataset {
     +io
@@ -156,13 +157,12 @@ classDiagram
     +bands
     +analysis
     +cell
-    +vectorize
+    +vector
     +cog
+    +georef
+    +terrain
+    +glyph
     +read_file(path)
-    +read_array(band, window)
-    +to_file(path)
-    +crop(mask)
-    +to_crs(crs)
   }
   class NetCDF {
     +variables
@@ -172,8 +172,8 @@ classDiagram
   }
   class MeshDataset {
     +mesh
+    +io / spatial / vector / glyph
     +read_file(path)
-    +to_dataset(...)
   }
   class DatasetCollection {
     +data

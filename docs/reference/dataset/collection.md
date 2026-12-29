@@ -6,11 +6,11 @@ single time axis for multi-temporal analysis.
 
 ```mermaid
 flowchart LR
-    SRC["<b>time-stacked sources</b><br/>folder of co-registered rasters<br/>archive · STAC items"] -->|"from_files · from_archive<br/>from_stac · read_multiple_files"| DC(("DatasetCollection"))
+    SRC["<b>time-stacked sources</b><br/>folder of co-registered rasters<br/>archive · STAC items"] -->|"from_files · from_archive<br/>from_stac · from_point"| DC(("DatasetCollection"))
 
     DC --> PR["<b>properties</b><br/>time_length · rows · columns<br/>meta · values"]
     DC --> AC["<b>access</b><br/>iloc · head · tail · first · last"]
-    DC --> TS["<b>per-timestep ops</b><br/>crop · to_crs · align<br/>apply · overlay · merge"]
+    DC --> TS["<b>per-timestep ops</b><br/>crop · to_crs · align<br/>apply · clip · merge"]
     DC --> LZ["<b>lazy cube — Dask</b><br/>data — (time, bands, rows, cols)<br/>mean · sum · min · max · std · var<br/>groupby(labels)"]
     DC --> SE["<b>analytics along time — dc.series</b><br/>cumsum · rolling · anomaly<br/>mann_kendall · interp · …"]
     DC --> VI["<b>visualize</b><br/>plot"]
@@ -34,7 +34,6 @@ classDiagram
         +from_point(lat, lon, collection, bands, start_date, end_date, edge_size, resolution, units, ...) DatasetCollection
         +from_zarr(store, storage_options) DatasetCollection
         +from_archive(url_or_path, kind, member_glob, meta) DatasetCollection
-        +read_multiple_files(path, with_order, regex_string, date, file_name_data_fmt, start, end, fmt, glob) DatasetCollection
     }
 ```
 
@@ -42,7 +41,7 @@ classDiagram
 source — a folder or explicit list (`from_files`), a STAC search (`from_stac`), a single STAC point query
 (`from_point`), a Zarr store (`from_zarr`), or a zip/tar archive (`from_archive`). Every constructor after
 `from_dataset` takes its non-`self` extras as keyword-only arguments (see the reference for the exact `*`
-boundary). `read_multiple_files` is **deprecated** — use `from_files`.
+boundary).
 
 ### Properties
 
@@ -88,7 +87,7 @@ Pixel data flows block-by-block through GDAL when methods invoke
 | `head` / `tail` / `first` / `last`           | Subset views — returns a 3D slice (`head`/`tail`) or 2D array.        |
 | `values` getter                              | Per call: `np.stack([ds.io.read_array() for ds in datasets])`.        |
 | `values =` setter                            | Rebuilds the list via `Dataset.from_array(...)` per slice.            |
-| `crop`, `to_crs`, `align`, `apply`, `clip`, `overlay`| Loop the handles; produce a new collection wrapping the results. |
+| `crop`, `to_crs`, `align`, `apply`, `clip`  | Loop the handles; produce a new collection wrapping the results. |
 | `to_file` (any driver, incl. `"cog"`)      | Loop the handles; write each timestep to disk.                        |
 | `plot`                                       | Materialises the cube on demand for `cleopatra.array_glyph`.          |
 
@@ -135,7 +134,7 @@ A collection moves from "file-backed + usable from both paths" to
 
 | Operation                                | After:        | Path A | Path B            |
 |------------------------------------------|---------------|--------|-------------------|
-| `read_multiple_files / from_files / from_stac` | file-backed | works  | works             |
+| `from_files / from_stac / from_point`          | file-backed | works  | works             |
 | `crop(inplace=False)` etc. (returns new) | in-memory     | works  | raises (explicit) |
 | `crop(inplace=True)` etc. (mutates self) | in-memory     | works  | raises (explicit) |
 | `values = arr` / `__setitem__`           | in-memory     | works  | raises (explicit) |
@@ -153,7 +152,7 @@ A collection moves from "file-backed + usable from both paths" to
 ## Choosing a path
 
 * **Per-timestep transformations** (crop / reproject / align / apply /
-  overlay / write each step to disk) — Path A. Each `Dataset.<op>`
+  clip / write each step to disk) — Path A. Each `Dataset.<op>`
   already block-streams through GDAL; the collection is the loop.
 * **Time-axis reductions** (mean / sum / std / groupby) and
   **out-of-process writes** (zarr, kerchunk) — Path B. Pickleable

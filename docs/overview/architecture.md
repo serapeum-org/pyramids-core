@@ -85,25 +85,25 @@ graph LR
     subgraph Dataset
         DS_props["<b>Properties</b><br/>raster · rows · columns<br/>geotransform · epsg · crs<br/>band_count · band_names<br/>no_data_value · dtype"]
         DS_create["<b>Create</b><br/>read_file<br/>from_array<br/>dataset_like"]
-        DS_spatial["<b>Spatial</b><br/>crop · to_crs · align<br/>resample · overlay"]
-        DS_data["<b>Data Access</b><br/>read_array · extract<br/>get_variables"]
+        DS_spatial["<b>Spatial</b><br/>crop · to_crs · align<br/>resample"]
+        DS_data["<b>Data Access</b><br/>read_array<br/>sample · extract"]
         DS_math["<b>Math</b><br/>apply · fill_domain · normalize"]
-        DS_convert["<b>Convert</b><br/>to_polygon<br/>to_geodataframe"]
+        DS_convert["<b>Convert</b><br/>to_polygons<br/>to_geodataframe"]
         DS_io["<b>I/O</b><br/>to_file · plot"]
     end
 
     subgraph DatasetCollection
         DC_props["<b>Properties</b><br/>base · time_length"]
-        DC_create["<b>Create</b><br/>read_multiple_files<br/>read_dataset"]
-        DC_data["<b>Data Access</b><br/>iloc · extract<br/>get_variables"]
+        DC_create["<b>Create</b><br/>from_files<br/>from_dataset"]
+        DC_data["<b>Data Access</b><br/>iloc · data<br/>values"]
         DC_io["<b>I/O</b><br/>to_file · plot"]
     end
 
     subgraph FeatureCollection
-        FC_props["<b>Properties</b><br/>feature · epsg · bounds"]
+        FC_props["<b>Properties</b><br/>epsg · schema<br/>total_bounds"]
         FC_create["<b>Create</b><br/>read_file<br/>from GeoDataFrame"]
-        FC_spatial["<b>Spatial</b><br/>xy · create_polygon<br/>create_point · concat"]
-        FC_convert["<b>Convert</b><br/>to_dataset"]
+        FC_spatial["<b>Spatial</b><br/>with_centroid · voronoi<br/>quadtree · concat"]
+        FC_convert["<b>Convert</b><br/>Dataset.from_features"]
         FC_io["<b>I/O</b><br/>to_file"]
     end
 

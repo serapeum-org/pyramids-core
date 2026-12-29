@@ -2,23 +2,25 @@
 
 The COG surface lets you **write**, **inspect**, **validate**, and **partially read** Cloud
 Optimized GeoTIFFs. It is **GDAL-native** — no extra third-party dependency — and is split
-between a small subpackage of helpers (`pyramids.dataset.cog`) and the `COG` engine that
-owns the user-facing `Dataset` methods.
+between a small subpackage of helpers (`pyramids.dataset.cog`) and the `COG` engine, reached
+as `ds.cog`, that owns the user-facing methods.
 
 ## Module layout
 
 ```mermaid
 classDiagram
     class Dataset {
-        +to_cog(...)
-        +to_cog_bytes(...)
-        +cog_info()
-        +is_cog
-        +validate_cog(...)
-        +read_part(...) preview(...) point(...) read_tile(...)
+        +cog
     }
     class COG {
         <<engine>>
+        +to_cog(...)
+        +to_cog_bytes(...)
+        +info()
+        +is_cog
+        +validate_cog(...)
+        +read_part(...) · preview(...)
+        +point(...) · read_tile(...)
     }
     class write_cog {
         <<facade>>

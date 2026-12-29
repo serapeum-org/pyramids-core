@@ -22,11 +22,9 @@ classDiagram
       +n_node / n_face / n_edge
       +bounds · total_bounds · crs · epsg
       +get_data(name)
-      +to_dataset(var, cell_size)
-      +to_geodataframe(var, location)
-      +crop(mask, bbox)
-      +to_crs(epsg) · to_file(path)
-      +plot(var) · plot_outline()
+      +io · spatial · selection · analysis
+      +variables · vector · glyph · topology
+      +plot(var)
     }
     class Mesh2d {
       +node_x / node_y

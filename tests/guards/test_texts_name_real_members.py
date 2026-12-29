@@ -6,8 +6,9 @@ looks each name up on its class.
 
 It sees a member after the name of a class, such as `Dataset.io`, after a variable that a page uses for a
 raster, such as `ds`, and after a call that returns one, such as `Dataset.read_file(path)`. Of a raster it
-also sees the member of an engine, such as `ds.io.read_array`. It does not see a member of any other
-variable. Docstrings and comments are not read.
+also sees the member of an engine, such as `ds.io.read_array`. In a class diagram it reads the members that
+a class is given. It does not see a member of any other variable, or a name on its own, such as `crop`.
+Docstrings and comments are not read.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.feature import FeatureCollection, SamplingDataset
 from pyramids.netcdf import MeshDataset, NetCDF, NetCDFBase, Variable
 
@@ -40,6 +42,7 @@ _CLASSES = {
         NetCDF,
         NetCDFBase,
         Variable,
+        RasterBase,
     )
 }
 _MEMBER = r"\.([a-z]\w*)(?:\.([a-z]\w*))?"
@@ -51,6 +54,8 @@ _OF_A_CALL = re.compile(
 _OF_A_VARIABLE = re.compile(
     rf"(?<![\w./\\\"'])(ds|src|dem|nir|byte_ds)(?!\.tif\b){_MEMBER}"
 )
+# `class engines_IO {` opens the members of `IO`.
+_CLASS_IN_A_DIAGRAM = re.compile(r"class (?:\w+_)?(\w+)\s*\{")
 # These tell what the API was.
 _HISTORY = ("docs/change-log.md", "docs/migration.md", "docs/adr/")
 
@@ -130,6 +135,24 @@ def _pages() -> Iterator[tuple[str, type | None, list[str]]]:
         yield path, variable, text.splitlines()
 
 
+def _members_in_diagrams() -> Iterator[tuple[str, type, str]]:
+    """Every member that a class diagram gives to a class, with the page it is on."""
+    classes = _CLASSES | {cls.__name__.strip("_"): cls for cls in _engines().values()}
+    for path, _, lines in _pages():
+        owner: type | None = None
+        for line in map(str.strip, lines):
+            opened = _CLASS_IN_A_DIAGRAM.match(line)
+            if opened:
+                owner = classes.get(opened[1])
+            elif line == "}":
+                owner = None
+            elif owner is not None and line.startswith("+"):
+                for part in re.split(r"\s[·/]\s", line[1:]):
+                    # `+list~str~ files`, `+crop(mask) Dataset` and `+mesh : Mesh2d`.
+                    name = re.sub(r"~.*~|\(.*$|\s:\s.*$", "", part).split()[-1]
+                    yield path, owner, name
+
+
 def _messages() -> Iterator[tuple[str, str]]:
     """Every string in the package that is not a docstring, with its place."""
     for source in sorted((_ROOT / "src" / "pyramids").rglob("*.py")):
@@ -157,6 +180,18 @@ def test_the_pages_name_real_members():
         for name in _missing(line, variable)
     ]
     assert not wrong, f"{len(wrong)} names do not exist:\n" + "\n".join(wrong)
+
+
+def test_the_diagrams_give_a_class_its_own_members():
+    """A class diagram shows what a class has, not what it had."""
+    members = list(_members_in_diagrams())
+    wrong = [
+        f"{path}: {cls.__name__}.{name}"
+        for path, cls, name in members
+        if not _has(cls, name)
+    ]
+    assert {cls.__name__ for _, cls, _ in members} >= {"Dataset", "MeshDataset", "_IO"}
+    assert not wrong, f"{len(wrong)} members do not exist:\n" + "\n".join(wrong)
 
 
 def test_the_messages_name_real_members():
