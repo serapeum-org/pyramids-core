@@ -34,6 +34,7 @@ from geopandas import GeoDataFrame
 from pyramids.base._gdal_plugins import clear_companion_plugin_dir_cache
 from tests._extras_tracer import ExtrasGateTracer
 from tests._marks import extras_skip_marks
+from tests._sidecars import SidecarSweep
 from tests._skip_guard import is_unexpected_dependency_skip, skip_reason
 
 
@@ -90,13 +91,17 @@ def _stabilize_gdal_data():
 
 
 def pytest_configure(config):
-    """Register the extras-gate tracer (see `tests/_extras_tracer.py`).
+    """Register the extras-gate tracer (`tests/_extras_tracer.py`) and the sidecar sweep.
 
-    It watches the two optional-extra gates at runtime and fails the run naming any test that
+    The tracer watches the two optional-extra gates at runtime and fails the run naming any test that
     reached one without carrying the marker that gates it. A static source scan cannot do this:
     a test driving the CLI names the capability only in a string literal (#1927).
+
+    The sweep removes the GDAL sidecars the tests add to `tests/data` (`tests/_sidecars.py`). It is
+    registered here because it has to list the existing ones before any test runs (#2118).
     """
     config.pluginmanager.register(ExtrasGateTracer(), "extras-gate-tracer")
+    config.pluginmanager.register(SidecarSweep(), "fixture-sidecars")
 
 
 def pytest_collection_modifyitems(config, items):

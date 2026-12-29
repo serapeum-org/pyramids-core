@@ -140,6 +140,9 @@ build_artifacts
 .vscode
 *.xlsx
 *.xml
+# A GDAL sidecar can be part of a fixture, so git has to show a new one. The sidecars that the tests
+# generate are removed at the end of the run by tests/_sidecars.py (#2118).
+!tests/data/**/*.aux.xml
 .idea/pyramids.iml
 .idea/.gitignore
 mo_*
@@ -161,7 +164,6 @@ examples/monthly_precipitation_amount_1hour_Accumulation_2022.05.01.00.00.00.tif
 tests/data/raster-folder-coello/*
 examples/old/*
 tests/data/not-used/*
-*.xml
 /tests/data/delete/*
 /write_array.tif
 /my-dataset.tif

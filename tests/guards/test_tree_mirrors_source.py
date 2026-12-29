@@ -38,6 +38,8 @@ _ALLOWED_ROOT_FILES = {
     # for the whole tree, so it has no single owning subdir.
     "_extras_tracer.py",
     "_marks.py",
+    # Registered in tests/conftest.py, and looks after tests/data for the whole tree.
+    "_sidecars.py",
     "_skip_guard.py",
     "_helpers.py",
     "_driver_discovery_fixtures.py",

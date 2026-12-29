@@ -9,11 +9,22 @@ reappeared. Each test names the issue that extracted its helper; the counts are 
 measured when its guard landed, so a *new* call site is also surfaced rather than silently joining
 the old ones.
 
-Dependency-free (`pathlib` only), so it runs in the bare-wheel `-m core` job.
+The guards of #1982, #1983, #1984 and #1988 read the modules as syntax trees, so a renamed local, an
+aliased import or a call split over several lines is still seen. They name the functions that have to
+keep calling the shared home, and one more caller is fine. What they list exactly is where an inline
+form may be written, with the reason. `TestTheChecksCanFail` runs each check on a module that breaks
+its rule. Two parts of those pull requests are guarded where they are tested: the registry doctests
+in `tests/base/test_registry_doctest_guard.py`, and the error facade in `tests/base/test_errors.py`.
+
+Needs only the standard library and pytest, so it runs in the bare-wheel `-m core` job.
 """
 
 from __future__ import annotations
 
+import ast
+import re
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -471,3 +482,764 @@ def test_a_dotted_operation_path_is_resolved_in_one_place():
         assert "from pyramids.base._engine_path import" in _read(module), (
             f"src/pyramids/{module} no longer imports the shared resolver."
         )
+
+
+_ARCHIVE_SUFFIX = re.compile(r"\.?(zip|tar|tgz|gz|tar\.gz)")
+_CLOUD_OPTION = re.compile(r"(AWS|GS|AZURE)_[A-Z0-9_]*[A-Z0-9]")
+_EDGE = re.compile(r"max|min|[lu][lr][xy]")
+_UTC_PATTERN = re.compile(r"%Y-%m-%dT%H:%M:%S\S*")
+
+
+@cache
+def _trees() -> dict[str, ast.Module]:
+    """Map every module's path below `src/pyramids` to its syntax tree, without the vendored GDAL code."""
+    return {
+        path.relative_to(_SRC).as_posix(): ast.parse(path.read_text(encoding="utf-8"))
+        for path in _SRC.rglob("*.py")
+        if "_vendor" not in path.relative_to(_SRC).parts
+    }
+
+
+@cache
+def _nodes(tree: ast.AST) -> tuple[ast.AST, ...]:
+    """Return every node below `tree`. Kept, because walking the whole package takes seconds."""
+    return tuple(ast.walk(tree))
+
+
+def _name(node: ast.AST) -> str | None:
+    """Return the last part of a name, so `gdal.InvGeoTransform` and a bare `InvGeoTransform` are one."""
+    name = None
+    if isinstance(node, ast.Attribute):
+        name = node.attr
+    elif isinstance(node, ast.Name):
+        name = node.id
+    return name
+
+
+def _is_text(node: ast.AST) -> bool:
+    """Return whether `node` is a string literal."""
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
+def _places(
+    matches: Callable[[ast.AST], bool], trees: dict[str, ast.Module]
+) -> dict[str, int]:
+    """Count the nodes that `matches` accepts, for each module that has one."""
+    counts = {
+        path: sum(1 for node in _nodes(tree) if matches(node))
+        for path, tree in trees.items()
+    }
+    return {path: count for path, count in counts.items() if count}
+
+
+def _homes(name: str, trees: dict[str, ast.Module]) -> list[str]:
+    """Return the module of each function called `name`, once per definition."""
+    return [
+        path
+        for path, tree in trees.items()
+        for node in _nodes(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    ]
+
+
+def _calls(name: str, tree: ast.Module, function: str) -> bool:
+    """Return whether `function` calls `name`, also under the name its module imports it as.
+
+    Args:
+        name: The shared function.
+        tree: The module that `function` is in.
+        function: A function or method. If several have this name, one that calls is enough. That
+            covers overloads, whose stubs call nothing.
+
+    Returns:
+        False as well when the module has no such function.
+    """
+    names = {name} | {
+        alias.asname
+        for node in _nodes(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == name and alias.asname
+    }
+    return any(
+        isinstance(node, ast.Call) and _name(node.func) in names
+        for scope in _nodes(tree)
+        if isinstance(scope, ast.FunctionDef) and scope.name == function
+        for node in _nodes(scope)
+    )
+
+
+def _assert_adopted(name: str, home: str, callers: dict[str, set[str]]) -> None:
+    """Assert that `name` is defined in `home` and nowhere else, and that `callers` call it.
+
+    Args:
+        name: The shared function.
+        home: The module that defines it.
+        callers: The functions that have to call it, by module. A module is not enough: where two
+            of its functions call `name`, the one that stays would hide the one that stopped.
+    """
+    homes = _homes(name, _trees())
+    assert homes == [home], (
+        f"`{name}` is defined in {homes}. Its one home is {home}; import it from there."
+    )
+    lost = sorted(
+        f"{module}: {function}"
+        for module, functions in callers.items()
+        for function in functions
+        if not _calls(name, _trees()[module], function)
+    )
+    assert not lost, (
+        f"{lost} no longer call `{name}` from {home}. A function that stopped has very likely "
+        f"written the operation out again. If it was renamed or moved, change its name here."
+    )
+
+
+def _assert_only_in(
+    matches: Callable[[ast.AST], bool], expected: dict[str, int], advice: str
+) -> None:
+    """Assert that the form `matches` finds is written in the `expected` modules, that many times."""
+    found = _places(matches, _trees())
+    assert found == expected, (
+        f"{advice} It is written in {found}, and was in {expected}. If a module left the list, "
+        f"take it out here as well."
+    )
+
+
+def _walks_frames(node: ast.AST) -> bool:
+    """Match a step through the call stack."""
+    return _name(node) in {"_getframe", "currentframe", "f_back"}
+
+
+def _names_every_vsi_path(node: ast.AST) -> bool:
+    """Match the bare prefix `"/vsi"`, which stands for every GDAL virtual path."""
+    return isinstance(node, ast.Constant) and node.value == "/vsi"
+
+
+def _names_a_cloud_option(node: ast.AST) -> bool:
+    """Match the name of a GDAL credential option, such as `"AWS_REGION"`."""
+    return _is_text(node) and bool(_CLOUD_OPTION.fullmatch(node.value))
+
+
+def _inverts_a_geotransform(node: ast.AST) -> bool:
+    """Match GDAL's own inverse, which answers `None` for a singular geotransform."""
+    return _name(node) == "InvGeoTransform"
+
+
+def _sizes_an_extent(node: ast.AST) -> bool:
+    """Match `round((xmax - xmin) / size)`, also with `ceil` or `floor`, or with corners such as `lrx - ulx`."""
+    division = (
+        node.args[0]
+        if isinstance(node, ast.Call)
+        and _name(node.func) in {"round", "ceil", "floor"}
+        and node.args
+        else None
+    )
+    span = division.left if isinstance(division, ast.BinOp) else None
+    if isinstance(span, ast.Call) and _name(span.func) == "abs" and span.args:
+        span = span.args[0]
+    return (
+        isinstance(span, ast.BinOp)
+        and isinstance(division.op, ast.Div)
+        and isinstance(span.op, ast.Sub)
+        and all(_EDGE.search(_name(end) or "") for end in (span.left, span.right))
+    )
+
+
+def _joins_a_mapping(node: ast.AST) -> bool:
+    """Match a list of `f"{key}={value}"`, the form GDAL takes its options in."""
+    parts = (
+        node.elt.values
+        if isinstance(node, ast.ListComp) and isinstance(node.elt, ast.JoinedStr)
+        else []
+    )
+    return (
+        len(parts) == 3
+        and _is_text(parts[1])
+        and parts[1].value == "="
+        and _name(getattr(node.generators[0].iter, "func", None)) == "items"
+    )
+
+
+def _answers_a_login(node: ast.AST) -> bool:
+    """Match what a module needs to send a user name and password itself."""
+    return _name(node) in {
+        "b64encode",
+        "HTTPBasicAuthHandler",
+        "HTTPPasswordMgrWithDefaultRealm",
+    }
+
+
+def _builds_a_request(node: ast.AST) -> bool:
+    """Match a `urllib` request put together by hand."""
+    return isinstance(node, ast.Call) and _name(node.func) == "Request"
+
+
+def _spells_an_utc_time(node: ast.AST) -> bool:
+    """Match a `strftime` pattern of an RFC 3339 time, or the offset put in place of its `Z`."""
+    return _is_text(node) and (
+        node.value == "+00:00" or bool(_UTC_PATTERN.fullmatch(node.value))
+    )
+
+
+def _reads_an_alternate(node: ast.AST) -> bool:
+    """Match the key that holds the mirrors of a STAC asset."""
+    return isinstance(node, ast.Constant) and node.value == "alternate"
+
+
+def _tells_a_2d_box_from_a_3d_one(node: ast.AST) -> bool:
+    """Match a membership test in `(4, 6)`, the two lengths a STAC bbox may have."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(right, (ast.Tuple, ast.List, ast.Set))
+        and {getattr(item, "value", None) for item in right.elts} == {4, 6}
+        for right in node.comparators
+    )
+
+
+def _lists_archive_suffixes(node: ast.AST) -> bool:
+    """Match a collection that spells out two or more archive extensions."""
+    if isinstance(node, ast.Dict):
+        items = node.keys
+    elif isinstance(node, (ast.Set, ast.List, ast.Tuple)):
+        items = node.elts
+    else:
+        items = []
+    spelled = {item.value for item in items if item is not None and _is_text(item)}
+    return sum(bool(_ARCHIVE_SUFFIX.fullmatch(suffix)) for suffix in spelled) >= 2
+
+
+def _imports_an_archive_reader(node: ast.AST) -> bool:
+    """Match an import of the standard library's zip, tar or gzip reader."""
+    modules = []
+    if isinstance(node, ast.Import):
+        modules = [alias.name for alias in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        modules = [node.module]
+    return bool({"zipfile", "tarfile", "gzip"}.intersection(modules))
+
+
+def test_both_halves_of_a_seam_read_share_one_cell_size():
+    """`_ogc_coverages.py` sizes and snaps the two windows of a seam read with one function (#1942).
+
+    Each step derived the cell size itself, so a thin western half gave the eastern half the wrong
+    cells.
+    """
+    module = "dataset/_ogc_coverages.py"
+    _assert_adopted(
+        "_grid_resolution", module, {module: {"_window_sizes", "_align_to_sizes"}}
+    )
+
+
+def test_a_box_is_turned_into_a_window_by_window_from_bounds():
+    """`read_part` and the cutline crop size their window with `Window.from_bounds` (#1946).
+
+    `read_part` computed it from two corners, which is wrong on a sheared raster. `GeoTransform` has
+    a `from_bounds` too, so the class is part of what is looked for.
+    """
+    for module, function in (
+        ("dataset/engines/cog.py", "read_part"),
+        ("dataset/engines/spatial.py", "_cutline_window_bounds"),
+    ):
+        called = {
+            ast.unparse(node.func)
+            for scope in _nodes(_trees()[module])
+            if isinstance(scope, ast.FunctionDef) and scope.name == function
+            for node in _nodes(scope)
+            if isinstance(node, ast.Call)
+        }
+        assert "Window.from_bounds" in called, (
+            f"`{function}` in {module} no longer calls `Window.from_bounds` (#1946)."
+        )
+
+
+def test_world_coordinates_become_indices_through_one_inverse():
+    """Only `GeoTransform` inverts a geotransform, and `sample` indexes through the cell engine (#1958).
+
+    GDAL answers `None` for a geotransform that has no inverse. `sample` did the arithmetic itself
+    and returned plausible values for one. `GeoTransform` raises.
+    """
+    _assert_adopted(
+        "_rowcol_indices",
+        "dataset/engines/cell.py",
+        {"dataset/engines/analysis.py": {"sample"}},
+    )
+    _assert_only_in(
+        _inverts_a_geotransform,
+        {"dataset/transform.py": 1},
+        "Invert a geotransform with `GeoTransform` from dataset/transform.py (#1958).",
+    )
+
+
+def test_creation_options_are_merged_in_one_place():
+    """The GTiff and the COG writer combine defaults and user options with `merge_options` (#1949).
+
+    The GTiff writer joined the two lists by hand, and a user's `COMPRESS` was lost. The list form
+    `KEY=VALUE` is written by the options module and in three other places:
+
+    - `base/_io.py`: open options, which GDAL takes in the same form
+    - `cli_dataset_export.py`: turns the parsed `--creation-option` tokens back into a list
+    - `netcdf/netcdf.py`: prints the dimension sizes in a `repr`
+    """
+    _assert_adopted(
+        "merge_options",
+        "dataset/cog/options.py",
+        {
+            "dataset/engines/cog.py": {"to_cog"},
+            "dataset/ops/io.py": {"_build_creation_options"},
+        },
+    )
+    _assert_only_in(
+        _joins_a_mapping,
+        {
+            "base/_io.py": 1,
+            "cli_dataset_export.py": 1,
+            "dataset/cog/options.py": 1,
+            "netcdf/netcdf.py": 1,
+        },
+        "Turn creation options into GDAL's list with `to_gdal_options` (#1949).",
+    )
+
+
+def test_a_service_login_is_sent_by_the_shared_request_builder():
+    """Every OGC reader builds its request with `discovery_request` (#1953).
+
+    The WCS reader waited for the server to ask for the login, and a server that answers 403 never
+    asks. Two modules build a request of their own, and neither sends a login:
+
+    - `base/remote.py`: asks S3 for the region of a bucket
+    - `stac/_loader.py`: asks for the type of an asset with `HEAD`, or for one byte if that is refused
+    """
+    _assert_adopted(
+        "discovery_request",
+        "base/_ogc_api.py",
+        {
+            "dataset/_wcs.py": {"_http_get"},
+            "feature/_read.py": {"_vts_request", "_read_remote_geojson_staged"},
+            "feature/_wfs.py": {"_get_capabilities"},
+        },
+    )
+    _assert_only_in(
+        _answers_a_login,
+        {"base/_ogc_api.py": 1},
+        "Send a user name and password with `discovery_request` (#1953).",
+    )
+    _assert_only_in(
+        _builds_a_request,
+        {"base/_ogc_api.py": 1, "base/remote.py": 1, "stac/_loader.py": 2},
+        "Build the request to a service with `discovery_request` (#1953).",
+    )
+
+
+def test_an_rfc3339_time_is_spelled_in_one_place():
+    """STAC times are read and written by the pair in `base/_stac_item.py` (#1954).
+
+    `_to_iso` left the offset out, which RFC 3339 requires. Two modules spell a time themselves:
+
+    - `base/_cf_history.py`: stamps the CF `history` attribute, which is not a STAC field
+    - `dataset/_stac.py`: `_item_datetime` reads the time of an Item to group by solar day
+    """
+    for name, function in (
+        ("parse_rfc3339", "_timestamp_column"),
+        ("format_rfc3339", "_from_arrow"),
+    ):
+        _assert_adopted(
+            name,
+            "base/_stac_item.py",
+            {"dataset/_stac.py": {"_to_iso"}, "stac/_geoparquet.py": {function}},
+        )
+    _assert_only_in(
+        _spells_an_utc_time,
+        {"base/_cf_history.py": 1, "base/_stac_item.py": 3, "dataset/_stac.py": 1},
+        "Read and write a STAC time with `parse_rfc3339` and `format_rfc3339` (#1954).",
+    )
+
+
+def test_an_extent_is_divided_into_cells_by_grid_size():
+    """`grid_size` refuses a resolution that is not positive and never returns zero cells (#1956, #1957).
+
+    The STAC builder and `resample` divided themselves: the first put a whole cube on one pixel, the
+    second asked GDAL for a raster without rows. Four modules still divide, and each checks its
+    input or rounds in another way:
+
+    - `dataset/ops/interpolate.py`: raises for a wrong `cell_size` by name, then rounds the same way
+    - `dataset/ops/rasterize.py`: rounds up to cover the features, or counts cells already snapped
+    - `feature/tessellation.py`: rounds up, so that the fishnet covers its bounds
+    - `netcdf/ugrid/interpolation.py`: rounds up, so that the grid covers the mesh
+    """
+    _assert_adopted(
+        "grid_size",
+        "base/_grid.py",
+        {
+            "base/_coverage.py": {"read_size"},
+            "dataset/_stac.py": {"_resolve_target_grid"},
+            "dataset/_wms.py": {"_output_size"},
+            "dataset/engines/spatial.py": {
+                "resample",
+                "_reproject_with_ReprojectImage",
+            },
+        },
+    )
+    _assert_only_in(
+        _sizes_an_extent,
+        {
+            "dataset/ops/interpolate.py": 2,
+            "dataset/ops/rasterize.py": 4,
+            "feature/tessellation.py": 2,
+            "netcdf/ugrid/interpolation.py": 2,
+        },
+        "Divide an extent into cells with `grid_size` from base/_grid.py (#1956).",
+    )
+
+
+def test_resample_scales_the_whole_geotransform():
+    """`resample` changes the cell size with `GeoTransform.scaled` (#1957).
+
+    It scaled the two cell sizes and left the shear, which cut a sheared raster off.
+    """
+    _assert_adopted(
+        "scaled",
+        "dataset/transform.py",
+        {"dataset/engines/spatial.py": {"resample"}},
+    )
+
+
+def test_the_blamed_frame_is_found_in_one_place():
+    """Only `base/_stacklevel.py` walks the call stack to find the caller of a warning (#1961).
+
+    Six modules had a copy, and four of them blamed pyramids itself on a lower-case drive letter.
+    """
+    _assert_adopted(
+        "_caller_stacklevel",
+        "base/_stacklevel.py",
+        {
+            "dataset/engines/analysis.py": {"_resolve_combined_no_data", "extract"},
+            "dataset/engines/io.py": {
+                "recreate_overviews",
+                "_overview_dataset_from_file",
+            },
+            "dataset/ops/io.py": {"_warn_if_driver_narrows_dtype"},
+            "netcdf/engines/_along_dim.py": {"apply", "_carry_auxiliaries"},
+            "netcdf/engines/interop.py": {
+                "_warn_not_decoded",
+                "_warn_not_encoded",
+                "_data_vars_from_arrays",
+            },
+            "netcdf/ugrid/partitions.py": {"_combine_variables"},
+        },
+    )
+    _assert_only_in(
+        _walks_frames,
+        {"base/_stacklevel.py": 2},
+        "Find the caller of a warning with `_caller_stacklevel` (#1961).",
+    )
+
+
+def test_a_virtual_path_is_recognised_by_is_vsi():
+    """`is_remote` and the archive reader ask `is_vsi` whether GDAL owns a path (#1969).
+
+    Each had its own test, and five of GDAL's handlers were taken for local paths. Five modules look at
+    the start of a path only. They did so before `is_vsi` was written. It also accepts a path inside
+    a connection string such as `NETCDF:"/vsimem/a.nc"`, so using it would change what they do:
+
+    - `base/_file_manager.py`: compares a virtual path as it is written, and a local one in one spelling
+    - `dataset/cog/validate.py`: asks GDAL whether a virtual file exists, and the disk otherwise
+    - `dataset/cog/write.py`: does not look for the parent folder of a virtual path
+    - `netcdf/ugrid/_drivers.py`, `netcdf/ugrid/dataset.py`: leave a virtual path to GDAL
+    """
+    _assert_adopted(
+        "is_vsi",
+        "base/remote.py",
+        {"base/remote.py": {"is_remote"}, "base/_io.py": {"_is_resolved_vsi"}},
+    )
+    _assert_only_in(
+        _names_every_vsi_path,
+        {
+            "base/_file_manager.py": 1,
+            "dataset/cog/validate.py": 1,
+            "dataset/cog/write.py": 1,
+            "netcdf/ugrid/_drivers.py": 4,
+            "netcdf/ugrid/dataset.py": 3,
+        },
+        "Ask `is_vsi` from base/remote.py whether a path is virtual (#1969).",
+    )
+
+
+def test_every_opener_resolves_its_path_and_brands_its_error():
+    """The three openers of the file managers share two steps with `read_file` (#1967).
+
+    They called GDAL directly, so they could not open an archive that `Dataset.read_file` opens.
+    """
+    openers = {"gdal_raster_open", "gdal_mdarray_open", "ogr_open"}
+    for name in ("_resolve_read_path", "_raise_open_error"):
+        _assert_adopted(
+            name,
+            "base/_io.py",
+            {"base/_io.py": {"read_file"}, "base/_file_manager.py": openers},
+        )
+
+
+def test_cloud_credentials_become_gdal_options_in_one_place():
+    """`configure` renders its credentials with `CloudConfig.as_gdal_config` (#1965).
+
+    It mapped the names itself and set `AWS_REGION` only, so an old `AWS_DEFAULT_REGION` stayed.
+    """
+    _assert_adopted(
+        "as_gdal_config",
+        "base/remote.py",
+        {"base/_configure.py": {"configure"}, "stac/signers.py": {"gdal_env"}},
+    )
+    spelled = set(_places(_names_a_cloud_option, _trees()))
+    assert spelled == {"base/remote.py"}, (
+        f"GDAL's credential options are named in {sorted(spelled)}. Build a `CloudConfig` and call "
+        f"`as_gdal_config`, which knows the options that have to be set together (#1965)."
+    )
+
+
+def test_the_box_of_a_stac_item_is_read_in_one_place():
+    """`base/_stac_item.py` decides what an Item without a usable bbox means (#1977).
+
+    Three copies decided it, so `to_geoparquet` wrote an Item that `from_stac` refused.
+    """
+    home = "base/_stac_item.py"
+    _assert_adopted(
+        "item_horizontal_bounds",
+        home,
+        {
+            "dataset/_stac.py": {"_item_intersects_bbox", "_item_centroid_lon"},
+            "stac/_geoparquet.py": {"_item_geometry", "_bbox_column"},
+        },
+    )
+    _assert_adopted(
+        "checked_item_bbox", home, {"stac/_geoparquet.py": {"_bbox_column"}}
+    )
+    _assert_adopted(
+        "horizontal_bounds",
+        home,
+        {"dataset/_stac.py": {"_validate_lonlat_bbox", "_item_intersects_bbox"}},
+    )
+    _assert_only_in(
+        _tells_a_2d_box_from_a_3d_one,
+        {home: 1},
+        "Reduce a STAC bbox with `horizontal_bounds` or `item_horizontal_bounds` (#1977).",
+    )
+
+
+def test_the_mirror_of_a_stac_asset_is_chosen_in_one_place():
+    """Every reader of a STAC asset picks its location with `preferred_asset_source` (#1978).
+
+    Only `load_asset` could read a mirror. `dataset/_stac.py` names the key once, for the option
+    `alternate=` of `from_point`.
+    """
+    _assert_adopted(
+        "preferred_asset_source",
+        "base/_stac_item.py",
+        {
+            "dataset/_stac.py": {"_resolve_asset_href"},
+            "stac/_loader.py": {"_resolve_asset"},
+        },
+    )
+    _assert_only_in(
+        _reads_an_alternate,
+        {"base/_stac_item.py": 1, "dataset/_stac.py": 1},
+        "Read a mirror with `preferred_asset_source` from base/_stac_item.py (#1978).",
+    )
+
+
+def test_the_archive_extensions_are_listed_in_one_place():
+    """`base/remote.py` maps an extension to its handler, and every matcher derives from it (#1950, #1951).
+
+    Six tables answered the question, and `.tgz` was on some of them only. Two modules list
+    extensions for another purpose:
+
+    - `base/_io.py`: the values of `kind=`, and the names a tar file with a named member may have
+    - `_resource.py`: the endings to take off a file name before its real extension is read, and the
+      kinds of archive that hold more than one file
+    """
+    _assert_adopted(
+        "_infer_archive_kind",
+        "base/_io.py",
+        {
+            "_resource.py": {"_is_archive"},
+            "base/_io.py": {"_is_zip", "_is_gzip", "_is_tar"},
+            "io/sniff.py": {"load_resource"},
+        },
+    )
+    _assert_only_in(
+        _lists_archive_suffixes,
+        {"_resource.py": 2, "base/_io.py": 2, "base/remote.py": 1},
+        "Ask `_infer_archive_kind`, or derive the list from `_ARCHIVE_EXT_TO_VSI` (#1950).",
+    )
+
+
+def test_archives_are_opened_by_two_modules():
+    """`base/_io.py` reads the members of an archive, and `io/sniff.py` extracts one (#1952).
+
+    `load_resource` knew zip only and returned a tar file as bytes, where `read_resource` opened it.
+    """
+    _assert_adopted("_load_archive", "io/sniff.py", {"io/sniff.py": {"load_resource"}})
+    _assert_only_in(
+        _imports_an_archive_reader,
+        {"base/_io.py": 3, "io/sniff.py": 1},
+        "Open an archive with the functions of base/_io.py (#1952).",
+    )
+
+
+class TestTheChecksCanFail:
+    """Each check reports a module that writes its operation out, and leaves similar code alone."""
+
+    @pytest.mark.parametrize(
+        "matches, inline, similar",
+        [
+            (_walks_frames, "frame = sys._getframe(1)", "frame = data_frame"),
+            (
+                _names_every_vsi_path,
+                'virtual = path.startswith("/vsi")',
+                'in_memory = path.startswith("/vsimem/")',
+            ),
+            (
+                _names_a_cloud_option,
+                'gdal.SetConfigOption("AWS_REGION", region)',
+                'raise ValueError("AWS_REGION is not set")',
+            ),
+            (
+                _names_a_cloud_option,
+                'gdal.SetConfigOption("AWS_S3_ENDPOINT", host)',
+                'prefix = "AWS_"',
+            ),
+            (
+                _inverts_a_geotransform,
+                "inverse = gdal.InvGeoTransform(geo)",
+                "inverse = transform.inverse()",
+            ),
+            (
+                _sizes_an_extent,
+                "columns = int(np.ceil(abs(xmax - xmin) / size))",
+                "column = math.floor((x - xmin) / size)",
+            ),
+            (
+                _sizes_an_extent,
+                "rows = max(1, round((ymax - ymin) / size))",
+                "centre = round((ymax + ymin) / 2)\nrows = round((ymax - ymin) * density)",
+            ),
+            (
+                _sizes_an_extent,
+                "cols = int(np.round(abs(lrx - ulx) / x_res))",
+                "column = math.floor((maxx - origin_x) / tile_span)",
+            ),
+            (
+                _joins_a_mapping,
+                'options = [f"{k}={v}" for k, v in extra.items()]',
+                'labels = [f"{k}: {v}" for k, v in extra.items()]',
+            ),
+            (
+                _answers_a_login,
+                "opener.add_handler(HTTPBasicAuthHandler(manager))",
+                "service = OgcService(url, auth=auth)",
+            ),
+            (
+                _builds_a_request,
+                "request = urllib.request.Request(\n    url,\n)",
+                "request = discovery_request(url, auth)",
+            ),
+            (
+                _spells_an_utc_time,
+                'text = moment.strftime("%Y-%m-%dT%H:%M:%SZ")',
+                'text = moment.strftime("%Y-%m-%d")',
+            ),
+            (
+                _spells_an_utc_time,
+                'when = datetime.fromisoformat(text.replace("Z", "+00:00"))',
+                "when = parse_rfc3339(text)",
+            ),
+            (
+                _reads_an_alternate,
+                'mirrors = asset["alternate"]',
+                "source = preferred_asset_source(asset, alternate)",
+            ),
+            (
+                _tells_a_2d_box_from_a_3d_one,
+                "bad = len(bbox) not in (4, 6)",
+                "bad = len(bbox) != 4",
+            ),
+            (
+                _tells_a_2d_box_from_a_3d_one,
+                "bad = n not in (4, 6)",
+                "even = n in (2, 4)",
+            ),
+            (
+                _lists_archive_suffixes,
+                'ARCHIVES = {".zip", ".tgz"}',
+                'RASTERS = {".tif", ".nc", ".zip"}',
+            ),
+            (_imports_an_archive_reader, "import tarfile", "import tempfile"),
+            (
+                _imports_an_archive_reader,
+                "from zipfile import ZipFile",
+                "from pathlib import Path",
+            ),
+        ],
+    )
+    def test_an_inline_form_is_found(self, matches, inline, similar):
+        """The check matches the operation, and not a statement that only looks like it.
+
+        Args:
+            matches: The check.
+            inline: A statement that writes the operation out.
+            similar: A statement the check has to leave alone.
+        """
+        trees = {"new.py": ast.parse(inline), "other.py": ast.parse(similar)}
+        assert _places(matches, trees) == {"new.py": 1}
+
+    def test_vendored_code_is_not_read(self, tmp_path, monkeypatch):
+        """A built wheel carries GDAL's own utilities in `_vendor`, which follow other rules.
+
+        Args:
+            tmp_path: Stands in for `src/pyramids`.
+            monkeypatch: Points the scan at it.
+        """
+        for module in ("own.py", "_vendor/osgeo_utils/theirs.py"):
+            (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / module).touch()
+        monkeypatch.setattr(f"{__name__}._SRC", tmp_path)
+        assert list(_trees.__wrapped__()) == ["own.py"]
+
+    def test_a_second_definition_is_found(self):
+        """A copy of a shared function is reported next to the original."""
+        copy = ast.parse("class Reader:\n    def grid_size(self):\n        return 1\n")
+        homes = _homes("grid_size", {**_trees(), "new.py": copy})
+        assert homes == ["base/_grid.py", "new.py"]
+
+    def test_a_call_is_seen_under_the_name_it_is_imported_as(self):
+        """An alias does not hide a caller, and a function that only mentions the name is none."""
+        module = ast.parse(
+            "from pyramids.base._grid import grid_size as size\n"
+            "def caller():\n    return size(1, 2)\n"
+            "def bystander():\n    return size\n"
+        )
+        assert _calls("grid_size", module, "caller")
+        assert not _calls("grid_size", module, "bystander")
+        assert not _calls("grid_size", module, "missing")
+
+    def test_a_home_that_moved_and_a_caller_that_stopped_are_reported(self):
+        """`_assert_adopted` fails for a wrong home, and for a function that does not call it.
+
+        `resample` in the same module calls `grid_size`, and does not cover for `to_crs`.
+        """
+        with pytest.raises(AssertionError, match="Its one home is base/crs.py"):
+            _assert_adopted("grid_size", "base/crs.py", {})
+        with pytest.raises(
+            AssertionError, match=r"spatial.py: to_crs'\] no longer call"
+        ):
+            _assert_adopted(
+                "grid_size",
+                "base/_grid.py",
+                {"dataset/engines/spatial.py": {"resample", "to_crs"}},
+            )
+
+    def test_an_exception_that_is_gone_is_reported(self):
+        """`_assert_only_in` fails when a listed module no longer has the form."""
+        with pytest.raises(AssertionError, match="take it out here as well"):
+            _assert_only_in(
+                _inverts_a_geotransform,
+                {"dataset/transform.py": 1, "base/crs.py": 1},
+                "Use the shared form.",
+            )
