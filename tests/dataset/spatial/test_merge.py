@@ -4056,14 +4056,44 @@ class TestReprojectedCorners:
             {25, 27},
         ]
 
-    @pytest.mark.parametrize("method, expected", [("last", {5, 7}), ("min", {5})])
-    def test_the_no_data_override_covers_the_corners(self, tmp_path, method, expected):
-        """`n=` marks them for the merge, and is not declared on the mosaic."""
+    @pytest.mark.parametrize("n", [-2, np.inf, -np.inf])
+    @pytest.mark.parametrize(
+        "method, expected",
+        [
+            ("first", {5}),
+            ("last", {5, 7}),
+            ("min", {5}),
+            ("max", {5, 7}),
+            ("count", {1, 2}),
+        ],
+    )
+    def test_the_no_data_override_covers_the_corners(
+        self, tmp_path, n, method, expected
+    ):
+        """`n=` marks them for the merge, and is not declared on the mosaic (#2133)."""
+        over = np.full((40, 40), 7, "float32")
+        over[15:25, 15:25] = n
         out = str(tmp_path / "out.tif")
-        merge_rasters(self._zones(tmp_path, "float32"), out, method=method, n=-2)
+        merge_rasters(self._zones(tmp_path, "float32", over), out, method=method, n=n)
         merged = Dataset.read_file(out)
         assert set(np.unique(merged.io.read_array(bbox=self.BOX)).tolist()) == expected
-        assert merged.no_data_value[0] != -2
+        assert merged.no_data_value[0] != n
+
+    @pytest.mark.filterwarnings("ignore:the sources declare:UserWarning")
+    def test_a_declared_infinity_is_skipped_after_reprojecting(self, tmp_path):
+        """It marks holes in a tile that is not reprojected, so it does in one that is."""
+        over = np.full((40, 40), 7, "float32")
+        over[15:25, 15:25] = np.inf
+        sources = [
+            self._tile(
+                tmp_path, "a.tif", 32632, 760000, np.full((40, 40), 5, "float32")
+            ),
+            self._tile(tmp_path, "b.tif", 32633, 330000, over, np.inf),
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out)
+        cells = Dataset.read_file(out).io.read_array(bbox=self.BOX)
+        assert set(np.unique(cells).tolist()) == {5, 7}
 
     def test_no_mask_is_left_on_the_mosaic(self, tmp_path):
         """The mask is a means to merge, not something the output carries."""
@@ -4178,7 +4208,9 @@ class TestReprojectedCorners:
         cells = merged.io.read_array(bbox=self.BOX)
         assert set(np.unique(cells).tolist()) == {-9999, 5, 7}
 
-    @pytest.mark.parametrize("kind, n", [("uint16", 0), ("int16", -2), ("uint8", 200)])
+    @pytest.mark.parametrize(
+        "kind, n", [("uint16", 0), ("int16", -2), ("uint8", 200), ("float32", np.inf)]
+    )
     @pytest.mark.parametrize("method", ["first", "last"])
     @pytest.mark.parametrize("rotated", [False, True], ids=["reprojected", "rotated"])
     def test_corners_holding_the_override_are_declared(
@@ -4594,6 +4626,33 @@ class TestMasksThatCameWithAFile:
         merge_rasters(sources, out)
         assert Dataset.read_file(out).io.read_array(masked=True).mask.sum() == 50
 
+    @pytest.mark.parametrize(
+        "code, n",
+        [
+            (gdal.GDT_Int32, np.inf),
+            (gdal.GDT_Int32, -np.inf),
+            (gdal.GDT_Byte, 300),
+            (gdal.GDT_Float32, 1e40),
+        ],
+    )
+    def test_an_n_the_band_cannot_hold_leaves_the_mask_alone(self, tmp_path, code, n):
+        """GDAL ignores a mask once it has a value to skip, even one that no cell can hold."""
+        sources = []
+        for name, value, valid in (("a.tif", 1, 255), ("b.tif", 2, 0)):
+            path = str(tmp_path / name)
+            raster = gdal.GetDriverByName("GTiff").Create(path, 2, 1, 1, code)
+            raster.SetProjection(sr_from_epsg(32633).ExportToWkt())
+            raster.SetGeoTransform((0, 1, 0, 1, 0, -1))
+            raster.GetRasterBand(1).WriteArray(np.array([[value, value]]))
+            raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+            mask = np.array([[255, valid]], dtype="uint8")
+            raster.GetRasterBand(1).GetMaskBand().WriteArray(mask)
+            raster = None
+            sources.append(path)
+        out = str(tmp_path / "out.tif")
+        merge_rasters(sources, out, n=n)
+        assert Dataset.read_file(out).io.read_array().tolist() == [[2, 1]]
+
     def test_a_masked_hole_is_marked_after_reprojecting(self, tmp_path):
         """The box is full to its edges here, so the only gap is the hole of the file's mask."""
         path = str(tmp_path / "hole.tif")
@@ -4720,6 +4779,36 @@ class TestSettledNoData:
         out = str(tmp_path / "out.tif")
         merge_rasters(tiles, out, method=method, n=gap)
         assert Dataset.read_file(out).io.read_array().tolist() == expected
+
+    @pytest.mark.parametrize("method", ["first", "last"])
+    @pytest.mark.parametrize("dtype", ["float32", "float64"])
+    @pytest.mark.parametrize("sign", [1, -1])
+    def test_a_composite_skips_an_infinite_n(self, tmp_path, method, dtype, sign):
+        """The tile below shows through, and a hole in both tiles takes the marker (#2133)."""
+        gap = sign * np.inf
+        below, above = (
+            write_raster(tmp_path / name, np.array(cells, dtype), (0, 2))
+            for name, cells in (
+                ("below.tif", [[1, 2], [gap, 4]]),
+                ("above.tif", [[gap, 20], [gap, 40]]),
+            )
+        )
+        tiles = [below, above] if method == "last" else [above, below]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method, n=gap)
+        merged = Dataset.read_file(out)
+        assert merged.io.read_array().tolist() == [[1, 20], [-9999, 40]]
+        assert merged.no_data_value == (-9999,)
+
+    def test_a_collection_skips_an_infinite_n(self, tmp_path):
+        """`DatasetCollection.merge` hands its `n` to the same code."""
+        tiles = [
+            write_raster(tmp_path / name, np.array(cells, "float32"), (0, 1))
+            for name, cells in (("a.tif", [[1, 2]]), ("b.tif", [[np.inf, 20]]))
+        ]
+        out = tmp_path / "out.tif"
+        DatasetCollection.from_files(tiles).merge(out, n=np.inf)
+        assert Dataset.read_file(out).io.read_array().tolist() == [[1, 20]]
 
     @pytest.mark.parametrize(
         "asked", [{}, {"no_data_value": None}, {"no_data_value": _NAN}]
