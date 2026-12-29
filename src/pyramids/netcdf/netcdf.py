@@ -6,6 +6,7 @@ netcdf contains python functions to handle netcdf data. gdal class: https://gdal
 
 from __future__ import annotations
 
+import functools
 import gc
 import itertools
 import logging
@@ -10135,25 +10136,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if not self._is_reversed_view():
             return super()._part_reader(index, mask=mask)
-        if index is None:
-            readers = [self._part_reader(band) for band in range(self.band_count)]
-            if len(readers) == 1:
-                return readers[0]
-            return lambda *window: np.stack([read(*window) for read in readers])
-        shown = self._iloc(index, whole=True)
+        if index is not None:
+            shown = self._iloc(index, whole=True)
+            return functools.partial(self._stored_part, index, shown, mask)
+        readers = [self._part_reader(band) for band in range(self.band_count)]
+        if len(readers) == 1:
+            return readers[0]
+        return lambda *window: np.stack([read(*window) for read in readers])
 
-        def read(x_off: int, y_off: int, x_size: int, y_size: int) -> np.ndarray:
-            window = (x_off, y_off, x_size, y_size)
-            plane = self._stored_plane(index, window)
-            if plane is None:
-                return cast(np.ndarray, shown.ReadAsArray(*window))
-            return self._turned(plane)
+    def _stored_part(
+        self,
+        index: int,
+        shown: gdal.Band,
+        mask: bool,
+        x_off: int,
+        y_off: int,
+        x_size: int,
+        y_size: int,
+    ) -> np.ndarray:
+        """A part of one band of a reversed view, or of its mask, from the array in the file.
 
-        def read_mask(x_off: int, y_off: int, x_size: int, y_size: int) -> np.ndarray:
-            _raster, band = self._alone(read(x_off, y_off, x_size, y_size), shown)
-            return cast(np.ndarray, band.GetMaskBand().ReadAsArray())
+        Args:
+            index: Band index (0-based), within range.
+            shown: The band of the view, which serves when the array cannot be read.
+            mask: Give the mask instead.
+            x_off: The first column.
+            y_off: The first row.
+            x_size: How many columns.
+            y_size: How many rows.
 
-        return read_mask if mask else read
+        Returns:
+            np.ndarray: The part, `(rows, columns)`.
+        """
+        window = (x_off, y_off, x_size, y_size)
+        plane = self._stored_plane(index, window)
+        values = shown.ReadAsArray(*window) if plane is None else self._turned(plane)
+        if mask:
+            _raster, band = self._alone(values, shown)
+            values = band.GetMaskBand().ReadAsArray()
+        return cast(np.ndarray, values)
 
     def _stored_plane(
         self, index: int, window: tuple[int, int, int, int] | None = None

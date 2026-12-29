@@ -1725,6 +1725,29 @@ def _create_extra_dimensions(
     return gdal_extra_dims
 
 
+def _raster_axis_attributes(
+    name: str, axis: str, band_names: Sequence[str], is_geographic: bool | None
+) -> dict[str, str]:
+    """The CF attributes of the rows or the columns.
+
+    A name that the caller chose, such as `northing`, may say nothing. Beside a band dimension
+    called `lat` it has to: a reader would take `lat` for the rows.
+
+    Args:
+        name: The name that the attributes go by.
+        axis: `y` for the rows, `x` for the columns.
+        band_names: The names of the band dimensions.
+        is_geographic: As `build_coordinate_attrs` takes it.
+
+    Returns:
+        dict[str, str]: The attributes; none for a name that says nothing and need not.
+    """
+    attributes = build_coordinate_attrs(name, is_geographic)
+    if not attributes and any(names_a_map_axis(band) for band in band_names):
+        attributes = {"axis": axis.upper()}
+    return attributes
+
+
 def _write_grid_mapping(rg: Any, md_arr: Any, srse: Any) -> None:
     """Write a CF ``grid_mapping`` variable and link it from the data variable.
 
@@ -2015,11 +2038,11 @@ def _create_netcdf_from_array(
     # none, and every in-memory build, keeps `y` / `x`.
     band_names = [name for name, _ in extra_dims]
     row_name, column_name = spatial_names or free_raster_names(band_names)
-    # A name that this module chose stands for `y` or `x`. One that the caller chose may say
-    # nothing, and a reader would then take a band dimension called `lat` for the rows.
+    # A name that this module chose stands for `y` or `x`.
     row_attrs, column_attrs = (
-        build_coordinate_attrs(name if spatial_names else axis, is_geographic)
-        or ({"axis": axis.upper()} if any(map(names_a_map_axis, band_names)) else {})
+        _raster_axis_attributes(
+            name if spatial_names else axis, axis, band_names, is_geographic
+        )
         for name, axis in ((row_name, ROW_AXIS), (column_name, COLUMN_AXIS))
     )
     dim_x = NetCDFBase._create_dimension(

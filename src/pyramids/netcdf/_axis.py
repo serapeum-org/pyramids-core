@@ -157,6 +157,27 @@ def detect_axis_indices(dims: Any) -> tuple[int | None, int | None]:
     )
 
 
+def _rows_and_columns(dims: Sequence[gdal.Dimension]) -> set[str]:
+    """The names of an array's rows and columns, by their attributes or by their GDAL type.
+
+    Args:
+        dims: The dimensions of the array.
+
+    Returns:
+        set[str]: The two names; none for an array that has not both.
+    """
+    typed = [_ROLE_OF_TYPE.get(one.GetType()) for one in dims]
+    grid = [
+        typed.index(axis) if index is None and axis in typed else index
+        for axis, index in zip("XY", detect_axis_indices(dims))
+    ]
+    return (
+        set()
+        if None in grid
+        else {dims[index].GetName() for index in grid if index is not None}
+    )
+
+
 def band_axes_named_like_the_map(group: gdal.Group) -> set[str]:
     """Band dimensions of a store that have the name of a map axis, such as `lat` beside rows `y`.
 
@@ -181,17 +202,11 @@ def band_axes_named_like_the_map(group: gdal.Group) -> set[str]:
         for name in group.GetMDArrayNames() or []:
             array = open_mdarray(group, name)
             dims = array.GetDimensions() if array is not None else []
-            if len(dims) < 2:
-                continue
-            typed = [_ROLE_OF_TYPE.get(one.GetType()) for one in dims]
-            grid = [
-                typed.index(axis) if index is None and axis in typed else index
-                for axis, index in zip("XY", detect_axis_indices(dims))
-            ]
-            if None not in grid:
-                names = [one.GetName() for one in dims]
+            grid = _rows_and_columns(dims)
+            if grid:
+                names = {one.GetName() for one in dims}
                 bands |= {name for name in names if names_a_map_axis(name)}
-                axes |= {names[index] for index in grid if index is not None}
+                axes |= grid
     return bands - axes
 
 
