@@ -10194,32 +10194,54 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if self._stored_array is None and self._gdal_rg_ref and self._source_var_name:
             self._stored_array = open_mdarray(self._gdal_rg_ref, self._source_var_name)
         array, spatial = self._stored_array, self._md_spatial_dims
-        plane: np.ndarray | None = None
+        block = None
         if array is not None and spatial is not None:
-            x_index, y_index = spatial
             sizes = [dim.GetSize() for dim in array.GetDimensions()]
-            others = [axis for axis in range(len(sizes)) if axis not in spatial]
-            starts, counts = [0] * len(sizes), list(sizes)
-            steps = np.unravel_index(index, [sizes[axis] for axis in others] or [1])
-            for axis, step in zip(others, steps):
-                starts[axis], counts[axis] = int(step), 1
-            if window is not None:
-                x_off, y_off, x_size, y_size = window
-                for axis, offset, size, reversed_axis in (
-                    (x_index, x_off, x_size, self._md_x_flipped),
-                    (y_index, y_off, y_size, self._md_y_flipped),
-                ):
-                    # The first cell shown is the last one stored.
-                    first = sizes[axis] - offset - size if reversed_axis else offset
-                    starts[axis], counts[axis] = first, size
+            starts, counts = self._stored_extent(sizes, spatial, index, window)
             try:
                 block = array.ReadAsArray(array_start_idx=starts, count=counts)
             except RuntimeError:
                 block = None
-            if block is not None:
-                stored = np.asarray(block).transpose(*others, y_index, x_index)
-                plane = stored[(0,) * len(others)]
-        return plane
+        if block is None or spatial is None:
+            return None
+        x_index, y_index = spatial
+        others = [axis for axis in range(np.ndim(block)) if axis not in spatial]
+        stored = np.asarray(block).transpose(*others, y_index, x_index)
+        return cast(np.ndarray, stored[(0,) * len(others)])
+
+    def _stored_extent(
+        self,
+        sizes: list[int],
+        spatial: tuple[int, int],
+        index: int,
+        window: tuple[int, int, int, int] | None,
+    ) -> tuple[list[int], list[int]]:
+        """Where one band, or a part of it, lies in the array in the file.
+
+        Args:
+            sizes: The lengths of the array's dimensions.
+            spatial: Which of them are the columns and the rows, `(x, y)`.
+            index: Band index (0-based), within range.
+            window: As :meth:`_stored_plane` takes it.
+
+        Returns:
+            tuple[list[int], list[int]]: The first index and the count, for each dimension.
+        """
+        starts, counts = [0] * len(sizes), list(sizes)
+        others = [axis for axis in range(len(sizes)) if axis not in spatial]
+        steps = np.unravel_index(index, [sizes[axis] for axis in others] or [1])
+        for axis, step in zip(others, steps):
+            starts[axis], counts[axis] = int(step), 1
+        if window is not None:
+            x_off, y_off, x_size, y_size = window
+            for axis, offset, size, reversed_axis in (
+                (spatial[0], x_off, x_size, self._md_x_flipped),
+                (spatial[1], y_off, y_size, self._md_y_flipped),
+            ):
+                # The first cell shown is the last one stored.
+                first = sizes[axis] - offset - size if reversed_axis else offset
+                starts[axis], counts[axis] = first, size
+        return starts, counts
 
     def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
         """One band that a GDAL algorithm can read any part of; see `RasterBase._band_for_gdal`.
