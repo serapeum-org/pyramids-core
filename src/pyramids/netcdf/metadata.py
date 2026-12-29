@@ -26,6 +26,7 @@ from pyramids.netcdf.utils import (
     _read_attributes,
     _safe_array_names,
     _safe_group_names,
+    _without_the_axis_remark,
 )
 
 # Module-level logger so swallowed GDAL traversal errors surface at
@@ -395,7 +396,8 @@ class MetadataBuilder:
             path = ""
         if path:
             try:
-                ds = gdal.Open(path)
+                with _without_the_axis_remark():
+                    ds = gdal.Open(path)
                 try:
                     if ds is not None:
                         result = ds.GetMetadata() or {}

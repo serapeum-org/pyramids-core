@@ -8003,6 +8003,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if bd not in dims:
             dims[bd] = int(var._band_dim_sizes[0])
             bd_values = var._band_dim_values_map.get(bd)
+            bd_attrs = (NetCDFBase._source_dim_attrs(var, [bd]) or {}).get(bd, {})
             coords[bd] = (
                 np.asarray(bd_values)
                 if bd_values is not None
@@ -8012,8 +8013,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # the two spellings of one call disagreeing about whether the
                 # streamed file's `time` axis declares itself a time axis.
                 {
-                    **build_coordinate_attrs(bd),
-                    **(NetCDFBase._source_dim_attrs(var, [bd]) or {}).get(bd, {}),
+                    **build_coordinate_attrs(bd, units=bd_attrs.get("units")),
+                    **bd_attrs,
                 },
             )
         var_specs[name] = ((bd, "y", "x"), np.dtype(res.numpy_dtype[0]), attrs)
@@ -14295,6 +14296,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         dim_type=None,
         set_indexing: bool = True,
         is_geographic: bool | None = True,
+        units: str | None = None,
     ) -> gdal.Dimension:
         """Create a dimension with its coordinate array and CF attributes.
 
@@ -14310,6 +14312,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             is_geographic: If True, coordinate units are degrees; if False,
                 metres; if `None`, the CRS is unknown and only the axis role
                 is written (no units or standard_name). Defaults to True.
+            units: The units that the caller is going to write. They decide whether a
+                dimension called `time` is a time axis; this does not write them.
 
         Returns:
             gdal.Dimension
@@ -14325,7 +14329,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             coord_arr.Write(values)
         if set_indexing:
             dim.SetIndexingVariable(coord_arr)
-        cf_attrs = build_coordinate_attrs(dim_name, is_geographic)
+        cf_attrs = build_coordinate_attrs(dim_name, is_geographic, units)
         if cf_attrs:
             write_attributes_to_md_array(coord_arr, cf_attrs)
         return dim

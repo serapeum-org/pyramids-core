@@ -160,6 +160,7 @@ def write_attributes_to_md_array(
 def build_coordinate_attrs(
     dim_name: str,
     is_geographic: bool | None = True,
+    units: str | bytes | None = None,
 ) -> dict[str, str]:
     """Generate CF-compliant attributes for a coordinate variable.
 
@@ -180,10 +181,33 @@ def build_coordinate_attrs(
             claiming degrees or metres would assert a georeference the data
             does not have, which is the same class of fabrication ARC-26
             removed on the read side.
+        units: The units that the coordinate has already. Only units such as
+            `"days since 2001-01-01"` make a dimension called `time` or `t` a
+            time axis: CF gives the units of a time no default, so numbers
+            that nobody dated get a `long_name` and nothing else. They are
+            not among the attributes returned.
 
     Returns:
         Dict of CF attribute names to string values. Empty dict
         if the dimension name is not recognized.
+
+    Examples:
+        - Dated steps are a time axis:
+
+          ```python
+          >>> from pyramids.netcdf.cf import build_coordinate_attrs
+          >>> build_coordinate_attrs("time", units="days since 2001-01-01")
+          {'long_name': 'time', 'axis': 'T', 'standard_name': 'time'}
+
+          ```
+        - Undated ones are numbers:
+
+          ```python
+          >>> from pyramids.netcdf.cf import build_coordinate_attrs
+          >>> build_coordinate_attrs("time")
+          {'long_name': 'time'}
+
+          ```
     """
     name_lower = dim_name.lower()
     attrs: dict[str, str] = {}
@@ -217,9 +241,10 @@ def build_coordinate_attrs(
             attrs["long_name"] = "y coordinate of projection"
             attrs["units"] = "m"
     elif name_lower in ("time", "t"):
-        attrs["axis"] = "T"
-        attrs["standard_name"] = "time"
         attrs["long_name"] = "time"
+        if is_cf_time_units(units):
+            attrs["axis"] = "T"
+            attrs["standard_name"] = "time"
     elif name_lower in ("z", "lev", "level", "depth", "height"):
         attrs["axis"] = "Z"
         attrs["long_name"] = dim_name

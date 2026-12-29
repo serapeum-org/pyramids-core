@@ -1687,10 +1687,16 @@ def _create_extra_dimensions(
         dim_type = gdal.DIM_TYPE_TEMPORAL if i == 0 else None
         values = np.asarray(dim_values)
         dim_dtype = _coordinate_dtype(values, dtype)
+        carried = (dim_attrs or {}).get(dim_name) or {}
         created = NetCDFBase._create_dimension(
-            rg, dim_name, dim_dtype, values, dim_type, use_set_indexing
+            rg,
+            dim_name,
+            dim_dtype,
+            values,
+            dim_type,
+            use_set_indexing,
+            units=carried.get("units"),
         )
-        carried = (dim_attrs or {}).get(dim_name)
         if carried:
             # `SetIndexingVariable` is skipped on the netCDF driver, so the coordinate
             # array is reached by name there. `_create_dimension` has just created it, so

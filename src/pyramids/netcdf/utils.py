@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, TypeAlias, cast
 
@@ -174,6 +175,27 @@ def _scalar_names(group: gdal.Group) -> list[str]:
         for name in group.GetMDArrayNames(_WITH_SCALARS) or []
         if (array := group.OpenMDArray(name)) is not None and _is_scalar(array)
     ]
+
+
+@contextmanager
+def _without_the_axis_remark() -> Iterator[None]:
+    """Drop GDAL's remark on a first dimension that is no time or height; pass on all others.
+
+    It is given for each variable on an ensemble member, or on steps without dates. Nothing here
+    depends on it, for the dimension is found by its name.
+
+    Yields:
+        None: While a file is opened.
+    """
+    remarks: list[tuple[int, int, str]] = []
+    gdal.PushErrorHandler(lambda *remark: remarks.append(remark))
+    try:
+        yield
+    finally:
+        gdal.PopErrorHandler()
+        for kind, number, text in remarks:
+            if "is not a Time or Vertical dimension" not in text:
+                gdal.Error(kind, number, text)
 
 
 def _safe_group_names(group: gdal.Group) -> list[str]:
