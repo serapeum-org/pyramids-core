@@ -14,6 +14,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import NetCDF, NetCDFBase
+from pyramids.netcdf.utils import _scalar_names
 
 pytestmark = pytest.mark.core
 
@@ -71,6 +72,7 @@ WAYS = {
     "to_file": lambda nc, path: nc.to_file(path),
     "copy to a path": lambda nc, path: nc.copy(path),
     "copy, then to_file": lambda nc, path: nc.copy().to_file(path),
+    "the fallback of to_file": lambda nc, path: nc._manual_netcdf_copy(path),
     "rename a variable": lambda nc, path: _renamed(nc).to_file(path),
     "rename a dimension": lambda nc, path: nc.rename_dims(valid_time="t").to_file(path),
     "crop": lambda nc, path: nc.crop(bbox=_inner(nc)).to_file(path),
@@ -132,6 +134,23 @@ class TestAWholeCopy:
         made = WAYS[way](NetCDF.read_file(store), saved)
         del made
         assert "my_crs" not in _scalars(saved)
+
+
+def test_an_operation_keeps_those_of_its_own_group(store):
+    """Its result has no groups, so what is in one stays behind, and nothing fails."""
+    root = NetCDF.read_file(store).isel(time=[0])._working_group()
+    assert sorted(_scalar_names(root)) == ["gain", "site"]
+    assert root.OpenMDArray("gain").ReadAsArray() == 7
+
+
+def test_a_variable_is_copied_alone(tmp_path):
+    """It is a raster without groups, which has none to bring along."""
+    variable = NetCDF.read_file(ERA5).get_variable("t2m")
+    expected = variable.read_array()
+    np.testing.assert_array_equal(variable.copy().read_array(), expected)
+    np.testing.assert_array_equal(
+        variable.copy(tmp_path / "one.nc").read_array(), expected
+    )
 
 
 def test_a_projected_file_has_one_grid_mapping(tmp_path):
