@@ -242,19 +242,22 @@ class TestCreateDimensionCFAttrs:
 class TestAStepThatIsNoTimeIsRead:
     """GDAL remarks on a first dimension that is no time or height; pyramids finds it by name."""
 
-    @pytest.mark.parametrize("name", ["time", "member"])
-    def test_without_a_warning(self, name, tmp_path):
+    @pytest.mark.parametrize(
+        "names", [["time"], ["member"], ["time", "level"], ["member", "step"]]
+    )
+    def test_without_a_warning(self, names, tmp_path):
         """Reading a variable from the file says nothing (#2128)."""
+        shape = (3,) * len(names) + (5, 10)
         NetCDFBase.from_array(
-            arr=np.ones((3, 5, 10)),
+            arr=np.ones(shape),
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
-            dims=ExtraDimensions(name=name),
+            dims=ExtraDimensions(dims=[(name, None) for name in names]),
         ).to_file(tmp_path / "steps.nc")
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             read = NetCDFBase.read_file(tmp_path / "steps.nc").get_variable("precip")
-            assert read.read_array().shape == (3, 5, 10)
+            assert read.read_array().shape == shape
         assert [str(one.message) for one in caught] == []
 
     def test_other_remarks_are_passed_on(self):

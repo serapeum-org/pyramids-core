@@ -177,9 +177,13 @@ def _scalar_names(group: gdal.Group) -> list[str]:
     ]
 
 
+#: The first form is for a variable on three dimensions, the others for one on four.
+_AXIS_REMARK = re.compile(r"is not a (Time or Vertical|Time|Vertical) dimension")
+
+
 @contextmanager
 def _without_the_axis_remark() -> Iterator[None]:
-    """Drop GDAL's remark on a first dimension that is no time or height; pass on all others.
+    """Drop GDAL's remark on a band dimension that is no time or height; pass on all others.
 
     It is given for each variable on an ensemble member, or on steps without dates. Nothing here
     depends on it, for the dimension is found by its name.
@@ -194,7 +198,7 @@ def _without_the_axis_remark() -> Iterator[None]:
     finally:
         gdal.PopErrorHandler()
         for kind, number, text in remarks:
-            if "is not a Time or Vertical dimension" not in text:
+            if not _AXIS_REMARK.search(text):
                 gdal.Error(kind, number, text)
 
 
