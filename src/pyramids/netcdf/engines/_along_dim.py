@@ -65,6 +65,8 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._stacklevel import _caller_stacklevel as _user_stacklevel
 from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
     anomaly_axis,
     argextremum_axis,
     cumulative_integrate_axis,
@@ -1671,7 +1673,7 @@ class _MannKendall(_AlongDim):
         coord_name: The dimension the four statistics land on.
     """
 
-    alpha: float = 0.05
+    alpha: float = DEFAULT_MANN_KENDALL_ALPHA
     coord_name: str = "statistic"
     caller: str = "mann_kendall"
     verb: ClassVar[str] = "trend-test"
@@ -1730,7 +1732,7 @@ class _Harmonic(_AlongDim):
     """
 
     n_harmonics: int = 2
-    period: float = 365.25
+    period: float = DEFAULT_HARMONIC_PERIOD
     coord_name: str = "harmonic"
     caller: str = "harmonic"
     verb: ClassVar[str] = "decompose"

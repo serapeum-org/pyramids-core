@@ -60,6 +60,10 @@ from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
 )
 from pyramids.base._summary import DEFAULT_METRICS, variable_summary
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
+)
 from pyramids.base.crs import (
     VERTICAL_AXIS_NAMES,
     VERTICAL_STANDARD_NAMES,
@@ -8764,12 +8768,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Facade — :meth:`Selection.curvefit <pyramids.netcdf.engines.selection.Selection.curvefit>`."""
         return self.selection.curvefit(dim, func, p0, bounds=bounds, full=full)
 
-    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDFBase:
+    def mann_kendall(
+        self, dim: str, *, alpha: float = DEFAULT_MANN_KENDALL_ALPHA
+    ) -> NetCDFBase:
         """Facade — :meth:`Selection.mann_kendall <pyramids.netcdf.engines.selection.Selection.mann_kendall>`."""
         return self.selection.mann_kendall(dim, alpha=alpha)
 
     def harmonic(
-        self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
+        self, dim: str, *, n_harmonics: int = 2, period: float = DEFAULT_HARMONIC_PERIOD
     ) -> NetCDFBase:
         """Facade — :meth:`Selection.harmonic <pyramids.netcdf.engines.selection.Selection.harmonic>`."""
         return self.selection.harmonic(dim, n_harmonics=n_harmonics, period=period)

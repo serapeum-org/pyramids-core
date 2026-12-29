@@ -30,6 +30,10 @@ from pyramids._cli_shared import (
     refuse_existing,
     resolve_vector_driver,
 )
+from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
+)
 
 
 class Result(enum.Enum):
@@ -247,16 +251,16 @@ ANALYSIS_VERBS = (
                 "--azimuth",
                 options={
                     "type": float,
-                    "default": 315.0,
-                    "help": "light azimuth in degrees (default: 315)",
+                    "default": DEFAULT_HILLSHADE_AZIMUTH,
+                    "help": f"light azimuth in degrees (default: {DEFAULT_HILLSHADE_AZIMUTH:g})",
                 },
             ),
             Argument(
                 "--altitude",
                 options={
                     "type": float,
-                    "default": 45.0,
-                    "help": "light altitude in degrees (default: 45)",
+                    "default": DEFAULT_HILLSHADE_ALTITUDE,
+                    "help": f"light altitude in degrees (default: {DEFAULT_HILLSHADE_ALTITUDE:g})",
                 },
             ),
         ),

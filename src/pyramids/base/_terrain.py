@@ -20,6 +20,12 @@ import numpy as np
 
 _ANGLE_UNITS = ("degrees", "radians")
 
+DEFAULT_HILLSHADE_AZIMUTH = 315.0
+"""Azimuth of the light in degrees clockwise from north, for every `hillshade`: north-west, as maps are shaded."""
+
+DEFAULT_HILLSHADE_ALTITUDE = 45.0
+"""Altitude of the light in degrees above the horizon, for every `hillshade`."""
+
 
 def validate_angle_units(units: str, *, operation: str = "slope") -> None:
     """Reject a ``units`` that is neither ``"degrees"`` nor ``"radians"``.

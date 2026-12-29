@@ -26,6 +26,8 @@ from pyramids.base._gpu_backend import require_gpu_method
 from pyramids.base._reductions import gaps_as_nan
 
 __all__ = [
+    "DEFAULT_HARMONIC_PERIOD",
+    "DEFAULT_MANN_KENDALL_ALPHA",
     "anomaly_axis",
     "argextremum_axis",
     "cumulative_integrate_axis",
@@ -41,6 +43,12 @@ __all__ = [
     "rank_axis",
     "theil_sen_axis",
 ]
+
+DEFAULT_MANN_KENDALL_ALPHA = 0.05
+"""Two-sided significance level at which `mann_kendall` calls a trend significant, in every layer that offers it."""
+
+DEFAULT_HARMONIC_PERIOD = 365.25
+"""Fundamental period of `harmonic` in days, the annual cycle, in every layer that offers it."""
 
 
 def numeric_coordinate(values: Any, *, unit: str = "seconds") -> np.typing.NDArray:
@@ -280,14 +288,14 @@ def mann_kendall_axis(
     *,
     axis: int = 0,
     nodata: Any = None,
-    alpha: float = 0.05,
+    alpha: float = DEFAULT_MANN_KENDALL_ALPHA,
 ) -> np.typing.NDArray:
-    """Per-element Mann-Kendall trend test along ``axis``.
+    """Per-element Mann-Kendall trend test along `axis`.
 
     The standard non-parametric test paired with Sen's slope in climate / hydrology / remote
-    sensing. Returns a stack of ``(tau, p_value, S, direction)`` on a new leading axis (the one
-    ``axis`` named), where ``direction`` is ``-1`` / ``0`` / ``+1`` for a decreasing / not-
-    significant-at-``alpha`` / increasing trend. The statistic depends only on the **order** of
+    sensing. Returns a stack of `(tau, p_value, S, direction)` on a new leading axis (the one
+    `axis` named), where `direction` is `-1` / `0` / `+1` for a decreasing / not-
+    significant-at-`alpha` / increasing trend. The statistic depends only on the **order** of
     the values, not on the spacing of the axis, so it takes no coordinate (Sen's slope, which
     does use the spacing, is the separate :func:`theil_sen_axis`). Fully-finite elements are
     tested in one vectorised pass; elements carrying gaps are tested on their remaining finite
@@ -296,13 +304,13 @@ def mann_kendall_axis(
     Args:
         values: The data array.
         axis: The axis to test along.
-        nodata: Sentinel to exclude alongside ``NaN``, or ``None``. Without it a declared
-            ``-9999`` is tested as though it were a measurement, which also shifts every rank.
-        alpha: Two-sided significance level deciding ``direction``.
+        nodata: Sentinel to exclude alongside `NaN`, or `None`. Without it a declared
+            `-9999` is tested as though it were a measurement, which also shifts every rank.
+        alpha: Two-sided significance level deciding `direction` (default `0.05`).
 
     Returns:
-        np.ndarray: ``axis`` replaced by a length-4 axis holding ``(tau, p_value, S,
-        direction)``. An element with fewer than 4 finite steps yields ``NaN`` on every band,
+        np.ndarray: `axis` replaced by a length-4 axis holding `(tau, p_value, S,
+        direction)`. An element with fewer than 4 finite steps yields `NaN` on every band,
         since the normal approximation is not meaningful there.
     """
     array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
@@ -483,7 +491,7 @@ def harmonic_axis(
     *,
     axis: int = 0,
     n_harmonics: int = 2,
-    period: float = 365.25,
+    period: float = DEFAULT_HARMONIC_PERIOD,
     nodata: Any = None,
 ) -> np.typing.NDArray:
     """Fit mean + linear trend + ``K`` harmonics per element along ``axis``.

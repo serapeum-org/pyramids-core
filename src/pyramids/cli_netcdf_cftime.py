@@ -20,12 +20,17 @@ from pyramids._cli_shared import (
     HELP_DST_KEEPS_NETCDF,
     HELP_INTERPOLATION,
     HELP_OVERWRITE,
+    HELP_SIGNIFICANCE,
     HELP_SKIPNA,
     HELP_SRC_NETCDF,
     HELP_VAR,
     info_print,
     refuse_existing,
     split_pair,
+)
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
 )
 from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
@@ -1048,7 +1053,10 @@ def add_nc_cftime_commands(
     nc_mk.add_argument("output", help=HELP_DST_KEEPS_NETCDF)
     nc_mk.add_argument("--dim", required=True, help=_HELP_DIM)
     nc_mk.add_argument(
-        "--alpha", type=float, default=0.05, help="two-sided significance level"
+        "--alpha",
+        type=float,
+        default=DEFAULT_MANN_KENDALL_ALPHA,
+        help=HELP_SIGNIFICANCE,
     )
     nc_mk.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_mk.set_defaults(func=_cmd_nc_mann_kendall)
@@ -1069,8 +1077,11 @@ def add_nc_cftime_commands(
     nc_hm.add_argument(
         "--period",
         type=float,
-        default=365.25,
-        help="fundamental period in the dimension's own units",
+        default=DEFAULT_HARMONIC_PERIOD,
+        help=(
+            "fundamental period in the dimension's own units "
+            f"(default: {DEFAULT_HARMONIC_PERIOD:g})"
+        ),
     )
     nc_hm.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_hm.set_defaults(func=_cmd_nc_harmonic)
