@@ -120,6 +120,22 @@ class TestWriteUgrid:
         with pytest.raises(ValueError, match="mesh is empty"):
             empty.io.to_bytes()
 
+    def test_a_variable_without_steps_is_refused(self, tmp_path):
+        """Dropping every step leaves an empty time axis, which GDAL cannot write either."""
+        empty = self._temporal_ramp().drop_isel([0, 1, 2])
+        assert empty["v"].n_time_steps == 0
+        with pytest.raises(ValueError, match="'v' has no time steps"):
+            empty.io.to_file(tmp_path / "empty.nc")
+        assert not (tmp_path / "empty.nc").exists()
+
+    def test_two_time_lengths_leave_no_file(self, tmp_path):
+        """The refusal of variables with other numbers of steps comes before the file too."""
+        steps = np.array([[1.0, 2.0], [3.0, 4.0]])
+        mixed = self._temporal_ramp().variables.with_variable("w", steps)
+        with pytest.raises(ValueError, match="same number of time steps"):
+            mixed.io.to_file(tmp_path / "mixed.nc")
+        assert not (tmp_path / "mixed.nc").exists()
+
     def test_write_mixed_mesh(self, tmp_path, mixed_mesh):
         """Test writing a mixed mesh (quad + triangles).
 

@@ -1881,6 +1881,29 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return resolved
 
+    def _require_writable(self) -> None:
+        """Refuse a dataset that the built-in writer cannot put in a file.
+
+        Checked before the file is created. GDAL finds out later, says `count[0] = 0 is invalid`,
+        and leaves a broken file behind.
+
+        Raises:
+            ValueError: The mesh has no nodes, a variable has no time steps, or two variables have
+                another number of them.
+        """
+        if self.n_node == 0:
+            raise ValueError(
+                "the mesh is empty, so there is nothing to write. A crop gives an empty mesh when "
+                "its mask or box does not reach the mesh; check that the two have the right CRS"
+            )
+        for name, var in self._data_variables.items():
+            if var.has_time and var.n_time_steps == 0:
+                raise ValueError(
+                    f"{name!r} has no time steps, so it cannot be written. A selection that "
+                    "leaves out every step gives such a variable"
+                )
+        _require_one_time_length(self._data_variables)
+
     def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
         """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
 
@@ -1900,13 +1923,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Raises:
             TypeError: `network` is given for a dataset whose mesh is not 1D.
-            ValueError: The mesh has no nodes. Raised before the file is created.
+            ValueError: The dataset cannot be written, as :meth:`_require_writable` says.
         """
-        if self.n_node == 0:
-            raise ValueError(
-                "the mesh is empty, so there is nothing to write. A crop gives an empty mesh when "
-                "its mask or box does not reach the mesh; check that the two have the right CRS"
-            )
+        self._require_writable()
         drv = gdal.GetDriverByName("netCDF")
         ds = drv.CreateMultiDimensional(str(path))
         rg = ds.GetRootGroup()
@@ -1944,7 +1963,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # (issue #1743). A mesh has at most one of the two.
             write_layer_coordinate(rg, mesh_name, self._layer_coordinate, dims)
 
-        _require_one_time_length(self._data_variables)
         for var in self._data_variables.values():
             if var.has_time and DEFAULT_TIME_DIM not in dims:
                 # The writer's time dimension is always called "time": the topology writer and
