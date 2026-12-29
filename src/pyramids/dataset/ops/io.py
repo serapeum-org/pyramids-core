@@ -175,7 +175,8 @@ def _write_to_file_sync(
 ) -> None:
     """Synchronous write-to-file body, extracted for use with `dask.delayed`.
 
-    Originally the body of :meth:`IO.to_file`; factored out at
+    Originally the body of
+    :meth:`pyramids.dataset.engines.io._IO.to_file`; factored out at
     module scope so :func:`dask.delayed` can wrap it without pulling
     the whole `IO` mixin into the task graph. Pickles cleanly
     because `ds` goes through
@@ -191,9 +192,10 @@ def _write_to_file_sync(
         driver: Explicit GDAL driver name (`"COG"` delegates to
             :meth:`pyramids.dataset.engines.COG.to_cog`).
         reopen: When True (default), reopen the written file and swap it
-            into `ds` in place (see :meth:`IO.to_file`). When False, write
+            into `ds` in place (see
+            :meth:`pyramids.dataset.engines.io._IO.to_file`). When False, write
             and return without mutating `ds` — except a NetCDF variable-subset
-            source, which ``_materialize_md_view()`` mutates in place before the
+            source, which `_materialize_md_view()` mutates in place before the
             copy regardless of this flag. Only affects the CreateCopy path — the
             ASCII and `"COG"` drivers return earlier and never reopen, so the
             flag is a no-op for them.

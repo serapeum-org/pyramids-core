@@ -8,17 +8,52 @@ accepts either a raster or a vector.
 
 from __future__ import annotations
 
+import importlib
+import inspect
+import re
+from pathlib import Path
+
 import geopandas as gpd
 import numpy as np
 import pytest
 from shapely.geometry import box
 
+import pyramids.dataset
 from pyramids.base.georeference import GeoReference
-from pyramids.base.protocols import SpatialObject
-from pyramids.dataset import Dataset
-from pyramids.feature import FeatureCollection
+from pyramids.base.protocols import LazySpatialObject, SpatialObject
+from pyramids.dataset import Dataset, DatasetCollection
+from pyramids.feature import FeatureCollection, SamplingDataset
+from pyramids.netcdf import MeshDataset, NetCDF, NetCDFBase, Variable
 
 pytestmark = pytest.mark.core
+
+IN_THE_CONTRACT = (
+    Dataset,
+    FeatureCollection,
+    NetCDFBase,
+    NetCDF,
+    Variable,
+    MeshDataset,
+)
+"""The classes that are declared to be a `SpatialObject`, as its docstring lists them (#2110)."""
+
+LEFT_OUT = (DatasetCollection, SamplingDataset)
+"""The classes that are left out on purpose: they hold several spatial objects each."""
+
+
+def _members(protocol: type) -> set[str]:
+    """What a protocol without a base protocol declares, read alike on every Python version."""
+    declared = {*protocol.__annotations__, *vars(protocol)}
+    return {name for name in declared if not name.startswith("_")}
+
+
+def _documented(protocol: type) -> list[str]:
+    """The members that the docstring of a protocol lists, in order."""
+    text = inspect.getdoc(protocol)
+    listed = text[
+        text.index("Attributes / properties:") : text.index("Because this is")
+    ]
+    return re.findall(r"^    (\w+)\b.*:$", listed, flags=re.MULTILINE)
 
 
 @pytest.fixture
@@ -118,3 +153,70 @@ class TestSpatialObjectNegative:
             crs="EPSG:4326",
         )
         assert not isinstance(plain, SpatialObject)
+
+
+class TestWhoIsInTheContract:
+    """Which classes are a `SpatialObject`, and what the protocol says about it (#2110)."""
+
+    @pytest.mark.parametrize("cls", IN_THE_CONTRACT, ids=lambda cls: cls.__name__)
+    def test_a_class_in_the_contract_has_every_member(self, cls):
+        """A member added to the protocol has to be added to all of these."""
+        missing = sorted(m for m in _members(SpatialObject) if not hasattr(cls, m))
+        assert not missing, f"{cls.__name__} is not a SpatialObject: {missing} missing"
+
+    @pytest.mark.parametrize("cls", LEFT_OUT, ids=lambda cls: cls.__name__)
+    def test_a_class_left_out_does_not_satisfy_it(self, cls):
+        """One that has all the members belongs in the contract, and in its docstring."""
+        missing = [m for m in _members(SpatialObject) if not hasattr(cls, m)]
+        assert missing, (
+            f"{cls.__name__} is a SpatialObject now: move it to the contract"
+        )
+
+    def test_the_docstring_names_the_same_classes(self):
+        """A reader learns from the docstring who is in and who is not."""
+        text = inspect.getdoc(SpatialObject)
+        start = text.index("These classes are in the contract")
+        listed = text[start : text.index("\n\n", start)]
+        assert set(re.findall(r"[`.](\w+)`", listed)) == {
+            cls.__name__ for cls in IN_THE_CONTRACT
+        }
+        left_out = re.findall(r"^- :class:`[\w.]+\.(\w+)`", text, flags=re.MULTILINE)
+        assert left_out == [cls.__name__ for cls in LEFT_OUT]
+
+    @pytest.mark.parametrize("protocol", [SpatialObject, LazySpatialObject])
+    def test_the_docstring_lists_exactly_the_declared_members(self, protocol):
+        """It listed `to_file`, which `SpatialObject` does not declare and `Dataset` lacks."""
+        assert sorted(_documented(protocol)) == sorted(_members(protocol))
+
+
+class TestToFileReferences:
+    """A raster is written with `ds.io.to_file`, and no text may send a reader elsewhere."""
+
+    def test_every_cross_reference_in_dataset_resolves(self):
+        """`Dataset` has no `to_file`, so a bare reference to it only works in a collection."""
+        broken = []
+        folder = Path(pyramids.dataset.__file__).parent
+        for path in sorted(folder.rglob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            for target in re.findall(r":(?:meth|func):`~?([\w.]*\bto_file)`", text):
+                owner, _, name = target.rpartition(".")
+                if owner in ("", "DatasetCollection"):
+                    found = path.name == "collection.py"
+                else:
+                    module, _, cls = owner.rpartition(".")
+                    found = bool(module) and hasattr(
+                        getattr(importlib.import_module(module), cls), name
+                    )
+                if not found:
+                    broken.append(f"{path.name}: {target}")
+        assert not broken, broken
+
+    def test_the_error_of_an_in_memory_raster_names_a_method_it_has(self, ds):
+        """Pickling one says how to save it first."""
+        with pytest.raises(TypeError) as error:
+            ds.__reduce__()
+        named = re.search(r"Call \.([\w.]+)\(path\)", str(error.value)).group(1)
+        owner = ds
+        for part in named.split("."):
+            owner = getattr(owner, part)
+        assert callable(owner)

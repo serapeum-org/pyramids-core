@@ -429,7 +429,8 @@ class RasterBase(ABC):
                 `_file_name`, a `/vsimem/` path, or a `_vsimem_path`
                 backing store shadowed by a cosmetic `name=`. In-memory
                 datasets are not reconstructible from the recipe;
-                call :meth:`to_file` first to anchor them to disk.
+                call :meth:`pyramids.dataset.engines.io._IO.to_file` first to anchor
+                them to disk.
         """
         path = self._file_name
         # `_vsimem_path` too: `from_bytes(data, name="x")` stages the bytes in
@@ -445,7 +446,7 @@ class RasterBase(ABC):
             raise TypeError(
                 f"{type(self).__name__} has no on-disk path "
                 f"(file_name={path!r}); pickling an in-memory "
-                "dataset is not supported. Call .to_file(path) "
+                "dataset is not supported. Call .io.to_file(path) "
                 "first to anchor it to disk."
             )
         return (

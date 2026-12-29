@@ -2536,10 +2536,10 @@ class _IO(_Engine["Dataset"]):
                 no-op — supplied to future-proof the signature for when
                 we add per-tile parallel writes.
             reopen (bool, keyword-only):
-                Applies only to the plain ``CreateCopy`` path (a GeoTIFF or
+                Applies only to the plain `CreateCopy` path (a GeoTIFF or
                 other single-file raster driver). `True` (default) reopens the
                 freshly written file and swaps this dataset's handle to point at
-                it — so after `ds.to_file(path)`, `ds` represents the on-disk
+                it — so after `ds.io.to_file(path)`, `ds` represents the on-disk
                 output (`ds.file_name`, access mode, and subsequent reads all
                 reflect the written file). `False` writes the file and returns
                 without that in-place swap, leaving `ds` unmutated — matching
@@ -2550,7 +2550,7 @@ class _IO(_Engine["Dataset"]):
                 NetCDF variable-subset source is still materialized in place by
                 the write path before the copy (a full read GDAL needs to window
                 a multidim view), so such a source is mutated regardless of this
-                flag. Ignored for the ASCII and ``driver="COG"`` paths, which
+                flag. Ignored for the ASCII and `driver="COG"` paths, which
                 never reopen (both write without swapping the source regardless
                 of this flag).
 
@@ -2609,7 +2609,7 @@ class _IO(_Engine["Dataset"]):
 
               ```
 
-            - Write without repointing the source (``reopen=False``) — the
+            - Write without repointing the source (`reopen=False`) — the
               source stays the in-memory dataset it was:
 
               ```python
@@ -2647,7 +2647,7 @@ class _IO(_Engine["Dataset"]):
             if not file_name or file_name.startswith(_VSIMEM_PREFIX):
                 raise pickle.PicklingError(
                     "to_file(compute=False) requires an on-disk Dataset "
-                    "— call .to_file(path) first to anchor the MEM "
+                    "— call .io.to_file(path) first to anchor the MEM "
                     f"dataset, or use compute=True. file_name={file_name!r}"
                 )
             # GeoTIFF writes are serialised by GDAL's own file lock

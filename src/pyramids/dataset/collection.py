@@ -5924,7 +5924,7 @@ class DatasetCollection(CFHistoryMixin):
         driver = CATALOG.resolve_key(driver)
         is_cog = driver == "cog"
         if is_cog and band != 0:
-            # Mirror the scalar Dataset.to_file(driver="COG") wording for a consistent
+            # Mirror the wording of the scalar `ds.io.to_file(driver="COG")` for a consistent
             # cross-surface contract.
             raise ValueError(
                 "driver='cog' does not support the 'band' argument — a COG always writes all "
@@ -5941,7 +5941,7 @@ class DatasetCollection(CFHistoryMixin):
 
         # Stream each timestep straight to disk via the shared per-timestep loop. For the COG
         # driver route each slice through the COG writer (matching the scalar
-        # `Dataset.to_file(driver="COG")`); every other driver writes via `Dataset.to_file`,
+        # `ds.io.to_file(driver="COG")`); every other driver writes via `ds.io.to_file`,
         # whose GDAL CreateCopy makes no extra full copy and infers the format from the
         # per-path extension. reopen=False keeps iloc(i)'s borrowed handle unmutated. The
         # written paths are the useful result for a stack, so return them (a strict superset

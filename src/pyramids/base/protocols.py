@@ -81,10 +81,18 @@ FloatArray = NDArray[np.float64]
 class SpatialObject(Protocol):
     """Minimum surface shared by pyramids raster and vector objects.
 
-    Both :class:`pyramids.dataset.Dataset` (raster) and
-    :class:`pyramids.feature.FeatureCollection` (vector) implement
-    this protocol, so callers can write generic geospatial utilities
-    that accept either.
+    These classes are in the contract, so a function written against it accepts any of
+    them: :class:`pyramids.dataset.Dataset`, :class:`pyramids.feature.FeatureCollection`,
+    :class:`pyramids.netcdf.NetCDFBase` with its subclasses `NetCDF` and `Variable`, and
+    :class:`pyramids.netcdf.MeshDataset`.
+
+    Two classes are left out. Each holds several spatial objects and is not one itself, so
+    pass one of its parts:
+
+    - :class:`pyramids.dataset.DatasetCollection` is a stack of rasters. Its `base` is the
+      raster whose grid they share, and `iloc(i)` is the raster of one time step.
+    - :class:`pyramids.feature.SamplingDataset` has a `FeatureCollection` for each kind of
+      location: `stations`, `cross_sections` and `zones`.
 
     Attributes / properties:
         epsg (int | None):
@@ -101,10 +109,11 @@ class SpatialObject(Protocol):
     Methods:
         read_file(path) (classmethod):
             Construct an instance from a file path.
-        to_file(path,...):
-            Serialize the object to `path`.
         plot(...):
             Render a matplotlib view of the object.
+
+    There is no common way to write one. A raster and a mesh have `io.to_file`, and a
+    `FeatureCollection` has `to_file`.
 
     Because this is :func:`typing.runtime_checkable`, you can use it
     with :func:`isinstance`:
