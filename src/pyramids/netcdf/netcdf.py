@@ -14122,19 +14122,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if source is None or target is None:
             return
-        taken = {
-            *(target.GetMDArrayNames(_WITH_SCALARS) or []),
-            *(one.GetName() for one in target.GetDimensions() or []),
-        }
-        refused = []
-        for name in _scalar_names(source):
-            if name not in taken:
-                try:
-                    NetCDFBase._recreate_md_array(
-                        target, name, source.OpenMDArray(name), []
-                    )
-                except (RuntimeError, TypeError, ValueError) as exc:
-                    refused.append(f"{name!r}: {exc}")
+        refused = NetCDFBase._copy_missing_scalars(source, target)
         if refused:
             warnings.warn(
                 f"{len(refused)} variable(s) without a dimension could not be copied: "
@@ -14146,6 +14134,33 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 NetCDFBase._carry_scalars(
                     source.OpenGroup(name), target.OpenGroup(name)
                 )
+
+    @staticmethod
+    def _copy_missing_scalars(source: gdal.Group, target: gdal.Group) -> list[str]:
+        """Copy the scalars of one group whose names are free in the other.
+
+        Args:
+            source: The group that has them.
+            target: The group that gets them. A dimension takes a name as a variable does.
+
+        Returns:
+            list[str]: What could not be copied, each with the reason.
+        """
+        taken = {
+            *(target.GetMDArrayNames(_WITH_SCALARS) or []),
+            *(one.GetName() for one in target.GetDimensions() or []),
+        }
+        refused = []
+        for name in _scalar_names(source):
+            if name in taken:
+                continue
+            try:
+                NetCDFBase._recreate_md_array(
+                    target, name, source.OpenMDArray(name), []
+                )
+            except (RuntimeError, TypeError, ValueError) as exc:
+                refused.append(f"{name!r}: {exc}")
+        return refused
 
     def _write_netcdf(self, path: Path) -> None:
         """Write this dataset to a netCDF file, preserving the declared (or absent) convention.
@@ -15382,13 +15397,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         for src_sub, dst_sub in scope:
             for array_name in src_sub.GetMDArrayNames() or []:
                 src_arr = src_sub.OpenMDArray(array_name)
-                if _is_scalar(src_arr):
-                    # Added at the end, where no dimension took its name.
-                    continue
                 spans_dropped = {
                     axis.GetName() for axis in src_arr.GetDimensions()
                 } & drop
-                if not (spans_dropped or src_arr.GetFullName() in coordinates):
+                # A scalar is added at the end, where no dimension took its name.
+                if not (
+                    spans_dropped
+                    or src_arr.GetFullName() in coordinates
+                    or _is_scalar(src_arr)
+                ):
                     remap.recreate(dst_sub, array_name, src_arr)
         NetCDFBase._carry_scalars(src_group, dst_group)
         rebuilt = NetCDF(dst_ds)
