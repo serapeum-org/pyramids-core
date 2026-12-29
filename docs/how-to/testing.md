@@ -244,7 +244,8 @@ the format cannot hold, but also statistics it computed while a test read the ra
   `*.xml` files in the repository are ignored.
 - You do not have to clean up what the tests generate. `tests/_sidecars.py` removes the sidecars that a run added.
 - `tests/guards/test_fixture_sidecars.py` fails when a tracked raster has a sidecar that git does not track. Either it
-  was forgotten, or a run was killed before it could clean up. Then list the files, and delete them if none is yours:
+  was forgotten, or a run was killed before it could clean up, or another run has not finished yet. If no run is left,
+  list the files, and delete them if none is yours:
 
 ```bash
 git clean -n -- "tests/data/*.aux.xml"   # list
