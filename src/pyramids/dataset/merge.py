@@ -1646,9 +1646,10 @@ class _NoData:
     The code that writes the mosaic takes these answers, and derives none of its own.
 
     Attributes:
-        marker: What the bands of the mosaic declare, or `None` for nothing.
+        marker: What the bands of the mosaic are to declare, or `None` for nothing. A value
+            the caller passed may not fit `dtype`. Then GDAL drops it, after a warning.
         fill: What the pixels hold that no source covers, or `None` to leave it to GDAL.
-        dtype: The data type of the mosaic's bands, which the marker has to fit.
+        dtype: The data type of the mosaic's bands.
         ignored: The stored value to skip in every source, as GDAL takes it. `None` leaves
             each source with the value it declares, and `"None"` turns that off as well.
     """
