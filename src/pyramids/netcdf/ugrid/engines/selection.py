@@ -1482,24 +1482,24 @@ class _MeshSelection(_MeshEngine):
 
         The mesh counterpart of :meth:`NetCDFBase.harmonic <pyramids.netcdf.NetCDFBase.harmonic>` and
         :meth:`DatasetCollection.harmonic <pyramids.dataset.DatasetCollection.harmonic>`, over
-        the same kernel. The time axis is replaced by a ``harmonic`` axis of length
-        ``2 * n_harmonics + 1``, in the order ``amp_1, phase_1, …, amp_K, phase_K,
-        resid_sigma``, so the result is static.
+        the same kernel. The time axis is replaced by a `harmonic` axis of length
+        `2 * n_harmonics + 1`, in the order `amp_1, phase_1, …, amp_K, phase_K,
+        resid_sigma`, so the result is static.
 
-        ``period`` is read in **days** — a decoded datetime axis is measured in days elapsed from
-        the first stamp, so ``period=365.25`` is the annual cycle, agreeing with the
-        ``DatasetCollection`` and ``NetCDFBase`` siblings (a positional / numeric axis is taken in its
-        own units, where ``period`` is a step count).
+        `period` is read in **days** — a decoded datetime axis is measured in days elapsed from
+        the first stamp, so `period=365.25` is the annual cycle, agreeing with the
+        `DatasetCollection` and `NetCDFBase` siblings (a positional / numeric axis is taken in its
+        own units, where `period` is a step count).
 
         Args:
             variable_name: Variable to decompose (default: every temporal variable).
             n_harmonics: Number of harmonics K (>= 1).
-            period: The fundamental period in days (``365.25`` = an annual cycle) for a datetime
+            period: The fundamental period in days (default `365.25`, the annual cycle) for a datetime
                 axis, or in the axis's own units for a positional one.
 
         Returns:
-            MeshDataset: A new dataset whose variables carry the ``2 * n_harmonics + 1`` bands
-            along a ``harmonic`` axis.
+            MeshDataset: A new dataset whose variables carry the `2 * n_harmonics + 1` bands
+            along a `harmonic` axis.
 
         Raises:
             ValueError: No variable has a time dimension.

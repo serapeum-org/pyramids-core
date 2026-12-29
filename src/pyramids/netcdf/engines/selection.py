@@ -5197,7 +5197,7 @@ class _Selection(_Engine["NetCDFBase"]):
         Args:
             dim: The non-spatial dimension to decompose along.
             n_harmonics: Number of harmonics K (>= 1).
-            period: The fundamental period in `dim`'s units (e.g. 365.25 for an annual cycle on a
+            period: The fundamental period in `dim`'s units (default `365.25`, the annual cycle on a
                 day-counted axis).
 
         Returns:

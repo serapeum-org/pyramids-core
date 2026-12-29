@@ -497,40 +497,41 @@ def harmonic_axis(
     period: float = DEFAULT_HARMONIC_PERIOD,
     nodata: Any = None,
 ) -> np.typing.NDArray:
-    """Fit mean + linear trend + ``K`` harmonics per element along ``axis``.
+    """Fit mean + linear trend + `K` harmonics per element along `axis`.
 
     The seasonal-cycle decomposition underlying phenology, de-seasonalising and seasonal
     gap-filling. Each element is fitted by least squares to
-    ``mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]`` and reported as a
-    stack of ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`` on a new leading axis, where
-    ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` in radians (so
-    ``amp_k·cos(2πk t/period − phase_k)`` is the fitted harmonic). ``resid_sigma`` is the RMS of
+    `mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]` and reported as a
+    stack of `(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)` on a new leading axis, where
+    `amp_k = hypot(a_k, b_k)` and `phase_k = atan2(b_k, a_k)` in radians (so
+    `amp_k·cos(2πk t/period − phase_k)` is the fitted harmonic). `resid_sigma` is the RMS of
     the fit residual over the element's fitted steps. Fully-finite elements are solved in one
     batched least squares; gappy ones are solved individually.
 
-    ``coord`` is read through :func:`numeric_coordinate` with ``unit="days"``, so a datetime
-    axis is measured in **days** and the default ``period=365.25`` is the annual cycle; ``period``
-    must share units with ``coord``. A numeric coordinate is taken as-is, so the
-    :class:`DatasetCollection` method (day offsets) and the ``NetCDFBase`` method (raw axis offsets)
+    `coord` is read through :func:`numeric_coordinate` with `unit="days"`, so a datetime
+    axis is measured in **days** and the default `period=365.25` is the annual cycle; `period`
+    must share units with `coord`. A numeric coordinate is taken as-is, so the
+    :class:`DatasetCollection` method (day offsets) and the `NetCDFBase` method (raw axis offsets)
     pass their own numbers unchanged, while a mesh's decoded datetime axis measures in days and
     so agrees with them.
 
     Args:
         values: The data array.
-        coord: The coordinate along ``axis``, in days (datetime axis) or sharing ``period``'s
+        coord: The coordinate along `axis`, in days (datetime axis) or sharing `period`'s
             units (numeric axis).
         axis: The axis to fit along.
-        n_harmonics: Number of harmonics ``K`` (``>= 1``).
-        period: The fundamental period, in ``coord``'s units (days by default).
-        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+        n_harmonics: Number of harmonics `K` (`>= 1`).
+        period: The fundamental period, in `coord`'s units (default `365.25`, a year on an axis in
+            days).
+        nodata: Sentinel to exclude alongside `NaN`, or `None`.
 
     Returns:
-        np.ndarray: ``axis`` replaced by a length ``2*K + 1`` axis holding
-        ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``. An element with fewer than
-        ``2*K + 2`` finite steps yields ``NaN`` on every band.
+        np.ndarray: `axis` replaced by a length `2*K + 1` axis holding
+        `(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`. An element with fewer than
+        `2*K + 2` finite steps yields `NaN` on every band.
 
     Raises:
-        ValueError: ``n_harmonics`` is below 1.
+        ValueError: `n_harmonics` is below 1.
     """
     if n_harmonics < 1:
         raise ValueError(f"harmonic: n_harmonics must be >= 1, got {n_harmonics}.")

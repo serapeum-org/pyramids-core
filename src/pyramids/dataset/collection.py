@@ -1060,7 +1060,7 @@ class _ColSeries(_CollectionEngine):
                 :func:`pandas.to_datetime` accepts; converted to day offsets so `period` is
                 read in days.
             n_harmonics: Number of harmonics `K` (`>= 1`).
-            period: The fundamental period in days (`365.25` = the annual cycle).
+            period: The fundamental period in days (default `365.25`, the annual cycle).
 
         Returns:
             Dataset: A grid-attached dataset of `2*n_harmonics + 1` bands in order

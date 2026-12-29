@@ -14,6 +14,7 @@ import ast
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -302,14 +303,20 @@ def test_a_flag_with_one_meaning_is_described_in_one_way(census, parameter, verb
     )
 
 
+def _states_default(text: str, value: float) -> bool:
+    """Return whether `text` says that the default is `value`, such as "(default `0.05`)" or "Defaults to 315"."""
+    said = rf"\bdefault(s to)? `?{re.escape(f'{value:g}')}(?!\.?\d)"
+    return re.search(said, " ".join(text.split()), re.IGNORECASE) is not None
+
+
 def test_the_docstrings_state_the_shared_defaults(census):
-    """A docstring that documents one of the parameters gives the number, because its signature names the constant."""
+    """A docstring that documents one of the parameters says its default, because its signature names the constant."""
     silent = [
         f"{where} ({parameter} = {_default(parameter):g})"
         for parameter, layer, where, default, text in census
         if (layer, default) == ("python", _changed(parameter))
         and text
-        and f"{_default(parameter):g}" not in text
+        and not _states_default(text, _default(parameter))
     ]
     assert not silent, (
         f"these docstrings do not state the default of the parameter: {silent}"
