@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import pickle
 import re
 from pathlib import Path
 
@@ -190,14 +191,16 @@ class TestWhoIsInTheContract:
 
 
 class TestToFileReferences:
-    """A raster is written with `ds.io.to_file`, and no text may send a reader elsewhere."""
+    """A raster is written with `ds.io.to_file`, and `dataset/` sends no reader elsewhere."""
 
-    def test_every_cross_reference_in_dataset_resolves(self):
+    def test_every_reference_in_dataset_resolves(self):
         """`Dataset` has no `to_file`, so a bare reference to it only works in a collection."""
         broken = []
         folder = Path(pyramids.dataset.__file__).parent
         for path in sorted(folder.rglob("*.py")):
             text = path.read_text(encoding="utf-8")
+            plain = re.findall(r"(?<![\w.])(?:Dataset|ds)\.to_file\b", text)
+            broken += [f"{path.name}: {mention}" for mention in plain]
             for target in re.findall(r":(?:meth|func):`~?([\w.]*\bto_file)`", text):
                 owner, _, name = target.rpartition(".")
                 if owner in ("", "DatasetCollection"):
@@ -211,11 +214,24 @@ class TestToFileReferences:
                     broken.append(f"{path.name}: {target}")
         assert not broken, broken
 
-    def test_the_error_of_an_in_memory_raster_names_a_method_it_has(self, ds):
-        """Pickling one says how to save it first."""
-        with pytest.raises(TypeError) as error:
-            ds.__reduce__()
-        named = re.search(r"Call \.([\w.]+)\(path\)", str(error.value)).group(1)
+    @pytest.mark.parametrize(
+        "refused, error",
+        [
+            (lambda ds: ds.__reduce__(), TypeError),
+            (
+                lambda ds: ds.io.to_file("out.tif", compute=False),
+                pickle.PicklingError,
+            ),
+        ],
+        ids=["pickle", "delayed write"],
+    )
+    def test_the_error_of_an_in_memory_raster_names_a_method_it_has(
+        self, ds, refused, error
+    ):
+        """Both refusals say how to save it first."""
+        with pytest.raises(error) as raised:
+            refused(ds)
+        named = re.search(r"[Cc]all \.([\w.]+)\(path\)", str(raised.value)).group(1)
         owner = ds
         for part in named.split("."):
             owner = getattr(owner, part)

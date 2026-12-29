@@ -4721,10 +4721,13 @@ class TestSettledNoData:
         merge_rasters(tiles, out, method=method, n=gap)
         assert Dataset.read_file(out).io.read_array().tolist() == expected
 
-    def test_a_tally_drops_an_inherited_marker_silently(self, tmp_path, recwarn):
-        """The caller asked for nothing, so there is nothing to tell them."""
+    @pytest.mark.parametrize(
+        "asked", [{}, {"no_data_value": None}, {"no_data_value": _NAN}]
+    )
+    def test_a_tally_drops_a_marker_silently(self, tmp_path, recwarn, asked):
+        """An inherited one was not asked for, and the other two would mask no count."""
         tiles = self._tiles(tmp_path, -5, False, 4)
-        merge_rasters(tiles, str(tmp_path / "out.tif"), method="count")
+        merge_rasters(tiles, str(tmp_path / "out.tif"), method="count", **asked)
         assert not [w for w in recwarn if "is dropped" in str(w.message)]
 
     @pytest.mark.parametrize(
