@@ -1514,18 +1514,29 @@ beside `grid_mapping_name = "Unknown projected"`, and not always a `crs_wkt` as 
 ([#2119](https://github.com/serapeum-org/pyramids-core/issues/2119)). `from_xarray` finds the CRS in the same places as
 `read_file`; it used to look for a WKT on a variable named `crs` only. What changes for existing code:
 
-- **A mask that declares a CRS is reprojected to the mesh.** This makes a mask in degrees work: `crop` and `burn` used
-  to compare degrees with metres and select nothing. But a GeoJSON file that does not name its CRS counts as EPSG:4326.
-  If you saved a mask in metres as GeoJSON without a CRS, it worked because the mesh had none, and it now selects
-  nothing. Save the mask with its real CRS: `mask.set_crs(28992, allow_override=True).to_file(...)`.
+- **Vector input that declares a CRS is reprojected to the mesh.** This holds for the mask of `crop` and `burn`, the
+  zones of `pyramids mesh analysis zonal-stats` and the stations of `pyramids mesh analysis extract-series`. In degrees
+  they used to be compared with metres and select nothing, and now they work. But a GeoJSON file that does not name its
+  CRS counts as EPSG:4326. If you saved metres that way, it worked because the mesh had no CRS, and it now selects
+  nothing. The two commands then write empty values, without an error. Save the layer with its real CRS:
+  `layer.set_crs(28992, allow_override=True).to_file(...)`.
+- `mesh.analysis.zonal_stats` does not reproject. It raises `ValueError` for zones that declare another EPSG code than
+  the mesh.
+- `io.rasterize_like` and `pyramids mesh extract --like` reproject the mesh to the reference raster, and raise
+  `ValueError` for a raster without a CRS. They used to compare the coordinates as they were.
 - **`io.to_dataset` gives the raster the CRS of the mesh.** It labelled such a raster EPSG:4326, with coordinates in
   metres.
 - `spatial.to_crs` and `crop(bbox=..., epsg=...)` work on such a mesh. They used to raise `ValueError`.
 - If you call `spatial.set_crs` after reading, you can leave it out.
 
+**A CRS without an EPSG code is not lost on the way.** `io.rasterize_like` did not reproject a mesh with such a CRS, and
+could return an empty raster. The two commands above failed on it with "Must pass either crs or epsg". And the stations
+of a series read from a mesh, a raster or a collection came without it, when they declared no CRS themselves
+([#2113](https://github.com/serapeum-org/pyramids-core/issues/2113)).
+
 **An empty mesh is not written.** `mesh.io.to_file` and `to_bytes` raise `ValueError` for a mesh without nodes, such as
-the result of a crop that misses the mesh. They used to raise `RuntimeError: count[0] = 0 is invalid` and leave a broken
-file.
+the result of a crop that misses the mesh, and for a variable without time steps. They used to raise
+`RuntimeError: count[0] = 0 is invalid` and leave a broken file.
 
 **`MeshDataset.drop_isel` refuses a step that does not exist.** On a mesh with three steps, `drop_isel(999)` used to
 drop step 0, and `drop_isel(4)` step 1. An index outside the time axis now raises `IndexError`, as `selection.isel` and
