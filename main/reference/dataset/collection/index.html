@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -28618,7 +28618,7 @@ to construct one.")``.
 <a id="__codelineno-0-5924" name="__codelineno-0-5924"></a>        <span class="n">driver</span> <span class="o">=</span> <span class="n">CATALOG</span><span class="o">.</span><span class="n">resolve_key</span><span class="p">(</span><span class="n">driver</span><span class="p">)</span>
 <a id="__codelineno-0-5925" name="__codelineno-0-5925"></a>        <span class="n">is_cog</span> <span class="o">=</span> <span class="n">driver</span> <span class="o">==</span> <span class="s2">"cog"</span>
 <a id="__codelineno-0-5926" name="__codelineno-0-5926"></a>        <span class="k">if</span> <span class="n">is_cog</span> <span class="ow">and</span> <span class="n">band</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-5927" name="__codelineno-0-5927"></a>            <span class="c1"># Mirror the scalar Dataset.to_file(driver="COG") wording for a consistent</span>
+<a id="__codelineno-0-5927" name="__codelineno-0-5927"></a>            <span class="c1"># Mirror the wording of the scalar `ds.io.to_file(driver="COG")` for a consistent</span>
 <a id="__codelineno-0-5928" name="__codelineno-0-5928"></a>            <span class="c1"># cross-surface contract.</span>
 <a id="__codelineno-0-5929" name="__codelineno-0-5929"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-5930" name="__codelineno-0-5930"></a>                <span class="s2">"driver='cog' does not support the 'band' argument — a COG always writes all "</span>
@@ -28635,7 +28635,7 @@ to construct one.")``.
 <a id="__codelineno-0-5941" name="__codelineno-0-5941"></a>
 <a id="__codelineno-0-5942" name="__codelineno-0-5942"></a>        <span class="c1"># Stream each timestep straight to disk via the shared per-timestep loop. For the COG</span>
 <a id="__codelineno-0-5943" name="__codelineno-0-5943"></a>        <span class="c1"># driver route each slice through the COG writer (matching the scalar</span>
-<a id="__codelineno-0-5944" name="__codelineno-0-5944"></a>        <span class="c1"># `Dataset.to_file(driver="COG")`); every other driver writes via `Dataset.to_file`,</span>
+<a id="__codelineno-0-5944" name="__codelineno-0-5944"></a>        <span class="c1"># `ds.io.to_file(driver="COG")`); every other driver writes via `ds.io.to_file`,</span>
 <a id="__codelineno-0-5945" name="__codelineno-0-5945"></a>        <span class="c1"># whose GDAL CreateCopy makes no extra full copy and infers the format from the</span>
 <a id="__codelineno-0-5946" name="__codelineno-0-5946"></a>        <span class="c1"># per-path extension. reopen=False keeps iloc(i)'s borrowed handle unmutated. The</span>
 <a id="__codelineno-0-5947" name="__codelineno-0-5947"></a>        <span class="c1"># written paths are the useful result for a stack, so return them (a strict superset</span>
@@ -41132,7 +41132,7 @@ extension for, leaving nothing to build file names from.</p>
 <a id="__codelineno-0-5924" name="__codelineno-0-5924"></a>    <span class="n">driver</span> <span class="o">=</span> <span class="n">CATALOG</span><span class="o">.</span><span class="n">resolve_key</span><span class="p">(</span><span class="n">driver</span><span class="p">)</span>
 <a id="__codelineno-0-5925" name="__codelineno-0-5925"></a>    <span class="n">is_cog</span> <span class="o">=</span> <span class="n">driver</span> <span class="o">==</span> <span class="s2">"cog"</span>
 <a id="__codelineno-0-5926" name="__codelineno-0-5926"></a>    <span class="k">if</span> <span class="n">is_cog</span> <span class="ow">and</span> <span class="n">band</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-5927" name="__codelineno-0-5927"></a>        <span class="c1"># Mirror the scalar Dataset.to_file(driver="COG") wording for a consistent</span>
+<a id="__codelineno-0-5927" name="__codelineno-0-5927"></a>        <span class="c1"># Mirror the wording of the scalar `ds.io.to_file(driver="COG")` for a consistent</span>
 <a id="__codelineno-0-5928" name="__codelineno-0-5928"></a>        <span class="c1"># cross-surface contract.</span>
 <a id="__codelineno-0-5929" name="__codelineno-0-5929"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-5930" name="__codelineno-0-5930"></a>            <span class="s2">"driver='cog' does not support the 'band' argument — a COG always writes all "</span>
@@ -41149,7 +41149,7 @@ extension for, leaving nothing to build file names from.</p>
 <a id="__codelineno-0-5941" name="__codelineno-0-5941"></a>
 <a id="__codelineno-0-5942" name="__codelineno-0-5942"></a>    <span class="c1"># Stream each timestep straight to disk via the shared per-timestep loop. For the COG</span>
 <a id="__codelineno-0-5943" name="__codelineno-0-5943"></a>    <span class="c1"># driver route each slice through the COG writer (matching the scalar</span>
-<a id="__codelineno-0-5944" name="__codelineno-0-5944"></a>    <span class="c1"># `Dataset.to_file(driver="COG")`); every other driver writes via `Dataset.to_file`,</span>
+<a id="__codelineno-0-5944" name="__codelineno-0-5944"></a>    <span class="c1"># `ds.io.to_file(driver="COG")`); every other driver writes via `ds.io.to_file`,</span>
 <a id="__codelineno-0-5945" name="__codelineno-0-5945"></a>    <span class="c1"># whose GDAL CreateCopy makes no extra full copy and infers the format from the</span>
 <a id="__codelineno-0-5946" name="__codelineno-0-5946"></a>    <span class="c1"># per-path extension. reopen=False keeps iloc(i)'s borrowed handle unmutated. The</span>
 <a id="__codelineno-0-5947" name="__codelineno-0-5947"></a>    <span class="c1"># written paths are the useful result for a stack, so return them (a strict superset</span>

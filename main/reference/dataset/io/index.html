@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -16494,10 +16494,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2536" name="__codelineno-0-2536"></a><span class="sd">                no-op — supplied to future-proof the signature for when</span>
 <a id="__codelineno-0-2537" name="__codelineno-0-2537"></a><span class="sd">                we add per-tile parallel writes.</span>
 <a id="__codelineno-0-2538" name="__codelineno-0-2538"></a><span class="sd">            reopen (bool, keyword-only):</span>
-<a id="__codelineno-0-2539" name="__codelineno-0-2539"></a><span class="sd">                Applies only to the plain ``CreateCopy`` path (a GeoTIFF or</span>
+<a id="__codelineno-0-2539" name="__codelineno-0-2539"></a><span class="sd">                Applies only to the plain `CreateCopy` path (a GeoTIFF or</span>
 <a id="__codelineno-0-2540" name="__codelineno-0-2540"></a><span class="sd">                other single-file raster driver). `True` (default) reopens the</span>
 <a id="__codelineno-0-2541" name="__codelineno-0-2541"></a><span class="sd">                freshly written file and swaps this dataset's handle to point at</span>
-<a id="__codelineno-0-2542" name="__codelineno-0-2542"></a><span class="sd">                it — so after `ds.to_file(path)`, `ds` represents the on-disk</span>
+<a id="__codelineno-0-2542" name="__codelineno-0-2542"></a><span class="sd">                it — so after `ds.io.to_file(path)`, `ds` represents the on-disk</span>
 <a id="__codelineno-0-2543" name="__codelineno-0-2543"></a><span class="sd">                output (`ds.file_name`, access mode, and subsequent reads all</span>
 <a id="__codelineno-0-2544" name="__codelineno-0-2544"></a><span class="sd">                reflect the written file). `False` writes the file and returns</span>
 <a id="__codelineno-0-2545" name="__codelineno-0-2545"></a><span class="sd">                without that in-place swap, leaving `ds` unmutated — matching</span>
@@ -16508,7 +16508,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2550" name="__codelineno-0-2550"></a><span class="sd">                NetCDF variable-subset source is still materialized in place by</span>
 <a id="__codelineno-0-2551" name="__codelineno-0-2551"></a><span class="sd">                the write path before the copy (a full read GDAL needs to window</span>
 <a id="__codelineno-0-2552" name="__codelineno-0-2552"></a><span class="sd">                a multidim view), so such a source is mutated regardless of this</span>
-<a id="__codelineno-0-2553" name="__codelineno-0-2553"></a><span class="sd">                flag. Ignored for the ASCII and ``driver="COG"`` paths, which</span>
+<a id="__codelineno-0-2553" name="__codelineno-0-2553"></a><span class="sd">                flag. Ignored for the ASCII and `driver="COG"` paths, which</span>
 <a id="__codelineno-0-2554" name="__codelineno-0-2554"></a><span class="sd">                never reopen (both write without swapping the source regardless</span>
 <a id="__codelineno-0-2555" name="__codelineno-0-2555"></a><span class="sd">                of this flag).</span>
 <a id="__codelineno-0-2556" name="__codelineno-0-2556"></a>
@@ -16567,7 +16567,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2609" name="__codelineno-0-2609"></a>
 <a id="__codelineno-0-2610" name="__codelineno-0-2610"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-2611" name="__codelineno-0-2611"></a>
-<a id="__codelineno-0-2612" name="__codelineno-0-2612"></a><span class="sd">            - Write without repointing the source (``reopen=False``) — the</span>
+<a id="__codelineno-0-2612" name="__codelineno-0-2612"></a><span class="sd">            - Write without repointing the source (`reopen=False`) — the</span>
 <a id="__codelineno-0-2613" name="__codelineno-0-2613"></a><span class="sd">              source stays the in-memory dataset it was:</span>
 <a id="__codelineno-0-2614" name="__codelineno-0-2614"></a>
 <a id="__codelineno-0-2615" name="__codelineno-0-2615"></a><span class="sd">              ```python</span>
@@ -16605,7 +16605,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2647" name="__codelineno-0-2647"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="n">file_name</span> <span class="ow">or</span> <span class="n">file_name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_VSIMEM_PREFIX</span><span class="p">):</span>
 <a id="__codelineno-0-2648" name="__codelineno-0-2648"></a>                <span class="k">raise</span> <span class="n">pickle</span><span class="o">.</span><span class="n">PicklingError</span><span class="p">(</span>
 <a id="__codelineno-0-2649" name="__codelineno-0-2649"></a>                    <span class="s2">"to_file(compute=False) requires an on-disk Dataset "</span>
-<a id="__codelineno-0-2650" name="__codelineno-0-2650"></a>                    <span class="s2">"— call .to_file(path) first to anchor the MEM "</span>
+<a id="__codelineno-0-2650" name="__codelineno-0-2650"></a>                    <span class="s2">"— call .io.to_file(path) first to anchor the MEM "</span>
 <a id="__codelineno-0-2651" name="__codelineno-0-2651"></a>                    <span class="sa">f</span><span class="s2">"dataset, or use compute=True. file_name=</span><span class="si">{</span><span class="n">file_name</span><span class="si">!r}</span><span class="s2">"</span>
 <a id="__codelineno-0-2652" name="__codelineno-0-2652"></a>                <span class="p">)</span>
 <a id="__codelineno-0-2653" name="__codelineno-0-2653"></a>            <span class="c1"># GeoTIFF writes are serialised by GDAL's own file lock</span>
@@ -23244,7 +23244,7 @@ we add per-tile parallel writes.</p>
                 <p>Applies only to the plain <code>CreateCopy</code> path (a GeoTIFF or
 other single-file raster driver). <code>True</code> (default) reopens the
 freshly written file and swaps this dataset's handle to point at
-it — so after <code>ds.to_file(path)</code>, <code>ds</code> represents the on-disk
+it — so after <code>ds.io.to_file(path)</code>, <code>ds</code> represents the on-disk
 output (<code>ds.file_name</code>, access mode, and subsequent reads all
 reflect the written file). <code>False</code> writes the file and returns
 without that in-place swap, leaving <code>ds</code> unmutated — matching
@@ -23733,10 +23733,10 @@ once the conversion is deliberate.</p>
 <a id="__codelineno-0-2536" name="__codelineno-0-2536"></a><span class="sd">            no-op — supplied to future-proof the signature for when</span>
 <a id="__codelineno-0-2537" name="__codelineno-0-2537"></a><span class="sd">            we add per-tile parallel writes.</span>
 <a id="__codelineno-0-2538" name="__codelineno-0-2538"></a><span class="sd">        reopen (bool, keyword-only):</span>
-<a id="__codelineno-0-2539" name="__codelineno-0-2539"></a><span class="sd">            Applies only to the plain ``CreateCopy`` path (a GeoTIFF or</span>
+<a id="__codelineno-0-2539" name="__codelineno-0-2539"></a><span class="sd">            Applies only to the plain `CreateCopy` path (a GeoTIFF or</span>
 <a id="__codelineno-0-2540" name="__codelineno-0-2540"></a><span class="sd">            other single-file raster driver). `True` (default) reopens the</span>
 <a id="__codelineno-0-2541" name="__codelineno-0-2541"></a><span class="sd">            freshly written file and swaps this dataset's handle to point at</span>
-<a id="__codelineno-0-2542" name="__codelineno-0-2542"></a><span class="sd">            it — so after `ds.to_file(path)`, `ds` represents the on-disk</span>
+<a id="__codelineno-0-2542" name="__codelineno-0-2542"></a><span class="sd">            it — so after `ds.io.to_file(path)`, `ds` represents the on-disk</span>
 <a id="__codelineno-0-2543" name="__codelineno-0-2543"></a><span class="sd">            output (`ds.file_name`, access mode, and subsequent reads all</span>
 <a id="__codelineno-0-2544" name="__codelineno-0-2544"></a><span class="sd">            reflect the written file). `False` writes the file and returns</span>
 <a id="__codelineno-0-2545" name="__codelineno-0-2545"></a><span class="sd">            without that in-place swap, leaving `ds` unmutated — matching</span>
@@ -23747,7 +23747,7 @@ once the conversion is deliberate.</p>
 <a id="__codelineno-0-2550" name="__codelineno-0-2550"></a><span class="sd">            NetCDF variable-subset source is still materialized in place by</span>
 <a id="__codelineno-0-2551" name="__codelineno-0-2551"></a><span class="sd">            the write path before the copy (a full read GDAL needs to window</span>
 <a id="__codelineno-0-2552" name="__codelineno-0-2552"></a><span class="sd">            a multidim view), so such a source is mutated regardless of this</span>
-<a id="__codelineno-0-2553" name="__codelineno-0-2553"></a><span class="sd">            flag. Ignored for the ASCII and ``driver="COG"`` paths, which</span>
+<a id="__codelineno-0-2553" name="__codelineno-0-2553"></a><span class="sd">            flag. Ignored for the ASCII and `driver="COG"` paths, which</span>
 <a id="__codelineno-0-2554" name="__codelineno-0-2554"></a><span class="sd">            never reopen (both write without swapping the source regardless</span>
 <a id="__codelineno-0-2555" name="__codelineno-0-2555"></a><span class="sd">            of this flag).</span>
 <a id="__codelineno-0-2556" name="__codelineno-0-2556"></a>
@@ -23806,7 +23806,7 @@ once the conversion is deliberate.</p>
 <a id="__codelineno-0-2609" name="__codelineno-0-2609"></a>
 <a id="__codelineno-0-2610" name="__codelineno-0-2610"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-2611" name="__codelineno-0-2611"></a>
-<a id="__codelineno-0-2612" name="__codelineno-0-2612"></a><span class="sd">        - Write without repointing the source (``reopen=False``) — the</span>
+<a id="__codelineno-0-2612" name="__codelineno-0-2612"></a><span class="sd">        - Write without repointing the source (`reopen=False`) — the</span>
 <a id="__codelineno-0-2613" name="__codelineno-0-2613"></a><span class="sd">          source stays the in-memory dataset it was:</span>
 <a id="__codelineno-0-2614" name="__codelineno-0-2614"></a>
 <a id="__codelineno-0-2615" name="__codelineno-0-2615"></a><span class="sd">          ```python</span>
@@ -23844,7 +23844,7 @@ once the conversion is deliberate.</p>
 <a id="__codelineno-0-2647" name="__codelineno-0-2647"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">file_name</span> <span class="ow">or</span> <span class="n">file_name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_VSIMEM_PREFIX</span><span class="p">):</span>
 <a id="__codelineno-0-2648" name="__codelineno-0-2648"></a>            <span class="k">raise</span> <span class="n">pickle</span><span class="o">.</span><span class="n">PicklingError</span><span class="p">(</span>
 <a id="__codelineno-0-2649" name="__codelineno-0-2649"></a>                <span class="s2">"to_file(compute=False) requires an on-disk Dataset "</span>
-<a id="__codelineno-0-2650" name="__codelineno-0-2650"></a>                <span class="s2">"— call .to_file(path) first to anchor the MEM "</span>
+<a id="__codelineno-0-2650" name="__codelineno-0-2650"></a>                <span class="s2">"— call .io.to_file(path) first to anchor the MEM "</span>
 <a id="__codelineno-0-2651" name="__codelineno-0-2651"></a>                <span class="sa">f</span><span class="s2">"dataset, or use compute=True. file_name=</span><span class="si">{</span><span class="n">file_name</span><span class="si">!r}</span><span class="s2">"</span>
 <a id="__codelineno-0-2652" name="__codelineno-0-2652"></a>            <span class="p">)</span>
 <a id="__codelineno-0-2653" name="__codelineno-0-2653"></a>        <span class="c1"># GeoTIFF writes are serialised by GDAL's own file lock</span>

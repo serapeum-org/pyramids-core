@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8380,9 +8380,9 @@ you write generic utilities without importing the concrete classes:</p>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="k">return</span> <span class="n">obj</span><span class="o">.</span><span class="n">epsg</span>  <span class="c1"># cheap on both branches</span>
 </code></pre></div>
 <ul>
-<li><code>SpatialObject</code> — shared by eager <code>Dataset</code> and <code>FeatureCollection</code>.
-  Exposes <code>epsg</code>, <code>total_bounds</code>, <code>top_left_corner</code>, <code>read_file</code>,
-  <code>to_file</code>, <code>plot</code>.</li>
+<li><code>SpatialObject</code> — shared by eager <code>Dataset</code>, <code>FeatureCollection</code>,
+  <code>NetCDF</code> and <code>MeshDataset</code>. Exposes <code>epsg</code>, <code>total_bounds</code>,
+  <code>top_left_corner</code>, <code>read_file</code>, <code>plot</code>.</li>
 <li><code>LazySpatialObject</code> — shared by <code>LazyFeatureCollection</code> (and any
   future lazy-raster twin). Same read-only metadata surface minus
   <code>top_left_corner</code>, plus <code>npartitions</code>, <code>compute()</code>, <code>persist()</code>.</li>
