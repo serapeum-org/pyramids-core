@@ -12905,6 +12905,24 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             and names_ok
         )
 
+    def _raster_dimension_names(self, cube: NetCDFBase) -> set[str]:
+        """The dimensions that the rows and the columns of a variable of this store run along.
+
+        Read from the store: the names on the variable itself may be those of a reversed view.
+
+        Args:
+            cube: The variable.
+
+        Returns:
+            set[str]: The two names; none for a variable whose axes are not known.
+        """
+        spatial = getattr(cube, "_md_spatial_dims", None)
+        group = self._working_group()
+        if spatial is None or group is None or cube._source_var_name is None:
+            return set()
+        names = self._variable_dim_names(group, cube._source_var_name)
+        return {names[index] for index in spatial if index < len(names)}
+
     def _coordinate_derived_geotransform(self, cube: NetCDFBase) -> tuple | None:
         """Real-world geotransform from the parent's lon/lat coordinates, or ``None``.
 
@@ -12919,12 +12937,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         over those 2-D coordinates (:meth:`_curvilinear_bbox_geotransform`, #1039). Otherwise ``None``.
         """
         result = None
-        # The coordinate of a band dimension never places the raster, whatever its name.
+        # The coordinate of a band dimension does not place the raster, whatever its name. One
+        # that the rows or the columns run along too does, as in a variable on `(lat, lat, lon)`.
+        bands = set(cube._band_dim_names) - self._raster_dimension_names(cube)
         x_names, y_names = (
             tuple(
-                name
-                for name in self._coordinate_candidates(axis)
-                if name not in cube._band_dim_names
+                name for name in self._coordinate_candidates(axis) if name not in bands
             )
             for axis in ("X", "Y")
         )

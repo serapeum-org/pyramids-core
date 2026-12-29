@@ -131,6 +131,51 @@ def test_a_raster_axis_and_a_band_axis_of_one_name_are_refused():
         _built("lat", spatial_names=("lat", "lon"))
 
 
+def _uneven(path: Path, dims: tuple[str, ...], south_first: bool) -> Path:
+    """`v` on `dims`, with coordinates that are not evenly spaced, as Gaussian latitudes."""
+    sizes = {"t": 2, "y": 4, "x": 5, "lat": 4, "lon": 5}
+    north, east = np.array([88.572, 86.723, 84.862, 82.999]), 30.0 + np.arange(5) ** 1.1
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    real = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {}
+    for name in dict.fromkeys(dims):
+        axes[name] = root.CreateDimension(name, None, None, sizes[name])
+        axis = root.CreateMDArray(name, [axes[name]], real)
+        if name in ("y", "lat"):
+            axis.SetUnit("degrees_north")
+            axis.Write(np.ascontiguousarray(north[::-1] if south_first else north))
+        elif name in ("x", "lon"):
+            axis.SetUnit("degrees_east")
+            axis.Write(east)
+        else:
+            axis.Write(np.arange(2.0))
+    shape = [sizes[name] for name in dims]
+    array = root.CreateMDArray("v", [axes[name] for name in dims], real)
+    crs = osr.SpatialReference()
+    crs.ImportFromEPSG(4326)
+    array.SetSpatialRef(crs)
+    array.Write(np.arange(np.prod(shape), dtype="float64").reshape(shape))
+    return path
+
+
+@pytest.mark.parametrize("south_first", [False, True], ids=["north up", "south up"])
+@pytest.mark.parametrize(
+    "dims",
+    ["lat lat lon", "t lat lat lon", "t y y x", "t lon lat lon", "t x y x"],
+)
+def test_a_variable_that_uses_its_rows_twice_keeps_its_place(
+    tmp_path, dims, south_first
+):
+    """The rows' own coordinate places it, although a band dimension has the same name."""
+    names = tuple(dims.split())
+    plain = _uneven(tmp_path / "plain.nc", ("t", *names[-2:]), south_first)
+    twice = _uneven(tmp_path / "twice.nc", names, south_first)
+    expected = NetCDF.read_file(plain).get_variable("v").geotransform
+    variable = NetCDF.read_file(twice).get_variable("v")
+    assert variable.geotransform == pytest.approx(expected)
+
+
 def _file(path: Path, dims: tuple[str, ...]) -> Path:
     """`v` on `dims`, where `lat` and `lon` are the only axes that say what they are."""
     sizes = {"t": 2, "y": 4, "x": 5, "lat": 4, "lon": 5}
