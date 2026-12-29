@@ -373,7 +373,9 @@ class TestCombine:
         here = _raster(np.zeros((5, 5), "float32"))
         there = _raster(np.zeros((5, 5), "float32"), geo_ref=elsewhere)
 
-        with pytest.raises(AlignmentError, match="do not share a grid"):
+        with pytest.raises(
+            AlignmentError, match=r"do not share a grid.*other\.spatial\.align\(self\)"
+        ):
             here - there
 
     def test_aligning_first_makes_the_operands_combinable(self):
@@ -1408,7 +1410,10 @@ class TestComparisonOperators:
 
         carried = derive(higher >= lower, higher)
 
-        with pytest.raises(ValueError, match="truth value of a Dataset is ambiguous"):
+        with pytest.raises(
+            ValueError,
+            match=r"truth value of a Dataset is ambiguous.*\.io\.read_array\(\)",
+        ):
             bool(carried)
 
     def test_a_boolean_combine_refuses_like_any_other_raster(self):

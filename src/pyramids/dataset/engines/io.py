@@ -2434,7 +2434,7 @@ class _IO(_Engine["Dataset"]):
         """
         ds = self._ds
         selected = normalize_band_selection(
-            bands, ds.band_count, caller="Dataset.to_dataframe"
+            bands, ds.band_count, caller="Dataset.io.to_dataframe"
         )
         # Cell-major `(n_cells, bands)` physical matrix from the shared flattener; the
         # long frame below wants band-major order, so transpose at the reshape.
@@ -3700,7 +3700,7 @@ class _IO(_Engine["Dataset"]):
         """
         ds = self._ds
         selected = normalize_band_selection(
-            bands, ds.band_count, caller="Dataset.to_xyz"
+            bands, ds.band_count, caller="Dataset.io.to_xyz"
         )
         if path is not None:
             # The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII

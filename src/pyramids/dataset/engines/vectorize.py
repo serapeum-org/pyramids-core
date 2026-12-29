@@ -1603,7 +1603,7 @@ class _Vector(_Engine["Dataset"]):
         # (identical to band_count for a raster), so a validated index can never fall outside
         # the extract frame.
         selected = normalize_band_selection(
-            bands, len(self._ds.band_names), caller="Dataset.to_geodataframe"
+            bands, len(self._ds.band_names), caller="Dataset.vector.to_geodataframe"
         )
         return self._values_geodataframe(
             src_ds, geom, location, tile, tile_size, crs, selected

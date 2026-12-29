@@ -3238,7 +3238,7 @@ class Dataset(RasterBase):
             "the truth value of a Dataset is ambiguous — a raster holds one "
             "value per cell, and a comparison between two rasters is itself a "
             "raster. Reduce it, e.g. "
-            "`bool(np.asarray((a >= b).read_array()).all())`; use "
+            "`bool(np.asarray((a >= b).io.read_array()).all())`; use "
             "`ds is not None` for a presence check. This is also why `sorted`, "
             "`min` and `max` refuse a list of rasters"
         )
@@ -5858,40 +5858,40 @@ class Dataset(RasterBase):
         no_data_value: Any = np.nan,
         path: str | Path | None = None,
     ) -> Dataset:
-        """Rebuild a raster from a ``(band, y, x)`` MultiIndex DataFrame — inverse of ``to_dataframe``.
+        """Rebuild a raster from a `(band, y, x)` MultiIndex DataFrame — inverse of `to_dataframe`.
 
-        The frame is indexed by its axes: the innermost two index levels are the ``(y, x)``
-        grid and an optional outer level is the positional ``band`` axis, so
-        ``Dataset.from_dataframe(ds.to_dataframe(), crs=ds.epsg)`` reproduces ``ds``'s values,
+        The frame is indexed by its axes: the innermost two index levels are the `(y, x)`
+        grid and an optional outer level is the positional `band` axis, so
+        `Dataset.from_dataframe(ds.io.to_dataframe(), crs=ds.epsg)` reproduces `ds`'s values,
         band count/order, grid and CRS (the geotransform is recovered by differencing cell
-        centres); gaps come back as ``NaN`` unless ``no_data_value=`` restores a specific
-        sentinel. A frame with no band level (a plain ``(y, x)`` MultiIndex) builds a single-band
+        centres); gaps come back as `NaN` unless `no_data_value=` restores a specific
+        sentinel. A frame with no band level (a plain `(y, x)` MultiIndex) builds a single-band
         raster. A DataFrame carries no georeferencing, so the geotransform is inferred from
-        the ``x`` / ``y`` cell centres (a regular grid is required; a single-row or
-        single-column axis is refused) and the CRS is taken from ``crs``. The result is always
+        the `x` / `y` cell centres (a regular grid is required; a single-row or
+        single-column axis is refused) and the CRS is taken from `crs`. The result is always
         north-up.
 
         A raster's bands are positional, so — unlike
         :meth:`pyramids.netcdf.NetCDFBase.from_dataframe` — this takes a **single** value column
         (the band axis lives in the index); a multi-column frame is refused with a pointer to
-        ``NetCDFBase.from_dataframe``.
+        `NetCDFBase.from_dataframe`.
 
         Args:
-            df: A DataFrame on a ``pandas.MultiIndex`` of at least two named levels — the
-                innermost two the row (``y``) and column (``x``) axes (unless ``x`` / ``y``
-                name them), an optional outer level the ``band`` axis — and exactly one value
+            df: A DataFrame on a `pandas.MultiIndex` of at least two named levels — the
+                innermost two the row (`y`) and column (`x`) axes (unless `x` / `y`
+                name them), an optional outer level the `band` axis — and exactly one value
                 column. A tidy frame on a plain index is refused.
-            crs: The CRS for the result, an EPSG code or a CRS string. ``None`` (default)
+            crs: The CRS for the result, an EPSG code or a CRS string. `None` (default)
                 leaves it unset — a DataFrame carries none, so a full round trip needs
-                ``crs=ds.epsg`` to recover it.
+                `crs=ds.epsg` to recover it.
             x: The index level holding the column (x) coordinates; defaults to the innermost.
             y: The index level holding the row (y) coordinates; defaults to the
                 second-innermost.
-            no_data_value: Sentinel stamped on gaps (``NaN`` cells and cells absent from the
-                frame). Defaults to ``np.nan``, so gaps stay ``NaN`` and the rebuilt raster
-                declares ``NaN`` as its nodata; pass e.g. ``no_data_value=ds.no_data_value[0]``
+            no_data_value: Sentinel stamped on gaps (`NaN` cells and cells absent from the
+                frame). Defaults to `np.nan`, so gaps stay `NaN` and the rebuilt raster
+                declares `NaN` as its nodata; pass e.g. `no_data_value=ds.no_data_value[0]`
                 to restore a specific sentinel and its dtype.
-            path: Destination — ``None`` (default) builds in memory; otherwise the extension
+            path: Destination — `None` (default) builds in memory; otherwise the extension
                 selects the driver, exactly as :meth:`from_array`.
 
         Returns:
@@ -5899,9 +5899,9 @@ class Dataset(RasterBase):
 
         Raises:
             ValueError: The frame is not a MultiIndex of at least two named levels; a named
-                ``x`` / ``y`` level is missing or the two coincide; there is not exactly one
+                `x` / `y` level is missing or the two coincide; there is not exactly one
                 value column; more than one band index level is present; the index has
-                duplicate rows; or the ``x`` / ``y`` axis is irregular or single-celled.
+                duplicate rows; or the `x` / `y` axis is irregular or single-celled.
 
         Examples:
             - Round-trip a two-band raster through pandas and back:

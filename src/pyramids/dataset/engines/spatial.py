@@ -2313,7 +2313,7 @@ class _Spatial(_Engine["Dataset"]):
             src = alignment_src
         else:
             raise TypeError(
-                "First parameter should be a Dataset read using Dataset.openRaster or a path to the raster, "
+                "First parameter should be a Dataset, as Dataset.read_file returns, "
                 f"given {type(alignment_src)}"
             )
 

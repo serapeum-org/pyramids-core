@@ -294,7 +294,7 @@ def to_xarray(
     Raises:
         pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.
     """
-    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.to_xarray"))
+    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.interop.to_xarray"))
 
     data_vars: dict[str, Any] = {}
 

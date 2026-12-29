@@ -86,7 +86,7 @@ class TestCalc:
             np.ones((1, 2, 3), dtype="float64"),
             geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=5.0, epsg=4326),
         )
-        with pytest.raises(AlignmentError, match="grid"):
+        with pytest.raises(AlignmentError, match=r"grid.*Dataset\.spatial\.align"):
             base.analysis.calc("A + B", other)
 
     def test_facade_delegates_to_engine(self, mocker):

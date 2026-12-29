@@ -1990,7 +1990,7 @@ class _Analysis(_Engine["Dataset"]):
             if not template.spatial.same_grid(other, compare_crs=bool(other.crs)):
                 raise AlignmentError(
                     "a calc operand does not share this dataset's grid; align the "
-                    "inputs first (Dataset.align) and re-run."
+                    "inputs first (Dataset.spatial.align) and re-run."
                 )
         names = [chr(ord("A") + index) for index in range(len(datasets))]
         variables = {
@@ -2243,7 +2243,7 @@ class _Analysis(_Engine["Dataset"]):
             raise AlignmentError(
                 "the two rasters do not share a grid/CRS, so they cannot be "
                 "combined cell by cell; align them first "
-                "(`other = other.align(self)`) and combine the result"
+                "(`other = other.spatial.align(self)`) and combine the result"
             )
         # Before either read: the message is already written in terms of
         # `band_count`, which is a header field, so a 9-band scene against a
@@ -4110,14 +4110,14 @@ class _Analysis(_Engine["Dataset"]):
                 raise ValueError(
                     "extract(mask=...) expects Point geometries — one value is read "
                     f"per point; got {sorted(map(str, geom_types))}. For polygon "
-                    "zones use Dataset.zonal_stats(); to clip a raster use "
-                    "Dataset.crop(); explode MultiPoint masks into single points "
-                    "first."
+                    "zones use Dataset.analysis.zonal_stats(); to clip a raster use "
+                    "Dataset.spatial.crop(); explode MultiPoint masks into single "
+                    "points first."
                 )
             warnings.warn(
-                "extract(mask=<points>) is deprecated; use Dataset.sample(), the memory- "
-                "and out-of-bounds-safe point sampler. extract() stays for exclude_value "
-                "filtering and whole-raster extraction.",
+                "extract(mask=<points>) is deprecated; use Dataset.analysis.sample(), the "
+                "memory- and out-of-bounds-safe point sampler. extract() stays for "
+                "exclude_value filtering and whole-raster extraction.",
                 DeprecationWarning,
                 stacklevel=_caller_stacklevel(),
             )

@@ -535,7 +535,9 @@ class TestExtract:
         indices = np.array([[2, 2], [3, 2], [3, 3], [2, 3]])
         arr_extracted_values = arr[:, indices[:, 0], indices[:, 1]]
 
-        with pytest.warns(DeprecationWarning, match="sample"):
+        with pytest.warns(
+            DeprecationWarning, match=r"use Dataset\.analysis\.sample\(\)"
+        ):
             values = dataset.analysis.extract(mask=points)
         np.testing.assert_array_equal(values, arr_extracted_values)
 
@@ -629,7 +631,8 @@ class TestExtract:
         polys = gpd.GeoDataFrame(
             geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])], crs=ds.epsg
         )
-        with pytest.raises(ValueError, match="Point geometries"):
+        there = r"Dataset\.analysis\.zonal_stats\(\).*Dataset\.spatial\.crop\(\)"
+        with pytest.raises(ValueError, match=f"Point geometries.*{there}"):
             ds.analysis.extract(mask=polys)
 
     def test_extract_with_multipoint_mask_raises(self, src: gdal.Dataset):
