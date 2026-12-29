@@ -1118,7 +1118,7 @@ class TestTheChecksCanFail:
             (
                 _sizes_an_extent,
                 "rows = max(1, round((ymax - ymin) / size))",
-                "centre = round((ymax + ymin) / 2)",
+                "centre = round((ymax + ymin) / 2)\nrows = round((ymax - ymin) * density)",
             ),
             (
                 _sizes_an_extent,
@@ -1209,11 +1209,11 @@ class TestTheChecksCanFail:
         assert homes == ["base/_grid.py", "new.py"]
 
     def test_a_call_is_seen_under_the_name_it_is_imported_as(self):
-        """An alias does not hide a caller, and a function that only could call the name is none."""
+        """An alias does not hide a caller, and a function that only mentions the name is none."""
         module = ast.parse(
             "from pyramids.base._grid import grid_size as size\n"
             "def caller():\n    return size(1, 2)\n"
-            "def bystander():\n    return 1\n"
+            "def bystander():\n    return size\n"
         )
         assert _calls("grid_size", module, "caller")
         assert not _calls("grid_size", module, "bystander")
