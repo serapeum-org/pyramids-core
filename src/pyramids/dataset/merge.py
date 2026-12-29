@@ -30,9 +30,7 @@ from pyramids.base._domain import (
     inherit_no_data,
     no_data_candidates,
 )
-from pyramids.base._dtypes import (
-    gdal_to_numpy_type,
-)
+from pyramids.base._dtypes import gdal_to_numpy_type, numpy_to_gdal_dtype
 from pyramids.base._packing import (
     STORED_VALUE_TAGS,
     _is_identity_packing,
@@ -42,6 +40,7 @@ from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     resolve_resampling,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.remote import (
     _to_vsi,
     ambient_store_config,
@@ -89,8 +88,8 @@ _MERGE_STRIP_ROWS = 512
 # +inf loses every fmin, -inf loses every fmax, 0 is the additive identity -- for
 # `"sum"` and `"mean"`'s running total alike, and for `"count"`, whose accumulator
 # counts contributions rather than holding values. Cells that never receive a sample
-# keep this value and are replaced by the fill at the end, `"count"` excepted: there
-# the identity is already the answer (no source contributed, so the tally is 0).
+# keep this value and are replaced by the fill at the end. For `"count"` the two are
+# the same, since no source contributed and the tally is 0.
 _REDUCE_IDENTITY = {
     "min": np.inf,
     "max": -np.inf,
@@ -1313,7 +1312,7 @@ def _explicit_fill(ordered: list, init: float | int | str, marker: Any) -> str |
             "GDAL will drop it and the mosaic will carry no marker at all; pass "
             "a value that data type can hold, or omit no_data_value to have one "
             "chosen.",
-            stacklevel=3,
+            stacklevel=_caller_stacklevel(),
         )
     elif _is_nan_spelling(init):
         fill = str(marker)
@@ -1376,7 +1375,7 @@ def _surveyed_marker(
             f"the sources declare a no-data value of {inherited!r}, which a "
             f"{dtype} band cannot store, so GDAL would drop it and leave the "
             "mosaic unmarked; choosing a value that data type can hold instead.",
-            stacklevel=4,
+            stacklevel=_caller_stacklevel(),
         )
     window = None
     if bbox is not None:
@@ -1411,14 +1410,14 @@ def _surveyed_marker(
             "spare as a no-data marker, so the pixels no source covers are "
             "written as ordinary data; pass no_data_value= to choose one, "
             "accepting that it masks any real cell holding it.",
-            stacklevel=4,
+            stacklevel=_caller_stacklevel(),
         )
     elif preferred and marker != preferred[0]:
         warnings.warn(
             f"init={preferred[0]!r} cannot mark the mosaic's uncovered pixels "
             f"because its own cells hold that value; they are filled with "
             f"{marker!r} instead, which the data does not use.",
-            stacklevel=4,
+            stacklevel=_caller_stacklevel(),
         )
     return marker
 
@@ -1638,6 +1637,121 @@ def _marker_and_fill(
         # and the gaps really do come back as NaN.
         fill = None
     return resolved, fill
+
+
+@dataclass(frozen=True)
+class _NoData:
+    """What a merge treats as missing, settled once by :func:`_settled_no_data`.
+
+    The code that writes the mosaic takes these answers, and derives none of its own.
+
+    Attributes:
+        marker: What the bands of the mosaic declare, or `None` for nothing.
+        fill: What the pixels hold that no source covers, or `None` to leave it to GDAL.
+        dtype: The data type of the mosaic's bands, which the marker has to fit.
+        ignored: The stored value to skip in every source, as GDAL takes it. `None` leaves
+            each source with the value it declares, and `"None"` turns that off as well.
+    """
+
+    marker: Any
+    fill: Any
+    dtype: np.dtype
+    ignored: float | str | None
+
+
+def _reduced_marker_and_fill(
+    method: str, resolved: Any, inheriting: bool
+) -> tuple[float | None, float]:
+    """What a reduction declares, and what its uncovered pixels are filled with.
+
+    The output is Float64, which can hold any marker. It can also hold `NaN`, which fills the
+    pixels when nothing is declared: no real cell is equal to it, as one can be to 0 (#1086).
+
+    A tally declares nothing. Its cells hold a number of sources, so a marker in that range
+    would mask real ones. `0`, the no-data value of Sentinel-2 and of Landsat Collection 2, is
+    also what the uncovered cells hold, and those are counted correctly.
+
+    Args:
+        method: The reduction.
+        resolved: What the sources declare while inheriting, or what the caller passed.
+        inheriting: Whether the caller left `no_data_value` unset.
+
+    Returns:
+        tuple[float | None, float]: The value to declare, `None` for no marker, and the fill.
+
+    Warns:
+        UserWarning: The caller passed a marker for a tally, where it is dropped.
+    """
+    marker = None if resolved is None else float(resolved)
+    fill = NAN if marker is None else marker
+    if method == "count":
+        if not inheriting and not np.isnan(fill):
+            warnings.warn(
+                f"no_data_value={resolved!r} is dropped on "
+                "method='count': every cell of a count mosaic holds a real "
+                "tally, so a declared marker would mask the cells holding that "
+                "number -- starting with the uncovered cells' honest 0. The "
+                "mosaic is written with no no-data value.",
+                stacklevel=_caller_stacklevel(),
+            )
+        marker, fill = None, 0.0
+    return marker, fill
+
+
+def _settled_no_data(
+    method: str,
+    ordered: list,
+    opened: list,
+    src_paths: list[str],
+    requested: Any,
+    init: float | int | str,
+    n: float | int | str,
+    bbox: Sequence[float] | None,
+    bbox_crs: int | str | None,
+) -> _NoData:
+    """Settle the marker, the fill and the data type of a mosaic, for either way to write it.
+
+    Args:
+        method: The merge method.
+        ordered: What is merged, reprojected where needed, the source that wins an overlap last.
+        opened: The files as they were opened, in the caller's order.
+        src_paths: The source paths, for the error message on a failed build.
+        requested: The caller's `no_data_value`, read by :func:`_requested_no_data`.
+        init: The caller's uncovered-pixel value.
+        n: The caller's source no-data value.
+        bbox: The caller's window, when they gave one.
+        bbox_crs: CRS of `bbox`, or `None` when it is already the mosaic's.
+
+    Returns:
+        _NoData: The answers.
+
+    Raises:
+        ValueError: `n` names no number.
+        RuntimeError: GDAL failed to survey the mosaic for a free value.
+
+    Warns:
+        UserWarning: See :func:`merge_rasters`.
+    """
+    inheriting = requested is INHERIT_NO_DATA
+    resolved = requested
+    if inheriting:
+        resolved = inherit_no_data(_markers_to_inherit(method, ordered, opened))
+    marker: Any
+    fill: Any
+    if method in _REDUCE_METHODS:
+        dtype = np.dtype("float64")
+        marker, fill = _reduced_marker_and_fill(method, resolved, inheriting)
+    else:
+        dtype = _band_dtype(ordered)
+        marker, fill = _marker_and_fill(
+            ordered, src_paths, init, resolved, inheriting, bbox, bbox_crs
+        )
+    ignored: float | str | None = _source_nodata(n)
+    if ignored is not None and not fits_dtype(ignored, dtype):
+        # An override the band cannot store matches no cell. GDAL would clamp it to one that
+        # does, and ignore the masks, so it is told that nothing is no-data.
+        ignored = "None"
+    return _NoData(marker, fill, dtype, ignored)
 
 
 def merge_rasters(
@@ -2175,20 +2289,17 @@ def merge_rasters(
         # warped VRTs read from while the mosaic is built.
         requested = _requested_no_data(no_data_value)
         _validated_init(init)
-        inheriting = requested is INHERIT_NO_DATA
         sources, opened = _prepare_sources(src_paths, dst_crs, resampling, n)
         sources, grid = _settle_rotation(sources, src_paths, resampling, n)
         if grid is not None and bbox is not None:
             bbox, bbox_crs = grid.bbox_in_cells(bbox, bbox_crs), None
-        # Under its own name rather than rebound onto the parameter, so that
-        # `no_data_value` keeps meaning "what the caller asked for" throughout --
-        # including the sentinel, which `inheriting` above is the only reading of.
-        resolved_no_data = requested
-        if inheriting:
-            resolved_no_data = inherit_no_data(
-                _markers_to_inherit(method, sources, opened)
-            )
-
+        # z-order: "last" keeps natural order (last source wins); "first"
+        # reverses so the original first source is placed last in the VRT and
+        # therefore wins.
+        ordered = list(reversed(sources)) if method == "first" else sources
+        no_data = _settled_no_data(
+            method, ordered, opened, src_paths, requested, init, n, bbox, bbox_crs
+        )
         if method in _REDUCE_METHODS:
             # Pair each handle with its path so a failure on the reduce path
             # names the source, not a SWIG proxy address (#1107).
@@ -2196,54 +2307,16 @@ def merge_rasters(
                 _Source(f"{index + 1}/{len(src_paths)} {path!r}", handle)
                 for index, (path, handle) in enumerate(zip(src_paths, sources))
             ]
-            if (
-                method == "count"
-                and not inheriting
-                and resolved_no_data is not None
-                and not np.isnan(float(resolved_no_data))
-            ):
-                # Dropped by `_merge_reduce` because a count mosaic declares no
-                # marker; say so rather than ignoring an explicit argument.
-                warnings.warn(
-                    f"no_data_value={resolved_no_data!r} is dropped on "
-                    "method='count': every cell of a count mosaic holds a real "
-                    "tally, so a declared marker would mask the cells holding that "
-                    "number -- starting with the uncovered cells' honest 0. The "
-                    "mosaic is written with no no-data value.",
-                    stacklevel=2,
-                )
-            _merge_reduce(
-                labelled, str(dst), method, resolved_no_data, n, bbox, bbox_crs, grid
-            )
-            return
-
-        # z-order: "last" keeps natural order (last source wins); "first"
-        # reverses so the original first source is placed last in the VRT and
-        # therefore wins.
-        ordered = list(reversed(sources)) if method == "first" else sources
-        resolved_no_data, vrt_fill = _marker_and_fill(
-            ordered, src_paths, init, resolved_no_data, inheriting, bbox, bbox_crs
-        )
-        _write_z_order(
-            ordered,
-            src_paths,
-            str(dst),
-            vrt_fill,
-            resolved_no_data,
-            n,
-            bbox,
-            bbox_crs,
-            grid,
-        )
+            _merge_reduce(labelled, str(dst), method, no_data, bbox, bbox_crs, grid)
+        else:
+            _write_z_order(ordered, src_paths, str(dst), no_data, bbox, bbox_crs, grid)
 
 
 def _write_z_order(
     ordered: list,
     src_paths: list[str],
     dst: str,
-    fill: str | None,
-    no_data_value: Any,
-    n: float | int | str,
+    no_data: _NoData,
     bbox: Sequence[float] | None,
     bbox_crs: int | str | None,
     grid: _SharedGrid | None,
@@ -2254,9 +2327,8 @@ def _write_z_order(
         ordered: The sources, the one that wins an overlap last.
         src_paths: The source paths, for the error message on a failed build.
         dst: Output raster path.
-        fill: What the uncovered pixels hold, or `None` to leave it to GDAL.
-        no_data_value: What the output declares, or `None` for no marker.
-        n: Source pixel value to treat as no-data (`"nan"` means none).
+        no_data: What the output declares, what its uncovered pixels hold, and what is
+            skipped in the sources.
         bbox: The window to write, or `None` for the whole mosaic.
         bbox_crs: CRS of `bbox`, or `None` when it is already the mosaic's.
         grid: The shared grid the sources and `bbox` are placed on by cell, to put the
@@ -2266,14 +2338,9 @@ def _write_z_order(
         RuntimeError: GDAL failed to build or write the mosaic.
         ValueError: `bbox` selects nothing of the mosaic.
     """
-    # An override the band cannot store matches no cell. GDAL would clamp it to one that
-    # does, and ignore the masks, so it is told that nothing is no-data.
-    override: Any = _source_nodata(n)
-    if override is not None and not fits_dtype(override, _band_dtype(ordered)):
-        override = "None"
     vrt_opts = gdal.BuildVRTOptions(
-        srcNodata=override,
-        VRTNodata=fill,
+        srcNodata=no_data.ignored,
+        VRTNodata=no_data.fill,
     )
     vrt_ds = run_gdal_op(
         partial(gdal.BuildVRT, "", ordered, options=vrt_opts),
@@ -2359,7 +2426,7 @@ def _write_z_order(
         maskBand="none" if hide_mask else None,
         projWin=proj_win,
         srcWin=src_win,
-        noData=("none" if no_data_value is None else str(no_data_value)),
+        noData=("none" if no_data.marker is None else str(no_data.marker)),
     )
     out_ds = run_gdal_op(
         partial(gdal.Translate, dst, vrt_ds, options=translate_opts),
@@ -2679,8 +2746,7 @@ def _reduce_strip(
     strip_lat: tuple[float, float],
     shape: tuple[int, int, int],
     method: str,
-    src_nodata: float | None,
-    fill: float,
+    no_data: _NoData,
 ) -> np.ndarray:
     """Reduce one union-grid strip across every overlapping source.
 
@@ -2689,24 +2755,23 @@ def _reduce_strip(
     from :func:`_merge_reduce` to keep that function's nesting (cognitive complexity)
     low.
 
-    Peak memory stays ``O(strip)`` for every method: one float64 accumulator, a bool
-    coverage mask, and -- for ``"mean"`` alone -- one float64 tally of the values that
+    Peak memory stays `O(strip)` for every method: one float64 accumulator, a bool
+    coverage mask, and -- for `"mean"` alone -- one float64 tally of the values that
     went into the total. No method buffers the overlapping sources' values.
 
     Args:
         src_paths: Sources as :class:`_Source` pairs, or bare paths/open
             datasets (labelled by their repr).
-        src_bounds: Each source's ``(west, south, east, north)`` extent.
-        strip_bounds: The strip's ``[west, south, east, north]`` output bounds.
-        strip_lat: The strip's ``(south, north)`` latitude band for the overlap prune.
-        shape: The strip cube shape ``(band_count, rows, cols)``.
-        method: One of ``"min"``, ``"max"``, ``"sum"``, ``"count"``, ``"mean"``.
-        src_nodata: Source pixel value to treat as no-data, or ``None``.
-        fill: Value written where no source covers a pixel -- except for
-            ``"count"``, whose uncovered cells hold a real ``0``.
+        src_bounds: Each source's `(west, south, east, north)` extent.
+        strip_bounds: The strip's `[west, south, east, north]` output bounds.
+        strip_lat: The strip's `(south, north)` latitude band for the overlap prune.
+        shape: The strip cube shape `(band_count, rows, cols)`.
+        method: One of `"min"`, `"max"`, `"sum"`, `"count"`, `"mean"`.
+        no_data: What is skipped in the sources, and what is written where no source
+            covers a pixel.
 
     Returns:
-        np.ndarray: The reduced strip, shape ``shape``.
+        np.ndarray: The reduced strip, shape `shape`.
 
     Raises:
         RuntimeError: GDAL failed to warp a source onto the strip.
@@ -2724,7 +2789,7 @@ def _reduce_strip(
     for source, bounds in zip(src_paths, src_bounds):
         if _source_misses_strip(bounds, strip_lat, strip_bounds):
             continue
-        array = _warp_onto_strip(source, strip_bounds, x_size, ysize, src_nodata)
+        array = _warp_onto_strip(source, strip_bounds, x_size, ysize, no_data.ignored)
         valid = ~np.isnan(array)
         covered |= valid
         _fold_into(acc, array, valid, method)
@@ -2742,25 +2807,15 @@ def _reduce_strip(
         # tally is 0 and whose accumulator the fill replaces below.
         np.divide(acc, tally, out=acc, where=covered)
 
-    if method == "count":
-        # Uncovered cells keep the identity, 0, rather than taking the fill: "no
-        # source contributed here" is exactly what a count of 0 says, and no covered
-        # cell can hold it, so the gaps stay distinguishable without a marker. Taking
-        # the fill would instead report an invented tally (-9999 contributions) or a
-        # NaN where the honest answer exists.
-        reduced = acc
-    else:
-        # No-coverage cells are still +inf/-inf/0 in acc; replace them with the fill.
-        reduced = np.where(covered, acc, fill)
-    return reduced
+    # No-coverage cells are still +inf/-inf/0 in acc; replace them with the fill.
+    return np.where(covered, acc, no_data.fill)
 
 
 def _merge_reduce(
     src_paths: list,
     dst: str,
     method: str,
-    no_data_value: float | int | str | None,
-    n: float | int | str,
+    no_data: _NoData,
     bbox: Sequence[float] | None = None,
     bbox_crs: int | str | None = None,
     grid: _SharedGrid | None = None,
@@ -2775,13 +2830,8 @@ def _merge_reduce(
     output. Sources whose extent does not overlap a strip's latitude band are
     skipped (they would warp to all-no-data). Nearest-neighbour warping onto the
     exact union grid makes the strip reduction byte-identical to a whole-grid pass.
-    Pixels with no source coverage are written as `no_data_value`, or as `NaN`
-    when that is `None` -- except under `method="count"`, where they hold the
-    real tally `0` and the output declares no marker at all, `no_data_value`
-    included: a count mosaic's cells span `0..len(src_paths)`, so a declared
-    marker inside that range masks real tallies, and the commonly inherited `0`
-    masks precisely the uncovered cells. The output is Float64 whatever the
-    sources' dtype, since the fold works in NaN-aware floating point throughout.
+    The output is Float64 whatever the sources' dtype, since the fold works in
+    NaN-aware floating point throughout.
 
     Args:
         src_paths: Sources as :class:`_Source` pairs (so a failure names the
@@ -2790,15 +2840,8 @@ def _merge_reduce(
             :func:`_prepare_sources`).
         dst: Output raster path.
         method: One of `"min"`, `"max"`, `"sum"`, `"count"`, `"mean"`.
-        no_data_value: Output no-data value and no-coverage fill. `None`
-            means the caller asked for no marker at all, so uncovered pixels are
-            filled with NaN and the output declares nothing -- the same answer
-            the z-order path gives for that request. "Nothing was inherited" is
-            resolved to NaN by :func:`merge_rasters` before it calls here, so
-            that case arrives as a value and is declared. Ignored for
-            `method="count"`, which declares no marker whatever is passed;
-            :func:`merge_rasters` warns when it drops an explicit one.
-        n: Source pixel value to treat as no-data (`"nan"` means none).
+        no_data: What the output declares, what its uncovered pixels hold, and what is
+            skipped in the sources. See :func:`_reduced_marker_and_fill`.
         bbox: Optional `(west, south, east, north)` window. When given, the union
             grid is clipped to it before the output is created, so only the window
             is allocated and read — clipping the strip loop alone would not help,
@@ -2848,13 +2891,6 @@ def _merge_reduce(
             geotransform, x_size, y_size, projection, bbox, bbox_crs
         )
 
-    src_nodata = _source_nodata(n)
-    # The reduction always needs *some* fill for uncovered pixels, and the
-    # output is Float64, so NaN is the neutral choice when the caller asked for
-    # no marker -- it cannot collide with real data the way 0 did (#1086). It is
-    # then filled but not declared, so `no_data_value=None` means the same thing
-    # on this path as on the z-order one.
-    fill = float("nan") if no_data_value is None else float(no_data_value)
     # Extent of every source, computed once, to skip sources a strip cannot touch.
     src_bounds = [_source_bounds(source.handle) for source in sources]
 
@@ -2876,7 +2912,7 @@ def _merge_reduce(
             x_size,
             y_size,
             band_count,
-            gdal.GDT_Float64,
+            numpy_to_gdal_dtype(no_data.dtype),
             options=out_options,
         ),
         error=RuntimeError,
@@ -2887,14 +2923,9 @@ def _merge_reduce(
     )
     out_ds.SetGeoTransform(geotransform if grid is None else grid.on_map(geotransform))
     out_ds.SetProjection(projection if grid is None else grid.projection)
-    # `"count"` declares nothing, whatever was inherited or passed: its cells hold
-    # a tally in 0..len(sources), so any marker inside that range masks real counts
-    # -- and `0`, the standard no-data of Sentinel-2 and Landsat Collection 2, is
-    # both the most commonly inherited marker and the tally every uncovered cell
-    # holds, so inheriting it masked exactly the gaps this method reports honestly.
-    if no_data_value is not None and method != "count":
+    if no_data.marker is not None:
         for band_index in range(band_count):
-            out_ds.GetRasterBand(band_index + 1).SetNoDataValue(fill)
+            out_ds.GetRasterBand(band_index + 1).SetNoDataValue(no_data.marker)
     # Before the cells, so that a GeoTIFF is not rewritten for it. No metadata is true of a
     # tally.
     _carry_band_info(out_ds, tiles, _NOT_REDUCED, names_only=method == "count")
@@ -2916,8 +2947,7 @@ def _merge_reduce(
             (strip_south, strip_north),
             (band_count, ysize, x_size),
             method,
-            src_nodata,
-            fill,
+            no_data,
         )
         for band_index in range(band_count):
             out_ds.GetRasterBand(band_index + 1).WriteArray(

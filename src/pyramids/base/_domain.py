@@ -49,6 +49,8 @@ from typing import Any, overload
 
 import numpy as np
 
+from pyramids.base._stacklevel import _caller_stacklevel
+
 # The package-wide default sentinel. It lives here, in the module that owns
 # the no-data domain, rather than in `abstract_dataset` which imports from
 # `base/`; `abstract_dataset` re-exports it so every existing import path
@@ -1087,7 +1089,7 @@ def inherit_no_data(values: Sequence[float | None]) -> float | None:
         listed = ", ".join(repr(value) for value in seen)
         warnings.warn(
             f"source rasters disagree on no-data value ({listed}); using {resolved!r}",
-            stacklevel=3,
+            stacklevel=_caller_stacklevel(),
         )
     return resolved
 

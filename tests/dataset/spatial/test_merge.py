@@ -33,6 +33,7 @@ from pyramids.dataset.merge import (
     _explicit_fill,
     _merge_reduce,
     _mosaic_value_range,
+    _NoData,
     _prepare_sources,
     _requested_no_data,
     _source_bounds,
@@ -2880,8 +2881,9 @@ class TestMergeNoneGuards:
         pa, pb = overlapping_pair
         monkeypatch.setattr(gdal, "Warp", lambda *a, **k: None)
         out = str(tmp_path / "o.tif")
+        no_data = _NoData(-1.0, -1.0, np.dtype("float64"), None)
         with pytest.raises(RuntimeError) as excinfo:
-            _merge_reduce([pa, pb], out, "min", -1.0, "nan")
+            _merge_reduce([pa, pb], out, "min", no_data)
         message = str(excinfo.value)
         assert "warping onto the union grid returned no raster" in message, (
             f"the guard did not say which GDAL step produced nothing: {message}"
@@ -4694,3 +4696,37 @@ class TestSettledNoData:
         stacked = stack_bands(files, path=tmp_path / "out.tif")
         assert stacked.no_data_value == (declared, declared)
         assert stacked.io.read_array(unpack=False).ravel().tolist() == [*range(1, 9)]
+
+    def test_a_tally_drops_an_inherited_marker_silently(self, tmp_path, recwarn):
+        """The caller asked for nothing, so there is nothing to tell them."""
+        tiles = self._tiles(tmp_path, -5, False, 4)
+        merge_rasters(tiles, str(tmp_path / "out.tif"), method="count")
+        assert not [w for w in recwarn if "is dropped" in str(w.message)]
+
+    @pytest.mark.parametrize(
+        "declared, asked, message",
+        [
+            ((-5, -6), {}, "disagree"),
+            ((-5, -5), {"method": "count", "no_data_value": 9}, "is dropped"),
+            ((-5, -5), {"no_data_value": 1e300}, "cannot be stored"),
+            ((_NAN, _NAN), {}, "cannot store"),
+            ((None, None), {"init": 1}, "cannot mark"),
+            ((None, None), {}, "use every value"),
+        ],
+    )
+    def test_a_warning_names_the_line_of_the_caller(
+        self, tmp_path, recwarn, declared, asked, message
+    ):
+        """Three of them named a line of `merge.py`, which counted the frames wrong."""
+        cells = np.arange(256, dtype="uint8").reshape(16, 16)
+        if message != "use every value":
+            cells = cells[:2, :2].astype("int16")
+        tiles = [
+            write_raster(tmp_path / name, cells, corner, nodata=marker)
+            for name, corner, marker in zip(
+                ("a.tif", "b.tif"), ((0, 0), (20, 20)), declared
+            )
+        ]
+        merge_rasters(tiles, str(tmp_path / "out.tif"), **asked)
+        blamed = [w.filename for w in recwarn if message in str(w.message)]
+        assert blamed == [__file__]
