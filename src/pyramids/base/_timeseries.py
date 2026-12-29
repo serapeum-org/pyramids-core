@@ -48,7 +48,10 @@ DEFAULT_MANN_KENDALL_ALPHA = 0.05
 """Two-sided significance level at which `mann_kendall` calls a trend significant, in every layer that offers it."""
 
 DEFAULT_HARMONIC_PERIOD = 365.25
-"""Fundamental period of `harmonic` in days, the annual cycle, in every layer that offers it."""
+"""Fundamental period of `harmonic`, in every layer that offers it: a year, for an axis that counts days.
+
+`NetCDFBase.harmonic` reads the period in the units of the dimension, so an axis in hours needs another one.
+"""
 
 
 def numeric_coordinate(values: Any, *, unit: str = "seconds") -> np.typing.NDArray:
