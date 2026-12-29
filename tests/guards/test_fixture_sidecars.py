@@ -197,8 +197,9 @@ class TestTheSweep:
         (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
         kept = tmp_path / "old.tif.aux.xml"
         kept.touch()
+        options = ["--disable-plugin-autoload", "-p", "xdist.plugin", "-n", "2", "-q"]
         run = subprocess.run(
-            [sys.executable, "-m", "pytest", "-n", "2", "-q", str(tmp_path)],
+            [sys.executable, "-m", "pytest", *options, str(tmp_path)],
             cwd=_REPO,
             capture_output=True,
             text=True,
