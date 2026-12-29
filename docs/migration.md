@@ -195,6 +195,17 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**A count or a delay below 1 is refused with a `ValueError`.** Three of these used to pass without an error, so check
+code that computes the value ([#2098](https://github.com/serapeum-org/pyramids-core/issues/2098)):
+
+- `ds.cog.preview(max_size=-1)`, and `pyramids raster advanced preview --max-size -1`, read the raster at its full
+  size. Pass a `max_size` of at least the longer edge of the raster for that.
+- `animate(interval=0)`, on a raster, a cube, a collection or a mesh, gave an animation. Saving it failed, unless
+  `anim.save` was given an `fps`. Pass `interval=1` for the shortest delay, or leave it out when you pass an `fps`.
+- `to_stac_item` with `histogram_bins=-1` left out the histogram, with a warning that the band has no value range.
+
+`get_histogram(bins=0)` and `preview(max_size=0)` already failed, with a `ZeroDivisionError`.
+
 **`to_stac_item` publishes a different `bbox` for some rasters.** Items of rasters at the 180 degree meridian could
 claim to cover almost the whole globe. The item of a global raster that starts at another meridian, such as a grid from
 0 to 360 or one in EPSG:3832, had a box of zero width, and the box of a world map in Equal Earth (EPSG:8857) held a

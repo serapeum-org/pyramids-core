@@ -372,6 +372,7 @@ def read_item_preview(
         StacAssetError: The asset is missing or has no href.
         UnsupportedAssetError: The asset's type matches no reader, or opened as
             something with no windowed read (a 4-D Zarr cube).
+        ValueError: `max_size` is less than 1.
 
     Examples:
         - Thumbnail an item's visual asset at 128 px:

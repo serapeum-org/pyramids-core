@@ -29,7 +29,11 @@ from pyramids.base._plot_backends import (
     render_via_backend,
 )
 from pyramids.base.protocols import as_numpy, is_lazy
-from pyramids.dataset._exclude import build_exclude_list, require_one_label_per_frame
+from pyramids.dataset._exclude import (
+    build_exclude_list,
+    require_frame_interval,
+    require_one_label_per_frame,
+)
 from pyramids.dataset._plot_helpers import (
     ModeSpec,
     RenderRequest,
@@ -178,10 +182,11 @@ class _Glyph(_Engine["Dataset"]):
             that drew it.
 
         Raises:
-            ValueError: Fewer than two frames, a band that does not exist, or a label count that
-                does not match the frames.
+            ValueError: Fewer than two frames, a band that does not exist, a label count that
+                does not match the frames, or an `interval` below 1.
         """
         if backend != "matplotlib":
+            require_frame_interval(interval)
             forwarded = forward_kwargs(
                 bands=bands,
                 animation_axis_values=animation_axis_values,
@@ -646,6 +651,7 @@ class _Glyph(_Engine["Dataset"]):
         :meth:`pyramids.dataset.engines.analysis._Analysis.animate` is the public form and documents
         the arguments.
         """
+        require_frame_interval(interval)
         count = self._ds.band_count
         selected = list(range(count)) if bands is None else list(bands)
         if len(selected) < 2:

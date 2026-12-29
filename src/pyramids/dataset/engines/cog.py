@@ -1321,7 +1321,7 @@ class _COG(_Engine["Dataset"]):
 
         Raises:
             TypeError: `resampling` is not a string.
-            ValueError: Unknown `resampling`.
+            ValueError: `max_size` is less than 1, or `resampling` is unknown.
 
         Examples:
             - Build a 128px thumbnail of a single band:
@@ -1348,6 +1348,8 @@ class _COG(_Engine["Dataset"]):
 
                 ```
         """
+        if max_size < 1:
+            raise ValueError(f"max_size must be >= 1, got {max_size}.")
         width, height = self._ds.columns, self._ds.rows
         scale = max(width, height) / max_size
         if scale <= 1:

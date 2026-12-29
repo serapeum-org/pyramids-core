@@ -28,6 +28,7 @@ from pyramids._cli_shared import (
     HELP_OVERWRITE,
     HELP_SRC_MESH,
     HELP_VAR,
+    check_dpi,
     force_agg_backend,
     info_print,
     map_lookup_errors,
@@ -141,6 +142,7 @@ def _cmd_mesh_animate(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
+    check_dpi(args.dpi)
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
     mesh = MeshDataset.read_file(args.file)

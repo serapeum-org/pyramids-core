@@ -25,6 +25,7 @@ from pyramids._cli_shared import (
     HELP_DST_IMAGE,
     HELP_OVERWRITE,
     HELP_SRC_RASTER,
+    check_dpi,
     force_agg_backend,
     info_print,
     refuse_existing,
@@ -90,6 +91,7 @@ def _cmd_animate(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
+    check_dpi(args.dpi)
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
     ds = Dataset.read_file(args.input)

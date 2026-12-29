@@ -244,3 +244,52 @@ class TestSingleBandRepeatedFrames:
         """The precondition the branch exists for."""
         raster = _raster(1)
         assert np.asarray(raster.io.read_array(band=None)).ndim == 2
+
+
+_ANIMATORS = {
+    "Dataset": lambda **options: _raster().animate(**options),
+    "analysis": lambda **options: _raster().analysis.animate(**options),
+    "NetCDF": lambda **options: TestNetCDFAnimate._cube().animate("t", **options),
+    "DatasetCollection": lambda **options: (
+        TestDatasetCollectionAnimate._collection().animate(**options)
+    ),
+    "mesh": lambda **options: _mesh([[1.0, 2.0], [3.0, 4.0]]).glyph.animate(**options),
+}
+
+
+@pytest.mark.parametrize("animate", _ANIMATORS.values(), ids=_ANIMATORS)
+class TestInterval:
+    """An `interval` below 1 used to be accepted, and failed when the animation was saved (#2098)."""
+
+    @pytest.mark.parametrize("interval", [0, -1])
+    def test_below_one_is_refused(self, animate, interval):
+        """The message names the argument and the value."""
+        with pytest.raises(
+            ValueError, match=rf"^interval must be >= 1, got {interval}\.$"
+        ):
+            animate(interval=interval)
+
+    @pytest.mark.parametrize("interval, delay", [(1, 1), (None, 1000)])
+    def test_one_and_none_still_animate(self, animate, interval, delay):
+        """`None` leaves the delay to matplotlib."""
+        drawn = animate(interval=interval)
+        assert getattr(drawn, "anim", drawn).event_source.interval == delay
+
+
+@pytest.mark.parametrize("name", ["Dataset", "NetCDF", "DatasetCollection", "mesh"])
+def test_an_interval_below_one_is_refused_for_any_backend(name):
+    """A cube and a collection used to hand the 0 to the backend that draws them (#2098)."""
+    with pytest.raises(ValueError, match="interval must be >= 1, got 0"):
+        _ANIMATORS[name](interval=0, backend="another")
+
+
+def test_a_collection_refuses_an_interval_before_it_reads(monkeypatch):
+    """Reading every raster of a long series is a high price for a wrong argument (#2098)."""
+    collection = TestDatasetCollectionAnimate._collection()
+    reads = []
+    monkeypatch.setattr(
+        collection, "_stack_timesteps", lambda *args, **kwargs: reads.append(kwargs)
+    )
+    with pytest.raises(ValueError, match="interval must be >= 1, got 0"):
+        collection.animate(interval=0)
+    assert reads == [], f"the collection was read: {reads}"
