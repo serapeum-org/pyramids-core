@@ -4127,23 +4127,24 @@ class Dataset(RasterBase):
     ) -> Dataset:
         """Open a raster held in memory as a byte string.
 
-        Writes ``data`` to a temporary GDAL ``/vsimem/`` path and opens
+        Writes `data` to a temporary GDAL `/vsimem/` path and opens
         it — no on-disk temp file needed. Useful for HTTP response
-        bodies (``requests.get(url).content``), object-store
-        ``get_object`` payloads, database blobs, and test fixtures.
+        bodies (`requests.get(url).content`), object-store
+        `get_object` payloads, database blobs, and test fixtures.
 
         This is **not** a URL helper. Reading from a URL is already
-        supported by :meth:`read_file`, which rewrites ``http(s)://``,
-        ``s3://``, ``gs://``, ``az://``, ``abfs://`` / ``abfss://`` and ``file://``
-        to GDAL ``/vsi*`` paths. Use ``from_bytes`` only when you
+        supported by :meth:`read_file`, which rewrites `http(s)://`,
+        `s3://`, `gs://`, `az://`, `abfs://` / `abfss://` and `file://`
+        to GDAL `/vsi*` paths. Use `from_bytes` only when you
         already hold the bytes.
 
-        The ``/vsimem/`` entry is removed automatically when the
+        The `/vsimem/` entry is removed automatically when the
         returned :class:`Dataset` is garbage-collected
         (:func:`weakref.finalize`); :meth:`close` does not need to be
         called for cleanup. Note that an in-memory dataset is **not
-        picklable** — :meth:`__reduce__` raises ``TypeError`` for
-        ``/vsimem/`` paths; call :meth:`to_file` first to anchor it to
+        picklable** — :meth:`__reduce__` raises `TypeError` for
+        `/vsimem/` paths; call
+        :meth:`pyramids.dataset.engines.io._IO.to_file` first to anchor it to
         disk before sending it to another process.
 
         Args:
@@ -4151,26 +4152,26 @@ class Dataset(RasterBase):
                 NetCDFBase bytes use :meth:`pyramids.netcdf.NetCDFBase.from_bytes`.
             suffix: Extension hint for GDAL's driver detection. Needed
                 only for headerless formats (e.g. ESRI ASCII grid:
-                ``suffix=".asc"``); GDAL sniffs anything with a magic
-                header regardless. Defaults to ``".tif"``.
+                `suffix=".asc"`); GDAL sniffs anything with a magic
+                header regardless. Defaults to `".tif"`.
             name: Optional label recorded as the dataset's
                 :attr:`file_name` (cosmetic only — it is still an
-                in-memory dataset). Defaults to ``None``.
-            read_only: Open the dataset read-only. Defaults to ``True``.
+                in-memory dataset). Defaults to `None`.
+            read_only: Open the dataset read-only. Defaults to `True`.
 
         Returns:
             Dataset: The opened in-memory dataset.
 
         Raises:
-            TypeError: ``data`` is not a bytes-like object.
+            TypeError: `data` is not a bytes-like object.
             ValueError: GDAL could not open the bytes (corrupt /
                 truncated payload, or a headerless format without a
-                ``suffix`` hint).
+                `suffix` hint).
 
         Examples:
             - Open the bytes of a downloaded GeoTIFF and inspect it (the
               bytes here come from a file, but they could just as well be
-              ``requests.get(url).content``):
+              `requests.get(url).content`):
                 ```python
                 >>> from pathlib import Path
                 >>> from pyramids.dataset import Dataset
@@ -4216,7 +4217,8 @@ class Dataset(RasterBase):
 
         See Also:
             - :meth:`read_file`: open a raster from a path or URL.
-            - :meth:`to_file`: write an in-memory dataset to disk.
+            - :meth:`pyramids.dataset.engines.io._IO.to_file`: write an in-memory
+              dataset to disk.
             - :meth:`pyramids.netcdf.NetCDFBase.from_bytes`: the NetCDFBase variant.
         """
         src, vsi_path = _io.bytes_to_gdal(data, suffix=suffix, read_only=read_only)

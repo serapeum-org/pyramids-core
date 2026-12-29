@@ -33,6 +33,7 @@ from pyramids.dataset.merge import (
     _explicit_fill,
     _merge_reduce,
     _mosaic_value_range,
+    _NoData,
     _prepare_sources,
     _requested_no_data,
     _source_bounds,
@@ -2880,8 +2881,9 @@ class TestMergeNoneGuards:
         pa, pb = overlapping_pair
         monkeypatch.setattr(gdal, "Warp", lambda *a, **k: None)
         out = str(tmp_path / "o.tif")
+        no_data = _NoData(-1.0, -1.0, np.dtype("float64"), None)
         with pytest.raises(RuntimeError) as excinfo:
-            _merge_reduce([pa, pb], out, "min", -1.0, "nan")
+            _merge_reduce([pa, pb], out, "min", no_data)
         message = str(excinfo.value)
         assert "warping onto the union grid returned no raster" in message, (
             f"the guard did not say which GDAL step produced nothing: {message}"
@@ -4609,3 +4611,161 @@ class TestMasksThatCameWithAFile:
         cells = Dataset.read_file(out).io.read_array(masked=True)
         assert cells.mask[30, 30]
         assert set(np.unique(cells.compressed()).tolist()) == {5}
+
+
+_REDUCED = ("min", "max", "sum", "mean")
+_NAN = float("nan")
+
+
+class TestSettledNoData:
+    """What a merge declares, and what the cells hold that no tile covers (#2115).
+
+    Every way to merge is asked the same questions, over tiles of counts below 9 that leave no
+    gap or one of two columns. The answers were read off the code before the marker, the fill
+    and the data type were settled in one place.
+    """
+
+    @staticmethod
+    def _tiles(folder, declared, packed, left):
+        """Two int16 tiles of 2 x 2 cells, the second one starting at `left`."""
+        paths = []
+        for name, cells, west in (
+            ("west.tif", [[1, 2], [3, 4]], 0),
+            ("east.tif", [[5, 6], [7, 8]], left),
+        ):
+            path = write_raster(
+                folder / name, np.array(cells, "int16"), (west, 2), nodata=declared
+            )
+            if packed:
+                raster = gdal.Open(path, gdal.GA_Update)
+                raster.GetRasterBand(1).SetScale(0.5)
+                raster.GetRasterBand(1).SetOffset(10.0)
+                raster = None
+            paths.append(path)
+        return paths
+
+    @pytest.mark.parametrize(
+        "method, packed, declared, asked, gapless, gapped, gap",
+        [
+            (method, packed, declared, asked, *answer)
+            for methods, packings, declared, asked, answer in (
+                (("first", "last"), (False, True), None, {}, (None, -9999, -9999)),
+                (("first", "last"), (False, True), -5, {}, (-5, -5, -5)),
+                (_REDUCED, (False, True), None, {}, (_NAN, _NAN, _NAN)),
+                (_REDUCED, (False,), -5, {}, (-5, -5, -5)),
+                (_REDUCED, (True,), -5, {}, (_NAN, _NAN, _NAN)),
+                (("count",), (False, True), None, {}, (None, None, 0)),
+                (("count",), (False, True), -5, {}, (None, None, 0)),
+                (("last", "max"), (True,), -5, {"no_data_value": -7}, (-7, -7, -7)),
+                (("last",), (False,), -5, {"no_data_value": None}, (None, None, -5)),
+                (("last",), (False,), None, {"no_data_value": None}, (None, None, 0)),
+                (("max",), (False,), -5, {"no_data_value": None}, (None, None, _NAN)),
+                (("last",), (False,), None, {"init": 30}, (None, 30, 30)),
+                (
+                    ("last",),
+                    (False,),
+                    -5,
+                    {"no_data_value": -7, "init": 30},
+                    (-7, -7, 30),
+                ),
+            )
+            for method in methods
+            for packed in packings
+        ],
+    )
+    def test_a_mosaic(
+        self, tmp_path, method, packed, declared, asked, gapless, gapped, gap
+    ):
+        """The marker of a mosaic without a gap, and the marker and fill of one with a gap."""
+        out = str(tmp_path / "out.tif")
+        for left, expected in ((2, gapless), (4, gapped)):
+            tiles = self._tiles(tmp_path, declared, packed, left)
+            merge_rasters(tiles, out, method=method, **asked)
+            mosaic = gdal.Open(out)
+            band = mosaic.GetRasterBand(1)
+            marker, cells = band.GetNoDataValue(), band.ReadAsArray()
+            band = mosaic = None
+            assert marker == pytest.approx(expected, nan_ok=True)
+        assert cells[:, 2:4] == pytest.approx(np.full((2, 2), gap), nan_ok=True)
+
+    @pytest.mark.parametrize("packed", [False, True])
+    @pytest.mark.parametrize("declared", [None, -5])
+    def test_a_stack(self, tmp_path, packed, declared):
+        """A stack has no uncovered cell, so it declares what its files do or nothing."""
+        files = self._tiles(tmp_path, declared, packed, 0)
+        stacked = stack_bands(files, path=tmp_path / "out.tif")
+        assert stacked.no_data_value == (declared, declared)
+        assert stacked.io.read_array(unpack=False).ravel().tolist() == [*range(1, 9)]
+
+    @pytest.mark.parametrize(
+        "method, expected",
+        [
+            ("max", [[10, 20], [3, 40]]),
+            ("sum", [[11, 20], [3, 44]]),
+            ("count", [[2, 1], [1, 2]]),
+            ("mean", [[5.5, 20], [3, 22]]),
+        ],
+    )
+    @pytest.mark.parametrize("sign", [1, -1])
+    def test_a_reduction_skips_an_infinite_n(self, tmp_path, method, expected, sign):
+        """An infinity is no marker, but a source can hold it, and `n` can name it."""
+        gap = sign * np.inf
+        tiles = [
+            write_raster(tmp_path / name, np.array(cells, "float32"), (0, 2))
+            for name, cells in (
+                ("a.tif", [[1, gap], [3, 4]]),
+                ("b.tif", [[10, 20], [gap, 40]]),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method, n=gap)
+        assert Dataset.read_file(out).io.read_array().tolist() == expected
+
+    @pytest.mark.parametrize(
+        "asked", [{}, {"no_data_value": None}, {"no_data_value": _NAN}]
+    )
+    def test_a_tally_drops_a_marker_silently(self, tmp_path, recwarn, asked):
+        """An inherited one was not asked for, and the other two would mask no count."""
+        tiles = self._tiles(tmp_path, -5, False, 4)
+        merge_rasters(tiles, str(tmp_path / "out.tif"), method="count", **asked)
+        assert not [w for w in recwarn if "is dropped" in str(w.message)]
+
+    @pytest.mark.parametrize(
+        "declared, asked, message",
+        [
+            ((-5, -6), {}, "disagree"),
+            ((-5, -5), {"method": "count", "no_data_value": 9}, "is dropped"),
+            ((-5, -5), {"no_data_value": 1e300}, "cannot be stored"),
+            ((_NAN, _NAN), {}, "cannot store"),
+            ((None, None), {"init": 1}, "cannot mark"),
+            ((None, None), {}, "use every value"),
+        ],
+    )
+    def test_a_warning_names_the_line_of_the_caller(
+        self, tmp_path, recwarn, declared, asked, message
+    ):
+        """The last four named a line of `merge.py`, which counted the frames wrong."""
+        cells = np.arange(256, dtype="uint8").reshape(16, 16)
+        if message != "use every value":
+            cells = cells[:2, :2].astype("int16")
+        tiles = [
+            write_raster(tmp_path / name, cells, corner, nodata=marker)
+            for name, corner, marker in zip(
+                ("a.tif", "b.tif"), ((0, 0), (20, 20)), declared
+            )
+        ]
+        merge_rasters(tiles, str(tmp_path / "out.tif"), **asked)
+        blamed = [w.filename for w in recwarn if message in str(w.message)]
+        assert blamed == [__file__]
+
+    def test_the_warning_of_a_stack_names_the_line_of_the_caller(
+        self, tmp_path, recwarn
+    ):
+        """`stack_bands` is a frame of its own, so this one named `merge.py` as well."""
+        files = [
+            write_raster(tmp_path / name, np.ones((2, 2)), (0, 2), nodata=marker)
+            for name, marker in (("a.tif", -5), ("b.tif", -6))
+        ]
+        stack_bands(files)
+        blamed = [w.filename for w in recwarn if "disagree" in str(w.message)]
+        assert blamed == [__file__]

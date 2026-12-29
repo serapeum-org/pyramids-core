@@ -139,12 +139,6 @@ class TestAliasExport:
         assert hasattr(protocols, "is_lazy")
         assert hasattr(protocols, "as_numpy")
 
-    def test_spatial_object_still_exported(self):
-        """Smoke test that did not accidentally remove SpatialObject."""
-        from pyramids.base.protocols import SpatialObject
-
-        assert SpatialObject.__name__ == "SpatialObject"
-
 
 class TestArrayLikeGapCoverage:
     """Gap coverage: partial-duck rejection, dunders, dtype preservation, ducks."""

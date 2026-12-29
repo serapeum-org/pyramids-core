@@ -34,6 +34,7 @@ from pyramids.base.crs import (
     require_crs_spec,
     sr_from_wkt,
 )
+from pyramids.base.geodesy import metres_per_degree
 from pyramids.feature import FeatureCollection
 from pyramids.feature import _ogr as _feature_ogr
 
@@ -411,33 +412,6 @@ def _time_bracket(times: np.ndarray, moment: float) -> tuple[int, int, float]:
     return bracket
 
 
-def _metres_per_degree(
-    latitude: np.ndarray, semi_major: float, eccentricity_squared: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """Ground metres spanned by one degree of longitude and of latitude.
-
-    Args:
-        latitude: Latitudes in degrees.
-        semi_major: The ellipsoid's semi-major axis, in metres.
-        eccentricity_squared: The ellipsoid's first eccentricity squared.
-
-    Returns:
-        Metres per degree of longitude and metres per degree of latitude, each at the
-        matching entry of `latitude`. On WGS84 at 60 degrees north these are 55,799 m
-        and 111,412 m; the spherical shortcut `a * cos(lat)` would give 55,660 m, a
-        0.25 % error that is large enough to miss a metre-level assertion.
-    """
-    radians = np.radians(latitude)
-    curvature = 1.0 - eccentricity_squared * np.sin(radians) ** 2
-    prime_vertical = semi_major / np.sqrt(curvature)
-    meridional = semi_major * (1.0 - eccentricity_squared) / curvature**1.5
-    per_degree = (
-        np.radians(1.0) * prime_vertical * np.cos(radians),
-        np.radians(1.0) * meridional,
-    )
-    return per_degree
-
-
 class _Vector(_Engine["Dataset"]):
     """Raster-to-vector operations on a Dataset.
 
@@ -750,7 +724,7 @@ class _Vector(_Engine["Dataset"]):
             # size: the longitude figure collapses to zero at a pole, which on a global
             # grid would drive the default step to zero.
             mid_latitude = y_origin + 0.5 * cell_y * domain.shape[0]
-            _, per_degree_latitude = _metres_per_degree(
+            _, per_degree_latitude = metres_per_degree(
                 np.asarray(mid_latitude, dtype="float64"),
                 semi_major,
                 eccentricity_squared,
@@ -1184,7 +1158,7 @@ class _Vector(_Engine["Dataset"]):
                 east = (1.0 - weight) * east_low + weight * east_high
                 north = (1.0 - weight) * north_low + weight * north_high
             if geographic:
-                per_lon, per_lat = _metres_per_degree(
+                per_lon, per_lat = metres_per_degree(
                     y_pos, semi_major, eccentricity_squared
                 )
                 per_lon = np.where(np.abs(per_lon) < 1e-6, np.inf, per_lon)
@@ -1398,7 +1372,7 @@ class _Vector(_Engine["Dataset"]):
                 (u_arr, v_arr), domain, rows_f, cols_f
             )
             if geographic:
-                per_lon, per_lat = _metres_per_degree(
+                per_lon, per_lat = metres_per_degree(
                     y_pos, semi_major, eccentricity_squared
                 )
                 # Guard the pole, where a degree of longitude vanishes and the eastward

@@ -25,6 +25,8 @@ Public surface:
   are built on.
 * :func:`ground_distance_in_crs` -- how many of a CRS's units span a ground
   distance at a location.
+* :func:`metres_per_degree` -- the ground length of one degree at a latitude, by
+  which the flow tracers of the raster and of the mesh divide a speed.
 * :func:`geodesic_geometry_length` / :func:`geodesic_geometry_area` -- the same
   measurement for a whole shapely geometry, which is what
   `FeatureCollection.geodesic_length` / `geodesic_area` are built on.
@@ -33,7 +35,8 @@ Public surface:
   `FeatureCollection.geodesic_segmentize` is built on.
 
 Every function here takes **geographic** coordinates and uses `crs` only to pick
-the ellipsoid. Reprojecting a projected geometry before measuring is the
+the ellipsoid. :func:`metres_per_degree` is given the ellipsoid itself, and does not
+check the latitude. Reprojecting a projected geometry before measuring is the
 caller's job, because that is geometry-library work and this module stays free
 of shapely and geopandas -- `base/` sits below `feature/`, which
 `tests/base/test_base_does_not_import_feature.py` enforces.
@@ -953,6 +956,73 @@ def ground_distance_in_crs(
     return span
 
 
+def metres_per_degree(
+    latitude: np.ndarray, semi_major: float, eccentricity_squared: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ground metres spanned by one degree of longitude and of latitude.
+
+    It is the scale at the latitude itself, so it turns a speed in metres per second into
+    degrees per second. The length of a line that is a degree long or more is a question for
+    :func:`geodesic_distance`.
+
+    It takes the shape of the ellipsoid and not a CRS, unlike the other functions here. Those
+    who call it do so at every step of a path, and look the ellipsoid up once.
+
+    Args:
+        latitude: Latitudes in degrees. They are not checked, so one beyond a pole gives a
+            number and no error.
+        semi_major: The ellipsoid's semi-major axis, in metres.
+        eccentricity_squared: The ellipsoid's first eccentricity squared,
+            `1 - (semi_minor / semi_major) ** 2`.
+
+    Returns:
+        Metres per degree of longitude and metres per degree of latitude, each at the
+        matching entry of `latitude`. A degree of longitude has no length at a pole, where
+        the first comes back as rounding noise around 0.
+
+    Examples:
+        - On WGS 84 at 60 degrees north a degree of longitude is about half of one of
+          latitude. The spherical shortcut `a * cos(lat)` gives 55,660 m for it, which is
+          0.25 % too short:
+            ```python
+            >>> import numpy as np
+            >>> from pyproj import CRS
+            >>> from pyramids.base.geodesy import metres_per_degree
+            >>> ellipsoid = CRS.from_epsg(4326).ellipsoid
+            >>> semi_major = ellipsoid.semi_major_metre
+            >>> squared = 1.0 - (ellipsoid.semi_minor_metre / semi_major) ** 2
+            >>> longitude, latitude = metres_per_degree(np.array([0.0, 60.0]), semi_major, squared)
+            >>> [round(float(value)) for value in longitude]
+            [111319, 55800]
+            >>> [round(float(value)) for value in latitude]
+            [110574, 111412]
+
+            ```
+        - An eastward wind of 10 m/s at 60 degrees north covers 0.65 degrees of longitude in
+          an hour:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.base.geodesy import metres_per_degree
+            >>> longitude, _ = metres_per_degree(np.array(60.0), 6378137.0, 0.00669438)
+            >>> round(float(10.0 * 3600.0 / longitude), 2)
+            0.65
+
+            ```
+
+    See Also:
+        ground_distance_in_crs: How many of a CRS's units a ground distance spans.
+    """
+    radians = np.radians(latitude)
+    curvature = 1.0 - eccentricity_squared * np.sin(radians) ** 2
+    prime_vertical = semi_major / np.sqrt(curvature)
+    meridional = semi_major * (1.0 - eccentricity_squared) / curvature**1.5
+    per_degree = (
+        np.radians(1.0) * prime_vertical * np.cos(radians),
+        np.radians(1.0) * meridional,
+    )
+    return per_degree
+
+
 def _geometry_in_degrees(name: str, geometry: Any) -> Any:
     """Check a geometry is a shapely geometry in geographic degrees.
 
@@ -1169,4 +1239,5 @@ __all__ = [
     "geodesic_geometry_length",
     "geodesic_points",
     "ground_distance_in_crs",
+    "metres_per_degree",
 ]

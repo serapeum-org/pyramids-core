@@ -188,9 +188,9 @@ def describe(obj: SpatialObject | LazySpatialObject) -> int | None:
     return obj.epsg  # cheap on both branches
 ```
 
-- `SpatialObject` — shared by eager `Dataset` and `FeatureCollection`.
-  Exposes `epsg`, `total_bounds`, `top_left_corner`, `read_file`,
-  `to_file`, `plot`.
+- `SpatialObject` — shared by eager `Dataset`, `FeatureCollection`,
+  `NetCDF` and `MeshDataset`. Exposes `epsg`, `total_bounds`,
+  `top_left_corner`, `read_file`, `plot`.
 - `LazySpatialObject` — shared by `LazyFeatureCollection` (and any
   future lazy-raster twin). Same read-only metadata surface minus
   `top_left_corner`, plus `npartitions`, `compute()`, `persist()`.
