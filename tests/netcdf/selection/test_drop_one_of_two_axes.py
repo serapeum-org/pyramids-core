@@ -117,8 +117,9 @@ def test_a_fit_after_the_first_axis_was_cut():
 )
 def test_two_axes_that_differ_are_not_given_the_same_labels(change):
     """`pad` made the first axis as long as the second again, and gave both `[nan, 850, nan]`."""
+    variable = _store(VALUES, LEVELS).get_variable("v")
     with pytest.raises(ValueError, match="'k' names two axes|at least"):
-        change(_store(VALUES, LEVELS).get_variable("v"))
+        change(variable)
 
 
 @pytest.mark.parametrize("on", ["variable", "store"])

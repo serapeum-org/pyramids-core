@@ -38,14 +38,19 @@ def _attributes(path: Path, name: str) -> set[str]:
     return found | ({"units"} if array.GetUnit() else set())
 
 
+def _corner(one: NetCDF) -> tuple[float, float]:
+    """The top left corner of a store or of a variable."""
+    return one.geotransform[0], one.geotransform[3]
+
+
 def _check(store: NetCDF, name: str) -> None:
     """The values, the labels and the place are those that :func:`_built` was given."""
     variable = store.get_variable("v")
     np.testing.assert_array_equal(variable.read_array(), VALUES)
     assert variable._band_dim_names == (name,)
     assert list(variable._band_dim_values_map[name]) == LABELS
-    assert (variable.geotransform[0], variable.geotransform[3]) == CORNER
-    assert (store.geotransform[0], store.geotransform[3]) == CORNER
+    assert _corner(variable) == CORNER
+    assert _corner(store) == CORNER
 
 
 @pytest.mark.parametrize("epsg", [4326, 32636], ids=["degrees", "metres"])
@@ -90,7 +95,8 @@ def test_the_attributes_that_the_caller_gives_are_kept(tmp_path):
     store = gdal.OpenEx(str(tmp_path / "saved.nc"), gdal.OF_MULTIDIM_RASTER)
     array = store.GetRootGroup().OpenMDArray("lat")
     read = {one.GetName(): one.Read() for one in array.GetAttributes()}
-    assert {**read, "units": array.GetUnit()} == given
+    read["units"] = array.GetUnit()
+    assert read == given
     _check(NetCDF.read_file(tmp_path / "saved.nc"), "lat")
 
 
@@ -306,11 +312,11 @@ def test_a_store_with_two_grids(tmp_path):
     )
     store = NetCDF.read_file(tmp_path / "written.nc")
     other = store.get_variable("other")
-    assert (other.geotransform[0], other.geotransform[3]) == (40.0, 13.0)
+    assert _corner(other) == (40.0, 13.0)
     assert "axis" in _attributes(tmp_path / "written.nc", "lat")
     variable = store.get_variable("v")
     np.testing.assert_array_equal(variable.read_array(), VALUES)
-    assert (variable.geotransform[0], variable.geotransform[3]) == CORNER
+    assert _corner(variable) == CORNER
 
 
 def _beside(name: str) -> NetCDF:
@@ -344,11 +350,10 @@ def test_a_store_keeps_its_place_through_an_operation(tmp_path, name, build, ope
     result = operation(build(name), name)
     result.to_file(tmp_path / "saved.nc")
     for store in (result, NetCDF.read_file(tmp_path / "saved.nc")):
-        assert (store.geotransform[0], store.geotransform[3]) == CORNER
+        assert _corner(store) == CORNER
         assert store.lat.tolist() == [19.5, 18.5, 17.5, 16.5]
         assert store.lon.tolist() == [30.5, 31.5, 32.5, 33.5, 34.5]
-        place = store.get_variable("v").geotransform
-        assert (place[0], place[3]) == CORNER
+        assert _corner(store.get_variable("v")) == CORNER
 
 
 @pytest.mark.parametrize("name", ["y", "x", "level"])

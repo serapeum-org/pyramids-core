@@ -37,8 +37,9 @@ def test_nothing_of_a_layout_can_be_changed():
     """A result shares the layout of its source."""
     with pytest.raises(TypeError, match="item assignment"):
         LAYOUT.labels["t"] = None
+    layout = BandAxes()
     with pytest.raises(FrozenInstanceError):
-        LAYOUT.axes = ()
+        layout.axes = LAYOUT.axes
     LAYOUT.labels["t"].append(99.0)
     LAYOUT.first_labels(6).append(99.0)
     assert LAYOUT.labels["t"] == [0.0, 6.0]
