@@ -3488,7 +3488,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         only `lon` and `x` meant a store that spells it `longitude` — which every CF file
         this package reads may — found nothing here, and `_compute_geotransform` fell back
         to GDAL's index-space placeholder, so the file reported pixel indices as world
-        coordinates.
+        coordinates. A variable without a dimension is passed over: one value is the
+        position of a station, and not the axis.
 
         Returns:
             np.ndarray: The stored coordinates, flattened. When the store spells the axis
@@ -3553,7 +3554,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Latitude / y-coordinate values as a 1D array.
 
         Looks for a variable named `"lat"`, then `"latitude"`, then `"y"` — the spellings
-        :attr:`lon` accepts, on the other axis.
+        :attr:`lon` accepts, on the other axis. A variable without a dimension is passed
+        over, as it is there.
 
         Returns:
             np.ndarray: The stored coordinates, flattened. When the store spells the axis
