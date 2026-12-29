@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10326,6 +10326,38 @@ stamp a default; set a CRS on the input first. <code>pyramids raster georeferenc
 replace the georeference wholesale.</p>
 <h2 id="netcdf"><a class="toclink" href="#netcdf">netcdf</a><a class="headerlink" href="#netcdf" title="Permanent link">#</a></h2>
 <h3 id="unreleased_4"><a class="toclink" href="#unreleased_4">unreleased</a><a class="headerlink" href="#unreleased_4" title="Permanent link">#</a></h3>
+<p><strong>A 2D mesh is read with the CRS its file declares by an EPSG code.</strong> D-Flow FM writes the code of a projected CRS
+beside <code>grid_mapping_name = "Unknown projected"</code>, and not always a <code>crs_wkt</code> as well. <code>MeshDataset.read_file</code> and
+<code>read_all</code> returned such a mesh without a CRS. They now return it with the CRS
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2119">#2119</a>). <code>from_xarray</code> finds the CRS in the same places as
+<code>read_file</code>; it used to look for a WKT on a variable named <code>crs</code> only. What changes for existing code:</p>
+<ul>
+<li><strong>Vector input that declares a CRS is reprojected to the mesh.</strong> This holds for the mask of <code>spatial.crop</code>, <code>io.burn</code>
+  and <code>vector.to_geodataframe</code>, the points of <code>analysis.sample</code>, the zones of <code>pyramids mesh analysis zonal-stats</code> and
+  the stations of <code>pyramids mesh analysis extract-series</code>. In degrees they used to be compared with metres and select
+  nothing, and now they work. But a GeoJSON file that does not name its CRS counts as EPSG:4326. If you saved metres
+  that way, it worked because the mesh had no CRS, and it now selects nothing. This gives no error until you write an
+  empty mesh: you get no faces, no rows, or values that are <code>NaN</code>. Save the layer with its real CRS:
+  <code>layer.set_crs(28992, allow_override=True).to_file(...)</code>.</li>
+<li>A copy of such a mesh that an earlier version saved has no CRS. <code>analysis.equals</code> and <code>spatial.same_grid</code> therefore
+  say that it differs from the original. Read the original and save it again.</li>
+<li><code>mesh.analysis.zonal_stats</code> does not reproject. It raises <code>ValueError</code> for zones that declare another EPSG code than
+  the mesh.</li>
+<li><code>io.rasterize_like</code> and <code>pyramids mesh extract --like</code> reproject the mesh to the reference raster, and raise
+  <code>ValueError</code> for a raster without a CRS. They used to compare the coordinates as they were.</li>
+<li><strong><code>io.to_dataset</code> gives the raster the CRS of the mesh.</strong> It labelled such a raster EPSG:4326, with coordinates in
+  metres.</li>
+<li><code>spatial.to_crs</code>, <code>crop(bbox=..., epsg=...)</code> and the other calls that need a CRS work on such a mesh. They used to
+  raise.</li>
+<li>If you call <code>spatial.set_crs</code> after reading, you can leave it out.</li>
+</ul>
+<p><strong>A CRS without an EPSG code is not lost on the way.</strong> <code>io.rasterize_like</code> did not reproject a mesh with such a CRS, and
+could return an empty raster. The two commands above failed on it with "Must pass either crs or epsg". And the stations
+of a series read from a mesh, a raster or a collection came without it, when they declared no CRS themselves
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2113">#2113</a>).</p>
+<p><strong>An empty mesh is not written.</strong> <code>mesh.io.to_file</code> and <code>to_bytes</code> raise <code>ValueError</code> for a mesh without nodes, such as
+the result of a crop that misses the mesh, and for a variable without time steps or layers. They used to raise
+<code>RuntimeError: count[0] = 0 is invalid</code> and leave a broken file.</p>
 <p><strong><code>MeshDataset.drop_isel</code> refuses a step that does not exist.</strong> On a mesh with three steps, <code>drop_isel(999)</code> used to
 drop step 0, and <code>drop_isel(4)</code> step 1. An index outside the time axis now raises <code>IndexError</code>, as <code>selection.isel</code> and
 <code>NetCDFBase.drop_isel</code> do, and <code>mesh advanced drop-isel</code> exits 1. Negative and repeated indices work as before
