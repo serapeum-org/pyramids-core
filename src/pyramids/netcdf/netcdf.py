@@ -97,6 +97,7 @@ from pyramids.netcdf._mdim import (
     axis_flips,
     copy_band_values_map,
     dataset_is_geostationary,
+    is_ordered,
     needs_x_flip,
     needs_y_flip,
     no_data_value_of,
@@ -106,6 +107,8 @@ from pyramids.netcdf._mdim import (
     scaled_axis_ascends,
     strip_netcdf_subdataset_prefix,
     unflatten_band_axes,
+    unordered_coordinates,
+    warn_of_unordered,
     x_axis_is_right_to_left,
     y_axis_is_bottom_up,
 )
@@ -7827,6 +7830,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             )
 
         root_attrs = self._stream_root_attrs(template)
+        warn_of_unordered(
+            [name for name, (labels, _) in coords.items() if not is_ordered(labels)]
+        )
 
         with _interop.open_streaming_multidim_netcdf(
             str(path),
@@ -14103,6 +14109,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # and a failure to materialise should surface rather than be mistaken
         # for the dimension-layout problem the manual copy exists to work around.
         source = self._copy_source
+        warn_of_unordered(unordered_coordinates(source.GetRootGroup()))
         try:
             dst = gdal.GetDriverByName("netCDF").CreateCopy(str(path), source, 0)
         except RuntimeError:
@@ -14254,6 +14261,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             driver = "MEM"
         else:
             driver = "netCDF"
+            warn_of_unordered(unordered_coordinates(self._copy_source.GetRootGroup()))
 
         src = gdal.GetDriverByName(driver).CreateCopy(str(path), self._copy_source)
         if src is None:

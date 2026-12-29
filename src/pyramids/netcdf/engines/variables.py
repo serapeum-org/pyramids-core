@@ -55,6 +55,8 @@ from pyramids.netcdf._mdim import (
     open_mdarray,
     scalar_no_data,
     unflatten_band_axes,
+    unordered_coordinates,
+    warn_of_unordered,
 )
 from pyramids.netcdf.array_options import (
     CFAttributes,
@@ -2021,6 +2023,8 @@ def _create_netcdf_from_array(
     gdal_extra_dims = _create_extra_dimensions(
         rg, extra_dims, coord_dtype, use_set_indexing, dim_attrs
     )
+    if driver_type == "netCDF":
+        warn_of_unordered(unordered_coordinates(rg))
     # For a dask input with no explicit on-disk chunking, align the netCDF storage
     # BLOCKSIZE with the dask block shape so the streamed windows map onto whole
     # storage chunks. An explicit `chunk_sizes` always wins.

@@ -42,6 +42,8 @@ from pyramids.netcdf._mdim import (
     attach_srs,
     open_mdarray,
     strip_netcdf_subdataset_prefix,
+    unordered_coordinates,
+    warn_of_unordered,
 )
 from pyramids.netcdf.cf import (
     build_coordinate_attrs,
@@ -2556,6 +2558,7 @@ def _create_copy_to_netcdf(mem_src: gdal.Dataset, path: str) -> None:
     Raises:
         RuntimeError: When the GDAL netCDF writer returns no dataset.
     """
+    warn_of_unordered(unordered_coordinates(mem_src.GetRootGroup()))
     dst = gdal.GetDriverByName("netCDF").CreateCopy(path, mem_src, 0)
     if dst is None:
         raise RuntimeError(f"Failed to write NetCDF to {path}")
