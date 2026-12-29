@@ -264,3 +264,46 @@ def test_a_store_written_from_a_specification(tmp_path, dims, wkt):
     )
     _check(NetCDF.read_file(tmp_path / "written.nc"), band)
     assert _attributes(tmp_path / "written.nc", band) == set()
+
+
+@pytest.mark.parametrize("beside", [("lat",), ("lat", "month"), ("month", "lat")])
+def test_another_variable_on_the_band_axis_changes_nothing(tmp_path, beside):
+    """A `weight(lat)` made `lat` the rows of the whole store, and `(3, 4, 5)` came back `(4, 3, 5)`."""
+    sizes = {"lat": 3, "y": 4, "x": 5, "month": 2}
+    write_multidim_netcdf(
+        tmp_path / "written.nc",
+        sizes,
+        {
+            "lat": (np.array(LABELS), {}),
+            "y": (19.5 - np.arange(4.0), {}),
+            "x": (30.5 + np.arange(5.0), {}),
+        },
+        {
+            "weight": (beside, np.ones([sizes[name] for name in beside]), {}),
+            "v": (("lat", "y", "x"), VALUES, {}),
+        },
+        {},
+    )
+    _check(NetCDF.read_file(tmp_path / "written.nc"), "lat")
+
+
+def test_a_store_with_two_grids(tmp_path):
+    """`lat` is the bands of one variable and the rows of another, so it stays a map axis."""
+    write_multidim_netcdf(
+        tmp_path / "written.nc",
+        {"lat": 3, "lon": 2, "y": 4, "x": 5},
+        {
+            "lat": (np.array([12.5, 11.5, 10.5]), {}),
+            "lon": (np.array([40.5, 41.5]), {}),
+            "y": (19.5 - np.arange(4.0), {}),
+            "x": (30.5 + np.arange(5.0), {}),
+        },
+        {
+            "other": (("lat", "lon"), np.arange(6.0).reshape(3, 2), {}),
+            "v": (("lat", "y", "x"), VALUES, {}),
+        },
+        {},
+    )
+    other = NetCDF.read_file(tmp_path / "written.nc").get_variable("other")
+    assert (other.geotransform[0], other.geotransform[3]) == (40.0, 13.0)
+    assert "axis" in _attributes(tmp_path / "written.nc", "lat")

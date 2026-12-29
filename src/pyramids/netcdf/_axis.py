@@ -130,8 +130,9 @@ def detect_axis_indices(dims: Any) -> tuple[int | None, int | None]:
 def band_axes_named_like_the_map(group: gdal.Group) -> set[str]:
     """Band dimensions of a store that have the name of a map axis, such as `lat` beside rows `y`.
 
-    A dimension counts when a variable has another one for that axis, by its attributes or by
-    its GDAL type, and no variable has this one for it. A store on `(time, lat, lon)` has none.
+    A dimension counts when a variable with rows and columns, by their attributes or by their
+    GDAL type, has it beside them, and no such variable has it for its rows or columns. A store
+    on `(time, lat, lon)` has none.
 
     Args:
         group: The group whose arrays are looked at.
@@ -153,46 +154,50 @@ def band_axes_named_like_the_map(group: gdal.Group) -> set[str]:
             if len(dims) < 2:
                 continue
             typed = [_ROLE_OF_TYPE.get(one.GetType()) for one in dims]
-            for axis, index in zip("XY", detect_axis_indices(dims)):
-                if index is None and axis in typed:
-                    index = typed.index(axis)
-                if index is not None:
-                    axes.add(dims[index].GetName())
-                    bands |= {
-                        one.GetName()
-                        for one in dims
-                        if names_a_map_axis(one.GetName()) == axis
-                    }
+            grid = [
+                typed.index(axis) if index is None and axis in typed else index
+                for axis, index in zip("XY", detect_axis_indices(dims))
+            ]
+            if None not in grid:
+                names = [one.GetName() for one in dims]
+                bands |= {name for name in names if names_a_map_axis(name)}
+                axes |= {names[index] for index in grid if index is not None}
     return bands - axes
 
 
 def band_axes_by_name(shapes: Iterable[Sequence[str]]) -> set[str]:
     """Band dimensions with the name of a map axis, in a store that is known by its names only.
 
-    The last dimension of a variable that has the name of an axis is that axis.
+    Of the dimensions of a variable that have the name of one axis, the last is that axis. The
+    others are band dimensions, unless they are the rows or the columns of another variable that
+    has both.
 
     Args:
         shapes: The dimension names of each variable, in storage order.
 
     Returns:
-        set[str]: The names of the dimensions that are the rows or the columns of no variable.
+        set[str]: The names of the dimensions.
 
     Examples:
-        - `lat` is a band dimension beside the rows `y`, and the rows when there are no others:
+        - `lat` is a band dimension beside the rows `y`, also when another variable has it alone:
             ```python
             >>> from pyramids.netcdf._axis import band_axes_by_name
-            >>> band_axes_by_name([("lat", "y", "x")]), band_axes_by_name([("t", "lat", "lon")])
-            ({'lat'}, set())
+            >>> band_axes_by_name([("lat", "y", "x"), ("lat",)])
+            {'lat'}
+            >>> band_axes_by_name([("lat", "y", "x"), ("t", "lat", "lon")])
+            set()
 
             ```
     """
-    named: set[str] = set()
+    bands: set[str] = set()
     axes: set[str] = set()
     for names in shapes:
-        last = {names_a_map_axis(name): name for name in names}
-        named |= {name for name in names if names_a_map_axis(name)}
-        axes |= {name for axis, name in last.items() if axis}
-    return named - axes
+        roles = {name: names_a_map_axis(name) for name in names}
+        last = {role: name for name, role in roles.items() if role}
+        bands |= {name for name, role in roles.items() if role and name != last[role]}
+        if len(last) == 2:
+            axes |= set(last.values())
+    return bands - axes
 
 
 def coordinate_attributes(
