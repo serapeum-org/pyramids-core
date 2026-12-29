@@ -213,6 +213,31 @@ def test_the_position_of_a_station_is_no_axis(make, station, tmp_path):
     assert "longitude" not in nc.metadata.variables
 
 
+@pytest.mark.parametrize("make", [lambda nc: nc, lambda nc: nc.copy()])
+def test_a_store_without_an_axis_gives_its_position(make):
+    """A flight has no longitudes but the one of its airport, in a file with a group for each."""
+    flights = make(NetCDF.read_file(DATA / "none__35v__1d35__groups-nc4.nc"))
+    flight = flights.get_group("mozaic_flight_2012030403540535_ascent")
+    np.testing.assert_allclose(flight.lon, [34.886665], rtol=1e-6)
+    np.testing.assert_allclose(flight.y, [32.011391], rtol=1e-6)
+
+
+def test_the_position_is_not_the_grid_of_a_store_without_axes(tmp_path):
+    """No name leads to its axes, so it has GDAL's grid, wherever the station is."""
+    path = tmp_path / "unnamed.nc"
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = [root.CreateDimension(n, None, None, k) for n, k in (("row", 3), ("col", 4))]
+    root.CreateMDArray("v", axes, number).Write(np.ones((3, 4)))
+    for name in ("lat", "lon"):
+        root.CreateMDArray(name, [], number).Write(np.array(5.0))
+    del root, axes, dataset
+    nc = NetCDF.read_file(path)
+    assert nc.lon.tolist() == nc.lat.tolist() == [5.0]
+    assert nc.geotransform == (0.0, 1.0, 0, 512.0, 0, -1.0)
+
+
 def test_a_variable_can_take_the_name_of_a_scalar(tmp_path):
     """Setting or renaming to it replaces the scalar, as when that was lost."""
     nc = NetCDF.read_file(ERA5)

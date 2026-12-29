@@ -3488,8 +3488,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         only `lon` and `x` meant a store that spells it `longitude` — which every CF file
         this package reads may — found nothing here, and `_compute_geotransform` fell back
         to GDAL's index-space placeholder, so the file reported pixel indices as world
-        coordinates. A variable without a dimension is passed over: one value is the
-        position of a station, and not the axis.
+        coordinates. An axis comes first. A variable without a dimension, the position of a
+        station, is given only where none of the names leads to an axis.
 
         Returns:
             np.ndarray: The stored coordinates, flattened. When the store spells the axis
@@ -3536,26 +3536,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             - :attr:`lat`: The same three spellings on the row axis.
             - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own longitude.
         """
-        lon = None
-        for name in _X_AXIS_VARIABLE_NAMES:
-            lon = self._read_axis(name)
-            if lon is not None:
-                break
-
-        result: np.ndarray
-        if lon is not None:
-            result = lon.reshape(lon.size)
-        else:
-            result = super().lon
-        return result
+        axis, position = self._axis_and_position(_X_AXIS_VARIABLE_NAMES)
+        stored = position if axis is None else axis
+        return super().lon if stored is None else stored
 
     @property
     def lat(self) -> np.typing.NDArray:
         """Latitude / y-coordinate values as a 1D array.
 
         Looks for a variable named `"lat"`, then `"latitude"`, then `"y"` — the spellings
-        :attr:`lon` accepts, on the other axis. A variable without a dimension is passed
-        over, as it is there.
+        :attr:`lon` accepts, on the other axis. A variable without a dimension comes last,
+        as it does there.
 
         Returns:
             np.ndarray: The stored coordinates, flattened. When the store spells the axis
@@ -3596,18 +3587,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             - :attr:`lon`: The same three spellings on the column axis.
             - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own latitude.
         """
-        lat = None
-        for name in _Y_AXIS_VARIABLE_NAMES:
-            lat = self._read_axis(name)
-            if lat is not None:
-                break
-
-        result: np.ndarray
-        if lat is not None:
-            result = lat.reshape(lat.size)
-        else:
-            result = super().lat
-        return result
+        axis, position = self._axis_and_position(_Y_AXIS_VARIABLE_NAMES)
+        stored = position if axis is None else axis
+        return super().lat if stored is None else stored
 
     @property
     def x(self) -> np.typing.NDArray:
@@ -3646,7 +3628,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Derive the geotransform from the coordinate arrays.
 
         Computes from lon/lat coordinate arrays if available.
-        Falls back to the parent GDAL GetGeoTransform() otherwise.
+        Falls back to the parent GDAL GetGeoTransform() otherwise. The position of a
+        station, which `lon` and `lat` give for a store without an axis, is no grid and is
+        not used.
 
         A stamped grid is the other exception, and takes precedence over every case below: an
         operation that rebuilt this raster was told what grid it produced
@@ -3673,32 +3657,36 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             return self._stamped_geotransform
         if self._geostationary_scaled:
             return self._geotransform
-        if self.lon is not None and self.lat is not None:
+        lon, _ = self._axis_and_position(_X_AXIS_VARIABLE_NAMES)
+        lat, _ = self._axis_and_position(_Y_AXIS_VARIABLE_NAMES)
+        lon = super().lon if lon is None else lon
+        lat = super().lat if lat is None else lat
+        if lon is not None and lat is not None:
             # Derive the X and Y pixel sizes independently from the lon/lat coordinate spacing —
             # they differ on non-square grids (e.g. 2° lon, 1° lat), so a single `cell_size` for
             # both axes would stretch the latitude axis. Y is reported north-up: the top edge is the
             # northernmost latitude plus half a cell, and pixel height is negative.
-            if len(self.lat) >= 2:
-                y_cell = abs(float(self.lat[1] - self.lat[0]))
-                y_top = max(float(self.lat[0]), float(self.lat[-1])) + y_cell / 2
+            if len(lat) >= 2:
+                y_cell = abs(float(lat[1] - lat[0]))
+                y_top = max(float(lat[0]), float(lat[-1])) + y_cell / 2
             else:
                 y_cell = self.cell_size
-                y_top = float(self.lat[0]) + y_cell / 2
+                y_top = float(lat[0]) + y_cell / 2
             # West edge = min(lon) - half a cell, mirroring the north-up lat branch above. Taking
             # `lon[0]` unguarded put the origin at the EAST edge for a descending-longitude container,
             # mirroring the X origin (ARC-32). The X pixel size comes from the real lon spacing too:
             # `self.cell_size` tracks GDAL's index-space geotransform (pixel width 1.0) for a
             # multidim-opened container, which silently mis-georeferenced the X axis (#1014).
-            if len(self.lon) >= 2:
-                x_cell = abs(float(self.lon[1] - self.lon[0]))
-                x_west = min(float(self.lon[0]), float(self.lon[-1])) - x_cell / 2
+            if len(lon) >= 2:
+                x_cell = abs(float(lon[1] - lon[0]))
+                x_west = min(float(lon[0]), float(lon[-1])) - x_cell / 2
             else:
                 # A single longitude gives no spacing to measure, so fall back to
                 # `self.cell_size`. On a multidim-opened container that is the
                 # index-space 1.0 — a projected one-column grid cannot recover its
                 # real cell size from a lone coordinate (same limit as the y branch).
                 x_cell = self.cell_size
-                x_west = float(self.lon[0]) - x_cell / 2
+                x_west = float(lon[0]) - x_cell / 2
             return (
                 x_west,
                 x_cell,
@@ -11357,18 +11345,28 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         return needs_x_flip(rg, md_arr)
 
-    def _read_axis(self, name: str) -> np.typing.NDArray | None:
-        """Read a coordinate of the grid by its name.
+    def _axis_and_position(
+        self, names: tuple[str, ...]
+    ) -> tuple[np.typing.NDArray | None, np.typing.NDArray | None]:
+        """What the store has under the names of an axis, each looked up at most once.
 
         Args:
-            name: A name that such coordinates have, such as `longitude`.
+            names: The names of one axis, in the order to try them.
 
         Returns:
-            np.ndarray | None: Its values, or `None` when the store has none of that name, or a
-            single value without a dimension. That is the position of a station, and not an axis.
+            tuple[np.ndarray | None, np.ndarray | None]: The first one that is an axis, flattened,
+            and the first one without a dimension before it, as an array of one value. That is the
+            position of a station, or of a flight, and no axis.
         """
-        values = self._read_variable(name)
-        return None if values is None or np.ndim(values) == 0 else values
+        axis = position = None
+        for name in names:
+            values = self._read_variable(name)
+            if values is not None and np.ndim(values) > 0:
+                axis = values.reshape(values.size)
+                break
+            if values is not None and position is None:
+                position = values.reshape(1)
+        return axis, position
 
     def _read_variable(
         self,
@@ -12728,8 +12726,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # always an enumerable one.
         with gdal.quiet_errors():
             for name in candidates:
-                array = self._read_axis(name)
-                if array is not None:
+                array = self._read_variable(name)
+                # One value is the position of a station, and not the axis.
+                if array is not None and np.ndim(array) > 0:
                     values, found = np.asarray(array), name
                     break
         return values, found
