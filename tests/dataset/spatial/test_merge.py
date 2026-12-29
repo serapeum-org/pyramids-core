@@ -4741,7 +4741,7 @@ class TestSettledNoData:
     def test_a_warning_names_the_line_of_the_caller(
         self, tmp_path, recwarn, declared, asked, message
     ):
-        """Three of them named a line of `merge.py`, which counted the frames wrong."""
+        """The last four named a line of `merge.py`, which counted the frames wrong."""
         cells = np.arange(256, dtype="uint8").reshape(16, 16)
         if message != "use every value":
             cells = cells[:2, :2].astype("int16")
@@ -4753,4 +4753,16 @@ class TestSettledNoData:
         ]
         merge_rasters(tiles, str(tmp_path / "out.tif"), **asked)
         blamed = [w.filename for w in recwarn if message in str(w.message)]
+        assert blamed == [__file__]
+
+    def test_the_warning_of_a_stack_names_the_line_of_the_caller(
+        self, tmp_path, recwarn
+    ):
+        """`stack_bands` is a frame of its own, so this one named `merge.py` as well."""
+        files = [
+            write_raster(tmp_path / name, np.ones((2, 2)), (0, 2), nodata=marker)
+            for name, marker in (("a.tif", -5), ("b.tif", -6))
+        ]
+        stack_bands(files)
+        blamed = [w.filename for w in recwarn if "disagree" in str(w.message)]
         assert blamed == [__file__]
