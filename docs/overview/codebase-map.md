@@ -123,8 +123,8 @@ flowchart TB
   - Constructors: `read_file(path)`, from a `GeoDataFrame`.
   - I/O: `to_file(path, driver="geojson")`.
   - Geometry helpers (free functions in `pyramids.feature.geometry` re-exported
-    at package level for one-shot use): `create_polygon`, `create_point`,
-    `multi_geometry_handler`, `xy`, etc.
+    at package level for one-shot use): `create_polygon`, `create_points`,
+    `polygon_wkt`, `point_collection`.
 
 ## Data Flow (High Level)
 

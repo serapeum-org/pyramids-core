@@ -86,7 +86,7 @@ flowchart LR
   end
   subgraph PF["pyramids.feature"]
     fc[FeatureCollection]
-    coords[geometry: Coords · GeometryCoords · create_polygon · create_point]
+    coords[geometry: Coords · GeometryCoords · create_polygon · create_points]
   end
   pyio[_io: zip · gzip · tar · /vsi-rewrite]
 

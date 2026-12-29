@@ -30,7 +30,7 @@ notebook. Every notebook runs offline on the repository's test data.
 | Compute zonal statistics per polygon | [Zonal statistics](operations/zonal-statistics.ipynb) |
 | Sample / extract raster values at points | [Extract at points](operations/extract-at-points.ipynb) |
 | Derive slope / aspect / hillshade from a DEM | [Terrain analysis](operations/terrain-analysis.ipynb) |
-| Do raster algebra (`apply` / `map_blocks` / `overlay`) | [Raster algebra](operations/raster-algebra.ipynb) |
+| Do raster algebra (`apply` / `map_blocks`) | [Raster algebra](operations/raster-algebra.ipynb) |
 
 ## Vector & raster–vector
 
