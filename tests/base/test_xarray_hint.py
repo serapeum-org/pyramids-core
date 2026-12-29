@@ -28,7 +28,10 @@ class TestXarrayHint:
         "call, member",
         [
             (lambda: NetCDFBase.from_xarray(object()), "from_xarray"),
-            (lambda: interop_xarray.to_xarray(None, {}), "MeshDataset.to_xarray"),
+            (
+                lambda: interop_xarray.to_xarray(None, {}),
+                "MeshDataset.interop.to_xarray",
+            ),
             (lambda: interop_xarray.from_xarray(None), "MeshDataset.from_xarray"),
             (
                 lambda: interop_xarray.open_zarr_dataset("store.zarr"),
