@@ -12,11 +12,14 @@ locking primitives:
 
 from __future__ import annotations
 
+import contextlib
 import pickle
 import threading
+import weakref
 
 import pytest
 
+from pyramids.base import _locks
 from pyramids.base._locks import DummyLock, SerializableLock, default_lock
 
 pytestmark = pytest.mark.core
@@ -106,6 +109,33 @@ class TestDefaultLock:
         assert not lk.locked()
 
 
+class _PausingDict(dict):
+    """Holds each store until a second thread stores too, or half a second has passed."""
+
+    def __init__(self):
+        super().__init__()
+        self.barrier = threading.Barrier(2)
+        self.stores = 0
+
+    def __setitem__(self, key, value):
+        self.stores += 1
+        with contextlib.suppress(threading.BrokenBarrierError):
+            self.barrier.wait(timeout=0.5)
+        super().__setitem__(key, value)
+
+
+class _CollectingRegistry(weakref.WeakValueDictionary):
+    """Asks for another lock during the lookup of `"outer"`, as a finalizer can."""
+
+    answered = False
+
+    def get(self, key, default=None):
+        if key == "outer":
+            SerializableLock("from a finalizer")
+            self.answered = True
+        return super().get(key, default)
+
+
 class TestCrossThread:
     """SerializableLock genuinely protects across threads."""
 
@@ -124,3 +154,44 @@ class TestCrossThread:
         for t in threads:
             t.join()
         assert counter["n"] == 800
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            lambda: default_lock("data/a.nc"),
+            lambda payload=pickle.dumps(SerializableLock("data/a.nc")): pickle.loads(
+                payload
+            ),
+        ],
+        ids=["default_lock", "unpickling"],
+    )
+    def test_first_use_of_a_token_by_two_threads_gives_one_mutex(
+        self, make, monkeypatch
+    ):
+        """Neither thread stores a mutex between the lookup and the store of the other (#2106)."""
+        registry = weakref.WeakValueDictionary()
+        # The dict that a weak dictionary keeps its references in, however they are stored.
+        registry.data = _PausingDict()
+        monkeypatch.setattr(_locks, "_LOCKS", registry)
+        made = []
+        threads = [threading.Thread(target=lambda: made.append(make())) for _ in "ab"]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        first, second = made
+        assert first.lock is second.lock
+        assert registry.data.stores == 1
+
+    def test_a_finalizer_can_ask_for_a_lock_during_a_first_use(self, monkeypatch):
+        """It runs on the thread that holds the guard, so the guard has to let it in."""
+        registry = _CollectingRegistry()
+        monkeypatch.setattr(_locks, "_LOCKS", registry)
+        # A guard of its own, so that a thread stuck here does not block the other tests.
+        guard = type(_locks._LOCKS_GUARD)()
+        monkeypatch.setattr(_locks, "_LOCKS_GUARD", guard)
+        thread = threading.Thread(target=SerializableLock, args=("outer",), daemon=True)
+        thread.start()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+        assert registry.answered
