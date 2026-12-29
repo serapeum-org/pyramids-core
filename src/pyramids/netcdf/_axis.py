@@ -10,13 +10,14 @@ netCDF writer) remain on `NetCDFBase` pending a dedicated extraction follow-up.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._axes import X_AXIS_NAMES_ORDERED, Y_AXIS_NAMES_ORDERED
 from pyramids.netcdf._mdim import open_mdarray
-from pyramids.netcdf.cf import detect_axis
+from pyramids.netcdf.cf import detect_axis, write_attributes_to_md_array
 from pyramids.netcdf.utils import read_cf_attributes
 
 _ROLE_OF_TYPE = {gdal.DIM_TYPE_HORIZONTAL_X: "X", gdal.DIM_TYPE_HORIZONTAL_Y: "Y"}
@@ -68,6 +69,32 @@ def names_a_map_axis(name: str) -> str | None:
     """
     role = detect_axis(name, {})
     return role if role in ("X", "Y") else None
+
+
+def free_raster_names(taken: Collection[str]) -> tuple[str, str]:
+    """The `(row, column)` names of a raster: `y` and `x`, unless a band dimension has one.
+
+    A name that is taken gives way to the next one that a reader knows for the same axis.
+
+    Args:
+        taken: The names of the band dimensions.
+
+    Returns:
+        tuple[str, str]: The names.
+
+    Examples:
+        - The rows are called `yc` beside a band dimension `y`:
+            ```python
+            >>> from pyramids.netcdf._axis import free_raster_names
+            >>> free_raster_names(["time"]), free_raster_names(["y"])
+            (('y', 'x'), ('yc', 'x'))
+
+            ```
+    """
+    return (
+        next(name for name in Y_AXIS_NAMES_ORDERED if name not in taken),
+        next(name for name in X_AXIS_NAMES_ORDERED if name not in taken),
+    )
 
 
 def map_axes(
@@ -223,6 +250,28 @@ def band_axis_attributes(group: gdal.Group | None) -> dict[str, dict[str, Any]]:
     """
     names = set() if group is None else band_axes_named_like_the_map(group)
     return coordinate_attributes(group, names) if names else {}
+
+
+def add_coordinate_attributes(
+    group: gdal.Group, attributes: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Give the rows and the columns of a rebuilt store what they said about themselves before.
+
+    A store writes the attributes of `y`, `lat` and the like by the name. Under another name, such
+    as `yc` or `rlat`, the coordinate would say nothing of what it is.
+
+    Args:
+        group: The group of the new store.
+        attributes: The attributes that each coordinate had. One that the new store has by itself
+            stays as it is.
+    """
+    for name, had in attributes.items():
+        array = open_mdarray(group, name)
+        if array is not None:
+            has = read_cf_attributes(array)
+            wanted = ("axis", *_DRIVER_ATTRIBUTES)
+            lost = {key: had[key] for key in wanted if key in had and key not in has}
+            write_attributes_to_md_array(array, lost)
 
 
 def restore_coordinate_attributes(

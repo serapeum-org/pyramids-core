@@ -91,6 +91,7 @@ from pyramids.dataset.engines.io import _IO, _caller_stacklevel
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import dict_io as _dict_io
 from pyramids.netcdf._axis import (
+    add_coordinate_attributes,
     band_axes_named_like_the_map,
     band_axis_attributes,
     coordinate_attributes,
@@ -3616,7 +3617,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             _X_AXIS_VARIABLE_NAMES if axis == "X" else _Y_AXIS_VARIABLE_NAMES
         )
         group = self._working_group()
-        bands = set() if group is None else band_axes_named_like_the_map(group)
+        bands: set[str] = set()
+        if group is not None:
+            bands = band_axes_named_like_the_map(group)
+            # `from_array` calls the rows `yc` beside a band dimension `y`, and an operation may
+            # have removed that one since.
+            spare = "xc" if axis == "X" else "yc"
+            if spare in {one.GetName() for one in group.GetDimensions() or []}:
+                names = (*names, spare)
         if bands:
             names = self._coordinate_candidates(axis)
         return [name for name in names if name not in bands]
@@ -9504,6 +9512,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 dims=ExtraDimensions(dims=extra, attrs=dim_attrs),
                 spatial_names=spatial_names,
             )
+            if spatial_names is not None and source._parent_nc is not None:
+                kept = coordinate_attributes(
+                    source._parent_nc._working_group(), spatial_names
+                )
+                add_coordinate_attributes(result._working_group(), kept)
             # Here, where every rebuild along a dimension starts, so an operation that records
             # nothing keeps the steps before it. One that records takes them afresh.
             result._inherit_cf_history(self)

@@ -20,7 +20,7 @@ own GDAL plumbing (`_writable_root_group` / `_replace_raster` /
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -28,7 +28,6 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
-from pyramids.base._axes import X_AXIS_NAMES_ORDERED, Y_AXIS_NAMES_ORDERED
 from pyramids.base._band_axes import BandAxes
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
@@ -53,6 +52,7 @@ from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf._axis import (
     coordinate_attributes,
+    free_raster_names,
     names_a_map_axis,
     restore_coordinate_attributes,
 )
@@ -1725,32 +1725,6 @@ def _create_extra_dimensions(
     return gdal_extra_dims
 
 
-def _free_raster_names(taken: Collection[str]) -> tuple[str, str]:
-    """The `(row, column)` names of a raster: `y` and `x`, unless a band dimension has one.
-
-    A name that is taken gives way to the next one that a reader knows for the same axis.
-
-    Args:
-        taken: The names of the band dimensions.
-
-    Returns:
-        tuple[str, str]: The names.
-
-    Examples:
-        - The rows are called `yc` beside a band dimension `y`:
-            ```python
-            >>> from pyramids.netcdf.engines.variables import _free_raster_names
-            >>> _free_raster_names(["time"]), _free_raster_names(["y"])
-            (('y', 'x'), ('yc', 'x'))
-
-            ```
-    """
-    return (
-        next(name for name in Y_AXIS_NAMES_ORDERED if name not in taken),
-        next(name for name in X_AXIS_NAMES_ORDERED if name not in taken),
-    )
-
-
 def _write_grid_mapping(rg: Any, md_arr: Any, srse: Any) -> None:
     """Write a CF ``grid_mapping`` variable and link it from the data variable.
 
@@ -2040,7 +2014,7 @@ def _create_netcdf_from_array(
     # never had, on the object and on the written file (#1180). A caller who names
     # none, and every in-memory build, keeps `y` / `x`.
     band_names = [name for name, _ in extra_dims]
-    row_name, column_name = spatial_names or _free_raster_names(band_names)
+    row_name, column_name = spatial_names or free_raster_names(band_names)
     # A name that this module chose stands for `y` or `x`. One that the caller chose may say
     # nothing, and a reader would then take a band dimension called `lat` for the rows.
     row_attrs, column_attrs = (

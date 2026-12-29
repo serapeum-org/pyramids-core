@@ -263,7 +263,7 @@ def require_same_steps(
 ) -> None:
     """Refuse to give one of two axes that share a dimension other steps than the second has.
 
-    An operation along `dim` changes the first axis of that name. A variable holds one list of
+    An operation along `dim` changes the first axis of that name. A file holds one list of
     coordinates per name, so the new ones would stand for the second axis too, and its cells would
     be saved under the wrong ones. A cut is let through: the two axes then differ in length, which
     is refused when a container is built.
@@ -271,8 +271,8 @@ def require_same_steps(
     Args:
         names: The band dimensions of the result.
         dim: The dimension the operation ran along.
-        before: Its steps, as positions or as coordinates.
-        after: The steps that the first axis has now.
+        before: The positions of its steps.
+        after: The positions of those that the first axis has now.
 
     Raises:
         ValueError: `dim` names two axes, and the first has as many steps as before but others.

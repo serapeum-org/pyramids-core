@@ -304,6 +304,65 @@ def test_a_store_with_two_grids(tmp_path):
         },
         {},
     )
-    other = NetCDF.read_file(tmp_path / "written.nc").get_variable("other")
+    store = NetCDF.read_file(tmp_path / "written.nc")
+    other = store.get_variable("other")
     assert (other.geotransform[0], other.geotransform[3]) == (40.0, 13.0)
     assert "axis" in _attributes(tmp_path / "written.nc", "lat")
+
+
+def _beside(name: str) -> NetCDF:
+    """`v` on `(name, rows, columns)`, and before it a variable of the same grid without bands."""
+    plain = NetCDF.from_array(
+        np.zeros((4, 5)),
+        geo_ref=GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326),
+        variable_name="plain",
+    )
+    store = _built(name)
+    store.variables.set("plain", plain.get_variable("plain"))
+    assert store.variable_names[0] == "plain"
+    return store
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda store, name: store.reduce(name, "mean"),
+        lambda store, name: store.cumsum(name),
+        lambda store, name: store.reduce(name, "mean", groupby=[0, 0, 1]),
+        lambda store, name: NetCDF.from_dict(store.to_dict()),
+        lambda store, name: NetCDF.merge([store]),
+    ],
+    ids=["reduce", "cumsum", "groups", "dictionary", "merge"],
+)
+@pytest.mark.parametrize("build", [_built, _beside], ids=["alone", "beside"])
+@pytest.mark.parametrize("name", ["y", "x", "lat", "level"])
+def test_a_store_keeps_its_place_through_an_operation(tmp_path, name, build, operation):
+    """The rows `yc` lost their attributes, and the store was at `(30, 512)` or `(30, 3.5)`."""
+    result = operation(build(name), name)
+    result.to_file(tmp_path / "saved.nc")
+    for store in (result, NetCDF.read_file(tmp_path / "saved.nc")):
+        assert (store.geotransform[0], store.geotransform[3]) == CORNER
+        assert store.lat.tolist() == [19.5, 18.5, 17.5, 16.5]
+        assert store.lon.tolist() == [30.5, 31.5, 32.5, 33.5, 34.5]
+        place = store.get_variable("v").geotransform
+        assert (place[0], place[3]) == CORNER
+
+
+@pytest.mark.parametrize("name", ["y", "x", "level"])
+@pytest.mark.parametrize(
+    "compute",
+    [
+        lambda v: v,
+        lambda v: v * 1.0,
+        lambda v: v.isel(**{v._band_dim_names[0]: [0, 1, 2]}),
+    ],
+    ids=["read", "computed", "cut"],
+)
+def test_the_cells_of_the_map_are_weighted(name, compute):
+    """A computed variable took the band dimension `y` for its rows, and refused."""
+    variable = compute(_built(name).get_variable("v"))
+    weights = np.arange(1.0, 21.0).reshape(4, 5)
+    expected = [np.average(plane, weights=weights) for plane in VALUES]
+    np.testing.assert_allclose(
+        variable.weighted(weights).read_array().ravel(), expected
+    )

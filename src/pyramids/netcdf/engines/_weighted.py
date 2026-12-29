@@ -32,6 +32,7 @@ import numpy as np
 
 from pyramids.base._reductions import weighted_statistic as _weighted_statistic
 from pyramids.base.crs import crs_from_user_input, crs_spec, require_crs_spec
+from pyramids.netcdf._axis import free_raster_names
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
 from pyramids.netcdf.engines._along_dim import (
     _Applied,
@@ -343,9 +344,10 @@ def _spatial_names(var: NetCDFBase) -> tuple[str, str]:
     so those two names are the answer whatever order the store declares its dimensions in — a
     band dimension *between* the spatial axes, as in `(time, lat, lev, lon)`, does not mislead
     it. Without that record the last two declared dimensions are taken, and a variable that
-    declares none at all — one built in memory, or derived by an operator — answers the
-    `y` / `x` a rebuild gives it. `ROW_AXIS` / `COLUMN_AXIS` are accepted beside whatever
-    comes back, so `dims=("y", "x")` reaches the grid either way.
+    declares none at all — one built in memory, or derived by an operator — answers the names a
+    rebuild gives it: `y` / `x`, or `yc` / `xc` beside a band dimension of that name.
+    `ROW_AXIS` / `COLUMN_AXIS` are accepted beside whatever comes back, so `dims=("y", "x")`
+    reaches the grid either way, unless one is a band dimension.
 
     Args:
         var: The variable.
@@ -361,7 +363,7 @@ def _spatial_names(var: NetCDFBase) -> tuple[str, str]:
     elif len(declared) >= 2:
         names = (declared[-2], declared[-1])
     else:
-        names = (ROW_AXIS, COLUMN_AXIS)
+        names = free_raster_names(var._band_dim_names)
     return names
 
 

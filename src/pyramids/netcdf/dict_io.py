@@ -69,6 +69,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 import numpy as np
 
 from pyramids.base.georeference import GeoReference
+from pyramids.netcdf._axis import add_coordinate_attributes
 from pyramids.netcdf.array_options import CFAttributes, ExtraDimensions
 from pyramids.netcdf.engines._along_dim import _reduces_as_a_variable, _user_stacklevel
 
@@ -851,6 +852,11 @@ def cube_from_dict(payload: Any) -> NetCDF:
             attrs=attributes,
             spatial_names=names_pair,
         )
+        if names_pair is not None:
+            described = {
+                item: coords.get(item, {}).get("attrs") or {} for item in names_pair
+            }
+            add_coordinate_attributes(one._working_group(), described)
         pieces.append((str(name), one))
     # `_assert_payload` refuses an empty `data_vars`, so there is always a first piece. Written
     # as a list rather than an accumulator seeded with `None` so that the return type needs no
