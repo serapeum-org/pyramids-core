@@ -4079,6 +4079,20 @@ class TestReprojectedCorners:
         assert set(np.unique(merged.io.read_array(bbox=self.BOX)).tolist()) == expected
         assert merged.no_data_value[0] != n
 
+    @pytest.mark.parametrize("method", ["last", "max"])
+    def test_the_override_is_not_resampled_into_its_neighbours(self, tmp_path, method):
+        """`n` in one band only is left out when the cells around it are interpolated."""
+        cells = np.stack([np.full((40, 40), value, "float32") for value in (5, 50)])
+        cells[0, 15:25, 15:25] = 99
+        source = self._tile(tmp_path, "a.tif", 32632, 760000, cells)
+        out = str(tmp_path / "out.tif")
+        merge_rasters(
+            [source], out, method=method, n=99, dst_crs=32633, resampling="bilinear"
+        )
+        merged = Dataset.read_file(out).io.read_array(masked=True)
+        assert np.unique(merged[0].compressed()).tolist() == pytest.approx([5])
+        assert np.unique(merged[1].compressed()).tolist() == pytest.approx([50])
+
     @pytest.mark.filterwarnings("ignore:the sources declare:UserWarning")
     def test_a_declared_infinity_is_skipped_after_reprojecting(self, tmp_path):
         """It marks holes in a tile that is not reprojected, so it does in one that is."""
@@ -4190,6 +4204,24 @@ class TestReprojectedCorners:
         grey, alpha = Dataset.read_file(out).io.read_array(bbox=self.BOX)
         assert set(np.unique(grey).tolist()) == {5, 7}
         assert set(np.unique(alpha).tolist()) == {255}
+
+    def test_a_hole_in_every_colour_stays_transparent(self, tmp_path):
+        """The alpha band is 0 where both colours hold `n`, and 255 where only one does."""
+        cells = np.stack([np.full((40, 40), v, "uint8") for v in (5, 50, 255)])
+        cells[0, 10:30, 10:30] = 99
+        cells[1, 10:30, 10:20] = 99
+        source = self._tile(tmp_path, "a.tif", 32632, 760000, cells)
+        raster = gdal.Open(source, gdal.GA_Update)
+        raster.GetRasterBand(3).SetColorInterpretation(gdal.GCI_AlphaBand)
+        raster = None
+        out = str(tmp_path / "out.tif")
+        merge_rasters([source], out, n=99, dst_crs=32633)
+        pixels = Dataset.read_file(out).io.read_array().reshape(3, -1).T
+        assert set(map(tuple, pixels.tolist())) == {
+            (5, 50, 255),
+            (254, 50, 255),
+            (254, 254, 0),
+        }
 
     def test_the_override_replaces_what_a_reprojected_source_declares(self, tmp_path):
         """With `n=-2` a declared `-9999` is data to the merge, and still what is declared."""
@@ -4799,6 +4831,30 @@ class TestSettledNoData:
         merged = Dataset.read_file(out)
         assert merged.io.read_array().tolist() == [[1, 20], [-9999, 40]]
         assert merged.no_data_value == (-9999,)
+
+    @pytest.mark.parametrize("n", [99, np.inf])
+    @pytest.mark.parametrize(
+        "method, expected",
+        [
+            ("last", [[[1, 3]], [[5, 6]]]),
+            ("max", [[[2, 3]], [[7, 8]]]),
+            ("sum", [[[3, 3]], [[12, 14]]]),
+            ("count", [[[2, 1]], [[2, 2]]]),
+            ("mean", [[[1.5, 3]], [[6, 7]]]),
+        ],
+    )
+    def test_each_band_skips_its_own_cells(self, tmp_path, n, method, expected):
+        """The second band is read where only the first holds `n`, and the first is not."""
+        tiles = [
+            write_raster(tmp_path / name, np.array(cells, "float32"), (0, 1))
+            for name, cells in (
+                ("a.tif", [[[2, 3]], [[7, 8]]]),
+                ("b.tif", [[[1, n]], [[5, 6]]]),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method, n=n)
+        assert Dataset.read_file(out).io.read_array().tolist() == expected
 
     def test_a_collection_skips_an_infinite_n(self, tmp_path):
         """`DatasetCollection.merge` hands its `n` to the same code."""

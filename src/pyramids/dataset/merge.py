@@ -634,6 +634,15 @@ they are equal.
 """
 
 
+_BAND_BY_BAND = ["UNIFIED_SRC_NODATA=PARTIAL"]
+"""Warp options that let each band skip its own no-data cells.
+
+This is what GDAL does by itself, until it is given a `srcNodata`. Then it skips a cell only
+where every band holds the value. `NO` would not do: a cell that is a hole in every band
+would come out opaque in an alpha band.
+"""
+
+
 def _cell_can_hold(value: Any, dtype: np.dtype) -> bool:
     """Whether a cell of a `dtype` band can hold `value`, so that `value` can name cells.
 
@@ -710,6 +719,7 @@ def _warped(
         srcNodata=override if marks else "None",
         dstNodata=override if marks else None,
         dstAlpha=masked,
+        warpOptions=_BAND_BY_BAND,
         **options,
     )
     warped = run_gdal_op(
@@ -1964,7 +1974,7 @@ def merge_rasters(
             front, since whether it would have reached GDAL at all depends on
             the output's data type and on whether the sources leave a gap.
         n (float | int | str):
-            Source pixels matching this value are ignored — both when building
+            Source pixels matching this value are ignored, each band by itself — both when building
             the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
             union grid (the reduction methods, likewise). For a packed source it
             is the stored count, not the value. In a floating raster it can be an infinity, which
@@ -2734,6 +2744,7 @@ def _warp_onto_strip(
         width=x_size,
         height=ysize,
         srcNodata=src_nodata,
+        warpOptions=_BAND_BY_BAND,
         dstNodata=float("nan"),
         # Warp into the dtype the reduction writes, rather than into the source's
         # and casting after. `dstNodata=nan` is the whole basis of the NaN-aware
