@@ -324,6 +324,8 @@ class _Variables(_Engine["NetCDFBase"]):
                 this container's root group is flat and netCDF-4 forbids `/` in
                 a name; where that collides with a name already present the copy
                 is suffixed (`"-new"`, then numbered) rather than overwriting.
+                A variable without a dimension gives way instead, since no list
+                of variables names it.
             copy: When True (the default) an in-memory container is copied
                 before mutation so a shared `gdal.Dataset` handle is not
                 corrupted — see #143. Pass False only from a caller that

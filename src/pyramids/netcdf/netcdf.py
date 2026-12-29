@@ -3640,7 +3640,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         by `_restore_stamped_grid`.
 
         Geostationary scan-angle datasets are the exception: once their
-        ``x`` / ``y`` radians have been rescaled to metres on read (see
+        `x` / `y` radians have been rescaled to metres on read (see
         :meth:`_normalize_geostationary_geotransform`), re-deriving the
         geotransform from the raw radian coordinates would be wrong, so the
         stored metre geotransform is authoritative. The check is a cheap
@@ -3648,8 +3648,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns:
             tuple[float, float, float, float, float, float]: The GDAL
-            geotransform ``(x_min, pixel_width, row_rotation, y_max,
-            column_rotation, pixel_height)``. ``pixel_height`` is negative for
+            geotransform `(x_min, pixel_width, row_rotation, y_max,
+            column_rotation, pixel_height)`. `pixel_height` is negative for
             a north-up raster. Units follow the dataset CRS (degrees for
             geographic, metres for projected, including rescaled geostationary).
         """
