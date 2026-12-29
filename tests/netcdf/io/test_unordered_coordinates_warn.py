@@ -121,6 +121,24 @@ def test_the_order_is_exact(values, dtype, ordered):
     assert unordered_coordinates(root) == ([] if ordered else ["level"])
 
 
+def test_a_store_without_records_is_saved(tmp_path):
+    """GDAL refuses to read an empty coordinate, which is in order anyway."""
+    path = tmp_path / "empty.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    time = root.CreateDimension("time", None, None, 0, ["UNLIMITED=YES"])
+    axes = [root.CreateDimension(name, None, None, 2) for name in ("lat", "lon")]
+    root.CreateMDArray("time", [time], number)
+    root.CreateMDArray("v", [time, *axes], number)
+    root.CreateMDArray("w", axes, number).Write(np.ones((2, 2)))
+    del root, time, axes, store
+    NetCDF.read_file(path).to_file(tmp_path / "saved.nc")
+    saved = NetCDF.read_file(tmp_path / "saved.nc")
+    assert saved.dimension_sizes["time"] == 0
+    assert saved.get_variable("w").read_array().tolist() == [[1.0, 1.0], [1.0, 1.0]]
+
+
 def test_only_a_numeric_coordinate_counts():
     """Not text, not another variable on the dimension; and one in a group is named by its path."""
     store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")

@@ -565,9 +565,11 @@ def unordered_coordinates(group: gdal.Group | None, prefix: str = "") -> list[st
             array is not None
             and [one.GetName() for one in array.GetDimensions()] == [name]
             and array.GetDataType().GetClass() == gdal.GEDTC_NUMERIC
+            # GDAL refuses to read a coordinate without records, and an order takes two labels.
+            and array.GetDimensions()[0].GetSize() > 1
+            and not is_ordered(array.ReadAsArray())
         ):
-            if not is_ordered(array.ReadAsArray()):
-                found.append(prefix + name)
+            found.append(prefix + name)
     for name in group.GetGroupNames() or []:
         found += unordered_coordinates(group.OpenGroup(name), f"{prefix}{name}/")
     return found
