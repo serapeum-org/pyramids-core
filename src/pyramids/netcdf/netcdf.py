@@ -7724,7 +7724,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _stream_apply_to_file(
         self, operation, op_kwargs, spatial_vars, aux_vars, path
     ) -> NetCDFBase | None:
-        """Stream ``operation`` over every variable straight to a netCDF ``path``, slab by slab.
+        """Stream `operation` over every variable straight to a netCDF `path`, slab by slab.
 
         Applies the op to each spatial variable (a cheap VRT/warp -- no data read), builds the
         output file's dimensions / coordinates / variable specs from the shared transformed grid,
@@ -7732,20 +7732,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         :func:`open_streaming_multidim_netcdf`, so the whole cube is never resident. Non-spatial
         auxiliary variables are carried through unchanged (written whole).
 
-        Returns ``None`` -- signalling the caller to fall back to the eager build-then-write path --
+        Returns `None` -- signalling the caller to fall back to the eager build-then-write path --
         for shapes this single-leading-dimension slab writer cannot represent: a spatial variable
         with two or more band dimensions or one with the name of a map axis, a
         string/object-typed auxiliary variable, or a curvilinear (2-D) coordinate grid.
 
         Args:
-            operation: The Dataset method to apply (e.g. ``"crop"``).
+            operation: The Dataset method to apply (e.g. `"crop"`).
             op_kwargs: Keyword arguments for that method.
             spatial_vars: Names of the variables carrying both spatial axes.
             aux_vars: Names of the non-spatial variables to carry through unchanged.
-            path: Output ``.nc`` path.
+            path: Output `.nc` path.
 
         Returns:
-            NetCDFBase | None: A file-backed container reading ``path``, or ``None`` when the shape is
+            NetCDFBase | None: A file-backed container reading `path`, or `None` when the shape is
             not slab-streamable (the caller then falls back to the eager path).
 
         Raises:
@@ -13463,7 +13463,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ...     dims=ExtraDimensions(dims=[("time", [0.0, 6.0]), ("level", [1, 2])]),
               ... ).get_variable("t")
               >>> change = var.sel(time=6.0) - var.sel(time=0.0)
-              >>> change._band_dim_values_map
+              >>> dict(change._band_dim_values_map)
               {'time': None, 'level': [1, 2]}
               >>> change.read_array().ravel().tolist()
               [2.0, 2.0]
@@ -13482,11 +13482,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ... ).get_variable("t")
               >>> change = var.sel(time=6.0) - var.sel(time=0.0)
               >>> later = var.sel(time=6.0)
-              >>> change._band_dim_values_map
+              >>> dict(change._band_dim_values_map)
               {'time': None, 'level': [1, 2]}
-              >>> (change + later)._band_dim_values_map
+              >>> dict((change + later)._band_dim_values_map)
               {'time': [6.0], 'level': [1, 2]}
-              >>> (later + change)._band_dim_values_map
+              >>> dict((later + change)._band_dim_values_map)
               {'time': [6.0], 'level': [1, 2]}
               >>> (change + later).sel(time=6.0).read_array().ravel().tolist()
               [4.0, 5.0]

@@ -1175,7 +1175,7 @@ def from_array(
     its fields. `GeoReference` is shared vocabulary and lives in
     :mod:`pyramids.base.georeference`; the other three are netCDF-specific. All
     four are importable from the subpackage, e.g.
-    ``from pyramids.netcdf import GeoReference``.
+    `from pyramids.netcdf import GeoReference`.
 
     Args:
         arr: 2-D `(rows, cols)`, 3-D `(extra_dim, rows, cols)`, or
@@ -1206,11 +1206,12 @@ def from_array(
             :class:`~pyramids.netcdf.array_options.CFAttributes`. Defaults to
             an empty `CFAttributes()`.
         spatial_names: `(row, column)` names for the two spatial dimensions. `None`
-            (default) names them `y` / `x`. A rebuild passes the source store's own
-            names, so a `reduce` / `coarsen` result keeps `latitude` / `longitude`
-            rather than renaming the grid (#1180). Must be two distinct non-empty
-            strings; anything else is refused here rather than surfacing later as an
-            unpacking error or a GDAL duplicate-dimension message.
+            (default) names them `y` / `x`, or `yc` / `xc` where a dimension in `dims` has
+            that name. A rebuild passes the source store's own names, so a `reduce` /
+            `coarsen` result keeps `latitude` / `longitude` rather than renaming the grid
+            (#1180). Must be two distinct non-empty strings, and no dimension of `dims`;
+            anything else is refused here rather than surfacing later as an unpacking error
+            or a GDAL duplicate-dimension message.
 
     Returns:
         NetCDF: The newly created store. Always a `NetCDF`, never a bare
@@ -1223,7 +1224,8 @@ def from_array(
             a `geo` nor a complete `top_left_corner` + `cell_size` pair — or
             the requested extra dimensions do not match `arr`'s non-spatial
             axes, or give one name to two axes that differ in length or
-            coordinates; `spatial_names` is not two distinct non-empty strings; or
+            coordinates; `spatial_names` is not two distinct non-empty strings, or
+            names a dimension of `dims`; or
             `dims.attrs` is keyed by a dimension this array does not have (a
             misspelled key wrote nothing at all before, which looked exactly like
             the bug the parameter exists to fix).

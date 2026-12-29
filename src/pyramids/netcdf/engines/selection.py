@@ -829,8 +829,10 @@ class _Selection(_Engine["NetCDFBase"]):
                 dimension-reducing: a length-one `list` or `slice` (`isel(time=[0])`,
                 `isel(time=slice(0, 1))`) keeps its axis, as xarray keeps it, and a
                 pre-existing length-one band dimension the call never indexed (an ensemble
-                `member=1`, say) is kept too. Keyword-only, so it is never read as a
-                dimension name; `drop=False` (the default) keeps every axis, as before.
+                `member=1`, say) is kept too. So is the second axis of a dimension that the
+                variable uses twice, since only the first is cut. Keyword-only, so it is
+                never read as a dimension name; `drop=False` (the default) keeps every axis,
+                as before.
             **indexers: One or more `dimension=selector` pairs. Each selector is an index,
                 a `list` or `tuple` of indices, or a `slice` of them. "Index" means
                 anything `operator.index()` accepts, so a numpy integer counts and needs no
@@ -1192,9 +1194,9 @@ class _Selection(_Engine["NetCDFBase"]):
                         >>> from pyramids.netcdf import NetCDFBase
                         >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
-                        >>> var.sel(time=12, pressure_level=500)._band_dim_values_map
+                        >>> dict(var.sel(time=12, pressure_level=500)._band_dim_values_map)
                         {'time': [12.0], 'pressure_level': [500.0]}
-                        >>> var.sel(pressure_level=500, time=12)._band_dim_values_map
+                        >>> dict(var.sel(pressure_level=500, time=12)._band_dim_values_map)
                         {'time': [12.0], 'pressure_level': [500.0]}
                         >>> var.sel(time=12).sel(pressure_level=500).read_array().shape
                         (1, 1, 5, 6)
@@ -2667,7 +2669,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ... )
               >>> var = nc.get_variable("t")
               >>> change = var.isel(time=slice(2, 4)) - var.isel(time=slice(0, 2))
-              >>> change.coarsen("time", 2)._band_dim_values_map
+              >>> dict(change.coarsen("time", 2)._band_dim_values_map)
               {'time': None}
               >>> numbered = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
