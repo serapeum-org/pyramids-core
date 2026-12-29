@@ -13,6 +13,7 @@ from pyproj import CRS
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.regrid import rasterize_like
@@ -266,3 +267,23 @@ class TestAnisotropicDefaultReachIsBounded:
             f"a 2.0 cutoff around a 1-unit mesh should fill only the nearby cells, got "
             f"{bounded_filled}"
         )
+
+
+def test_a_mesh_whose_crs_has_no_code_is_reprojected():
+    """The mesh passed on its EPSG code only, so without one the raster came back empty (#2113)."""
+    custom = CRS.from_proj4(
+        "+proj=tmerc +lat_0=10 +lon_0=20 +k=1 +x_0=500000 +y_0=0 +ellps=GRS80 +units=m"
+    )
+    square = MeshDataset.from_arrays(
+        node_x=np.array([450e3, 550e3, 550e3, 450e3]),
+        node_y=np.array([-50e3, -50e3, 50e3, 50e3]),
+        face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+        data={"h": np.array([1.0, 2.0])},
+        data_locations={"h": "face"},
+    )
+    square.spatial.set_crs(crs=custom.to_wkt())
+    assert square.epsg is None
+    reference = _reference((19.8, 0.1, 0.0, 10.2, 0.0, -0.1), 4326, shape=(4, 4))
+    raster = square.io.rasterize_like(reference, variable_name="h", max_distance=2.0)
+    assert raster.epsg == 4326
+    assert set(np.unique(raster.io.read_array())) == {1.0, 2.0}

@@ -32,6 +32,7 @@ from pandas import DataFrame
 from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._option_objects import resolve_options
+from pyramids.base.crs import crs_spec
 from pyramids.dataset._stac import mesh_to_stac_item
 from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.netcdf.ugrid import interop_xarray as _interop
@@ -260,7 +261,8 @@ class _MeshIO(_MeshEngine):
                 that is not 1D. The latter two are raised before the output is opened, so a
                 refused write leaves no file behind.
             ValueError: If the built-in writer gets a mesh without nodes, such as the result of a
-                crop that misses the mesh. No file is created.
+                crop that misses the mesh; a variable without time steps; or variables that have
+                another number of them. No file is created.
         """
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
@@ -285,7 +287,7 @@ class _MeshIO(_MeshEngine):
             TypeError: The dataset carries a `network` while its mesh is not 1D. Raised
                 before anything is written, by the resolution `to_file` shares, so the
                 refusal reads identically whichever serialiser was called.
-            ValueError: The mesh has no nodes, as for `to_file`.
+            ValueError: The dataset cannot be written, for the reasons `to_file` gives.
 
         See Also:
             to_file: Write directly to a file on disk, and the `network=` override of what
@@ -586,19 +588,19 @@ class _MeshIO(_MeshEngine):
         co-registered with it.
 
         Args:
-            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDFBase``).
-            variable_name: The variable to interpolate, or ``None`` for the only one.
-            method: ``"nearest"``, ``"linear"`` or ``"idw"``. Defaults to ``"nearest"``.
+            reference: The raster whose grid to match (a pyramids `Dataset` / `NetCDFBase`).
+            variable_name: The variable to interpolate, or `None` for the only one.
+            method: `"nearest"`, `"linear"` or `"idw"`. Defaults to `"nearest"`.
             nodata: The value for cells the mesh does not cover.
-            max_distance: How far a ``"nearest"`` / ``"idw"`` sample may reach. ``None`` uses
-                twice the longer of the reference's two cell edges. Defaults to ``None``.
+            max_distance: How far a `"nearest"` / `"idw"` sample may reach. `None` uses
+                twice the longer of the reference's two cell edges. Defaults to `None`.
 
         Returns:
-            Dataset: A raster on ``reference``'s grid.
+            Dataset: A raster on `reference`'s grid.
 
         Raises:
-            ValueError: An unknown ``method``, or the mesh declares an EPSG while
-                ``reference`` declares no CRS to reproject into.
+            ValueError: An unknown `method`, or the mesh declares a CRS while `reference`
+                declares none to reproject into.
         """
         # Rasterising samples the face field onto a grid; a 1D mesh has no faces (#1652).
         mesh = self._ds._require_mesh2d(
@@ -612,7 +614,7 @@ class _MeshIO(_MeshEngine):
             location=var.location,
             method=method,
             nodata=nodata,
-            source_epsg=self._ds.epsg,
+            source_epsg=crs_spec(self._ds.epsg, self._ds.crs_wkt),
             max_distance=max_distance,
         )
 
