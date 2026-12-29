@@ -14015,7 +14015,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns:
             NetCDFBase: A one-variable container holding this variable's data,
-            name, band dimensions, no-data sentinel, packing and CF history.
+            name, band dimensions with their time units and calendar, no-data
+            sentinel, packing and CF history.
         """
         name = self._source_var_name or "data"
         var_arr = self.read_array(unpack=False, squeeze=True)
@@ -14036,7 +14037,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ),
             no_data_value=NetCDFBase._storable_no_data(self.no_data_value, var_arr),
             variable_name=name,
-            dims=ExtraDimensions(dims=extra_dims),
+            dims=ExtraDimensions(
+                dims=extra_dims,
+                attrs=NetCDFBase._source_dim_attrs(self, self._band_dim_names),
+            ),
         )
         NetCDFBase._carry_variable_attrs(container, name, self)
         container._inherit_cf_history(self)
