@@ -900,6 +900,8 @@ class _Analysis(_Engine["Dataset"]):
                 Default is False. In place, the dataset's packing is spent along with its values: it
                 declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`
                 too, so the next read does not apply the recipe to the computed values a second time.
+                With an `int` `band` only that band is left, and a `NetCDFBase` variable that had
+                more than one then has no band dimensions, as the new dataset would have none.
             elementwise (bool):
                 Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming
                 block map instead. Opt-in streaming mode: when `True`, `func` is applied
@@ -914,10 +916,10 @@ class _Analysis(_Engine["Dataset"]):
                 `False`. Default `False` (whole-array, unchanged behaviour).
 
         Returns:
-            Dataset | None:
+            Dataset:
                 A new Dataset with the function applied -- single-band for an `int`
-                `band`, or the source's band count for `band=None` -- or `None` when
-                `inplace=True`, which changes this dataset instead.
+                `band`, or the source's band count for `band=None` -- or this dataset
+                when `inplace=True`, which changes it instead.
 
         Raises:
             TypeError: `func` is not callable.
@@ -5236,7 +5238,7 @@ class _Analysis(_Engine["Dataset"]):
         if max_distance is not None and max_distance < 0:
             raise ValueError(f"max_distance must be >= 0, got {max_distance}.")
 
-        src_band = self._ds.raster.GetRasterBand(band + 1)
+        _raster, src_band = self._ds._band_for_gdal(band)
         out_ds = gdal.GetDriverByName("MEM").Create(
             "", self._ds.columns, self._ds.rows, 1, gdal.GDT_Float32
         )
@@ -5501,8 +5503,7 @@ class _Analysis(_Engine["Dataset"]):
             np.ndarray:
                 Array of the mask. 0 value for cells out of the domain, and 255 for cells in the domain.
         """
-        arr = np.asarray(self._ds._iloc(band).GetMaskBand().ReadAsArray())
-        return arr
+        return self._ds._read_whole_band(band, mask=True)
 
     def mask_flags(self, band: int = 0) -> MaskFlags:
         """Decode the GDAL mask flags of ``band`` into a :class:`MaskFlags`.
@@ -5580,9 +5581,8 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
         """
-        if window is None:
-            read_args: tuple = ()
-        else:
+        read_args = None
+        if window is not None:
             clamped = window.crop(self._ds.rows, self._ds.columns)
             if clamped is None:
                 raise OutOfBoundsError(
@@ -5591,10 +5591,13 @@ class _Analysis(_Engine["Dataset"]):
                 )
             read_args = clamped.to_read_args()
         bands = [band] if band is not None else range(self._ds.band_count)
-        masks = [
-            np.asarray(self._ds._iloc(index).GetMaskBand().ReadAsArray(*read_args))
-            for index in bands
-        ]
+        if read_args is None:
+            masks = [self._ds._read_whole_band(index, mask=True) for index in bands]
+        else:
+            masks = [
+                np.asarray(self._ds._iloc(index).GetMaskBand().ReadAsArray(*read_args))
+                for index in bands
+            ]
         result = masks[0] if band is not None else np.stack(masks)
         return result
 

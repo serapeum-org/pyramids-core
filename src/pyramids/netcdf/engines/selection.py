@@ -70,7 +70,12 @@ from pyramids.netcdf._label_select import (
     probe_format,
     summarise_values,
 )
-from pyramids.netcdf._mdim import copy_band_values_map, open_mdarray, scalar_no_data
+from pyramids.netcdf._mdim import (
+    copy_band_values_map,
+    open_mdarray,
+    require_same_steps,
+    scalar_no_data,
+)
 from pyramids.netcdf._plot import NetCDFPlot
 from pyramids.netcdf.array_options import GeoReference
 from pyramids.netcdf.engines._along_dim import (
@@ -845,7 +850,9 @@ class _Selection(_Engine["NetCDFBase"]):
             ValueError: No indexers were given; a name is not a band dimension of the receiver,
                 or is a spatial axis; the receiver tracks no band dimension at all; a
                 named dimension is not one of them, or a selector keeps no position — an
-                empty `list` or `tuple` as much as a `slice` whose bounds cross.
+                empty `list` or `tuple` as much as a `slice` whose bounds cross. Also when the
+                name stands for two axes, as in a kernel on `(time, level, level)`, and a `slice`
+                reverses it: only the first axis would be reversed.
             IndexError: An index is outside the dimension's range.
             TypeError: A selector is not an index, a `list`/`tuple` of indices, or a
                 `slice`. That includes a `float`, a `str`, a `range`, a `set`, and an
@@ -1789,7 +1796,8 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase: A variable with `dim` in sorted order.
 
         Raises:
-            ValueError: `dim` is not a band dimension, or has no coordinates to sort by.
+            ValueError: `dim` is not a band dimension, or has no coordinates to sort by, or stands
+                for two axes that are not in order: only the first would be sorted.
 
         Examples:
             - Put an out-of-order axis back in order:
@@ -4161,8 +4169,9 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Raises:
             ValueError: No `coords` given; an unknown `method`; a named dimension that is spatial
-                (with the regrid pointer), unknown, text, or coordinate-less; or a target that is
-                empty or holds NaN.
+                (with the regrid pointer), unknown, text, or coordinate-less; a target that is
+                empty or holds NaN; or a dimension that stands for two axes, when the targets are
+                as many as its coordinates but others.
 
         Examples:
             - Interpolate a time axis onto stamps between the source's:
@@ -10120,9 +10129,16 @@ def _subset_along_dim(
 
     Returns:
         NetCDFBase: A variable with `len(dim_indices)` planes along `dim_name`.
+
+    Raises:
+        ValueError: `dim_name` names two axes of `nc`, and the steps are as many as before in
+            another order. Only the first axis would be cut, and one name cannot have two orders.
     """
     dim_axis = nc._band_dim_names.index(dim_name)
     sizes = nc._band_dim_sizes
+    require_same_steps(
+        nc._band_dim_names, dim_name, range(sizes[dim_axis]), dim_indices
+    )
     band_indices = _map_dim_to_band_indices(dim_axis, sizes, dim_indices)
     coords = nc._band_dim_values_map.get(dim_name)
     selected_coords = None if coords is None else [coords[i] for i in dim_indices]
@@ -10243,11 +10259,10 @@ def _read_selected_bands(nc: NetCDFBase, band_indices: list[int]) -> np.typing.N
     :meth:`Selection.sel`.
     """
     if len(band_indices) == 1:
-        band = nc._iloc(band_indices[0], whole=True)
-        return cast("np.typing.NDArray", band.ReadAsArray())
+        return nc._read_whole_band(band_indices[0])
     selected: np.typing.NDArray = np.empty(
         (len(band_indices), nc.rows, nc.columns), dtype=nc.numpy_dtype[0]
     )
     for out_i, band_index in enumerate(band_indices):
-        selected[out_i, :, :] = nc._iloc(band_index, whole=True).ReadAsArray()
+        selected[out_i, :, :] = nc._read_whole_band(band_index)
     return selected

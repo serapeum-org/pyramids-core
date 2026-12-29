@@ -51,7 +51,8 @@ class ExtraDimensions:
         dims: Ordered list of `(dim_name, values)` pairs describing every non-spatial dimension of
             a 4-D+ array, in storage order. `len(dims)` must equal `arr.ndim - 2`. Each `values`
             is a list of length `arr.shape[i]` or `None`. Mutually exclusive with `name` /
-            `values`.
+            `values`. A name may be given twice, for two axes on one dimension; `from_array`
+            refuses it with a `ValueError` when the two differ in length or in `values`.
 
     Examples:
         - Describe one labelled time axis and the CF units its stamps are in:
@@ -76,6 +77,21 @@ class ExtraDimensions:
             ['time', 'level']
             >>> dims.attrs is None
             True
+
+            ```
+        - A covariance between levels has the one level dimension on two axes:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+            >>> levels = [850.0, 500.0]
+            >>> cube = NetCDF.from_array(
+            ...     np.arange(16.0).reshape(2, 2, 2, 2),
+            ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+            ...     variable_name="covariance",
+            ...     dims=ExtraDimensions(dims=[("level", levels), ("level", levels)]),
+            ... )
+            >>> cube.get_variable("covariance").read_array()[1, 0].tolist()
+            [[8.0, 9.0], [10.0, 11.0]]
 
             ```
     """

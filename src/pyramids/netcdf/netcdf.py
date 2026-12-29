@@ -3084,6 +3084,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # True once the AsClassicDataset view has been replaced by a window-readable MEM raster
         # (see _materialize_md_view). Tracks the raster, so _update_inplace carries it over.
         self._md_view_materialized: bool = False
+        # The array in the file, as stored, once `_read_whole_band` has needed it.
+        self._stored_array: gdal.MDArray | None = None
         # The raster `get_variable` built from the store, while this variable still holds it (see
         # `_reads_as_its_store`). Dropped by `close()` and by a swap to another raster through
         # `_update_inplace` or `_replace_raster`, so it neither keeps the source file open nor keeps
@@ -3224,6 +3226,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._cached_variables = None
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
+        self._stored_array = None
         # The ad-hoc view/warp keep-alive pins are set only on some code paths (a
         # GetView Y-flip or a to_crs warp), so they are not initialised in __init__;
         # clear them here too — otherwise they hold their backing GDAL handle past
@@ -3275,7 +3278,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         stops streaming a reduction from its store and the replaced raster is not kept alive.
 
         A variable whose raster is replaced also stops being a view of its file: it counts as
-        copied (`_md_view_materialized`), so a later window read keeps the values of `src`.
+        copied (`_md_view_materialized`), so a later window read keeps the values of `src`. If `src`
+        has another number of bands, as after `apply(band=0, inplace=True)`, the labels of the old
+        bands are dropped, unless they still name its first bands (`_labels_fit`).
 
         The rebuild measures its geotransform and cell size from `src`, which is not the grid a
         collapsed spatial axis was stamped with, so `_restore_stamped_grid` runs once the
@@ -3317,6 +3322,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # raster is not the one `get_variable` built, and the replaced one must not be kept alive.
             "_store_raster": self._store_raster if src is self._store_raster else None,
         }
+        labels_fit = src.RasterCount == self._band_count or self._labels_fit(
+            src.RasterCount
+        )
         # Rebuild via the concrete subclass (NetCDF / Variable) so an
         # in-place update never downgrades the instance's type back to the base NetCDFBase.
         new = type(self)(
@@ -3332,6 +3340,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         _flush_prior_handle(self._raster, src)
         self.__dict__.update(new.__dict__)
         self.__dict__.update(preserved)
+        if not labels_fit:
+            self._drop_band_dimensions(self)
+            # What is listed here names the axes of the source, band axes included.
+            self._md_array_dims = []
         self._restore_stamped_grid()
         # An engine stored on the instance would point at the discarded `new`. The accessors
         # store none; see `Dataset._update_inplace`.
@@ -9461,6 +9473,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # (tests/netcdf/selection/test_weighted_edges.py).
         if spatial_names is not None and not NetCDFBase._same_grid(source, arr, geo):
             spatial_names = None
+        # The raster axes need a name each that no band axis has. A variable that repeats a
+        # dimension may not have two, and its raster axes are then `y` / `x`.
+        if spatial_names is not None and len({*spatial_names, *band_names}) < 2 + len(
+            set(band_names)
+        ):
+            spatial_names = None
         if time_attrs is not None:
             dim_attrs = NetCDFBase._cf_axis_attributes(time_attrs)
         if dim_attrs:
@@ -9725,6 +9743,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset.
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
+        self._stored_array = None
         self._md_view_materialized = True
 
     def _raster_to_hand_out(self) -> gdal.Dataset:
@@ -10072,19 +10091,110 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 result = None
         return result
 
+    def _read_whole_band(self, index: int, *, mask: bool = False) -> np.ndarray:
+        """Read one whole band at full size, or its GDAL mask; see `RasterBase._read_whole_band`.
+
+        A reversed view gives the same values far more slowly: 16.8 s for 400 bands of 60 by 60,
+        against 0.1 s from the array in the file. So a band of such a view is read from that array
+        and turned around here. Nothing is copied into the variable. The array is opened once, and
+        let go when the variable is closed or its raster is replaced.
+        """
+        if not self._is_reversed_view():
+            values = super()._read_whole_band(index, mask=mask)
+        elif mask:
+            _raster, band = self._band_for_gdal(index)
+            values = band.GetMaskBand().ReadAsArray()
+        else:
+            # Asked only for its errors: a closed variable, or a band that is not there.
+            self._iloc(index, whole=True)
+            plane = self._stored_plane(index)
+            values = (
+                super()._read_whole_band(index)
+                if plane is None
+                else self._turned(plane)
+            )
+        return cast(np.ndarray, values)
+
+    def _stored_plane(self, index: int) -> np.ndarray | None:
+        """One band from the array in the file, `(rows, columns)` with both as stored.
+
+        The bands run over the other dimensions in the file's order, the last one fastest.
+
+        Args:
+            index: Band index (0-based), within range.
+
+        Returns:
+            np.ndarray | None: The plane, or `None` when the array cannot be opened or read.
+        """
+        if self._stored_array is None and self._gdal_rg_ref and self._source_var_name:
+            self._stored_array = open_mdarray(self._gdal_rg_ref, self._source_var_name)
+        array, spatial = self._stored_array, self._md_spatial_dims
+        plane: np.ndarray | None = None
+        if array is not None and spatial is not None:
+            x_index, y_index = spatial
+            sizes = [dim.GetSize() for dim in array.GetDimensions()]
+            others = [axis for axis in range(len(sizes)) if axis not in spatial]
+            starts, counts = [0] * len(sizes), list(sizes)
+            steps = np.unravel_index(index, [sizes[axis] for axis in others] or [1])
+            for axis, step in zip(others, steps):
+                starts[axis], counts[axis] = int(step), 1
+            try:
+                block = array.ReadAsArray(array_start_idx=starts, count=counts)
+            except RuntimeError:
+                block = None
+            if block is not None:
+                stored = np.asarray(block).transpose(*others, y_index, x_index)
+                plane = stored[(0,) * len(others)]
+        return plane
+
+    def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
+        """One band that a GDAL algorithm can read any part of; see `RasterBase._band_for_gdal`.
+
+        A chunked band that is shown from south to north cannot be read in parts: GDAL raises
+        `arrayStartIdx[1] + (count[1]-1) * arrayStep[1] < 0`. The band of a reversed view is
+        therefore copied into a raster of its own. The other bands are not.
+        """
+        if not self._is_reversed_view():
+            return super()._band_for_gdal(index)
+        values = self._read_whole_band(index)
+        shown = self._iloc(index, whole=True)
+        alone = gdal.GetDriverByName("MEM").Create(
+            "", self.columns, self.rows, 1, shown.DataType
+        )
+        alone.SetGeoTransform(self._geotransform)
+        alone.SetProjection(self.crs or "")
+        band = alone.GetRasterBand(1)
+        if shown.GetNoDataValue() is not None:
+            band.SetNoDataValue(shown.GetNoDataValue())
+        band.WriteArray(values)
+        return alone, band
+
+    def _is_reversed_view(self) -> bool:
+        """Whether the backing raster is a view that shows the file's rows or columns reversed."""
+        return bool(
+            self._is_md_array
+            and self._is_subset
+            and not self._md_view_materialized
+            and (self._md_y_flipped or self._md_x_flipped)
+        )
+
+    def _turned(self, plane: np.ndarray) -> np.ndarray:
+        """A plane as stored, with the axes reversed that :meth:`_read_md_array` reversed."""
+        rows = slice(None, None, -1) if self._md_y_flipped else slice(None)
+        cols = slice(None, None, -1) if self._md_x_flipped else slice(None)
+        return np.ascontiguousarray(plane[rows, cols])
+
     def _flip_bands_in_place(self, target: gdal.Dataset) -> None:
-        """Reverse whichever spatial axes ``_read_md_array`` reversed, one band at a time.
+        """Reverse whichever spatial axes `_read_md_array` reversed, one band at a time.
 
         Reading the whole cube and writing back a reversed (negative-stride) view would hold the
         full raster twice over, plus the contiguous copy GDAL makes of the strided buffer;
         band-wise, the peak stays at the MEM raster plus two bands.
         """
         if self._md_y_flipped or self._md_x_flipped:
-            rows = slice(None, None, -1) if self._md_y_flipped else slice(None)
-            cols = slice(None, None, -1) if self._md_x_flipped else slice(None)
             for index in range(1, target.RasterCount + 1):
                 band = target.GetRasterBand(index)
-                band.WriteArray(np.ascontiguousarray(band.ReadAsArray()[rows, cols]))
+                band.WriteArray(self._turned(band.ReadAsArray()))
 
     def _reconcile_band_no_data(self, target: gdal.Dataset) -> None:
         """Copy the wrapper's per-band no-data onto a raster built from the same MDArray.
@@ -12939,14 +13049,28 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _clear_variable_metadata(cube: NetCDFBase) -> None:
         """Reset a subset's band-dimension, attribute, and packing metadata to empty defaults."""
         cube._md_array_dims = []
+        NetCDFBase._drop_band_dimensions(cube)
+        cube._variable_attrs = {}
+        cube._scale = None
+        cube._offset = None
+
+    def _labels_fit(self, bands: int) -> bool:
+        """Whether the band labels still describe a raster with another number of bands.
+
+        One label per band goes on naming the first bands when a band is added. With two band
+        dimensions a band has a label from each, and one band more does not fit their grid.
+        """
+        return len(self._band_dim_names) == 1 and bands > self._band_dim_sizes[0]
+
+    @staticmethod
+    def _drop_band_dimensions(cube: NetCDFBase) -> None:
+        """Make `cube` a variable whose bands stand for no dimension."""
         cube._band_dim_name = None
         cube._band_dim_values = None
         cube._band_dim_names = ()
         cube._band_dim_values_map = {}
         cube._band_dim_sizes = ()
-        cube._variable_attrs = {}
-        cube._scale = None
-        cube._offset = None
+        cube._band_dim_time_attrs = {}
 
     @staticmethod
     def _track_band_dimensions(
@@ -12977,11 +13101,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             band_dims = []
 
         if not band_dims:
-            cube._band_dim_name = None
-            cube._band_dim_values = None
-            cube._band_dim_names = ()
-            cube._band_dim_values_map = {}
-            cube._band_dim_sizes = ()
+            NetCDFBase._drop_band_dimensions(cube)
             return
 
         cube._band_dim_names = tuple(d.GetName() for d in band_dims)

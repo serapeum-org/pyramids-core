@@ -903,6 +903,45 @@ class RasterBase(ABC):
         raster = self._raster if whole else self.raster
         return raster.GetRasterBand(i + 1)
 
+    def _read_whole_band(self, index: int, *, mask: bool = False) -> np.ndarray:
+        """Read one whole band at full size, or its GDAL mask.
+
+        A hook: a NetCDF variable whose rows or columns are stored the other way round overrides
+        it, because GDAL reads such a band slowly.
+
+        Args:
+            index: Band index (0-based).
+            mask: Read the mask band instead: 0 for a cell out of the domain, 255 for one in it.
+
+        Returns:
+            np.ndarray: The band, `(rows, columns)`.
+
+        Raises:
+            IndexError: If the index is negative or out of bounds.
+            RuntimeError: If the dataset has been closed.
+        """
+        band = self._iloc(index, whole=True)
+        return cast(np.ndarray, (band.GetMaskBand() if mask else band).ReadAsArray())
+
+    def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
+        """One band that a GDAL algorithm can read any part of, with the raster it is in.
+
+        A hook, for the same variables as `_read_whole_band`: GDAL cannot always read a part of
+        such a band, and an algorithm reads its band in parts.
+
+        Args:
+            index: Band index (0-based).
+
+        Returns:
+            tuple[gdal.Dataset, gdal.Band]: The raster and the band. Keep the raster for as long
+            as the band is used: the band does not outlive it.
+
+        Raises:
+            IndexError: If the index is negative or out of bounds.
+            RuntimeError: If the dataset has been closed.
+        """
+        return self.raster, self._iloc(index)
+
     @property
     def block_size(self) -> list[tuple[int, int]]:
         """Block Size.

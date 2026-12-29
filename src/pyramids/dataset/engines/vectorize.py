@@ -447,7 +447,7 @@ class _Vector(_Engine["Dataset"]):
     """
 
     def _band_to_polygon(self, band: int, col_name: str) -> GeoDataFrame:
-        gdal_band = self._ds.raster.GetRasterBand(band + 1)
+        _raster, gdal_band = self._ds._band_for_gdal(band)
         srs = sr_from_wkt(self._ds.crs)
 
         with _feature_ogr.scratch_layer(col_name, srs=srs) as (dst_ds, dst_layer):
@@ -554,7 +554,7 @@ class _Vector(_Engine["Dataset"]):
             raise ValueError("fixed_levels must contain at least one level.")
         validate_band_index(band, self._ds.band_count)
 
-        gdal_band = self._ds.raster.GetRasterBand(band + 1)
+        _raster, gdal_band = self._ds._band_for_gdal(band)
         srs = sr_from_wkt(self._ds.crs)
         geom_type = ogr.wkbPolygon if polygonize else ogr.wkbLineString
 
