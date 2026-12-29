@@ -235,6 +235,22 @@ pytest -m "not (viz or lazy or interop or ...)"  # drop every extras-gated test
 pytest -m "netcdf_lazy and not slow"            # compose with other markers
 ```
 
+## Fixtures and their GDAL sidecars
+
+GDAL keeps some things about a raster in a second file, `<raster>.aux.xml`: a colour table or an attribute table that
+the format cannot hold, but also statistics it computed while a test read the raster.
+
+- If your fixture needs its sidecar, commit both. git shows a new sidecar under `tests/data` as untracked. All other
+  `*.xml` files in the repository are ignored.
+- You do not have to clean up what the tests generate. `tests/_sidecars.py` removes the sidecars that a run added.
+- `tests/guards/test_fixture_sidecars.py` fails when a tracked raster has a sidecar that git does not track. Either it
+  was forgotten, or a run was killed before it could clean up. Then list the files, and delete them if none is yours:
+
+```bash
+git clean -n -- "tests/data/*.aux.xml"   # list
+git clean -f -- "tests/data/*.aux.xml"   # delete
+```
+
 ## Coverage
 
 The `main-package` job enforces a **88 % line + branch gate** (`--cov-fail-under=88`
