@@ -217,8 +217,9 @@ def test_one_that_cannot_be_copied_is_named(store, tmp_path, monkeypatch):
 
     monkeypatch.setattr(NetCDFBase, "_recreate_md_array", staticmethod(refuse))
     saved = tmp_path / "saved.nc"
+    nc = NetCDF.read_file(store)
     with pytest.warns(UserWarning, match="'gain'.*no such type"):
-        NetCDF.read_file(store).to_file(saved)
+        nc.to_file(saved)
     assert "site" in _scalars(saved)
 
 

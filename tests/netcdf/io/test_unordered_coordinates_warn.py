@@ -78,9 +78,12 @@ def test_a_store_in_memory_says_nothing():
     assert picked.get_variable("v").band_count == 3
 
 
+@pytest.mark.interop
 def test_from_xarray_warns_for_a_file_that_was_asked_for(tmp_path):
     """And not for the temporary one behind the store that it gives back without a path."""
-    xr = pytest.importorskip("xarray")
+    # The module is `core`, whose wheel jobs have no xarray; the marker keeps this out of them.
+    import xarray as xr
+
     cube = xr.Dataset(
         {"v": (("level", "y", "x"), np.ones((3, 2, 2)))},
         coords={"level": [3.0, 1.0, 2.0], "y": [1.0, 0.0], "x": [0.0, 1.0]},
