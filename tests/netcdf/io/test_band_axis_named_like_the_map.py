@@ -94,6 +94,22 @@ def test_the_attributes_that_the_caller_gives_are_kept(tmp_path):
     _check(NetCDF.read_file(tmp_path / "saved.nc"), "lat")
 
 
+def test_a_band_axis_without_labels(tmp_path):
+    """There is no array to take an attribute off."""
+    unlabelled = _built("lat").get_variable("v")
+    unlabelled._band_axes = unlabelled._band_axes.labelled({"lat": None})
+    store = NetCDF.from_array(
+        np.zeros((4, 5)),
+        geo_ref=GeoReference(geo=(30.0, 1.0, 0.0, 20.0, 0.0, -1.0), epsg=4326),
+        variable_name="other",
+    )
+    store.variables.set("v", unlabelled)
+    store.to_file(tmp_path / "saved.nc")
+    again = NetCDF.read_file(tmp_path / "saved.nc").get_variable("v")
+    np.testing.assert_array_equal(again.read_array(), VALUES)
+    assert again._band_dim_values_map == {"lat": None}
+
+
 def test_a_raster_axis_keeps_its_attributes(tmp_path):
     """A store on `(time, lat, lon)` has no other rows and columns than `lat` and `lon`."""
     _built("time", spatial_names=("lat", "lon")).to_file(tmp_path / "saved.nc")

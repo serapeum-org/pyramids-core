@@ -252,6 +252,37 @@ def test_a_part_of_a_band_is_that_of_the_band_as_drawn(
     assert not variable._md_view_materialized, "the variable was copied into memory"
 
 
+def test_the_tiles_of_a_variable_with_one_band(tmp_path, reversed_axes):
+    """A tile of a raster with one band has no band axis."""
+    tiles = []
+    for axes in (reversed_axes, ()):
+        path = tmp_path / f"{len(axes)}.nc"
+        store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        root = store.GetRootGroup()
+        number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        values = np.arange(48.0).reshape(6, 8)
+        dims = []
+        for name, unit, stop in (
+            ("lat", "degrees_north", 6),
+            ("lon", "degrees_east", 8),
+        ):
+            axis = np.arange(stop, dtype="float64")
+            # Rows run from north to south on the map, and columns from west to east.
+            flip = (name == "lat") != (name in axes)
+            dims.append(root.CreateDimension(name, None, None, stop))
+            array = root.CreateMDArray(name, [dims[-1]], number)
+            array.SetUnit(unit)
+            array.Write(np.ascontiguousarray(axis[::-1] if flip else axis))
+            if name in axes:
+                values = np.flip(values, len(dims) - 1)
+        root.CreateMDArray("v", dims, number).Write(np.ascontiguousarray(values))
+        del array, dims, root, store
+        tiles.append(list(NetCDF.read_file(path).get_variable("v").io.get_tile(4)))
+    assert [tile.shape for tile in tiles[0]] == [(4, 4), (4, 4), (2, 4), (2, 4)]
+    for tile, drawn in zip(*tiles, strict=True):
+        np.testing.assert_array_equal(tile, drawn)
+
+
 def test_the_file_is_opened_once_and_no_other_view_of_it_is_built(
     tmp_path, monkeypatch
 ):
@@ -332,4 +363,6 @@ def test_the_view_serves_when_the_array_does_not(tmp_path, monkeypatch, why):
 
         monkeypatch.setattr(gdal.MDArray, "ReadAsArray", refusing)
     assert variable._stored_plane(0) is None
+    part = variable._part_reader(0)(0, 0, COLUMNS, ROWS)
+    np.testing.assert_array_equal(part, expected[0])
     np.testing.assert_array_equal(variable.read_array(), expected)

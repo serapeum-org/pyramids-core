@@ -16,7 +16,7 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.netcdf._mdim import open_mdarray
-from pyramids.netcdf.cf import detect_axis, write_single_attr
+from pyramids.netcdf.cf import detect_axis
 from pyramids.netcdf.utils import read_cf_attributes
 
 _ROLE_OF_TYPE = {gdal.DIM_TYPE_HORIZONTAL_X: "X", gdal.DIM_TYPE_HORIZONTAL_Y: "Y"}
@@ -238,12 +238,10 @@ def restore_coordinate_attributes(
         if array is None:
             continue
         written = read_cf_attributes(array)
-        for key in _DRIVER_ATTRIBUTES:
-            if written.get(key) == wanted.get(key):
-                continue
+        # What the store has itself is as it was: the driver writes no attribute that is there.
+        added = [key for key in _DRIVER_ATTRIBUTES if key in written.keys() - wanted]
+        for key in added:
             if key == "units":
-                array.SetUnit(str(wanted.get(key, "")))
-            elif key in wanted:
-                write_single_attr(array, key, wanted[key], overwrite=True)
+                array.SetUnit("")
             else:
                 array.DeleteAttribute(key)
