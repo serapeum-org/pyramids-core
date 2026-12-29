@@ -2239,7 +2239,7 @@ class DatasetCollection(CFHistoryMixin):
           `values=` (write-side: rebuilds the list with
           `Dataset.from_array(...)` per slice).
         * Per-timestep ops: `crop`, `to_crs`, `align`,
-          `apply`, `overlay`, `to_file`, `to_cog_stack`.
+          `apply`, `clip`, `to_file`.
           Each loops the handles via `_apply_operator` and
           produces a new collection wrapping the per-timestep
           results.
@@ -2462,7 +2462,7 @@ class DatasetCollection(CFHistoryMixin):
 
     @property
     def io(self) -> _ColIO:
-        """Stack I/O engine: to_file/to_zarr/to_cog_stack/to_netcdf/close (``dc.io``)."""
+        """Stack I/O engine: to_file/to_zarr/to_netcdf/close (`dc.io`)."""
         return _ColIO(self)
 
     @property
@@ -3594,7 +3594,7 @@ class DatasetCollection(CFHistoryMixin):
         are stacked directly over the time axis (see :meth:`_in_memory_cube`), so
         `resample` and the grouped reducers work without a file or Zarr store. The
         `to_zarr` / `to_kerchunk` export methods still require a file-backed collection
-        (`to_cog_stack` does not — it iterates the per-timestep datasets).
+        (`to_file` does not — it iterates the per-timestep datasets).
 
         Returns:
             dask.array.Array: The lazy `(T, B, R, C)` cube.
@@ -5767,11 +5767,11 @@ class DatasetCollection(CFHistoryMixin):
         """Write every timestep of the collection to disk, one file per step.
 
         Each timestep is streamed straight to its output file via
-        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL ``CreateCopy`` makes no extra full
+        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL `CreateCopy` makes no extra full
         copy: a file-backed slice is read block-by-block (peak ~one block, never
         a whole scene), and an already-in-memory slice is copied once by
-        ``CreateCopy`` instead of three times by the old
-        ``read_array()`` + ``_mem_dataset_from_array()`` round-trip. Either way
+        `CreateCopy` instead of three times by the old
+        `read_array()` + `_mem_dataset_from_array()` round-trip. Either way
         the per-timestep handle is not repointed at the output. (The one
         exception: a NetCDF variable-subset slice is materialized in place by
         the write path before the copy — a full in-memory read GDAL requires to
@@ -5781,8 +5781,8 @@ class DatasetCollection(CFHistoryMixin):
 
         Args:
             path (str | Path | list[str | Path]):
-                A single directory — the timesteps are written as ``0.<ext>`` …
-                ``<N-1>.<ext>`` and the directory is created if missing — or an
+                A single directory — the timesteps are written as `0.<ext>` …
+                `<N-1>.<ext>` and the directory is created if missing — or an
                 explicit list of one path per timestep.
             driver (str):
                 Output driver, given either as a catalog key (`"geotiff"`
@@ -5803,7 +5803,7 @@ class DatasetCollection(CFHistoryMixin):
                 accepted there, where it has nothing to name.
             band (int):
                 Band index to write; used only by single-band drivers such as
-                ``"ascii"`` and ignored by GeoTIFF (which writes every band).
+                `"ascii"` and ignored by GeoTIFF (which writes every band).
                 Must be 0 with `driver="cog"` (a COG writes all bands).
                 Default is 0.
             pattern (str, optional, keyword-only):
@@ -5834,7 +5834,7 @@ class DatasetCollection(CFHistoryMixin):
             list[Path]: The written file paths, in timestep order.
 
         Raises:
-            ValueError: ``path`` is a list whose length differs from
+            ValueError: `path` is a list whose length differs from
                 :attr:`time_length`; `driver="cog"` with a non-zero `band`;
                 or a `{t}` placeholder in `pattern`.
             TypeError: `**driver_options` were passed with a non-COG driver.
@@ -5899,7 +5899,7 @@ class DatasetCollection(CFHistoryMixin):
               ['0.tif', '1.tif']
 
               ```
-            - Write each timestep as a Cloud Optimized GeoTIFF with ``driver="cog"``:
+            - Write each timestep as a Cloud Optimized GeoTIFF with `driver="cog"`:
 
               ```python
               >>> import tempfile
@@ -5915,9 +5915,6 @@ class DatasetCollection(CFHistoryMixin):
               ['0.tif', '1.tif']
 
               ```
-
-        See Also:
-            DatasetCollection.to_cog_stack: Deprecated; use ``to_file(..., driver="cog")``.
         """
         # Accept a GDAL short name ("GTiff") as well as a catalog key ("geotiff"), as the
         # scalar writer does; "cog"/"COG" resolve to the COG route via `_resolve_stack_targets`.
@@ -6073,11 +6070,10 @@ class DatasetCollection(CFHistoryMixin):
     ) -> list[Path]:
         """Write each timestep's slice to its target, returning the paths written.
 
-        The shared per-timestep loop behind `to_file` and `to_cog_stack`: for each timestep
-        `i`, hand the slice `iloc(i)` and its target `Path` to `writer`, then collect the
-        target. With `overwrite=False` an existing target raises `FileExistsError` before the
-        write; `to_file` passes `overwrite=True` (it always replaces) and ignores the return,
-        while `to_cog_stack` returns the collected paths.
+        The per-timestep loop behind `to_file`: for each timestep `i`, hand the slice `iloc(i)`
+        and its target `Path` to `writer`, then collect the target. With `overwrite=False` an
+        existing target raises `FileExistsError` before the write. `to_file` passes its own
+        `overwrite` on, and returns the collected paths.
 
         Args:
             targets: One output path per timestep, in order; its length is the cube's
