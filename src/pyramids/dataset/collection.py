@@ -2239,10 +2239,11 @@ class DatasetCollection(CFHistoryMixin):
           `values=` (write-side: rebuilds the list with
           `Dataset.from_array(...)` per slice).
         * Per-timestep ops: `crop`, `to_crs`, `align`,
-          `apply`, `clip`, `to_file`.
+          `apply`, `clip`.
           Each loops the handles via `_apply_operator` and
           produces a new collection wrapping the per-timestep
-          results.
+          results. `to_file` loops them too, writes one file
+          per timestep and returns the paths.
         * Visualisation: `plot` materialises the cube on demand
           via `np.stack([ds.io.read_array() for ds in datasets])`.
 
