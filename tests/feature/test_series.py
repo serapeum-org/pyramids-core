@@ -9,6 +9,7 @@ which is precisely the defect class the constructor invariants exist to catch.
 import geopandas as gpd
 import numpy as np
 import pytest
+from pyproj import CRS
 from shapely.geometry import LineString
 
 from pyramids.base.vertical import LayerCoordinate
@@ -275,6 +276,38 @@ class TestTheConstructorRefusesMeaninglessStates:
         sections = _sections(crs=3857)
         with pytest.raises(ValueError, match="(?i)crs"):
             _dataset(cross_sections=sections)
+
+    def test_two_crss_without_a_code_disagree(self):
+        """That neither has a code does not make them one CRS."""
+        here, there = (
+            CRS.from_proj4(f"+proj=tmerc +lat_0=10 +lon_0={east} +ellps=GRS80 +units=m")
+            for east in (20, 21)
+        )
+        assert here.to_epsg() is there.to_epsg() is None
+        groups = {"stations": _stations(here), "cross_sections": _sections(there)}
+        with pytest.raises(ValueError, match="CRSs disagree"):
+            _dataset(**groups, crs_wkt=None)
+
+    def test_a_crs_in_the_text_of_esri_agrees_with_itself(self):
+        """The CRS of a shapefile has a code as read, and none in the WKT written from it."""
+        esri = CRS.from_wkt(CRS.from_epsg(20016).to_wkt("WKT1_ESRI"))
+        assert (esri.to_epsg(), CRS.from_wkt(esri.to_wkt()).to_epsg()) == (20016, None)
+        groups = {"stations": _stations(esri), "cross_sections": _sections(esri)}
+        dataset = _dataset(**groups, crs_wkt=esri.to_wkt())
+        assert dataset.stations.crs == dataset.cross_sections.crs == esri
+        assert dataset.epsg == 20016
+
+    def test_two_spellings_of_a_code_agree(self):
+        """ESRI has the easting first and EPSG the northing, and both are the code 20016."""
+        esri = CRS.from_epsg(20016).to_wkt("WKT1_ESRI")
+        groups = {"stations": _stations(20016), "cross_sections": _sections(esri)}
+        assert _dataset(**groups, crs_wkt=esri).stations.crs.to_epsg() == 20016
+
+    def test_two_spellings_of_a_code_still_agree_after_a_selection(self):
+        """A selection builds a new dataset from the stored WKT, which has lost the code."""
+        esri = CRS.from_wkt(CRS.from_epsg(20016).to_wkt("WKT1_ESRI"))
+        groups = {"stations": _stations(esri), "cross_sections": _sections(20016)}
+        assert _dataset(**groups, crs_wkt=None).isel(axis=[0]).epsg == 20016
 
     def test_a_group_without_a_name_column_is_refused(self):
         """Names are part of the model -- selection by name is the headline capability.

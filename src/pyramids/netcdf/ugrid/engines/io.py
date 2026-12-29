@@ -32,6 +32,7 @@ from pandas import DataFrame
 from pyramids.base._bbox import Bbox
 from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._option_objects import resolve_options
+from pyramids.base.crs import crs_spec
 from pyramids.dataset._stac import mesh_to_stac_item
 from pyramids.dataset.stac_options import ItemAsset, ItemTime
 from pyramids.netcdf.ugrid import interop_xarray as _interop
@@ -215,50 +216,53 @@ class _MeshIO(_MeshEngine):
     ) -> None:
         """Write the dataset to a file.
 
-        Writes UGRID-compliant NetCDFBase by default: a topology variable, node coordinates,
+        Writes UGRID-compliant NetCDF by default: a topology variable, node coordinates,
         connectivity arrays, face/edge centres, data variables, and global attributes following
         the UGRID convention.
 
-        With ``driver``, writes through a registered third-party driver instead — 2DM, Selafin,
+        With `driver`, writes through a registered third-party driver instead — 2DM, Selafin,
         PLY and others are writable. The output format is never inferred from the suffix, so
-        ``to_file("mesh.slf")`` still writes NetCDF; name the driver to change that.
+        `to_file("mesh.slf")` still writes NetCDF; name the driver to change that.
 
         Args:
             path: Output file path.
             driver: Name of a registered **mesh** driver to write with, as declared by the
                 plugin providing it (see :func:`~pyramids.netcdf.ugrid.mesh_drivers`) — not a
-                GDAL driver short name, which is what ``driver`` means elsewhere in pyramids.
-                ``None`` (the default) writes UGRID NetCDF through the built-in writer, and
-                the output format is never inferred from ``path``'s suffix.
+                GDAL driver short name, which is what `driver` means elsewhere in pyramids.
+                `None` (the default) writes UGRID NetCDF through the built-in writer, and
+                the output format is never inferred from `path`'s suffix.
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
-                alongside a 1D discretisation, so the ``network1d`` branch layer and the
-                ``mesh1d`` discretisation land in one file with the ``coordinate_space`` link
+                alongside a 1D discretisation, so the `network1d` branch layer and the
+                `mesh1d` discretisation land in one file with the `coordinate_space` link
                 (issue #1739). Valid only for a 1D dataset. It is also accepted alongside a
-                ``driver`` naming the built-in writer (``"ugrid"`` or ``"netcdf"``, recognised
-                after ``.strip().lower()``, so a padded or differently cased spelling counts) --
+                `driver` naming the built-in writer (`"ugrid"` or `"netcdf"`, recognised
+                after `.strip().lower()`, so a padded or differently cased spelling counts) --
                 that name *is* this writer, so there is no contradiction to refuse. Only a
-                third-party ``driver``, which owns its own serialisation, is refused one
+                third-party `driver`, which owns its own serialisation, is refused one
                 (issue #1752).
 
-                An explicit value wins; ``None`` (the default) falls back to the network the
-                dataset itself carries, so ``None`` no longer means "write the discretisation
-                alone" -- calling this with no ``network`` on a dataset whose
+                An explicit value wins; `None` (the default) falls back to the network the
+                dataset itself carries, so `None` no longer means "write the discretisation
+                alone" -- calling this with no `network` on a dataset whose
                 :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is set emits both
                 topologies (issue #1752). :meth:`to_bytes` resolves it identically.
             **options: Format-specific settings for the driver, passed through uninterpreted
                 (for example Selafin endianness, or PLY ascii versus binary). The built-in
-                writer takes none, so passing any raises ``TypeError`` rather than dropping
-                them silently -- both without a ``driver`` and with one naming that same
-                writer (``"ugrid"`` / ``"netcdf"``).
+                writer takes none, so passing any raises `TypeError` rather than dropping
+                them silently -- both without a `driver` and with one naming that same
+                writer (`"ugrid"` / `"netcdf"`).
 
         Raises:
-            DriverNotExistError: If ``driver`` names a driver that is not installed.
+            DriverNotExistError: If `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: If the named driver cannot write a mesh.
-            TypeError: If ``options`` are given without a ``driver``; if ``network`` is paired
-                with a ``driver`` naming a third-party driver instead of the built-in writer; or
+            TypeError: If `options` are given without a `driver`; if `network` is paired
+                with a `driver` naming a third-party driver instead of the built-in writer; or
                 if a network -- passed here or carried on the dataset -- is paired with a mesh
                 that is not 1D. The latter two are raised before the output is opened, so a
                 refused write leaves no file behind.
+            ValueError: If the built-in writer gets a mesh without nodes, such as the result of a
+                crop that misses the mesh; a variable without time steps or layers; or variables
+                that do not share one number of time steps. No file is created.
         """
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
@@ -266,26 +270,27 @@ class _MeshIO(_MeshEngine):
         """Serialise the dataset to an in-memory UGRID NetCDF buffer.
 
         Writes through a temporary file because GDAL's NetCDF driver
-        does not support ``/vsimem/`` for multidimensional creation.
+        does not support `/vsimem/` for multidimensional creation.
 
         The in-memory counterpart of :meth:`to_file`, which it takes literally: there is no
-        ``network`` argument here, but the branch layer the dataset carries on
+        `network` argument here, but the branch layer the dataset carries on
         :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is resolved by the same rule
-        ``to_file`` applies to its ``network=None`` default, so the two serialisers of one
+        `to_file` applies to its `network=None` default, so the two serialisers of one
         dataset emit the same topologies -- a 1D dataset carrying a network yields a buffer
-        holding both ``network1d`` and ``mesh1d`` (issue #1752).
+        holding both `network1d` and `mesh1d` (issue #1752).
 
         Returns:
             bytes: The NetCDF file content, suitable for writing to
                 cloud storage or embedding in a response payload.
 
         Raises:
-            TypeError: The dataset carries a ``network`` while its mesh is not 1D. Raised
-                before anything is written, by the resolution ``to_file`` shares, so the
+            TypeError: The dataset carries a `network` while its mesh is not 1D. Raised
+                before anything is written, by the resolution `to_file` shares, so the
                 refusal reads identically whichever serialiser was called.
+            ValueError: The dataset cannot be written, for the reasons `to_file` gives.
 
         See Also:
-            to_file: Write directly to a file on disk, and the ``network=`` override of what
+            to_file: Write directly to a file on disk, and the `network=` override of what
                 this resolves implicitly.
             read_file: Class method that reads from a file path or
                 byte buffer.
@@ -583,19 +588,19 @@ class _MeshIO(_MeshEngine):
         co-registered with it.
 
         Args:
-            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDFBase``).
-            variable_name: The variable to interpolate, or ``None`` for the only one.
-            method: ``"nearest"``, ``"linear"`` or ``"idw"``. Defaults to ``"nearest"``.
+            reference: The raster whose grid to match (a pyramids `Dataset` / `NetCDFBase`).
+            variable_name: The variable to interpolate, or `None` for the only one.
+            method: `"nearest"`, `"linear"` or `"idw"`. Defaults to `"nearest"`.
             nodata: The value for cells the mesh does not cover.
-            max_distance: How far a ``"nearest"`` / ``"idw"`` sample may reach. ``None`` uses
-                twice the longer of the reference's two cell edges. Defaults to ``None``.
+            max_distance: How far a `"nearest"` / `"idw"` sample may reach. `None` uses
+                twice the longer of the reference's two cell edges. Defaults to `None`.
 
         Returns:
-            Dataset: A raster on ``reference``'s grid.
+            Dataset: A raster on `reference`'s grid.
 
         Raises:
-            ValueError: An unknown ``method``, or the mesh declares an EPSG while
-                ``reference`` declares no CRS to reproject into.
+            ValueError: An unknown `method`, or the mesh declares a CRS while `reference`
+                declares none to reproject into.
         """
         # Rasterising samples the face field onto a grid; a 1D mesh has no faces (#1652).
         mesh = self._ds._require_mesh2d(
@@ -609,7 +614,7 @@ class _MeshIO(_MeshEngine):
             location=var.location,
             method=method,
             nodata=nodata,
-            source_epsg=self._ds.epsg,
+            source_epsg=crs_spec(self._ds.epsg, self._ds.crs_wkt),
             max_distance=max_distance,
         )
 

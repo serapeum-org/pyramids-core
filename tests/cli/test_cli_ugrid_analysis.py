@@ -18,7 +18,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from pyproj import Geod
+from pyproj import CRS, Geod
 from shapely.geometry import Point, Polygon
 
 from pyramids._cli_groups import add_group
@@ -32,6 +32,10 @@ pytestmark = pytest.mark.core
 _NODE_X = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
 _NODE_Y = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
 _FACES = np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5]])
+#: A projected CRS in metres that EPSG has no code for.
+_NO_CODE = CRS.from_proj4(
+    "+proj=tmerc +lat_0=10 +lon_0=20 +k=1 +x_0=500000 +y_0=0 +ellps=GRS80 +units=m"
+).to_wkt()
 
 
 def _build(values, *, nodata=None):
@@ -419,6 +423,23 @@ class TestSummaries:
             ["mesh", "analysis", "zonal-stats", geo_mesh, zones, "--var", "v", "--json"]
         )
         assert rc == 0
+
+    def test_zones_reach_a_mesh_whose_crs_has_no_code(
+        self, ramp_file, tmp_path, capsys
+    ):
+        """The zones are reprojected to the CRS of the mesh, not to its EPSG code."""
+        mesh = MeshDataset.read_file(ramp_file)
+        mesh.spatial.set_crs(crs=_NO_CODE)
+        assert mesh.epsg is None
+        path = str(tmp_path / "custom.nc")
+        mesh.io.to_file(path)
+        zones = str(tmp_path / "zones.gpkg")
+        strip = Polygon([(-1, -1), (6, -1), (6, 2), (-1, 2)])
+        frame = gpd.GeoDataFrame(geometry=[strip], crs=_NO_CODE).to_crs(4326)
+        frame.to_file(zones, driver="GPKG")
+        argv = ["mesh", "analysis", "zonal-stats", path, zones, "--var", "v", "--json"]
+        assert _run(argv) == 0
+        assert json.loads(capsys.readouterr().out)[0]["mean"] == pytest.approx(2.5)
 
     def test_histogram_prints_records_as_text(self, ramp_file, capsys):
         """Without --json or --output the records print one per line."""
@@ -1212,6 +1233,22 @@ class TestReducerParity:
         assert np.allclose(values, 0.0), (
             f"self-subtraction should be zero, got {values}"
         )
+
+    def test_a_gauge_reaches_a_mesh_whose_crs_has_no_code(self, tmp_path):
+        """The gauge in degrees is read in the face it lies in."""
+        mesh = MeshDataset.read_file(self._temporal_file(tmp_path))
+        mesh.spatial.set_crs(crs=_NO_CODE)
+        path = str(tmp_path / "custom.nc")
+        mesh.io.to_file(path)
+        gauge = gpd.GeoDataFrame(
+            {"name": ["p0"]}, geometry=[Point(1, 0.3)], crs=_NO_CODE
+        )
+        points = str(tmp_path / "gauge.gpkg")
+        gauge.to_crs(4326).to_file(points, driver="GPKG")
+        out = str(tmp_path / "series.csv")
+        argv = ["mesh", "analysis", "extract-series", path, out, "--var", "v"]
+        assert _run([*argv, "--features", points]) == 0
+        assert pd.read_csv(out)["v"].tolist() == [1.0, 5.0]
 
     def test_extract_series_writes_csv(self, tmp_path):
         """extract-series reads a temporal variable at a point feature into a CSV."""

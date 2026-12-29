@@ -22,10 +22,13 @@ is what this file pins:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from pyproj import CRS as PyProjCRS
 
+from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.interop_xarray import (
     from_xarray,
@@ -38,6 +41,8 @@ from pyramids.netcdf.ugrid.models import MeshVariable
 xr = pytest.importorskip("xarray")
 
 pytestmark = pytest.mark.interop
+
+DFLOWFM = Path(__file__).parents[2] / "data" / "netcdf" / "ugrid" / "ugrid.nc"
 
 NODE_X = np.array([0.0, 1.0, 1.0, 0.0])
 NODE_Y = np.array([0.0, 0.0, 1.0, 1.0])
@@ -226,3 +231,60 @@ class TestCrsReadersTolerateBadInput:
             read_crs_wkt(self._with_crs_attrs({"crs_wkt": "not a wkt at all"}))
             == "not a wkt at all"
         )
+
+
+class TestCrsOfAnotherWriter:
+    """A dataset that `to_xarray` did not make can keep its CRS elsewhere (#2119)."""
+
+    @staticmethod
+    def _declaring(name: str, attrs: dict) -> object:
+        """The unit square with its CRS on the variable `name`."""
+        return to_xarray(_mesh(), {}).assign({name: xr.DataArray(0, attrs=attrs)})
+
+    @pytest.mark.parametrize(
+        "name", ["projected_coordinate_system", "crs", "spatial_ref"]
+    )
+    @pytest.mark.parametrize(
+        "attrs",
+        [
+            {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()},
+            {"grid_mapping_name": "Unknown projected", "epsg": np.int32(28992)},
+        ],
+        ids=["wkt", "code"],
+    )
+    def test_the_crs_is_found_as_in_a_file(self, name, attrs):
+        """The names and the attributes are the ones `read_file` looks at."""
+        ds = self._declaring(name, attrs)
+        assert MeshDataset.from_xarray(ds).epsg == 28992
+        assert from_xarray(ds)[0].crs.to_epsg() == 28992
+
+    @pytest.mark.parametrize("decode_coords", ["coordinates", "all"])
+    def test_the_crs_the_nodes_name_goes_first(self, decode_coords):
+        """As in `read_file`. With "all", xarray keeps the names in the encoding."""
+        utm = {"crs_wkt": PyProjCRS.from_epsg(32631).to_wkt()}
+        other = {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()}
+        ds = self._declaring("utm", utm).assign(crs=xr.DataArray(0, attrs=other))
+        ds["mesh2d_node_x"].attrs["grid_mapping"] = "utm"
+        opened = xr.decode_cf(ds, decode_coords=decode_coords)
+        back = MeshDataset.from_xarray(opened)
+        assert back.epsg == back.mesh.crs.to_epsg() == 32631
+        np.testing.assert_array_equal(back.mesh.node_x, NODE_X)
+
+    @pytest.mark.parametrize("name", ["missing", "mesh2d_node_y"])
+    def test_a_name_that_leads_nowhere_is_passed_over(self, name):
+        """The file can still declare its CRS in the usual place."""
+        attrs = {"crs_wkt": PyProjCRS.from_epsg(28992).to_wkt()}
+        ds = self._declaring("crs", attrs)
+        ds["mesh2d_node_x"].attrs["grid_mapping"] = name
+        assert MeshDataset.from_xarray(ds).epsg == 28992
+
+    def test_a_dataset_that_is_no_mesh(self):
+        """`read_crs_wkt` still finds the declared CRS, as it needs no node coordinates for it."""
+        wkt = PyProjCRS.from_epsg(28992).to_wkt()
+        crs = xr.DataArray(0, attrs={"crs_wkt": wkt})
+        assert read_crs_wkt(xr.Dataset({"crs": crs})) == wkt
+
+    def test_a_dflowfm_file(self):
+        """The same file gives the same CRS through xarray as through `read_file`."""
+        with xr.open_dataset(DFLOWFM) as ds:
+            assert MeshDataset.from_xarray(ds).epsg == 28992

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import uuid
 
+import geopandas as gpd
 import numpy as np
 import pytest
 from osgeo import gdal, osr
 from pyproj import CRS, Transformer
 from pyproj.exceptions import CRSError as PyprojCRSError
+from shapely.geometry import Point
 
 import pyramids.base.crs as crs_module
 from pyramids.base._errors import CRSError
@@ -25,6 +27,7 @@ from pyramids.base.crs import (
     reproject_coordinates,
     sr_from_epsg,
     sr_from_user_input,
+    stamp_crs,
 )
 from pyramids.dataset import Dataset
 
@@ -754,6 +757,47 @@ class TestCrsSpecResolvability:
             The pre-existing contract must survive the resolvability change.
         """
         assert crs_spec(None, "") is None
+
+
+class TestStampCrs:
+    """`stamp_crs` is how an exported frame gets its CRS, for a raster and for a mesh."""
+
+    @staticmethod
+    def _frame() -> gpd.GeoDataFrame:
+        """A frame with one point and no CRS."""
+        return gpd.GeoDataFrame(geometry=[Point(0, 0)])
+
+    @pytest.mark.parametrize(
+        "crs",
+        [28992, "EPSG:28992", CRS.from_epsg(28992).to_wkt(), CRS.from_epsg(28992)],
+        ids=["code", "authority", "wkt", "object"],
+    )
+    def test_any_form_is_taken(self, crs):
+        """The frame itself gets the CRS, so the caller keeps the frame it has."""
+        frame = self._frame()
+        assert stamp_crs(frame, crs) is None
+        assert frame.crs == CRS.from_epsg(28992)
+
+    def test_an_object_is_stamped_as_it_is(self):
+        """An ESRI definition keeps its own axis order; its code would swap the two axes."""
+        esri = CRS.from_wkt(CRS.from_epsg(20016).to_wkt("WKT1_ESRI"))
+        frame = self._frame()
+        stamp_crs(frame, esri)
+        assert frame.crs == esri != CRS.from_epsg(esri.to_epsg())
+
+    def test_no_crs_leaves_the_frame_without_one(self):
+        """`None` says there is no CRS, which is not an error."""
+        frame = self._frame()
+        stamp_crs(frame, None)
+        assert frame.crs is None
+
+    def test_a_code_only_gdal_knows(self, skew_code):
+        """geopandas alone refuses such a code, because pyproj cannot look it up."""
+        frame = self._frame()
+        with pytest.raises(PyprojCRSError):
+            frame.set_crs(skew_code)
+        stamp_crs(frame, skew_code)
+        assert frame.crs == crs_from_user_input(skew_code)
 
 
 class TestIntegerCode:

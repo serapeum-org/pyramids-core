@@ -29,6 +29,7 @@ from scipy.spatial import cKDTree
 
 from pyramids.base._bbox import Bbox
 from pyramids.base._errors import NoMeshTopologyError
+from pyramids.base.crs import stamp_crs
 from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
@@ -1016,8 +1017,7 @@ class Mesh1d(MeshBase):
         else:
             raise ValueError(f"location must be 'edge' or 'node', got {location!r}.")
         gdf = gpd.GeoDataFrame(geometry=geometries)
-        if self._crs is not None:
-            gdf = gdf.set_crs(self._crs)
+        stamp_crs(gdf, self._crs)
         return gdf
 
     @classmethod

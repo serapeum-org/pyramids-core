@@ -10,7 +10,7 @@ Depends on:
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any, cast
 
@@ -430,7 +430,7 @@ def _parse_single_topology(
                 if isinstance(location, str):
                     data_variables[var_name] = location
 
-        crs_wkt = _detect_crs(scan, node_x_var, by_code=topo_dim == 1)
+        crs_wkt = _detect_crs(scan, node_x_var)
 
         result = MeshTopologyInfo(
             mesh_name=mesh_name,
@@ -456,7 +456,7 @@ def _parse_single_topology(
 
 
 def _crs_wkt_from_grid_mapping_attrs(
-    crs_attrs: dict, by_code: bool = False
+    crs_attrs: Mapping[str, Any],
 ) -> tuple[bool, str | None]:
     """Resolve a CRS WKT from a candidate CRS / grid-mapping variable's attributes.
 
@@ -466,10 +466,11 @@ def _crs_wkt_from_grid_mapping_attrs(
     `None`. `matched` is `False` when the variable has no CRS signal, so the caller
     should keep scanning further candidates.
 
+    Where the name is no projection, the `epsg` attribute is used. D-Flow FM gives its projected
+    CRS that way, beside the name "Unknown projected", and not always a WKT as well.
+
     Args:
         crs_attrs: Attributes of a candidate CRS / grid-mapping variable.
-        by_code: Whether to take the `epsg` attribute where the name cannot be converted. D-Flow FM
-            gives its projected CRS that way, beside the name "Unknown projected".
 
     Returns:
         tuple: `(matched, wkt)` as described above.
@@ -480,9 +481,9 @@ def _crs_wkt_from_grid_mapping_attrs(
     gmn = crs_attrs.get("grid_mapping_name")
     if isinstance(gmn, str):
         try:
-            return True, grid_mapping_to_srs(gmn, crs_attrs).ExportToWkt()
+            return True, grid_mapping_to_srs(gmn, dict(crs_attrs)).ExportToWkt()
         except (ValueError, RuntimeError):
-            return True, _wkt_of_code(crs_attrs.get("epsg")) if by_code else None
+            return True, _wkt_of_code(crs_attrs.get("epsg"))
     return False, None
 
 
@@ -494,42 +495,72 @@ def _wkt_of_code(code: Any) -> str | None:
     return result
 
 
-def _detect_crs(
-    scan: _MeshArrayScan, node_x_var: str, by_code: bool = False
+def declared_crs_wkt(
+    attributes_of: Callable[[str], Mapping[str, Any]],
 ) -> str | None:
-    """Detect CRS from node coordinate spatial reference or grid_mapping variable.
+    """The CRS that a file declares on one of its variables, as WKT.
 
-    Tries multiple strategies:
-    1. Spatial reference on node coordinate variable.
-    2. projected_coordinate_system / crs / spatial_ref variable with crs_wkt.
-    3. Grid mapping variable with grid_mapping_name (uses cf.grid_mapping_to_srs), or
-       with an epsg code if that name is no projection.
+    Looks at the variables `projected_coordinate_system`, `crs` and `spatial_ref`, in that order.
+    The first one that says anything about a CRS decides, also when that cannot be converted. One
+    that says nothing is passed over, so an empty placeholder does not hide a real CRS behind it.
+
+    Args:
+        attributes_of: Answers the attributes of a variable by its name, and an empty mapping for a
+            name the file does not have.
+
+    Returns:
+        str | None: The WKT, or `None` when no variable declares a CRS that can be used.
+
+    Examples:
+        - D-Flow FM names no projection, and gives the EPSG code beside it:
+            ```python
+            >>> from pyramids.base.crs import epsg_from_wkt
+            >>> from pyramids.netcdf.ugrid.io import declared_crs_wkt
+            >>> file = {
+            ...     "projected_coordinate_system": {
+            ...         "grid_mapping_name": "Unknown projected",
+            ...         "epsg": 28992,
+            ...     }
+            ... }
+            >>> epsg_from_wkt(declared_crs_wkt(lambda name: file.get(name, {})))
+            28992
+
+            ```
+        - It writes the code 0 when the model has no CRS:
+            ```python
+            >>> from pyramids.netcdf.ugrid.io import declared_crs_wkt
+            >>> file = {"crs": {"grid_mapping_name": "Unknown projected", "epsg": 0}}
+            >>> print(declared_crs_wkt(lambda name: file.get(name, {})))
+            None
+
+            ```
+    """
+    wkt = None
+    for name in ("projected_coordinate_system", "crs", "spatial_ref"):
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attributes_of(name))
+        if matched:
+            break
+    return wkt
+
+
+def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
+    """Detect the CRS of a mesh from its node coordinates, or from what the file declares.
 
     Args:
         scan: One-pass scan of the root group's arrays and their attributes.
         node_x_var: Name of the node x-coordinate variable.
-        by_code: As in :func:`_crs_wkt_from_grid_mapping_attrs`. Asked for a 1D mesh only: a 2D
-            one has always been read without that CRS, and results would change with it.
 
     Returns:
-        CRS WKT string, or None if no CRS can be determined.
+        str | None: The WKT of the spatial reference GDAL gives the node x-coordinate, else the
+            one of :func:`declared_crs_wkt`, else `None`.
     """
     node_x_arr = scan.open(node_x_var)
-    if node_x_arr is not None:
-        srs = node_x_arr.GetSpatialRef()
-        if srs is not None:
-            return cast("str", srs.ExportToWkt())
-
-    for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
-        crs_arr = scan.open(candidate)
-        if crs_arr is None:
-            continue
-        attrs = _read_attributes(crs_arr)
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code)
-        if matched:
-            return wkt
-
-    return None
+    srs = None if node_x_arr is None else node_x_arr.GetSpatialRef()
+    if srs is None:
+        result = declared_crs_wkt(scan.attrs_of)
+    else:
+        result = cast("str", srs.ExportToWkt())
+    return result
 
 
 def _get_or_create_dimension(rg: gdal.Group, name: str, size: int) -> Any:
@@ -1471,39 +1502,22 @@ def _dimension_list(
 def _network_crs_wkt(rg: gdal.Group) -> str | None:
     """Resolve the CRS WKT a branch layer's file declares, or `None` when it declares none.
 
-    :func:`write_ugrid_network1d` emits the grid mapping through :func:`_write_crs_variable`, as
-    a variable named `crs` carrying `crs_wkt` / `spatial_ref`. Scans the same candidate
-    names :func:`_detect_crs` scans, in that same order -- `projected_coordinate_system`,
-    `crs`, `spatial_ref` -- and resolves each through
-    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF `grid_mapping_name` is honoured too
-    rather than only a stored WKT (issue #1752), and the `epsg` code of D-Flow FM (issue #2099).
-
-    The first candidate that carries a CRS signal decides the answer and ends the scan; a
-    candidate carrying none is skipped rather than ending it, so a signal-less placeholder ahead
-    of a real grid mapping does not hide it.
+    This is :func:`declared_crs_wkt` alone (issues #1752, #2099). Unlike :func:`_detect_crs`, it
+    does not ask the coordinates of the layer for a spatial reference.
 
     Args:
         rg: Root group of an open multidimensional store.
 
     Returns:
-        str | None: The WKT of the first candidate carrying a CRS signal. `None` when no
-            candidate carries one -- and also when the first that does declares a
-            `grid_mapping_name` that cannot be converted and no usable `epsg`, since the match
-            ends the scan rather than falling through to a later candidate.
+        str | None: The WKT, or `None` when the file declares no CRS that can be used.
     """
-    result = None
-    for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
-        # `open_mdarray` answers None for a name the group lacks; `rg.OpenMDArray` raises
-        # `RuntimeError` instead, which is how the first draft of this broke 7 tests.
-        arr = open_mdarray(rg, candidate)
-        if arr is None:
-            continue
-        attrs = _read_attributes(arr)
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code=True)
-        if matched:
-            result = wkt
-            break
-    return result
+
+    def attributes_of(name: str) -> Mapping[str, Any]:
+        """The attributes of a variable. `rg.OpenMDArray` would raise for a missing one."""
+        arr = open_mdarray(rg, name)
+        return {} if arr is None else _read_attributes(arr)
+
+    return declared_crs_wkt(attributes_of)
 
 
 def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | None:

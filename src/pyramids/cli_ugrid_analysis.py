@@ -52,6 +52,7 @@ from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 from pyramids.netcdf.ugrid.focal import FOCAL_REDUCERS
+from pyramids.netcdf.ugrid.vector_ops import in_mesh_crs
 
 _HELP_MESH_OUT = "destination mesh (NetCDF) path"
 _HELP_VAR_REQUIRED = "variable to act on"
@@ -201,9 +202,7 @@ def _cmd_zonal_stats(args: argparse.Namespace) -> int:
     if args.output is not None:
         refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
-    zones = FeatureCollection.read_file(args.zones)
-    if zones.crs is not None and mesh.crs is not None and zones.epsg != mesh.epsg:
-        zones = zones.to_crs(mesh.epsg)
+    zones = in_mesh_crs(FeatureCollection.read_file(args.zones), mesh.crs)
     with map_lookup_errors():
         table = mesh.analysis.zonal_stats(
             zones,
@@ -353,9 +352,7 @@ def _cmd_mesh_extract_series(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
-    features = FeatureCollection.read_file(args.features)
-    if features.crs is not None and mesh.crs is not None and features.epsg != mesh.epsg:
-        features = features.to_crs(mesh.epsg)
+    features = in_mesh_crs(FeatureCollection.read_file(args.features), mesh.crs)
     with map_lookup_errors():
         sampling = mesh.analysis.extract_series(features, variable_name=args.var)
     sampling.to_dataframe(layout=args.layout).to_csv(args.output, index=False)

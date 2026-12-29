@@ -77,6 +77,7 @@ from pyramids.base.crs import (
     epsg_of_crs,
     sr_from_epsg,
     sr_from_user_input,
+    stamp_crs,
     within_lonlat_range,
 )
 from pyramids.base.georeference import GeoReference
@@ -1983,7 +1984,7 @@ class Dataset(RasterBase):
         coords = [(x_min, y_max), (x_min, y_min), (x_max, y_min), (x_max, y_max)]
         poly = create_polygon(coords)
         gdf = gpd.GeoDataFrame(geometry=[poly])
-        gdf.set_crs(crs_spec(self.epsg, self.crs), inplace=True)
+        stamp_crs(gdf, crs_spec(self.epsg, self.crs))
         return gdf
 
     def _get_band_names(self) -> list[str]:

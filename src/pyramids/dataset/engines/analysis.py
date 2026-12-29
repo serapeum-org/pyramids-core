@@ -4460,7 +4460,8 @@ class _Analysis(_Engine["Dataset"]):
             for band in range(self._ds.band_count)
         ]
         values = np.vstack(rows) if rows else np.empty((0, len(features)))
-        group = as_named_locations(features, kind, crs=self._ds.epsg)
+        crs = crs_spec(self._ds.epsg, self._ds.crs)
+        group = as_named_locations(features, kind, crs=crs)
         axis_values, axis_name = self._series_axis()
         variable = SamplingVariable(
             name=name,
@@ -4631,7 +4632,8 @@ class _Analysis(_Engine["Dataset"]):
             fell outside the raster are marked inactive rather than dropped, so a caller's row
             order still lines up with what they passed in.
         """
-        stations = as_named_locations(points, crs=self._ds.epsg)
+        crs = crs_spec(self._ds.epsg, self._ds.crs)
+        stations = as_named_locations(points, crs=crs)
         active = np.broadcast_to(~np.asarray(out_of_bounds, dtype=bool), stacked.shape)
         variable = SamplingVariable(
             name="value",

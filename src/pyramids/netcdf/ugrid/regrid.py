@@ -219,29 +219,30 @@ def rasterize_like(
     location: str = "face",
     method: str = "nearest",
     nodata: float = -9999.0,
-    source_epsg: int | None = None,
+    source_epsg: int | str | None = None,
     max_distance: float | None = None,
 ) -> Dataset:
-    """Rasterize mesh ``values`` onto an existing grid, co-registered with ``other_grid``.
+    """Rasterize mesh `values` onto an existing grid, co-registered with `other_grid`.
 
-    Unlike the ``cell_size`` + ``bounds`` path of
+    Unlike the `cell_size` + `bounds` path of
     :func:`~pyramids.netcdf.ugrid.interpolation.mesh_to_grid`, this snaps the interpolation
     onto the geotransform / shape / CRS of an existing :class:`~pyramids.dataset.Dataset`, so
-    the output is byte-for-byte aligned with it. The underlying cKDTree / ``LinearNDInterpolator``
+    the output is byte-for-byte aligned with it. The underlying cKDTree / `LinearNDInterpolator`
     machinery is reused via :func:`~pyramids.netcdf.ugrid.interpolation._get_source_data`.
 
     Args:
         mesh: Source mesh topology.
-        values: Data on the mesh. A temporal ``(n_time, n_elements)`` array uses the first
-            time step, matching ``MeshDataset.to_dataset``.
+        values: Data on the mesh. A temporal `(n_time, n_elements)` array uses the first
+            time step, matching `MeshDataset.to_dataset`.
         other_grid: Reference raster whose grid the output matches.
-        location: Mesh location the values live on — ``"face"``, ``"node"`` or ``"edge"``.
-        method: ``"nearest"``, ``"linear"`` or ``"idw"`` (inverse-distance-weighted).
+        location: Mesh location the values live on — `"face"`, `"node"` or `"edge"`.
+        method: `"nearest"`, `"linear"` or `"idw"` (inverse-distance-weighted).
         nodata: Fill value for cells outside the mesh / convex hull.
-        source_epsg: EPSG of the mesh coordinates. When it differs from ``other_grid``'s EPSG
-            the mesh source points are reprojected to the reference CRS before sampling.
-            ``None`` assumes the two already share a CRS. Giving one while ``other_grid``
-            declares no EPSG is refused rather than silently sampling unprojected coordinates.
+        source_epsg: The CRS of the mesh coordinates: its EPSG code, or its WKT when it has
+            none. When it differs from the CRS of `other_grid`, the mesh source points are
+            reprojected before sampling. `None` assumes the two already share a CRS. Giving one
+            while `other_grid` declares no CRS is refused rather than silently sampling
+            unprojected coordinates.
         max_distance: Nearest/IDW cutoff distance, in CRS units. Defaults to twice the
             **longer** of the reference's two cell edges. Sizing it from one axis alone
             starved an anisotropic grid: a reference stepping 1 along a column and 10 down a
@@ -250,16 +251,16 @@ def rasterize_like(
 
             One isotropic radius cannot be "two steps along either axis" on an anisotropic
             grid: covering two steps of the long axis necessarily reaches
-            ``2 * longer / shorter`` steps along the short one, so a 1-by-1000 reference lets
+            `2 * longer / shorter` steps along the short one, so a 1-by-1000 reference lets
             a one-unit mesh populate cells roughly 2000 column-steps away. That is the cost of
-            a single radius rather than an oversight -- pass ``max_distance`` explicitly on a
+            a single radius rather than an oversight -- pass `max_distance` explicitly on a
             strongly anisotropic reference.
 
     Returns:
-        Dataset: A raster co-registered with ``other_grid`` (same geotransform, shape, CRS).
+        Dataset: A raster co-registered with `other_grid` (same geotransform, shape, CRS).
 
     Raises:
-        ValueError: An unknown ``method`` or ``location``, or a ``source_epsg`` given for a
+        ValueError: An unknown `method` or `location`, or a `source_epsg` given for a
             reference raster that declares no CRS to reproject into.
     """
     geo = cast(
@@ -281,9 +282,9 @@ def rasterize_like(
         # raw coordinates and stamping the result as co-registered would be a silent
         # georeferencing error in the one call whose whole purpose is co-registration.
         raise ValueError(
-            f"rasterize_like: source_epsg={source_epsg!r} was given, but other_grid declares "
-            "no CRS to reproject into. Georeference the reference raster, or drop "
-            "source_epsg if the two already share a CRS."
+            f"rasterize_like: the mesh is in {crs_from_user_input(source_epsg).name!r} "
+            "(`source_epsg`), but the reference raster declares no CRS to reproject into. Give the "
+            "raster its CRS first, for example with `spatial.set_crs`."
         )
 
     # Cell centres from the full affine, rotation terms included. `x_axis` / `y_axis`
@@ -308,7 +309,7 @@ def rasterize_like(
         # have no code to compare, and `EPSG:{code}` cannot express it. Both go through
         # `crs_from_user_input` so a code GDAL knows but pyproj's older database does not still
         # resolves (issue #943).
-        source_crs = crs_from_user_input(int(source_epsg))
+        source_crs = crs_from_user_input(source_epsg)
         target_crs = crs_from_user_input(target_spec)
         if not source_crs.equals(target_crs):
             transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True)

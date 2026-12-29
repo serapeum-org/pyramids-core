@@ -5210,8 +5210,8 @@ class DatasetCollection(CFHistoryMixin):
             for step in range(len(self))
         ]
         values = np.vstack(rows) if rows else np.empty((0, len(features)))
-        group = as_named_locations(features, kind, crs=self.iloc(0).epsg)
         first = self.iloc(0)
+        group = as_named_locations(features, kind, crs=crs_spec(first.epsg, first.crs))
         variable = SamplingVariable(
             name=name,
             location=kind,

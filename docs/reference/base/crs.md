@@ -50,6 +50,11 @@ ergonomic continuity (e.g.
         show_root_heading: true
         heading_level: 3
 
+::: pyramids.base.crs.stamp_crs
+    options:
+        show_root_heading: true
+        heading_level: 3
+
 ::: pyramids.base.crs.cf_geographic_wkt
     options:
         show_root_heading: true

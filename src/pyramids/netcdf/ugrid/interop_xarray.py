@@ -22,6 +22,8 @@ internal 0-indexed / ``-1``-fill arrays are never emitted to xarray.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from contextlib import suppress
 from typing import Any
 
 import numpy as np
@@ -36,6 +38,10 @@ from pyramids.base._optional_deps import (
     require_optional,
 )
 from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.io import (
+    _crs_wkt_from_grid_mapping_attrs,
+    declared_crs_wkt,
+)
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_ATTR,
@@ -498,6 +504,22 @@ def _topology_name(ds: Any) -> str:
     return DEFAULT_MESH_NAME
 
 
+def _names_in(variable: Any, attribute: str) -> Any:
+    """An attribute of a variable that names other variables.
+
+    `decode_coords="all"` makes xarray keep `node_coordinates` and `grid_mapping` in the encoding of
+    the variable instead of its attributes.
+
+    Args:
+        variable: The `xarray` variable.
+        attribute: The attribute to read.
+
+    Returns:
+        Any: Its value, or `None` when the variable does not have it.
+    """
+    return variable.attrs.get(attribute, variable.encoding.get(attribute))
+
+
 def _split_pair(value: Any) -> tuple[str | None, str | None]:
     """Split a UGRID ``"<x> <y>"`` coordinate-list attribute into its two variable names.
 
@@ -541,7 +563,7 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
             "A UGRID-CF dataset declares its topology on a dummy variable."
         )
     topo_attrs = ds[mesh_name].attrs
-    node_x_var, node_y_var = _split_pair(topo_attrs.get("node_coordinates"))
+    node_x_var, node_y_var = _split_pair(_names_in(ds[mesh_name], "node_coordinates"))
     node_x = np.asarray(ds[node_x_var].values, dtype=np.float64)
     node_y = np.asarray(ds[node_y_var].values, dtype=np.float64)
 
@@ -574,23 +596,20 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
     )
 
 
-def _crs_from_dataset(ds: Any) -> Any:
-    """Reconstruct a pyproj CRS from an exported dataset's ``crs`` variable, or ``None``.
+def _crs_from_dataset(ds: Any) -> PyProjCRS | None:
+    """The CRS a dataset declares, or `None` when it declares none that can be parsed.
 
     Args:
-        ds: The ``xarray.Dataset`` to read.
+        ds: The `xarray.Dataset` to read.
 
     Returns:
-        A ``pyproj.CRS`` when a parseable WKT is present, else ``None``.
+        pyproj.CRS | None: The CRS of the WKT that :func:`read_crs_wkt` finds.
     """
     result = None
-    if "crs" in ds.variables:
-        wkt = ds["crs"].attrs.get("crs_wkt") or ds["crs"].attrs.get("spatial_ref")
-        if isinstance(wkt, str):
-            try:
-                result = PyProjCRS.from_wkt(wkt)
-            except Exception:  # nosec B110 - best-effort CRS parse; falls back to None
-                result = None
+    wkt = read_crs_wkt(ds)
+    if wkt is not None:
+        with suppress(Exception):
+            result = PyProjCRS.from_wkt(wkt)
     return result
 
 
@@ -672,24 +691,34 @@ def read_mesh_name(ds: Any) -> str:
 
 
 def read_crs_wkt(ds: Any) -> str | None:
-    """The CRS WKT a UGRID-CF dataset carries, or ``None``.
+    """The CRS WKT a UGRID-CF dataset declares, or `None`.
 
-    ``from_xarray`` answers the mesh and its variables; the CRS lives beside them on the grid-mapping
-    variable, and the caller needs it to stamp the dataset it builds. Exposed separately so
-    ``from_xarray``'s two-value contract stays as it is.
+    `from_xarray` answers the mesh and its variables; the CRS lives beside them on a variable of its
+    own, and the caller needs it to stamp the dataset it builds. Exposed separately so that the
+    two-value contract of `from_xarray` stays as it is.
+
+    A dataset opened from a file of another program is read as `MeshDataset.read_file` reads the
+    file: first the variable that the `grid_mapping` of the node coordinates names, and then the
+    ones of :func:`~pyramids.netcdf.ugrid.io.declared_crs_wkt`.
 
     Args:
-        ds: The ``xarray.Dataset`` to read.
+        ds: The `xarray.Dataset` to read.
 
     Returns:
-        The WKT string, or ``None`` when the dataset declares no CRS.
+        str | None: The WKT string, or `None` when the dataset declares no CRS.
     """
-    result: str | None = None
-    if "crs" in ds.variables:
-        wkt = ds["crs"].attrs.get("crs_wkt") or ds["crs"].attrs.get("spatial_ref")
-        if isinstance(wkt, str):
-            result = wkt
-    return result
+
+    def attributes_of(name: str | None) -> Mapping[str, Any]:
+        """The attributes of a variable, and none for a name the dataset does not have."""
+        return ds.variables[name].attrs if name in ds.variables else {}
+
+    named: str | None = _topology_name(ds)
+    for attribute in ("node_coordinates", "grid_mapping"):
+        variable = ds.variables.get(named)
+        names = None if variable is None else _names_in(variable, attribute)
+        named, _ = _split_pair(names)
+    _, wkt = _crs_wkt_from_grid_mapping_attrs(attributes_of(named))
+    return declared_crs_wkt(attributes_of) if wkt is None else wkt
 
 
 def to_zarr(

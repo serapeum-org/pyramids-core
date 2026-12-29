@@ -937,6 +937,20 @@ class TestCellGeometryMethods:
         assert gdf.crs is None, "a CRS-less raster must yield an unprojected frame"
         assert len(gdf) == 9, f"expected 9 points, got {len(gdf)}"
 
+    @pytest.mark.parametrize("epsg", [4326, None])
+    def test_the_box_and_the_cells_carry_one_crs(self, epsg):
+        """`bounds` and the cell geometries label their frames by the same rule (#2113).
+
+        Args:
+            epsg: The CRS of the raster, or `None` for a raster without one.
+        """
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0), epsg=epsg)
+        ds = Dataset.from_array(np.ones((3, 3), dtype="float32"), geo_ref=geo_ref)
+        for raster in (ds, self._authority_less_raster()):
+            cells = raster.vector.to_geodataframe(geometry="polygon", values=False)
+            assert raster.bounds.crs == cells.crs
+        assert self._authority_less_raster().bounds.crs is not None
+
     def test_get_cell_polygons_domain_only_authority_less_crs(self):
         """The domain_only path also labels an authority-less CRS correctly (#979).
 

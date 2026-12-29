@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from osgeo import gdal
+from shapely.geometry import box
 
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -106,6 +107,50 @@ class TestWriteUgrid:
             [0.0, 1.0, 0.5],
             err_msg="Node x-coordinates should survive round-trip",
         )
+
+    def test_an_empty_mesh_is_refused(self, tmp_path):
+        """A crop that misses leaves no nodes; GDAL answered `count[0] = 0 is invalid`."""
+        empty = self._temporal_ramp().spatial.crop(box(50, 50, 60, 60))
+        assert (empty.n_node, empty.n_face) == (0, 0)
+        out = tmp_path / "earlier.nc"
+        out.write_text("an earlier result")
+        with pytest.raises(ValueError, match="mesh is empty"):
+            empty.io.to_file(out)
+        assert out.read_text() == "an earlier result"
+        with pytest.raises(ValueError, match="mesh is empty"):
+            empty.io.to_bytes()
+
+    def test_a_variable_without_steps_is_refused(self, tmp_path):
+        """Dropping every step leaves an empty time axis, which GDAL cannot write either."""
+        empty = self._temporal_ramp().drop_isel([0, 1, 2])
+        assert empty["v"].n_time_steps == 0
+        with pytest.raises(ValueError, match=r"'v' has no values.*\(0, 2\)"):
+            empty.io.to_file(tmp_path / "empty.nc")
+        assert not (tmp_path / "empty.nc").exists()
+
+    def test_a_variable_without_layers_is_refused(self, tmp_path):
+        """Selecting no layer empties an axis in the middle, and not the first one."""
+        layered = MeshVariable(
+            name="salinity",
+            location="face",
+            mesh_name="mesh2d",
+            shape=(3, 4, 2),
+            _data=np.arange(24.0).reshape(3, 4, 2),
+            dimensions=("time", "mesh2d_nLayers", "mesh2d_nFaces"),
+        )
+        mesh = MeshDataset(self._temporal_ramp().mesh, {"salinity": layered}, {})
+        empty = mesh.selection.isel_layer(slice(5, 5))
+        with pytest.raises(ValueError, match=r"'salinity' has no values.*\(3, 0, 2\)"):
+            empty.io.to_file(tmp_path / "empty.nc")
+        assert not (tmp_path / "empty.nc").exists()
+
+    def test_two_time_lengths_leave_no_file(self, tmp_path):
+        """The refusal of variables with other numbers of steps comes before the file too."""
+        steps = np.array([[1.0, 2.0], [3.0, 4.0]])
+        mixed = self._temporal_ramp().variables.with_variable("w", steps)
+        with pytest.raises(ValueError, match="same number of time steps"):
+            mixed.io.to_file(tmp_path / "mixed.nc")
+        assert not (tmp_path / "mixed.nc").exists()
 
     def test_write_mixed_mesh(self, tmp_path, mixed_mesh):
         """Test writing a mixed mesh (quad + triangles).
