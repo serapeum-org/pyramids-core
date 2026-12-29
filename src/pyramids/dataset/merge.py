@@ -1681,6 +1681,24 @@ def _reduced_marker_and_fill(
 
     Warns:
         UserWarning: The caller passed a marker for a tally, where it is dropped.
+
+    Examples:
+        - The marker fills the gaps too. Without one they hold `NaN`:
+            ```python
+            >>> from pyramids.dataset.merge import _reduced_marker_and_fill
+            >>> _reduced_marker_and_fill("max", -9999, inheriting=True)
+            (-9999.0, -9999.0)
+            >>> _reduced_marker_and_fill("max", None, inheriting=False)
+            (None, nan)
+
+            ```
+        - A tally counts no source in a gap, and declares nothing:
+            ```python
+            >>> from pyramids.dataset.merge import _reduced_marker_and_fill
+            >>> _reduced_marker_and_fill("count", -9999, inheriting=True)
+            (None, 0.0)
+
+            ```
     """
     marker = None if resolved is None else float(resolved)
     fill = NAN if marker is None else marker

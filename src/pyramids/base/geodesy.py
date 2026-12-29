@@ -998,6 +998,16 @@ def metres_per_degree(
             [110574, 111412]
 
             ```
+        - An eastward wind of 10 m/s at 60 degrees north covers 0.65 degrees of longitude in
+          an hour:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.base.geodesy import metres_per_degree
+            >>> longitude, _ = metres_per_degree(np.array(60.0), 6378137.0, 0.00669438)
+            >>> round(float(10.0 * 3600.0 / longitude), 2)
+            0.65
+
+            ```
 
     See Also:
         ground_distance_in_crs: How many of a CRS's units a ground distance spans.
