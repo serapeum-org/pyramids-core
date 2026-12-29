@@ -275,6 +275,12 @@ class TestCrsOfAnotherWriter:
         ds["mesh2d_node_x"].attrs["grid_mapping"] = name
         assert MeshDataset.from_xarray(ds).epsg == 28992
 
+    def test_a_dataset_that_is_no_mesh(self):
+        """`read_crs_wkt` still finds the declared CRS, as it needs no node coordinates for it."""
+        wkt = PyProjCRS.from_epsg(28992).to_wkt()
+        crs = xr.DataArray(0, attrs={"crs_wkt": wkt})
+        assert read_crs_wkt(xr.Dataset({"crs": crs})) == wkt
+
     def test_a_dflowfm_file(self):
         """The same file gives the same CRS through xarray as through `read_file`."""
         with xr.open_dataset(DFLOWFM) as ds:

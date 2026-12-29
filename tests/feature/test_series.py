@@ -277,6 +277,17 @@ class TestTheConstructorRefusesMeaninglessStates:
         with pytest.raises(ValueError, match="(?i)crs"):
             _dataset(cross_sections=sections)
 
+    def test_two_crss_without_a_code_disagree(self):
+        """That neither has a code does not make them one CRS."""
+        here, there = (
+            CRS.from_proj4(f"+proj=tmerc +lat_0=10 +lon_0={east} +ellps=GRS80 +units=m")
+            for east in (20, 21)
+        )
+        assert here.to_epsg() is there.to_epsg() is None
+        groups = {"stations": _stations(here), "cross_sections": _sections(there)}
+        with pytest.raises(ValueError, match="CRSs disagree"):
+            _dataset(**groups, crs_wkt=None)
+
     def test_a_crs_in_the_text_of_esri_agrees_with_itself(self):
         """The CRS of a shapefile has a code as read, and none in the WKT written from it."""
         esri = CRS.from_wkt(CRS.from_epsg(20016).to_wkt("WKT1_ESRI"))
