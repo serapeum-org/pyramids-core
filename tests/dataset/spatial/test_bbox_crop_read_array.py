@@ -13,12 +13,12 @@ from shapely.geometry import box
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.dataset.engines.io import _IO
-from pyramids.dataset.engines.spatial import (
+from pyramids.dataset._seam import (
     _reaches_antimeridian_seam,
     _split_lon_bbox,
     _stitch_lon_halves,
 )
+from pyramids.dataset.engines.io import _IO
 from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core

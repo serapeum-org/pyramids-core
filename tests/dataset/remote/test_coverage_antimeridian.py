@@ -31,7 +31,7 @@ from pyramids.base._coverage import (
     window_overlaps,
 )
 from pyramids.dataset import Dataset, _ogc_coverages, _wcs
-from pyramids.dataset.engines.spatial import _stitch_lon_halves
+from pyramids.dataset._seam import _stitch_lon_halves
 from pyramids.ogc import OgcOutput, OgcService, OgcWindow
 from tests.dataset.remote.test_ogc_coverages import GLOBAL_BOUNDS as OGC_GLOBAL_BOUNDS
 from tests.dataset.remote.test_ogc_coverages import _serving

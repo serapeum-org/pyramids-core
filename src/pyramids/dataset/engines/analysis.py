@@ -43,6 +43,7 @@ from pyramids.base._array_ops import (
     fillna as fillna_kernel,
 )
 from pyramids.base._domain import (
+    _DERIVE_NO_DATA,
     fits_dtype,
     free_no_data,
     is_nan_sentinel,
@@ -129,30 +130,6 @@ _POINT_WINDOW_MAX_PIXELS = 8_000_000
 # callable raises and falls back to the source type, so the reason has to surface
 # somewhere.
 logger = logging.getLogger(__name__)
-
-
-class _DeriveNoData:
-    """Singleton marking `combine`'s "work the sentinel out for me" default.
-
-    A distinct object because `None` is already meaningful for `no_data_value`
-    -- it asks for a result with no sentinel at all. A named class rather than
-    a bare `object()` so the rendered signature reads
-    `no_data_value: Any = <derive>` instead of a memory address that changes on
-    every docs build.
-    """
-
-    __slots__ = ()
-
-    def __repr__(self) -> str:
-        """Render as `<derive>` in signatures, `help()` and the API docs.
-
-        Returns:
-            str: The stable placeholder shown wherever the default is printed.
-        """
-        return "<derive>"
-
-
-_DERIVE_NO_DATA = _DeriveNoData()
 
 
 @dataclass(frozen=True)

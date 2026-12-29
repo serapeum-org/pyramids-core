@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.dataset._plot_helpers import ModeSpec, RenderRequest
 from pyramids.dataset._plot_helpers import render_array as _render_array
-from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.netcdf import _coord_match
 from pyramids.netcdf._label_select import probe_format
 from pyramids.netcdf.plot_options import CoordinateSpec, FacetSpec, Selectors

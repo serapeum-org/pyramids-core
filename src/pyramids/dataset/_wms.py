@@ -431,8 +431,8 @@ def _check_halves_concatenable(
     Both halves were asked for over the same latitude band, at the same pixel
     size, meeting at the seam — this turns any violation of that into a clear
     error rather than a silently shifted stitch. It mirrors
-    :func:`pyramids.dataset.engines.spatial._check_lon_halves_concatenable`, with
-    the 360 degree seam offset generalised to ``seam_offset`` so a WMTS layer in a
+    :func:`pyramids.dataset._seam._check_lon_halves_concatenable`, with
+    the 360 degree seam offset generalised to `seam_offset` so a WMTS layer in a
     projected CRS is checked in its own units.
 
     Args:
@@ -504,12 +504,12 @@ def _check_halves_concatenable(
 def _merge_lon_halves(
     west: gdal.Dataset, east: gdal.Dataset, seam_offset: float
 ) -> gdal.Dataset:
-    """Concatenate two seam-adjacent fetches into one ``MEM`` raster.
+    """Concatenate two seam-adjacent fetches into one `MEM` raster.
 
     The merged raster keeps the **west** half's geotransform, so longitude runs on
-    past the seam (``170 .. 180`` then ``180 .. 190``) instead of jumping back to
+    past the seam (`170 .. 180` then `180 .. 190`) instead of jumping back to
     -180 mid-raster — the same convention
-    :func:`pyramids.dataset.engines.spatial._stitch_lon_halves` gives a stitched
+    :func:`pyramids.dataset._seam._stitch_lon_halves` gives a stitched
     :meth:`pyramids.dataset.engines.spatial._Spatial.crop`. The pixels are copied as raw bytes, and the west half's
     band descriptions, metadata, units, no-data value, colour interpretation and
     **colour table** are copied with them, so the same layer renders identically
@@ -522,7 +522,7 @@ def _merge_lon_halves(
             for the alignment check.
 
     Returns:
-        gdal.Dataset: The stitched raster, ``west.RasterXSize + east.RasterXSize``
+        gdal.Dataset: The stitched raster, `west.RasterXSize + east.RasterXSize`
             columns wide.
 
     Raises:

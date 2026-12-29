@@ -79,7 +79,7 @@ from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 # engine's longitude concatenation, which keeps the west half's geotransform so
 # longitude continues past the seam rather than jumping back to -180.
 from pyramids.dataset._ogc_output import finish_read
-from pyramids.dataset.engines.spatial import _stitch_lon_halves
+from pyramids.dataset._seam import _stitch_lon_halves
 
 if TYPE_CHECKING:
     from osgeo import osr
