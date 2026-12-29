@@ -236,8 +236,9 @@ def _check_metric(
         )
     elif output_srs is None or not sr_from_user_input(output_srs).IsGeographic():
         raise ValueError(
-            "metric='spherical' needs longitude and latitude: pass the geographic CRS of the "
-            "points as epsg= or crs=, for example epsg=4326."
+            "metric='spherical' needs points in longitude and latitude, with a geographic CRS "
+            "such as EPSG:4326. Name the CRS if the points have none, and reproject the points "
+            "if they are in another one."
         )
     elif max_distance is not None and (np.isnan(max_distance) or max_distance <= 0):
         raise ValueError(f"max_distance must be positive, got {max_distance}.")
@@ -457,34 +458,42 @@ def grid_points(
     height: int | None = None,
     bbox: Bbox | None = None,
     epsg: Any | None = None,
+    metric: Literal["planar", "spherical"] = "planar",
+    max_distance: float | None = None,
 ) -> Dataset:
-    """Interpolate a point layer's ``value_column`` onto a grid with ``gdal.Grid``.
+    """Interpolate a point layer's `value_column` onto a grid with `gdal.Grid`.
 
     Args:
         points: A point :class:`~pyramids.feature.FeatureCollection` /
-            :class:`geopandas.GeoDataFrame` carrying ``value_column``.
+            :class:`geopandas.GeoDataFrame` carrying `value_column`.
         value_column: Numeric attribute column to interpolate (the Z field).
         dataset_cls: The :class:`~pyramids.dataset.Dataset` class to wrap the
             result in (passed by the classmethod so subclasses round-trip).
-        algorithm: A ``gdal.Grid`` algorithm string, e.g.
-            ``"invdist:power=2.0:smoothing=0.0"``, ``"nearest"``, ``"linear"``,
-            ``"average:radius1=0:radius2=0"``.
+        algorithm: A `gdal.Grid` algorithm string, e.g.
+            `"invdist:power=2.0:smoothing=0.0"`, `"nearest"`, `"linear"`,
+            `"average:radius1=0:radius2=0"`.
         cell_size: Output pixel size (in the points' CRS units). Required unless
-            both ``width`` and ``height`` are given.
-        width: Output width in pixels (overrides ``cell_size`` for the x axis).
-        height: Output height in pixels (overrides ``cell_size`` for the y axis).
-        bbox: ``(minx, miny, maxx, maxy)`` output extent; defaults to the
+            both `width` and `height` are given.
+        width: Output width in pixels (overrides `cell_size` for the x axis).
+        height: Output height in pixels (overrides `cell_size` for the y axis).
+        bbox: `(minx, miny, maxx, maxy)` output extent; defaults to the
             points' total bounds.
         epsg: Output EPSG code; defaults to the points' CRS.
+        metric: How `"nearest"` measures distance, as in :func:`grid_arrays`.
+        max_distance: The longest distance in metres to a point with the spherical metric,
+            as in :func:`grid_arrays`.
 
     Returns:
         A single-band :class:`~pyramids.dataset.Dataset` of the interpolated
         surface.
 
     Raises:
-        ValueError: ``value_column`` missing, bounds degenerate, or neither
-            ``cell_size`` nor ``width``+``height`` provided.
-        FailedToSaveError: ``gdal.Grid`` returned no dataset.
+        ValueError: `value_column` missing, bounds degenerate, or neither
+            `cell_size` nor `width`+`height` provided. Also when `metric` and
+            `max_distance` do not fit the rest of the call (see :func:`_check_metric`),
+            or the spherical metric is asked of a layer that does not hold `Point`
+            geometries only.
+        FailedToSaveError: `gdal.Grid` returned no dataset.
     """
     if value_column not in points.columns:
         raise ValueError(
@@ -513,8 +522,18 @@ def grid_points(
             height=height,
             bbox=bbox,
             output_srs=output_srs,
+            metric=metric,
+            max_distance=max_distance,
         )
     else:
+        # This way does not pass through `grid_arrays`, which would refuse these requests.
+        _check_metric(metric, max_distance, algorithm, output_srs)
+        if metric == "spherical":
+            kinds = sorted({str(kind) for kind in points.geom_type})
+            raise ValueError(
+                "metric='spherical' needs a layer of Point geometries, got "
+                f"{', '.join(kinds) or 'no features'}."
+            )
         # A non-point layer (or an empty one) keeps the original GeoJSON round trip,
         # which handles whatever geometry gdal.Grid is handed and reads its z from
         # the named attribute column directly.

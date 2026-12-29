@@ -45,3 +45,10 @@ class TestReadArraySqueeze:
         assert preserved.shape[0] == 1, (
             f"size-1 time axis must be kept by default now: {preserved.shape}"
         )
+
+    def test_the_io_accessor_keeps_the_size1_axis_too(self):
+        """`var.io.read_array(squeeze=False)` is the raster's reader, and answers the same (#2052)."""
+        tas = NetCDFBase.read_file(str(MULTIVAR)).get_variable("tas")
+        assert tas.io.read_array(squeeze=False).shape == tas.read_array().shape
+        assert tas.io.read_array(band=0, squeeze=False).shape == (tas.rows, tas.columns)
+        assert tas.read_array(band=0, squeeze=False).shape == (tas.rows, tas.columns)

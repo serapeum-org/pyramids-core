@@ -49,6 +49,8 @@ from pyramids.feature import FeatureCollection
 
 _HELP_ALGORITHM = "gdal.Grid algorithm string (default: inverse-distance weighting)"
 _HELP_BBOX = "output extent MINX MINY MAXX MAXY"
+_HELP_METRIC = "how nearest measures distance: planar (default), or spherical for longitude and latitude"
+_HELP_MAX_DISTANCE = "with --metric spherical, leave a pixel empty when no point is within this many metres"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")
 
 
@@ -221,8 +223,8 @@ def _cmd_from_dataframe(args: argparse.Namespace) -> int:
 
 
 def _grid_kwargs(args: argparse.Namespace) -> dict:
-    """Collect the shared ``gdal.Grid`` sizing kwargs from the point-grid parsers."""
-    kwargs: dict = {"algorithm": args.algorithm}
+    """Collect the gridding kwargs that the point-grid parsers share."""
+    kwargs: dict = {"algorithm": args.algorithm, "metric": args.metric}
     if args.cell_size is not None:
         kwargs["cell_size"] = args.cell_size
     if args.width is not None:
@@ -231,19 +233,21 @@ def _grid_kwargs(args: argparse.Namespace) -> dict:
         kwargs["height"] = args.height
     if args.bbox is not None:
         kwargs["bbox"] = tuple(args.bbox)
+    if args.max_distance is not None:
+        kwargs["max_distance"] = args.max_distance
     return kwargs
 
 
 def _cmd_from_points(args: argparse.Namespace) -> int:
-    """Handle ``pyramids from-points`` — interpolate a point vector layer to a grid.
+    """Handle `pyramids raster import points` — interpolate a point vector layer to a grid.
 
     Args:
-        args: Parsed args with ``vector``, ``output``, ``value_column``,
-            ``algorithm``, ``cell_size``, ``width``, ``height``, ``bbox``, ``epsg``,
-            ``overwrite``.
+        args: Parsed args with `vector`, `output`, `value_column`, `algorithm`,
+            `cell_size`, `width`, `height`, `bbox`, `metric`, `max_distance`, `epsg`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     points = FeatureCollection.read_file(args.vector)
@@ -257,15 +261,15 @@ def _cmd_from_points(args: argparse.Namespace) -> int:
 
 
 def _cmd_from_point_arrays(args: argparse.Namespace) -> int:
-    """Handle ``pyramids from-point-arrays`` — grid raw x/y/z columns of a CSV.
+    """Handle `pyramids raster import point-arrays` — grid raw x/y/z columns of a CSV.
 
     Args:
-        args: Parsed args with ``csv``, ``output``, ``x``, ``y``, ``z``,
-            ``algorithm``, ``cell_size``, ``width``, ``height``, ``bbox``, ``crs``,
-            ``epsg``, ``overwrite``.
+        args: Parsed args with `csv`, `output`, `x`, `y`, `z`, `algorithm`, `cell_size`,
+            `width`, `height`, `bbox`, `metric`, `max_distance`, `crs`, `epsg`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     frame = pd.read_csv(args.csv)
@@ -492,7 +496,7 @@ def _add_from_dataframe(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_grid_options(parser: argparse.ArgumentParser) -> None:
-    """Add the shared ``gdal.Grid`` sizing options to a point-grid parser."""
+    """Add the gridding options that the point-grid parsers share."""
     parser.add_argument(
         "--algorithm", default="invdist:power=2.0:smoothing=0.0", help=_HELP_ALGORITHM
     )
@@ -503,6 +507,15 @@ def _add_grid_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--height", type=int, help="output height in pixels")
     parser.add_argument(
         "--bbox", nargs=4, type=float, metavar=_BBOX_METAVAR, help=_HELP_BBOX
+    )
+    parser.add_argument(
+        "--metric",
+        choices=("planar", "spherical"),
+        default="planar",
+        help=_HELP_METRIC,
+    )
+    parser.add_argument(
+        "--max-distance", dest="max_distance", type=float, help=_HELP_MAX_DISTANCE
     )
 
 

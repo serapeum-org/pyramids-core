@@ -3296,7 +3296,11 @@ class Dataset(RasterBase):
 
     @property
     def shape(self) -> tuple[int, int, int]:
-        """Shape `(band_count, rows, columns)`, the band count included when there is one band."""
+        """Shape `(band_count, rows, columns)`, the band count included when there is one band.
+
+        `io.read_array()` drops the band axis of a single band. `io.read_array(squeeze=False)`
+        keeps it, and returns an array of this shape.
+        """
         return self.band_count, self.rows, self.columns
 
     @property
@@ -5524,6 +5528,8 @@ class Dataset(RasterBase):
         height: int | None = None,
         bbox: Bbox | None = None,
         epsg: Any | None = None,
+        metric: Literal["planar", "spherical"] = "planar",
+        max_distance: float | None = None,
     ) -> Dataset:
         """Interpolate scattered point samples onto a regular grid (`gdal.Grid`).
 
@@ -5532,6 +5538,10 @@ class Dataset(RasterBase):
         continuous single-band raster. The output extent defaults to the points'
         bounding box and the resolution is set by `cell_size` (or an explicit
         `width`/`height`).
+
+        Distances are compared in the units of the coordinates, and that is wrong for
+        longitude and latitude (see :meth:`from_point_arrays`). For a layer in a geographic
+        CRS use `algorithm="nearest"` with `metric="spherical"`.
 
         Args:
             points (FeatureCollection):
@@ -5555,13 +5565,28 @@ class Dataset(RasterBase):
                 points' total bounds.
             epsg (int | None):
                 Output EPSG code. Defaults to the points' CRS.
+            metric (Literal["planar", "spherical"]):
+                How distances are compared. `"planar"` (the default) takes the
+                coordinates as they are. `"spherical"` finds the point that is
+                closest on the ground. It needs `algorithm="nearest"`, a layer of
+                `Point` geometries, and a geographic CRS, from the layer or from
+                `epsg`.
+            max_distance (float | None):
+                With `metric="spherical"`, the longest distance in metres at which a
+                point still gives a pixel its value. A pixel with no point that close
+                is no data. `None` (the default) fills every pixel.
 
         Returns:
-            Dataset: A single-band raster of the interpolated surface.
+            Dataset: A single-band raster of the interpolated surface. With
+            `metric="spherical"` its no-data value is `NaN`.
 
         Raises:
             ValueError: `value_column` missing, output bounds degenerate, or
-                neither `cell_size` nor `width`+`height` provided.
+                neither `cell_size` nor `width`+`height` provided. Also when
+                `metric="spherical"` comes with another algorithm, with a CRS that is
+                not geographic or missing, with other geometries than `Point`, or with
+                a latitude beyond a pole, and when `max_distance` is not positive or
+                comes without it.
             FailedToSaveError: `gdal.Grid` produced no dataset.
 
         Examples:
@@ -5600,6 +5625,30 @@ class Dataset(RasterBase):
                 5
 
                 ```
+            - The nearest station on the ground. In degrees the second is closer, and it is
+              8.9 km away. The first is 7.1 km away:
+                ```python
+                >>> from geopandas import GeoDataFrame, points_from_xy
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.dataset import Dataset
+                >>> gdf = GeoDataFrame(
+                ...     {"z": [1.0, 2.0]},
+                ...     geometry=points_from_xy([10.1, 10.0], [50.0, 50.08]),
+                ...     crs="EPSG:4326",
+                ... )
+                >>> stations = FeatureCollection(gdf)
+                >>> pixel = {
+                ...     "algorithm": "nearest",
+                ...     "cell_size": 0.1,
+                ...     "bbox": (9.95, 49.95, 10.05, 50.05),
+                ... }
+                >>> Dataset.from_points(stations, "z", **pixel).io.read_array().item()
+                2.0
+                >>> ds = Dataset.from_points(stations, "z", **pixel, metric="spherical")
+                >>> ds.io.read_array().item()
+                1.0
+
+                ```
         """
         return grid_points(
             points,
@@ -5611,6 +5660,8 @@ class Dataset(RasterBase):
             height=height,
             bbox=bbox,
             epsg=epsg,
+            metric=metric,
+            max_distance=max_distance,
         )
 
     @classmethod
@@ -5638,8 +5689,7 @@ class Dataset(RasterBase):
         into `gdal.Grid` through an in-memory CSV, so a large sample table
         (bathymetric soundings, a dense gauge network, a CSV of readings) never
         materialises a geometry object. Both share one gridding core, so the two
-        differ only in how the points arrive, and in the spherical search below, which
-        only this one offers.
+        differ only in how the points arrive.
 
         `gdal.Grid` does not reproject: `crs` / `epsg` only label the output.
         The grid is computed in the coordinates' own space, so `cell_size` and

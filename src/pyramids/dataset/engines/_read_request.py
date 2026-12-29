@@ -39,6 +39,8 @@ class ReadRequest:
         unpack: Whether to apply each band's GDAL scale/offset
             (`raw * scale + offset`) to the read result.
         thread_safe: Whether to read through a private per-thread handle.
+        squeeze: Whether a read of all bands drops the band axis of a single band. Only
+            the lazy path takes it from here, because `chunks` counts the axes of the result.
 
     Examples:
         - A valid full eager read of band 0 passes the matrix and keeps its fields:
@@ -78,6 +80,7 @@ class ReadRequest:
     masked: bool
     unpack: bool
     thread_safe: bool
+    squeeze: bool = True
 
     def __post_init__(self) -> None:
         """Reject the option pairings that are never legal (see class docstring)."""

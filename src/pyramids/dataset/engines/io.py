@@ -380,6 +380,10 @@ class _IO(_Engine["Dataset"]):
                 - A dict (e.g. `{0: 1, 1: 512, 2: 512}`) maps
                   dimension index to chunk size.
 
+                A tuple or a dict counts the axes of the array that is
+                returned. A raster with one band has two, and three with
+                `squeeze=False`.
+
                 When `chunks` is non-None and `dask` is not
                 installed, :class:`ImportError` is raised pointing at
                 `pyramids-lazy`. `window` is **not** supported
@@ -539,17 +543,23 @@ class _IO(_Engine["Dataset"]):
                 `OutOfBoundsError`. Ignored when `window` is already a pixel
                 window (`Window` or the x-first list) or absent. Any other
                 value raises `ValueError`. Default `"cover"`.
-            squeeze (bool, keyword-only): Accepted for signature
-                compatibility with :meth:`pyramids.netcdf.NetCDFBase.read_array`,
-                where it chooses between the classic flattened
-                `(bands, rows, cols)` layout and the dimension-preserving
-                `(*band_sizes, rows, cols)` one (#1226, #1241). A plain
-                raster has no band-dimension metadata, so the classic layout
-                is its only layout and this flag has no effect here — hence
-                the default `True` (classic), deliberately the opposite of the
-                `NetCDFBase` override's `False` (dimension-preserving). The value
-                is never consulted on this base path; only the override reads
-                it.
+            squeeze (bool, keyword-only): Whether a read of all bands drops the
+                band axis when there is only one band. `True` (the default)
+                returns `(rows, columns)` for one band and
+                `(bands, rows, columns)` for several. `False` returns
+                `(bands, rows, columns)` for any number of bands, so a full
+                read has the shape that `Dataset.shape` reports.
+
+                It applies to every kind of read, the lazy one included. It
+                does not apply to `band=`, which picks one plane and returns
+                `(rows, columns)`, as an integer index does in NumPy.
+
+                :meth:`pyramids.netcdf.NetCDFBase.read_array` has the same
+                option, and there too `False` keeps an axis of length one and
+                `band=` returns one plane. Two things differ. Its default is
+                `False`. And `False` gives one axis to each band dimension that
+                the variable has: several for time and level, and none for a
+                variable of `(rows, columns)` only (#1226, #1241).
 
         Returns:
             ArrayLike:
@@ -728,6 +738,25 @@ class _IO(_Engine["Dataset"]):
 
               ```
 
+            - `squeeze=False` keeps the band axis of a raster with one band, so code
+              that works on `(bands, rows, columns)` needs no case for it:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> single = Dataset.from_array(
+              ...     np.arange(6, dtype="float32").reshape(2, 3),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
+              ... )
+              >>> single.shape
+              (1, 2, 3)
+              >>> single.io.read_array().shape
+              (2, 3)
+              >>> single.io.read_array(squeeze=False).shape
+              (1, 2, 3)
+
+              ```
+
             - `masked=True` composes with `out_shape=` and `boundless=True`: a
               decimated masked read masks the no-data cells of the decimated
               read, and a boundless masked read masks the padding outside the
@@ -767,6 +796,7 @@ class _IO(_Engine["Dataset"]):
             masked=masked,
             unpack=unpack,
             thread_safe=thread_safe,
+            squeeze=squeeze,
         )
         # Resolve the bbox CRS only when a bbox is actually given. resolve_read_window
         # ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free
@@ -794,6 +824,10 @@ class _IO(_Engine["Dataset"]):
         # masked, or dask — unlike `masked`, which each strategy owns or rejects.
         if req.unpack:
             arr = self._apply_scale_offset(arr, req.band)
+        # Also after the dispatch, so that no eager path can miss it. The lazy one has the
+        # axis by now, because its chunks are laid out on the shape.
+        if not squeeze and band is None and arr.ndim == 2:
+            arr = arr[np.newaxis]
         # arr is assembled through many untyped GDAL/dask branches inside the
         # strategy; this is the method's own declared contract.
         return cast("ArrayLike", arr)
@@ -1203,15 +1237,16 @@ class _IO(_Engine["Dataset"]):
         chunks: int | tuple | dict | str,
         lock: Any,
         thread_safe: bool = False,
+        squeeze: bool = True,
     ) -> Any:
         """Build a :class:`dask.array.Array` view over this dataset.
 
         Delegated helper for :meth:`read_array` so the eager branch
         stays free of dask imports. The built array has:
 
-        - shape `(rows, cols)` when `band` is an integer or the
-          dataset has a single band, and `(bands, rows, cols)`
-          otherwise;
+        - shape `(rows, cols)` when `band` is an integer, or when the
+          dataset has a single band and `squeeze` is true, and
+          `(bands, rows, cols)` otherwise;
         - chunks derived by
           :func:`dask.array.core.normalize_chunks` from
           `self._ds._block_size[0]` (the on-disk `(block_width,
@@ -1234,6 +1269,7 @@ class _IO(_Engine["Dataset"]):
             thread_safe: Use a :class:`ThreadLocalFileManager` (one handle
                 per worker thread) instead of the shared-handle
                 :class:`CachingFileManager`. Requires a reopenable path.
+            squeeze: Whether to drop the band axis of a dataset with a single band.
 
         Returns:
             dask.array.Array: A lazy array wrapping this dataset.
@@ -1245,7 +1281,7 @@ class _IO(_Engine["Dataset"]):
                 reopens to the same grid.
         """
         validate_band_index(band, self._ds.band_count)
-        single_band = band is not None or self._ds.band_count == 1
+        single_band = band is not None or (squeeze and self._ds.band_count == 1)
         dtypes = self._ds.numpy_dtype
         if single_band:
             effective_band = 0 if band is None else band

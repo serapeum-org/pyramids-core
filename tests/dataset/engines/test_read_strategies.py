@@ -130,7 +130,7 @@ class TestLazyRead:
         )
 
     def test_delegates_to_lazy_read_array(self, mocker):
-        """A valid lazy read forwards band/chunks/lock/thread_safe to the helper.
+        """A valid lazy read forwards band/chunks/lock/thread_safe/squeeze to the helper.
 
         Test scenario:
             `LazyRead.read` calls `io._lazy_read_array` with the request's
@@ -138,11 +138,11 @@ class TestLazyRead:
         """
         io = mocker.Mock()
         io._lazy_read_array.return_value = "lazy-array"
-        req = make_request(band=2, chunks=8, lock="LK", thread_safe=True)
+        req = make_request(band=2, chunks=8, lock="LK", thread_safe=True, squeeze=False)
         result = LazyRead().read(io, req, None)
         assert result == "lazy-array", "the helper's return must pass through"
         io._lazy_read_array.assert_called_once_with(
-            band=2, chunks=8, lock="LK", thread_safe=True
+            band=2, chunks=8, lock="LK", thread_safe=True, squeeze=False
         )
 
     def test_rejects_window(self, mocker):
