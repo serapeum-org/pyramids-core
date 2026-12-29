@@ -12,7 +12,9 @@ The module asks git, so it has no `core` marker: the wheel jobs run the tests wi
 
 from __future__ import annotations
 
+import gc
 import subprocess
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -107,6 +109,41 @@ def test_a_forgotten_sidecar_is_found(found, expected):
     assert _forgotten([found], tracked) == expected
 
 
+_RUN = """
+from pathlib import Path
+
+from tests._sidecars import SidecarSweep
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(SidecarSweep(Path(__file__).parent), "fixture-sidecars")
+"""
+
+_TESTS = """
+import atexit
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.parametrize("number", range(4))
+def test_writes_a_sidecar(number):
+    Path(__file__).with_name(f"{number}.tif.aux.xml").touch()
+    atexit.register(Path(__file__).with_name(f"{number}-at-exit.tif.aux.xml").touch)
+"""
+
+
+class _LateRaster:
+    """A raster in a reference cycle. It writes its sidecar when the garbage collector closes it."""
+
+    def __init__(self, sidecar: Path):
+        self.sidecar = sidecar
+        self.itself = self
+
+    def __del__(self):
+        self.sidecar.touch()
+
+
 class _Session:
     """The part of a pytest session that the sweep reads."""
 
@@ -133,6 +170,42 @@ class TestTheSweep:
         sweep.pytest_sessionfinish(_Session())
         assert sidecars(tmp_path) == {kept}
         assert raster.exists()
+
+    def test_a_raster_that_waits_for_the_collector_is_closed_first(self, tmp_path):
+        """GDAL writes the sidecar when a raster is closed, which may be later than its last use.
+
+        Args:
+            tmp_path: Stands in for `tests/data`.
+        """
+        sweep = SidecarSweep(tmp_path)
+        _LateRaster(tmp_path / "late.tif.aux.xml")
+        sweep.sweep()
+        gc.collect()
+        assert not sidecars(tmp_path)
+
+    def test_nothing_is_left_after_a_run_with_workers(self, tmp_path):
+        """The controller sweeps after its workers have stopped, as in the CI step that uses them.
+
+        GDAL closes a raster that is still open when the process ends, so a worker writes some sidecars
+        after its last test.
+
+        Args:
+            tmp_path: Holds a small suite whose tests write sidecars, and one from before the run.
+        """
+        (tmp_path / "conftest.py").write_text(_RUN, encoding="utf-8")
+        (tmp_path / "test_writes.py").write_text(_TESTS, encoding="utf-8")
+        (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+        kept = tmp_path / "old.tif.aux.xml"
+        kept.touch()
+        run = subprocess.run(
+            [sys.executable, "-m", "pytest", "-n", "2", "-q", str(tmp_path)],
+            cwd=_REPO,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert "4 passed" in run.stdout, run.stdout + run.stderr
+        assert sidecars(tmp_path) == {kept}
 
     def test_a_worker_leaves_the_sweep_to_the_controller(self, tmp_path):
         """A sibling worker may still be reading the raster.

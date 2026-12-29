@@ -1063,6 +1063,11 @@ class TestTheChecksCanFail:
                 "column = math.floor((x - xmin) / size)",
             ),
             (
+                _sizes_an_extent,
+                "rows = max(1, round((ymax - ymin) / size))",
+                "centre = round((ymax + ymin) / 2)",
+            ),
+            (
                 _joins_a_mapping,
                 'options = [f"{k}={v}" for k, v in extra.items()]',
                 'labels = [f"{k}: {v}" for k, v in extra.items()]',
@@ -1120,6 +1125,19 @@ class TestTheChecksCanFail:
         """
         trees = {"new.py": ast.parse(inline), "other.py": ast.parse(similar)}
         assert _places(matches, trees) == {"new.py": 1}
+
+    def test_vendored_code_is_not_read(self, tmp_path, monkeypatch):
+        """A built wheel carries GDAL's own utilities in `_vendor`, which follow other rules.
+
+        Args:
+            tmp_path: Stands in for `src/pyramids`.
+            monkeypatch: Points the scan at it.
+        """
+        for module in ("own.py", "_vendor/osgeo_utils/theirs.py"):
+            (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / module).touch()
+        monkeypatch.setattr(f"{__name__}._SRC", tmp_path)
+        assert list(_trees.__wrapped__()) == ["own.py"]
 
     def test_a_second_definition_is_found(self):
         """A copy of a shared function is reported next to the original."""
