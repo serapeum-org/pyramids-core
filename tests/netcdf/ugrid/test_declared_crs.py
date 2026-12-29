@@ -11,6 +11,7 @@ from pathlib import Path
 import geopandas as gpd
 import pytest
 from osgeo import gdal
+from pyproj import CRS
 from shapely.geometry import box
 
 from pyramids.netcdf.ugrid import MeshDataset
@@ -71,3 +72,21 @@ def test_a_wkt_beside_the_code_decides(mesh, tmp_path):
     del crs, code
     store.Close()
     assert MeshDataset.read_file(path).epsg == 28992
+
+
+def test_the_crs_the_nodes_name_decides(mesh, tmp_path):
+    """The `grid_mapping` of the node coordinates can name any variable, and goes before `crs`."""
+    path = tmp_path / "named.nc"
+    mesh.io.to_file(path)
+    store = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    rg = store.GetRootGroup()
+    text = gdal.ExtendedDataType.CreateString()
+    utm = rg.CreateMDArray("utm", [], gdal.ExtendedDataType.Create(gdal.GDT_Int32))
+    wkt = utm.CreateAttribute("crs_wkt", [], text)
+    wkt.Write(CRS.from_epsg(32631).to_wkt("WKT1_GDAL"))
+    nodes = rg.OpenMDArray("mesh2d_node_x")
+    name = nodes.CreateAttribute("grid_mapping", [], text)
+    name.Write("utm")
+    del utm, wkt, nodes, name, rg
+    store.Close()
+    assert MeshDataset.read_file(path).epsg == 32631
