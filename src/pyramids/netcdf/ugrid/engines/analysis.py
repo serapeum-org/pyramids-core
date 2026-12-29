@@ -1787,29 +1787,30 @@ class _MeshAnalysis(_MeshEngine):
         is assigned to the zone whose polygon contains its centroid (the mesh analogue of a
         raster pixel's cell centre), then the shared
         :func:`pyramids.base._reductions.reduce_by_label` reduces the face values per zone.
-        With ``weighted`` (the default) the **averaging** statistics (``mean`` / ``std`` /
-        ``var``) are area-weighted, so a zone's mean is area-exact — a capability the raster
-        path does not yet have. ``sum`` is always the plain Σ value (never an area integral),
-        and ``count`` / ``min`` / ``max`` are weight-invariant.
+        With `weighted` (the default) the **averaging** statistics (`mean` / `std` /
+        `var`) are area-weighted, so a zone's mean is area-exact — a capability the raster
+        path does not yet have. `sum` is always the plain Σ value (never an area integral),
+        and `count` / `min` / `max` are weight-invariant.
 
         Args:
             zones: Polygons, as a :class:`~pyramids.feature.FeatureCollection` (or any
-                object exposing ``geometry``, ``index`` and ``len``). CRS must match the
-                mesh; reproject first if not.
+                object exposing `geometry`, `index` and `len`). They must be in the CRS of the
+                mesh; reproject first if not. Only the EPSG codes of the two are compared, so a
+                difference goes unnoticed when either has no code.
             variable_name: Name of a **face-located** data variable.
-            stats: Statistics per zone, any of ``"mean"``, ``"sum"``, ``"min"``, ``"max"``,
-                ``"std"``, ``"var"``, ``"count"``. Defaults to ``("mean",)``.
-            weighted: Area-weight the averaging statistics (``mean`` / ``std`` / ``var``).
-                Defaults to True. ``sum`` / ``count`` / ``min`` / ``max`` are unaffected.
+            stats: Statistics per zone, any of `"mean"`, `"sum"`, `"min"`, `"max"`,
+                `"std"`, `"var"`, `"count"`. Defaults to `("mean",)`.
+            weighted: Area-weight the averaging statistics (`mean` / `std` / `var`).
+                Defaults to True. `sum` / `count` / `min` / `max` are unaffected.
             time_index: Step for a temporal variable. Defaults to 0.
 
         Returns:
-            pandas.DataFrame: Indexed like ``zones``; one column per statistic. A zone
-            containing no face centroid is NaN (``count`` ``0.0``).
+            pandas.DataFrame: Indexed like `zones`; one column per statistic. A zone
+            containing no face centroid is NaN (`count` `0.0`).
 
         Raises:
-            ValueError: The variable is not face-located, or the zones' CRS disagrees with
-                the mesh CRS.
+            ValueError: The variable is not face-located, or the zones and the mesh have
+                different EPSG codes.
         """
         # Zonal statistics aggregate the faces whose centroid falls in each zone (#1652).
         mesh = self._ds._require_mesh2d("zonal_stats")
