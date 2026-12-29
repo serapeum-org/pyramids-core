@@ -876,17 +876,18 @@ def stamp_crs(frame: GeoDataFrame, crs: CRS | int | str | None) -> None:
     Pass the most exact form the object has. A mesh holds a `pyproj.CRS` and passes that. A raster
     holds a code and a WKT, and passes :func:`crs_spec` of the two. The code of a CRS is not always
     the same CRS: EPSG lists some systems with the northing first, and the text ESRI writes for them
-    is read with the easting first. geopandas refuses to combine two frames that differ in this.
+    is read with the easting first. `pandas.concat` refuses two frames that differ in this.
 
     The CRS goes through :func:`crs_from_user_input`, because geopandas looks a code up with pyproj,
     which does not know every code GDAL has (#943).
 
     Args:
-        frame: The frame to label. It must not carry another CRS yet.
-        crs: The CRS of its coordinates, or `None` to leave the frame without one.
+        frame: The frame to label.
+        crs: The CRS of its coordinates, or `None` to leave the frame as it is.
 
     Raises:
         CRSError: `crs` cannot be interpreted.
+        ValueError: The frame already carries another CRS.
 
     Examples:
         - Label the outline of a raster:

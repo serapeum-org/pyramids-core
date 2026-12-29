@@ -510,6 +510,30 @@ def declared_crs_wkt(
 
     Returns:
         str | None: The WKT, or `None` when no variable declares a CRS that can be used.
+
+    Examples:
+        - D-Flow FM names no projection, and gives the EPSG code beside it:
+            ```python
+            >>> from pyramids.netcdf.ugrid.io import declared_crs_wkt
+            >>> file = {
+            ...     "projected_coordinate_system": {
+            ...         "grid_mapping_name": "Unknown projected",
+            ...         "epsg": 28992,
+            ...     }
+            ... }
+            >>> wkt = declared_crs_wkt(lambda name: file.get(name, {}))
+            >>> wkt.split('"')[1]
+            'Amersfoort / RD New'
+
+            ```
+        - It writes the code 0 when the model has no CRS:
+            ```python
+            >>> from pyramids.netcdf.ugrid.io import declared_crs_wkt
+            >>> file = {"crs": {"grid_mapping_name": "Unknown projected", "epsg": 0}}
+            >>> print(declared_crs_wkt(lambda name: file.get(name, {})))
+            None
+
+            ```
     """
     wkt = None
     for name in ("projected_coordinate_system", "crs", "spatial_ref"):
@@ -1478,8 +1502,8 @@ def _dimension_list(
 def _network_crs_wkt(rg: gdal.Group) -> str | None:
     """Resolve the CRS WKT a branch layer's file declares, or `None` when it declares none.
 
-    A branch layer has no node coordinates to ask for a spatial reference, so this is
-    :func:`declared_crs_wkt` alone (issues #1752, #2099).
+    This is :func:`declared_crs_wkt` alone (issues #1752, #2099). Unlike :func:`_detect_crs`, it
+    does not ask the coordinates of the layer for a spatial reference.
 
     Args:
         rg: Root group of an open multidimensional store.

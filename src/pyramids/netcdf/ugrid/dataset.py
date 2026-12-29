@@ -2411,13 +2411,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @classmethod
     def from_xarray(cls, ds: Any) -> MeshDataset:
-        """Read a mesh back from an ``xarray.Dataset`` in the UGRID-CF encoding.
+        """Read a mesh back from an `xarray.Dataset` in the UGRID-CF encoding.
 
         The inverse of :meth:`to_xarray`. xarray is a peer dependency, imported only inside
         the bridge, so nothing in this module imports it at module scope.
 
+        A dataset opened from the file of another program can be read too. Its CRS is looked for on
+        the variables :meth:`read_file` looks at.
+
         Args:
-            ds: The ``xarray.Dataset`` to read.
+            ds: The `xarray.Dataset` to read.
 
         Returns:
             MeshDataset: The reconstructed mesh and variables.
