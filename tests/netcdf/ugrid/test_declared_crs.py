@@ -38,7 +38,8 @@ def western_half(mesh) -> gpd.GeoDataFrame:
 def test_every_reader_gives_the_crs(mesh):
     """The mesh and its exported box have it, however the file is read."""
     (from_all,) = MeshDataset.read_all(PATH).values()
-    assert [mesh.epsg, from_all.epsg, mesh.mesh.crs.to_epsg()] == [28992] * 3
+    codes = {mesh.epsg, from_all.epsg, mesh.mesh.crs.to_epsg()}
+    assert codes == {28992}
     assert mesh.bounds.crs == mesh.crs
 
 
