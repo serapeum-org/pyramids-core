@@ -268,13 +268,12 @@ def add_coordinate_attributes(
         attributes: The attributes that each coordinate had. One that the new store has by itself
             stays as it is.
     """
-    for name, had in attributes.items():
-        array = open_mdarray(group, name)
-        if array is not None:
-            has = read_cf_attributes(array)
-            wanted = ("axis", *_DRIVER_ATTRIBUTES)
-            lost = {key: had[key] for key in wanted if key in had and key not in has}
-            write_attributes_to_md_array(array, lost)
+    for name in attributes.keys() & set(group.GetMDArrayNames()):
+        array, had = group.OpenMDArray(name), attributes[name]
+        has = read_cf_attributes(array)
+        wanted = ("axis", *_DRIVER_ATTRIBUTES)
+        lost = {key: had[key] for key in wanted if key in had and key not in has}
+        write_attributes_to_md_array(array, lost)
 
 
 def restore_coordinate_attributes(

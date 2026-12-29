@@ -852,11 +852,10 @@ def cube_from_dict(payload: Any) -> NetCDF:
             attrs=attributes,
             spatial_names=names_pair,
         )
-        if names_pair is not None:
-            described = {
-                item: coords.get(item, {}).get("attrs") or {} for item in names_pair
-            }
-            add_coordinate_attributes(one._working_group(), described)
+        described = {
+            item: coords.get(item, {}).get("attrs") or {} for item in names_pair or ()
+        }
+        add_coordinate_attributes(one._working_group(), described)
         pieces.append((str(name), one))
     # `_assert_payload` refuses an empty `data_vars`, so there is always a first piece. Written
     # as a list rather than an accumulator seeded with `None` so that the return type needs no
