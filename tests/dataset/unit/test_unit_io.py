@@ -690,6 +690,20 @@ class TestGetTile:
         for t in tiles:
             assert isinstance(t, np.ndarray), "Each tile should be a numpy array"
 
+    def test_a_tile_holds_what_the_raster_holds_then(self):
+        """An edit between two tiles is in the second, and a closed raster gives none."""
+        ds = Dataset.from_array(
+            np.zeros((2, 4), dtype=np.float32),
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
+        )
+        tiles = ds.io.get_tile(size=1)
+        assert next(tiles).tolist() == [[0.0]]
+        ds.analysis.apply(lambda cells: cells + 5.0, inplace=True)
+        assert next(tiles).tolist() == [[5.0]]
+        ds.close()
+        with pytest.raises(RuntimeError, match="closed dataset"):
+            next(tiles)
+
 
 class TestWriteArrayException:
     """Tests for write_array exception path."""

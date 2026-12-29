@@ -945,6 +945,7 @@ class RasterBase(ABC):
             RuntimeError: If the dataset has been closed.
         """
         if index is None:
+            self._require_open()
             source = self.raster
         else:
             source = self._iloc(index)

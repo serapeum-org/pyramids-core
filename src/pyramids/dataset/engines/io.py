@@ -3522,7 +3522,6 @@ class _IO(_Engine["Dataset"]):
 
               ```
         """
-        read = self._ds._part_reader(None)
         for tile_window in self._tile_offsets(size=size):
             # The captured cloud config is installed per tile, never across the
             # yield: holding it open while the consumer's loop body runs would
@@ -3530,7 +3529,7 @@ class _IO(_Engine["Dataset"]):
             # snapshot on exit — so two interleaved generators leaving in
             # non-LIFO order would silently strip each other's config.
             with self._ds._cloud_config():
-                tile = read(*tile_window)
+                tile = self._ds._part_reader(None)(*tile_window)
             # Physical units, like `read_array`. `to_geodataframe(tile=True)`
             # builds its rows from these tiles, so leaving them in stored counts made the
             # tiled and untiled arms of that one method disagree by the packing factor.
