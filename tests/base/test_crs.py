@@ -793,9 +793,9 @@ class TestStampCrs:
 
     def test_a_code_only_gdal_knows(self, skew_code):
         """geopandas alone refuses such a code, because pyproj cannot look it up."""
-        with pytest.raises(PyprojCRSError):
-            self._frame().set_crs(skew_code)
         frame = self._frame()
+        with pytest.raises(PyprojCRSError):
+            frame.set_crs(skew_code)
         stamp_crs(frame, skew_code)
         assert frame.crs == crs_from_user_input(skew_code)
 
