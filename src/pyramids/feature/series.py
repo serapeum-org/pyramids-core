@@ -65,6 +65,7 @@ import pandas as pd
 from pyproj import CRS
 
 from pyramids.base._bbox import Bbox
+from pyramids.base.crs import stamp_crs
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature.collection import FeatureCollection
 
@@ -721,11 +722,10 @@ def as_named_locations(
         frame = gpd.GeoDataFrame(
             frame,
             geometry=gpd.points_from_xy(frame["x"], frame["y"]),
-            crs=crs,
         )
     group = FeatureCollection(frame)
-    if group.crs is None and crs is not None:
-        group = group.set_crs(crs)
+    if group.crs is None:
+        stamp_crs(group, crs)
     return group
 
 
@@ -754,21 +754,22 @@ def _epsg_of(crs: Any) -> int | None:
     return resolved.to_epsg()
 
 
-def _epsg_or_wkt(crs: Any) -> Any:
-    """A comparable identity for a CRS -- its EPSG code when it has one, else its WKT.
+def _same_crs(a: Any, b: Any) -> bool:
+    """Whether two declarations name one CRS: they are equal, or they have the same EPSG code.
 
-    Comparing WKT strings alone reports a difference between two spellings of the same CRS, which
-    would make the agreement check fire on a false positive. Comparing EPSG codes alone cannot
-    handle a CRS that has none. This prefers the code and falls back to the text.
+    Neither test is enough alone. Two spellings of a code can order the axes differently, which makes
+    them unequal. And a CRS read from the text ESRI writes loses its code when it is written again.
 
     Args:
-        crs: A WKT string or a CRS object.
+        a: A WKT string or a CRS object.
+        b: The other one.
 
     Returns:
-        Any: The EPSG code, or the WKT when there is no code.
+        bool: `True` for one CRS.
     """
-    code = _epsg_of(crs)
-    return _as_wkt(crs) if code is None else code
+    first, second = CRS.from_user_input(a), CRS.from_user_input(b)
+    code = first.to_epsg()
+    return first == second or (code is not None and code == second.to_epsg())
 
 
 def _group_names(group: FeatureCollection | None) -> list[str]:
@@ -1003,11 +1004,12 @@ class SamplingDataset:
             if group is not None and group.crs is not None:
                 declared.append((kind, group.crs))
 
-        epsgs = {name: _epsg_or_wkt(value) for name, value in declared}
-        distinct = set(epsgs.values())
-        if len(distinct) > 1:
+        if any(not _same_crs(declared[0][1], value) for _, value in declared[1:]):
+            shown = {
+                name: _epsg_of(value) or _as_wkt(value) for name, value in declared
+            }
             raise ValueError(
-                f"the CRSs disagree, so one of them would be silently wrong: {epsgs}. A file has "
+                f"the CRSs disagree, so one of them would be silently wrong: {shown}. A file has "
                 f"one CRS; pass `crs_wkt=` and make every group match it."
             )
         resolved = None if not declared else _as_wkt(declared[0][1])

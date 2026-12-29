@@ -1174,7 +1174,7 @@ class _MeshAnalysis(_MeshEngine):
         # here once rather than three times". Wrapping the frame in a bare `FeatureCollection`
         # instead made any layer without a `name` column raise `the 'station' group has no
         # 'name' column` -- which is most layers a caller actually has.
-        stations = as_named_locations(features, STATION, crs=self._ds.epsg)
+        stations = as_named_locations(features, STATION, crs=self._ds.crs)
         # Points are read directly; only other geometry goes through `.centroid`. Centroiding
         # unconditionally works but makes geopandas warn "Geometry is in a geographic CRS,
         # results from 'centroid' are likely incorrect" on every lat/lon point layer -- true of

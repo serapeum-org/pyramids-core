@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from pyproj import CRS
+from shapely.geometry import Point
 
 from pyramids.base.crs import crs_spec, sr_from_epsg
 from pyramids.netcdf.ugrid import Mesh1d, Mesh1d2d, Mesh2d, MeshDataset, Network
@@ -87,3 +88,14 @@ def test_the_box_of_a_mesh_goes_with_its_faces():
     mesh = MeshDataset(_surface(None), {}, {}, crs_wkt=ESRI)
     together = pd.concat([mesh.bounds, mesh.vector.to_geodataframe()])
     assert (len(together), together.crs) == (3, mesh.crs)
+
+
+@pytest.mark.parametrize("wkt", WKTS.values(), ids=WKTS)
+def test_the_stations_of_a_series_carry_the_crs_of_the_mesh(wkt):
+    """Stations that declare no CRS are read in the coordinates of the mesh, so they get its CRS."""
+    mesh = MeshDataset(_surface(None), {}, {}, crs_wkt=wkt)
+    mesh = mesh.variables.with_variable("level", np.array([[1.0, 2.0], [3.0, 4.0]]))
+    gauge = gpd.GeoDataFrame(geometry=[Point(0.7, 0.2)])
+    series = mesh.analysis.extract_series(gauge, variable_name="level")
+    assert series.stations.crs == mesh.crs
+    assert CRS.from_wkt(series.crs_wkt) == mesh.crs
