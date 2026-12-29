@@ -1,14 +1,15 @@
 # How-to Recipes
 
-Practical snippets for common tasks with pyramids.
+Practical snippets for common tasks with pyramids. They read the sample files of the repository, so they run as they are
+from its root.
 
 ## Read a GeoTIFF and print stats
 
 ```python
 from pyramids.dataset import Dataset
 
-ds = Dataset.read_file("tests\\data\\geotiff\\dem.tif")
-arr = ds.io.read_array()
+ds = Dataset.read_file("examples/data/dem/DEM5km_Rhine_burned_fill.tif")
+arr = ds.io.read_array(masked=True)
 print(arr.min(), arr.max(), arr.mean())
 ```
 
@@ -17,20 +18,17 @@ print(arr.min(), arr.max(), arr.mean())
 ```python
 from pyramids.dataset import Dataset
 
-ds = Dataset.read_file("tests\\data\\geotiff\\dem.tif")
-ds.io.to_file("out.asc")
+ds = Dataset.read_file("examples/data/dem/DEM5km_Rhine_burned_fill.tif")
+ds.io.to_file("dem.asc")
 ```
 
-## Crop a raster to bounding box
+## Crop a raster to a bounding box
 
 ```python
 from pyramids.dataset import Dataset
 
-xmin, ymin, xmax, ymax = 6.8, 50.3, 7.2, 50.6  # example bbox
-bbox = (xmin, ymin, xmax, ymax)
-src = "tests\\data\\geotiff\\dem.tif"
-
-ds = Dataset.read_file(src)
+ds = Dataset.read_file("examples/data/dem/DEM5km_Rhine_burned_fill.tif")
+bbox = (6.8, 50.3, 7.2, 50.6)  # west, south, east, north, in degrees
 cropped = ds.spatial.crop(bbox=bbox, epsg=4326)
 cropped.io.to_file("dem_cropped.tif")
 ```
@@ -40,8 +38,8 @@ cropped.io.to_file("dem_cropped.tif")
 ```python
 from pyramids.dataset import DatasetCollection
 
-dc = DatasetCollection.from_files("tests\\data\\geotiff\\rhine", with_order=True, regex_string=r"\\d+", date=False)
-print(dc)
+cube = DatasetCollection.from_files("examples/data/geotiff/rhine")
+print(cube.time_length, cube.shape)
 ```
 
 ## Zonal statistics with a polygon layer
@@ -50,8 +48,8 @@ print(dc)
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
-raster = Dataset.read_file("tests\\data\\geotiff\\dem.tif")
-polys = FeatureCollection.read_file("tests\\data\\geometries\\polygons.geojson")
-# table = raster.analysis.zonal_stats(polys)  # replace with the actual method name in your API
-# print(table.head())
+raster = Dataset.read_file("examples/data/acc4000.tif")
+polygons = FeatureCollection.read_file("examples/data/coello_polygons.geojson")
+table = raster.analysis.zonal_stats(polygons)
+print(table.head())
 ```

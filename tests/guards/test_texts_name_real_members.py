@@ -204,6 +204,17 @@ def test_the_messages_name_real_members():
     assert not wrong, f"{len(wrong)} names do not exist:\n" + "\n".join(wrong)
 
 
+def test_the_recipes_run(tmp_path, monkeypatch):
+    """Each block of the recipes page works on the sample files that it names."""
+    page = (_ROOT / "docs" / "how-to" / "recipes.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", page, re.DOTALL)
+    monkeypatch.chdir(tmp_path)
+    for block in blocks:
+        exec(block.replace("examples/data", (_ROOT / "examples/data").as_posix()), {})
+    assert len(blocks) == 5
+    assert {path.name for path in tmp_path.iterdir()} == {"dem.asc", "dem_cropped.tif"}
+
+
 @pytest.mark.parametrize(
     "line, variable, expected",
     [
