@@ -1,6 +1,6 @@
 """CF axis-role detection helpers extracted from the NetCDFBase class (ARC-37).
 
-Pure functions that classify an MDArray dimension as the longitude (``"X"``) or latitude (``"Y"``)
+Pure functions that classify an MDArray dimension as the longitude (`"X"`) or latitude (`"Y"`)
 raster axis from its coordinate variable's CF attributes. This is the first, self-contained slice of
 the planned `AxisResolver` engine; the larger spatial/time axis-resolution cluster
 (`_detect_spatial_axes` and friends) and the other engines (geostationary handling, MDIM read,
@@ -9,10 +9,20 @@ netCDF writer) remain on `NetCDFBase` pending a dedicated extraction follow-up.
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from pyramids.netcdf.cf import detect_axis
+from osgeo import gdal
+
+from pyramids.netcdf._mdim import open_mdarray
+from pyramids.netcdf.cf import detect_axis, write_single_attr
 from pyramids.netcdf.utils import read_cf_attributes
+
+_ROLE_OF_TYPE = {gdal.DIM_TYPE_HORIZONTAL_X: "X", gdal.DIM_TYPE_HORIZONTAL_Y: "Y"}
+
+# What GDAL's netCDF driver writes on an axis of the map, as it writes the CRS of a variable.
+_DRIVER_ATTRIBUTES = ("standard_name", "long_name", "units")
 
 
 def axis_role_of_dimension(dim: Any) -> str | None:
@@ -30,20 +40,80 @@ def axis_role_of_dimension(dim: Any) -> str | None:
         `"X"`, `"Y"`, or `None`.
     """
     indexing_var = dim.GetIndexingVariable()
-    if indexing_var is None:
-        return None
-    # Attribute-only detection (empty `name` disables the name-pattern fallback) so the CF-attribute
-    # vs. dimension-name stages stay separated, matching the historical pipeline. Filter to the
-    # spatial roles this classifier promises (`detect_axis` can also return `"T"`/`"Z"`).
-    role = detect_axis("", read_cf_attributes(indexing_var))
+    return None if indexing_var is None else _role(read_cf_attributes(indexing_var))
+
+
+def _role(attributes: Mapping[str, Any]) -> str | None:
+    """The map axis that a coordinate's attributes make it: `"X"`, `"Y"` or `None`.
+
+    Attributes only: the empty `name` disables the name-pattern fallback, so that the attribute
+    and the dimension-name stages stay separated. `detect_axis` can also answer `"T"` and `"Z"`,
+    which are no axis of the map.
+    """
+    role = detect_axis("", dict(attributes))
     return role if role in ("X", "Y") else None
+
+
+def names_a_map_axis(name: str) -> str | None:
+    """The map axis that a dimension's name stands for: `"X"`, `"Y"` or `None`.
+
+    Examples:
+        - The case does not matter, and a name that is no map axis gives `None`:
+            ```python
+            >>> from pyramids.netcdf._axis import names_a_map_axis
+            >>> [names_a_map_axis(name) for name in ("Lat", "x", "level")]
+            ['Y', 'X', None]
+
+            ```
+    """
+    role = detect_axis(name, {})
+    return role if role in ("X", "Y") else None
+
+
+def map_axes(
+    coordinates: Iterable[Mapping[str, Any] | None],
+) -> tuple[int | None, int | None]:
+    """Which dimensions are the columns and the rows, from the attributes of their coordinates.
+
+    The first dimension that is an axis is taken, unless a later one says so with the `axis`
+    attribute and it does not. A band dimension called `lat` has the standard name `latitude` in
+    a file that GDAL wrote, beside the rows with `axis: Y`.
+
+    Args:
+        coordinates: The CF attributes of each dimension's coordinate, in storage order. `None`
+            for a dimension that has no coordinate.
+
+    Returns:
+        tuple[int | None, int | None]: The `(x, y)` indices, each `None` when no dimension is
+        that axis.
+
+    Examples:
+        - The dimension with `axis` is taken before the one that has only a standard name:
+            ```python
+            >>> from pyramids.netcdf._axis import map_axes
+            >>> band, rows = {"standard_name": "latitude"}, {"axis": "Y"}
+            >>> map_axes([band, rows, {"axis": "X"}])
+            (2, 1)
+            >>> map_axes([band, None, {"axis": "X"}])
+            (2, 0)
+
+            ```
+    """
+    found: dict[str, tuple[int, bool]] = {}
+    for index, attributes in enumerate(coordinates):
+        role = _role(attributes or {})
+        stated = any(str(key).lower() == "axis" for key in attributes or {})
+        if role and (role not in found or (stated and not found[role][1])):
+            found[role] = (index, stated)
+    x_index, y_index = (found[role][0] if role in found else None for role in "XY")
+    return x_index, y_index
 
 
 def detect_axis_indices(dims: Any) -> tuple[int | None, int | None]:
     """Indices of the X (longitude) and Y (latitude) dimensions via CF coordinate attributes.
 
-    Returns the first dimension classified as `"X"` and the first as `"Y"` by
-    `axis_role_of_dimension` (each `None` when undetected).
+    Reads `axis`, `standard_name` and `units` of each dimension's coordinate (indexing) variable;
+    :func:`map_axes` says which dimension is taken when two could be one axis.
 
     Args:
         dims: The MDArray's dimensions, in storage order.
@@ -51,11 +121,129 @@ def detect_axis_indices(dims: Any) -> tuple[int | None, int | None]:
     Returns:
         `(x_index, y_index)`, each `None` when the axis is not detected.
     """
-    detected_x = detected_y = None
-    for i, dim in enumerate(dims):
-        role = axis_role_of_dimension(dim)
-        if role == "X" and detected_x is None:
-            detected_x = i
-        elif role == "Y" and detected_y is None:
-            detected_y = i
-    return detected_x, detected_y
+    coordinates = [dim.GetIndexingVariable() for dim in dims]
+    return map_axes(
+        None if one is None else read_cf_attributes(one) for one in coordinates
+    )
+
+
+def band_axes_named_like_the_map(group: gdal.Group) -> set[str]:
+    """Band dimensions of a store that have the name of a map axis, such as `lat` beside rows `y`.
+
+    A dimension counts when a variable has another one for that axis, by its attributes or by
+    its GDAL type, and no variable has this one for it. A store on `(time, lat, lon)` has none.
+
+    Args:
+        group: The group whose arrays are looked at.
+
+    Returns:
+        set[str]: The names of the dimensions.
+    """
+    roles = Counter(
+        _ROLE_OF_TYPE.get(one.GetType()) or names_a_map_axis(one.GetName())
+        for one in group.GetDimensions() or []
+    )
+    bands: set[str] = set()
+    axes: set[str] = set()
+    # Most stores have one dimension for each axis, and their arrays need not be opened.
+    if max(roles["X"], roles["Y"]) > 1:
+        for name in group.GetMDArrayNames() or []:
+            array = open_mdarray(group, name)
+            dims = array.GetDimensions() if array is not None else []
+            if len(dims) < 2:
+                continue
+            typed = [_ROLE_OF_TYPE.get(one.GetType()) for one in dims]
+            for axis, index in zip("XY", detect_axis_indices(dims)):
+                if index is None and axis in typed:
+                    index = typed.index(axis)
+                if index is not None:
+                    axes.add(dims[index].GetName())
+                    bands |= {
+                        one.GetName()
+                        for one in dims
+                        if names_a_map_axis(one.GetName()) == axis
+                    }
+    return bands - axes
+
+
+def band_axes_by_name(shapes: Iterable[Sequence[str]]) -> set[str]:
+    """Band dimensions with the name of a map axis, in a store that is known by its names only.
+
+    The last dimension of a variable that has the name of an axis is that axis.
+
+    Args:
+        shapes: The dimension names of each variable, in storage order.
+
+    Returns:
+        set[str]: The names of the dimensions that are the rows or the columns of no variable.
+
+    Examples:
+        - `lat` is a band dimension beside the rows `y`, and the rows when there are no others:
+            ```python
+            >>> from pyramids.netcdf._axis import band_axes_by_name
+            >>> band_axes_by_name([("lat", "y", "x")]), band_axes_by_name([("t", "lat", "lon")])
+            ({'lat'}, set())
+
+            ```
+    """
+    named: set[str] = set()
+    axes: set[str] = set()
+    for names in shapes:
+        last = {names_a_map_axis(name): name for name in names}
+        named |= {name for name in names if names_a_map_axis(name)}
+        axes |= {name for axis, name in last.items() if axis}
+    return named - axes
+
+
+def coordinate_attributes(
+    group: gdal.Group, names: Iterable[str]
+) -> dict[str, dict[str, Any]]:
+    """The CF attributes of the coordinates of some dimensions; an empty dictionary for none."""
+    arrays = {name: open_mdarray(group, name) for name in names}
+    return {
+        name: {} if array is None else dict(read_cf_attributes(array))
+        for name, array in arrays.items()
+    }
+
+
+def band_axis_attributes(group: gdal.Group | None) -> dict[str, dict[str, Any]]:
+    """What the band dimensions of a store that have the name of a map axis say about themselves.
+
+    Args:
+        group: The root group of the store, or `None`.
+
+    Returns:
+        dict[str, dict[str, Any]]: The CF attributes of each dimension's coordinate, to give to
+        :func:`restore_coordinate_attributes` once GDAL has copied the store.
+    """
+    names = set() if group is None else band_axes_named_like_the_map(group)
+    return coordinate_attributes(group, names) if names else {}
+
+
+def restore_coordinate_attributes(
+    group: gdal.Group, attributes: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Take off what GDAL's netCDF driver wrote on a band dimension that it took for a map axis.
+
+    The driver gives a dimension called `lat` the standard name `latitude`, and the like for
+    `lon`, `x` and `y`, as it writes the CRS of a variable.
+
+    Args:
+        group: The group of the file, open for writing.
+        attributes: What the coordinate of each such dimension should say, from
+            :func:`band_axis_attributes`.
+    """
+    for name, wanted in attributes.items():
+        array = open_mdarray(group, name)
+        if array is None:
+            continue
+        written = read_cf_attributes(array)
+        for key in _DRIVER_ATTRIBUTES:
+            if written.get(key) == wanted.get(key):
+                continue
+            if key == "units":
+                array.SetUnit(str(wanted.get(key, "")))
+            elif key in wanted:
+                write_single_attr(array, key, wanted[key], overwrite=True)
+            else:
+                array.DeleteAttribute(key)

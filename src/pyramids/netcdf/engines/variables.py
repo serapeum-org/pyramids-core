@@ -20,7 +20,7 @@ own GDAL plumbing (`_writable_root_group` / `_replace_raster` /
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
+from pyramids.base._axes import X_AXIS_NAMES_ORDERED, Y_AXIS_NAMES_ORDERED
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
     column_array,
@@ -49,6 +50,11 @@ from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
 from pyramids.dataset._driver import MEMORY_DRIVER, resolve_output_driver
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
+from pyramids.netcdf._axis import (
+    coordinate_attributes,
+    names_a_map_axis,
+    restore_coordinate_attributes,
+)
 from pyramids.netcdf._mdim import (
     attach_srs,
     one_name_for_two,
@@ -63,6 +69,7 @@ from pyramids.netcdf.array_options import (
 )
 from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
+    build_coordinate_attrs,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
     write_global_attributes,
@@ -1261,7 +1268,7 @@ def from_array(
     if variable_name is None:
         variable_name = "data"
 
-    _require_spatial_names(spatial_names)
+    _require_spatial_names(spatial_names, [name for name, _ in resolved_extra_dims])
     _require_known_dimensions(dims.attrs, resolved_extra_dims)
     cf_attrs = attrs.as_dict()
 
@@ -1416,18 +1423,22 @@ def from_dataframe(
     return cast("NetCDF", result)
 
 
-def _require_spatial_names(spatial_names: tuple[str, str] | None) -> None:
+def _require_spatial_names(
+    spatial_names: tuple[str, str] | None, band_names: Sequence[str] = ()
+) -> None:
     """Refuse a `spatial_names` the dimension creation would only fail on later.
 
-    Unchecked, the four ways to get it wrong surface as an unpacking error, a SWIG
+    Unchecked, the five ways to get it wrong surface as an unpacking error, a SWIG
     argument-type message, or `RuntimeError: A dimension with same name already exists` —
     none of which names the parameter the caller passed.
 
     Args:
         spatial_names: The `(row, column)` names, or `None` for the default.
+        band_names: The names of the band dimensions.
 
     Raises:
-        ValueError: `spatial_names` is not two distinct non-empty strings.
+        ValueError: `spatial_names` is not two distinct non-empty strings, or one of them is a
+            band dimension too.
     """
     if spatial_names is not None:
         names = tuple(spatial_names)
@@ -1439,6 +1450,12 @@ def _require_spatial_names(spatial_names: tuple[str, str] | None) -> None:
         if names[0] == names[1]:
             raise ValueError(
                 f"spatial_names must name two different axes, got {names[0]!r} for both."
+            )
+        both = [one for one in names if one in band_names]
+        if both:
+            raise ValueError(
+                f"spatial_names gives an axis of the raster the name {both[0]!r}, which is a "
+                "band dimension too."
             )
 
 
@@ -1673,7 +1690,14 @@ def _create_extra_dimensions(
         values = np.asarray(dim_values)
         dim_dtype = _coordinate_dtype(values, dtype)
         created = NetCDFBase._create_dimension(
-            rg, dim_name, dim_dtype, values, dim_type, use_set_indexing
+            rg,
+            dim_name,
+            dim_dtype,
+            values,
+            dim_type,
+            use_set_indexing,
+            # A band dimension is no axis of the map, whatever its name.
+            cf_attrs={} if names_a_map_axis(dim_name) else None,
         )
         carried = (dim_attrs or {}).get(dim_name)
         if carried:
@@ -1687,6 +1711,32 @@ def _create_extra_dimensions(
         made[dim_name] = created
         gdal_extra_dims.append(created)
     return gdal_extra_dims
+
+
+def _free_raster_names(taken: Collection[str]) -> tuple[str, str]:
+    """The `(row, column)` names of a raster: `y` and `x`, unless a band dimension has one.
+
+    A name that is taken gives way to the next one that a reader knows for the same axis.
+
+    Args:
+        taken: The names of the band dimensions.
+
+    Returns:
+        tuple[str, str]: The names.
+
+    Examples:
+        - The rows are called `yc` beside a band dimension `y`:
+            ```python
+            >>> from pyramids.netcdf.engines.variables import _free_raster_names
+            >>> _free_raster_names(["time"]), _free_raster_names(["y"])
+            (('y', 'x'), ('yc', 'x'))
+
+            ```
+    """
+    return (
+        next(name for name in Y_AXIS_NAMES_ORDERED if name not in taken),
+        next(name for name in X_AXIS_NAMES_ORDERED if name not in taken),
+    )
 
 
 def _write_grid_mapping(rg: Any, md_arr: Any, srse: Any) -> None:
@@ -1977,7 +2027,15 @@ def _create_netcdf_from_array(
     # `reduce`, `coarsen`, `rolling`, `cumsum` and `diff` hand back axes the source
     # never had, on the object and on the written file (#1180). A caller who names
     # none, and every in-memory build, keeps `y` / `x`.
-    row_name, column_name = spatial_names or (ROW_AXIS, COLUMN_AXIS)
+    band_names = [name for name, _ in extra_dims]
+    row_name, column_name = spatial_names or _free_raster_names(band_names)
+    # A name that this module chose stands for `y` or `x`. One that the caller chose may say
+    # nothing, and a reader would then take a band dimension called `lat` for the rows.
+    row_attrs, column_attrs = (
+        build_coordinate_attrs(name if spatial_names else axis, is_geographic)
+        or ({"axis": axis.upper()} if any(map(names_a_map_axis, band_names)) else {})
+        for name, axis in ((row_name, ROW_AXIS), (column_name, COLUMN_AXIS))
+    )
     dim_x = NetCDFBase._create_dimension(
         rg,
         column_name,
@@ -1986,6 +2044,7 @@ def _create_netcdf_from_array(
         gdal.DIM_TYPE_HORIZONTAL_X,
         use_set_indexing,
         is_geographic=is_geographic,
+        cf_attrs=column_attrs,
     )
     dim_y = NetCDFBase._create_dimension(
         rg,
@@ -1995,6 +2054,7 @@ def _create_netcdf_from_array(
         gdal.DIM_TYPE_HORIZONTAL_Y,
         use_set_indexing,
         is_geographic=is_geographic,
+        cf_attrs=row_attrs,
     )
 
     gdal_extra_dims = _create_extra_dimensions(
@@ -2026,7 +2086,11 @@ def _create_netcdf_from_array(
     if ndv_scalar is not None:
         md_arr.SetNoDataValueDouble(float(ndv_scalar))
     if srse is not None:
+        band_axes = coordinate_attributes(
+            rg, {name for name in band_names if names_a_map_axis(name)}
+        )
         attach_srs(md_arr, srse)
+        restore_coordinate_attributes(rg, band_axes)
     # Eager NumPy input writes in one call; a dask input streams block-by-block so
     # peak source memory is one block rather than the whole array (ARC-11). Both
     # produce byte-identical output. nodata + SRS are set above first — the netCDF

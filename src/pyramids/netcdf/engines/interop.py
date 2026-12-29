@@ -38,6 +38,11 @@ from pyramids.base._optional_deps import (
 from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base.remote import is_remote
 from pyramids.dataset.engines._base import _Engine
+from pyramids.netcdf._axis import (
+    band_axes_by_name,
+    band_axis_attributes,
+    restore_coordinate_attributes,
+)
 from pyramids.netcdf._mdim import (
     attach_srs,
     open_mdarray,
@@ -2358,8 +2363,12 @@ def _build_multidim(
     root = src.GetRootGroup()
     srs = srs_from_wkt(crs_wkt)
 
+    bands = band_axes_by_name(_var_entry(spec)[0] for spec in data_vars.values())
+    # What each dimension is to the map. A band dimension called `lat` is nothing to it.
+    stands_for = {name: "" if name in bands else name for name in dims}
+
     gdal_dims: dict[str, gdal.Dimension] = {
-        name: root.CreateDimension(name, _dim_type(name), "", int(size))
+        name: root.CreateDimension(name, _dim_type(stands_for[name]), "", int(size))
         for name, size in dims.items()
     }
 
@@ -2379,7 +2388,8 @@ def _build_multidim(
         md_arr = root.CreateMDArray(coord_name, [gdal_dims[coord_name]], ext)
         md_arr.Write(np.ascontiguousarray(values))
         _apply_md_array_attrs(
-            md_arr, _cf_coord_attrs(coord_name, coord_attrs, cf_attrs, srs)
+            md_arr,
+            _cf_coord_attrs(stands_for[coord_name], coord_attrs, cf_attrs, srs),
         )
 
     data_arrays: dict[str, gdal.MDArray] = {}
@@ -2556,9 +2566,11 @@ def _create_copy_to_netcdf(mem_src: gdal.Dataset, path: str) -> None:
     Raises:
         RuntimeError: When the GDAL netCDF writer returns no dataset.
     """
+    source = mem_src.GetRootGroup()
     dst = gdal.GetDriverByName("netCDF").CreateCopy(path, mem_src, 0)
     if dst is None:
         raise RuntimeError(f"Failed to write NetCDF to {path}")
+    restore_coordinate_attributes(dst.GetRootGroup(), band_axis_attributes(source))
     dst.FlushCache()
     # Release the write handle here rather than relying on scope-exit GC: an
     # open netCDF write handle can leave the on-disk file unrecognised by a

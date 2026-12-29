@@ -89,7 +89,15 @@ from pyramids.dataset.engines.glyph import _Glyph
 from pyramids.dataset.engines.io import _IO, _caller_stacklevel
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import dict_io as _dict_io
-from pyramids.netcdf._axis import detect_axis_indices
+from pyramids.netcdf._axis import (
+    band_axes_named_like_the_map,
+    band_axis_attributes,
+    coordinate_attributes,
+    detect_axis_indices,
+    map_axes,
+    names_a_map_axis,
+    restore_coordinate_attributes,
+)
 from pyramids.netcdf._mdim import (
     GEOSTATIONARY_PROJECTION,
     axis_flips,
@@ -3527,7 +3535,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own longitude.
         """
         lon = None
-        for name in _X_AXIS_VARIABLE_NAMES:
+        for name in self._raster_axis_names("X"):
             lon = self._read_variable(name)
             if lon is not None:
                 break
@@ -3586,7 +3594,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own latitude.
         """
         lat = None
-        for name in _Y_AXIS_VARIABLE_NAMES:
+        for name in self._raster_axis_names("Y"):
             lat = self._read_variable(name)
             if lat is not None:
                 break
@@ -3597,6 +3605,27 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         else:
             result = super().lat
         return result
+
+    def _raster_axis_names(self, axis: str) -> list[str]:
+        """The names to look for the coordinate of a map axis under, most specific first.
+
+        A band dimension may have one of them, such as `lat` beside rows `y`. It is left out, and
+        the store is then asked for every name that its rows and columns could have.
+
+        Args:
+            axis: `"X"` or `"Y"`.
+
+        Returns:
+            list[str]: The names.
+        """
+        names: tuple[str, ...] = (
+            _X_AXIS_VARIABLE_NAMES if axis == "X" else _Y_AXIS_VARIABLE_NAMES
+        )
+        group = self._working_group()
+        bands = set() if group is None else band_axes_named_like_the_map(group)
+        if bands:
+            names = self._coordinate_candidates(axis)
+        return [name for name in names if name not in bands]
 
     @property
     def x(self) -> np.typing.NDArray:
@@ -7734,8 +7763,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns ``None`` -- signalling the caller to fall back to the eager build-then-write path --
         for shapes this single-leading-dimension slab writer cannot represent: a spatial variable
-        with two or more band dimensions, a string/object-typed auxiliary variable, or a
-        curvilinear (2-D) coordinate grid.
+        with two or more band dimensions or one with the name of a map axis, a
+        string/object-typed auxiliary variable, or a curvilinear (2-D) coordinate grid.
 
         Args:
             operation: The Dataset method to apply (e.g. ``"crop"``).
@@ -7840,8 +7869,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _stream_feasible(rg, spatial_var_objs, spatial_vars, aux_vars) -> bool:
         """True when the single-leading-dimension slab writer can represent every variable's shape.
 
-        Rejects a spatial variable with two or more band dimensions and a string/object-typed
-        auxiliary variable — shapes the writer cannot handle, for which the caller falls back to the
+        Rejects a spatial variable with two or more band dimensions, or with one called `lat` or
+        `y`, since the file's rows are on `y`. It rejects a string/object-typed auxiliary
+        variable too: these are shapes the writer cannot handle, for which the caller falls back to the
         eager build. So does a band dimension two variables label differently (two groups, each
         with its own `time`): the streamed file has one dimension per name, and the second
         variable would be written on the first one's dates (#2030). An auxiliary on another
@@ -7862,6 +7892,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return (
             NetCDFBase._one_axis_per_name(
                 [spatial_var_objs[one] for one in spatial_vars]
+            )
+            and not any(
+                names_a_map_axis(dim)
+                for one in spatial_vars
+                for dim in spatial_var_objs[one]._band_dim_names
             )
             and NetCDFBase._auxiliaries_share_axes(
                 [open_mdarray(rg, name) for name in spatial_vars], auxiliaries
@@ -12923,8 +12958,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         over those 2-D coordinates (:meth:`_curvilinear_bbox_geotransform`, #1039). Otherwise ``None``.
         """
         result = None
-        lon, lon_name = self._first_coordinate(self._coordinate_candidates("X"))
-        lat, _ = self._first_coordinate(self._coordinate_candidates("Y"))
+        # The coordinate of a band dimension never places the raster, whatever its name.
+        x_names, y_names = (
+            tuple(
+                name
+                for name in self._coordinate_candidates(axis)
+                if name not in cube._band_dim_names
+            )
+            for axis in ("X", "Y")
+        )
+        lon, lon_name = self._first_coordinate(x_names)
+        lat, _ = self._first_coordinate(y_names)
         if self._coordinates_index_subset(cube, lon, lat, lon_name):
             # Anchor the affine on the coordinate that the *array's* first column / row actually
             # sits at. `_read_md_array` reverses an axis it decided was backwards, so after a flip
@@ -14091,6 +14135,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # and a failure to materialise should surface rather than be mistaken
         # for the dimension-layout problem the manual copy exists to work around.
         source = self._copy_source
+        band_axes = band_axis_attributes(self._working_group())
         try:
             dst = gdal.GetDriverByName("netCDF").CreateCopy(str(path), source, 0)
         except RuntimeError:
@@ -14103,12 +14148,28 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 raise RuntimeError(f"Failed to save NetCDF to {path}")
             dst.FlushCache()
             dst = None
+        self._restore_band_axes(path, band_axes)
         if source_conventions is None:
             self._strip_injected_conventions(path)
         # CF `history` provenance (#1706): CreateCopy carries the source's stale root
         # `history`; overwrite it with the resolved chain (seed + any mutating-op lines,
         # or a hand-set override) so a write-back preserves and extends the lineage.
         self._stamp_history_onto_file(path)
+
+    @staticmethod
+    def _restore_band_axes(
+        path: str | Path, attributes: dict[str, dict[str, Any]]
+    ) -> None:
+        """Undo, in a just-written netCDF file, what GDAL wrote on a band dimension called `lat`.
+
+        Args:
+            path: The file.
+            attributes: What `band_axis_attributes` gave for the container written.
+        """
+        if attributes:
+            written = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+            restore_coordinate_attributes(written.GetRootGroup(), attributes)
+            written.FlushCache()
 
     def _stamp_history_onto_file(self, path: str | Path) -> None:
         """Write the resolved CF `history` chain onto a just-written netCDF file (#1706).
@@ -14244,6 +14305,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         src = gdal.GetDriverByName(driver).CreateCopy(str(path), self._copy_source)
         if src is None:
             raise RuntimeError(f"Failed to copy NetCDF dataset to '{path}'")
+        if driver == "netCDF" and src.GetRootGroup() is not None:
+            restore_coordinate_attributes(
+                src.GetRootGroup(), band_axis_attributes(self._working_group())
+            )
         # Preserve both the concrete type AND the variable-subset / origin identity: a copy
         # of a container is a container; a copy of a variable is a usable variable subset.
         # The fresh CreateCopy would otherwise reset these flags through __init__ (defaulting
@@ -14281,6 +14346,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         dim_type=None,
         set_indexing: bool = True,
         is_geographic: bool | None = True,
+        cf_attrs: dict[str, str] | None = None,
     ) -> gdal.Dimension:
         """Create a dimension with its coordinate array and CF attributes.
 
@@ -14296,6 +14362,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             is_geographic: If True, coordinate units are degrees; if False,
                 metres; if `None`, the CRS is unknown and only the axis role
                 is written (no units or standard_name). Defaults to True.
+            cf_attrs: The CF attributes to write. `None` takes those that go with `dim_name`.
 
         Returns:
             gdal.Dimension
@@ -14311,7 +14378,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             coord_arr.Write(values)
         if set_indexing:
             dim.SetIndexingVariable(coord_arr)
-        cf_attrs = build_coordinate_attrs(dim_name, is_geographic)
+        if cf_attrs is None:
+            cf_attrs = build_coordinate_attrs(dim_name, is_geographic)
         if cf_attrs:
             write_attributes_to_md_array(coord_arr, cf_attrs)
         return dim
@@ -16237,16 +16305,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if rg is None:
             return None
-        y_idx = x_idx = None
-        for axis, name in enumerate(dim_names):
-            role = NetCDFBase._axis_role(rg, name)
-            if role == "Y" and y_idx is None:
-                y_idx = axis
-            elif role == "X" and x_idx is None:
-                x_idx = axis
-            if y_idx is not None and x_idx is not None:
-                return y_idx, x_idx
-        return None
+        coordinates = coordinate_attributes(rg, dim_names)
+        x_idx, y_idx = map_axes(coordinates[name] for name in dim_names)
+        return None if y_idx is None or x_idx is None else (y_idx, x_idx)
 
     @staticmethod
     def _named_spatial_axes(dim_names: list[str]) -> tuple[int, int] | None:

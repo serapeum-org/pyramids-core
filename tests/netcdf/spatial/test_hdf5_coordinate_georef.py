@@ -208,6 +208,7 @@ def _index_space_cube(dim_names: list[str]) -> SimpleNamespace:
         rows=N_LAT,
         columns=N_LON,
         _md_array_dims=dim_names,
+        _band_dim_names=(),
         _md_x_flipped=False,
         _md_y_flipped=True,
         # Read only by the curvilinear fallback, which a shape mismatch drops into.
