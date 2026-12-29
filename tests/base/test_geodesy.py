@@ -22,7 +22,10 @@ from pyramids.base.geodesy import (
     geodesic_geometry_length,
     geodesic_points,
     ground_distance_in_crs,
+    metres_per_degree,
 )
+from pyramids.dataset.engines import vectorize
+from pyramids.netcdf.ugrid import tracing
 
 # One degree of longitude on the WGS 84 ellipsoid, at the equator and at 60 N.
 # The second is the number that makes this module necessary: the same degree is
@@ -1165,3 +1168,62 @@ class TestGeodesicDestination:
         """Arrays whose shapes do not broadcast are refused, not silently truncated."""
         with pytest.raises(ValueError, match="broadcast"):
             geodesic_destination([0.0, 1.0, 2.0], 0.0, [0.0, 90.0], 1000.0)
+
+
+class TestMetresPerDegree:
+    """The length of one degree at a latitude, which both flow tracers divide by (#2112)."""
+
+    LATITUDES = np.array([-90.0, -45.0, 0.0, 30.0, 60.0, 89.9])
+
+    @staticmethod
+    def _shape(epsg: int) -> tuple[float, float]:
+        """The semi-major axis and the eccentricity squared, as both tracers derive them."""
+        ellipsoid = CRS.from_epsg(epsg).ellipsoid
+        axis = ellipsoid.semi_major_metre
+        return axis, 1.0 - (ellipsoid.semi_minor_metre / axis) ** 2
+
+    @pytest.mark.parametrize(
+        "epsg, per_longitude, per_latitude",
+        [
+            (
+                4326,
+                [0.0, 78846.83509397811, 111319.49079327357]
+                + [96486.28025089651, 55800.00157243614, 194.94266882355245],
+                [111693.97955912749, 111131.77741417561, 110574.27582159435]
+                + [110852.44249561708, 111412.28745777943, 111693.9761195684],
+            ),
+            (
+                4267,
+                [0.0, 78849.16214082629, 111320.70205177447]
+                + [96488.22748558148, 55802.170920763965, 194.95207921522248],
+                [111699.37133199141, 111130.88793026503, 110567.21029156764]
+                + [110848.45195362196, 111414.52533402725, 111699.36785384046],
+            ),
+        ],
+        ids=["WGS 84", "Clarke 1866"],
+    )
+    def test_the_values_are_the_ones_from_before_the_move(
+        self, epsg, per_longitude, per_latitude
+    ):
+        """The numbers `dataset.engines.vectorize` returned before the function moved here."""
+        found = metres_per_degree(self.LATITUDES, *self._shape(epsg))
+        np.testing.assert_allclose(found[0], per_longitude, rtol=1e-13, atol=1e-10)
+        np.testing.assert_allclose(found[1], per_latitude, rtol=1e-13)
+
+    @pytest.mark.parametrize("latitude", [0.0, 37.5, -60.0])
+    def test_it_agrees_with_a_short_geodesic(self, latitude):
+        """A thousandth of a degree is short enough for its ground length to be the scale."""
+        per_longitude, per_latitude = metres_per_degree(
+            np.asarray(latitude), *self._shape(4326)
+        )
+        half = 0.0005
+        east = geodesic_distance(-half, latitude, half, latitude)
+        north = geodesic_distance(0.0, latitude - half, 0.0, latitude + half)
+        assert per_longitude == pytest.approx(east * 1000, rel=1e-8)
+        assert per_latitude == pytest.approx(north * 1000, rel=1e-8)
+
+    def test_both_tracers_use_this_one(self):
+        """The mesh side takes it from `base`, and the raster engine has no copy left."""
+        assert tracing.metres_per_degree is metres_per_degree
+        assert vectorize.metres_per_degree is metres_per_degree
+        assert not hasattr(vectorize, "_metres_per_degree")

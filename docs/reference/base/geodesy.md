@@ -35,6 +35,9 @@ would return `nan` for an out-of-range latitude and that would propagate
 silently. Reproject first with
 [`reproject_coordinates`](crs.md#pyramids.base.crs.reproject_coordinates).
 
+`metres_per_degree` is the exception: it is given the shape of the ellipsoid and not a CRS, and it does not
+check the latitude.
+
 `at` is always in `(x, y)` order — easting then northing, longitude then
 latitude — whatever axis order the CRS itself declares.
 
@@ -70,6 +73,11 @@ See [the FeatureCollection reference](../feature/index.md).
         heading_level: 3
 
 ::: pyramids.base.geodesy.ground_distance_in_crs
+    options:
+        show_root_heading: true
+        heading_level: 3
+
+::: pyramids.base.geodesy.metres_per_degree
     options:
         show_root_heading: true
         heading_level: 3

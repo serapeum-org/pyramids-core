@@ -14,10 +14,10 @@ import shapely
 from geopandas import GeoDataFrame
 from pyproj import CRS
 
+from pyramids.base.geodesy import metres_per_degree
 from pyramids.dataset.engines.vectorize import (
     _MAX_STEPS,
     _integrate_paths,
-    _metres_per_degree,
     _paths_to_geometry,
     _time_bracket,
 )
@@ -96,7 +96,7 @@ class MeshFlow:
     ) -> tuple[np.ndarray, np.ndarray]:
         """Turn metres per second into CRS units per second at the given y."""
         if self._geographic:
-            per_lon, per_lat = _metres_per_degree(y, self._axis, self._flatness)
+            per_lon, per_lat = metres_per_degree(y, self._axis, self._flatness)
             # At a pole a degree of longitude has no length, and any eastward speed would be
             # an endless number of them.
             per_lon = np.where(np.abs(per_lon) < 1e-6, np.inf, per_lon)
@@ -195,7 +195,7 @@ class MeshFlow:
         speed = np.hypot(self._u, self._v).max(axis=0)[self._triangles].max(axis=1)
         faces = self._mesh.face_areas[self._face]
         if self._geographic:
-            per_lon, per_lat = _metres_per_degree(
+            per_lon, per_lat = metres_per_degree(
                 self._y.mean(axis=1), self._axis, self._flatness
             )
             size = np.sqrt(faces * per_lon * per_lat)
