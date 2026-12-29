@@ -57,6 +57,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 import geopandas as gpd
@@ -1005,7 +1006,8 @@ class SamplingDataset:
             if group is not None and group.crs is not None:
                 declared.append((kind, group.crs))
 
-        if any(not _same_crs(declared[0][1], value) for _, value in declared[1:]):
+        # Each is compared with the next: the first can have lost a code that links the others.
+        if not all(_same_crs(a, b) for (_, a), (_, b) in pairwise(declared)):
             shown = {
                 name: _epsg_of(value) or _as_wkt(value) for name, value in declared
             }
@@ -1322,9 +1324,18 @@ class SamplingDataset:
 
     @property
     def epsg(self) -> int | None:
-        """The dataset CRS as an EPSG code, or ``None`` when it has none or is not an EPSG CRS."""
-        code = None if self._crs_wkt is None else _epsg_of(self._crs_wkt)
-        return code
+        """The dataset CRS as an EPSG code, or `None` when it has none or is not an EPSG CRS.
+
+        The locations are asked after :attr:`crs_wkt`. A CRS read from the text ESRI writes can lose
+        its code when it is stored as WKT, and the locations still have it as it was read.
+        """
+        groups = (self._stations, self._cross_sections, self._zones)
+        declared = [
+            self._crs_wkt,
+            *(group.crs for group in groups if group is not None),
+        ]
+        codes = (_epsg_of(crs) for crs in declared if crs is not None)
+        return next((code for code in codes if code is not None), None)
 
     @classmethod
     def read_file(

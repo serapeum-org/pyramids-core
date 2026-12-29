@@ -99,3 +99,4 @@ def test_the_stations_of_a_series_carry_the_crs_of_the_mesh(wkt):
     series = mesh.analysis.extract_series(gauge, variable_name="level")
     assert series.stations.crs == mesh.crs
     assert CRS.from_wkt(series.crs_wkt) == mesh.crs
+    assert series.epsg == mesh.epsg

@@ -295,12 +295,19 @@ class TestTheConstructorRefusesMeaninglessStates:
         groups = {"stations": _stations(esri), "cross_sections": _sections(esri)}
         dataset = _dataset(**groups, crs_wkt=esri.to_wkt())
         assert dataset.stations.crs == dataset.cross_sections.crs == esri
+        assert dataset.epsg == 20016
 
     def test_two_spellings_of_a_code_agree(self):
         """ESRI has the easting first and EPSG the northing, and both are the code 20016."""
         esri = CRS.from_epsg(20016).to_wkt("WKT1_ESRI")
         groups = {"stations": _stations(20016), "cross_sections": _sections(esri)}
         assert _dataset(**groups, crs_wkt=esri).stations.crs.to_epsg() == 20016
+
+    def test_two_spellings_of_a_code_still_agree_after_a_selection(self):
+        """A selection builds a new dataset from the stored WKT, which has lost the code."""
+        esri = CRS.from_wkt(CRS.from_epsg(20016).to_wkt("WKT1_ESRI"))
+        groups = {"stations": _stations(esri), "cross_sections": _sections(20016)}
+        assert _dataset(**groups, crs_wkt=None).isel(axis=[0]).epsg == 20016
 
     def test_a_group_without_a_name_column_is_refused(self):
         """Names are part of the model -- selection by name is the headline capability.
