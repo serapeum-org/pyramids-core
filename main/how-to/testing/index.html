@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7234,6 +7234,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fixtures-and-their-gdal-sidecars" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixtures and their GDAL sidecars
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8270,6 +8281,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fixtures-and-their-gdal-sidecars" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixtures and their GDAL sidecars
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8732,6 +8754,20 @@ overkill. (The <code>parquet_lazy</code> marker was retired from core when the l
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not (viz or lazy or interop or ...)"</span><span class="w">  </span><span class="c1"># drop every extras-gated test</span>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"netcdf_lazy and not slow"</span><span class="w">            </span><span class="c1"># compose with other markers</span>
 </code></pre></div>
+<h2 id="fixtures-and-their-gdal-sidecars"><a class="toclink" href="#fixtures-and-their-gdal-sidecars">Fixtures and their GDAL sidecars</a><a class="headerlink" href="#fixtures-and-their-gdal-sidecars" title="Permanent link">#</a></h2>
+<p>GDAL keeps some things about a raster in a second file, <code>&lt;raster&gt;.aux.xml</code>: a colour table or an attribute table that
+the format cannot hold, but also statistics it computed while a test read the raster.</p>
+<ul>
+<li>If your fixture needs its sidecar, commit both. git shows a new sidecar under <code>tests/data</code> as untracked. All other
+  <code>*.xml</code> files in the repository are ignored.</li>
+<li>You do not have to clean up what the tests generate. <code>tests/_sidecars.py</code> removes the sidecars that a run added.</li>
+<li><code>tests/guards/test_fixture_sidecars.py</code> fails when a tracked raster has a sidecar that git does not track. Either it
+  was forgotten, or a run was killed before it could clean up, or another run has not finished yet. If no run is left,
+  list the files, and delete them if none is yours:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git<span class="w"> </span>clean<span class="w"> </span>-n<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># list</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git<span class="w"> </span>clean<span class="w"> </span>-f<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># delete</span>
+</code></pre></div>
 <h2 id="coverage"><a class="toclink" href="#coverage">Coverage</a><a class="headerlink" href="#coverage" title="Permanent link">#</a></h2>
 <p>The <code>main-package</code> job enforces a <strong>88 % line + branch gate</strong> (<code>--cov-fail-under=88</code>
 in <code>.github/workflows/tests.yml</code>). The <code>extras-package</code> jobs pass
@@ -8747,7 +8783,7 @@ job's <code>.coverage</code> artifact, runs <code>coverage combine</code>, and e
 <h2 id="benchmarks"><a class="toclink" href="#benchmarks">Benchmarks</a><a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
 <p>The micro-benchmark suite lives in <code>tests/benchmarks/</code> (eight <code>test_bench_*.py</code> modules) and runs via
 the <code>benchmark</code> pixi task:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
 </code></pre></div>
 <p>Use <code>e2e</code>, not <code>dev</code>: three of these benchmarks measure the lazy/dask path, and <code>e2e</code> is the only core
 test environment that installs the pyramids-lazy backend (#1834).</p>
