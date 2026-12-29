@@ -4697,6 +4697,30 @@ class TestSettledNoData:
         assert stacked.no_data_value == (declared, declared)
         assert stacked.io.read_array(unpack=False).ravel().tolist() == [*range(1, 9)]
 
+    @pytest.mark.parametrize(
+        "method, expected",
+        [
+            ("max", [[10, 20], [3, 40]]),
+            ("sum", [[11, 20], [3, 44]]),
+            ("count", [[2, 1], [1, 2]]),
+            ("mean", [[5.5, 20], [3, 22]]),
+        ],
+    )
+    @pytest.mark.parametrize("sign", [1, -1])
+    def test_a_reduction_skips_an_infinite_n(self, tmp_path, method, expected, sign):
+        """An infinity is no marker, but a source can hold it, and `n` can name it."""
+        gap = sign * np.inf
+        tiles = [
+            write_raster(tmp_path / name, np.array(cells, "float32"), (0, 2))
+            for name, cells in (
+                ("a.tif", [[1, gap], [3, 4]]),
+                ("b.tif", [[10, 20], [gap, 40]]),
+            )
+        ]
+        out = str(tmp_path / "out.tif")
+        merge_rasters(tiles, out, method=method, n=gap)
+        assert Dataset.read_file(out).io.read_array().tolist() == expected
+
     def test_a_tally_drops_an_inherited_marker_silently(self, tmp_path, recwarn):
         """The caller asked for nothing, so there is nothing to tell them."""
         tiles = self._tiles(tmp_path, -5, False, 4)

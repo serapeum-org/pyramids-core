@@ -1754,6 +1754,7 @@ def _settled_no_data(
     resolved = requested
     if inheriting:
         resolved = inherit_no_data(_markers_to_inherit(method, ordered, opened))
+    ignored: float | str | None = _source_nodata(n)
     marker: Any
     fill: Any
     if method in _REDUCE_METHODS:
@@ -1764,11 +1765,12 @@ def _settled_no_data(
         marker, fill = _marker_and_fill(
             ordered, src_paths, init, resolved, inheriting, bbox, bbox_crs
         )
-    ignored: float | str | None = _source_nodata(n)
-    if ignored is not None and not fits_dtype(ignored, dtype):
-        # An override the band cannot store matches no cell. GDAL would clamp it to one that
-        # does, and ignore the masks, so it is told that nothing is no-data.
-        ignored = "None"
+        if ignored is not None and not fits_dtype(ignored, dtype):
+            # An override the band cannot store matches no cell. GDAL would clamp it to one
+            # that does, and ignore the masks, so it is told that nothing is no-data. A
+            # reduction does not ask: it warps to Float64, and `fits_dtype` refuses an
+            # infinity, which a cell of a source can hold.
+            ignored = "None"
     return _NoData(marker, fill, dtype, ignored)
 
 
