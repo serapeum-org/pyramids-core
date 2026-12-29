@@ -142,8 +142,9 @@ class MeshTopologyInfo:
     Attributes:
         mesh_name: Name of the topology variable (e.g., "mesh2d").
         topology_dimension: Mesh dimensionality (1=network, 2=surface, 3=volume).
-        node_x_var: Name of the node x-coordinate variable.
-        node_y_var: Name of the node y-coordinate variable.
+        node_x_var: Name of the node x-coordinate variable. Empty for a 1D mesh whose file
+            gives its nodes by branch and offset only.
+        node_y_var: Name of the node y-coordinate variable. Empty in the same case.
         face_node_var: Name of the face-node connectivity variable.
         edge_node_var: Name of the edge-node connectivity variable.
         face_edge_var: Name of the face-edge connectivity variable.
@@ -157,6 +158,8 @@ class MeshTopologyInfo:
         data_variables: Mapping of variable name to mesh location
             (e.g., {"water_level": "face"}).
         crs_wkt: Well-Known Text representation of the CRS, if available.
+        coordinate_space: Name of the branch layer a 1D mesh lies along (`"network1d"`), if it
+            declares one.
     """
 
     mesh_name: str
@@ -175,6 +178,7 @@ class MeshTopologyInfo:
     edge_y_var: str | None = None
     data_variables: dict[str, str] = field(default_factory=dict)
     crs_wkt: str | None = None
+    coordinate_space: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1199,6 +1203,26 @@ def _static_from(
         ),
         _data=data,
     )
+
+
+def _refuse_mask(selector: Any, operation: str) -> None:
+    """Refuse a true/false mask where positions are expected.
+
+    `True` and `False` convert to 1 and 0, so a mask would pick those two positions again and again
+    instead of the ones it marks.
+
+    Args:
+        selector: What the caller passed: a position, a `slice` or a sequence.
+        operation: The method, named in the message.
+
+    Raises:
+        TypeError: `selector` is a boolean, or holds booleans only.
+    """
+    if not isinstance(selector, slice) and np.asarray(selector).dtype == np.bool_:
+        raise TypeError(
+            f"{operation} takes positions, not a true/false mask. Use np.flatnonzero(mask) for the "
+            f"positions a mask marks."
+        )
 
 
 def _collapse_variable_to_step(var: MeshVariable, index: int) -> MeshVariable:

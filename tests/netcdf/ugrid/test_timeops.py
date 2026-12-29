@@ -7,6 +7,8 @@ in-memory mesh with a temporal face variable. These reuse the shared pure kernel
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -202,6 +204,57 @@ class TestSelection:
 
     def test_drop_isel(self, four):
         assert four.drop_isel([0, 1])["d"].data.tolist() == [[5.0, 6.0], [7.0, 8.0]]
+
+    @pytest.mark.parametrize(
+        ("indices", "kept"),
+        [
+            (-1, [1.0, 3.0, 5.0]),
+            (-4, [3.0, 5.0, 7.0]),
+            ([1, 1], [1.0, 5.0, 7.0]),
+            ([0, -1], [3.0, 5.0]),
+            ([], [1.0, 3.0, 5.0, 7.0]),
+            (np.array([], dtype=float), [1.0, 3.0, 5.0, 7.0]),
+            (range(4), []),
+        ],
+    )
+    def test_drop_isel_counts_from_either_end(self, four, indices, kept):
+        """A negative index counts from the end, a repeat counts once, and nothing drops nothing."""
+        assert four.drop_isel(indices)["d"].data[:, 0].tolist() == kept
+
+    @pytest.mark.parametrize(
+        ("indices", "named"),
+        [
+            (4, 4),
+            (5, 5),
+            (999, 999),
+            (-5, -5),
+            ([0, 999], 999),
+            (np.array([1, -9]), -9),
+            (2**70, 2**70),
+        ],
+    )
+    def test_drop_isel_refuses_a_step_that_does_not_exist(self, four, indices, named):
+        """An index past either end raises instead of wrapping round to another step (#2096)."""
+        message = f"index {named} is out of range for the time dimension of length 4. Valid indices are -4 to 3."
+        with pytest.raises(IndexError, match=f"^{re.escape(message)}$"):
+            four.drop_isel(indices)
+
+    @pytest.mark.parametrize("mask", [True, [True, False, False, False]])
+    @pytest.mark.parametrize(
+        "select",
+        [
+            lambda mesh, mask: mesh.drop_isel(mask),
+            lambda mesh, mask: mesh.selection.isel(time=mask),
+            lambda mesh, mask: mesh.selection.isel(element=mask),
+            lambda mesh, mask: mesh.selection.isel_layer(mask),
+        ],
+        ids=["drop_isel", "isel-time", "isel-element", "isel_layer"],
+    )
+    def test_a_mask_is_not_read_as_positions(self, select, mask):
+        """`True` and `False` were read as steps 1 and 0, so a mask picked steps nobody asked for."""
+        layered = _temporal_mesh(np.zeros((4, 4, 2)))
+        with pytest.raises(TypeError, match="takes positions, not a true/false mask"):
+            select(layered, mask)
 
     def test_diff(self, four):
         assert four.selection.diff()["d"].data.tolist() == [

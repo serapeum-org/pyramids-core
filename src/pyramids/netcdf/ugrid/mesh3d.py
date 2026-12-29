@@ -1,17 +1,17 @@
-"""A general 3-D unstructured cell (volume) topology for ``pyramids.netcdf.ugrid`` (#1742).
+"""A general 3-D unstructured cell (volume) topology for `pyramids.netcdf.ugrid` (#1742).
 
 :class:`Mesh3d` represents a genuinely 3-D *unstructured* mesh -- arbitrary polyhedral cells
 (tetrahedra, prisms, pyramids, hexahedra, mixed) with a cell->node connectivity and node
-``x/y/z`` coordinates, where the cells do **not** form a layered 2-D footprint. It is the
-volume analogue of :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d`'s ``face_node_connectivity``,
+`x/y/z` coordinates, where the cells do **not** form a layered 2-D footprint. It is the
+volume analogue of :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d`'s `face_node_connectivity`,
 and is distinct from :class:`~pyramids.netcdf.ugrid.models.VolumeTopology`, which is the
 vertical *layering* of a 2-D footprint (a different, non-blocked path).
 
-Reading a 3-D mesh goes through a registered ``pyramids.mesh_drivers`` plugin (FEFLOW ``.fem``
+Reading a 3-D mesh goes through a registered `pyramids.mesh_drivers` plugin (FEFLOW `.fem`
 v7, GMSH volume, VTU/Exodus tet/hex, ...): pyramids' built-in UGRID reader builds a
-:class:`Mesh2d` whatever ``topology_dimension`` a file declares, so a volume mesh always comes
+:class:`Mesh1d` or a :class:`Mesh2d`, so a volume mesh always comes
 from a driver. Writing is built in: :meth:`to_file` serialises the cells to UGRID NetCDF
-(``topology_dimension: 3`` with ``volume_node_connectivity``) through
+(`topology_dimension: 3` with `volume_node_connectivity`) through
 :func:`~pyramids.netcdf.ugrid.io.write_ugrid_3d_topology`, so a driver re-serialising one does
 not hand-roll the layout.
 """
@@ -221,25 +221,25 @@ class Mesh3d(MeshBase):
         """Read a 3-D unstructured volume mesh from a file, through a mesh driver (#1742).
 
         The 3-D counterpart of :meth:`Mesh1d.read_file`. A volume mesh always comes from a
-        registered ``pyramids.mesh_drivers`` plugin, because pyramids' built-in UGRID reader
-        builds a :class:`Mesh2d` whatever topology dimension a file declares.
+        registered `pyramids.mesh_drivers` plugin, because pyramids' built-in UGRID reader
+        builds a :class:`Mesh1d` or a :class:`Mesh2d` only.
 
         Args:
             path: Path to the file.
-            mesh_name: Which topology to read, for a file declaring more than one. ``None``
+            mesh_name: Which topology to read, for a file declaring more than one. `None`
                 (the default) takes the driver's default.
-            driver: Name of a registered mesh driver to use, bypassing detection. ``None``
+            driver: Name of a registered mesh driver to use, bypassing detection. `None`
                 detects from the suffix. A reserved name (the built-in reader) is refused.
             lazy: Forwarded to the driver verbatim.
             **options: Format-specific read settings, passed to the driver uninterpreted --
-                the read counterpart of the write path's ``**options`` (issue #1749).
+                the read counterpart of the write path's `**options` (issue #1749).
 
         Returns:
             Mesh3d: The 3-D mesh the driver read.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            IsADirectoryError: ``path`` is a directory no installed driver claims.
+            IsADirectoryError: `path` is a directory no installed driver claims.
             UnsupportedMeshFormatError: No installed driver reads the file; the named driver is
                 the built-in reader; or the driver returned a different mesh type.
         """

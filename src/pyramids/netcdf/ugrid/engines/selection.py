@@ -49,6 +49,7 @@ from pyramids.netcdf.engines.selection import _check_fill_value
 from pyramids.netcdf.ugrid._facades import _axis_distances
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.messages import unknown_variable_message
+from pyramids.netcdf.ugrid.models import _refuse_mask
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -153,18 +154,19 @@ class _MeshSelection(_MeshEngine):
         Giving both applies the element selection first, then the time selection.
 
         Args:
-            time: An ``int`` step, a ``slice``, or a sequence of integer step positions.
-                ``None`` (the default) leaves the time axis alone.
-            element: An ``int`` face index, a ``slice``, or a sequence of face indices.
-                ``None`` (the default) leaves the mesh alone.
+            time: An `int` step, a `slice`, or a sequence of integer step positions.
+                `None` (the default) leaves the time axis alone.
+            element: An `int` face index, a `slice`, or a sequence of face indices.
+                `None` (the default) leaves the mesh alone.
 
         Returns:
             MeshDataset: A new dataset with the selection applied.
 
         Raises:
-            ValueError: Neither ``time`` nor ``element`` was given, or ``time`` was asked of a
+            ValueError: Neither `time` nor `element` was given, or `time` was asked of a
                 dataset with no time dimension.
             IndexError: A face index is out of range for this mesh.
+            TypeError: `time` or `element` is a true/false mask, whose values are not positions.
 
         Examples:
             - Keep one face, renumbering the mesh around it:
@@ -191,6 +193,7 @@ class _MeshSelection(_MeshEngine):
             selected = self._ds._select_elements(element)
             return selected if time is None else selected.selection.isel(time)
         n = self._ds._time_length("isel")
+        _refuse_mask(time, "isel(time=...)")
         if isinstance(time, (int, np.integer)):
             return self._ds._collapse_to_step(int(time))
         if isinstance(time, slice):
@@ -1842,44 +1845,46 @@ class _MeshSelection(_MeshEngine):
     def isel_layer(self, index: int | slice | list[int] | np.ndarray) -> MeshDataset:
         """Select along the layer axis by position.
 
-        A layered variable — ``(layer, element)``, or ``(time, layer, element)`` — is indexed
+        A layered variable — `(layer, element)`, or `(time, layer, element)` — is indexed
         on its layer axis. An integer collapses that axis (the variable loses its layer
         dimension); a slice or sequence keeps it, trimmed. Variables with no layer axis are
         carried through untouched, as the time selectors carry static variables.
 
-        For a **ragged** 3-D mesh (:attr:`volume_topology` set) a ``location="volume"``
+        For a **ragged** 3-D mesh (:attr:`volume_topology` set) a `location="volume"`
         variable has no rectangular layer axis to index; the selection is per column instead.
-        ``index`` must be an ``int`` ``k``: each column yields its ``k``-th layer where it has
-        one, and a column shallower than ``k + 1`` layers yields NaN — the absent layers are
+        `index` must be an `int` `k`: each column yields its `k`-th layer where it has
+        one, and a column shallower than `k + 1` layers yields NaN — the absent layers are
         made explicit, never padded silently. The volume variable becomes a plain
-        ``location="face"`` field; other variables carry through as on the uniform path.
+        `location="face"` field; other variables carry through as on the uniform path.
 
         Because this is the one selector that *changes* the layer axis, the result's
         :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is adjusted with it,
-        so the coordinate never describes layers the result has lost (issue #1743). A ``slice``
+        so the coordinate never describes layers the result has lost (issue #1743). A `slice`
         or a sequence keeps an axis, so the same index is applied to the coordinate's own
-        values; an ``int`` collapses the axis, so the coordinate is dropped (``None``) along
+        values; an `int` collapses the axis, so the coordinate is dropped (`None`) along
         with it. A dataset that carries no vertical coordinate is unaffected, and the ragged
         path drops the volume topology — and the per-volume :attr:`VolumeTopology.layer_z`
         with it.
 
         Args:
-            index: An ``int`` layer, a ``slice``, or a sequence of layer positions. A ragged
-                mesh accepts only an ``int``.
+            index: An `int` layer, a `slice`, or a sequence of layer positions. A ragged
+                mesh accepts only an `int`.
 
         Returns:
             MeshDataset: A new dataset with the layer selection applied, its layer coordinate
             sliced to the layers it kept or dropped when the axis was collapsed.
 
         Raises:
-            ValueError: No variable has a layer dimension, or a non-``int`` ``index`` was given
+            ValueError: No variable has a layer dimension, or a non-`int` `index` was given
                 for a ragged mesh.
+            TypeError: `index` is a true/false mask, whose values are not positions.
 
         See Also:
             sel_layer: Select a layer by coordinate value instead of position.
             pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
                 this adjusts.
         """
+        _refuse_mask(index, "isel_layer")
         if self._ds._volume_topology is not None:
             return self._ds._isel_layer_ragged(index)
         new_vars: dict[str, MeshVariable] = {}

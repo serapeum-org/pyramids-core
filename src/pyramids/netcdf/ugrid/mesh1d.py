@@ -6,14 +6,12 @@ edge-node connectivity table, with **no faces**. It is the 1D peer of
 the edge. It models any node-and-edge topology -- a river network, a road or utility
 network, a 1D hydraulic model -- and holds pure numpy arrays plus a
 :class:`~pyramids.netcdf.ugrid.connectivity.Connectivity` wrapper, with no reference to GDAL
-objects and no dependency on ``Mesh2d``.
+objects and no dependency on `Mesh2d`.
 
-**Reads come from a driver, not from pyramids' own parser.** :meth:`Mesh1d.read_file`
-dispatches to a registered ``pyramids.mesh_drivers`` plugin. There is no built-in route,
-because the built-in reader has only one mesh type to build: :class:`MeshDataset` carries a
-:class:`~pyramids.netcdf.ugrid.mesh.Mesh2d`, and nothing maps a declared 1-D topology onto a
-:class:`Mesh1d`, so a genuinely 1-D file read that way comes back as a face-less
-``Mesh2d``. Writing a 1D mesh is still unimplemented.
+**Reading and writing.** :meth:`Mesh1d.to_file` writes the topology to UGRID NetCDF and
+:meth:`Mesh1d.read_file` reads it back; :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` does
+the same for a mesh with its results. Another format, or a NetCDF file that places its nodes by
+branch and offset only, needs a `pyramids.mesh_drivers` plugin.
 """
 
 from __future__ import annotations
@@ -25,17 +23,23 @@ from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
+from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 from scipy.spatial import cKDTree
 
 from pyramids.base._bbox import Bbox
+from pyramids.base._errors import NoMeshTopologyError
 from pyramids.netcdf.ugrid._drivers import _read_object_through_driver
 from pyramids.netcdf.ugrid._mesh_base import MeshBase
 from pyramids.netcdf.ugrid.connectivity import (
     Connectivity,
     _normalised_connectivity,
 )
-from pyramids.netcdf.ugrid.dataset import MeshDataset
+from pyramids.netcdf.ugrid.dataset import (
+    MeshDataset,
+    _open_topologies,
+    _pick_topology,
+)
 from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     UGRID_CONVENTIONS,
@@ -53,12 +57,12 @@ _UNREACHED = -1
 class Mesh1d(MeshBase):
     """1D unstructured mesh topology: nodes + edges, no faces.
 
-    The element is the edge, so there are no centroids, no areas, and **no** ``n_face`` --
+    The element is the edge, so there are no centroids, no areas, and **no** `n_face` --
     use :attr:`n_node` and :attr:`n_edge`. The attribute is genuinely absent rather than
-    present-and-raising: a property whose body only raised left ``dir()`` and
-    ``hasattr(Mesh1d, "n_face")`` advertising a member that could never be read, while
-    ``hasattr(net, "n_face")`` denied it. Use ``isinstance(obj, Mesh1d)`` or
-    ``topology_dimension`` to tell a network from a surface mesh.
+    present-and-raising: a property whose body only raised left `dir()` and
+    `hasattr(Mesh1d, "n_face")` advertising a member that could never be read, while
+    `hasattr(net, "n_face")` denied it. Use `isinstance(obj, Mesh1d)` or
+    `topology_dimension` to tell a network from a surface mesh.
 
     Holds node coordinates and an edge-node connectivity table describing a
     1D network such as a river tree or a 1D hydraulic model. Provides derived
@@ -70,13 +74,9 @@ class Mesh1d(MeshBase):
     This class does NOT inherit from Dataset or RasterBase and is independent
     of :class:`Mesh2d`.
 
-    Read with :meth:`read_file`, which dispatches to a registered
-    ``pyramids.mesh_drivers`` plugin -- including for a `.nc` network such as a D-Flow FM
-    `_net.nc` file. There is no built-in route, because the UGRID topology parser builds a
-    :class:`Mesh2d` whatever ``topology_dimension`` a file declares, so a network always
-    comes from a plugin. Writing, by contrast, has a built-in route: :meth:`to_file`
-    serialises the network to UGRID NetCDF (``topology_dimension: 1``) through the same
-    writer the dataset path uses.
+    Read with :meth:`read_file` and write with :meth:`to_file`. Both have a built-in route for
+    UGRID NetCDF (`topology_dimension: 1`), which is the one :class:`MeshDataset` uses; a
+    registered `pyramids.mesh_drivers` plugin serves the other formats.
 
     Attributes:
         _node_x: Node x-coordinates (n_node,), float64.
@@ -141,48 +141,69 @@ class Mesh1d(MeshBase):
         lazy: bool = True,
         **options: Any,
     ) -> Mesh1d:
-        """Read a 1D network from a file, through a registered mesh driver.
+        """Read the topology of a 1D network from a file.
 
-        The 1D counterpart of :meth:`MeshDataset.read_file`. Several mesh formats carry
-        channel networks rather than a surface — 2DM's ``E2L`` line elements, FLO-2D's and
-        3Di's 1D domains — and a driver reading one returns a :class:`Mesh1d`, which
-        :meth:`MeshDataset.read_file` refuses by design rather than hand back as the wrong
-        type. This is where it is read instead.
+        The 1D counterpart of :meth:`MeshDataset.read_file`, which reads the results along with the
+        mesh. Several mesh formats carry channel networks rather than a surface — 2DM's `E2L`
+        line elements, FLO-2D's and 3Di's 1D domains — and a driver reading one returns a
+        :class:`Mesh1d`, which this method hands back.
 
-        There is no built-in route: pyramids' own UGRID reader builds a :class:`Mesh2d`
-        whatever topology dimension a file declares, so a network always comes from a driver.
+        A registered driver that claims the file comes first. A UGRID NetCDF file that no driver
+        claims is read by the built-in reader. That is the other way round than in
+        :meth:`MeshDataset.read_file`: a driver used to be the only route here, so whoever has one
+        installed keeps the reader they had.
+
+        The result is undirected, also for a mesh that was written with `directed=True`. UGRID has
+        no attribute for it.
 
         Args:
             path: Path to the file.
-            mesh_name: Which topology to read, for a file declaring more than one. ``None``
-                (the default) takes the first. A format carrying both a network and a surface
-                mesh names them separately; see :meth:`MeshDataset.mesh_names`.
+            mesh_name: Which topology to read, for a file declaring more than one. `None`
+                (the default) takes the first 1D mesh, and passes over a branch layer that another
+                mesh lies along; see :meth:`MeshDataset.mesh_names`.
             driver: Name of a registered **mesh** driver to use, bypassing detection — the
-                name a plugin declares, not a GDAL driver short name. ``None`` (the default)
-                detects from the suffix. ``"ugrid"`` is refused here: the built-in reader
-                builds a :class:`Mesh2d` whatever dimension a file declares.
+                name a plugin declares, not a GDAL driver short name. `None` (the default)
+                detects from the suffix. `"ugrid"` names the built-in reader, which then reads a
+                file with any suffix.
             lazy: Forwarded to the driver verbatim. :class:`Mesh1d` holds a topology rather
                 than data variables, so this only matters to a driver that reads a network and
-                its results from one file and defers the latter.
+                its results from one file and defers the latter. The built-in reader ignores it.
             **options: Format-specific read settings, passed to the driver uninterpreted --
-                the read counterpart of the write path's ``**options`` (issue #1749). A driver
-                opts into the names it documents and ignores the rest. There is no built-in
-                route here, so no rejection either: every read goes through a driver, and
-                every driver gets the options.
+                the read counterpart of the write path's `**options` (issue #1749). A driver
+                opts into the names it documents and ignores the rest. The built-in reader takes
+                none, and refuses them.
 
         Returns:
-            Mesh1d: The 1D mesh the driver read.
+            Mesh1d: The 1D mesh.
 
         Raises:
             FileNotFoundError: The file does not exist.
-            DriverNotExistError: ``driver`` names a driver that is not installed.
-            IsADirectoryError: ``path`` is a directory no installed driver claims.
-            UnsupportedMeshFormatError: No installed driver reads the file; the named
-                driver is the built-in reader, which cannot build a network; the driver that
+            DriverNotExistError: `driver` names a driver that is not installed.
+            IsADirectoryError: `path` is a directory no installed driver claims.
+            UnsupportedMeshFormatError: Neither a driver nor the built-in reader reads the file,
+                for example because it holds a surface mesh; the driver that
                 claims the file carries values but no topology (so it cannot open one on its
                 own); or the driver returned a surface mesh rather than a network.
+            ValueError: `mesh_name` names a topology the file does not declare.
+            TypeError: `options` were given, and the built-in reader handled the file.
 
         Examples:
+            - Write a network and read it back:
+                ```python
+                >>> import numpy as np, os, tempfile
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> net = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> path = os.path.join(tempfile.mkdtemp(), "chain.nc")
+                >>> net.to_file(path)
+                >>> back = Mesh1d.read_file(path, driver="ugrid")
+                >>> back.n_node, back.edge_node_connectivity.data.tolist()
+                (3, [[0, 1], [1, 2]])
+
+                ```
             - Read a D-Flow FM 1D network, letting detection find the driver:
                 ```python
                 >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
@@ -218,8 +239,69 @@ class Mesh1d(MeshBase):
             lazy,
             cls=cls,
             type_label="a 1D network",
+            builtin=cls._read_ugrid_netcdf,
             **options,
         )
+
+    @classmethod
+    def _read_ugrid_netcdf(cls, path: str | Path, mesh_name: str | None) -> Mesh1d:
+        """Read a 1D topology from a UGRID NetCDF file with the built-in reader.
+
+        Args:
+            path: Path to the file, or a GDAL virtual-filesystem name.
+            mesh_name: Which topology to read. `None` takes the first 1D one that is not the
+                branch layer of another.
+
+        Returns:
+            Mesh1d: The nodes, the edges and the CRS.
+
+        Raises:
+            NoMeshTopologyError: The file declares no 1D mesh that this reader can build.
+            ValueError: `mesh_name` names a topology the file does not declare.
+        """
+        opened_name, ds, topologies = _open_topologies(path, wrap_unreadable=False)
+        topo_info = _pick_topology(topologies, mesh_name, opened_name, only_1d=True)
+        return cls._from_gdal_group(ds.GetRootGroup(), topo_info)
+
+    @classmethod
+    def _from_gdal_group(cls, rg: gdal.Group, topo_info: MeshTopologyInfo) -> Mesh1d:
+        """Build a `Mesh1d` from a GDAL root group and a parsed topology.
+
+        Args:
+            rg: GDAL root group of the file.
+            topo_info: The topology, which names the coordinates and the edge table.
+
+        Returns:
+            Mesh1d: The mesh. It is undirected, as UGRID has no word for a direction.
+
+        Raises:
+            NoMeshTopologyError: The file gives no x and y for the nodes, or no edges.
+            ValueError: A coordinate cannot be read, or the edge table does not hold two nodes for
+                each edge.
+        """
+        problem = f"Cannot read the 1D mesh {topo_info.mesh_name!r}: "
+        other = " MeshDataset.mesh_names lists the other meshes of the file, if any."
+        if not (topo_info.node_x_var and topo_info.node_y_var):
+            raise NoMeshTopologyError(
+                f"{problem}its node_coordinates attribute lists no x and y. A mesh that places "
+                f"its nodes by branch and offset only, as D-Flow FM can, needs a mesh driver "
+                f"plugin.{other}"
+            )
+        edges = cls._read_connectivity(
+            rg, topo_info.edge_node_var, "edge_node_connectivity"
+        )
+        if edges is None:
+            raise NoMeshTopologyError(
+                f"{problem}the file has no edge_node_connectivity for it, so it has no edges."
+                f"{other}"
+            )
+        if edges.data.ndim != 2 or edges.data.shape[1] != 2:
+            raise ValueError(
+                f"{problem}{topo_info.edge_node_var!r} has the shape {edges.data.shape}, where "
+                f"two nodes for each edge are expected."
+            )
+        node_x, node_y, crs = cls._read_nodes(rg, topo_info)
+        return cls(node_x, node_y, edges, crs=crs)
 
     def to_file(
         self,

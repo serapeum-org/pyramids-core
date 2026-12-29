@@ -11,6 +11,7 @@ Depends on:
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
     from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 from pyramids.netcdf.cf import (
     build_coordinate_attrs,
@@ -92,6 +94,22 @@ class _MeshArrayScan:
         """Names of the arrays captured by the scan, in listing order."""
         return list(self._arrays)
 
+    @property
+    def hidden(self) -> list[str]:
+        """Names GDAL leaves out of its listing, in file order: a scalar, such as a topology variable.
+
+        A scalar that shares its name with a dimension is not among them. It is no topology, and
+        opening one makes GDAL fail with an HDF error on every later read of the file, as ADCIRC
+        output shows.
+        """
+        listed = self.rg.GetMDArrayNames(["SHOW_ALL=YES"]) or []
+        dimensions = {dim.GetName() for dim in self.rg.GetDimensions() or []}
+        return [
+            name
+            for name in listed
+            if name not in self._arrays and name not in dimensions
+        ]
+
     def open(self, name: str) -> gdal.MDArray | None:
         """Return a scanned array, falling back to a guarded open for names off the list."""
         arr = self._arrays.get(name)
@@ -120,6 +138,45 @@ def _split_coord_pair(attrs: dict, key: str) -> tuple[str | None, str | None]:
     return x, y
 
 
+#: How CF marks a coordinate variable as the x or the y one: its `axis`, or one of these standard names.
+_XY_STANDARD_NAMES = {
+    "X": ("projection_x_coordinate", "longitude", "grid_longitude"),
+    "Y": ("projection_y_coordinate", "latitude", "grid_latitude"),
+}
+
+
+def _network_coord_pair(
+    scan: _MeshArrayScan, attrs: dict, key: str
+) -> tuple[str | None, str | None]:
+    """The x and the y among the coordinates a 1D topology lists, or `(None, None)`.
+
+    A mesh that lies along a branch layer may list the branch number and the offset of each node
+    before x and y, or instead of them, as D-Flow FM does. The first two names are then no
+    position, so x and y are told by their CF attributes. Without those, the first two names are
+    taken only if the mesh names no branch layer (`coordinate_space`).
+
+    Args:
+        scan: One-pass scan of the root group's arrays and their attributes.
+        attrs: The attributes of the topology variable.
+        key: `"node_coordinates"` or `"edge_coordinates"`.
+
+    Returns:
+        tuple: The two variable names, or `(None, None)` when the file gives no x and y.
+    """
+    found: dict[str, str] = {}
+    listed = attrs.get(key)
+    for name in listed.split() if isinstance(listed, str) else []:
+        own = scan.attrs_of(name)
+        for axis, standard_names in _XY_STANDARD_NAMES.items():
+            if own.get("axis") == axis or own.get("standard_name") in standard_names:
+                found.setdefault(axis, name)
+    pair: tuple[str | None, str | None] = found.get("X"), found.get("Y")
+    if None in pair:
+        placed = "coordinate_space" in attrs
+        pair = (None, None) if placed else _split_coord_pair(attrs, key)
+    return pair
+
+
 def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
     """Detect and parse all UGRID mesh topologies from a GDAL root group.
 
@@ -130,7 +187,8 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
        `node_coordinates` attributes (older files without cf_role).
     3. Scalar check: GDAL may filter 0-dimensional arrays from
        `GetMDArrayNames()`. Explicitly try `OpenMDArray(name)` for
-       variable names found in other variables' `mesh` attributes.
+       variable names found in other variables' `mesh` attributes, and
+       for 1D topologies that no variable names.
 
     Args:
         rg: GDAL root group from a multidimensional NetCDF file.
@@ -138,6 +196,8 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
     Returns:
         List of MeshTopologyInfo, one per mesh found in the file.
         Most files have exactly one mesh. Empty list if no UGRID topology.
+        The order is that of the file, except that a 1D topology found only
+        because it is one comes last.
     """
     topologies: list[MeshTopologyInfo] = []
     scan = _MeshArrayScan(rg)
@@ -160,12 +220,17 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
 def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
     """Mesh-topology variables mapped to their (already-opened) MDArrays.
 
-    Includes variables tagged ``cf_role=mesh_topology`` or carrying the ``topology_dimension`` +
-    ``node_coordinates`` pair, plus externally-referenced meshes. Returning the opened arrays lets
+    Includes variables tagged `cf_role=mesh_topology` or carrying the `topology_dimension` +
+    `node_coordinates` pair, plus externally-referenced meshes. Returning the opened arrays lets
     the caller parse them without re-opening each one.
+
+    GDAL does not list a scalar topology variable, so one is found through the variables that name
+    it in their `mesh` attribute. A 1D file may have none: a D-Flow FM network file holds a mesh and
+    no results. A 1D topology is therefore looked up by itself as well, after the others.
     """
     mesh_arrays: dict[str, gdal.MDArray] = {}
-    referenced_meshes: set[str] = set()
+    # A dict for its order: with a set, the first mesh of a file changed from one run to the next.
+    referenced_meshes: dict[str, None] = {}
     scanned_names = scan.names
     for name in scanned_names:
         attrs = scan.attrs[name]
@@ -173,13 +238,36 @@ def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
             mesh_arrays[name] = scan.open(name)
         mesh_ref = attrs.get("mesh")
         if isinstance(mesh_ref, str) and mesh_ref not in scanned_names:
-            referenced_meshes.add(mesh_ref)
+            referenced_meshes[mesh_ref] = None
 
-    for mesh_name in referenced_meshes - set(mesh_arrays):
-        md_arr = scan.open(mesh_name)
-        if md_arr is not None and "node_coordinates" in _read_attributes(md_arr):
-            mesh_arrays[mesh_name] = md_arr
+    mesh_arrays.update(_hidden_topology_arrays(scan, referenced_meshes))
     return mesh_arrays
+
+
+def _hidden_topology_arrays(
+    scan: _MeshArrayScan, referenced: dict[str, None]
+) -> dict[str, gdal.MDArray]:
+    """The topology variables GDAL does not list, mapped to their opened arrays.
+
+    Args:
+        scan: One-pass scan of the root group's arrays and their attributes.
+        referenced: The names that variables give in their `mesh` attribute, in order.
+
+    Returns:
+        dict: First the referenced ones, in file order, then every other 1D topology.
+    """
+    found: dict[str, gdal.MDArray] = {}
+    hidden = scan.hidden
+    in_file_order = [name for name in hidden if name in referenced]
+    for name in dict.fromkeys([*in_file_order, *referenced]):
+        md_arr = scan.open(name)
+        if md_arr is not None and "node_coordinates" in _read_attributes(md_arr):
+            found[name] = md_arr
+    for name in hidden:
+        attrs = {} if name in found else scan.attrs_of(name)
+        if is_mesh_topology(attrs) and attrs.get("topology_dimension") == 1:
+            found[name] = scan.open(name)
+    return found
 
 
 def _find_array_by_cf_role(scan: _MeshArrayScan, role: str) -> str | None:
@@ -326,6 +414,13 @@ def _parse_single_topology(
 
         face_x_var, face_y_var = _split_coord_pair(attrs, "face_coordinates")
         edge_x_var, edge_y_var = _split_coord_pair(attrs, "edge_coordinates")
+        if topo_dim == 1:
+            node_x, node_y = _network_coord_pair(scan, attrs, "node_coordinates")
+            # Empty rather than dropped: the reader can then say what this mesh lacks.
+            node_x_var, node_y_var = node_x or "", node_y or ""
+            edge_x_var, edge_y_var = _network_coord_pair(
+                scan, attrs, "edge_coordinates"
+            )
 
         data_variables: dict[str, str] = {}
         for var_name in scan.names:
@@ -335,7 +430,7 @@ def _parse_single_topology(
                 if isinstance(location, str):
                     data_variables[var_name] = location
 
-        crs_wkt = _detect_crs(scan, node_x_var)
+        crs_wkt = _detect_crs(scan, node_x_var, by_code=topo_dim == 1)
 
         result = MeshTopologyInfo(
             mesh_name=mesh_name,
@@ -354,25 +449,30 @@ def _parse_single_topology(
             edge_y_var=edge_y_var,
             data_variables=data_variables,
             crs_wkt=crs_wkt,
+            coordinate_space=cast(str | None, attrs.get("coordinate_space")),
         )
 
     return result
 
 
-def _crs_wkt_from_grid_mapping_attrs(crs_attrs: dict) -> tuple[bool, str | None]:
+def _crs_wkt_from_grid_mapping_attrs(
+    crs_attrs: dict, by_code: bool = False
+) -> tuple[bool, str | None]:
     """Resolve a CRS WKT from a candidate CRS / grid-mapping variable's attributes.
 
-    Returns ``(matched, wkt)``. ``matched`` is ``True`` when the variable carries a CRS
-    signal (a ``crs_wkt`` / ``spatial_ref`` WKT string, or a ``grid_mapping_name``) — in
-    which case the search stops even if the grid-mapping conversion fails and ``wkt`` is
-    ``None``. ``matched`` is ``False`` when the variable has no CRS signal, so the caller
+    Returns `(matched, wkt)`. `matched` is `True` when the variable carries a CRS
+    signal (a `crs_wkt` / `spatial_ref` WKT string, or a `grid_mapping_name`) — in
+    which case the search stops even if the grid-mapping conversion fails and `wkt` is
+    `None`. `matched` is `False` when the variable has no CRS signal, so the caller
     should keep scanning further candidates.
 
     Args:
         crs_attrs: Attributes of a candidate CRS / grid-mapping variable.
+        by_code: Whether to take the `epsg` attribute where the name cannot be converted. D-Flow FM
+            gives its projected CRS that way, beside the name "Unknown projected".
 
     Returns:
-        tuple: ``(matched, wkt)`` as described above.
+        tuple: `(matched, wkt)` as described above.
     """
     wkt = crs_attrs.get("crs_wkt") or crs_attrs.get("spatial_ref")
     if isinstance(wkt, str):
@@ -382,21 +482,34 @@ def _crs_wkt_from_grid_mapping_attrs(crs_attrs: dict) -> tuple[bool, str | None]
         try:
             return True, grid_mapping_to_srs(gmn, crs_attrs).ExportToWkt()
         except (ValueError, RuntimeError):
-            return True, None
+            return True, _wkt_of_code(crs_attrs.get("epsg")) if by_code else None
     return False, None
 
 
-def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
+def _wkt_of_code(code: Any) -> str | None:
+    """The WKT of an EPSG code from a file, or `None` for no code, for 0 and for an unknown one."""
+    result = None
+    with suppress(ValueError, TypeError, RuntimeError):
+        result = cast("str", sr_from_epsg(int(code)).ExportToWkt())
+    return result
+
+
+def _detect_crs(
+    scan: _MeshArrayScan, node_x_var: str, by_code: bool = False
+) -> str | None:
     """Detect CRS from node coordinate spatial reference or grid_mapping variable.
 
     Tries multiple strategies:
     1. Spatial reference on node coordinate variable.
     2. projected_coordinate_system / crs / spatial_ref variable with crs_wkt.
-    3. Grid mapping variable with grid_mapping_name (uses cf.grid_mapping_to_srs).
+    3. Grid mapping variable with grid_mapping_name (uses cf.grid_mapping_to_srs), or
+       with an epsg code if that name is no projection.
 
     Args:
         scan: One-pass scan of the root group's arrays and their attributes.
         node_x_var: Name of the node x-coordinate variable.
+        by_code: As in :func:`_crs_wkt_from_grid_mapping_attrs`. Asked for a 1D mesh only: a 2D
+            one has always been read without that CRS, and results would change with it.
 
     Returns:
         CRS WKT string, or None if no CRS can be determined.
@@ -411,7 +524,8 @@ def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
         crs_arr = scan.open(candidate)
         if crs_arr is None:
             continue
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(_read_attributes(crs_arr))
+        attrs = _read_attributes(crs_arr)
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code)
         if matched:
             return wkt
 
@@ -1355,14 +1469,14 @@ def _dimension_list(
 
 
 def _network_crs_wkt(rg: gdal.Group) -> str | None:
-    """Resolve the CRS WKT a branch layer's file declares, or ``None`` when it declares none.
+    """Resolve the CRS WKT a branch layer's file declares, or `None` when it declares none.
 
     :func:`write_ugrid_network1d` emits the grid mapping through :func:`_write_crs_variable`, as
-    a variable named ``crs`` carrying ``crs_wkt`` / ``spatial_ref``. Scans the same candidate
-    names :func:`_detect_crs` scans, in that same order -- ``projected_coordinate_system``,
-    ``crs``, ``spatial_ref`` -- and resolves each through
-    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF ``grid_mapping_name`` is honoured too
-    rather than only a stored WKT (issue #1752).
+    a variable named `crs` carrying `crs_wkt` / `spatial_ref`. Scans the same candidate
+    names :func:`_detect_crs` scans, in that same order -- `projected_coordinate_system`,
+    `crs`, `spatial_ref` -- and resolves each through
+    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF `grid_mapping_name` is honoured too
+    rather than only a stored WKT (issue #1752), and the `epsg` code of D-Flow FM (issue #2099).
 
     The first candidate that carries a CRS signal decides the answer and ends the scan; a
     candidate carrying none is skipped rather than ending it, so a signal-less placeholder ahead
@@ -1372,10 +1486,10 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
         rg: Root group of an open multidimensional store.
 
     Returns:
-        str | None: The WKT of the first candidate carrying a CRS signal. ``None`` when no
+        str | None: The WKT of the first candidate carrying a CRS signal. `None` when no
             candidate carries one -- and also when the first that does declares a
-            ``grid_mapping_name`` that cannot be converted, since the match ends the scan rather
-            than falling through to a later candidate.
+            `grid_mapping_name` that cannot be converted and no usable `epsg`, since the match
+            ends the scan rather than falling through to a later candidate.
     """
     result = None
     for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
@@ -1384,7 +1498,8 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
         arr = open_mdarray(rg, candidate)
         if arr is None:
             continue
-        matched, wkt = _crs_wkt_from_grid_mapping_attrs(_read_attributes(arr))
+        attrs = _read_attributes(arr)
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(attrs, by_code=True)
         if matched:
             result = wkt
             break
@@ -1392,46 +1507,47 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
 
 
 def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | None:
-    """Rebuild a :class:`Network` from a branch layer in the root group, or ``None`` (#1752).
+    """Rebuild a :class:`Network` from a branch layer in the root group, or `None` (#1752).
 
     The read counterpart of :func:`write_ugrid_network1d`, so a driver reading a 1D model does
     not hand-roll the UGRID branch layer -- the division ADR-0005 draws, where serialisation
     lives in core and a driver only dispatches. It opens the variables that writer emits
-    (``{mesh}_geom_x`` / ``_geom_y`` for the flat vertex geometry, ``{mesh}_geom_node_count``
-    for the per-branch vertex counts, ``{mesh}_branch_id`` for the identifiers, and the
-    optional ``{mesh}_edge_length``) and returns ``None`` when the file carries no such layer.
+    (`{mesh}_geom_x` / `_geom_y` for the flat vertex geometry, `{mesh}_geom_node_count`
+    for the per-branch vertex counts, `{mesh}_branch_id` for the identifiers, and the
+    optional `{mesh}_edge_length`) and returns `None` when the file carries no such layer.
 
     The three geometry variables are what a layer is: miss any one of them and the group is
-    treated as carrying no branch layer, so ``None`` comes back rather than a half-built
-    ``Network``. The remaining two variables are genuinely optional:
+    treated as carrying no branch layer, so `None` comes back rather than a half-built
+    `Network`. The remaining two variables are genuinely optional:
 
-    * ``{mesh}_branch_id`` absent -- the branches fall back to **positional ids**, ``0 ..
-      n_branch - 1`` taken from the per-branch vertex-count array, so branch order (which is
+    * `{mesh}_branch_id` absent -- the branches fall back to **positional ids**, `0 ..
+      n_branch - 1` taken from the per-branch vertex-count array, so branch order (which is
       what the flat geometry is sliced by) survives even when a file names nothing. Present, it
-      is read as written: a string array through ``Read`` (the SWIG bindings reject
-      ``ReadAsArray`` on a string buffer), a numeric one through ``ReadAsArray``.
-    * ``{mesh}_edge_length`` absent -- :attr:`Network.edge_length` is ``None``, matching a
+      is read as written, less the blanks at the end that fill up an id of a fixed width: a string
+      array through `Read` (the SWIG bindings reject `ReadAsArray` on a string buffer), a
+      numeric one through `ReadAsArray`.
+    * `{mesh}_edge_length` absent -- :attr:`Network.edge_length` is `None`, matching a
       writer that emits the variable only for a network that declares lengths.
 
-    The CRS the file declares is read as well and handed to the ``Network``, so the parsed layer
+    The CRS the file declares is read as well and handed to the `Network`, so the parsed layer
     is projected rather than arriving CRS-less inside a dataset that has one -- which is what
     made :meth:`Network.to_geodataframe` yield an unprojected frame (issue #1752). It does not
-    live under a ``{mesh}_`` name: :func:`_network_crs_wkt` scans the grid-mapping variables
-    ``projected_coordinate_system``, ``crs`` and ``spatial_ref`` in that order (the names
-    :func:`_detect_crs` already scanned for the mesh), and the first carrying a ``crs_wkt`` /
-    ``spatial_ref`` WKT or a CF ``grid_mapping_name`` wins. ``crs`` is the one pyramids' own
-    writer emits; a file declaring no grid mapping leaves :attr:`Network.crs` ``None``.
+    live under a `{mesh}_` name: :func:`_network_crs_wkt` scans the grid-mapping variables
+    `projected_coordinate_system`, `crs` and `spatial_ref` in that order (the names
+    :func:`_detect_crs` already scanned for the mesh), and the first carrying a `crs_wkt` /
+    `spatial_ref` WKT or a CF `grid_mapping_name` wins. `crs` is the one pyramids' own
+    writer emits; a file declaring no grid mapping leaves :attr:`Network.crs` `None`.
 
-    ``mesh_name`` is matched exactly and nothing is auto-detected: a file whose branch layer is
-    named something else returns ``None`` under the default, and has to be named explicitly.
+    `mesh_name` is matched exactly and nothing is auto-detected: a file whose branch layer is
+    named something else returns `None` under the default, and has to be named explicitly.
 
     Args:
         rg: GDAL root group.
-        mesh_name: Name of the branch-layer topology variable. Defaults to ``"network1d"``.
+        mesh_name: Name of the branch-layer topology variable. Defaults to `"network1d"`.
 
     Returns:
         Network | None: The parsed branch layer -- geometry, identifiers, the optional declared
-            lengths and the CRS the file declares -- or ``None`` when the group has none.
+            lengths and the CRS the file declares -- or `None` when the group has none.
 
     Examples:
         - Round-trip a two-branch layer and read its geometry back:
@@ -1466,7 +1582,7 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             >>> ds = None
 
             ```
-        - A layer written without declared lengths comes back with ``edge_length`` unset:
+        - A layer written without declared lengths comes back with `edge_length` unset:
             ```python
             >>> import numpy as np, os, tempfile
             >>> from osgeo import gdal
@@ -1520,7 +1636,7 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             >>> ds = None
 
             ```
-        - A group that declares no branch layer under ``mesh_name`` yields ``None``, which is
+        - A group that declares no branch layer under `mesh_name` yields `None`, which is
           also what a layer stored under another name looks like under the default:
             ```python
             >>> import numpy as np, os, tempfile
@@ -1566,8 +1682,9 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             )
         elif ids_arr.GetDataType().GetClass() == gdal.GEDTC_STRING:
             # A string array is unreadable through `ReadAsArray` (the SWIG bindings reject the
-            # string buffer type); `Read` hands back a Python list instead.
-            branch_ids = list(ids_arr.Read())
+            # string buffer type); `Read` hands back a Python list instead. D-Flow FM stores ids
+            # of a fixed width, and the blanks that fill one up are not part of it.
+            branch_ids = [str(value).rstrip() for value in ids_arr.Read()]
         else:
             branch_ids = list(np.asarray(ids_arr.ReadAsArray()))
         length_arr = open_mdarray(rg, f"{mesh_name}_edge_length")

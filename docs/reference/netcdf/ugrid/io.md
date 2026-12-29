@@ -4,13 +4,14 @@ UGRID topology detection from NetCDF files using GDAL's
 Multidimensional API, and UGRID-compliant NetCDF writing.
 
 On read, `parse_ugrid_topology` scans the root group for mesh topology variables and returns one
-`MeshTopologyInfo` per mesh, which `Mesh2d._from_gdal_group` turns into topology. On write, the topology
+`MeshTopologyInfo` per mesh, which `Mesh2d._from_gdal_group` or `Mesh1d._from_gdal_group` turns into topology, by the
+dimension the file declares. On write, the topology
 and each data variable are emitted back as CF/UGRID-compliant arrays:
 
 ```mermaid
 flowchart LR
     F[(".nc root group")] -->|parse_ugrid_topology| TI["list[MeshTopologyInfo]"]
-    TI -->|"Mesh2d._from_gdal_group"| M["Mesh2d"]
+    TI -->|"_from_gdal_group"| M["Mesh2d or Mesh1d"]
     M -->|write_ugrid_topology| F
     V["MeshVariable"] -->|write_ugrid_data_variable| F
 ```

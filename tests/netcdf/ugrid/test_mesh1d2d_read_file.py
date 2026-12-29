@@ -1,10 +1,10 @@
 """#1701: a read entry point that returns a :class:`Mesh1d2d` via driver dispatch.
 
-pyramids' built-in UGRID reader builds a :class:`Mesh2d` whatever dimension a file declares,
-so a coupled 1D2D model (two meshes + their ``link1d2d`` contacts) can only come from a
-plugin driver. Before this there was no entry point carrying ``expected=Mesh1d2d`` through
-``_read_through_driver``, so a driver could not hand one back. These exercise the dispatch
-with a fake driver, exactly as ``test_network_read_file.py`` does for ``Mesh1d``.
+pyramids' built-in UGRID reader builds one mesh, a :class:`Mesh1d` or a :class:`Mesh2d`,
+so a coupled 1D2D model (two meshes + their `link1d2d` contacts) can only come from a
+plugin driver. Before this there was no entry point carrying `expected=Mesh1d2d` through
+`_read_through_driver`, so a driver could not hand one back. These exercise the dispatch
+with a fake driver, exactly as `test_network_read_file.py` does for `Mesh1d`.
 """
 
 from __future__ import annotations

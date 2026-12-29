@@ -1,14 +1,12 @@
-"""#1700: write a 1D ``MeshDataset`` / ``Mesh1d`` to UGRID NetCDF.
+"""#1700: write a 1D `MeshDataset` / `Mesh1d` to UGRID NetCDF.
 
-Before this, ``MeshDataset.io.to_file`` routed every write through ``_require_mesh2d`` and
-raised ``TypeError`` on a 1D mesh, and ``write_ugrid_topology`` was hardwired to 2D
-(``face_node_connectivity``, ``topology_dimension: 2``, a mandatory ``nFaces`` dim). A 1D
+Before this, `MeshDataset.io.to_file` routed every write through `_require_mesh2d` and
+raised `TypeError` on a 1D mesh, and `write_ugrid_topology` was hardwired to 2D
+(`face_node_connectivity`, `topology_dimension: 2`, a mandatory `nFaces` dim). A 1D
 dataset built with :meth:`MeshDataset.from_mesh1d` therefore had no write path at all.
 
-The built-in UGRID reader builds a :class:`Mesh2d` whatever dimension a file declares
-(``Mesh1d.read_file`` dispatches to a plugin instead), so these assert the written file's
-structure directly through GDAL's multidimensional API rather than round-tripping through
-``read_file``.
+These assert the structure of the written file directly, through GDAL's multidimensional API, so
+that a fault of the reader cannot hide one of the writer. `test_read_1d.py` reads the files back.
 """
 
 from __future__ import annotations
