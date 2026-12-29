@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10326,6 +10326,30 @@ stamp a default; set a CRS on the input first. <code>pyramids raster georeferenc
 replace the georeference wholesale.</p>
 <h2 id="netcdf"><a class="toclink" href="#netcdf">netcdf</a><a class="headerlink" href="#netcdf" title="Permanent link">#</a></h2>
 <h3 id="unreleased_4"><a class="toclink" href="#unreleased_4">unreleased</a><a class="headerlink" href="#unreleased_4" title="Permanent link">#</a></h3>
+<p><strong><code>MeshDataset.drop_isel</code> refuses a step that does not exist.</strong> On a mesh with three steps, <code>drop_isel(999)</code> used to
+drop step 0, and <code>drop_isel(4)</code> step 1. An index outside the time axis now raises <code>IndexError</code>, as <code>selection.isel</code> and
+<code>NetCDFBase.drop_isel</code> do, and <code>mesh advanced drop-isel</code> exits 1. Negative and repeated indices work as before
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2096">#2096</a>).</p>
+<p><code>drop_isel</code>, <code>selection.isel</code> and <code>selection.isel_layer</code> on a mesh also refuse a true/false mask with <code>TypeError</code>. They
+read <code>True</code> and <code>False</code> as positions 1 and 0, so <code>drop_isel([True, False, False])</code> dropped steps 0 and 1. Pass
+<code>np.flatnonzero(mask)</code>.</p>
+<p><strong>A 1D UGRID file can be read without a plugin.</strong> <code>MeshDataset.read_file</code> on a file with a 1D mesh, such as the one
+<code>to_file</code> writes for a river, used to raise <code>ValueError: Cannot read face_node_connectivity</code>. It now returns the mesh as
+a <code>Mesh1d</code>, with its variables and its <code>network1d</code> branch layer
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2099">#2099</a>). <code>Mesh1d.read_file</code> reads the topology of the same
+file. What changes for existing code:</p>
+<ul>
+<li><code>Mesh1d.read_file(path, driver="ugrid")</code> reads with the built-in reader, where it used to be refused. Without a
+  <code>driver</code>, an installed plugin that claims the file still comes first.</li>
+<li><code>MeshDataset.mesh_names</code> also lists a 1D mesh that no variable in the file refers to, after the others.</li>
+<li><strong>The first mesh is always the same one.</strong> In a file with several meshes that keeps them in scalar variables, as
+  D-Flow FM does, the order of the meshes changed from one run to the next, and with it the mesh that <code>read_file</code> took.
+  It is now the order of the file.</li>
+<li><code>MeshDataset.read_all</code> asks an installed plugin for a 1D mesh it cannot build. If none reads it, that mesh is left out
+  with a warning, where one such mesh used to fail the whole file.</li>
+<li>A mesh that names a coordinate variable the file does not hold, such as <code>mesh2d_edge_x</code>, is read without it. It used
+  to raise <code>RuntimeError</code>.</li>
+</ul>
 <p><strong>A mesh refuses <code>Footprint(band=...)</code> and <code>Footprint(max_samples=...)</code>.</strong> <code>mesh.io.to_stac_item</code> used to ignore both
 when it outlined the data (<code>mode="data"</code>), so the item looked as if they had been applied. They now raise <code>ValueError</code>.
 Remove them, and choose the data to outline with <code>variable_name</code>. A raster is not affected

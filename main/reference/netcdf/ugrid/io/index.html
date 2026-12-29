@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8016,7 +8016,8 @@
 <p>UGRID topology detection from NetCDF files using GDAL's
 Multidimensional API, and UGRID-compliant NetCDF writing.</p>
 <p>On read, <code>parse_ugrid_topology</code> scans the root group for mesh topology variables and returns one
-<code>MeshTopologyInfo</code> per mesh, which <code>Mesh2d._from_gdal_group</code> turns into topology. On write, the topology
+<code>MeshTopologyInfo</code> per mesh, which <code>Mesh2d._from_gdal_group</code> or <code>Mesh1d._from_gdal_group</code> turns into topology, by the
+dimension the file declares. On write, the topology
 and each data variable are emitted back as CF/UGRID-compliant arrays:</p>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
     <div class="panzoom-info-box panzoom-info-box-top panzoom-hidden">
@@ -8043,7 +8044,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     </nav>
     <pre class="mermaid"><code>flowchart LR
     F[(".nc root group")] --&gt;|parse_ugrid_topology| TI["list[MeshTopologyInfo]"]
-    TI --&gt;|"Mesh2d._from_gdal_group"| M["Mesh2d"]
+    TI --&gt;|"_from_gdal_group"| M["Mesh2d or Mesh1d"]
     M --&gt;|write_ugrid_topology| F
     V["MeshVariable"] --&gt;|write_ugrid_data_variable| F</code></pre> 
     
@@ -8069,7 +8070,8 @@ Hold "Ctrl" to enable pan &amp; zoom
    <code>node_coordinates</code> attributes (older files without cf_role).</li>
 <li>Scalar check: GDAL may filter 0-dimensional arrays from
    <code>GetMDArrayNames()</code>. Explicitly try <code>OpenMDArray(name)</code> for
-   variable names found in other variables' <code>mesh</code> attributes.</li>
+   variable names found in other variables' <code>mesh</code> attributes, and
+   for 1D topologies that no variable names.</li>
 </ol>
 
 
@@ -8143,81 +8145,117 @@ Hold "Ctrl" to enable pan &amp; zoom
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.MeshTopologyInfo&lt;/code&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt; (&lt;code&gt;pyramids.netcdf.ugrid.models.MeshTopologyInfo&lt;/code&gt;)" href="../models/#pyramids.netcdf.ugrid.MeshTopologyInfo">MeshTopologyInfo</a>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The order is that of the file, except that a 1D topology found only</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="list">list</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.MeshTopologyInfo&lt;/code&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt; (&lt;code&gt;pyramids.netcdf.ugrid.models.MeshTopologyInfo&lt;/code&gt;)" href="../models/#pyramids.netcdf.ugrid.MeshTopologyInfo">MeshTopologyInfo</a>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>because it is one comes last.</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-123">123</a></span>
-<span class="normal"><a href="#__codelineno-0-124">124</a></span>
-<span class="normal"><a href="#__codelineno-0-125">125</a></span>
-<span class="normal"><a href="#__codelineno-0-126">126</a></span>
-<span class="normal"><a href="#__codelineno-0-127">127</a></span>
-<span class="normal"><a href="#__codelineno-0-128">128</a></span>
-<span class="normal"><a href="#__codelineno-0-129">129</a></span>
-<span class="normal"><a href="#__codelineno-0-130">130</a></span>
-<span class="normal"><a href="#__codelineno-0-131">131</a></span>
-<span class="normal"><a href="#__codelineno-0-132">132</a></span>
-<span class="normal"><a href="#__codelineno-0-133">133</a></span>
-<span class="normal"><a href="#__codelineno-0-134">134</a></span>
-<span class="normal"><a href="#__codelineno-0-135">135</a></span>
-<span class="normal"><a href="#__codelineno-0-136">136</a></span>
-<span class="normal"><a href="#__codelineno-0-137">137</a></span>
-<span class="normal"><a href="#__codelineno-0-138">138</a></span>
-<span class="normal"><a href="#__codelineno-0-139">139</a></span>
-<span class="normal"><a href="#__codelineno-0-140">140</a></span>
-<span class="normal"><a href="#__codelineno-0-141">141</a></span>
-<span class="normal"><a href="#__codelineno-0-142">142</a></span>
-<span class="normal"><a href="#__codelineno-0-143">143</a></span>
-<span class="normal"><a href="#__codelineno-0-144">144</a></span>
-<span class="normal"><a href="#__codelineno-0-145">145</a></span>
-<span class="normal"><a href="#__codelineno-0-146">146</a></span>
-<span class="normal"><a href="#__codelineno-0-147">147</a></span>
-<span class="normal"><a href="#__codelineno-0-148">148</a></span>
-<span class="normal"><a href="#__codelineno-0-149">149</a></span>
-<span class="normal"><a href="#__codelineno-0-150">150</a></span>
-<span class="normal"><a href="#__codelineno-0-151">151</a></span>
-<span class="normal"><a href="#__codelineno-0-152">152</a></span>
-<span class="normal"><a href="#__codelineno-0-153">153</a></span>
-<span class="normal"><a href="#__codelineno-0-154">154</a></span>
-<span class="normal"><a href="#__codelineno-0-155">155</a></span>
-<span class="normal"><a href="#__codelineno-0-156">156</a></span>
-<span class="normal"><a href="#__codelineno-0-157">157</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-123" name="__codelineno-0-123"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_ugrid_topology</span><span class="p">(</span><span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">]:</span>
-<a id="__codelineno-0-124" name="__codelineno-0-124"></a><span class="w">    </span><span class="sd">"""Detect and parse all UGRID mesh topologies from a GDAL root group.</span>
-<a id="__codelineno-0-125" name="__codelineno-0-125"></a>
-<a id="__codelineno-0-126" name="__codelineno-0-126"></a><span class="sd">    Detection strategy (handles diverse real-world files):</span>
-<a id="__codelineno-0-127" name="__codelineno-0-127"></a>
-<a id="__codelineno-0-128" name="__codelineno-0-128"></a><span class="sd">    1. Primary: Scan all MDArrays for `cf_role = "mesh_topology"` attribute.</span>
-<a id="__codelineno-0-129" name="__codelineno-0-129"></a><span class="sd">    2. Fallback: Scan for variables with `topology_dimension` AND</span>
-<a id="__codelineno-0-130" name="__codelineno-0-130"></a><span class="sd">       `node_coordinates` attributes (older files without cf_role).</span>
-<a id="__codelineno-0-131" name="__codelineno-0-131"></a><span class="sd">    3. Scalar check: GDAL may filter 0-dimensional arrays from</span>
-<a id="__codelineno-0-132" name="__codelineno-0-132"></a><span class="sd">       `GetMDArrayNames()`. Explicitly try `OpenMDArray(name)` for</span>
-<a id="__codelineno-0-133" name="__codelineno-0-133"></a><span class="sd">       variable names found in other variables' `mesh` attributes.</span>
-<a id="__codelineno-0-134" name="__codelineno-0-134"></a>
-<a id="__codelineno-0-135" name="__codelineno-0-135"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-136" name="__codelineno-0-136"></a><span class="sd">        rg: GDAL root group from a multidimensional NetCDF file.</span>
-<a id="__codelineno-0-137" name="__codelineno-0-137"></a>
-<a id="__codelineno-0-138" name="__codelineno-0-138"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-139" name="__codelineno-0-139"></a><span class="sd">        List of MeshTopologyInfo, one per mesh found in the file.</span>
-<a id="__codelineno-0-140" name="__codelineno-0-140"></a><span class="sd">        Most files have exactly one mesh. Empty list if no UGRID topology.</span>
-<a id="__codelineno-0-141" name="__codelineno-0-141"></a><span class="sd">    """</span>
-<a id="__codelineno-0-142" name="__codelineno-0-142"></a>    <span class="n">topologies</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-143" name="__codelineno-0-143"></a>    <span class="n">scan</span> <span class="o">=</span> <span class="n">_MeshArrayScan</span><span class="p">(</span><span class="n">rg</span><span class="p">)</span>
-<a id="__codelineno-0-144" name="__codelineno-0-144"></a>
-<a id="__codelineno-0-145" name="__codelineno-0-145"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">md_arr</span> <span class="ow">in</span> <span class="n">_find_mesh_topology_arrays</span><span class="p">(</span><span class="n">scan</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-<a id="__codelineno-0-146" name="__codelineno-0-146"></a>        <span class="n">topo</span> <span class="o">=</span> <span class="n">_parse_single_topology</span><span class="p">(</span><span class="n">scan</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">md_arr</span><span class="p">)</span>
-<a id="__codelineno-0-147" name="__codelineno-0-147"></a>        <span class="k">if</span> <span class="n">topo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-148" name="__codelineno-0-148"></a>            <span class="n">topologies</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">topo</span><span class="p">)</span>
-<a id="__codelineno-0-149" name="__codelineno-0-149"></a>
-<a id="__codelineno-0-150" name="__codelineno-0-150"></a>    <span class="c1"># Fallback: UGRID-style files declare topology purely via cf_role on the connectivity variable</span>
-<a id="__codelineno-0-151" name="__codelineno-0-151"></a>    <span class="c1"># (no central mesh_topology variable). Infer a face/node mesh from it (#589).</span>
-<a id="__codelineno-0-152" name="__codelineno-0-152"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">topologies</span><span class="p">:</span>
-<a id="__codelineno-0-153" name="__codelineno-0-153"></a>        <span class="n">inferred</span> <span class="o">=</span> <span class="n">_infer_topology_from_connectivity</span><span class="p">(</span><span class="n">scan</span><span class="p">)</span>
-<a id="__codelineno-0-154" name="__codelineno-0-154"></a>        <span class="k">if</span> <span class="n">inferred</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-155" name="__codelineno-0-155"></a>            <span class="n">topologies</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">inferred</span><span class="p">)</span>
-<a id="__codelineno-0-156" name="__codelineno-0-156"></a>
-<a id="__codelineno-0-157" name="__codelineno-0-157"></a>    <span class="k">return</span> <span class="n">topologies</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-180">180</a></span>
+<span class="normal"><a href="#__codelineno-0-181">181</a></span>
+<span class="normal"><a href="#__codelineno-0-182">182</a></span>
+<span class="normal"><a href="#__codelineno-0-183">183</a></span>
+<span class="normal"><a href="#__codelineno-0-184">184</a></span>
+<span class="normal"><a href="#__codelineno-0-185">185</a></span>
+<span class="normal"><a href="#__codelineno-0-186">186</a></span>
+<span class="normal"><a href="#__codelineno-0-187">187</a></span>
+<span class="normal"><a href="#__codelineno-0-188">188</a></span>
+<span class="normal"><a href="#__codelineno-0-189">189</a></span>
+<span class="normal"><a href="#__codelineno-0-190">190</a></span>
+<span class="normal"><a href="#__codelineno-0-191">191</a></span>
+<span class="normal"><a href="#__codelineno-0-192">192</a></span>
+<span class="normal"><a href="#__codelineno-0-193">193</a></span>
+<span class="normal"><a href="#__codelineno-0-194">194</a></span>
+<span class="normal"><a href="#__codelineno-0-195">195</a></span>
+<span class="normal"><a href="#__codelineno-0-196">196</a></span>
+<span class="normal"><a href="#__codelineno-0-197">197</a></span>
+<span class="normal"><a href="#__codelineno-0-198">198</a></span>
+<span class="normal"><a href="#__codelineno-0-199">199</a></span>
+<span class="normal"><a href="#__codelineno-0-200">200</a></span>
+<span class="normal"><a href="#__codelineno-0-201">201</a></span>
+<span class="normal"><a href="#__codelineno-0-202">202</a></span>
+<span class="normal"><a href="#__codelineno-0-203">203</a></span>
+<span class="normal"><a href="#__codelineno-0-204">204</a></span>
+<span class="normal"><a href="#__codelineno-0-205">205</a></span>
+<span class="normal"><a href="#__codelineno-0-206">206</a></span>
+<span class="normal"><a href="#__codelineno-0-207">207</a></span>
+<span class="normal"><a href="#__codelineno-0-208">208</a></span>
+<span class="normal"><a href="#__codelineno-0-209">209</a></span>
+<span class="normal"><a href="#__codelineno-0-210">210</a></span>
+<span class="normal"><a href="#__codelineno-0-211">211</a></span>
+<span class="normal"><a href="#__codelineno-0-212">212</a></span>
+<span class="normal"><a href="#__codelineno-0-213">213</a></span>
+<span class="normal"><a href="#__codelineno-0-214">214</a></span>
+<span class="normal"><a href="#__codelineno-0-215">215</a></span>
+<span class="normal"><a href="#__codelineno-0-216">216</a></span>
+<span class="normal"><a href="#__codelineno-0-217">217</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_ugrid_topology</span><span class="p">(</span><span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">]:</span>
+<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="w">    </span><span class="sd">"""Detect and parse all UGRID mesh topologies from a GDAL root group.</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a>
+<a id="__codelineno-0-183" name="__codelineno-0-183"></a><span class="sd">    Detection strategy (handles diverse real-world files):</span>
+<a id="__codelineno-0-184" name="__codelineno-0-184"></a>
+<a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">    1. Primary: Scan all MDArrays for `cf_role = "mesh_topology"` attribute.</span>
+<a id="__codelineno-0-186" name="__codelineno-0-186"></a><span class="sd">    2. Fallback: Scan for variables with `topology_dimension` AND</span>
+<a id="__codelineno-0-187" name="__codelineno-0-187"></a><span class="sd">       `node_coordinates` attributes (older files without cf_role).</span>
+<a id="__codelineno-0-188" name="__codelineno-0-188"></a><span class="sd">    3. Scalar check: GDAL may filter 0-dimensional arrays from</span>
+<a id="__codelineno-0-189" name="__codelineno-0-189"></a><span class="sd">       `GetMDArrayNames()`. Explicitly try `OpenMDArray(name)` for</span>
+<a id="__codelineno-0-190" name="__codelineno-0-190"></a><span class="sd">       variable names found in other variables' `mesh` attributes, and</span>
+<a id="__codelineno-0-191" name="__codelineno-0-191"></a><span class="sd">       for 1D topologies that no variable names.</span>
+<a id="__codelineno-0-192" name="__codelineno-0-192"></a>
+<a id="__codelineno-0-193" name="__codelineno-0-193"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-194" name="__codelineno-0-194"></a><span class="sd">        rg: GDAL root group from a multidimensional NetCDF file.</span>
+<a id="__codelineno-0-195" name="__codelineno-0-195"></a>
+<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="sd">        List of MeshTopologyInfo, one per mesh found in the file.</span>
+<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">        Most files have exactly one mesh. Empty list if no UGRID topology.</span>
+<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">        The order is that of the file, except that a 1D topology found only</span>
+<a id="__codelineno-0-200" name="__codelineno-0-200"></a><span class="sd">        because it is one comes last.</span>
+<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">    """</span>
+<a id="__codelineno-0-202" name="__codelineno-0-202"></a>    <span class="n">topologies</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshTopologyInfo</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-203" name="__codelineno-0-203"></a>    <span class="n">scan</span> <span class="o">=</span> <span class="n">_MeshArrayScan</span><span class="p">(</span><span class="n">rg</span><span class="p">)</span>
+<a id="__codelineno-0-204" name="__codelineno-0-204"></a>
+<a id="__codelineno-0-205" name="__codelineno-0-205"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">md_arr</span> <span class="ow">in</span> <span class="n">_find_mesh_topology_arrays</span><span class="p">(</span><span class="n">scan</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+<a id="__codelineno-0-206" name="__codelineno-0-206"></a>        <span class="n">topo</span> <span class="o">=</span> <span class="n">_parse_single_topology</span><span class="p">(</span><span class="n">scan</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">md_arr</span><span class="p">)</span>
+<a id="__codelineno-0-207" name="__codelineno-0-207"></a>        <span class="k">if</span> <span class="n">topo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-208" name="__codelineno-0-208"></a>            <span class="n">topologies</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">topo</span><span class="p">)</span>
+<a id="__codelineno-0-209" name="__codelineno-0-209"></a>
+<a id="__codelineno-0-210" name="__codelineno-0-210"></a>    <span class="c1"># Fallback: UGRID-style files declare topology purely via cf_role on the connectivity variable</span>
+<a id="__codelineno-0-211" name="__codelineno-0-211"></a>    <span class="c1"># (no central mesh_topology variable). Infer a face/node mesh from it (#589).</span>
+<a id="__codelineno-0-212" name="__codelineno-0-212"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">topologies</span><span class="p">:</span>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a>        <span class="n">inferred</span> <span class="o">=</span> <span class="n">_infer_topology_from_connectivity</span><span class="p">(</span><span class="n">scan</span><span class="p">)</span>
+<a id="__codelineno-0-214" name="__codelineno-0-214"></a>        <span class="k">if</span> <span class="n">inferred</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-215" name="__codelineno-0-215"></a>            <span class="n">topologies</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">inferred</span><span class="p">)</span>
+<a id="__codelineno-0-216" name="__codelineno-0-216"></a>
+<a id="__codelineno-0-217" name="__codelineno-0-217"></a>    <span class="k">return</span> <span class="n">topologies</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8377,219 +8415,219 @@ default) writes it; <code>False</code> lets a composing writer (a coupled 1D2D o
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-500">500</a></span>
-<span class="normal"><a href="#__codelineno-0-501">501</a></span>
-<span class="normal"><a href="#__codelineno-0-502">502</a></span>
-<span class="normal"><a href="#__codelineno-0-503">503</a></span>
-<span class="normal"><a href="#__codelineno-0-504">504</a></span>
-<span class="normal"><a href="#__codelineno-0-505">505</a></span>
-<span class="normal"><a href="#__codelineno-0-506">506</a></span>
-<span class="normal"><a href="#__codelineno-0-507">507</a></span>
-<span class="normal"><a href="#__codelineno-0-508">508</a></span>
-<span class="normal"><a href="#__codelineno-0-509">509</a></span>
-<span class="normal"><a href="#__codelineno-0-510">510</a></span>
-<span class="normal"><a href="#__codelineno-0-511">511</a></span>
-<span class="normal"><a href="#__codelineno-0-512">512</a></span>
-<span class="normal"><a href="#__codelineno-0-513">513</a></span>
-<span class="normal"><a href="#__codelineno-0-514">514</a></span>
-<span class="normal"><a href="#__codelineno-0-515">515</a></span>
-<span class="normal"><a href="#__codelineno-0-516">516</a></span>
-<span class="normal"><a href="#__codelineno-0-517">517</a></span>
-<span class="normal"><a href="#__codelineno-0-518">518</a></span>
-<span class="normal"><a href="#__codelineno-0-519">519</a></span>
-<span class="normal"><a href="#__codelineno-0-520">520</a></span>
-<span class="normal"><a href="#__codelineno-0-521">521</a></span>
-<span class="normal"><a href="#__codelineno-0-522">522</a></span>
-<span class="normal"><a href="#__codelineno-0-523">523</a></span>
-<span class="normal"><a href="#__codelineno-0-524">524</a></span>
-<span class="normal"><a href="#__codelineno-0-525">525</a></span>
-<span class="normal"><a href="#__codelineno-0-526">526</a></span>
-<span class="normal"><a href="#__codelineno-0-527">527</a></span>
-<span class="normal"><a href="#__codelineno-0-528">528</a></span>
-<span class="normal"><a href="#__codelineno-0-529">529</a></span>
-<span class="normal"><a href="#__codelineno-0-530">530</a></span>
-<span class="normal"><a href="#__codelineno-0-531">531</a></span>
-<span class="normal"><a href="#__codelineno-0-532">532</a></span>
-<span class="normal"><a href="#__codelineno-0-533">533</a></span>
-<span class="normal"><a href="#__codelineno-0-534">534</a></span>
-<span class="normal"><a href="#__codelineno-0-535">535</a></span>
-<span class="normal"><a href="#__codelineno-0-536">536</a></span>
-<span class="normal"><a href="#__codelineno-0-537">537</a></span>
-<span class="normal"><a href="#__codelineno-0-538">538</a></span>
-<span class="normal"><a href="#__codelineno-0-539">539</a></span>
-<span class="normal"><a href="#__codelineno-0-540">540</a></span>
-<span class="normal"><a href="#__codelineno-0-541">541</a></span>
-<span class="normal"><a href="#__codelineno-0-542">542</a></span>
-<span class="normal"><a href="#__codelineno-0-543">543</a></span>
-<span class="normal"><a href="#__codelineno-0-544">544</a></span>
-<span class="normal"><a href="#__codelineno-0-545">545</a></span>
-<span class="normal"><a href="#__codelineno-0-546">546</a></span>
-<span class="normal"><a href="#__codelineno-0-547">547</a></span>
-<span class="normal"><a href="#__codelineno-0-548">548</a></span>
-<span class="normal"><a href="#__codelineno-0-549">549</a></span>
-<span class="normal"><a href="#__codelineno-0-550">550</a></span>
-<span class="normal"><a href="#__codelineno-0-551">551</a></span>
-<span class="normal"><a href="#__codelineno-0-552">552</a></span>
-<span class="normal"><a href="#__codelineno-0-553">553</a></span>
-<span class="normal"><a href="#__codelineno-0-554">554</a></span>
-<span class="normal"><a href="#__codelineno-0-555">555</a></span>
-<span class="normal"><a href="#__codelineno-0-556">556</a></span>
-<span class="normal"><a href="#__codelineno-0-557">557</a></span>
-<span class="normal"><a href="#__codelineno-0-558">558</a></span>
-<span class="normal"><a href="#__codelineno-0-559">559</a></span>
-<span class="normal"><a href="#__codelineno-0-560">560</a></span>
-<span class="normal"><a href="#__codelineno-0-561">561</a></span>
-<span class="normal"><a href="#__codelineno-0-562">562</a></span>
-<span class="normal"><a href="#__codelineno-0-563">563</a></span>
-<span class="normal"><a href="#__codelineno-0-564">564</a></span>
-<span class="normal"><a href="#__codelineno-0-565">565</a></span>
-<span class="normal"><a href="#__codelineno-0-566">566</a></span>
-<span class="normal"><a href="#__codelineno-0-567">567</a></span>
-<span class="normal"><a href="#__codelineno-0-568">568</a></span>
-<span class="normal"><a href="#__codelineno-0-569">569</a></span>
-<span class="normal"><a href="#__codelineno-0-570">570</a></span>
-<span class="normal"><a href="#__codelineno-0-571">571</a></span>
-<span class="normal"><a href="#__codelineno-0-572">572</a></span>
-<span class="normal"><a href="#__codelineno-0-573">573</a></span>
-<span class="normal"><a href="#__codelineno-0-574">574</a></span>
-<span class="normal"><a href="#__codelineno-0-575">575</a></span>
-<span class="normal"><a href="#__codelineno-0-576">576</a></span>
-<span class="normal"><a href="#__codelineno-0-577">577</a></span>
-<span class="normal"><a href="#__codelineno-0-578">578</a></span>
-<span class="normal"><a href="#__codelineno-0-579">579</a></span>
-<span class="normal"><a href="#__codelineno-0-580">580</a></span>
-<span class="normal"><a href="#__codelineno-0-581">581</a></span>
-<span class="normal"><a href="#__codelineno-0-582">582</a></span>
-<span class="normal"><a href="#__codelineno-0-583">583</a></span>
-<span class="normal"><a href="#__codelineno-0-584">584</a></span>
-<span class="normal"><a href="#__codelineno-0-585">585</a></span>
-<span class="normal"><a href="#__codelineno-0-586">586</a></span>
-<span class="normal"><a href="#__codelineno-0-587">587</a></span>
-<span class="normal"><a href="#__codelineno-0-588">588</a></span>
-<span class="normal"><a href="#__codelineno-0-589">589</a></span>
-<span class="normal"><a href="#__codelineno-0-590">590</a></span>
-<span class="normal"><a href="#__codelineno-0-591">591</a></span>
-<span class="normal"><a href="#__codelineno-0-592">592</a></span>
-<span class="normal"><a href="#__codelineno-0-593">593</a></span>
-<span class="normal"><a href="#__codelineno-0-594">594</a></span>
-<span class="normal"><a href="#__codelineno-0-595">595</a></span>
-<span class="normal"><a href="#__codelineno-0-596">596</a></span>
-<span class="normal"><a href="#__codelineno-0-597">597</a></span>
-<span class="normal"><a href="#__codelineno-0-598">598</a></span>
-<span class="normal"><a href="#__codelineno-0-599">599</a></span>
-<span class="normal"><a href="#__codelineno-0-600">600</a></span>
-<span class="normal"><a href="#__codelineno-0-601">601</a></span>
-<span class="normal"><a href="#__codelineno-0-602">602</a></span>
-<span class="normal"><a href="#__codelineno-0-603">603</a></span>
-<span class="normal"><a href="#__codelineno-0-604">604</a></span>
-<span class="normal"><a href="#__codelineno-0-605">605</a></span>
-<span class="normal"><a href="#__codelineno-0-606">606</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-500" name="__codelineno-0-500"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_topology</span><span class="p">(</span>
-<a id="__codelineno-0-501" name="__codelineno-0-501"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
-<a id="__codelineno-0-502" name="__codelineno-0-502"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span>
-<a id="__codelineno-0-503" name="__codelineno-0-503"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_MESH_NAME</span><span class="p">,</span>
-<a id="__codelineno-0-504" name="__codelineno-0-504"></a>    <span class="n">crs_wkt</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-505" name="__codelineno-0-505"></a>    <span class="n">write_crs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-506" name="__codelineno-0-506"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<a id="__codelineno-0-507" name="__codelineno-0-507"></a><span class="w">    </span><span class="sd">"""Write UGRID topology to a GDAL root group.</span>
-<a id="__codelineno-0-508" name="__codelineno-0-508"></a>
-<a id="__codelineno-0-509" name="__codelineno-0-509"></a><span class="sd">    Creates the topology variable, node coordinate arrays,</span>
-<a id="__codelineno-0-510" name="__codelineno-0-510"></a><span class="sd">    connectivity arrays, and optional face/edge center coordinates.</span>
-<a id="__codelineno-0-511" name="__codelineno-0-511"></a><span class="sd">    Uses cf.write_attributes_to_md_array for all attribute writing.</span>
-<a id="__codelineno-0-512" name="__codelineno-0-512"></a>
-<a id="__codelineno-0-513" name="__codelineno-0-513"></a><span class="sd">    When ``crs_wkt`` is given, the node/face coordinate arrays gain CF</span>
-<a id="__codelineno-0-514" name="__codelineno-0-514"></a><span class="sd">    ``axis`` / ``standard_name`` / ``units`` (degrees for a geographic CRS, metres for</span>
-<a id="__codelineno-0-515" name="__codelineno-0-515"></a><span class="sd">    a projected one) and the ``crs`` variable carries a ``grid_mapping_name``, so the</span>
-<a id="__codelineno-0-516" name="__codelineno-0-516"></a><span class="sd">    unstructured mesh is CF-discoverable like the structured writers (#1017).</span>
-<a id="__codelineno-0-517" name="__codelineno-0-517"></a>
-<a id="__codelineno-0-518" name="__codelineno-0-518"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-519" name="__codelineno-0-519"></a><span class="sd">        rg: GDAL root group to write into.</span>
-<a id="__codelineno-0-520" name="__codelineno-0-520"></a><span class="sd">        mesh: Mesh2d instance.</span>
-<a id="__codelineno-0-521" name="__codelineno-0-521"></a><span class="sd">        mesh_name: Name for the topology variable.</span>
-<a id="__codelineno-0-522" name="__codelineno-0-522"></a><span class="sd">        crs_wkt: WKT CRS string (optional).</span>
-<a id="__codelineno-0-523" name="__codelineno-0-523"></a><span class="sd">        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the</span>
-<a id="__codelineno-0-524" name="__codelineno-0-524"></a><span class="sd">            default) writes it; ``False`` lets a composing writer (a coupled 1D2D or combined</span>
-<a id="__codelineno-0-525" name="__codelineno-0-525"></a><span class="sd">            1D model) own the single shared ``crs`` when this topology is one of several.</span>
-<a id="__codelineno-0-526" name="__codelineno-0-526"></a>
-<a id="__codelineno-0-527" name="__codelineno-0-527"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-528" name="__codelineno-0-528"></a><span class="sd">        Dict mapping dimension names to GDAL dimension objects,</span>
-<a id="__codelineno-0-529" name="__codelineno-0-529"></a><span class="sd">        for use when writing data variables.</span>
-<a id="__codelineno-0-530" name="__codelineno-0-530"></a><span class="sd">    """</span>
-<a id="__codelineno-0-531" name="__codelineno-0-531"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-<a id="__codelineno-0-532" name="__codelineno-0-532"></a>
-<a id="__codelineno-0-533" name="__codelineno-0-533"></a>    <span class="n">n_node_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nNodes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_node</span><span class="p">)</span>
-<a id="__codelineno-0-534" name="__codelineno-0-534"></a>    <span class="n">n_face_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nFaces"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_face</span><span class="p">)</span>
-<a id="__codelineno-0-535" name="__codelineno-0-535"></a>    <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nNodes"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_node_dim</span>
-<a id="__codelineno-0-536" name="__codelineno-0-536"></a>    <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nFaces"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_face_dim</span>
-<a id="__codelineno-0-537" name="__codelineno-0-537"></a>
-<a id="__codelineno-0-538" name="__codelineno-0-538"></a>    <span class="n">fnc</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_node_connectivity</span>
-<a id="__codelineno-0-539" name="__codelineno-0-539"></a>    <span class="n">max_fn_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span>
-<a id="__codelineno-0-540" name="__codelineno-0-540"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nMaxFaceNodes"</span><span class="p">,</span>
-<a id="__codelineno-0-541" name="__codelineno-0-541"></a>        <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-542" name="__codelineno-0-542"></a>        <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-543" name="__codelineno-0-543"></a>        <span class="n">fnc</span><span class="o">.</span><span class="n">max_nodes_per_element</span><span class="p">,</span>
-<a id="__codelineno-0-544" name="__codelineno-0-544"></a>    <span class="p">)</span>
-<a id="__codelineno-0-545" name="__codelineno-0-545"></a>    <span class="n">two_dim</span> <span class="o">=</span> <span class="n">_get_or_create_dimension</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="s2">"Two"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
-<a id="__codelineno-0-546" name="__codelineno-0-546"></a>
-<a id="__codelineno-0-547" name="__codelineno-0-547"></a>    <span class="n">topo_attrs</span> <span class="o">=</span> <span class="p">{</span>
-<a id="__codelineno-0-548" name="__codelineno-0-548"></a>        <span class="s2">"cf_role"</span><span class="p">:</span> <span class="s2">"mesh_topology"</span><span class="p">,</span>
-<a id="__codelineno-0-549" name="__codelineno-0-549"></a>        <span class="s2">"topology_dimension"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-550" name="__codelineno-0-550"></a>        <span class="s2">"node_coordinates"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_x </span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_y"</span><span class="p">,</span>
-<a id="__codelineno-0-551" name="__codelineno-0-551"></a>        <span class="s2">"face_node_connectivity"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_nodes"</span><span class="p">,</span>
-<a id="__codelineno-0-552" name="__codelineno-0-552"></a>    <span class="p">}</span>
-<a id="__codelineno-0-553" name="__codelineno-0-553"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-554" name="__codelineno-0-554"></a>        <span class="n">topo_attrs</span><span class="p">[</span><span class="s2">"edge_node_connectivity"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_edge_nodes"</span>
-<a id="__codelineno-0-555" name="__codelineno-0-555"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">has_face_coords</span><span class="p">:</span>
-<a id="__codelineno-0-556" name="__codelineno-0-556"></a>        <span class="n">topo_attrs</span><span class="p">[</span><span class="s2">"face_coordinates"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_x </span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_y"</span>
-<a id="__codelineno-0-557" name="__codelineno-0-557"></a>    <span class="n">topo_dim</span> <span class="o">=</span> <span class="n">_write_mesh_topology_variable</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">topo_attrs</span><span class="p">)</span>
-<a id="__codelineno-0-558" name="__codelineno-0-558"></a>
-<a id="__codelineno-0-559" name="__codelineno-0-559"></a>    <span class="n">_write_coordinate_pair</span><span class="p">(</span>
-<a id="__codelineno-0-560" name="__codelineno-0-560"></a>        <span class="n">rg</span><span class="p">,</span>
-<a id="__codelineno-0-561" name="__codelineno-0-561"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_x"</span><span class="p">,</span>
-<a id="__codelineno-0-562" name="__codelineno-0-562"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_y"</span><span class="p">,</span>
-<a id="__codelineno-0-563" name="__codelineno-0-563"></a>        <span class="n">n_node_dim</span><span class="p">,</span>
-<a id="__codelineno-0-564" name="__codelineno-0-564"></a>        <span class="n">mesh</span><span class="o">.</span><span class="n">node_x</span><span class="p">,</span>
-<a id="__codelineno-0-565" name="__codelineno-0-565"></a>        <span class="n">mesh</span><span class="o">.</span><span class="n">node_y</span><span class="p">,</span>
-<a id="__codelineno-0-566" name="__codelineno-0-566"></a>        <span class="n">crs_wkt</span><span class="p">,</span>
-<a id="__codelineno-0-567" name="__codelineno-0-567"></a>    <span class="p">)</span>
-<a id="__codelineno-0-568" name="__codelineno-0-568"></a>
-<a id="__codelineno-0-569" name="__codelineno-0-569"></a>    <span class="n">_write_connectivity_array</span><span class="p">(</span>
-<a id="__codelineno-0-570" name="__codelineno-0-570"></a>        <span class="n">rg</span><span class="p">,</span>
-<a id="__codelineno-0-571" name="__codelineno-0-571"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_nodes"</span><span class="p">,</span>
-<a id="__codelineno-0-572" name="__codelineno-0-572"></a>        <span class="p">[</span><span class="n">n_face_dim</span><span class="p">,</span> <span class="n">max_fn_dim</span><span class="p">],</span>
-<a id="__codelineno-0-573" name="__codelineno-0-573"></a>        <span class="n">fnc</span><span class="p">,</span>
-<a id="__codelineno-0-574" name="__codelineno-0-574"></a>    <span class="p">)</span>
-<a id="__codelineno-0-575" name="__codelineno-0-575"></a>
-<a id="__codelineno-0-576" name="__codelineno-0-576"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-577" name="__codelineno-0-577"></a>        <span class="n">enc</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span>
-<a id="__codelineno-0-578" name="__codelineno-0-578"></a>        <span class="n">n_edge_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span>
-<a id="__codelineno-0-579" name="__codelineno-0-579"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nEdges"</span><span class="p">,</span>
-<a id="__codelineno-0-580" name="__codelineno-0-580"></a>            <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-581" name="__codelineno-0-581"></a>            <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-582" name="__codelineno-0-582"></a>            <span class="n">enc</span><span class="o">.</span><span class="n">n_elements</span><span class="p">,</span>
-<a id="__codelineno-0-583" name="__codelineno-0-583"></a>        <span class="p">)</span>
-<a id="__codelineno-0-584" name="__codelineno-0-584"></a>        <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nEdges"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_edge_dim</span>
-<a id="__codelineno-0-585" name="__codelineno-0-585"></a>        <span class="n">_write_connectivity_array</span><span class="p">(</span>
-<a id="__codelineno-0-586" name="__codelineno-0-586"></a>            <span class="n">rg</span><span class="p">,</span>
-<a id="__codelineno-0-587" name="__codelineno-0-587"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_edge_nodes"</span><span class="p">,</span>
-<a id="__codelineno-0-588" name="__codelineno-0-588"></a>            <span class="p">[</span><span class="n">n_edge_dim</span><span class="p">,</span> <span class="n">two_dim</span><span class="p">],</span>
-<a id="__codelineno-0-589" name="__codelineno-0-589"></a>            <span class="n">enc</span><span class="p">,</span>
-<a id="__codelineno-0-590" name="__codelineno-0-590"></a>        <span class="p">)</span>
-<a id="__codelineno-0-591" name="__codelineno-0-591"></a>
-<a id="__codelineno-0-592" name="__codelineno-0-592"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">has_face_coords</span><span class="p">:</span>
-<a id="__codelineno-0-593" name="__codelineno-0-593"></a>        <span class="n">_write_coordinate_pair</span><span class="p">(</span>
-<a id="__codelineno-0-594" name="__codelineno-0-594"></a>            <span class="n">rg</span><span class="p">,</span>
-<a id="__codelineno-0-595" name="__codelineno-0-595"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_x"</span><span class="p">,</span>
-<a id="__codelineno-0-596" name="__codelineno-0-596"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_y"</span><span class="p">,</span>
-<a id="__codelineno-0-597" name="__codelineno-0-597"></a>            <span class="n">n_face_dim</span><span class="p">,</span>
-<a id="__codelineno-0-598" name="__codelineno-0-598"></a>            <span class="n">cast</span><span class="p">(</span><span class="s2">"np.typing.NDArray"</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_x</span><span class="p">),</span>
-<a id="__codelineno-0-599" name="__codelineno-0-599"></a>            <span class="n">cast</span><span class="p">(</span><span class="s2">"np.typing.NDArray"</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_y</span><span class="p">),</span>
-<a id="__codelineno-0-600" name="__codelineno-0-600"></a>            <span class="n">crs_wkt</span><span class="p">,</span>
-<a id="__codelineno-0-601" name="__codelineno-0-601"></a>        <span class="p">)</span>
-<a id="__codelineno-0-602" name="__codelineno-0-602"></a>
-<a id="__codelineno-0-603" name="__codelineno-0-603"></a>    <span class="k">if</span> <span class="n">crs_wkt</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">write_crs</span><span class="p">:</span>
-<a id="__codelineno-0-604" name="__codelineno-0-604"></a>        <span class="n">_write_crs_variable</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">crs_wkt</span><span class="p">,</span> <span class="n">topo_dim</span><span class="p">)</span>
-<a id="__codelineno-0-605" name="__codelineno-0-605"></a>
-<a id="__codelineno-0-606" name="__codelineno-0-606"></a>    <span class="k">return</span> <span class="n">dims</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-614">614</a></span>
+<span class="normal"><a href="#__codelineno-0-615">615</a></span>
+<span class="normal"><a href="#__codelineno-0-616">616</a></span>
+<span class="normal"><a href="#__codelineno-0-617">617</a></span>
+<span class="normal"><a href="#__codelineno-0-618">618</a></span>
+<span class="normal"><a href="#__codelineno-0-619">619</a></span>
+<span class="normal"><a href="#__codelineno-0-620">620</a></span>
+<span class="normal"><a href="#__codelineno-0-621">621</a></span>
+<span class="normal"><a href="#__codelineno-0-622">622</a></span>
+<span class="normal"><a href="#__codelineno-0-623">623</a></span>
+<span class="normal"><a href="#__codelineno-0-624">624</a></span>
+<span class="normal"><a href="#__codelineno-0-625">625</a></span>
+<span class="normal"><a href="#__codelineno-0-626">626</a></span>
+<span class="normal"><a href="#__codelineno-0-627">627</a></span>
+<span class="normal"><a href="#__codelineno-0-628">628</a></span>
+<span class="normal"><a href="#__codelineno-0-629">629</a></span>
+<span class="normal"><a href="#__codelineno-0-630">630</a></span>
+<span class="normal"><a href="#__codelineno-0-631">631</a></span>
+<span class="normal"><a href="#__codelineno-0-632">632</a></span>
+<span class="normal"><a href="#__codelineno-0-633">633</a></span>
+<span class="normal"><a href="#__codelineno-0-634">634</a></span>
+<span class="normal"><a href="#__codelineno-0-635">635</a></span>
+<span class="normal"><a href="#__codelineno-0-636">636</a></span>
+<span class="normal"><a href="#__codelineno-0-637">637</a></span>
+<span class="normal"><a href="#__codelineno-0-638">638</a></span>
+<span class="normal"><a href="#__codelineno-0-639">639</a></span>
+<span class="normal"><a href="#__codelineno-0-640">640</a></span>
+<span class="normal"><a href="#__codelineno-0-641">641</a></span>
+<span class="normal"><a href="#__codelineno-0-642">642</a></span>
+<span class="normal"><a href="#__codelineno-0-643">643</a></span>
+<span class="normal"><a href="#__codelineno-0-644">644</a></span>
+<span class="normal"><a href="#__codelineno-0-645">645</a></span>
+<span class="normal"><a href="#__codelineno-0-646">646</a></span>
+<span class="normal"><a href="#__codelineno-0-647">647</a></span>
+<span class="normal"><a href="#__codelineno-0-648">648</a></span>
+<span class="normal"><a href="#__codelineno-0-649">649</a></span>
+<span class="normal"><a href="#__codelineno-0-650">650</a></span>
+<span class="normal"><a href="#__codelineno-0-651">651</a></span>
+<span class="normal"><a href="#__codelineno-0-652">652</a></span>
+<span class="normal"><a href="#__codelineno-0-653">653</a></span>
+<span class="normal"><a href="#__codelineno-0-654">654</a></span>
+<span class="normal"><a href="#__codelineno-0-655">655</a></span>
+<span class="normal"><a href="#__codelineno-0-656">656</a></span>
+<span class="normal"><a href="#__codelineno-0-657">657</a></span>
+<span class="normal"><a href="#__codelineno-0-658">658</a></span>
+<span class="normal"><a href="#__codelineno-0-659">659</a></span>
+<span class="normal"><a href="#__codelineno-0-660">660</a></span>
+<span class="normal"><a href="#__codelineno-0-661">661</a></span>
+<span class="normal"><a href="#__codelineno-0-662">662</a></span>
+<span class="normal"><a href="#__codelineno-0-663">663</a></span>
+<span class="normal"><a href="#__codelineno-0-664">664</a></span>
+<span class="normal"><a href="#__codelineno-0-665">665</a></span>
+<span class="normal"><a href="#__codelineno-0-666">666</a></span>
+<span class="normal"><a href="#__codelineno-0-667">667</a></span>
+<span class="normal"><a href="#__codelineno-0-668">668</a></span>
+<span class="normal"><a href="#__codelineno-0-669">669</a></span>
+<span class="normal"><a href="#__codelineno-0-670">670</a></span>
+<span class="normal"><a href="#__codelineno-0-671">671</a></span>
+<span class="normal"><a href="#__codelineno-0-672">672</a></span>
+<span class="normal"><a href="#__codelineno-0-673">673</a></span>
+<span class="normal"><a href="#__codelineno-0-674">674</a></span>
+<span class="normal"><a href="#__codelineno-0-675">675</a></span>
+<span class="normal"><a href="#__codelineno-0-676">676</a></span>
+<span class="normal"><a href="#__codelineno-0-677">677</a></span>
+<span class="normal"><a href="#__codelineno-0-678">678</a></span>
+<span class="normal"><a href="#__codelineno-0-679">679</a></span>
+<span class="normal"><a href="#__codelineno-0-680">680</a></span>
+<span class="normal"><a href="#__codelineno-0-681">681</a></span>
+<span class="normal"><a href="#__codelineno-0-682">682</a></span>
+<span class="normal"><a href="#__codelineno-0-683">683</a></span>
+<span class="normal"><a href="#__codelineno-0-684">684</a></span>
+<span class="normal"><a href="#__codelineno-0-685">685</a></span>
+<span class="normal"><a href="#__codelineno-0-686">686</a></span>
+<span class="normal"><a href="#__codelineno-0-687">687</a></span>
+<span class="normal"><a href="#__codelineno-0-688">688</a></span>
+<span class="normal"><a href="#__codelineno-0-689">689</a></span>
+<span class="normal"><a href="#__codelineno-0-690">690</a></span>
+<span class="normal"><a href="#__codelineno-0-691">691</a></span>
+<span class="normal"><a href="#__codelineno-0-692">692</a></span>
+<span class="normal"><a href="#__codelineno-0-693">693</a></span>
+<span class="normal"><a href="#__codelineno-0-694">694</a></span>
+<span class="normal"><a href="#__codelineno-0-695">695</a></span>
+<span class="normal"><a href="#__codelineno-0-696">696</a></span>
+<span class="normal"><a href="#__codelineno-0-697">697</a></span>
+<span class="normal"><a href="#__codelineno-0-698">698</a></span>
+<span class="normal"><a href="#__codelineno-0-699">699</a></span>
+<span class="normal"><a href="#__codelineno-0-700">700</a></span>
+<span class="normal"><a href="#__codelineno-0-701">701</a></span>
+<span class="normal"><a href="#__codelineno-0-702">702</a></span>
+<span class="normal"><a href="#__codelineno-0-703">703</a></span>
+<span class="normal"><a href="#__codelineno-0-704">704</a></span>
+<span class="normal"><a href="#__codelineno-0-705">705</a></span>
+<span class="normal"><a href="#__codelineno-0-706">706</a></span>
+<span class="normal"><a href="#__codelineno-0-707">707</a></span>
+<span class="normal"><a href="#__codelineno-0-708">708</a></span>
+<span class="normal"><a href="#__codelineno-0-709">709</a></span>
+<span class="normal"><a href="#__codelineno-0-710">710</a></span>
+<span class="normal"><a href="#__codelineno-0-711">711</a></span>
+<span class="normal"><a href="#__codelineno-0-712">712</a></span>
+<span class="normal"><a href="#__codelineno-0-713">713</a></span>
+<span class="normal"><a href="#__codelineno-0-714">714</a></span>
+<span class="normal"><a href="#__codelineno-0-715">715</a></span>
+<span class="normal"><a href="#__codelineno-0-716">716</a></span>
+<span class="normal"><a href="#__codelineno-0-717">717</a></span>
+<span class="normal"><a href="#__codelineno-0-718">718</a></span>
+<span class="normal"><a href="#__codelineno-0-719">719</a></span>
+<span class="normal"><a href="#__codelineno-0-720">720</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-614" name="__codelineno-0-614"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_topology</span><span class="p">(</span>
+<a id="__codelineno-0-615" name="__codelineno-0-615"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
+<a id="__codelineno-0-616" name="__codelineno-0-616"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span>
+<a id="__codelineno-0-617" name="__codelineno-0-617"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_MESH_NAME</span><span class="p">,</span>
+<a id="__codelineno-0-618" name="__codelineno-0-618"></a>    <span class="n">crs_wkt</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-619" name="__codelineno-0-619"></a>    <span class="n">write_crs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-620" name="__codelineno-0-620"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<a id="__codelineno-0-621" name="__codelineno-0-621"></a><span class="w">    </span><span class="sd">"""Write UGRID topology to a GDAL root group.</span>
+<a id="__codelineno-0-622" name="__codelineno-0-622"></a>
+<a id="__codelineno-0-623" name="__codelineno-0-623"></a><span class="sd">    Creates the topology variable, node coordinate arrays,</span>
+<a id="__codelineno-0-624" name="__codelineno-0-624"></a><span class="sd">    connectivity arrays, and optional face/edge center coordinates.</span>
+<a id="__codelineno-0-625" name="__codelineno-0-625"></a><span class="sd">    Uses cf.write_attributes_to_md_array for all attribute writing.</span>
+<a id="__codelineno-0-626" name="__codelineno-0-626"></a>
+<a id="__codelineno-0-627" name="__codelineno-0-627"></a><span class="sd">    When ``crs_wkt`` is given, the node/face coordinate arrays gain CF</span>
+<a id="__codelineno-0-628" name="__codelineno-0-628"></a><span class="sd">    ``axis`` / ``standard_name`` / ``units`` (degrees for a geographic CRS, metres for</span>
+<a id="__codelineno-0-629" name="__codelineno-0-629"></a><span class="sd">    a projected one) and the ``crs`` variable carries a ``grid_mapping_name``, so the</span>
+<a id="__codelineno-0-630" name="__codelineno-0-630"></a><span class="sd">    unstructured mesh is CF-discoverable like the structured writers (#1017).</span>
+<a id="__codelineno-0-631" name="__codelineno-0-631"></a>
+<a id="__codelineno-0-632" name="__codelineno-0-632"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-633" name="__codelineno-0-633"></a><span class="sd">        rg: GDAL root group to write into.</span>
+<a id="__codelineno-0-634" name="__codelineno-0-634"></a><span class="sd">        mesh: Mesh2d instance.</span>
+<a id="__codelineno-0-635" name="__codelineno-0-635"></a><span class="sd">        mesh_name: Name for the topology variable.</span>
+<a id="__codelineno-0-636" name="__codelineno-0-636"></a><span class="sd">        crs_wkt: WKT CRS string (optional).</span>
+<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the</span>
+<a id="__codelineno-0-638" name="__codelineno-0-638"></a><span class="sd">            default) writes it; ``False`` lets a composing writer (a coupled 1D2D or combined</span>
+<a id="__codelineno-0-639" name="__codelineno-0-639"></a><span class="sd">            1D model) own the single shared ``crs`` when this topology is one of several.</span>
+<a id="__codelineno-0-640" name="__codelineno-0-640"></a>
+<a id="__codelineno-0-641" name="__codelineno-0-641"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-642" name="__codelineno-0-642"></a><span class="sd">        Dict mapping dimension names to GDAL dimension objects,</span>
+<a id="__codelineno-0-643" name="__codelineno-0-643"></a><span class="sd">        for use when writing data variables.</span>
+<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">    """</span>
+<a id="__codelineno-0-645" name="__codelineno-0-645"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+<a id="__codelineno-0-646" name="__codelineno-0-646"></a>
+<a id="__codelineno-0-647" name="__codelineno-0-647"></a>    <span class="n">n_node_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nNodes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_node</span><span class="p">)</span>
+<a id="__codelineno-0-648" name="__codelineno-0-648"></a>    <span class="n">n_face_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nFaces"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">n_face</span><span class="p">)</span>
+<a id="__codelineno-0-649" name="__codelineno-0-649"></a>    <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nNodes"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_node_dim</span>
+<a id="__codelineno-0-650" name="__codelineno-0-650"></a>    <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nFaces"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_face_dim</span>
+<a id="__codelineno-0-651" name="__codelineno-0-651"></a>
+<a id="__codelineno-0-652" name="__codelineno-0-652"></a>    <span class="n">fnc</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_node_connectivity</span>
+<a id="__codelineno-0-653" name="__codelineno-0-653"></a>    <span class="n">max_fn_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span>
+<a id="__codelineno-0-654" name="__codelineno-0-654"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nMaxFaceNodes"</span><span class="p">,</span>
+<a id="__codelineno-0-655" name="__codelineno-0-655"></a>        <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-656" name="__codelineno-0-656"></a>        <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-657" name="__codelineno-0-657"></a>        <span class="n">fnc</span><span class="o">.</span><span class="n">max_nodes_per_element</span><span class="p">,</span>
+<a id="__codelineno-0-658" name="__codelineno-0-658"></a>    <span class="p">)</span>
+<a id="__codelineno-0-659" name="__codelineno-0-659"></a>    <span class="n">two_dim</span> <span class="o">=</span> <span class="n">_get_or_create_dimension</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="s2">"Two"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<a id="__codelineno-0-660" name="__codelineno-0-660"></a>
+<a id="__codelineno-0-661" name="__codelineno-0-661"></a>    <span class="n">topo_attrs</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-0-662" name="__codelineno-0-662"></a>        <span class="s2">"cf_role"</span><span class="p">:</span> <span class="s2">"mesh_topology"</span><span class="p">,</span>
+<a id="__codelineno-0-663" name="__codelineno-0-663"></a>        <span class="s2">"topology_dimension"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-0-664" name="__codelineno-0-664"></a>        <span class="s2">"node_coordinates"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_x </span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_y"</span><span class="p">,</span>
+<a id="__codelineno-0-665" name="__codelineno-0-665"></a>        <span class="s2">"face_node_connectivity"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_nodes"</span><span class="p">,</span>
+<a id="__codelineno-0-666" name="__codelineno-0-666"></a>    <span class="p">}</span>
+<a id="__codelineno-0-667" name="__codelineno-0-667"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-668" name="__codelineno-0-668"></a>        <span class="n">topo_attrs</span><span class="p">[</span><span class="s2">"edge_node_connectivity"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_edge_nodes"</span>
+<a id="__codelineno-0-669" name="__codelineno-0-669"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">has_face_coords</span><span class="p">:</span>
+<a id="__codelineno-0-670" name="__codelineno-0-670"></a>        <span class="n">topo_attrs</span><span class="p">[</span><span class="s2">"face_coordinates"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_x </span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_y"</span>
+<a id="__codelineno-0-671" name="__codelineno-0-671"></a>    <span class="n">topo_dim</span> <span class="o">=</span> <span class="n">_write_mesh_topology_variable</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">topo_attrs</span><span class="p">)</span>
+<a id="__codelineno-0-672" name="__codelineno-0-672"></a>
+<a id="__codelineno-0-673" name="__codelineno-0-673"></a>    <span class="n">_write_coordinate_pair</span><span class="p">(</span>
+<a id="__codelineno-0-674" name="__codelineno-0-674"></a>        <span class="n">rg</span><span class="p">,</span>
+<a id="__codelineno-0-675" name="__codelineno-0-675"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_x"</span><span class="p">,</span>
+<a id="__codelineno-0-676" name="__codelineno-0-676"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_node_y"</span><span class="p">,</span>
+<a id="__codelineno-0-677" name="__codelineno-0-677"></a>        <span class="n">n_node_dim</span><span class="p">,</span>
+<a id="__codelineno-0-678" name="__codelineno-0-678"></a>        <span class="n">mesh</span><span class="o">.</span><span class="n">node_x</span><span class="p">,</span>
+<a id="__codelineno-0-679" name="__codelineno-0-679"></a>        <span class="n">mesh</span><span class="o">.</span><span class="n">node_y</span><span class="p">,</span>
+<a id="__codelineno-0-680" name="__codelineno-0-680"></a>        <span class="n">crs_wkt</span><span class="p">,</span>
+<a id="__codelineno-0-681" name="__codelineno-0-681"></a>    <span class="p">)</span>
+<a id="__codelineno-0-682" name="__codelineno-0-682"></a>
+<a id="__codelineno-0-683" name="__codelineno-0-683"></a>    <span class="n">_write_connectivity_array</span><span class="p">(</span>
+<a id="__codelineno-0-684" name="__codelineno-0-684"></a>        <span class="n">rg</span><span class="p">,</span>
+<a id="__codelineno-0-685" name="__codelineno-0-685"></a>        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_nodes"</span><span class="p">,</span>
+<a id="__codelineno-0-686" name="__codelineno-0-686"></a>        <span class="p">[</span><span class="n">n_face_dim</span><span class="p">,</span> <span class="n">max_fn_dim</span><span class="p">],</span>
+<a id="__codelineno-0-687" name="__codelineno-0-687"></a>        <span class="n">fnc</span><span class="p">,</span>
+<a id="__codelineno-0-688" name="__codelineno-0-688"></a>    <span class="p">)</span>
+<a id="__codelineno-0-689" name="__codelineno-0-689"></a>
+<a id="__codelineno-0-690" name="__codelineno-0-690"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-691" name="__codelineno-0-691"></a>        <span class="n">enc</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">edge_node_connectivity</span>
+<a id="__codelineno-0-692" name="__codelineno-0-692"></a>        <span class="n">n_edge_dim</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateDimension</span><span class="p">(</span>
+<a id="__codelineno-0-693" name="__codelineno-0-693"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nEdges"</span><span class="p">,</span>
+<a id="__codelineno-0-694" name="__codelineno-0-694"></a>            <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-695" name="__codelineno-0-695"></a>            <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-696" name="__codelineno-0-696"></a>            <span class="n">enc</span><span class="o">.</span><span class="n">n_elements</span><span class="p">,</span>
+<a id="__codelineno-0-697" name="__codelineno-0-697"></a>        <span class="p">)</span>
+<a id="__codelineno-0-698" name="__codelineno-0-698"></a>        <span class="n">dims</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_nEdges"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_edge_dim</span>
+<a id="__codelineno-0-699" name="__codelineno-0-699"></a>        <span class="n">_write_connectivity_array</span><span class="p">(</span>
+<a id="__codelineno-0-700" name="__codelineno-0-700"></a>            <span class="n">rg</span><span class="p">,</span>
+<a id="__codelineno-0-701" name="__codelineno-0-701"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_edge_nodes"</span><span class="p">,</span>
+<a id="__codelineno-0-702" name="__codelineno-0-702"></a>            <span class="p">[</span><span class="n">n_edge_dim</span><span class="p">,</span> <span class="n">two_dim</span><span class="p">],</span>
+<a id="__codelineno-0-703" name="__codelineno-0-703"></a>            <span class="n">enc</span><span class="p">,</span>
+<a id="__codelineno-0-704" name="__codelineno-0-704"></a>        <span class="p">)</span>
+<a id="__codelineno-0-705" name="__codelineno-0-705"></a>
+<a id="__codelineno-0-706" name="__codelineno-0-706"></a>    <span class="k">if</span> <span class="n">mesh</span><span class="o">.</span><span class="n">has_face_coords</span><span class="p">:</span>
+<a id="__codelineno-0-707" name="__codelineno-0-707"></a>        <span class="n">_write_coordinate_pair</span><span class="p">(</span>
+<a id="__codelineno-0-708" name="__codelineno-0-708"></a>            <span class="n">rg</span><span class="p">,</span>
+<a id="__codelineno-0-709" name="__codelineno-0-709"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_x"</span><span class="p">,</span>
+<a id="__codelineno-0-710" name="__codelineno-0-710"></a>            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">_face_y"</span><span class="p">,</span>
+<a id="__codelineno-0-711" name="__codelineno-0-711"></a>            <span class="n">n_face_dim</span><span class="p">,</span>
+<a id="__codelineno-0-712" name="__codelineno-0-712"></a>            <span class="n">cast</span><span class="p">(</span><span class="s2">"np.typing.NDArray"</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_x</span><span class="p">),</span>
+<a id="__codelineno-0-713" name="__codelineno-0-713"></a>            <span class="n">cast</span><span class="p">(</span><span class="s2">"np.typing.NDArray"</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_y</span><span class="p">),</span>
+<a id="__codelineno-0-714" name="__codelineno-0-714"></a>            <span class="n">crs_wkt</span><span class="p">,</span>
+<a id="__codelineno-0-715" name="__codelineno-0-715"></a>        <span class="p">)</span>
+<a id="__codelineno-0-716" name="__codelineno-0-716"></a>
+<a id="__codelineno-0-717" name="__codelineno-0-717"></a>    <span class="k">if</span> <span class="n">crs_wkt</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">write_crs</span><span class="p">:</span>
+<a id="__codelineno-0-718" name="__codelineno-0-718"></a>        <span class="n">_write_crs_variable</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">crs_wkt</span><span class="p">,</span> <span class="n">topo_dim</span><span class="p">)</span>
+<a id="__codelineno-0-719" name="__codelineno-0-719"></a>
+<a id="__codelineno-0-720" name="__codelineno-0-720"></a>    <span class="k">return</span> <span class="n">dims</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -8696,137 +8734,137 @@ default) writes it; <code>False</code> lets a composing writer (a coupled 1D2D o
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1590">1590</a></span>
-<span class="normal"><a href="#__codelineno-0-1591">1591</a></span>
-<span class="normal"><a href="#__codelineno-0-1592">1592</a></span>
-<span class="normal"><a href="#__codelineno-0-1593">1593</a></span>
-<span class="normal"><a href="#__codelineno-0-1594">1594</a></span>
-<span class="normal"><a href="#__codelineno-0-1595">1595</a></span>
-<span class="normal"><a href="#__codelineno-0-1596">1596</a></span>
-<span class="normal"><a href="#__codelineno-0-1597">1597</a></span>
-<span class="normal"><a href="#__codelineno-0-1598">1598</a></span>
-<span class="normal"><a href="#__codelineno-0-1599">1599</a></span>
-<span class="normal"><a href="#__codelineno-0-1600">1600</a></span>
-<span class="normal"><a href="#__codelineno-0-1601">1601</a></span>
-<span class="normal"><a href="#__codelineno-0-1602">1602</a></span>
-<span class="normal"><a href="#__codelineno-0-1603">1603</a></span>
-<span class="normal"><a href="#__codelineno-0-1604">1604</a></span>
-<span class="normal"><a href="#__codelineno-0-1605">1605</a></span>
-<span class="normal"><a href="#__codelineno-0-1606">1606</a></span>
-<span class="normal"><a href="#__codelineno-0-1607">1607</a></span>
-<span class="normal"><a href="#__codelineno-0-1608">1608</a></span>
-<span class="normal"><a href="#__codelineno-0-1609">1609</a></span>
-<span class="normal"><a href="#__codelineno-0-1610">1610</a></span>
-<span class="normal"><a href="#__codelineno-0-1611">1611</a></span>
-<span class="normal"><a href="#__codelineno-0-1612">1612</a></span>
-<span class="normal"><a href="#__codelineno-0-1613">1613</a></span>
-<span class="normal"><a href="#__codelineno-0-1614">1614</a></span>
-<span class="normal"><a href="#__codelineno-0-1615">1615</a></span>
-<span class="normal"><a href="#__codelineno-0-1616">1616</a></span>
-<span class="normal"><a href="#__codelineno-0-1617">1617</a></span>
-<span class="normal"><a href="#__codelineno-0-1618">1618</a></span>
-<span class="normal"><a href="#__codelineno-0-1619">1619</a></span>
-<span class="normal"><a href="#__codelineno-0-1620">1620</a></span>
-<span class="normal"><a href="#__codelineno-0-1621">1621</a></span>
-<span class="normal"><a href="#__codelineno-0-1622">1622</a></span>
-<span class="normal"><a href="#__codelineno-0-1623">1623</a></span>
-<span class="normal"><a href="#__codelineno-0-1624">1624</a></span>
-<span class="normal"><a href="#__codelineno-0-1625">1625</a></span>
-<span class="normal"><a href="#__codelineno-0-1626">1626</a></span>
-<span class="normal"><a href="#__codelineno-0-1627">1627</a></span>
-<span class="normal"><a href="#__codelineno-0-1628">1628</a></span>
-<span class="normal"><a href="#__codelineno-0-1629">1629</a></span>
-<span class="normal"><a href="#__codelineno-0-1630">1630</a></span>
-<span class="normal"><a href="#__codelineno-0-1631">1631</a></span>
-<span class="normal"><a href="#__codelineno-0-1632">1632</a></span>
-<span class="normal"><a href="#__codelineno-0-1633">1633</a></span>
-<span class="normal"><a href="#__codelineno-0-1634">1634</a></span>
-<span class="normal"><a href="#__codelineno-0-1635">1635</a></span>
-<span class="normal"><a href="#__codelineno-0-1636">1636</a></span>
-<span class="normal"><a href="#__codelineno-0-1637">1637</a></span>
-<span class="normal"><a href="#__codelineno-0-1638">1638</a></span>
-<span class="normal"><a href="#__codelineno-0-1639">1639</a></span>
-<span class="normal"><a href="#__codelineno-0-1640">1640</a></span>
-<span class="normal"><a href="#__codelineno-0-1641">1641</a></span>
-<span class="normal"><a href="#__codelineno-0-1642">1642</a></span>
-<span class="normal"><a href="#__codelineno-0-1643">1643</a></span>
-<span class="normal"><a href="#__codelineno-0-1644">1644</a></span>
-<span class="normal"><a href="#__codelineno-0-1645">1645</a></span>
-<span class="normal"><a href="#__codelineno-0-1646">1646</a></span>
-<span class="normal"><a href="#__codelineno-0-1647">1647</a></span>
-<span class="normal"><a href="#__codelineno-0-1648">1648</a></span>
-<span class="normal"><a href="#__codelineno-0-1649">1649</a></span>
-<span class="normal"><a href="#__codelineno-0-1650">1650</a></span>
-<span class="normal"><a href="#__codelineno-0-1651">1651</a></span>
-<span class="normal"><a href="#__codelineno-0-1652">1652</a></span>
-<span class="normal"><a href="#__codelineno-0-1653">1653</a></span>
-<span class="normal"><a href="#__codelineno-0-1654">1654</a></span>
-<span class="normal"><a href="#__codelineno-0-1655">1655</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_data_variable</span><span class="p">(</span>
-<a id="__codelineno-0-1591" name="__codelineno-0-1591"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
-<a id="__codelineno-0-1592" name="__codelineno-0-1592"></a>    <span class="n">var</span><span class="p">:</span> <span class="n">MeshVariable</span><span class="p">,</span>
-<a id="__codelineno-0-1593" name="__codelineno-0-1593"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-<a id="__codelineno-0-1594" name="__codelineno-0-1594"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
-<a id="__codelineno-0-1595" name="__codelineno-0-1595"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1596" name="__codelineno-0-1596"></a><span class="w">    </span><span class="sd">"""Write a single data variable to the GDAL group.</span>
-<a id="__codelineno-0-1597" name="__codelineno-0-1597"></a>
-<a id="__codelineno-0-1598" name="__codelineno-0-1598"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1599" name="__codelineno-0-1599"></a><span class="sd">        rg: GDAL root group.</span>
-<a id="__codelineno-0-1600" name="__codelineno-0-1600"></a><span class="sd">        var: MeshVariable instance.</span>
-<a id="__codelineno-0-1601" name="__codelineno-0-1601"></a><span class="sd">        mesh_name: Name of the mesh topology variable.</span>
-<a id="__codelineno-0-1602" name="__codelineno-0-1602"></a><span class="sd">        dims: Dict mapping dimension names to GDAL dimension objects.</span>
-<a id="__codelineno-0-1603" name="__codelineno-0-1603"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1604" name="__codelineno-0-1604"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1605" name="__codelineno-0-1605"></a>        <span class="k">return</span>
-<a id="__codelineno-0-1606" name="__codelineno-0-1606"></a>
-<a id="__codelineno-0-1607" name="__codelineno-0-1607"></a>    <span class="n">dim_list</span> <span class="o">=</span> <span class="n">_dimension_list</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">,</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
-<a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>
-<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a>    <span class="n">dtype_map</span> <span class="o">=</span> <span class="p">{</span>
-<a id="__codelineno-0-1610" name="__codelineno-0-1610"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">,</span>
-<a id="__codelineno-0-1611" name="__codelineno-0-1611"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float32</span><span class="p">,</span>
-<a id="__codelineno-0-1612" name="__codelineno-0-1612"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int64</span><span class="p">,</span>
-<a id="__codelineno-0-1613" name="__codelineno-0-1613"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int32</span><span class="p">,</span>
-<a id="__codelineno-0-1614" name="__codelineno-0-1614"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
-<a id="__codelineno-0-1615" name="__codelineno-0-1615"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
-<a id="__codelineno-0-1616" name="__codelineno-0-1616"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Byte</span><span class="p">,</span>
-<a id="__codelineno-0-1617" name="__codelineno-0-1617"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt16</span><span class="p">,</span>
-<a id="__codelineno-0-1618" name="__codelineno-0-1618"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt32</span><span class="p">,</span>
-<a id="__codelineno-0-1619" name="__codelineno-0-1619"></a>    <span class="p">}</span>
-<a id="__codelineno-0-1620" name="__codelineno-0-1620"></a>    <span class="n">gdal_dt</span> <span class="o">=</span> <span class="n">dtype_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">)</span>
-<a id="__codelineno-0-1621" name="__codelineno-0-1621"></a>
-<a id="__codelineno-0-1622" name="__codelineno-0-1622"></a>    <span class="n">md_arr</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateMDArray</span><span class="p">(</span>
-<a id="__codelineno-0-1623" name="__codelineno-0-1623"></a>        <span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-<a id="__codelineno-0-1624" name="__codelineno-0-1624"></a>        <span class="n">dim_list</span><span class="p">,</span>
-<a id="__codelineno-0-1625" name="__codelineno-0-1625"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">ExtendedDataType</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">gdal_dt</span><span class="p">),</span>
-<a id="__codelineno-0-1626" name="__codelineno-0-1626"></a>    <span class="p">)</span>
-<a id="__codelineno-0-1627" name="__codelineno-0-1627"></a>    <span class="n">var_attrs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mesh"</span><span class="p">:</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">var</span><span class="o">.</span><span class="n">location</span><span class="p">}</span>
-<a id="__codelineno-0-1628" name="__codelineno-0-1628"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span><span class="p">:</span>
-<a id="__codelineno-0-1629" name="__codelineno-0-1629"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span>
-<a id="__codelineno-0-1630" name="__codelineno-0-1630"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span><span class="p">:</span>
-<a id="__codelineno-0-1631" name="__codelineno-0-1631"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"standard_name"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span>
-<a id="__codelineno-0-1632" name="__codelineno-0-1632"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1633" name="__codelineno-0-1633"></a>        <span class="c1"># CF `ancillary_variables` points at the `&lt;var&gt;_active` companion carrying the mask, so</span>
-<a id="__codelineno-0-1634" name="__codelineno-0-1634"></a>        <span class="c1"># a third-party CF/UGRID reader can discover the link (the pyramids reader finds it by</span>
-<a id="__codelineno-0-1635" name="__codelineno-0-1635"></a>        <span class="c1"># name + role regardless). Written here, before the data, with the other attributes —</span>
-<a id="__codelineno-0-1636" name="__codelineno-0-1636"></a>        <span class="c1"># matching the xarray bridge and the documented on-disk contract (review L2).</span>
-<a id="__codelineno-0-1637" name="__codelineno-0-1637"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"ancillary_variables"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-1638" name="__codelineno-0-1638"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a</span>
-<a id="__codelineno-0-1639" name="__codelineno-0-1639"></a>    <span class="c1"># fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data</span>
-<a id="__codelineno-0-1640" name="__codelineno-0-1640"></a>    <span class="c1"># already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG</span>
-<a id="__codelineno-0-1641" name="__codelineno-0-1641"></a>    <span class="c1"># log -- so writing the data first silently dropped every `_FillValue`, and a `-999`</span>
-<a id="__codelineno-0-1642" name="__codelineno-0-1642"></a>    <span class="c1"># sentinel read back as ordinary data.</span>
-<a id="__codelineno-0-1643" name="__codelineno-0-1643"></a>    <span class="n">write_attributes_to_md_array</span><span class="p">(</span><span class="n">md_arr</span><span class="p">,</span> <span class="n">var_attrs</span><span class="p">)</span>
-<a id="__codelineno-0-1644" name="__codelineno-0-1644"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1645" name="__codelineno-0-1645"></a>        <span class="c1"># `_FillValue` has to carry the VARIABLE's type, which is why it does not go through</span>
-<a id="__codelineno-0-1646" name="__codelineno-0-1646"></a>        <span class="c1"># the shared attribute writer: that types every Python float as Float64, and netCDF</span>
-<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a>        <span class="c1"># rejects a type mismatch. Measured on a -999 fill written as Float64: a Float64</span>
-<a id="__codelineno-0-1648" name="__codelineno-0-1648"></a>        <span class="c1"># variable kept it, Float32 and Int32 lost it entirely, and Int16 read back 0.0 -- a</span>
-<a id="__codelineno-0-1649" name="__codelineno-0-1649"></a>        <span class="c1"># wrong value the data could legitimately hold, which is worse than losing it.</span>
-<a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>        <span class="n">fill_attr</span> <span class="o">=</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">CreateAttribute</span><span class="p">(</span><span class="s2">"_FillValue"</span><span class="p">,</span> <span class="p">[],</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">GetDataType</span><span class="p">())</span>
-<a id="__codelineno-0-1651" name="__codelineno-0-1651"></a>        <span class="n">fill_attr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">nodata</span><span class="p">)</span>
-<a id="__codelineno-0-1652" name="__codelineno-0-1652"></a>    <span class="n">md_arr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
-<a id="__codelineno-0-1653" name="__codelineno-0-1653"></a>
-<a id="__codelineno-0-1654" name="__codelineno-0-1654"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1655" name="__codelineno-0-1655"></a>        <span class="n">_write_active_mask</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1707">1707</a></span>
+<span class="normal"><a href="#__codelineno-0-1708">1708</a></span>
+<span class="normal"><a href="#__codelineno-0-1709">1709</a></span>
+<span class="normal"><a href="#__codelineno-0-1710">1710</a></span>
+<span class="normal"><a href="#__codelineno-0-1711">1711</a></span>
+<span class="normal"><a href="#__codelineno-0-1712">1712</a></span>
+<span class="normal"><a href="#__codelineno-0-1713">1713</a></span>
+<span class="normal"><a href="#__codelineno-0-1714">1714</a></span>
+<span class="normal"><a href="#__codelineno-0-1715">1715</a></span>
+<span class="normal"><a href="#__codelineno-0-1716">1716</a></span>
+<span class="normal"><a href="#__codelineno-0-1717">1717</a></span>
+<span class="normal"><a href="#__codelineno-0-1718">1718</a></span>
+<span class="normal"><a href="#__codelineno-0-1719">1719</a></span>
+<span class="normal"><a href="#__codelineno-0-1720">1720</a></span>
+<span class="normal"><a href="#__codelineno-0-1721">1721</a></span>
+<span class="normal"><a href="#__codelineno-0-1722">1722</a></span>
+<span class="normal"><a href="#__codelineno-0-1723">1723</a></span>
+<span class="normal"><a href="#__codelineno-0-1724">1724</a></span>
+<span class="normal"><a href="#__codelineno-0-1725">1725</a></span>
+<span class="normal"><a href="#__codelineno-0-1726">1726</a></span>
+<span class="normal"><a href="#__codelineno-0-1727">1727</a></span>
+<span class="normal"><a href="#__codelineno-0-1728">1728</a></span>
+<span class="normal"><a href="#__codelineno-0-1729">1729</a></span>
+<span class="normal"><a href="#__codelineno-0-1730">1730</a></span>
+<span class="normal"><a href="#__codelineno-0-1731">1731</a></span>
+<span class="normal"><a href="#__codelineno-0-1732">1732</a></span>
+<span class="normal"><a href="#__codelineno-0-1733">1733</a></span>
+<span class="normal"><a href="#__codelineno-0-1734">1734</a></span>
+<span class="normal"><a href="#__codelineno-0-1735">1735</a></span>
+<span class="normal"><a href="#__codelineno-0-1736">1736</a></span>
+<span class="normal"><a href="#__codelineno-0-1737">1737</a></span>
+<span class="normal"><a href="#__codelineno-0-1738">1738</a></span>
+<span class="normal"><a href="#__codelineno-0-1739">1739</a></span>
+<span class="normal"><a href="#__codelineno-0-1740">1740</a></span>
+<span class="normal"><a href="#__codelineno-0-1741">1741</a></span>
+<span class="normal"><a href="#__codelineno-0-1742">1742</a></span>
+<span class="normal"><a href="#__codelineno-0-1743">1743</a></span>
+<span class="normal"><a href="#__codelineno-0-1744">1744</a></span>
+<span class="normal"><a href="#__codelineno-0-1745">1745</a></span>
+<span class="normal"><a href="#__codelineno-0-1746">1746</a></span>
+<span class="normal"><a href="#__codelineno-0-1747">1747</a></span>
+<span class="normal"><a href="#__codelineno-0-1748">1748</a></span>
+<span class="normal"><a href="#__codelineno-0-1749">1749</a></span>
+<span class="normal"><a href="#__codelineno-0-1750">1750</a></span>
+<span class="normal"><a href="#__codelineno-0-1751">1751</a></span>
+<span class="normal"><a href="#__codelineno-0-1752">1752</a></span>
+<span class="normal"><a href="#__codelineno-0-1753">1753</a></span>
+<span class="normal"><a href="#__codelineno-0-1754">1754</a></span>
+<span class="normal"><a href="#__codelineno-0-1755">1755</a></span>
+<span class="normal"><a href="#__codelineno-0-1756">1756</a></span>
+<span class="normal"><a href="#__codelineno-0-1757">1757</a></span>
+<span class="normal"><a href="#__codelineno-0-1758">1758</a></span>
+<span class="normal"><a href="#__codelineno-0-1759">1759</a></span>
+<span class="normal"><a href="#__codelineno-0-1760">1760</a></span>
+<span class="normal"><a href="#__codelineno-0-1761">1761</a></span>
+<span class="normal"><a href="#__codelineno-0-1762">1762</a></span>
+<span class="normal"><a href="#__codelineno-0-1763">1763</a></span>
+<span class="normal"><a href="#__codelineno-0-1764">1764</a></span>
+<span class="normal"><a href="#__codelineno-0-1765">1765</a></span>
+<span class="normal"><a href="#__codelineno-0-1766">1766</a></span>
+<span class="normal"><a href="#__codelineno-0-1767">1767</a></span>
+<span class="normal"><a href="#__codelineno-0-1768">1768</a></span>
+<span class="normal"><a href="#__codelineno-0-1769">1769</a></span>
+<span class="normal"><a href="#__codelineno-0-1770">1770</a></span>
+<span class="normal"><a href="#__codelineno-0-1771">1771</a></span>
+<span class="normal"><a href="#__codelineno-0-1772">1772</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1707" name="__codelineno-0-1707"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_data_variable</span><span class="p">(</span>
+<a id="__codelineno-0-1708" name="__codelineno-0-1708"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
+<a id="__codelineno-0-1709" name="__codelineno-0-1709"></a>    <span class="n">var</span><span class="p">:</span> <span class="n">MeshVariable</span><span class="p">,</span>
+<a id="__codelineno-0-1710" name="__codelineno-0-1710"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-1711" name="__codelineno-0-1711"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+<a id="__codelineno-0-1712" name="__codelineno-0-1712"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a><span class="w">    </span><span class="sd">"""Write a single data variable to the GDAL group.</span>
+<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a>
+<a id="__codelineno-0-1715" name="__codelineno-0-1715"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1716" name="__codelineno-0-1716"></a><span class="sd">        rg: GDAL root group.</span>
+<a id="__codelineno-0-1717" name="__codelineno-0-1717"></a><span class="sd">        var: MeshVariable instance.</span>
+<a id="__codelineno-0-1718" name="__codelineno-0-1718"></a><span class="sd">        mesh_name: Name of the mesh topology variable.</span>
+<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a><span class="sd">        dims: Dict mapping dimension names to GDAL dimension objects.</span>
+<a id="__codelineno-0-1720" name="__codelineno-0-1720"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1721" name="__codelineno-0-1721"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1722" name="__codelineno-0-1722"></a>        <span class="k">return</span>
+<a id="__codelineno-0-1723" name="__codelineno-0-1723"></a>
+<a id="__codelineno-0-1724" name="__codelineno-0-1724"></a>    <span class="n">dim_list</span> <span class="o">=</span> <span class="n">_dimension_list</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">,</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-1725" name="__codelineno-0-1725"></a>
+<a id="__codelineno-0-1726" name="__codelineno-0-1726"></a>    <span class="n">dtype_map</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-0-1727" name="__codelineno-0-1727"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">,</span>
+<a id="__codelineno-0-1728" name="__codelineno-0-1728"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float32</span><span class="p">,</span>
+<a id="__codelineno-0-1729" name="__codelineno-0-1729"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int64</span><span class="p">,</span>
+<a id="__codelineno-0-1730" name="__codelineno-0-1730"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int32</span><span class="p">,</span>
+<a id="__codelineno-0-1731" name="__codelineno-0-1731"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
+<a id="__codelineno-0-1732" name="__codelineno-0-1732"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
+<a id="__codelineno-0-1733" name="__codelineno-0-1733"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Byte</span><span class="p">,</span>
+<a id="__codelineno-0-1734" name="__codelineno-0-1734"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt16</span><span class="p">,</span>
+<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt32</span><span class="p">,</span>
+<a id="__codelineno-0-1736" name="__codelineno-0-1736"></a>    <span class="p">}</span>
+<a id="__codelineno-0-1737" name="__codelineno-0-1737"></a>    <span class="n">gdal_dt</span> <span class="o">=</span> <span class="n">dtype_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">)</span>
+<a id="__codelineno-0-1738" name="__codelineno-0-1738"></a>
+<a id="__codelineno-0-1739" name="__codelineno-0-1739"></a>    <span class="n">md_arr</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateMDArray</span><span class="p">(</span>
+<a id="__codelineno-0-1740" name="__codelineno-0-1740"></a>        <span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-0-1741" name="__codelineno-0-1741"></a>        <span class="n">dim_list</span><span class="p">,</span>
+<a id="__codelineno-0-1742" name="__codelineno-0-1742"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">ExtendedDataType</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">gdal_dt</span><span class="p">),</span>
+<a id="__codelineno-0-1743" name="__codelineno-0-1743"></a>    <span class="p">)</span>
+<a id="__codelineno-0-1744" name="__codelineno-0-1744"></a>    <span class="n">var_attrs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mesh"</span><span class="p">:</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">var</span><span class="o">.</span><span class="n">location</span><span class="p">}</span>
+<a id="__codelineno-0-1745" name="__codelineno-0-1745"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span><span class="p">:</span>
+<a id="__codelineno-0-1746" name="__codelineno-0-1746"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span>
+<a id="__codelineno-0-1747" name="__codelineno-0-1747"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span><span class="p">:</span>
+<a id="__codelineno-0-1748" name="__codelineno-0-1748"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"standard_name"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span>
+<a id="__codelineno-0-1749" name="__codelineno-0-1749"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1750" name="__codelineno-0-1750"></a>        <span class="c1"># CF `ancillary_variables` points at the `&lt;var&gt;_active` companion carrying the mask, so</span>
+<a id="__codelineno-0-1751" name="__codelineno-0-1751"></a>        <span class="c1"># a third-party CF/UGRID reader can discover the link (the pyramids reader finds it by</span>
+<a id="__codelineno-0-1752" name="__codelineno-0-1752"></a>        <span class="c1"># name + role regardless). Written here, before the data, with the other attributes —</span>
+<a id="__codelineno-0-1753" name="__codelineno-0-1753"></a>        <span class="c1"># matching the xarray bridge and the documented on-disk contract (review L2).</span>
+<a id="__codelineno-0-1754" name="__codelineno-0-1754"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"ancillary_variables"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-1755" name="__codelineno-0-1755"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a</span>
+<a id="__codelineno-0-1756" name="__codelineno-0-1756"></a>    <span class="c1"># fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data</span>
+<a id="__codelineno-0-1757" name="__codelineno-0-1757"></a>    <span class="c1"># already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG</span>
+<a id="__codelineno-0-1758" name="__codelineno-0-1758"></a>    <span class="c1"># log -- so writing the data first silently dropped every `_FillValue`, and a `-999`</span>
+<a id="__codelineno-0-1759" name="__codelineno-0-1759"></a>    <span class="c1"># sentinel read back as ordinary data.</span>
+<a id="__codelineno-0-1760" name="__codelineno-0-1760"></a>    <span class="n">write_attributes_to_md_array</span><span class="p">(</span><span class="n">md_arr</span><span class="p">,</span> <span class="n">var_attrs</span><span class="p">)</span>
+<a id="__codelineno-0-1761" name="__codelineno-0-1761"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1762" name="__codelineno-0-1762"></a>        <span class="c1"># `_FillValue` has to carry the VARIABLE's type, which is why it does not go through</span>
+<a id="__codelineno-0-1763" name="__codelineno-0-1763"></a>        <span class="c1"># the shared attribute writer: that types every Python float as Float64, and netCDF</span>
+<a id="__codelineno-0-1764" name="__codelineno-0-1764"></a>        <span class="c1"># rejects a type mismatch. Measured on a -999 fill written as Float64: a Float64</span>
+<a id="__codelineno-0-1765" name="__codelineno-0-1765"></a>        <span class="c1"># variable kept it, Float32 and Int32 lost it entirely, and Int16 read back 0.0 -- a</span>
+<a id="__codelineno-0-1766" name="__codelineno-0-1766"></a>        <span class="c1"># wrong value the data could legitimately hold, which is worse than losing it.</span>
+<a id="__codelineno-0-1767" name="__codelineno-0-1767"></a>        <span class="n">fill_attr</span> <span class="o">=</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">CreateAttribute</span><span class="p">(</span><span class="s2">"_FillValue"</span><span class="p">,</span> <span class="p">[],</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">GetDataType</span><span class="p">())</span>
+<a id="__codelineno-0-1768" name="__codelineno-0-1768"></a>        <span class="n">fill_attr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">nodata</span><span class="p">)</span>
+<a id="__codelineno-0-1769" name="__codelineno-0-1769"></a>    <span class="n">md_arr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-1770" name="__codelineno-0-1770"></a>
+<a id="__codelineno-0-1771" name="__codelineno-0-1771"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1772" name="__codelineno-0-1772"></a>        <span class="n">_write_active_mask</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
