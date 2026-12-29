@@ -215,50 +215,52 @@ class _MeshIO(_MeshEngine):
     ) -> None:
         """Write the dataset to a file.
 
-        Writes UGRID-compliant NetCDFBase by default: a topology variable, node coordinates,
+        Writes UGRID-compliant NetCDF by default: a topology variable, node coordinates,
         connectivity arrays, face/edge centres, data variables, and global attributes following
         the UGRID convention.
 
-        With ``driver``, writes through a registered third-party driver instead — 2DM, Selafin,
+        With `driver`, writes through a registered third-party driver instead — 2DM, Selafin,
         PLY and others are writable. The output format is never inferred from the suffix, so
-        ``to_file("mesh.slf")`` still writes NetCDF; name the driver to change that.
+        `to_file("mesh.slf")` still writes NetCDF; name the driver to change that.
 
         Args:
             path: Output file path.
             driver: Name of a registered **mesh** driver to write with, as declared by the
                 plugin providing it (see :func:`~pyramids.netcdf.ugrid.mesh_drivers`) — not a
-                GDAL driver short name, which is what ``driver`` means elsewhere in pyramids.
-                ``None`` (the default) writes UGRID NetCDF through the built-in writer, and
-                the output format is never inferred from ``path``'s suffix.
+                GDAL driver short name, which is what `driver` means elsewhere in pyramids.
+                `None` (the default) writes UGRID NetCDF through the built-in writer, and
+                the output format is never inferred from `path`'s suffix.
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
-                alongside a 1D discretisation, so the ``network1d`` branch layer and the
-                ``mesh1d`` discretisation land in one file with the ``coordinate_space`` link
+                alongside a 1D discretisation, so the `network1d` branch layer and the
+                `mesh1d` discretisation land in one file with the `coordinate_space` link
                 (issue #1739). Valid only for a 1D dataset. It is also accepted alongside a
-                ``driver`` naming the built-in writer (``"ugrid"`` or ``"netcdf"``, recognised
-                after ``.strip().lower()``, so a padded or differently cased spelling counts) --
+                `driver` naming the built-in writer (`"ugrid"` or `"netcdf"`, recognised
+                after `.strip().lower()`, so a padded or differently cased spelling counts) --
                 that name *is* this writer, so there is no contradiction to refuse. Only a
-                third-party ``driver``, which owns its own serialisation, is refused one
+                third-party `driver`, which owns its own serialisation, is refused one
                 (issue #1752).
 
-                An explicit value wins; ``None`` (the default) falls back to the network the
-                dataset itself carries, so ``None`` no longer means "write the discretisation
-                alone" -- calling this with no ``network`` on a dataset whose
+                An explicit value wins; `None` (the default) falls back to the network the
+                dataset itself carries, so `None` no longer means "write the discretisation
+                alone" -- calling this with no `network` on a dataset whose
                 :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is set emits both
                 topologies (issue #1752). :meth:`to_bytes` resolves it identically.
             **options: Format-specific settings for the driver, passed through uninterpreted
                 (for example Selafin endianness, or PLY ascii versus binary). The built-in
-                writer takes none, so passing any raises ``TypeError`` rather than dropping
-                them silently -- both without a ``driver`` and with one naming that same
-                writer (``"ugrid"`` / ``"netcdf"``).
+                writer takes none, so passing any raises `TypeError` rather than dropping
+                them silently -- both without a `driver` and with one naming that same
+                writer (`"ugrid"` / `"netcdf"`).
 
         Raises:
-            DriverNotExistError: If ``driver`` names a driver that is not installed.
+            DriverNotExistError: If `driver` names a driver that is not installed.
             UnsupportedMeshFormatError: If the named driver cannot write a mesh.
-            TypeError: If ``options`` are given without a ``driver``; if ``network`` is paired
-                with a ``driver`` naming a third-party driver instead of the built-in writer; or
+            TypeError: If `options` are given without a `driver`; if `network` is paired
+                with a `driver` naming a third-party driver instead of the built-in writer; or
                 if a network -- passed here or carried on the dataset -- is paired with a mesh
                 that is not 1D. The latter two are raised before the output is opened, so a
                 refused write leaves no file behind.
+            ValueError: If the built-in writer gets a mesh without nodes, such as the result of a
+                crop that misses the mesh. No file is created.
         """
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
@@ -266,26 +268,27 @@ class _MeshIO(_MeshEngine):
         """Serialise the dataset to an in-memory UGRID NetCDF buffer.
 
         Writes through a temporary file because GDAL's NetCDF driver
-        does not support ``/vsimem/`` for multidimensional creation.
+        does not support `/vsimem/` for multidimensional creation.
 
         The in-memory counterpart of :meth:`to_file`, which it takes literally: there is no
-        ``network`` argument here, but the branch layer the dataset carries on
+        `network` argument here, but the branch layer the dataset carries on
         :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is resolved by the same rule
-        ``to_file`` applies to its ``network=None`` default, so the two serialisers of one
+        `to_file` applies to its `network=None` default, so the two serialisers of one
         dataset emit the same topologies -- a 1D dataset carrying a network yields a buffer
-        holding both ``network1d`` and ``mesh1d`` (issue #1752).
+        holding both `network1d` and `mesh1d` (issue #1752).
 
         Returns:
             bytes: The NetCDF file content, suitable for writing to
                 cloud storage or embedding in a response payload.
 
         Raises:
-            TypeError: The dataset carries a ``network`` while its mesh is not 1D. Raised
-                before anything is written, by the resolution ``to_file`` shares, so the
+            TypeError: The dataset carries a `network` while its mesh is not 1D. Raised
+                before anything is written, by the resolution `to_file` shares, so the
                 refusal reads identically whichever serialiser was called.
+            ValueError: The mesh has no nodes, as for `to_file`.
 
         See Also:
-            to_file: Write directly to a file on disk, and the ``network=`` override of what
+            to_file: Write directly to a file on disk, and the `network=` override of what
                 this resolves implicitly.
             read_file: Class method that reads from a file path or
                 byte buffer.

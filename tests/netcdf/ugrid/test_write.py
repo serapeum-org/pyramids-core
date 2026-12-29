@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from osgeo import gdal
+from shapely.geometry import box
 
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -106,6 +107,18 @@ class TestWriteUgrid:
             [0.0, 1.0, 0.5],
             err_msg="Node x-coordinates should survive round-trip",
         )
+
+    def test_an_empty_mesh_is_refused(self, tmp_path):
+        """A crop that misses leaves no nodes; GDAL answered `count[0] = 0 is invalid`."""
+        empty = self._temporal_ramp().spatial.crop(box(50, 50, 60, 60))
+        assert (empty.n_node, empty.n_face) == (0, 0)
+        out = tmp_path / "earlier.nc"
+        out.write_text("an earlier result")
+        with pytest.raises(ValueError, match="mesh is empty"):
+            empty.io.to_file(out)
+        assert out.read_text() == "an earlier result"
+        with pytest.raises(ValueError, match="mesh is empty"):
+            empty.io.to_bytes()
 
     def test_write_mixed_mesh(self, tmp_path, mixed_mesh):
         """Test writing a mixed mesh (quad + triangles).

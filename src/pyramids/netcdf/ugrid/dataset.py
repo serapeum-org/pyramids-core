@@ -1882,25 +1882,31 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return resolved
 
     def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
-        """Write UGRID-compliant NetCDFBase through GDAL's multidimensional API.
+        """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
 
         The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes
         through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through
-        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). When
-        ``network`` is given (a 1D dataset only), both the ``network1d`` branch layer and the
-        ``mesh1d`` discretisation are written into one file via :func:`write_ugrid_1d_model`
+        :func:`write_ugrid_1d_topology` (edges, `topology_dimension: 1`; issue #1700). When
+        `network` is given (a 1D dataset only), both the `network1d` branch layer and the
+        `mesh1d` discretisation are written into one file via :func:`write_ugrid_1d_model`
         (issue #1739). The data-variable, time-coordinate and global-attribute passes are
         shared across all routes.
 
         Args:
             path: Output file path.
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
-                alongside a 1D discretisation. ``None`` (the default) writes the dataset's own
+                alongside a 1D discretisation. `None` (the default) writes the dataset's own
                 topology only.
 
         Raises:
-            TypeError: ``network`` is given for a dataset whose mesh is not 1D.
+            TypeError: `network` is given for a dataset whose mesh is not 1D.
+            ValueError: The mesh has no nodes. Raised before the file is created.
         """
+        if self.n_node == 0:
+            raise ValueError(
+                "the mesh is empty, so there is nothing to write. A crop gives an empty mesh when "
+                "its mask or box does not reach the mesh; check that the two have the right CRS"
+            )
         drv = gdal.GetDriverByName("netCDF")
         ds = drv.CreateMultiDimensional(str(path))
         rg = ds.GetRootGroup()
