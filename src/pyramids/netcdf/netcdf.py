@@ -10115,13 +10115,48 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             )
         return cast(np.ndarray, values)
 
-    def _stored_plane(self, index: int) -> np.ndarray | None:
+    def _part_reader(
+        self, index: int | None, *, mask: bool = False
+    ) -> Callable[[int, int, int, int], np.ndarray]:
+        """A function that reads a part of a band; see `RasterBase._part_reader`.
+
+        GDAL cannot read every part of a reversed view: it raises `arrayStartIdx[1] = 4 >= 3`, or
+        the like. A part of such a view is read from the array in the file and turned around. Only
+        its own cells are read, and nothing is copied into the variable.
+        """
+        if not self._is_reversed_view():
+            return super()._part_reader(index, mask=mask)
+        if index is None:
+            readers = [self._part_reader(band) for band in range(self.band_count)]
+            if len(readers) == 1:
+                return readers[0]
+            return lambda *window: np.stack([read(*window) for read in readers])
+        shown = self._iloc(index, whole=True)
+
+        def read(x_off: int, y_off: int, x_size: int, y_size: int) -> np.ndarray:
+            window = (x_off, y_off, x_size, y_size)
+            plane = self._stored_plane(index, window)
+            if plane is None:
+                return cast(np.ndarray, shown.ReadAsArray(*window))
+            return self._turned(plane)
+
+        def read_mask(x_off: int, y_off: int, x_size: int, y_size: int) -> np.ndarray:
+            _raster, band = self._alone(read(x_off, y_off, x_size, y_size), shown)
+            return cast(np.ndarray, band.GetMaskBand().ReadAsArray())
+
+        return read_mask if mask else read
+
+    def _stored_plane(
+        self, index: int, window: tuple[int, int, int, int] | None = None
+    ) -> np.ndarray | None:
         """One band from the array in the file, `(rows, columns)` with both as stored.
 
         The bands run over the other dimensions in the file's order, the last one fastest.
 
         Args:
             index: Band index (0-based), within range.
+            window: The part to read, `(x_off, y_off, x_size, y_size)` counted on the raster as it
+                is shown. `None` reads the whole band.
 
         Returns:
             np.ndarray | None: The plane, or `None` when the array cannot be opened or read.
@@ -10138,6 +10173,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             steps = np.unravel_index(index, [sizes[axis] for axis in others] or [1])
             for axis, step in zip(others, steps):
                 starts[axis], counts[axis] = int(step), 1
+            if window is not None:
+                x_off, y_off, x_size, y_size = window
+                for axis, offset, size, reversed_axis in (
+                    (x_index, x_off, x_size, self._md_x_flipped),
+                    (y_index, y_off, y_size, self._md_y_flipped),
+                ):
+                    # The first cell shown is the last one stored.
+                    first = sizes[axis] - offset - size if reversed_axis else offset
+                    starts[axis], counts[axis] = first, size
             try:
                 block = array.ReadAsArray(array_start_idx=starts, count=counts)
             except RuntimeError:
@@ -10156,13 +10200,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if not self._is_reversed_view():
             return super()._band_for_gdal(index)
-        values = self._read_whole_band(index)
-        shown = self._iloc(index, whole=True)
-        alone = gdal.GetDriverByName("MEM").Create(
-            "", self.columns, self.rows, 1, shown.DataType
+        alone, band = self._alone(
+            self._read_whole_band(index), self._iloc(index, whole=True)
         )
         alone.SetGeoTransform(self._geotransform)
         alone.SetProjection(self.crs or "")
+        return alone, band
+
+    @staticmethod
+    def _alone(values: np.ndarray, shown: gdal.Band) -> tuple[gdal.Dataset, gdal.Band]:
+        """`values` in a raster of its own, with the type and the no-data value of `shown`."""
+        rows, columns = values.shape
+        alone = gdal.GetDriverByName("MEM").Create("", columns, rows, 1, shown.DataType)
         band = alone.GetRasterBand(1)
         if shown.GetNoDataValue() is not None:
             band.SetNoDataValue(shown.GetNoDataValue())

@@ -923,6 +923,34 @@ class RasterBase(ABC):
         band = self._iloc(index, whole=True)
         return cast(np.ndarray, (band.GetMaskBand() if mask else band).ReadAsArray())
 
+    def _part_reader(
+        self, index: int | None, *, mask: bool = False
+    ) -> Callable[[int, int, int, int], np.ndarray]:
+        """A function that reads a part of a band, `(x_off, y_off, x_size, y_size)` in cells.
+
+        A hook, for the same variables as `_read_whole_band`: GDAL cannot read every part of such
+        a band. Ask for one function and call it for each part.
+
+        Args:
+            index: Band index (0-based), or `None` for all bands.
+            mask: Read the mask band instead: 0 for a cell out of the domain, 255 for one in it.
+                For one band only.
+
+        Returns:
+            Callable[[int, int, int, int], np.ndarray]: The function. It gives `(rows, columns)`,
+            and `(bands, rows, columns)` for all bands of a raster that has more than one.
+
+        Raises:
+            IndexError: If the index is negative or out of bounds.
+            RuntimeError: If the dataset has been closed.
+        """
+        if index is None:
+            source = self.raster
+        else:
+            source = self._iloc(index)
+            source = source.GetMaskBand() if mask else source
+        return cast(Callable[[int, int, int, int], np.ndarray], source.ReadAsArray)
+
     def _band_for_gdal(self, index: int) -> tuple[gdal.Dataset, gdal.Band]:
         """One band that a GDAL algorithm can read any part of, with the raster it is in.
 
