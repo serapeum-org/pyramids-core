@@ -122,6 +122,19 @@ def test_two_axes_that_differ_are_not_given_the_same_labels(change):
 
 
 @pytest.mark.parametrize("on", ["variable", "store"])
+def test_an_operation_that_keeps_the_steps_keeps_both_axes(on):
+    """`cumsum` runs along the first, and both have the labels that they had."""
+    store = _store(VALUES, LEVELS)
+    if on == "store":
+        summed = store.cumsum("k").get_variable("v")
+    else:
+        summed = store.get_variable("v").cumsum("k")
+    assert summed._band_dim_names == ("t", "k", "k")
+    assert [axis.labels for axis in summed._band_axes.axes[1:]] == [tuple(LEVELS)] * 2
+    np.testing.assert_allclose(summed.read_array(), VALUES.cumsum(axis=1))
+
+
+@pytest.mark.parametrize("on", ["variable", "store"])
 def test_a_fit_replaces_the_first_axis_only(on):
     """`polyfit` puts its own dimension in the place of the one that it fits along."""
     store = _store(VALUES, LEVELS)
