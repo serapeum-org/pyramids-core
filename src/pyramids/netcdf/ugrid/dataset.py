@@ -1888,8 +1888,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         `count[0] = 0 is invalid`, and leaves a broken file behind.
 
         Raises:
-            ValueError: The mesh has no nodes, a variable has no time steps, or the variables do not
-                share one number of time steps.
+            ValueError: The mesh has no nodes, a variable has an axis of length 0, or the variables
+                do not share one number of time steps.
         """
         if self.n_node == 0:
             raise ValueError(
@@ -1897,10 +1897,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 "its mask or box does not reach the mesh; check that the two have the right CRS"
             )
         for name, var in self._data_variables.items():
-            if var.has_time and var.n_time_steps == 0:
+            if 0 in var.shape:
                 raise ValueError(
-                    f"{name!r} has no time steps, so it cannot be written. A selection that "
-                    "leaves out every step gives such a variable"
+                    f"{name!r} has no values, so it cannot be written: its shape is {var.shape}. A "
+                    "selection that leaves out every time step or layer gives such a variable"
                 )
         _require_one_time_length(self._data_variables)
 
