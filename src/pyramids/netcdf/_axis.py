@@ -102,9 +102,10 @@ def map_axes(
 ) -> tuple[int | None, int | None]:
     """Which dimensions are the columns and the rows, from the attributes of their coordinates.
 
-    The first dimension that is an axis is taken, unless a later one says so with the `axis`
-    attribute and it does not. A band dimension called `lat` has the standard name `latitude` in
-    a file that GDAL wrote, beside the rows with `axis: Y`.
+    The last dimension that says so with the `axis` attribute is taken, and the first one that is
+    an axis by its other attributes when none does. A band dimension called `lat` has the standard
+    name `latitude` in a file that GDAL wrote, beside the rows with `axis: Y`. In a store where
+    `lat` is the rows of another variable it has `axis: Y` too, and comes before the rows.
 
     Args:
         coordinates: The CF attributes of each dimension's coordinate, in storage order. `None`
@@ -123,6 +124,8 @@ def map_axes(
             (2, 1)
             >>> map_axes([band, None, {"axis": "X"}])
             (2, 0)
+            >>> map_axes([rows, rows, {"axis": "X"}])
+            (2, 1)
 
             ```
     """
@@ -130,7 +133,7 @@ def map_axes(
     for index, attributes in enumerate(coordinates):
         role = _role(attributes or {})
         stated = any(str(key).lower() == "axis" for key in attributes or {})
-        if role and (role not in found or (stated and not found[role][1])):
+        if role and (role not in found or stated):
             found[role] = (index, stated)
     x_index, y_index = (found[role][0] if role in found else None for role in "XY")
     return x_index, y_index

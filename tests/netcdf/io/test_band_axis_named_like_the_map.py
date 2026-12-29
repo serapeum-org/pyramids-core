@@ -308,6 +308,9 @@ def test_a_store_with_two_grids(tmp_path):
     other = store.get_variable("other")
     assert (other.geotransform[0], other.geotransform[3]) == (40.0, 13.0)
     assert "axis" in _attributes(tmp_path / "written.nc", "lat")
+    variable = store.get_variable("v")
+    np.testing.assert_array_equal(variable.read_array(), VALUES)
+    assert (variable.geotransform[0], variable.geotransform[3]) == CORNER
 
 
 def _beside(name: str) -> NetCDF:
