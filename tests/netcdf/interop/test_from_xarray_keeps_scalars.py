@@ -8,12 +8,15 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.interop
-
-xr = pytest.importorskip("xarray")
 
 
 @pytest.fixture
@@ -80,9 +83,9 @@ def test_a_mean_is_a_variable(cube, tmp_path):
     assert nc.variable_names == ["v"]
 
 
+@pytest.mark.lazy
 def test_a_lazy_value_is_written(cube, tmp_path):
     """One that dask has not computed yet."""
-    pytest.importorskip("dask")
     lazy = cube.chunk({"time": 1})
     NetCDF.from_xarray(lazy.assign(mean=lazy["v"].mean()), path=tmp_path / "out.nc")
     assert _read(tmp_path / "out.nc", "mean") == (11.5, "", 0)
