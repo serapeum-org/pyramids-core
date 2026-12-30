@@ -8729,6 +8729,10 @@ identifiers):</p>
 <td><code>parquet</code></td>
 </tr>
 <tr>
+<td><code>@pytest.mark.stac</code></td>
+<td><code>stac</code></td>
+</tr>
+<tr>
 <td><code>@pytest.mark.zarr</code></td>
 <td>zarr alone (narrower than <code>lazy</code>, which also needs dask)</td>
 </tr>
@@ -8744,15 +8748,30 @@ a test author writes:</p>
 </code></pre></div>
 <p>and it runs wherever <code>[lazy]</code> is installed (the <code>lazy</code> env, and <code>dev</code> —
 <code>lazy</code> now ships kerchunk + h5py), auto-skipping only where those are
-absent. No manual <code>try/except ImportError</code> + <code>skipif</code> boilerplate required.</p>
-<p>The skip-decorator aliases (<code>requires_netcdf_lazy</code>, …) live in <code>tests/_marks.py</code> and are
-still available for inline use on individual test methods when a full class-level marker is
-overkill. (The <code>parquet_lazy</code> marker was retired from core when the lazy vector tests moved to
-<code>pyramids-lazy</code>; it lives there now.)</p>
+absent. No manual <code>skipif</code> is required.</p>
+<p>A test file that needs the optional package itself imports it with a guard, because pytest imports every file
+before it looks at the markers:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">xr</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># the `interop` marker skips the tests that need it</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">xr</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">interop</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_uses_xarray</span><span class="p">():</span> <span class="o">...</span>
+</code></pre></div>
+<p>Put the marker on the tests or classes that need the package, not on the whole file, so the others still run
+without it. Do not use <code>pytest.importorskip</code>: <code>-m</code> cannot select such a test, and no job notices when it never
+runs. <code>tests/guards/test_marker_hygiene.py</code> fails on it, and on an import without a guard.</p>
+<p>The hook applies the <code>requires_&lt;extra&gt;</code> decorators of <code>tests/_marks.py</code>. Do not put one on a test in place of the
+marker, because <code>-m</code> cannot see it. Use one in addition to the marker for a narrower need, such as
+<code>requires_dask_dataframe</code>. The benchmarks carry <code>requires_interop</code> alone, so that <code>-m interop</code> does not start them.
+(The <code>parquet_lazy</code> marker was retired from core when the lazy vector tests moved to <code>pyramids-lazy</code>; it lives there
+now.)</p>
 <h3 id="filtering"><a class="toclink" href="#filtering">Filtering</a><a class="headerlink" href="#filtering" title="Permanent link">#</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pytest<span class="w"> </span>-m<span class="w"> </span>netcdf_lazy<span class="w">                           </span><span class="c1"># only netcdf-lazy-tagged tests</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not (viz or lazy or interop or ...)"</span><span class="w">  </span><span class="c1"># drop every extras-gated test</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"netcdf_lazy and not slow"</span><span class="w">            </span><span class="c1"># compose with other markers</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pytest<span class="w"> </span>-m<span class="w"> </span>netcdf_lazy<span class="w">                           </span><span class="c1"># only netcdf-lazy-tagged tests</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not (viz or lazy or interop or ...)"</span><span class="w">  </span><span class="c1"># drop every extras-gated test</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"netcdf_lazy and not slow"</span><span class="w">            </span><span class="c1"># compose with other markers</span>
 </code></pre></div>
 <h2 id="fixtures-and-their-gdal-sidecars"><a class="toclink" href="#fixtures-and-their-gdal-sidecars">Fixtures and their GDAL sidecars</a><a class="headerlink" href="#fixtures-and-their-gdal-sidecars" title="Permanent link">#</a></h2>
 <p>GDAL keeps some things about a raster in a second file, <code>&lt;raster&gt;.aux.xml</code>: a colour table or an attribute table that
@@ -8765,8 +8784,8 @@ the format cannot hold, but also statistics it computed while a test read the ra
   was forgotten, or a run was killed before it could clean up, or another run has not finished yet. If no run is left,
   list the files, and delete them if none is yours:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git<span class="w"> </span>clean<span class="w"> </span>-n<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># list</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git<span class="w"> </span>clean<span class="w"> </span>-f<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># delete</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>clean<span class="w"> </span>-n<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># list</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git<span class="w"> </span>clean<span class="w"> </span>-f<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># delete</span>
 </code></pre></div>
 <h2 id="coverage"><a class="toclink" href="#coverage">Coverage</a><a class="headerlink" href="#coverage" title="Permanent link">#</a></h2>
 <p>The <code>main-package</code> job enforces a <strong>88 % line + branch gate</strong> (<code>--cov-fail-under=88</code>
@@ -8783,7 +8802,7 @@ job's <code>.coverage</code> artifact, runs <code>coverage combine</code>, and e
 <h2 id="benchmarks"><a class="toclink" href="#benchmarks">Benchmarks</a><a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
 <p>The micro-benchmark suite lives in <code>tests/benchmarks/</code> (eight <code>test_bench_*.py</code> modules) and runs via
 the <code>benchmark</code> pixi task:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
 </code></pre></div>
 <p>Use <code>e2e</code>, not <code>dev</code>: three of these benchmarks measure the lazy/dask path, and <code>e2e</code> is the only core
 test environment that installs the pyramids-lazy backend (#1834).</p>
