@@ -97,3 +97,31 @@ class TestLayerAxisDetection:
         )
         dataset["v"].dimensions = ("mesh2d_nFaces", "time")
         assert dataset.n_layer is None
+
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("time", "mesh2d_nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "mesh2d_nLayers"),
+            ("mesh2d_nFaces", "mesh2d_nLayers", "time"),
+        ],
+    )
+    def test_the_layer_axis_is_found_wherever_the_faces_sit(self, dimensions):
+        """D-Flow FM writes `(time, face, layer)`, and `isel_layer` took a face for a layer (#2146)."""
+        order = ("time", "mesh2d_nLayers", "mesh2d_nFaces")
+        values = np.arange(24.0).reshape(4, 3, 2)  # 4 steps, 3 layers, 2 faces
+        dataset = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=TRIANGLES,
+            data={"a": values.transpose([order.index(name) for name in dimensions])},
+            data_locations={"a": "face"},
+        )
+        dataset["a"].dimensions = dimensions
+
+        picked = dataset.selection.isel_layer(1)["a"]
+
+        assert dataset.n_layer == 3
+        assert picked.dimensions == tuple(d for d in dimensions if d != order[1])
+        expected = values[:, 1] if dimensions[0] == "time" else values[:, 1].T
+        np.testing.assert_array_equal(picked.data, expected)

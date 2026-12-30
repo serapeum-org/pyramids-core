@@ -3019,21 +3019,20 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return result
 
     def _layer_axis(self, var: MeshVariable) -> int | None:
-        """The axis holding the layer dimension, or ``None`` when the variable has none.
+        """The axis holding the layer dimension, or `None` when the variable has none.
 
-        A mesh variable's axes read ``[time?, layer?, element]`` — the element axis is the
-        last and time is whichever :attr:`MeshVariable.time_axis_index` names, so a remaining
-        middle axis is the layer. A 2-D variable whose dimension names mark it non-temporal
-        is therefore ``(layer, element)`` with layer axis 0.
+        It is the axis that is left once two others are known: the elements, which
+        :meth:`_element_axis` finds by their count, and time, which is whichever
+        :attr:`MeshVariable.time_axis_index` names. The elements are usually last, as in
+        `(time, layer, element)`, but D-Flow FM writes `(time, element, layer)`.
 
-        Two cases answer ``None`` rather than guessing. A 2-D variable built from an array has
-        its leading axis named ``time``, and one carrying no names at all is read the same way,
-        so both are ``(time, element)``; name the dimensions to have it read as layers. And a
-        variable whose time dimension is *last* contradicts the layout
-        above — the element axis is supposed to be last — so no axis can be claimed as the
-        layer axis without mistaking the element axis for it.
+        Two cases answer `None` rather than guessing. A 2-D variable built from an array has
+        its leading axis named `time`, and one carrying no names at all is read the same way,
+        so both are `(time, element)`; name the dimensions to have it read as layers. And when
+        the axis named as time is also the one read as the elements, no axis can be claimed as
+        the layer axis without mistaking the element axis for it.
 
-        The axis a fit puts where time was, such as ``coefficient``, is passed over for a real
+        The axis a fit puts where time was, such as `coefficient`, is passed over for a real
         layer axis. It is answered when there is no other, because :meth:`isel_layer` and
         :meth:`to_dataframe` are how one coefficient of a fit is reached.
 
@@ -3041,7 +3040,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             var: The variable to inspect.
 
         Returns:
-            int | None: The layer axis, or ``None``.
+            int | None: The layer axis, or `None`.
         """
         if not var.has_data_source:
             return None
@@ -3051,11 +3050,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         rank = len(var.shape)
         if rank < 2:
             return None
-        if var.time_axis_index == rank - 1:
+        element_axis = self._element_axis(var)
+        if var.time_axis_index == element_axis:
             # Time sits where the element axis belongs, so the layout is not one we can read.
             return None
         names = self._dimensions_of(var)
-        axes = [axis for axis in range(rank - 1) if axis != var.time_axis_index]
+        known = (element_axis, var.time_axis_index)
+        axes = [axis for axis in range(rank) if axis not in known]
         layers = [axis for axis in axes if names[axis] not in _FIT_AXIS_NAMES]
         found = layers or axes
         return found[0] if found else None
@@ -3553,35 +3554,35 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return blocks
 
-    def _element_axis(self, var: MeshVariable, values: np.typing.NDArray) -> int:
-        """The axis of ``values`` that runs over the mesh elements.
+    def _element_axis(self, var: MeshVariable) -> int:
+        """The axis of a variable that runs over the mesh elements.
 
         The element axis is conventionally last, and assuming so is what broke a variable whose
         dimension names put it first: the last axis was read as the elements, so a
-        ``(n_faces, time)`` variable emitted one row per *time step*, dropping the values past
+        `(n_faces, time)` variable emitted one row per *time step*, dropping the values past
         the element count and leaving their coordinates NaN.
 
-        The variable's declared element count decides it. The last axis is preferred when more
-        than one matches -- a square variable is genuinely ambiguous, and last is the convention.
+        The mesh's own element count decides it. The last axis is preferred when more than one
+        matches -- a square variable is genuinely ambiguous, and last is the convention.
 
         Args:
-            var: The variable, for its location and dimension names.
-            values: Its values.
+            var: The variable, for its location and its shape. Its values are not loaded.
 
         Returns:
             int: The element axis. The last axis when nothing matches the element count, which
             keeps the previous behaviour for a variable whose shape says nothing.
         """
-        if values.ndim < 2:
-            return values.ndim - 1
+        rank = len(var.shape)
+        if rank < 2:
+            return rank - 1
         counts = {"face": self.n_face, "node": self.n_node, "edge": self.n_edge}
         expected = counts.get(var.location)
         matching = (
-            [axis for axis in range(values.ndim) if values.shape[axis] == expected]
+            [axis for axis in range(rank) if var.shape[axis] == expected]
             if expected
             else []
         )
-        return matching[-1] if matching else values.ndim - 1
+        return matching[-1] if matching else rank - 1
 
     def _row_axes(
         self, var: MeshVariable, values: np.typing.NDArray
@@ -3610,7 +3611,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 nowhere to go -- and folding it into the element slot emitted ``element``
                 indices past the element count with NaN coordinates, a frame a caller joins on.
         """
-        element_axis = self._element_axis(var, values)
+        element_axis = self._element_axis(var)
         time_axis = cast("int | None", var.time_axis_index) if var.has_time else None
         time_axis = None if time_axis == element_axis else time_axis
         layer_axis = self._layer_axis(var)
