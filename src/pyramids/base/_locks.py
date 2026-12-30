@@ -161,9 +161,8 @@ def default_lock(token: str | None = None) -> Any:
     Otherwise returns a fresh :class:`SerializableLock` (in-process,
     pickle-safe).
 
-    Does **not** import `dask.distributed` unless a client is
-    actually probed, so calling this in a dask-free environment is
-    free.
+    Imports nothing: a client that is running has loaded `distributed`
+    already, and without it there is no client to find.
 
     Args:
         token: Optional stable identity for the lock. When given, every
