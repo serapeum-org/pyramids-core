@@ -1542,7 +1542,7 @@ def open_arrow(
     where: str | None = None,
     batch_size: int | None = None,
 ) -> Any:
-    """Open a vector file as a streaming pyarrow RecordBatchReader (see FeatureCollection.open_arrow)."""
+    """Open a vector file as a stream of Arrow record batches (see `FeatureCollection.open_arrow`)."""
     resolved = _pyramids_io._parse_path(path)
     kwargs: dict[str, Any] = {}
     if layer is not None:

@@ -39,9 +39,8 @@ def _mesh_to_glyph(mesh: Mesh2d, **kwargs: Any) -> Any:
 
     Extracts node coordinates, face-node connectivity, fill value,
     and (optionally) edge-node connectivity from the `Mesh2d` and
-    passes them to the `MeshGlyph` constructor. The
-    `require_cleopatra` guard ensures a helpful error message if
-    cleopatra is not installed.
+    passes them to the `MeshGlyph` constructor. It is the first to
+    reach cleopatra, so it raises the install hint if it is missing.
 
     Args:
         mesh: Mesh2d topology object containing node coordinates
@@ -259,8 +258,8 @@ def plot_vector_field_data(
     """
     glyph = _mesh_to_glyph(mesh)
     if not hasattr(glyph, "plot_vector_field"):
-        # `require_cleopatra` checks only that cleopatra imports, and the guarded import in
-        # `dataset/_plot_helpers.py` brands only the 0.38-era parameter-object names -- so a
+        # `_mesh_to_glyph` checks only that cleopatra imports, and the check of the names in
+        # `dataset/_plot_helpers.py` brands only the 0.38-era parameter-object ones -- so a
         # cleopatra that satisfies both can still lack this method, and the call died on a
         # bare AttributeError naming neither the package nor the version that fixes it.
         raise OptionalPackageDoesNotExist(
@@ -269,7 +268,7 @@ def plot_vector_field_data(
             "Upgrade with `pip install -U 'pyramids-core[viz]'` to satisfy the floor "
             "pinned in pyproject.toml."
         )
-    # After `_mesh_to_glyph`, which is where `require_cleopatra` lives, and matching the
+    # After `_mesh_to_glyph`, which is where a missing cleopatra raises, and matching the
     # sibling `plot_mesh_data`. Moving it earlier to save a glyph construction on a typo
     # made the *less* actionable error win when both problems were present: a caller with
     # no cleopatra and a `cbar_label` typo was told about the typo.
