@@ -108,11 +108,19 @@ def test_a_coordinate_that_cannot_be_written_is_named(cube, tmp_path):
     assert _read(tmp_path / "out.nc", "number") == (7, "", 0)
 
 
-def test_a_variable_that_cannot_be_written_is_refused(cube):
-    """With a dimension or without one: it is what the caller wants written."""
-    for flag in (True, ("time", [True, False])):
-        with pytest.raises(ValueError, match="not supported: bool"):
-            NetCDF.from_xarray(cube.assign(valid=flag))
+@pytest.mark.parametrize(
+    "add, flag",
+    [
+        ("assign", True),
+        ("assign", ("time", [True, False])),
+        ("assign_coords", ("time", [True, False])),
+    ],
+    ids=["single variable", "variable", "coordinate"],
+)
+def test_what_belongs_to_the_data_is_refused(cube, add, flag):
+    """A variable is what the caller wants written, and a coordinate of each step labels it."""
+    with pytest.raises(ValueError, match="not supported: bool"):
+        NetCDF.from_xarray(getattr(cube, add)(valid=flag))
 
 
 def test_nothing_is_said(cube):
