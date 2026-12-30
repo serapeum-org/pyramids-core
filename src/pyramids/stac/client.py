@@ -13,13 +13,16 @@ to remember which boundary a given signer cares about.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pyramids.base._optional_deps import (
     extra_hint,
     import_pystac_client,
 )
 from pyramids.stac.signers import AnonymousSigner, Signer
+
+if TYPE_CHECKING:
+    from pystac_client import Client
 
 _STAC_INSTALL_HINT = extra_hint(
     "open_client requires the optional 'pystac-client' dependency.",
@@ -71,12 +74,12 @@ def open_client(
 
             ```
     """
-    pystac_client = import_pystac_client(_STAC_INSTALL_HINT)
+    client_cls: type[Client] = import_pystac_client(_STAC_INSTALL_HINT).Client
     signer = signer or AnonymousSigner()
     # Both hooks are wired unconditionally. For AnonymousSigner sign_item /
     # sign_request are no-ops, so the wiring is harmless; keeping it uniform
     # avoids a branch and means a custom signer never has to be "registered".
-    return pystac_client.Client.open(
+    return client_cls.open(
         url,
         headers=headers,
         timeout=timeout,

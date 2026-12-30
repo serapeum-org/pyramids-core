@@ -8,7 +8,7 @@ Same contract as ``fill.py``, ``graph.py``, ``vector_ops.py``.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -22,6 +22,9 @@ from pyramids.base._optional_deps import (
 )
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
+
+if TYPE_CHECKING:
+    from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph
 
 #: Contouring borrows matplotlib's triangulation code. It draws nothing, so cleopatra is not needed.
 _MATPLOTLIB_HINT = extra_hint("Contouring a mesh requires matplotlib.", "viz")
@@ -489,7 +492,7 @@ def plot_histogram(
         contour_lines: Spatial contour extraction from the same
             mesh variable.
     """
-    glyph_cls = import_cleopatra_module(
+    glyph_cls: type[HistogramGlyph] = import_cleopatra_module(
         "cleopatra.glyphs.stats.histogram_glyph"
     ).HistogramGlyph
 

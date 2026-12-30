@@ -55,10 +55,14 @@ if TYPE_CHECKING:
         PlotKwargs,
         PointOverlay,
     )
+    from cleopatra.glyphs.gridded.vector_glyph import VectorGlyph
+    from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph
     from cleopatra.styling.colorbar import ColorBar
+    from cleopatra.styling.colors import Colors
     from cleopatra.styling.params import CellValues, Contour, DataStyle
     from cleopatra.styling.scaling import ColorScaling
     from matplotlib.axes import Axes
+    from matplotlib.colors import BoundaryNorm, ListedColormap
     from matplotlib.figure import Figure
 
     from pyramids.dataset.dataset import (  # noqa: F401  (forward ref in _Engine["Dataset"])
@@ -310,7 +314,7 @@ class _Glyph(_Engine["Dataset"]):
 
                 ```
         """
-        glyph_cls = import_cleopatra_module(
+        glyph_cls: type[HistogramGlyph] = import_cleopatra_module(
             "cleopatra.glyphs.stats.histogram_glyph"
         ).HistogramGlyph
 
@@ -345,7 +349,7 @@ class _Glyph(_Engine["Dataset"]):
                 "no-data / exclude_value / NaN."
             )
         glyph = glyph_cls(values, ax=ax, **glyph_cls.filter_kwargs(kwargs))
-        result: tuple[Figure, Axes, dict] = glyph.histogram(bins=bins)
+        result = glyph.histogram(bins=bins)
         return result
 
     def vector_field(
@@ -469,7 +473,7 @@ class _Glyph(_Engine["Dataset"]):
 
                 ```
         """
-        glyph_cls = import_cleopatra_module(
+        glyph_cls: type[VectorGlyph] = import_cleopatra_module(
             "cleopatra.glyphs.gridded.vector_glyph"
         ).VectorGlyph
         mpl_colors = require_optional(
@@ -499,7 +503,8 @@ class _Glyph(_Engine["Dataset"]):
                 )
             if not mpl_colors.is_color_like(color):
                 raise ValueError(f"color= must be a matplotlib colour, got {color!r}")
-            kwargs["cmap"] = mpl_colors.ListedColormap([color])
+            colormap_cls: type[ListedColormap] = mpl_colors.ListedColormap
+            kwargs["cmap"] = colormap_cls([color])
             # A single colour has no magnitude scale, so a magnitude colorbar
             # would be misleading; default it off (an explicit add_colorbar wins).
             kwargs.setdefault("add_colorbar", False)
@@ -619,10 +624,12 @@ class _Glyph(_Engine["Dataset"]):
             # full-dataset `color_table` rebuilds a row per entry for all bands.
             band_color_table = self._ds.bands._get_color_table(band=band)
             if not band_color_table.empty:
-                scaling = import_cleopatra_module("cleopatra.styling.scaling")
+                scaling_cls: type[ColorScaling] = import_cleopatra_module(
+                    "cleopatra.styling.scaling"
+                ).ColorScaling
                 cmap, bounds = self._palette_colormap(band_color_table)
                 kwargs["cmap"] = cmap
-                kwargs["color"] = scaling.ColorScaling.boundary(bounds=bounds)
+                kwargs["color"] = scaling_cls.boundary(bounds=bounds)
         return render_array(
             RenderRequest(
                 arr=arr,
@@ -766,14 +773,16 @@ class _Glyph(_Engine["Dataset"]):
 
     @staticmethod
     def _process_color_table(color_table: DataFrame) -> DataFrame:
-        colors = import_cleopatra_module("cleopatra.styling.colors")
+        colors_cls: type[Colors] = import_cleopatra_module(
+            "cleopatra.styling.colors"
+        ).Colors
 
         # if the color_table does not contain the red, green, and blue columns, assume it has one column with
         # the color as hex and then, convert the color to rgb.
         if all(elem in color_table.columns for elem in ["red", "green", "blue"]):
             color_df = color_table.loc[:, ["values", "red", "green", "blue"]]
         elif "color" in color_table.columns:
-            color = colors.Colors(color_table["color"].tolist())
+            color = colors_cls(color_table["color"].tolist())
             color_rgb = color.to_rgb(normalized=False)
             color_df = DataFrame(columns=["values"])
             color_df["values"] = color_table["values"].to_list()
@@ -829,6 +838,8 @@ class _Glyph(_Engine["Dataset"]):
         mpl_colors = require_optional(
             "matplotlib.colors", _MATPLOTLIB_HINT, return_module=True
         )
+        norm_cls: type[BoundaryNorm] = mpl_colors.BoundaryNorm
+        colormap_cls: type[ListedColormap] = mpl_colors.ListedColormap
 
         processed = _Glyph._process_color_table(color_table).sort_values("values")
         rgba = (
@@ -836,9 +847,9 @@ class _Glyph(_Engine["Dataset"]):
         )
         values = [float(v) for v in processed["values"].to_list()]
         bounds = cleo_colors.category_boundaries(values)
-        norm = mpl_colors.BoundaryNorm(bounds, 256)
+        norm = norm_cls(bounds, 256)
         slots = np.asarray(norm(np.asarray(values))).astype(int)
         lut = np.tile(rgba[0], (256, 1))
         lut[slots] = rgba
-        cmap = mpl_colors.ListedColormap(lut)
+        cmap = colormap_cls(lut)
         return cmap, bounds

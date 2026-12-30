@@ -28,12 +28,15 @@ time. Keep the dependency one-way: ``dataset -> basemap``, never
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pyramids.base._optional_deps import (
     import_basemap,
     import_cleopatra_module,
 )
+
+if TYPE_CHECKING:
+    from cleopatra.basemap.geo import GeoMixin
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +195,9 @@ def add_basemap(
         cleopatra.basemap.geo.GeoMixin.add_tiles: The underlying glyph method.
     """
     import_basemap(_BASEMAP_MSG)
-    geo = import_cleopatra_module("cleopatra.basemap.geo", _BASEMAP_MSG)
+    mixin_cls: type[GeoMixin] = import_cleopatra_module(
+        "cleopatra.basemap.geo", _BASEMAP_MSG
+    ).GeoMixin
 
     # cleopatra >= 0.46 exposes web tiles only through the glyph `add_tiles`
     # method (the module-level `tiles.add_tiles` is now private `_add_tiles`).
@@ -201,7 +206,7 @@ def add_basemap(
     # safe: `crs` reads the backing `_crs` class attribute, which defaults to
     # None on a bare instance, so the method's `self.crs` read is a harmless
     # pass-through, and the explicit `crs` below (the data CRS) always wins.
-    result = geo.GeoMixin().add_tiles(
+    result = mixin_cls().add_tiles(
         ax=ax,
         source=source,
         crs=crs,

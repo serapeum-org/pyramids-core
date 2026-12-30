@@ -87,7 +87,14 @@ from pyramids.basemap import basemap as _basemap_module
 
 if TYPE_CHECKING:
     from cleopatra.basemap.geo import Basemap
-    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+    from cleopatra.glyphs.gridded.array_glyph import (
+        Animation,
+        ArrayGlyph,
+        FacetLayout,
+        PanelLabels,
+        PointOverlay,
+        RgbBands,
+    )
 
 # N-6 — Mesh rendering shares this module's "data in, glyph out"
 # contract via :func:`mesh_render`. The function lives next to
@@ -1044,8 +1051,13 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
 
             ```
     """
-    geo = import_cleopatra_module("cleopatra.basemap.geo")
+    basemap_cls: type[Basemap] = import_cleopatra_module(
+        "cleopatra.basemap.geo"
+    ).Basemap
     array_glyph = import_cleopatra_module("cleopatra.glyphs.gridded.array_glyph")
+    array_glyph_cls: type[ArrayGlyph] = array_glyph.ArrayGlyph
+    panel_labels_cls: type[PanelLabels] = array_glyph.PanelLabels
+    point_overlay_cls: type[PointOverlay] = array_glyph.PointOverlay
 
     # This module's plotting needs cleopatra's parameter-object API: `RgbBands`
     # (0.31, serapeum-org/cleopatra#291) plus `Animation` / `FacetLayout` (0.38),
@@ -1055,9 +1067,9 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # A cleopatra that predates any of them can still be imported, so ask for the three
     # here and name the upgrade, rather than fail on a missing attribute further down.
     try:
-        animation_cls = array_glyph.Animation
-        facet_layout_cls = array_glyph.FacetLayout
-        rgb_bands_cls = array_glyph.RgbBands
+        animation_cls: type[Animation] = array_glyph.Animation
+        facet_layout_cls: type[FacetLayout] = array_glyph.FacetLayout
+        rgb_bands_cls: type[RgbBands] = array_glyph.RgbBands
     except AttributeError as exc:
         raise OptionalPackageDoesNotExist(
             "pyramids's plotting needs a newer cleopatra than is installed "
@@ -1104,7 +1116,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
             DeprecationWarning,
             stacklevel=2,
         )
-        basemap = geo.Basemap(**basemap)
+        basemap = basemap_cls(**basemap)
 
     if mode == "animate" and rgb_spec.is_set:
         # cleopatra's ``ArrayGlyph.animate`` renders a 4-D ``(time, rows, cols,
@@ -1113,7 +1125,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
         # must NOT re-run RGB preparation — clear the spec so ``to_cleo_bands``
         # yields ``rgb_bands=None`` and the finished 4-D stack flows straight
         # through (mirrors the old "null the stretch params" step).
-        arr = rgb_spec.composite_animate_frames(arr, array_glyph.ArrayGlyph)
+        arr = rgb_spec.composite_animate_frames(arr, array_glyph_cls)
         rgb_spec = RgbSpec()
     # A bare ``(N, 3)`` points array is no longer auto-wrapped by cleopatra (it raises on
     # the overlay-drawing kinds, and is silently ignored on contour); wrap it in a
@@ -1121,10 +1133,10 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # param is typed ``np.ndarray | PointOverlay``). A value already given as a
     # ``PointOverlay`` is left as-is.
     points = kwargs.get("points")
-    if points is not None and not isinstance(points, array_glyph.PointOverlay):
-        kwargs["points"] = array_glyph.PointOverlay(np.asarray(points))
+    if points is not None and not isinstance(points, point_overlay_cls):
+        kwargs["points"] = point_overlay_cls(np.asarray(points))
 
-    option_keys = array_glyph.ArrayGlyph.option_keys()
+    option_keys = array_glyph_cls.option_keys()
 
     # Unwrap a wrapping geographic longitude before handing curvilinear coords
     # to cleopatra, so its pcolormesh doesn't smear a ~178-degree quad across
@@ -1155,7 +1167,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # ``rgb_bands=`` on the constructor; the empty spec (single-band, or the
     # already-composited animate stack) yields ``None``.
     rgb_bands = rgb_spec.to_cleo_bands(rgb_bands_cls)
-    cleo = array_glyph.ArrayGlyph(
+    cleo = array_glyph_cls(
         arr,
         exclude_value=exclude_value if exclude_value is not None else np.nan,
         extent=effective_extent,
@@ -1198,7 +1210,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
         render_kwargs,
         animate_kwargs,
         basemap_plan,
-        array_glyph.PanelLabels,
+        panel_labels_cls,
         facet_layout_cls,
         animation_cls,
     )

@@ -39,6 +39,9 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset.abstract_dataset import DEFAULT_NO_DATA_VALUE
 
 if TYPE_CHECKING:
+    from cleopatra.styling.colors import Colors
+    from matplotlib.cm import ColormapRegistry
+
     from pyramids.dataset.dataset import Dataset
 
 from pyramids.dataset._driver import MEMORY_DRIVER, resolve_output_driver
@@ -1499,13 +1502,19 @@ class _Bands(_Engine["Dataset"]):
             band, start_value, end_value, start_color, end_color, colormap
         )
 
-        colors = import_cleopatra_module("cleopatra.styling.colors")
+        colors_cls: type[Colors] = import_cleopatra_module(
+            "cleopatra.styling.colors"
+        ).Colors
         if colormap:
             ramp = self._ramp_from_colormap(colormap, start_value, end_value)
         else:
             # `_validate_color_ramp_args` guarantees the colour pair is present when
-            # `colormap` is unset: exactly one of the pair / colormap is given.
-            start_rgb, end_rgb = colors.Colors([start_color, end_color]).to_rgb(
+            # `colormap` is unset (exactly one of the pair / colormap is given), but mypy
+            # can't follow that cross-method narrowing, and `Colors` needs concrete `str`
+            # colours.
+            assert start_color is not None
+            assert end_color is not None
+            start_rgb, end_rgb = colors_cls([start_color, end_color]).to_rgb(
                 normalized=False
             )
             ramp = gdal.ColorTable()
@@ -1612,10 +1621,9 @@ class _Bands(_Engine["Dataset"]):
             gdal.ColorTable:
                 A colour table with one opaque entry per value in the range.
         """
-        matplotlib = require_optional(
+        colormaps: ColormapRegistry = require_optional(
             "matplotlib", _MATPLOTLIB_HINT, return_module=True
-        )
-        colormaps = matplotlib.colormaps
+        ).colormaps
         if colormap not in colormaps:
             raise ValueError(
                 f"unknown colormap {colormap!r}; pass a name from matplotlib's "
@@ -1651,8 +1659,10 @@ class _Bands(_Engine["Dataset"]):
             overwrite (bool):
                 True to overwrite the existing color table. Default is False.
         """
-        colors = import_cleopatra_module("cleopatra.styling.colors")
-        color = colors.Colors(color_df["color"].tolist())
+        colors_cls: type[Colors] = import_cleopatra_module(
+            "cleopatra.styling.colors"
+        ).Colors
+        color = colors_cls(color_df["color"].tolist())
         color_rgb = color.to_rgb(normalized=False)
         color_df = color_df.copy(deep=True)
         color_df.loc[:, ["red", "green", "blue"]] = color_rgb

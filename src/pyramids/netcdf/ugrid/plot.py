@@ -23,6 +23,7 @@ from pyramids.dataset._plot_helpers import _reject_replaced_cbar_kwargs
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 
 if TYPE_CHECKING:
+    from cleopatra.glyphs.gridded.mesh_glyph import MeshGlyph
     from cleopatra.styling.colorbar import ColorBar
 
 # The upstream link is this guard's alone; the two install commands are not.
@@ -58,7 +59,7 @@ def _mesh_to_glyph(mesh: Mesh2d, **kwargs: Any) -> Any:
         OptionalPackageDoesNotExist: If cleopatra is not installed.
             The error message includes install instructions.
     """
-    glyph_cls = import_cleopatra_module(
+    glyph_cls: type[MeshGlyph] = import_cleopatra_module(
         "cleopatra.glyphs.gridded.mesh_glyph", _CLEOPATRA_MSG
     ).MeshGlyph
 

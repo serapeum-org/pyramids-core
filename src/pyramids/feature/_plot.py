@@ -10,7 +10,7 @@ drawing goes through geopandas (``engine="geopandas"``) or cleopatra glyphs
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -22,6 +22,10 @@ from pyramids.base._optional_deps import (
 )
 from pyramids.base.crs import crs_spec
 from pyramids.basemap.basemap import add_basemap
+
+if TYPE_CHECKING:
+    from cleopatra.glyphs.primitives.polygon_glyph import PolygonGlyph
+    from cleopatra.glyphs.primitives.scatter_glyph import ScatterGlyph
 
 
 def plot(
@@ -143,7 +147,7 @@ def plot_cleopatra(
 
 def scatter_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
     """Build a cleopatra ScatterGlyph from `fc`'s point coordinates."""
-    glyph_cls = import_cleopatra_module(
+    glyph_cls: type[ScatterGlyph] = import_cleopatra_module(
         "cleopatra.glyphs.primitives.scatter_glyph"
     ).ScatterGlyph
 
@@ -157,7 +161,7 @@ def scatter_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
 
 def polygon_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
     """Build a cleopatra PolygonGlyph from `fc`'s polygon exterior rings."""
-    glyph_cls = import_cleopatra_module(
+    glyph_cls: type[PolygonGlyph] = import_cleopatra_module(
         "cleopatra.glyphs.primitives.polygon_glyph"
     ).PolygonGlyph
 
