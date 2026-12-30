@@ -157,6 +157,10 @@ def configure(
         dict[str, str]: The effective key->value config dict that was
         applied. Useful for logging and for round-tripping to workers.
 
+    Raises:
+        OptionalPackageDoesNotExist: `client` was given and dask is not installed. The options
+            are set in this process by then.
+
     Examples:
         - Apply cloud defaults locally (no cluster):
             ```python

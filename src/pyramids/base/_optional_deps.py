@@ -439,12 +439,7 @@ def import_stac_asset(message: str):
 
 
 def import_dask(message: str):
-    """Import and return the ``dask`` module, or raise the backend install hint.
-
-    Returned so callers can use ``dask`` without a bare inline ``import`` of
-    their own (dask is optional, so it cannot be a top-level import). Callers
-    that only need the guard may ignore the return value.
-    """
+    """Import and return the `dask` module, or raise `message` as the install hint."""
     return require_optional("dask", message, return_module=True)
 
 
@@ -491,17 +486,14 @@ def import_xarray(message: str):
 
 
 def import_h5py(message: str):
-    """Import and return :mod:`h5py`.
-
-    Unlike the guard-only helpers above, this returns the imported module because
-    callers need the live ``h5py`` handle to walk an HDF5 container.
+    """Import and return :mod:`h5py`, for callers that walk an HDF5 container.
 
     Args:
         message: The install hint raised when h5py is missing (compose it with
             :func:`lazy_backend_hint`).
 
     Returns:
-        The imported ``h5py`` module.
+        The imported `h5py` module.
 
     Raises:
         OptionalPackageDoesNotExist: When h5py is not installed.

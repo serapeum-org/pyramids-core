@@ -37,6 +37,9 @@ def mask_no_data(arr: Any, fill: Any) -> Any:
 
     Returns:
         dask.array.Array: A dask masked array over `arr`.
+
+    Raises:
+        OptionalPackageDoesNotExist: dask is not installed.
     """
     da = require_optional("dask.array", _DASK_MISSING_MESSAGE, return_module=True)
     if fill is None:
