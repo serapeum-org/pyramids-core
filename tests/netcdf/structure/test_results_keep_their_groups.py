@@ -13,7 +13,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.base.crs import sr_from_epsg
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -245,6 +245,22 @@ def test_a_variable_in_a_group_can_be_replaced(grouped, tmp_path):
         "other/w": 300,
         "new/group/w": 0,
     }
+
+
+def test_a_variable_with_times_and_levels_stays_in_its_group(tmp_path):
+    """It is taken apart into bands and put together again."""
+    values = np.arange(96.0).reshape(2, 3, 4, 4)
+    source = NetCDF.from_array(
+        values,
+        geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
+        variable_name="model/t",
+        dims=ExtraDimensions(dims=[("time", [0, 1]), ("level", [10, 20, 30])]),
+    )
+    source.crop(bbox=[1, 1, 3, 3]).to_file(tmp_path / "result.nc")
+    saved = NetCDF.read_file(tmp_path / "result.nc").get_variable("model/t")
+    assert list(saved._band_dim_names) == ["time", "level"]
+    cut = np.asarray(saved.read_array()).reshape(2, 3, 2, 2)
+    np.testing.assert_array_equal(cut, values[:, :, 1:3, 1:3])
 
 
 @pytest.mark.parametrize("direct", [True, False], ids=["to a path", "in memory"])
