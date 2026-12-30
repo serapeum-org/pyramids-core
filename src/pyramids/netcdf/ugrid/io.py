@@ -1451,6 +1451,50 @@ def _extra_dimension(rg: gdal.Group, dims: dict[str, Any], name: str, size: int)
     return created
 
 
+def element_dimensions(
+    topology: Mapping[str, Any],
+    variables: Mapping[str, Sequence[str | None]],
+    dimensions_of: Callable[[str], Sequence[str]],
+) -> dict[str, str]:
+    """The dimension that holds each kind of element, by the names the file gives them.
+
+    A file names its dimensions as it likes, so the topology is asked: `face_dimension` or
+    `edge_dimension` where it declares one, and else the first dimension of an array that has one row
+    per element, such as the face centres or the face-node table.
+
+    Args:
+        topology: The attributes of the topology variable.
+        variables: For each location, the arrays to ask, in order. A `None` or an empty name is
+            passed over.
+        dimensions_of: The dimension names of an array, empty when the file does not have it.
+
+    Returns:
+        dict[str, str]: The name for each location that has one.
+
+    Examples:
+        - The faces are only named by the face-node table:
+            ```python
+            >>> from pyramids.netcdf.ugrid.io import element_dimensions
+            >>> arrays = {"node_x": ["nodes"], "face_nodes": ["cells", "corners"]}
+            >>> element_dimensions(
+            ...     {},
+            ...     {"node": ["node_x"], "face": [None, "face_nodes"]},
+            ...     lambda name: arrays.get(name, []),
+            ... )
+            {'node': 'nodes', 'face': 'cells'}
+
+            ```
+    """
+    result = {}
+    for location, names in variables.items():
+        declared = topology.get(f"{location}_dimension")
+        asked = (list(dimensions_of(name))[:1] for name in names if name)
+        found = [str(declared)] if declared else next(filter(None, asked), [])
+        if found:
+            result[location] = found[0]
+    return result
+
+
 def _dimension_list(
     rg: gdal.Group,
     var: MeshVariable,

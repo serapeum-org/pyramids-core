@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover - matplotlib is a viz-extra dependency
 _MATPLOTLIB_IMPORT = plt is not None
 
 from pyramids.dataset import Dataset, GeoReference
+from pyramids.netcdf.cf import write_attributes_to_md_array
 from pyramids.netcdf.ugrid import _drivers
 from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.connectivity import Connectivity
@@ -443,3 +444,61 @@ def make_raster_grid(values, *, epsg: int = 32631, nodata=-9999.0) -> Dataset:
             top_left_corner=(0.0, float(array.shape[0])), cell_size=1.0, epsg=epsg
         ),
     )
+
+
+_SIX_QUADS = np.array([0, 1, 2, 4, 5, 6])[:, None] + np.array([0, 1, 5, 4])
+FACES_LAST = ("time", "layer", "face")
+
+
+def layered_values(steps: int, layers: int) -> np.ndarray:
+    """A different number for each step, layer and face."""
+    return np.arange(float(steps * layers * 6)).reshape(steps, layers, 6)
+
+
+def write_layered_file(
+    path, order, *, steps=2, layers=3, face_dim="nmesh2d_face", centres=True
+):
+    """A file of six quads in two rows, whose `sal` is stored along `order`.
+
+    The dimension names are not the ones pyramids writes, so only the topology says which one
+    holds the faces: through the face centres, or through the face-node table without them.
+    """
+    xs, ys = np.meshgrid(np.arange(4.0), np.arange(3.0))
+    names = {"time": "time", "layer": "nmesh2d_layer", "face": face_dim}
+    ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    rg = ds.GetRootGroup()
+    sizes = {"node": 12, "corner": 4, "face": 6, "time": steps, "layer": layers}
+    dims = {
+        key: rg.CreateDimension(names.get(key, f"nmesh2d_{key}"), None, None, size)
+        for key, size in sizes.items()
+    }
+
+    def add(name, axes, values, attributes):
+        kind = gdal.GDT_Int32 if values.dtype.kind == "i" else gdal.GDT_Float64
+        array = rg.CreateMDArray(
+            name, [dims[axis] for axis in axes], gdal.ExtendedDataType.Create(kind)
+        )
+        write_attributes_to_md_array(array, attributes)
+        if axes:
+            array.Write(np.ascontiguousarray(values))
+
+    topology = {
+        "cf_role": "mesh_topology",
+        "topology_dimension": 2,
+        "node_coordinates": "node_x node_y",
+        "face_node_connectivity": "face_nodes",
+    }
+    add("node_x", ["node"], xs.ravel(), {"standard_name": "projection_x_coordinate"})
+    add("node_y", ["node"], ys.ravel(), {"standard_name": "projection_y_coordinate"})
+    add(
+        "face_nodes", ["face", "corner"], _SIX_QUADS.astype("int32"), {"start_index": 0}
+    )
+    if centres:
+        topology["face_coordinates"] = "face_x face_y"
+        add("face_x", ["face"], xs.ravel()[_SIX_QUADS].mean(axis=1), {})
+        add("face_y", ["face"], ys.ravel()[_SIX_QUADS].mean(axis=1), {})
+    add("mesh2d", [], np.array(0, dtype="int32"), topology)
+    stored = layered_values(steps, layers).transpose(
+        [FACES_LAST.index(axis) for axis in order]
+    )
+    add("sal", order, stored, {"mesh": "mesh2d", "location": "face"})

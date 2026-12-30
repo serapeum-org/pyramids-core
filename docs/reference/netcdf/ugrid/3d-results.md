@@ -77,6 +77,9 @@ no `VolumeTopology` is set.
 
 ## The vertical coordinate of a uniform-layer mesh
 
+A layered variable reads as `(time, layer, element)`, also when the file stores `(time, element, layer)`, as D-Flow FM
+does.
+
 A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
 has no `VolumeTopology`, so it has no `layer_z`. Its vertical coordinate instead comes back as
 `layer_coordinate`, read from whichever variable the file declares with a CF

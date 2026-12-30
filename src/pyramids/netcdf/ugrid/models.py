@@ -8,7 +8,7 @@ mesh), and dataset-level metadata.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -354,31 +354,34 @@ def read_mesh_variable(
     var_name: str,
     *,
     window: tuple[int, int | None] | None = None,
+    order: tuple[int, ...] | None = None,
     context: str = "variable read",
 ) -> np.typing.NDArray | None:
-    """Re-open ``path`` and read one mesh MDArray, optionally a leading-axis window.
+    """Re-open `path` and read one mesh MDArray, optionally a leading-axis window.
 
     The shared body of the two UGRID lazy readers — the whole-variable loader built by
     :func:`pyramids.netcdf.ugrid.dataset._make_variable_loader` and the windowed time-slab
     reader :func:`_read_time_slab`. Both re-open the (already-closed) store on demand and
     read a single MDArray; this is the common open → root group → resolve → read → close.
 
-    ``ReadAsArray`` returns a fresh, numpy-owned array, so the result stays valid after the
-    dataset is closed in ``finally``. The deterministic close keeps Windows from holding a
+    `ReadAsArray` returns a fresh, numpy-owned array, so the result stays valid after the
+    dataset is closed in `finally`. The deterministic close keeps Windows from holding a
     read handle on the file (review N3).
 
     Args:
         path: File to re-open (MDIM mode).
         var_name: Name of the MDArray to read.
-        window: ``(start, count)`` along the **leading** (time) axis, or ``None`` to read
-            the whole array. ``count`` is ``None`` for a single leading step; the caller
+        window: `(start, count)` along the **leading** (time) axis, or `None` to read
+            the whole array. `count` is `None` for a single leading step; the caller
             drops the leading axis itself when it wants a single step squeezed out.
+        order: The axes of the file in the order to return them, or `None` for the order they
+            are stored in. `window` counts along the first axis of the result.
         context: Short phrase naming the caller, used in the re-open error message.
 
     Returns:
-        The array in physical units (leading axis **not** squeezed), or ``None`` when the MDArray
-        has no readable values. A CF-packed variable is unpacked to ``float64`` with its gaps as
-        ``NaN``; any other is returned as stored.
+        The array in physical units (leading axis **not** squeezed), or `None` when the MDArray
+        has no readable values. A CF-packed variable is unpacked to `float64` with its gaps as
+        `NaN`; any other is returned as stored.
 
     Raises:
         ValueError: If the file cannot be re-opened, or the variable is no longer present.
@@ -391,6 +394,8 @@ def read_mesh_variable(
         md = open_mdarray(rg, var_name) if rg is not None else None
         if md is None:
             raise ValueError(f"Variable {var_name!r} is no longer present in {path!r}.")
+        if order is not None:
+            md = md.Transpose(list(order))
         if window is None:
             data = read_unpacked(md)
         else:
@@ -407,18 +412,27 @@ def read_mesh_variable(
 
 
 def _read_time_slab(
-    path: str, var_name: str, start: int, stop: int | None
+    path: str,
+    var_name: str,
+    start: int,
+    stop: int | None,
+    order: tuple[int, ...] | None = None,
 ) -> np.typing.NDArray | None:
-    """Read only a time slab of ``var_name`` straight from ``path`` (axis-0 time).
+    """Read only a time slab of `var_name` straight from `path`.
 
-    Reads ``[start]`` (when ``stop`` is ``None``) or ``[start:stop]`` along the leading axis via a
-    windowed MDArray read, so a single-step / short-range selection never materialises the whole
-    ``(n_time, n_elements)`` array (issue #982). The leading axis is dropped for a single step, so the
-    result matches ``data[index]``.
+    Reads `[start]` (when `stop` is `None`) or `[start:stop]` along the leading axis via a windowed
+    MDArray read, so a single-step / short-range selection never materialises the whole
+    `(n_time, n_elements)` array (issue #982). The leading axis is dropped for a single step, so the
+    result matches `data[index]`. `order` is that of :func:`read_mesh_variable`, and puts time first
+    for a file that stores it elsewhere.
     """
     count = None if stop is None else stop - start
     slab = read_mesh_variable(
-        path, var_name, window=(start, count), context="windowed variable read"
+        path,
+        var_name,
+        window=(start, count),
+        order=order,
+        context="windowed variable read",
     )
     if slab is None:
         result = None
@@ -546,6 +560,76 @@ def _names_time(dimension: str) -> bool:
     )
 
 
+def _time_axis(dimensions: Sequence[str]) -> int | None:
+    """The first axis whose name marks time, or `None` when none does."""
+    axes = (axis for axis, name in enumerate(dimensions) if _names_time(name))
+    return next(axes, None)
+
+
+def elements_last_order(
+    rank: int, element_axis: int, time_axis: int | None
+) -> tuple[int, ...] | None:
+    """The order of axes that puts the elements last, or `None` when they are last already.
+
+    A mesh variable is laid out as `([time], [layer, ...], element)` in memory. A file may
+    store it otherwise: D-Flow FM writes `(time, face, layer)`. Time comes first in the order given
+    here, and the other axes stay in the order they have.
+
+    Args:
+        rank: The number of axes.
+        element_axis: The axis that runs over the nodes, edges or faces.
+        time_axis: The axis that runs over the time steps, or `None`.
+
+    Returns:
+        tuple[int, ...] | None: For each axis of the result, the axis it is now.
+
+    Examples:
+        - A layered result as D-Flow FM stores it, `(time, face, layer)`:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import elements_last_order
+            >>> order = elements_last_order(3, element_axis=1, time_axis=0)
+            >>> order
+            (0, 2, 1)
+            >>> np.zeros((73, 550, 10)).transpose(order).shape
+            (73, 10, 550)
+
+            ```
+        - Nothing to do for `(time, layer, face)`:
+            ```python
+            >>> from pyramids.netcdf.ugrid.models import elements_last_order
+            >>> elements_last_order(3, element_axis=2, time_axis=0) is None
+            True
+
+            ```
+    """
+    if element_axis == rank - 1:
+        return None
+    first = () if time_axis in (None, element_axis) else (cast("int", time_axis),)
+    others = (axis for axis in range(rank) if axis not in (element_axis, *first))
+    return (*first, *others, element_axis)
+
+
+def order_from_names(
+    dimensions: Sequence[str], element_dimension: str | None
+) -> tuple[int, ...] | None:
+    """The order that puts the elements last, for axes that a file names.
+
+    Args:
+        dimensions: The name of each axis.
+        element_dimension: The name of the axis that runs over the elements, or `None` when the
+            file does not say.
+
+    Returns:
+        tuple[int, ...] | None: As :func:`elements_last_order`. `None` as well when no axis has
+            the name.
+    """
+    axes = [axis for axis, name in enumerate(dimensions) if name == element_dimension]
+    if not axes:
+        return None
+    return elements_last_order(len(dimensions), axes[-1], _time_axis(dimensions))
+
+
 def _default_dimensions(
     name: str, location: str, mesh_name: str, ndim: int
 ) -> tuple[str, ...]:
@@ -619,6 +703,9 @@ class MeshVariable:
     # File this variable was read from, threaded so a single-step / short-range time selection can
     # read only that slab from disk instead of the whole `(n_time, n_elements)` array (issue #982).
     _source_path: str | None = field(default=None, repr=False)
+    #: The order :func:`elements_last_order` gives for the axes as the file at `_source_path` stores
+    #: them, or `None` when the variable has them in that same order.
+    _file_order: tuple[int, ...] | None = field(default=None, repr=False)
 
     @property
     def data(self) -> np.typing.NDArray | None:
@@ -663,10 +750,7 @@ class MeshVariable:
             The 0-based index of the time axis, or `None` if the variable has no time dimension.
         """
         if self.dimensions:
-            for axis, dim in enumerate(self.dimensions):
-                if _names_time(dim):
-                    return axis
-            return None
+            return _time_axis(self.dimensions)
         return 0 if len(self.shape) > 1 else None
 
     @property
@@ -770,7 +854,11 @@ class MeshVariable:
             result = self._data[start] if stop is None else self._data[start:stop]
         elif self._can_window_time(start, stop):
             result = _read_time_slab(
-                cast("str", self._source_path), self.name, start, stop
+                cast("str", self._source_path),
+                self.name,
+                start,
+                stop,
+                self._file_order,
             )
         else:
             data = self.data

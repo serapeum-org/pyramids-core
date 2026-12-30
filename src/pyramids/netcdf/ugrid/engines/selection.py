@@ -1849,11 +1849,10 @@ class _MeshSelection(_MeshEngine):
     def isel_layer(self, index: int | slice | list[int] | np.ndarray) -> MeshDataset:
         """Select along the layer axis by position.
 
-        A layered variable is indexed on its layer axis, whether the file stores
-        `(time, layer, element)` or, as D-Flow FM does, `(time, element, layer)`. An integer
-        collapses that axis (the variable loses its layer dimension); a slice or sequence keeps
-        it, trimmed. Variables with no layer axis are carried through untouched, as the time
-        selectors carry static variables.
+        A layered variable — `(layer, element)`, or `(time, layer, element)` — is indexed
+        on its layer axis. An integer collapses that axis (the variable loses its layer
+        dimension); a slice or sequence keeps it, trimmed. Variables with no layer axis are
+        carried through untouched, as the time selectors carry static variables.
 
         For a **ragged** 3-D mesh (:attr:`volume_topology` set) a `location="volume"`
         variable has no rectangular layer axis to index; the selection is per column instead.

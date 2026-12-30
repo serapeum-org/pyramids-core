@@ -19,7 +19,7 @@ from pyproj import CRS
 
 from pyramids.cli import main as cli_main
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
-from pyramids.netcdf.ugrid.dataset import MeshDataset, _element_dimension_names
+from pyramids.netcdf.ugrid.dataset import MeshDataset, _element_dimensions
 from pyramids.netcdf.ugrid.io import (
     _owned_by_mesh,
     parse_layer_coordinate,
@@ -965,11 +965,13 @@ class TestElementDimensionNames:
                 node_x_var="sigma",
                 node_y_var="sigma",
             )
-            names = _element_dimension_names(rg, topo_info)
+            names = _element_dimensions(rg, topo_info)
         finally:
             del rg
             ds = None
-        assert names == {"layer"}, f"expected the array's dimension name, got {names}"
+        assert names == {"node": "layer"}, (
+            f"expected the array's dimension name, got {names}"
+        )
 
     def test_a_blank_or_unopenable_name_is_skipped_rather_than_raising(self):
         """A topology naming nothing openable yields an empty census, not an error.
@@ -990,11 +992,11 @@ class TestElementDimensionNames:
                 node_y_var="not_an_array",
                 face_x_var=None,
             )
-            names = _element_dimension_names(rg, topo_info)
+            names = _element_dimensions(rg, topo_info)
         finally:
             del rg
             ds = None
-        assert names == set(), f"nothing openable was named, got {names}"
+        assert names == {}, f"nothing openable was named, got {names}"
 
 
 class TestParseLayerCoordinateExclusions:
