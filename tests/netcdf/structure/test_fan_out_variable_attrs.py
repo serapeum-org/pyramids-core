@@ -164,11 +164,17 @@ class TestCarryVariableAttrsGuards:
             packing on every rebuilt variable, which readers would then apply.
         """
         md_array = Mock()
+        md_array.GetDimensions.return_value = []
         monkeypatch.setattr(
             "pyramids.netcdf.netcdf.open_mdarray", lambda *a, **k: md_array
         )
         target = Mock()
-        source = Mock(_variable_attrs={"long_name": "t"}, _scale=None, _offset=None)
+        source = Mock(
+            _variable_attrs={"long_name": "t"},
+            _axis_names=None,
+            _scale=None,
+            _offset=None,
+        )
 
         NetCDFBase._carry_variable_attrs(target, "v", source)
 
@@ -179,7 +185,7 @@ class TestCarryVariableAttrsGuards:
         """A classic-mode container has no root group, so there is nowhere to write."""
         written: list = []
         monkeypatch.setattr(
-            "pyramids.netcdf.netcdf.write_attributes_to_md_array",
+            "pyramids.netcdf.netcdf._apply_md_array_attrs",
             lambda *a, **k: written.append(a),
         )
         target = Mock()
@@ -197,7 +203,7 @@ class TestCarryVariableAttrsGuards:
         written: list = []
         monkeypatch.setattr("pyramids.netcdf.netcdf.open_mdarray", lambda *a, **k: None)
         monkeypatch.setattr(
-            "pyramids.netcdf.netcdf.write_attributes_to_md_array",
+            "pyramids.netcdf.netcdf._apply_md_array_attrs",
             lambda *a, **k: written.append(a),
         )
         target = Mock()

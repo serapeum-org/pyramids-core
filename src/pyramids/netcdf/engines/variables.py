@@ -223,6 +223,7 @@ class _Variables(_Engine["NetCDFBase"]):
             **_source_time_attrs(dataset, band_dim_values),
             **(dim_attrs or {}),
         } or None
+        given = attrs
         band_dim_name, band_dim_values, attrs, band = _resolve_band_metadata(
             dataset, band_dim_name, band_dim_values, attrs
         )
@@ -311,6 +312,9 @@ class _Variables(_Engine["NetCDFBase"]):
 
         # Set variable attributes (RT-7)
         if attrs:
+            if given is None:
+                now = [one.GetName() for one in md_arr.GetDimensions()]
+                attrs = nc._attrs_on_axes(dataset, attrs, now)
             _apply_md_array_attrs(md_arr, attrs)
 
         nc._invalidate_caches()

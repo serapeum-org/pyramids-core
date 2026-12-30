@@ -154,3 +154,144 @@ def test_a_result_in_another_unit_does_not_claim_the_old_one(temperature):
     variable = NetCDF.read_file(temperature).get_variable("t2m")
     for result in (variable * variable, variable > 280):
         assert "units" not in (result._variable_attrs or {})
+
+
+#: `t2m` says `coordinates = "number valid_time latitude longitude expver"`.
+ERA5 = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
+
+
+def _attribute(path, variable: str, name: str) -> str | None:
+    """An attribute of a variable in a file."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    attributes = {
+        one.GetName(): one for one in root.OpenMDArray(variable).GetAttributes()
+    }
+    return attributes[name].Read() if name in attributes else None
+
+
+def _listed(path) -> set[str]:
+    """All the variables in a file."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    return set(root.GetMDArrayNames(["SHOW_ZERO_DIM=YES"]))
+
+
+@pytest.fixture(params=[1, -1], ids=["north first", "south first"])
+def transposed(request, tmp_path) -> Path:
+    """Two variables on `(time, lon, lat)`, whose attributes name their dimensions."""
+    path = tmp_path / "transposed.nc"
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    text = gdal.ExtendedDataType.CreateString()
+    axes = []
+    for name, values, unit in (
+        ("time", [0, 1], "days since 2001-01-01"),
+        ("lon", [1, 2, 3, 4, 5], "degrees_east"),
+        ("lat", [4, 3, 2, 1][:: request.param], "degrees_north"),
+    ):
+        axes.append(root.CreateDimension(name, None, None, len(values)))
+        axis = root.CreateMDArray(name, axes[-1:], number)
+        axis.SetUnit(unit)
+        axis.Write(np.array(values, float))
+    for variable in ("v", "w"):
+        array = root.CreateMDArray(variable, axes, number)
+        for name, value in (
+            ("coordinates", "lat lon"),
+            ("cell_methods", "time: mean lat: maximum (lat of the platform)"),
+            ("long_name", "lat by lon"),
+        ):
+            array.CreateAttribute(name, [], text).Write(value)
+        array.Write(np.arange(40.0).reshape(2, 5, 4))
+    return path
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["in memory", "to a path"])
+@pytest.mark.parametrize("operation", OPERATIONS)
+class TestTheNamesOfTheAxes:
+    """The axes of these results are called `y` and `x`, and so do the attributes (#2138)."""
+
+    def test_coordinates_names_what_is_there(self, operation, streamed, tmp_path):
+        """In the order of the source, with the other names left alone."""
+        path = _written(operation, ERA5, tmp_path, streamed)
+        named = _attribute(path, "t2m", "coordinates")
+        assert named == "number valid_time y x expver"
+        assert set(named.split()) <= _listed(path)
+
+    def test_rows_are_rows(self, operation, streamed, transposed, tmp_path):
+        """Whichever comes first in the source; and prose is no list of names."""
+        path = _written(operation, transposed, tmp_path, streamed)
+        for name in ("v", "w"):
+            methods = _attribute(path, name, "cell_methods")
+            assert _attribute(path, name, "coordinates") == "y x"
+            assert methods.startswith("time: mean y: maximum")
+            assert _attribute(path, name, "long_name") == "lat by lon"
+
+
+def test_a_variable_saved_alone_names_its_axes(tmp_path):
+    """They are called `y` and `x` in its file as well."""
+    NetCDF.read_file(ERA5).get_variable("t2m").to_file(tmp_path / "one.nc")
+    named = _attribute(tmp_path / "one.nc", "t2m", "coordinates")
+    assert named == "number valid_time y x expver"
+
+
+def _axes(path, variable: str) -> list[str]:
+    """What a file calls the rows and the columns of a variable."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    return [one.GetName() for one in root.OpenMDArray(variable).GetDimensions()][-2:]
+
+
+def test_a_variable_that_was_cut_names_its_axes(transposed, tmp_path):
+    """Saved alone after two operations."""
+    variable = NetCDF.read_file(transposed).get_variable("v")
+    variable.crop(bbox=[1.5, 1.5, 4.5, 3.5]).isel(time=0).to_file(tmp_path / "one.nc")
+    named = _attribute(tmp_path / "one.nc", "v", "coordinates")
+    assert named.split() == _axes(tmp_path / "one.nc", "v") == ["y", "x"]
+
+
+def test_so_does_one_that_is_put_into_another_store(transposed, tmp_path):
+    """The store has a `lat` and a `lon`, but of another length."""
+    nc = NetCDF.read_file(transposed)
+    nc.variables.set("cut", nc.get_variable("v").crop(bbox=[1.5, 1.5, 4.5, 3.5]))
+    nc.to_file(tmp_path / "both.nc")
+    for name in ("v", "cut"):
+        named = _attribute(tmp_path / "both.nc", name, "coordinates")
+        assert named.split() == sorted(
+            _axes(tmp_path / "both.nc", name), key=_rows_first
+        )
+    assert _axes(tmp_path / "both.nc", "cut") != _axes(tmp_path / "both.nc", "v")
+
+
+@pytest.mark.parametrize(
+    "member, given", [("resample_variable", 2.0), ("reproject_variable", 3857)]
+)
+def test_so_does_one_that_is_replaced_in_its_store(member, given, transposed, tmp_path):
+    """The other variable keeps the axes of the store, and their names."""
+    nc = NetCDF.read_file(transposed)
+    getattr(nc, member)("v", given)
+    nc.to_file(tmp_path / "both.nc")
+    named = _attribute(tmp_path / "both.nc", "v", "coordinates")
+    assert set(named.split()) == set(_axes(tmp_path / "both.nc", "v"))
+    assert _axes(tmp_path / "both.nc", "v") != _axes(tmp_path / "both.nc", "w")
+    assert _attribute(tmp_path / "both.nc", "w", "coordinates") == "lat lon"
+
+
+def _rows_first(name: str) -> bool:
+    """The order in which the source names its axes."""
+    return name.startswith(("lon", "x"))
+
+
+def test_attributes_that_the_caller_gives_are_not_changed(transposed):
+    """Only the ones that a variable brings are."""
+    nc = NetCDF.read_file(transposed)
+    cut = nc.get_variable("v").crop(bbox=[1.5, 1.5, 4.5, 3.5])
+    nc.variables.set("cut", cut, attrs={"coordinates": "lat lon"})
+    attributes = nc.metadata.variables["cut"].attributes
+    assert attributes["coordinates"] == "lat lon"
+
+
+def test_axes_that_keep_their_names_are_named_as_before(tmp_path):
+    """After saving the store."""
+    nc = NetCDF.read_file(ERA5)
+    nc.to_file(tmp_path / "all.nc")
+    named = _attribute(tmp_path / "all.nc", "t2m", "coordinates")
+    assert named == "number valid_time latitude longitude expver"
