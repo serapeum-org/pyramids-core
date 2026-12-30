@@ -183,13 +183,15 @@ def test_what_it_refuses(source):
     for selection in ({"mask": _frame(_CORNER)}, {"bbox": _CORNER.bounds}):
         with pytest.raises(ValueError, match="contradict"):
             crop(**selection, touch=False, all_touched=True)
+    raster_mask = _raster()
     with pytest.raises(ValueError, match="needs a polygon"):
-        crop(_raster(), all_touched=True)
+        crop(raster_mask, all_touched=True)
 
 
 def test_a_deferred_crop_is_refused_at_once():
     """The mistake is reported by the call, and not by the graph it would have built."""
     steps = [_raster(), _raster()]
     collection = DatasetCollection(steps[0], time_length=2, datasets=steps)
+    mask = _frame(_CORNER)
     with pytest.raises(ValueError, match="contradict"):
-        collection.crop(_frame(_CORNER), touch=False, all_touched=True, compute=False)
+        collection.crop(mask, touch=False, all_touched=True, compute=False)
