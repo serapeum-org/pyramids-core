@@ -1991,7 +1991,9 @@ def _write_md_array_streamed(md_arr: gdal.MDArray, arr: Any) -> None:
         arr: A dask array (streamed block by block) or a NumPy array (written whole).
     """
     if not (hasattr(arr, "dask") and hasattr(arr, "blocks")):
-        md_arr.Write(np.ascontiguousarray(np.asarray(arr)))
+        whole = np.asarray(arr)
+        # `ascontiguousarray` gives a single value a dimension, which its array does not have.
+        md_arr.Write(np.ascontiguousarray(whole).reshape(whole.shape))
         return
     for block_id in np.ndindex(*arr.numblocks):
         block = np.ascontiguousarray(np.asarray(arr.blocks[block_id]))
@@ -2075,7 +2077,8 @@ def _write_data_var(
         # export carrying one either raised or lost it.
         ext = gdal.ExtendedDataType.CreateString()
         md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
-        md_arr.Write(np.asarray(values).astype(str).tolist())
+        # GDAL takes a list, for a single text as well.
+        md_arr.Write(np.atleast_1d(np.asarray(values).astype(str)).tolist())
     else:
         ext = gdal.ExtendedDataType.Create(numpy_to_gdal_dtype(np.dtype(write_dtype)))
         md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
@@ -2395,16 +2398,25 @@ def _build_multidim(
 
     for var_name, var_spec in (aux_vars or {}).items():
         var_dims, var_values, var_attrs, var_encoding = _var_entry(var_spec)
-        _write_data_var(
-            root,
-            gdal_dims,
-            dims,
-            var_name,
-            var_dims,
-            var_values,
-            var_attrs,
-            var_encoding,
-        )
+        try:
+            _write_data_var(
+                root,
+                gdal_dims,
+                dims,
+                var_name,
+                var_dims,
+                var_values,
+                var_attrs,
+                var_encoding,
+            )
+        except (RuntimeError, TypeError, ValueError) as exc:
+            if var_dims:
+                raise
+            # A single value beside the data, such as a flag: no reason to refuse the data.
+            warnings.warn(
+                f"the coordinate {var_name!r} is left out, for it cannot be written: {exc}",
+                stacklevel=_caller_stacklevel(),
+            )
 
     if srs is not None:
         _apply_grid_mapping(srs, data_arrays)
@@ -2476,8 +2488,8 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
     A coordinate that is not also a dimension is passed on as an auxiliary array
     rather than dropped: xarray keeps CF bounds and 2-D curvilinear coordinate
     fields in `coords`, and for a ROMS-style store that pair is the only
-    georeferencing the file has. A rank-0 (scalar) coordinate is the exception
-    and is still skipped -- GDAL's multidim writer cannot take one.
+    georeferencing the file has. So is one without a dimension, unless it holds
+    the CRS, for which GDAL writes a variable of its own.
 
     Args:
         dataset: The source `xarray.Dataset`.
@@ -2507,9 +2519,8 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
     # among `data_vars`. Left out of both it was written nowhere, so
     # `to_xarray()` -> `from_xarray()` silently dropped exactly the arrays the
     # export's CF promotion had just moved into `coords` (round-4 M1).
-    # A rank-0 coordinate stays out: GDAL's numpy write path refuses a 0-d
-    # array ("Illegal numpy array rank 1"), and pyramids' own enumeration drops
-    # 0-dimensional MDArrays anyway, so no `to_xarray` export can carry one in.
+    # One without a dimension is among them, such as the member of an ensemble, or the `time` that
+    # `isel(time=0)` leaves (#2139).
     aux_vars = {
         name: (
             tuple(coord.dims),
@@ -2518,7 +2529,7 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
             dict(coord.encoding),
         )
         for name, coord in dataset.coords.items()
-        if name not in dims and coord.ndim > 0
+        if name not in dims and not (name in skip and coord.ndim == 0)
     }
     data_vars = {
         # `var.data` hands the underlying array through WITHOUT computing it, so a
