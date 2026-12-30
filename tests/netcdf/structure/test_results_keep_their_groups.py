@@ -247,8 +247,8 @@ def test_a_variable_in_a_group_can_be_replaced(grouped, tmp_path):
     }
 
 
-def test_a_variable_with_times_and_levels_stays_in_its_group(tmp_path):
-    """It is taken apart into bands and put together again."""
+def test_variables_with_times_and_levels_stay_in_their_groups(tmp_path):
+    """Each is taken apart into bands and put together again, the first one and a later one."""
     values = np.arange(96.0).reshape(2, 3, 4, 4)
     source = NetCDF.from_array(
         values,
@@ -256,11 +256,14 @@ def test_a_variable_with_times_and_levels_stays_in_its_group(tmp_path):
         variable_name="model/t",
         dims=ExtraDimensions(dims=[("time", [0, 1]), ("level", [10, 20, 30])]),
     )
+    source.variables.set("other/t", source.get_variable("model/t"))
     source.crop(bbox=[1, 1, 3, 3]).to_file(tmp_path / "result.nc")
-    saved = NetCDF.read_file(tmp_path / "result.nc").get_variable("model/t")
-    assert list(saved._band_dim_names) == ["time", "level"]
-    cut = np.asarray(saved.read_array()).reshape(2, 3, 2, 2)
-    np.testing.assert_array_equal(cut, values[:, :, 1:3, 1:3])
+    saved = NetCDF.read_file(tmp_path / "result.nc")
+    assert set(saved.variable_names) == {"model/t", "other/t"}
+    for variable in map(saved.get_variable, saved.variable_names):
+        assert list(variable._band_dim_names) == ["time", "level"]
+        cut = np.asarray(variable.read_array()).reshape(2, 3, 2, 2)
+        np.testing.assert_array_equal(cut, values[:, :, 1:3, 1:3])
 
 
 @pytest.mark.parametrize("direct", [True, False], ids=["to a path", "in memory"])
