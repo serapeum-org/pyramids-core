@@ -21,7 +21,7 @@ classDiagram
       +variable_names
       +n_node / n_face / n_edge
       +bounds · total_bounds · crs · epsg
-      +get_data(name)
+      +get(name)
       +io · spatial · selection · analysis
       +variables · vector · glyph · topology
       +plot(var)
@@ -106,4 +106,4 @@ reprojected = ds.spatial.to_crs(4326)
 | [models](models.md) | Data model classes |
 | [plot](plot.md) | Mesh visualization |
 | [analysis](analysis.md) | Point extraction, random sampling, contouring, histograms |
-| [Method Reference](api-methods.md) | **Complete list of all ~95 public methods and 20 properties** |
+| [Method Reference](api-methods.md) | **Every public method and property of `MeshDataset`, by accessor** |

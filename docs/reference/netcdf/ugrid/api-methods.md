@@ -1,85 +1,47 @@
 # MeshDataset — Complete Method Reference
 
-`MeshDataset` exposes 143 public methods and 24 properties. Many are
-inherited from the `_MeshFacades` mixin and do not appear directly on
-the class definition, making them hard to discover via code search or
-LLM introspection. This page lists **every** public method and property
-grouped by category.
+`MeshDataset` keeps what describes the mesh on the class: how to open or build it, its properties, its attributes
+and how to join several. Everything else is behind an accessor, so a crop is `mesh.spatial.crop(...)` and not
+`mesh.crop(...)`. This page lists every public method and property, by the place it is called from.
 
-> **Source files**: methods marked **(F)** live on `_MeshFacades`
-> (`_facades.py`); those marked **(D)** live directly on `MeshDataset`
-> (`dataset.py`).
+| Accessor | What is there |
+|----------|---------------|
+| [`mesh`](#on-the-dataset) | Opening, building, properties, attributes, joining |
+| [`mesh.variables`](#meshvariables) | The variables, and adding, dropping or renaming one |
+| [`mesh.io`](#meshio) | Files, bytes, zarr, STAC, and conversion to a raster |
+| [`mesh.interop`](#meshinterop) | xarray, pandas, dask and plain dicts |
+| [`mesh.analysis`](#meshanalysis) | Values: arithmetic, gaps, statistics, sampling, comparison |
+| [`mesh.selection`](#meshselection) | Time steps, layers and faces: selecting, reducing, fitting along time |
+| [`mesh.spatial`](#meshspatial) | Cropping, CRS and regridding |
+| [`mesh.terrain`](#meshterrain) | Slope, aspect and hillshade |
+| [`mesh.topology`](#meshtopology) | Boundary, components, masks and shape of the faces |
+| [`mesh.vector`](#meshvector) | Tables, polygons, contours and flow paths |
+| [`mesh.glyph`](#meshglyph) | Plots, animations and images |
 
----
-
-## Properties
-
-| Property | Source | Description |
-|----------|--------|-------------|
-| `mesh` | **(D)** | The `Mesh2d` topology object |
-| `mesh_name` | **(D)** | Name of the mesh topology variable |
-| `variable_names` | **(D)** | Names of all data variables |
-| `crs` | **(D)** | CRS as `pyproj.CRS`, or `None` |
-| `layer_coordinate` | **(D)** | Vertical coordinate of a uniform-layer 3-D mesh, or `None` |
-| `epsg` | **(D)** | EPSG code of the CRS, or `None` |
-| `crs_wkt` | **(D)** | CRS as WKT string, or `None` |
-| `bounds` | **(D)** | Bounding box as a one-row `GeoDataFrame` polygon |
-| `total_bounds` | **(D)** | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
-| `top_left_corner` | **(D)** | North-west corner `[minx, maxy]` |
-| `file_name` | **(D)** | The file the mesh was read from, or `None` if built in memory or joined from several |
-| `nbytes` | **(D)** | Size of the data variables in bytes, without reading them |
-| `dimension_names` | **(D)** | Names of the dimensions the data variables span, or `None` |
-| `dimension_sizes` | **(D)** | Length of each of those dimensions |
-| `coords` | **(D)** | `{name: values}` for the dimensions that carry a coordinate |
-| `global_attributes` | **(D)** | File-level NetCDF attributes dict |
-| `cf_history` | **(D)** | The recorded processing steps, one per line, or `""` |
-| `n_node` | **(D)** | Number of mesh nodes |
-| `n_face` | **(D)** | Number of mesh faces |
-| `n_edge` | **(D)** | Number of mesh edges |
-| `variables` | **(D)** | Read-only `{name: MeshVariable}` mapping that also carries the editing verbs |
-| `data_vars` | **(D)** | *Deprecated* — copy of the `{name: MeshVariable}` mapping; use `variables` |
-| `metadata` | **(D)** | Full metadata summary (`MeshMetadata`) |
-| `time_stamp` | **(D)** | Time stamps: dates, or plain numbers if the axis names none; `None` without one |
-| `time_values` | **(D)** | Deprecated alias for `time_stamp` |
-| `volume_topology` | **(D)** | Ragged vertical layering, or `None` |
-| `n_volume` | **(D)** | Total number of 3-D volumes, or `None` |
-| `n_layer` | **(D)** | Number of vertical layers, or `None` |
-| `n_layer_interface` | **(D)** | Number of layer interfaces, or `None` |
-| `layer_values` | **(D)** | Layer coordinate values, or `None` |
+A method leaves the mesh as it was, unless its description says "in place".
 
 ---
 
-## I/O & Constructors
+## On the dataset
 
-| Method | Source | Description |
-|--------|--------|-------------|
-| `open_mfdataset(paths, chunks, driver, mesh_name, sort)` | **(D)** | Many files on one topology, stacked on time |
-| `to_dask_dataframe(variables, dropna, npartitions)` | **(D)** | The lazy sibling of `to_dataframe` |
-| `read_file(path, mesh_name, driver, lazy)` | **(D)** cls | Open a UGRID/2DM/Selafin/DFSU/XMDF file |
-| `from_arrays(node_x, node_y, fnc, ...)` | **(D)** cls | Create from numpy arrays |
-| `from_structured(dataset, band_names, ...)` | **(D)** cls | Build a mesh from a raster Dataset |
-| `from_geodataframe(gdf, mesh_name)` | **(D)** cls | Build from polygon GeoDataFrame |
-| `from_xarray(ds)` | **(D)** cls | Read from xarray.Dataset in UGRID-CF |
-| `from_zarr(store, **kwargs)` | **(D)** cls | Read from a zarr store |
-| `from_bytes(data, suffix)` | **(D)** cls | Read from in-memory buffer |
-| `read_all(path, driver)` | **(D)** cls | Read every topology in a file |
-| `mesh_names(path, driver)` | **(D)** static | List topology names in a file |
-| `to_file(path, driver, **options)` | **(D)** | Write to file |
-| `to_bytes()` | **(D)** | Serialize to in-memory NetCDF bytes |
-| `to_dataset(variable_name, cell_size, ...)` | **(D)** | Rasterize to regular-grid `Dataset` |
-| `to_geodataframe(variable_name, location, *, geometry, dropna, mask, touch, crs)` | **(D)** | One row per element |
-| `to_stac_item(item_id, asset_href, ..., footprint, variable_name)` | **(D)** | Describe the mesh as a STAC Item |
-| `to_feature_collection(variable_name, loc)` | **(D)** | Convert to pyramids FeatureCollection |
-| `to_dataframe(...)` | **(D)** | Convert to pandas DataFrame |
-| `to_xarray()` | **(F)** | Export as xarray.Dataset (UGRID-CF) |
-| `to_zarr(store, **kwargs)` | **(F)** | Write to zarr store via xarray |
-| `io.to_kerchunk(output_path, ...)` | `mesh.io` | Index the source file in a kerchunk JSON manifest |
-| `io.combine_kerchunk(paths, output_path, ...)` | `mesh.io` | One manifest over many files on one topology |
-| `refresh_metadata(open_options)` | **(D)** | Read the metadata again from the source file |
-| `get_dimension_values(name)` | **(D)** | Coordinate values of a time or layer dimension, or `None` |
-| `attach_data(path, driver, lazy)` | **(D)** | Attach variables from a results file |
-| `copy()` | **(D)** | Deep copy the dataset |
-| `info(buf, drivers)` | **(D)** | Print human-readable summary |
+### Open and build
+
+| Method | Description |
+|--------|-------------|
+| `MeshDataset.read_file(path, mesh_name, driver, lazy, **options)` | Open a UGRID/2DM/Selafin/DFSU/XMDF file |
+| `MeshDataset.read_all(path, driver, lazy, **options)` | Read every topology in a file |
+| `MeshDataset.mesh_names(path, driver)` | Names of the topologies in a file |
+| `MeshDataset.open_mfdataset(paths, *, chunks, driver, mesh_name, ...)` | Many files on one topology, stacked on time |
+| `MeshDataset.from_bytes(data, *, suffix)` | Read from an in-memory buffer |
+| `MeshDataset.from_zarr(store, **kwargs)` | Read from a zarr store |
+| `MeshDataset.from_xarray(ds)` | Read from an `xarray.Dataset` in the UGRID-CF encoding |
+| `MeshDataset.from_dict(payload)` | Rebuild a mesh from what `mesh.interop.to_dict` returns |
+| `MeshDataset.from_arrays(node_x, node_y, face_node_connectivity, data, ...)` | Create from numpy arrays |
+| `MeshDataset.from_mesh1d(node_x, node_y, ...)` | Create a dataset on a 1-D topology from numpy arrays |
+| `MeshDataset.from_structured(dataset, band_names, mesh_name)` | Build a mesh from a raster, one face per cell |
+| `MeshDataset.from_geodataframe(gdf, mesh_name)` | Build a mesh from polygons, one face each |
+| `MeshDataset.combine_partitions(partitions, *, owner, ...)` | Stitch MPI-partitioned meshes into one global mesh |
+| `mesh.copy()` | Deep copy |
 
 `open_mfdataset(..., chunks=...)` forwards to the compute backend instead of reading eagerly.
 It needs a `pyramids-lazy` that provides `open_mesh_mfdataset`, and raises a branded error naming
@@ -87,200 +49,57 @@ the upgrade when the installed one does not. `chunks=None` (the default) is
 the eager read and needs no backend. `sort=` is forwarded to the backend and means the same on
 both paths.
 
----
+### Properties
 
-## CRS Management
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `set_crs(crs, epsg)` | **(D)** | Assign a CRS without reprojecting |
-| `to_crs(crs, *, to_epsg)` | **(D)** | Reproject all node coordinates; `to_epsg` deprecated, use `crs` |
-
----
-
-## Variable Management
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `mesh[name]` / `get(name, default)` | **(D)** | Get a variable by name (`get_data` is a deprecated alias) |
-| `with_variable(name, data, location, nodata)` | **(D)** | Return new ds with variable added/replaced |
-| `drop_variables(names)` | **(D)** | Return new ds without named variable(s) |
-| `rename_variable(old, new)` | **(D)** | Return new ds with variable renamed |
-| `set_global_attribute(name, value)` | **(D)** | Return new ds with attribute added |
-| `delete_global_attribute(name)` | **(D)** | Return new ds without an attribute |
-| `active_mask(variable_name)` | **(D)** | Per-element active mask, or `None` |
-| `masked_values(variable_name)` | **(D)** | Values with nodata + active mask → NaN |
-
----
-
-## Mapping Interface
-
-`MeshDataset` implements the read-only `Mapping` protocol:
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `keys()` | **(D)** | Variable names |
-| `values()` | **(D)** | Variable objects |
-| `items()` | **(D)** | `(name, variable)` pairs |
-| `get(key, default)` | **(D)** | Variable by key, or default |
-| `ds["depth"]` | **(D)** | `__getitem__` |
-| `"depth" in ds` | **(D)** | `__contains__` |
-| `len(ds)` | **(D)** | `__len__` — number of variables |
-| `for name in ds` | **(D)** | `__iter__` — iterate variable names |
-
----
-
-## Array / Value Operations
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `fillna(value, variable_name)` | **(F)** | Replace missing values |
-| `isnull(variable_name)` | **(F)** | Boolean mask — `True` where missing |
-| `notnull(variable_name)` | **(F)** | Boolean mask — `True` where valid |
-| `clip(min, max, variable_name)` | **(F)** | Clamp values to `[min, max]` |
-| `clip_values(lower, upper, variable_name)` | **(F)** | *Deprecated* — clamp values; use `clip` |
-| `round(decimals, variable_name)` | **(F)** | Round to N decimal places |
-| `astype(dtype, variable_name, *, no_data_value)` | **(F)** | Cast variable to a different dtype |
-| `isin(test_elements, variable_name)` | **(F)** | Boolean mask for set membership |
-| `where(cond, other, variable_name, *, drop)` | **(F)** | Keep the selected elements, mask or drop the rest |
-| `apply(func, variable_name)` | **(F)** | Apply a function elementwise, keeping the shape |
-| `combine(other, func, *, variable_name, no_data_value)` | **(F)** | Combine a variable of two meshes |
-| `calc(expr, *others, variable_name, dtype)` | **(F)** | Evaluate a string expression over several meshes |
-| `fill_domain(value, variable_name)` | **(F)** | Set every element that holds data to one value |
-| `normalize(variable_name)` | **(F)** | Values rescaled to 0–1, as an array |
-| `percentile_stretch(lower, upper, *, variable_name)` | **(F)** | Rescale so two percentiles become 0 and 1 |
-| `match_histogram(reference, *, variable_name, ...)` | **(F)** | Match another variable's distribution |
-| `extract(variable_name=..., exclude_value=...)` | **(F)** | Every value a variable holds, without its gaps |
-| `convert_units(target, variable_name)` | **(D)** | Convert values to target units (shared affine table) |
-
----
-
-## Dataset Comparison
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `equals(other)` | **(D)** | Value-equal (same non-missing values) |
-| `identical(other)` | **(D)** | Strict (dtype, nodata, CRS, topology) |
-
----
-
-## Domain Metrics
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `footprint(variable_name, exclude_values)` | **(F)** | Outlines of the faces that hold data, as a table |
-| `data_extent(variable_name)` | **(F)** | Bounding box of the faces that hold data |
-| `domain_area(variable_name, *, unit, time_index)` | **(F)** | Area of the mesh, or of a variable's data |
-| `count_domain_cells(variable_name, *, time_index)` | **(F)** | Number of faces, or of those that hold data |
-
----
-
-## Spatial Operations
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `slope(units, variable_name)` | **(F)** | Per-face slope of a mesh DEM, degrees or radians |
-| `aspect(variable_name)` | **(F)** | Per-face aspect, degrees clockwise from north |
-| `hillshade(azimuth, altitude, variable_name)` | **(F)** | Shaded relief in 0–255 |
-| `crop(mask, touch, bbox, variable_name)` | **(D)** | Crop to polygon or bbox |
-| `subset(variable, *, time, bbox, crs, densify)` | **(D)** | One variable over some steps and a box |
-| `same_grid(other, *, compare_crs)` | **(D)** | Whether two meshes can be combined face by face |
-| `wrap_longitude()` | **(D)** | Move a 0/360 mesh to -180/180, keeping every face |
-| `sample_random(n, variable_name, seed)` | **(F)** | Draw N random spatial samples |
-| `sample(variable_name, x, y, *, points, method, ...)` | **(D)** | Values at points, given as x/y or a table |
-| `sample_line(line, variable_name)` | **(F)** | Sample along a line geometry |
-| `burn(geometry, value, name, fill, ...)` | **(F)** | Burn vector geometry onto faces |
-
----
-
-## Graph & Morphology
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `cluster(lower_bound, upper_bound, variable_name)` | **(F)** | Label connected faces whose values fall in a range |
-| `connected_components()` | **(F)** | Label connected face components |
-| `exterior_edges()` | **(F)** | Boundary edge indices |
-| `exterior_faces()` | **(F)** | Face indices touching the boundary |
-| `bounding_polygon()` | **(F)** | Mesh footprint as dissolved polygon |
-| `circumcenters()` | **(F)** | Circumcentre of each face (triangles) |
-| `aspect_ratios()` | **(F)** | Quality of each face, 1.0 being best (triangles) |
-| `voronoi()` | **(F)** | Voronoi tessellation (mesh dual) |
-| `sparse_adjacency(kind)` | **(F)** | Adjacency as a scipy sparse matrix |
-| `binary_dilation(variable_name, ...)` | **(F)** | Grow a boolean face mask |
-| `binary_erosion(variable_name, ...)` | **(F)** | Shrink a boolean face mask |
-| `proximity(target_faces, *, variable_name, ...)` | **(F)** | Distance to the nearest target, in faces or on the ground |
-| `sieve(threshold, variable_name, *, method, mask)` | **(F)** | Blank small regions, or merge small patches |
-
----
-
-## Interpolation & Regridding
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `to_location(location, variable_name)` | **(F)** | Remap variable to another mesh facet |
-| `fill_na_spatial(variable_name, max_dist)` | **(F)** | Fill gaps from nearest valid element |
-| `laplace_interpolate(variable_name, ...)` | **(F)** | Fill gaps via Laplace's equation |
-| `rasterize_like(reference, variable_name, ...)` | **(F)** | Interpolate onto an existing raster grid |
-| `interp_time(new_times, method, bounds)` | **(F)** | Interpolate temporal variables |
-| `regrid(target, method, variable_name)` | **(F)** | Regrid onto another mesh |
-
----
-
-## Vectorization
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `polygonize(variable_name, decimals)` | **(F)** | Dissolve faces of equal value → polygons |
-| `contour(fixed_levels, variable_name, *, interval, ...)` | **(F)** | Iso-lines, or filled bands between them |
-| `trace_streamlines(u, v, *, seeds, duration, ...)` | **(F)** | Paths through a steady flow |
-| `trace_particles(u, v, times, *, seeds, duration, ...)` | **(F)** | Paths through a flow that changes in time |
-
----
-
-## Plotting
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `plot(variable_name, ax, cmap, title, ...)` | **(D)** | Plot mesh data via cleopatra |
-| `plot_outline(ax, **kwargs)` | **(D)** | Plot mesh wireframe |
-| `plot_histogram(bins, variable_name, ...)` | **(F)** | Histogram of a variable's values |
-| `plot_vector_field(u, v, kind, thin, ...)` | **(D)** | Quiver / barbs field from two components |
-| `animate(variable_name, interval, **kwargs)` | **(D)** | Animate a temporal variable over its time axis |
-| `to_image(variable_name, cell_size, cmap, method)` | **(D)** | Rasterise and colour-map to a PIL image |
-
----
-
-## Statistics & Analysis
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `get_histogram(bins, *, variable_name=..., min_value=..., max_value=...)` | **(F)** | Histogram counts and bin edges |
-| `focal_mean(rings, variable_name)` | **(F)** | Mean over each face's k-ring neighbourhood |
-| `focal_std(rings, variable_name)` | **(F)** | Standard deviation over the same neighbourhood |
-| `focal_apply(func, rings, variable_name)` | **(F)** | Arbitrary aggregation over the same neighbourhood |
-| `summary(variables, metrics, skipna, ddof)` | **(D)** | Per-variable summary table |
-| `weighted(variable_name, *, how, time_index, skipna, q)` | **(D)** | Area-weighted statistic |
-| `zonal_stats(zones, variable_name, stats, ...)` | **(D)** | Aggregate within polygon zones |
-
----
-
-## Temporal Operations
+| Property | Description |
+|--------|-------------|
+| `mesh.mesh` | The topology: a `Mesh2d`, or a `Mesh1d` for a 1-D mesh |
+| `mesh.mesh_name` | Name of the mesh topology variable |
+| `mesh.n_node` | Number of mesh nodes |
+| `mesh.n_face` | Number of mesh faces |
+| `mesh.n_edge` | Number of mesh edges |
+| `mesh.variable_names` | Names of all data variables |
+| `mesh.coordinate_names` | The variables marked as CF auxiliary coordinates |
+| `mesh.file_name` | The file the mesh was read from, or `None` if built in memory or joined from several |
+| `mesh.nbytes` | Size of the data variables in bytes, without reading them |
+| `mesh.metadata` | Full metadata summary (`MeshMetadata`) |
+| `mesh.global_attributes` | File-level NetCDF attributes dict |
+| `mesh.cf_history` | The recorded processing steps, one per line, or `""` |
+| `mesh.crs` | CRS as `pyproj.CRS`, or `None` |
+| `mesh.epsg` | EPSG code of the CRS, or `None` |
+| `mesh.crs_wkt` | CRS as WKT string, or `None` |
+| `mesh.bounds` | Bounding box as a one-row `GeoDataFrame` polygon |
+| `mesh.total_bounds` | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
+| `mesh.top_left_corner` | North-west corner `[minx, maxy]` |
+| `mesh.dimension_names` | Names of the dimensions the data variables span, or `None` |
+| `mesh.dimension_sizes` | Length of each of those dimensions |
+| `mesh.coords` | `{name: values}` for the dimensions that carry a coordinate |
+| `mesh.time_stamp` | Time stamps: dates, or plain numbers if the axis names none; `None` without one |
+| `mesh.layer_coordinate` | Vertical coordinate of a uniform-layer 3-D mesh, or `None` |
+| `mesh.layer_values` | Layer coordinate values, or `None` |
+| `mesh.n_layer` | Number of vertical layers, or `None` |
+| `mesh.n_layer_interface` | Number of layer interfaces, or `None` |
+| `mesh.volume_topology` | Ragged vertical layering, or `None` |
+| `mesh.n_volume` | Total number of 3-D volumes, or `None` |
+| `mesh.groups` | Named sets of nodes, faces or edges, by name; `{}` without any |
+| `mesh.boundary_node_strings` | The boundary node-strings that the file declares, in order; `()` without any |
+| `mesh.network` | The `network1d` branch layer that a 1-D mesh refers to, or `None` |
 
 !!! warning "Behaviour change: `time_stamp` carries decoded dates"
 
     For a file whose time variable declares CF `units` (`"<interval> since <origin>"`),
-    `time_stamp` and `to_dataframe()["time"]` return **decoded stamps** — `numpy.datetime64`
+    `time_stamp` and `interop.to_dataframe()["time"]` return **decoded stamps** — `numpy.datetime64`
     for the Gregorian calendar family, `cftime` objects for a model calendar such as
     `360_day`. They previously returned positional integers for those files.
 
     ```python
     # before
-    ds.time_stamp             # [0, 1]
+    mesh.time_stamp             # [0, 1]
     # after
-    ds.time_stamp             # [datetime64('2001-05-05T00:00:05'), ...]
+    mesh.time_stamp             # [datetime64('2001-05-05T00:00:05'), ...]
     ```
 
-    Code that treated the values as integers (`ds.time_stamp[0] + 1`, or comparing against
+    Code that treated the values as integers (`mesh.time_stamp[0] + 1`, or comparing against
     `0`) needs updating. A file whose time carries **no** CF time units reports its stored
     numbers, and one with no time coordinate at all still reports positional indices.
 
@@ -290,77 +109,359 @@ both paths.
     values are the fix. The note is here because the element type nevertheless changes for
     files that already carried CF units.
 
+### Variables, attributes and summaries
 
-| Method | Source | Description |
-|--------|--------|-------------|
-| `polyfit(deg, variable_name)` | **(D)** | Per-element polynomial fit along time (trend map) |
-| `curvefit(func, p0, variable_name, *, bounds, full)` | **(D)** | Per-element fit of an arbitrary model along time |
-| `differentiate(variable_name)` | **(D)** | Derivative along time, honouring the coordinate spacing |
-| `integrate(variable_name)` | **(D)** | Definite integral along time (consumes the axis) |
-| `cumulative_integrate(variable_name)` | **(D)** | Running integral along time (keeps the axis) |
-| `rank(variable_name, pct)` | **(D)** | Rank each element's values along time, ties averaged |
-| `coarsen(window, how, variable_name, *, boundary, skipna, q)` | **(D)** | Block-aggregate time |
-| `interp_like(other, method)` | **(D)** | Interpolate onto another dataset's time stamps |
-| `convert_calendar(calendar, align_on)` | **(D)** | Restamp the time axis onto another CF calendar |
-| `interp_calendar(target)` | **(D)** | Interpolate onto another dataset's stamps across calendars |
-| `sel_time(index)` | **(D)** | Select a single time step |
-| `sel_time_range(start, stop)` | **(D)** | Select a time range |
-| `reduce(how, skipna, q, groupby)` | **(D)** | Reduce time dimension (the mean by default) |
-| `resample(freq, how, skipna, q)` | **(D)** | Bin time axis by calendar and reduce (`mesh.selection`) |
-| `groupby_bins(bins, how, right, include_lowest, ...)` | **(D)** | Bin time axis by stamp and reduce |
-| `mean(skipna)` | **(D)** | Mean over time |
-| `sum(skipna)` | **(D)** | Sum over time |
-| `min(skipna)` | **(D)** | Minimum over time |
-| `max(skipna)` | **(D)** | Maximum over time |
-| `std(skipna)` | **(D)** | Std-dev over time |
-| `var(skipna)` | **(D)** | Variance over time |
-| `cumsum(*, skipna)` | **(D)** | Cumulative sum along time |
-| `cumprod(*, skipna)` | **(D)** | Cumulative product along time |
-| `shift(periods, *, fill_value)` | **(D)** | Shift along time; vacated steps take `fill_value` (NaN by default) |
-| `ffill(limit, dim)` | **(D)** | Forward-fill gaps |
-| `bfill(limit, dim)` | **(D)** | Back-fill gaps |
-| `interpolate_na(method, limit, ...)` | **(D)** | Fill time gaps by interpolation |
-| `rolling(window, how, center, ...)` | **(D)** | Rolling-window reduction |
-| `diff(n, *, label)` | **(D)** | Discrete difference along time; `label` picks the stamped edge |
-| `head(n)` | **(D)** | Keep first N time steps |
-| `tail(n)` | **(D)** | Keep last N time steps |
-| `thin(step)` | **(D)** | Keep every step-th time step |
-| `squeeze()` | **(D)** | Drop time dim when length 1 |
-| `argmin(*, skipna)` | **(D)** | Time index of each element's min |
-| `argmax(*, skipna)` | **(D)** | Time index of each element's max |
-| `idxmin(*, skipna)` | **(D)** | Time coordinate of each element's min |
-| `idxmax(*, skipna)` | **(D)** | Time coordinate of each element's max |
-| `dropna(how, thresh, dim)` | **(D)** | Drop time steps without enough valid cells |
-| `drop_duplicates(*, keep)` | **(D)** | Keep `first`/`last` of each distinct time coord, or drop repeats |
-| `sortby(*, ascending)` | **(D)** | Sort time steps by coordinate value, ascending or descending |
+A `MeshDataset` reads like a mapping of its variables: `mesh["depth"]`, `"depth" in mesh`, `len(mesh)` and
+`for name in mesh` work too.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.keys()` | Names of the variables |
+| `mesh.values()` | The variables |
+| `mesh.items()` | `(name, variable)` pairs |
+| `mesh.get(key, default)` | The variable, or `default` when there is none |
+| `mesh.get_dimension_values(name)` | Coordinate values of a time or layer dimension, or `None` |
+| `mesh.set_global_attribute(name, value)` | Return a new dataset with the attribute set |
+| `mesh.delete_global_attribute(name)` | Return a new dataset without the attribute |
+| `mesh.convert_units(target, variable_name)` | Convert values to target units (shared affine table) |
+| `mesh.refresh_metadata(open_options)` | Read the metadata again from the source file |
+| `mesh.info(buf, drivers)` | Print human-readable summary |
+| `mesh.summary(variables, *, metrics, skipna, ddof)` | Per-variable summary table |
+| `mesh.plot(*args, **kwargs)` | Plot a variable; the same as `mesh.glyph.plot` |
+
+### Drop time steps
+
+| Method | Description |
+|--------|-------------|
+| `mesh.drop_isel(indices)` | Drop time steps by position |
+| `mesh.drop_sel(values)` | Drop time steps by coordinate value |
+| `mesh.drop_duplicates(*, keep)` | Keep `first`/`last` of each distinct time stamp, or drop repeats |
+
+### Join
+
+| Method | Description |
+|--------|-------------|
+| `mesh.concat(others)` | Concatenate datasets on the same mesh along time |
+| `mesh.merge(others, *, compat)` | Merge the variables of datasets on the same mesh |
 
 ---
 
-## Selection & Indexing
+## `mesh.variables`
 
-| Method | Source | Description |
-|--------|--------|-------------|
-| `isel(time, element)` | **(D)** | Select by position |
-| `sel(time, method, tolerance)` | **(D)** | Select by coordinate value |
-| `drop_isel(indices)` | **(D)** | Drop time steps at positions |
-| `drop_sel(values)` | **(D)** | Drop time steps by coordinate value |
+A read-only `{name: MeshVariable}` mapping. The methods that change something return a new dataset.
 
----
-
-## Layer Operations (3-D Meshes)
-
-| Method | Source | Description |
-|--------|--------|-------------|
-| `isel_layer(index)` | **(D)** | Select along layer axis by position |
-| `sel_layer(value)` | **(D)** | Select along layer axis by value |
-| `collapse_layer(layer, location)` | **(D)** | Collapse 3-D → 2-D field |
+| Method | Description |
+|--------|-------------|
+| `mesh.variables.get(key, default)` | The variable, or `default` when there is none |
+| `mesh.variables.keys()` | Names of the variables |
+| `mesh.variables.values()` | The variables |
+| `mesh.variables.items()` | `(name, variable)` pairs |
+| `mesh.variables.with_variable(name, data, *, location, nodata)` | Add or replace a variable |
+| `mesh.variables.drop_variables(names)` | Drop one or more variables |
+| `mesh.variables.rename_variable(old, new)` | Rename a variable |
+| `mesh.variables.attach_data(path, driver, lazy)` | Add the variables of a results file |
 
 ---
 
-## Joining
+## `mesh.io`
 
-| Method | Source | Description |
-|--------|--------|-------------|
-| `concat(others)` | **(D)** | Concatenate along time axis |
-| `merge(others, compat)` | **(D)** | Merge variables from same-topology ds |
-| `combine_partitions(partitions, ...)` | **(D)** | Stitch MPI-partitioned meshes into one global mesh |
+Files and formats, and the way from a mesh to a raster and back.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.io.to_file(path, driver, *, network, **options)` | Write to file |
+| `mesh.io.to_bytes()` | Serialize to in-memory NetCDF bytes |
+| `mesh.io.to_zarr(store, **kwargs)` | Write to a zarr store, through xarray |
+| `mesh.io.to_kerchunk(output_path, *, inline_threshold, ...)` | Index the source file in a kerchunk JSON manifest |
+| `mesh.io.combine_kerchunk(paths, output_path, *, concat_dims, ...)` | One manifest over many files on one topology |
+| `mesh.io.to_stac_item(item_id, *, asset_href, datetime, start_datetime, ...)` | Describe the mesh as a STAC Item |
+| `mesh.io.to_xyz(variable)` | Table of each element's centre and value, a row per element and time step |
+| `mesh.io.write_array(variable, array)` | Replace the values of a variable in place |
+| `mesh.io.to_dataset(variable_name, cell_size, method, bounds, epsg, nodata)` | Rasterize to regular-grid `Dataset` |
+| `mesh.io.rasterize_like(reference, variable_name, ...)` | Interpolate a variable onto the grid of an existing raster |
+| `mesh.io.burn(geometry, value, *, name, fill, all_touched)` | Burn vector geometry onto faces |
+
+---
+
+## `mesh.interop`
+
+Other libraries' containers.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.interop.to_xarray()` | Convert to an `xarray.Dataset` in the UGRID-CF encoding |
+| `mesh.interop.to_dataframe(variables, *, dropna)` | Table of the values, a row per element and time step |
+| `mesh.interop.to_dask_dataframe(variables, *, dropna, npartitions)` | The lazy sibling of `to_dataframe` |
+| `mesh.interop.to_dict(*, data)` | Structure and values as a nested dict |
+
+---
+
+## `mesh.analysis`
+
+Work on the values of a variable. `variable_name` may be left out when the mesh has one variable.
+
+### Values
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.apply(func, variable_name)` | Apply a function elementwise, keeping the shape |
+| `mesh.analysis.calc(expr, *others, variable_name, dtype)` | Evaluate a string expression over several meshes |
+| `mesh.analysis.combine(other, func, *, variable_name, no_data_value)` | Combine a variable of two meshes |
+| `mesh.analysis.where(cond, other, variable_name, *, drop)` | Keep the selected elements, mask or drop the rest |
+| `mesh.analysis.clip(min, max, variable_name, bound_names)` | Clamp values to `[min, max]` |
+| `mesh.analysis.round(decimals, variable_name)` | Round to N decimal places |
+| `mesh.analysis.astype(dtype, variable_name, *, no_data_value)` | Cast variable to a different dtype |
+| `mesh.analysis.isin(test_elements, variable_name)` | Boolean mask for set membership |
+| `mesh.analysis.fill_domain(value, variable_name)` | Set every element that holds data to one value |
+| `mesh.analysis.normalize(variable_name)` | Values rescaled to 0–1, as an array |
+| `mesh.analysis.percentile_stretch(lower, upper, *, variable_name)` | Rescale so two percentiles become 0 and 1 |
+| `mesh.analysis.match_histogram(reference, *, variable_name, ...)` | Match another variable's distribution |
+| `mesh.analysis.to_location(location, variable_name)` | Remap a variable to the nodes, edges or faces |
+
+### Gaps
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.isnull(variable_name)` | Boolean mask — `True` where missing |
+| `mesh.analysis.notnull(variable_name)` | Boolean mask — `True` where valid |
+| `mesh.analysis.fillna(value, variable_name)` | Replace missing values |
+| `mesh.analysis.fill_na_spatial(variable_name, *, max_distance)` | Fill gaps from nearest valid element |
+| `mesh.analysis.laplace_interpolate(variable_name, *, use_weights, direct_solve)` | Fill gaps via Laplace's equation |
+| `mesh.analysis.masked_values(variable_name)` | Values with NaN where they are missing or the element is inactive |
+
+### Statistics
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.stats()` | Min, max, mean and standard deviation of each variable |
+| `mesh.analysis.get_histogram(bins, value_range, variable_name, *, min_value, ...)` | Histogram counts and bin edges |
+| `mesh.analysis.zonal_stats(zones, *, variable_name, stats, weighted, time_index)` | Aggregate within polygon zones |
+| `mesh.analysis.focal_mean(rings, variable_name, reach)` | Mean over each face's k-ring neighbourhood |
+| `mesh.analysis.focal_std(rings, variable_name, reach)` | Standard deviation over the same neighbourhood |
+| `mesh.analysis.focal_apply(func, rings, variable_name, reach)` | Arbitrary aggregation over the same neighbourhood |
+| `mesh.analysis.mean(*, skipna)` | Mean over time |
+| `mesh.analysis.sum(*, skipna)` | Sum over time |
+| `mesh.analysis.min(*, skipna)` | Minimum over time |
+| `mesh.analysis.max(*, skipna)` | Maximum over time |
+| `mesh.analysis.std(*, skipna)` | Std-dev over time |
+| `mesh.analysis.var(*, skipna)` | Variance over time |
+
+### Sampling
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.extract(x, y, ...)` | Every value of a variable, without its gaps; for points use `sample` |
+| `mesh.analysis.extract_series(features, ...)` | Time series of a variable at each feature, as a `SamplingDataset` |
+| `mesh.analysis.sample(variable_name, x, y, *, points, method, ...)` | Values at points, given as x/y or a table |
+| `mesh.analysis.sample_line(line, variable_name)` | Sample along a line geometry |
+| `mesh.analysis.sample_random(n, variable_name, seed)` | Draw N random spatial samples |
+
+### Domain and distance
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.footprint(variable_name, exclude_values)` | Outlines of the faces that hold data, as a table |
+| `mesh.analysis.data_extent(variable_name)` | Bounding box of the faces that hold data |
+| `mesh.analysis.domain_area(variable_name, *, unit, time_index)` | Area of the mesh, or of a variable's data |
+| `mesh.analysis.count_domain_cells(variable_name, *, time_index)` | Number of faces, or of those that hold data |
+| `mesh.analysis.proximity(target_faces, ...)` | Distance to the nearest target, in faces or on the ground |
+| `mesh.analysis.sieve(threshold, variable_name, *, method, mask)` | Blank small regions, or merge small patches |
+
+### Comparison
+
+| Method | Description |
+|--------|-------------|
+| `mesh.analysis.equals(other)` | Same mesh and same values |
+| `mesh.analysis.identical(other)` | Also the same types, no-data values, CRS and attributes |
+| `mesh.analysis.broadcast_equals(other)` | Same values once axes of length 1 are stretched |
+
+---
+
+## `mesh.selection`
+
+Work along time, and the choice of layers and faces.
+
+### Select
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.isel(time, *, element)` | Select by position |
+| `mesh.selection.sel(time, *, method, tolerance)` | Select time steps by coordinate value |
+| `mesh.selection.subset(variable, *, time, bbox, crs, densify)` | One variable over some steps and a box |
+| `mesh.selection.head(n)` | Keep first N time steps |
+| `mesh.selection.tail(n)` | Keep last N time steps |
+| `mesh.selection.thin(step)` | Keep every step-th time step |
+| `mesh.selection.squeeze()` | Drop time dim when length 1 |
+| `mesh.selection.sortby(*, ascending)` | Sort time steps by coordinate value, ascending or descending |
+| `mesh.selection.isel_layer(index)` | Select along layer axis by position |
+| `mesh.selection.sel_layer(value)` | Select along layer axis by value |
+| `mesh.selection.collapse_layer(layer, *, location)` | Reduce a 3-D mesh to a 2-D field |
+
+### Reduce and aggregate
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.reduce(how, *, skipna, ...)` | Reduce the time dimension, whole or in groups (the mean by default) |
+| `mesh.selection.resample(freq, how, *, skipna, q)` | Bin the time axis by calendar and reduce |
+| `mesh.selection.groupby_bins(bins, how, right, include_lowest, skipna, q)` | Bin the time axis by stamp and reduce |
+| `mesh.selection.coarsen(window, how, variable_name, *, boundary, skipna, q)` | Block-aggregate time |
+| `mesh.selection.rolling(window, how, *, center, min_periods, q, dim)` | Rolling-window reduction |
+| `mesh.selection.rolling_exp(alpha, *, how)` | Smooth with exponentially decaying weights |
+| `mesh.selection.weighted(variable_name, *, how, time_index, skipna, q)` | Area-weighted statistic of a face variable |
+| `mesh.selection.argmin(*, skipna)` | Time index of each element's min |
+| `mesh.selection.argmax(*, skipna)` | Time index of each element's max |
+| `mesh.selection.idxmin(*, skipna)` | Time coordinate of each element's min |
+| `mesh.selection.idxmax(*, skipna)` | Time coordinate of each element's max |
+
+### Along time
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.cumsum(*, skipna)` | Cumulative sum along time |
+| `mesh.selection.cumprod(*, skipna)` | Cumulative product along time |
+| `mesh.selection.cumulative()` | Accumulate, in the accessor form of xarray |
+| `mesh.selection.cumulative_integrate(variable_name)` | Running integral along time (keeps the axis) |
+| `mesh.selection.integrate(variable_name)` | Definite integral along time (consumes the axis) |
+| `mesh.selection.differentiate(variable_name)` | Derivative along time, honouring the coordinate spacing |
+| `mesh.selection.diff(n, *, label)` | Discrete difference along time; `label` picks the stamped edge |
+| `mesh.selection.shift(periods, *, fill_value)` | Shift along time; vacated steps take `fill_value` (NaN by default) |
+| `mesh.selection.rank(variable_name, *, pct)` | Rank each element's values along time, ties averaged |
+| `mesh.selection.pad(*, mode, constant_values, **pad_width)` | Extend the time axis with a constant |
+
+### Fits and trends
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.polyfit(deg, variable_name)` | Per-element polynomial fit along time (trend map) |
+| `mesh.selection.curvefit(func, p0, variable_name, ...)` | Per-element fit of an arbitrary model along time |
+| `mesh.selection.harmonic(variable_name, *, n_harmonics, period)` | Seasonal decomposition of each element |
+| `mesh.selection.mann_kendall(variable_name, *, alpha)` | Mann-Kendall trend test with Sen's slope, per element |
+| `mesh.selection.anomaly(variable_name, ...)` | Departure from the calendar group, as a z-score by default |
+
+### Gaps in time
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.ffill(*, limit, dim)` | Forward-fill gaps |
+| `mesh.selection.bfill(*, limit, dim)` | Back-fill gaps |
+| `mesh.selection.interpolate_na(*, method, limit, use_coordinate, dim)` | Fill time gaps by interpolation |
+| `mesh.selection.dropna(how, thresh, *, dim)` | Drop time steps without enough valid cells |
+
+### Interpolate and calendars
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.interp(method, **coords)` | Interpolate onto new time stamps, in the spelling of xarray |
+| `mesh.selection.interp_time(new_times, *, method, bounds)` | Interpolate every variable onto new time stamps |
+| `mesh.selection.interp_like(other, method)` | Interpolate onto another dataset's time stamps |
+| `mesh.selection.convert_calendar(calendar, *, align_on)` | Restamp the time axis onto another CF calendar |
+| `mesh.selection.interp_calendar(target)` | Interpolate onto another dataset's stamps across calendars |
+
+### Coordinates and dimensions
+
+| Method | Description |
+|--------|-------------|
+| `mesh.selection.assign_coords(coords, **coords_kwargs)` | Replace the time stamps, keeping the values |
+| `mesh.selection.set_coords(names)` | Mark variables as CF auxiliary coordinates |
+| `mesh.selection.reset_coords(names)` | Turn auxiliary coordinates back into variables |
+| `mesh.selection.rename_dims(dims, **dims_kwargs)` | Rename dimensions on every variable that has them |
+| `mesh.selection.drop_dims(drop_dims, *, errors)` | Drop every variable that spans a dimension |
+| `mesh.selection.update(other)` | Write the variables of another dataset into this one, in place |
+| `mesh.selection.broadcast_equals(other)` | The same as `mesh.analysis.broadcast_equals` |
+
+---
+
+## `mesh.spatial`
+
+Where the mesh is.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.spatial.crop(mask, touch, *, bbox, epsg)` | Crop to a polygon or a box |
+| `mesh.spatial.to_crs(crs, *, to_epsg)` | Reproject the nodes; `to_epsg` is deprecated, use `crs` |
+| `mesh.spatial.set_crs(crs, epsg)` | Give a mesh without a CRS one, in place, without reprojecting |
+| `mesh.spatial.wrap_longitude()` | Move a 0/360 mesh to -180/180, keeping every face |
+| `mesh.spatial.same_grid(other, *, compare_crs)` | Whether two meshes can be combined face by face |
+| `mesh.spatial.regrid(target, *, method, variable_name)` | Regrid a variable onto another mesh |
+
+---
+
+## `mesh.terrain`
+
+Derivatives of an elevation variable, a value per face.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.terrain.slope(units, variable_name)` | Per-face slope of a mesh DEM, degrees or radians |
+| `mesh.terrain.aspect(variable_name)` | Per-face aspect, degrees clockwise from north |
+| `mesh.terrain.hillshade(azimuth, altitude, variable_name)` | Shaded relief in 0–255 |
+
+---
+
+## `mesh.topology`
+
+The mesh itself rather than the values on it.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.topology.exterior_edges()` | Boundary edge indices |
+| `mesh.topology.exterior_faces()` | Face indices touching the boundary |
+| `mesh.topology.bounding_polygon()` | Footprint of the mesh as one polygon, with its holes |
+| `mesh.topology.connected_components()` | Label connected face components |
+| `mesh.topology.sparse_adjacency(kind)` | Adjacency as a scipy sparse matrix |
+| `mesh.topology.circumcenters()` | Circumcentre of each face (triangles) |
+| `mesh.topology.aspect_ratios()` | Quality of each face, 1.0 being best (triangles) |
+| `mesh.topology.active_mask(variable_name)` | Per-element active mask, or `None` |
+| `mesh.topology.binary_dilation(variable_name, *, iterations, border_value, fixed)` | Grow a boolean face mask |
+| `mesh.topology.binary_erosion(variable_name, *, iterations, border_value, fixed)` | Shrink a boolean face mask |
+
+---
+
+## `mesh.vector`
+
+Features and tables with a geometry.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.vector.to_geodataframe(variable_name, location, ...)` | Table of the faces, nodes or edges, a row each |
+| `mesh.vector.to_feature_collection(variable_name, location)` | Convert to a pyramids `FeatureCollection` |
+| `mesh.vector.polygonize(variable_name, *, decimals)` | Dissolve faces of equal value into polygons |
+| `mesh.vector.contour(fixed_levels, variable_name, *, interval, base, ...)` | Iso-lines, or filled bands between them |
+| `mesh.vector.cluster(lower_bound, upper_bound, variable_name)` | Label connected faces whose values fall in a range |
+| `mesh.vector.voronoi()` | Voronoi tessellation of the nodes, as a `scipy.spatial.Voronoi` |
+| `mesh.vector.voronoi_polygons(*, clip)` | Voronoi cells of the nodes, as polygons |
+| `mesh.vector.trace_streamlines(u, v, *, seeds, duration, step, rng, time_index)` | Paths through a steady flow |
+| `mesh.vector.trace_particles(u, v, times, *, seeds, duration, ...)` | Paths through a flow that changes in time |
+
+---
+
+## `mesh.glyph`
+
+Drawing, through cleopatra.
+
+| Method | Description |
+|--------|-------------|
+| `mesh.glyph.plot(variable_name, ax, cmap, title, basemap, colorbar, points, ...)` | Plot a variable via cleopatra |
+| `mesh.glyph.plot_outline(ax, basemap, **kwargs)` | Plot mesh wireframe |
+| `mesh.glyph.plot_histogram(bins, variable_name, ax, **kwargs)` | Histogram of a variable's values |
+| `mesh.glyph.plot_vector_field(u, v, *, kind, thin, time_index, ax, ...)` | Quiver / barbs field from two components |
+| `mesh.glyph.animate(variable_name, *, interval, backend, **kwargs)` | Animate a temporal variable over its time axis |
+| `mesh.glyph.to_image(variable_name, cell_size, cmap, method)` | Rasterise and colour-map to a PIL image |
+
+---
+
+## Deprecated names
+
+These still work and warn.
+
+| Name | Use |
+|------|-----|
+| `mesh.get_data(variable_name)` | `mesh[name]` |
+| `mesh.data_variable_names` | `mesh.variable_names` |
+| `mesh.time_values` | `mesh.time_stamp` |
+| `mesh.n_layers` | `mesh.n_layer` |
+| `mesh.n_layer_interfaces` | `mesh.n_layer_interface` |
+| `mesh.sel_time(index)` | `mesh.selection.isel(time=index)` |
+| `mesh.sel_time_range(start, stop)` | `mesh.selection.isel(time=slice(start, stop))` |
+| `mesh.analysis.clip_values(lower, upper, variable_name)` | `mesh.analysis.clip` |
+| `mesh.spatial.resample(freq, how, *, skipna, q)` | `mesh.selection.resample` |
