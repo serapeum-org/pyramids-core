@@ -3624,11 +3624,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 for axis in unaddressed
             ]
             subject = "has" if len(labelled) == 1 else "have"
-            pronoun = "it" if len(labelled) == 1 else "them"
             raise ValueError(
                 f"to_dataframe cannot address variable {var.name!r}: the tidy frame carries one "
                 f"row per element with a 'time' and a 'layer' column, and {labelled} "
-                f"{subject} no column. Select {pronoun} away first, e.g. with isel()."
+                f"{subject} no column. Select a layer first, e.g. with selection.isel_layer(0)."
             )
         return element_axis, time_axis, layer_axis
 
@@ -4583,7 +4582,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if blocks and not any("data" in block for block in blocks.values()):
             raise ValueError(
                 f"from_dict: the payload describes {sorted(blocks)} but carries no values for "
-                f"any of them, so it was written with `to_dict(data=False)`. That form records "
+                f"any of them, so it was written with `interop.to_dict(data=False)`. That form records "
                 f"structure only and cannot rebuild a dataset."
             )
         data = {
@@ -5827,7 +5826,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             raise ValueError(
                 f"animate() draws one value per element per frame, but {var.name!r} has "
                 f"shape {data.shape} — a dimension besides time and the elements. Select a "
-                f"layer first, e.g. with isel(layer=0) or collapse_layer()."
+                f"layer first, e.g. with selection.isel_layer(0)."
             )
         # The variable's own coordinate, not the dataset's: `self.time_stamp` is the FIRST
         # temporal variable's, so animating a second one of a different length failed inside

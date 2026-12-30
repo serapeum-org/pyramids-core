@@ -4051,7 +4051,7 @@ class _Selection(_Engine["NetCDFBase"]):
         if _reduces_as_a_variable(nc):
             raise ValueError(
                 "drop_dims() removes whole variables, and a single variable is its own bands. "
-                "Call it on the container, or drop this variable with remove_variable()."
+                "Call it on the container, or drop this variable with variables.remove()."
             )
         known = set(_band_dims_of(nc))
         if errors == "raise":
@@ -4124,7 +4124,7 @@ class _Selection(_Engine["NetCDFBase"]):
         if _reduces_as_a_variable(nc):
             raise ValueError(
                 "update() merges variables into a container, and a single variable has no "
-                "variable mapping to update. Use set_variable, or merge, instead."
+                "variable mapping to update. Use variables.set() on the container, or merge(), instead."
             )
         items = _donor_variables(other)
         _assert_donors_fit(nc, items)
@@ -4266,8 +4266,8 @@ class _Selection(_Engine["NetCDFBase"]):
         if not _same_spatial_grid(nc, other):
             raise ValueError(
                 "interp_like() interpolates only band dimensions, but the two spatial grids "
-                "differ. Put this cube on other's grid first with to_crs() / resample() / "
-                "align(), then interp_like()."
+                "differ. Put this cube on other's grid first with to_crs() / resample(), "
+                "then interp_like()."
             )
         shared = [dim for dim in _band_dims_of(nc) if dim in _band_dims_of(other)]
         if not shared:
@@ -6675,7 +6675,7 @@ def _promotion_receivers(nc: NetCDFBase, promoted: list[str]) -> list[str]:
             f"set_coords(): no data variable is left to reference {sorted(promoted)} — "
             f"{why}. CF marks a coordinate by naming it in the `coordinates` attribute "
             f"of the variables it labels, so a promotion nothing can reference would "
-            f"take the variable out of `data_vars` and leave it unreachable as a label."
+            f"take the variable out of `variable_names` and leave it unreachable as a label."
         )
     return spanning
 
@@ -6739,8 +6739,7 @@ def _validated_demotions(
             raise ValueError(
                 f"reset_coords(): {name!r} is a dimension of this cube, and a dimension's "
                 f"coordinate is its same-named array by CF convention, not a reference "
-                f"that can be removed. Rename the array (`rename_variable`) if it should "
-                f"stop being that dimension's coordinate."
+                f"that can be removed."
             )
         if name not in auxiliary:
             raise ValueError(
@@ -7079,7 +7078,8 @@ def _refuse_spatial_band_op(
         raise ValueError(
             f"{caller}() {verb} only band (non-spatial) dimensions; {dim!r} is a spatial "
             "axis. For a new spatial grid use resample() (new cell size), to_crs() (new CRS) or "
-            "align() (onto another dataset's grid); for scattered points use extract() / point()."
+            "spatial.align() (onto another dataset's grid); for scattered points use "
+            "analysis.extract() / cog.point()."
         )
 
 

@@ -588,8 +588,8 @@ class _MeshAnalysis(_MeshEngine):
         if var.location != "face" or values.shape != (mesh.n_face,):
             raise ValueError(
                 f"data_extent: expected one value per face -- a 1-D array of {mesh.n_face}, "
-                f"got shape {values.shape} on the {var.location}s. Select a single step "
-                "first, e.g. with isel(time=...)."
+                f"got shape {values.shape} on the {var.location}s. Select a single step or "
+                "layer first, with selection.isel() or selection.isel_layer()."
             )
         faces = mesh.face_node_connectivity.as_masked()[
             _array_ops.notnull(values, var.nodata)
@@ -1689,8 +1689,8 @@ class _MeshAnalysis(_MeshEngine):
         if var.location != "face" or values.shape != (mesh.n_face,):
             raise ValueError(
                 f"proximity: expected one value per face -- a 1-D array of {mesh.n_face}, "
-                f"got shape {values.shape} on the {var.location}s. Select a single step "
-                "first, e.g. with isel(time=...)."
+                f"got shape {values.shape} on the {var.location}s. Select a single step or "
+                "layer first, with selection.isel() or selection.isel_layer()."
             )
         domain = _array_ops.notnull(values, var.nodata)
         if target_values is None:

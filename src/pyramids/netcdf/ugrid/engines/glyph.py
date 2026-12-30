@@ -605,7 +605,7 @@ class _MeshGlyph(_MeshEngine):
         if var.has_time:
             raise ValueError(
                 f"to_image() needs one value per element, but {var.name!r} is a time series "
-                f"of {var.n_time_steps} steps. Select a step first, e.g. with isel(time=0)."
+                f"of {var.n_time_steps} steps. Select a step first, e.g. with selection.isel(time=0)."
             )
         if cell_size is None:
             xmin, ymin, xmax, ymax = self._ds.total_bounds

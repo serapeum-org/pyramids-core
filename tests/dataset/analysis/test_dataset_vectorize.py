@@ -62,14 +62,18 @@ class TestToGeodataframeNewParams:
     def test_crs_overrides_the_labelled_crs_geometry_only(self):
         """`crs=` relabels the geometry-only frame and warns it does not reproject."""
         ds = self._raster()
-        with pytest.warns(UserWarning, match="relabels the CRS without reprojecting"):
+        with pytest.warns(
+            UserWarning, match=r"relabels the CRS .* Use spatial.to_crs\("
+        ):
             gdf = ds.vector.to_geodataframe(geometry="point", values=False, crs=3857)
         assert gdf.crs.to_epsg() == 3857, f"expected EPSG:3857, got {gdf.crs}"
 
     def test_crs_overrides_the_labelled_crs_with_values(self):
         """`crs=` also relabels the values+geometry frame, with the same warning."""
         ds = self._raster()
-        with pytest.warns(UserWarning, match="relabels the CRS without reprojecting"):
+        with pytest.warns(
+            UserWarning, match=r"relabels the CRS .* Use spatial.to_crs\("
+        ):
             gdf = ds.vector.to_geodataframe(geometry="point", values=True, crs=3857)
         assert gdf.crs.to_epsg() == 3857, f"expected EPSG:3857, got {gdf.crs}"
 

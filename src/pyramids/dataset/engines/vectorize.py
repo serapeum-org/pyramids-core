@@ -1792,7 +1792,7 @@ class _Vector(_Engine["Dataset"]):
         if existing is not None and not existing.equals(CRS.from_user_input(crs)):
             warnings.warn(
                 f"to_geodataframe(crs={crs!r}) relabels the CRS without reprojecting; the "
-                f"coordinates stay in {existing.srs}. Use to_crs() to reproject.",
+                f"coordinates stay in {existing.srs}. Use spatial.to_crs() to reproject.",
                 stacklevel=stacklevel,
             )
         return gdf.set_crs(crs, allow_override=True)

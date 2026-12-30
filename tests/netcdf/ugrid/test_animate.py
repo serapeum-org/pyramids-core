@@ -104,7 +104,7 @@ class TestUgridAnimate:
             data_locations={"d": "face"},
         )
         ds["d"].dimensions = ("time", "layer", "mesh2d_nFaces")
-        with pytest.raises(ValueError, match="isel|collapse_layer"):
+        with pytest.raises(ValueError, match=r"selection.isel_layer\(0\)"):
             ds.glyph.animate()
 
     def test_a_node_located_variable_animates(self):

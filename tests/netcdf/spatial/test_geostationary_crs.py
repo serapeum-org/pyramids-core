@@ -326,7 +326,7 @@ class TestGeostationaryContainerOps:
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
         var = NetCDFBase.read_file(path).get_variable("CMI_C02")
-        with pytest.raises(ValueError, match=r"no EPSG code"):
+        with pytest.raises(ValueError, match=r"no EPSG code .* `spatial.to_crs\("):
             Aligner(var)
 
 

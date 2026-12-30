@@ -363,8 +363,8 @@ class _LazyVariableDict(dict):
             f"a writable mapping, so {verb} is refused: it would reach the load cache "
             f"while `_names` — what `in`, `len` and iteration all answer from — knew "
             f"nothing about it, leaving the container disagreeing with itself. Add or "
-            f"replace a variable with add_variable() / set_variable(), and drop one with "
-            f"remove_variable()."
+            f"replace a variable with variables.add() / variables.set(), and drop one "
+            f"with variables.remove()."
         )
 
     def __setitem__(self, key: str, value: Any) -> None:

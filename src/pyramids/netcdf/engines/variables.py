@@ -192,7 +192,7 @@ class _Variables(_Engine["NetCDFBase"]):
         rg = nc._working_group()
         if rg is None:
             raise ValueError(
-                "set_variable requires a multidimensional container. "
+                "variables.set() requires a multidimensional container. "
                 "Open the file with open_as_multi_dimensional=True."
             )
         # CreateMDArray / DeleteMDArray / CreateDimension are rejected on a file-backed group (netCDF
@@ -362,7 +362,7 @@ class _Variables(_Engine["NetCDFBase"]):
         working_group = nc._working_group()
         if working_group is None:
             raise ValueError(
-                "add_variable requires a multidimensional container. "
+                "variables.add() requires a multidimensional container. "
                 "Open the file with open_as_multi_dimensional=True."
             )
         # A NetCDFBase source may be a group view; read its working group so variables
@@ -423,7 +423,7 @@ class _Variables(_Engine["NetCDFBase"]):
                 consulting an enumeration.
         """
         nc = self._ds
-        _refuse_group_qualified(variable_name, "remove_variable")
+        _refuse_group_qualified(variable_name, "variables.remove")
         dst, rg = nc._writable_root_group()
         try:
             rg.DeleteMDArray(variable_name)
@@ -459,8 +459,8 @@ class _Variables(_Engine["NetCDFBase"]):
                 the deleted array), if `new_name` already exists, or if either
                 name is group-qualified — a rename acts within one group, so
                 `"flight_03/CO"` is refused with a pointer at
-                `get_group("flight_03").rename_variable("CO", ...)`, which does
-                work.
+                `get_group("flight_03").variables.rename("CO", ...)`, which
+                does work.
 
         Note:
             Existence is decided by resolving the array, as
@@ -471,7 +471,7 @@ class _Variables(_Engine["NetCDFBase"]):
             found".
         """
         nc = self._ds
-        _refuse_group_qualified(old_name, "rename_variable", ", <new name>")
+        _refuse_group_qualified(old_name, "variables.rename", ", <new name>")
         if "/" in new_name:
             # A qualified target would create a root-level array literally named
             # "group/leaf" -- netCDF-4 forbids `/` in a name, so the container
@@ -479,7 +479,7 @@ class _Variables(_Engine["NetCDFBase"]):
             # characters", long after the call that caused it (the same trap
             # `_free_target_name` closes for `add_variable`).
             raise ValueError(
-                f"rename_variable() cannot rename into a group: new_name "
+                f"variables.rename() cannot rename into a group: new_name "
                 f"{new_name!r} must not contain '/'. Open the destination "
                 "group with `get_group(...)` and rename within it."
             )
@@ -488,7 +488,9 @@ class _Variables(_Engine["NetCDFBase"]):
         readable = nc._readable_variable_names()
         working_group = nc._working_group()
         if working_group is None:
-            raise ValueError("rename_variable requires a multidimensional container.")
+            raise ValueError(
+                "variables.rename() requires a multidimensional container."
+            )
         source = open_mdarray(working_group, old_name)
         if source is None:
             # Existence is resolved against the store, the way
@@ -511,7 +513,7 @@ class _Variables(_Engine["NetCDFBase"]):
                 f"Variable '{old_name}' is a dimension coordinate array and "
                 "cannot be renamed: the dimension of that name would keep "
                 "pointing at the deleted array. Rebuild the container with the "
-                "axis you want, or remove the array with remove_variable()."
+                "axis you want, or remove the array with variables.remove()."
             )
         if new_name in readable:
             raise ValueError(f"Variable '{new_name}' already exists.")
@@ -580,17 +582,17 @@ def _refuse_group_qualified(name: str, method: str, extra_args: str = "") -> Non
     Examples:
         - A bare name is accepted silently:
             ```python
-            >>> _refuse_group_qualified("CO", "remove_variable") is None
+            >>> _refuse_group_qualified("CO", "variables.remove") is None
             True
 
             ```
         - A qualified one names the group and the call that works:
             ```python
             >>> try:
-            ...     _refuse_group_qualified("flight_03/CO", "remove_variable")
+            ...     _refuse_group_qualified("flight_03/CO", "variables.remove")
             ... except ValueError as exc:
-            ...     print("flight_03" in str(exc), "get_group" in str(exc))
-            True True
+            ...     print(str(exc).partition("first: ")[2])
+            nc.get_group('flight_03').variables.remove('CO').
 
             ```
     """
@@ -661,7 +663,7 @@ def _refuse_unresolved_source(dataset: Any, var_rg: Any, name: str) -> None:
         else list(var_rg.GetMDArrayNames() or [])
     )
     raise ValueError(
-        f"add_variable() could not resolve {name!r} in the source container. "
+        f"variables.add() could not resolve {name!r} in the source container. "
         f"Available: {available}"
     )
 
