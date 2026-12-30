@@ -1597,6 +1597,9 @@ def from_xarray(
     writer's own `seconds since 1970-01-01` epoch. The same applies to a data
     variable and to an auxiliary array such as a CF bounds variable.
 
+    What has no dimension is written as well: a mean, the member of an ensemble, or
+    the `time` that `isel(time=0)` leaves.
+
     Requires the optional `xarray` package. Install with one of:
 
     - PyPI: `pip install xarray`
@@ -1623,6 +1626,8 @@ def from_xarray(
     Warns:
         UserWarning: The labels of a dimension neither rise nor fall all the way, which CF
             requires. Only with a `path`, where they are written as they are.
+        UserWarning: A coordinate without a dimension cannot be written, such as a flag. It is
+            left out, and the rest is written.
 
     See Also:
         Interop.to_xarray: The inverse, which puts the CF `units` this reads into
