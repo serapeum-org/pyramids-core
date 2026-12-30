@@ -316,3 +316,53 @@ class TestToDatasetChecksItsCellSize:
         """The raster reaches past the mesh rather than stopping short of it."""
         raster = make_square_row([1.0, 2.0, 3.0]).io.to_dataset("depth", cell_size=0.9)
         assert raster.shape == (1, 2, 4)
+
+
+class TestToDatasetNamesTheLayer:
+    """A variable with layers is refused with the way out, not with an error of NumPy or SciPy (#2146)."""
+
+    @pytest.fixture
+    def layered(self):
+        """Builds a mesh of six quads in two rows, whose `t` has two layers along `dimensions`."""
+
+        def build(dimensions):
+            xs, ys = np.meshgrid(np.arange(4.0), np.arange(3.0))
+            corner = np.array([0, 1, 2, 4, 5, 6])[:, None]
+            faces = np.arange(6.0)
+            order = ("time", "nLayers", "mesh2d_nFaces")
+            values = np.array([[faces, faces + 100.0], [faces + 200.0, faces + 300.0]])
+            if "time" not in dimensions:
+                order, values = order[1:], values[0]
+            mesh = MeshDataset.from_arrays(
+                node_x=xs.ravel(),
+                node_y=ys.ravel(),
+                face_node_connectivity=corner + np.array([0, 1, 5, 4]),
+                data={"t": values.transpose([order.index(d) for d in dimensions])},
+            )
+            mesh["t"].dimensions = dimensions
+            return mesh
+
+        return build
+
+    @pytest.mark.parametrize("method", ["nearest", "linear"])
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("nLayers", "mesh2d_nFaces"),
+            ("mesh2d_nFaces", "nLayers"),
+            ("time", "nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "nLayers"),
+        ],
+    )
+    def test_the_message_names_a_way_out_that_works(self, layered, dimensions, method):
+        """The last order is the one D-Flow FM writes."""
+        mesh = layered(dimensions)
+        with pytest.raises(ValueError, match=r"Select a layer first.*isel_layer\(0\)"):
+            mesh.io.to_dataset("t", 1.0, method=method)
+
+        raster = mesh.selection.isel_layer(0).io.to_dataset("t", 1.0, method=method)
+        assert raster.io.read_array().tolist() == [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
+
+    def test_an_image_is_refused_the_same_way(self, layered):
+        with pytest.raises(ValueError, match="Select a layer first"):
+            layered(("nLayers", "mesh2d_nFaces")).glyph.to_image("t", cell_size=1.0)

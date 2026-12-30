@@ -1603,6 +1603,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # First step along the variable's own time axis (not blindly axis 0, which for
             # a trailing-time variable would take the first face) — see `_element_values`.
             data = np.take(np.asarray(data), 0, axis=cast("int", var.time_axis_index))
+        if np.ndim(data) > 1:
+            raise ValueError(
+                f"to_dataset() needs one value per element, but {var.name!r} has shape "
+                f"{tuple(var.shape)}. Select a layer first, e.g. with selection.isel_layer(0)."
+            )
 
         grid_array, geotransform = mesh_to_grid(
             mesh=self._require_mesh2d("rasterising to a grid (to_dataset)"),

@@ -422,7 +422,8 @@ class _MeshIO(_MeshEngine):
         Raises:
             KeyError: No variable is named ``variable_name``.
             ValueError: The variable exists but holds no data (nothing was loaded and it
-                carries no lazy loader), so there is nothing to interpolate.
+                carries no lazy loader), so there is nothing to interpolate. Or it has layers:
+                select one first, with `selection.isel_layer`.
         """
         return self._ds._to_dataset_impl(
             variable_name,
