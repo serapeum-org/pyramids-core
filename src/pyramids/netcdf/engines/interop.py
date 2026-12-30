@@ -2305,6 +2305,42 @@ def _apply_grid_mapping(
         attach_srs(md_arr, srs)
 
 
+def _write_aux_vars(
+    root: gdal.Group,
+    gdal_dims: dict[str, gdal.Dimension],
+    dims: dict[str, int],
+    aux_vars: Mapping[str, _VarSpec],
+) -> None:
+    """Write the arrays that go beside the data, as `_build_multidim` takes them.
+
+    Args:
+        root: The group to write to.
+        gdal_dims: Its dimensions, by name.
+        dims: Their lengths, by name.
+        aux_vars: The arrays, in the shape of `_build_multidim`'s `aux_vars`.
+
+    Warns:
+        UserWarning: One without a dimension cannot be written. It is left out.
+
+    Raises:
+        ValueError: One with a dimension cannot be written.
+    """
+    for name, spec in aux_vars.items():
+        var_dims, values, attrs, encoding = _var_entry(spec)
+        try:
+            _write_data_var(
+                root, gdal_dims, dims, name, var_dims, values, attrs, encoding
+            )
+        except (RuntimeError, TypeError, ValueError) as exc:
+            if var_dims:
+                raise
+            # A single value beside the data, such as a flag: no reason to refuse the data.
+            warnings.warn(
+                f"the coordinate {name!r} is left out, for it cannot be written: {exc}",
+                stacklevel=_caller_stacklevel(),
+            )
+
+
 def _build_multidim(
     dims: dict[str, int],
     coords: Mapping[str, _CoordSpec],
@@ -2403,27 +2439,7 @@ def _build_multidim(
             var_encoding,
         )
 
-    for var_name, var_spec in (aux_vars or {}).items():
-        var_dims, var_values, var_attrs, var_encoding = _var_entry(var_spec)
-        try:
-            _write_data_var(
-                root,
-                gdal_dims,
-                dims,
-                var_name,
-                var_dims,
-                var_values,
-                var_attrs,
-                var_encoding,
-            )
-        except (RuntimeError, TypeError, ValueError) as exc:
-            if var_dims:
-                raise
-            # A single value beside the data, such as a flag: no reason to refuse the data.
-            warnings.warn(
-                f"the coordinate {var_name!r} is left out, for it cannot be written: {exc}",
-                stacklevel=_caller_stacklevel(),
-            )
+    _write_aux_vars(root, gdal_dims, dims, aux_vars or {})
 
     if srs is not None:
         _apply_grid_mapping(srs, data_arrays)

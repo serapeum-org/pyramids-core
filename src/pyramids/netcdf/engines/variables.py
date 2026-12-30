@@ -315,10 +315,9 @@ class _Variables(_Engine["NetCDFBase"]):
                 pass  # nosec B110
 
         # Set variable attributes (RT-7)
+        if given is None:
+            attrs = _attrs_for(nc, dataset, attrs, md_arr)
         if attrs:
-            if given is None:
-                now = [one.GetName() for one in md_arr.GetDimensions()]
-                attrs = nc._attrs_on_axes(dataset, attrs, now)
             _apply_md_array_attrs(md_arr, attrs)
 
         nc._invalidate_caches()
@@ -753,6 +752,24 @@ def _free_target_name(source_name: str, existing: Sequence[str]) -> str:
         suffix += 1
         candidate = f"{leaf}-new" if suffix == 2 else f"{leaf}-new-{suffix - 1}"
     return candidate
+
+
+def _attrs_for(
+    nc: NetCDFBase, dataset: Any, attrs: dict | None, md_arr: gdal.MDArray
+) -> dict[str, Any]:
+    """The attributes `dataset` brings along, naming the dimensions of the array it is written to.
+
+    Args:
+        nc: The container of the array.
+        dataset: The variable that the attributes are from.
+        attrs: Its attributes, or `None`.
+        md_arr: The array.
+
+    Returns:
+        dict[str, Any]: The attributes. Only the ones that name dimensions are changed.
+    """
+    now = [one.GetName() for one in md_arr.GetDimensions()]
+    return nc._attrs_on_axes(dataset, attrs or {}, now)
 
 
 def _resolve_band_metadata(

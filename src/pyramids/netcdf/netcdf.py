@@ -12680,9 +12680,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # Of the array as stored: `md_arr_ref` may be a reversed view, which renames.
                 stored = open_mdarray(rg_ref, variable_name)
                 cube._md_repeated_dim = repeated_dimension(stored)
-                if spatial_dim_indices is not None and stored is not None:
-                    names = [one.GetName() for one in stored.GetDimensions()]
-                    cube._axis_names = (names[y_index], names[x_index])
+                cube._axis_names = self._stored_axis_names(stored, spatial_dim_indices)
                 # _read_md_array flips the data lazily and GDAL usually corrects the geotransform,
                 # but a spatial dim with no indexing variable (e.g. WRF "south_north") can leave it
                 # wrong; fix it on the wrapper (no data copy).
@@ -12753,6 +12751,27 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         cube._store_raster = cube._raster
         self._hand_on_recorded_steps(cube)
         return cube
+
+    @staticmethod
+    def _stored_axis_names(
+        array: gdal.MDArray | None, places: tuple[int, int] | None
+    ) -> tuple[str, str] | None:
+        """What the store calls the rows and the columns of a variable.
+
+        Args:
+            array: The variable as stored.
+            places: Where its columns and its rows are among its dimensions, in this order.
+
+        Returns:
+            tuple[str, str] | None: The names of the rows and of the columns, or `None` for a
+            variable that is not on the map.
+        """
+        names = None
+        if array is not None and places is not None:
+            dimensions = array.GetDimensions()
+            column, row = places
+            names = (dimensions[row].GetName(), dimensions[column].GetName())
+        return names
 
     def _time_attrs_of_axes(
         self, variable_name: str, names: Iterable[str]
