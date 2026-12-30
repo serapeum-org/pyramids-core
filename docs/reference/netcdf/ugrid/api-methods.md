@@ -1,12 +1,12 @@
 # MeshDataset — Complete Method Reference
 
-`MeshDataset` keeps what describes the mesh on the class: how to open or build it, its properties, its attributes
-and how to join several. Everything else is behind an accessor, so a crop is `mesh.spatial.crop(...)` and not
+`MeshDataset` keeps a few things on the class: opening and building, properties and attributes, dropping time steps,
+units, summaries and joining. The rest is behind an accessor, so a crop is `mesh.spatial.crop(...)` and not
 `mesh.crop(...)`. This page lists every public method and property, by the place it is called from.
 
 | Accessor | What is there |
 |----------|---------------|
-| [`mesh`](#on-the-dataset) | Opening, building, properties, attributes, joining |
+| [`mesh`](#on-the-dataset) | Opening, building, properties, attributes, dropping time steps, summaries, joining |
 | [`mesh.variables`](#meshvariables) | The variables, and adding, dropping or renaming one |
 | [`mesh.io`](#meshio) | Files, bytes, zarr, STAC, and conversion to a raster |
 | [`mesh.interop`](#meshinterop) | xarray, pandas, dask and plain dicts |
@@ -37,7 +37,7 @@ A method leaves the mesh as it was, unless its description says "in place".
 | `MeshDataset.from_xarray(ds)` | Read from an `xarray.Dataset` in the UGRID-CF encoding |
 | `MeshDataset.from_dict(payload)` | Rebuild a mesh from what `mesh.interop.to_dict` returns |
 | `MeshDataset.from_arrays(node_x, node_y, face_node_connectivity, data, ...)` | Create from numpy arrays |
-| `MeshDataset.from_mesh1d(node_x, node_y, ...)` | Create a dataset on a 1-D topology from numpy arrays |
+| `MeshDataset.from_mesh1d(node_x, node_y, edge_node_connectivity, data, ...)` | The same on a 1-D topology |
 | `MeshDataset.from_structured(dataset, band_names, mesh_name)` | Build a mesh from a raster, one face per cell |
 | `MeshDataset.from_geodataframe(gdf, mesh_name)` | Build a mesh from polygons, one face each |
 | `MeshDataset.combine_partitions(partitions, *, owner, ...)` | Stitch MPI-partitioned meshes into one global mesh |
@@ -124,7 +124,7 @@ A `MeshDataset` reads like a mapping of its variables: `mesh["depth"]`, `"depth"
 | `mesh.set_global_attribute(name, value)` | Return a new dataset with the attribute set |
 | `mesh.delete_global_attribute(name)` | Return a new dataset without the attribute |
 | `mesh.convert_units(target, variable_name)` | Convert values to target units (shared affine table) |
-| `mesh.refresh_metadata(open_options)` | Read the metadata again from the source file |
+| `mesh.refresh_metadata(open_options)` | Read the metadata again, in place; attributes set in memory are lost |
 | `mesh.info(buf, drivers)` | Print human-readable summary |
 | `mesh.summary(variables, *, metrics, skipna, ddof)` | Per-variable summary table |
 | `mesh.plot(*args, **kwargs)` | Plot a variable; the same as `mesh.glyph.plot` |
@@ -250,8 +250,8 @@ Work on the values of a variable. `variable_name` may be left out when the mesh 
 
 | Method | Description |
 |--------|-------------|
-| `mesh.analysis.extract(x, y, ...)` | Every value of a variable, without its gaps; for points use `sample` |
-| `mesh.analysis.extract_series(features, ...)` | Time series of a variable at each feature, as a `SamplingDataset` |
+| `mesh.analysis.extract(*, variable_name, exclude_value)` | Every value of a variable, without its gaps |
+| `mesh.analysis.extract_series(features, variable_name)` | The time series at each feature, as a `SamplingDataset` |
 | `mesh.analysis.sample(variable_name, x, y, *, points, method, ...)` | Values at points, given as x/y or a table |
 | `mesh.analysis.sample_line(line, variable_name)` | Sample along a line geometry |
 | `mesh.analysis.sample_random(n, variable_name, seed)` | Draw N random spatial samples |
@@ -271,8 +271,8 @@ Work on the values of a variable. `variable_name` may be left out when the mesh 
 
 | Method | Description |
 |--------|-------------|
-| `mesh.analysis.equals(other)` | Same mesh and same values |
-| `mesh.analysis.identical(other)` | Also the same types, no-data values, CRS and attributes |
+| `mesh.analysis.equals(other)` | Same mesh, EPSG code and values |
+| `mesh.analysis.identical(other)` | Also the same types, no-data values, CRS text and attributes |
 | `mesh.analysis.broadcast_equals(other)` | Same values once axes of length 1 are stretched |
 
 ---
@@ -465,3 +465,5 @@ These still work and warn.
 | `mesh.sel_time_range(start, stop)` | `mesh.selection.isel(time=slice(start, stop))` |
 | `mesh.analysis.clip_values(lower, upper, variable_name)` | `mesh.analysis.clip` |
 | `mesh.spatial.resample(freq, how, *, skipna, q)` | `mesh.selection.resample` |
+
+`extract(x, y)` warns too: `mesh.analysis.sample` reads values at points.
