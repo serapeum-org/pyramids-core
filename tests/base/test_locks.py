@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import contextlib
 import pickle
+import sys
 import threading
 import weakref
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -107,6 +109,37 @@ class TestDefaultLock:
         with lk:
             assert lk.locked()
         assert not lk.locked()
+
+    @pytest.fixture
+    def distributed(self, monkeypatch):
+        """Stand in for `dask.distributed`, with a client that is running."""
+        module = ModuleType("dask.distributed")
+        module.get_client = object
+        module.Lock = lambda name: SimpleNamespace(name=name)
+        monkeypatch.setitem(sys.modules, "dask", ModuleType("dask"))
+        monkeypatch.setitem(sys.modules, "dask.distributed", module)
+        return module
+
+    def test_returns_a_distributed_lock_with_a_client(self, distributed):
+        """A running client gets a cluster-wide lock, which the token names."""
+        assert default_lock("path/a").name == "pyramids-path/a"
+
+    def test_returns_serializable_lock_when_no_client_runs(
+        self, distributed, monkeypatch
+    ):
+        """`get_client` raises `ValueError` when dask is installed and no client runs."""
+
+        def no_client():
+            raise ValueError("no global client found")
+
+        monkeypatch.setattr(distributed, "get_client", no_client)
+        assert isinstance(default_lock("path/a"), SerializableLock)
+
+    def test_returns_serializable_lock_without_dask(self, monkeypatch):
+        """The missing package selects the lock of a single process, and raises nothing."""
+        monkeypatch.setitem(sys.modules, "dask", None)
+        monkeypatch.delitem(sys.modules, "dask.distributed", raising=False)
+        assert isinstance(default_lock("path/a"), SerializableLock)
 
 
 class _PausingDict(dict):

@@ -11,9 +11,12 @@ distribution -- so its guards use `lazy_backend_hint`, which names the package.
 from __future__ import annotations
 
 import builtins
+import sys
+from types import ModuleType
 
 import pytest
 
+from pyramids.base import _optional_deps
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._optional_deps import (
     extra_hint,
@@ -201,3 +204,77 @@ class TestImportXarray:
             import_xarray(hint)
 
         assert hint in str(exc_info.value), f"hint not carried: {exc_info.value}"
+
+
+@pytest.mark.core_only  # reaches the gates on purpose, with stand-ins for the packages
+class TestImportHelpersReturnTheModule:
+    """Each `import_<package>` helper hands back the module, so no caller imports it a second time."""
+
+    _HELPERS = [
+        ("import_zarr", "zarr", ()),
+        ("import_dask_geopandas", "dask_geopandas", ()),
+        ("import_pyarrow", "pyarrow", ()),
+        ("import_pystac_client", "pystac_client", ()),
+        ("import_stac_asset", "stac_asset", ()),
+        ("import_basemap", "cleopatra.basemap.tiles", ()),
+        (
+            "import_cleopatra_module",
+            "cleopatra.styling.colors",
+            ("cleopatra.styling.colors",),
+        ),
+    ]
+
+    @pytest.mark.parametrize("helper, module_name, arguments", _HELPERS)
+    def test_it_returns_the_module_it_names(
+        self, monkeypatch, helper, module_name, arguments
+    ):
+        """The result is the named module itself, not its top-level package.
+
+        Args:
+            monkeypatch: Puts stand-ins for the package and the module in `sys.modules`.
+            helper: Name of the helper.
+            module_name: The module it should return.
+            arguments: What it takes before the message.
+
+        Test scenario:
+            A caller reads its classes from the result, so `None` or the top-level package
+            would fail there and not here.
+        """
+        monkeypatch.setitem(sys.modules, module_name.split(".")[0], ModuleType("top"))
+        module = ModuleType(module_name)
+        monkeypatch.setitem(sys.modules, module_name, module)
+
+        assert getattr(_optional_deps, helper)(*arguments, "unused") is module
+
+    @pytest.mark.parametrize("helper, module_name, arguments", _HELPERS)
+    def test_a_missing_package_raises_the_message(
+        self, monkeypatch, helper, module_name, arguments
+    ):
+        """The install hint of the caller is raised verbatim.
+
+        Args:
+            monkeypatch: Makes the package fail to import.
+            helper: Name of the helper.
+            module_name: The module it asks for.
+            arguments: What it takes before the message.
+        """
+        monkeypatch.delitem(sys.modules, module_name, raising=False)
+        monkeypatch.setitem(sys.modules, module_name.split(".")[0], None)
+
+        with pytest.raises(OptionalPackageDoesNotExist, match="^the hint$"):
+            getattr(_optional_deps, helper)(*arguments, "the hint")
+
+    def test_a_cleopatra_module_has_the_hint_of_the_guard(self, monkeypatch):
+        """`import_cleopatra_module` replaced `require_cleopatra` in most callers.
+
+        Test scenario:
+            Without a message of their own, both name the `[viz]` extra in the same words.
+        """
+        monkeypatch.setitem(sys.modules, "cleopatra", None)
+        with pytest.raises(OptionalPackageDoesNotExist) as guard:
+            _optional_deps.require_cleopatra()
+        with pytest.raises(OptionalPackageDoesNotExist) as module:
+            _optional_deps.import_cleopatra_module("cleopatra.styling.colors")
+
+        assert "pyramids-core[viz]" in str(module.value)
+        assert str(module.value) == str(guard.value)

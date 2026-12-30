@@ -9,12 +9,15 @@ import sys
 import tarfile
 import warnings
 import zipfile
+from importlib import import_module
 from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
 import pytest
 
+import pyramids
+import pyramids.io
 from pyramids import read_resource, sniff_kind
 from pyramids._resource import (
     _archive_members_for_kind,
@@ -433,6 +436,38 @@ class TestLazyImport:
         names = dir(pyramids)
         assert "read_resource" in names
         assert "sniff_kind" in names
+
+    @pytest.mark.parametrize("name, home", sorted(pyramids._LAZY_EXPORTS.items()))
+    def test_each_lazy_export_is_the_one_of_its_home(self, monkeypatch, name, home):
+        """A name comes from the module the table says, and stays once it was used.
+
+        Args:
+            monkeypatch: Drops the name from the package, as before its first use.
+            name: The exported name.
+            home: The module that defines it.
+        """
+        monkeypatch.delitem(vars(pyramids), name, raising=False)
+
+        value = getattr(pyramids, name)
+
+        assert value is getattr(import_module(home), name)
+        assert vars(pyramids)[name] is value, "the name was not kept"
+
+    @pytest.mark.parametrize("name", sorted(pyramids.io._LAZY_NAMES))
+    def test_each_lazy_export_of_io_comes_from_sniff(self, monkeypatch, name):
+        """`pyramids.io` hands out the names of its `sniff` module, and the module itself.
+
+        Args:
+            monkeypatch: Drops the name from the package, as before its first use.
+            name: The exported name.
+        """
+        sniff = import_module("pyramids.io.sniff")
+        monkeypatch.delitem(vars(pyramids.io), name, raising=False)
+
+        value = getattr(pyramids.io, name)
+
+        assert value is (sniff if name == "sniff" else getattr(sniff, name))
+        assert vars(pyramids.io)[name] is value, "the name was not kept"
 
 
 class TestHelperRobustness:

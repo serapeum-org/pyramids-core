@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import gc
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -11,6 +12,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import LabeledArray, LabeledDataset
+from pyramids.netcdf._lazy import mask_no_data
 from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.conftest import make_2d_nc
 from tests.netcdf.unit._netcdf_unit_helpers import _make_3d_nc
@@ -1180,3 +1182,36 @@ class TestApplyAttributeNoData:
         assert not hasattr(cube, "_no_data_value"), (
             "must not create the attribute on a 1-D cube"
         )
+
+
+class TestMaskNoData:
+    """`mask_no_data` masks a lazy read with the `ma` of `dask.array`."""
+
+    @pytest.mark.parametrize(
+        "fill, masked",
+        [
+            (None, [False, False, False]),
+            (-9.0, [False, True, False]),
+            (np.nan, [False, False, True]),
+        ],
+    )
+    def test_each_sentinel_masks_its_own_cells(self, monkeypatch, fill, masked):
+        """No sentinel masks nothing, a number masks its equals, and NaN masks the gaps.
+
+        Args:
+            monkeypatch: Puts a stand-in for `dask.array` in `sys.modules`.
+            fill: The sentinel, in the units of the read.
+            masked: Which of the three cells should be masked.
+
+        Test scenario:
+            `numpy.ma` has the three functions of `dask.array.ma` that are used, so it stands
+            in for them where dask is not installed.
+        """
+        lazy_array = ModuleType("dask.array")
+        lazy_array.ma = np.ma
+        monkeypatch.setitem(sys.modules, "dask", ModuleType("dask"))
+        monkeypatch.setitem(sys.modules, "dask.array", lazy_array)
+
+        result = mask_no_data(np.array([1.0, -9.0, np.nan]), fill)
+
+        assert np.ma.getmaskarray(result).tolist() == masked

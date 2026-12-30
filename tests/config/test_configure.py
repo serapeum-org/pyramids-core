@@ -202,3 +202,17 @@ class TestWorkerPlugin:
         configure(GDAL_CACHEMAX="64")
         fake_client.register_plugin.assert_not_called()
         fake_client.register_worker_plugin.assert_not_called()
+
+    def test_a_client_gets_a_plugin_that_replays_the_options(self, stub_dask):
+        """`client=` registers one worker plugin, which carries the options that were set.
+
+        Args:
+            stub_dask: Stands in for dask, so this runs without it.
+        """
+        client = MagicMock()
+        configure(client=client, GDAL_CACHEMAX="64")
+
+        ((plugin,), options) = client.register_plugin.call_args
+        assert options == {"name": "pyramids-configure"}
+        assert plugin._env["GDAL_CACHEMAX"] == "64"
+        assert [base.__name__ for base in type(plugin).__bases__] == ["WorkerPlugin"]
