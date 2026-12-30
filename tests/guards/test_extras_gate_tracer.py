@@ -158,10 +158,9 @@ class TestOffenders:
     def test_a_benchmark_test_is_exempt(self):
         """A `benchmark` test is not reported: no core leg selects it, so it cannot skip silently.
 
-        Same carve-out `tests/guards/test_marker_hygiene.py` already makes. Benchmark modules
-        carry no `core` marker, so `-m core` deselects them; giving them an extras marker would
-        instead pull them into the positive `-m interop` / `-m plot` selectors, which is the
-        opposite of what #1865 arranged.
+        Benchmark modules carry no `core` marker, so `-m core` deselects them; giving them an
+        extras marker would instead pull them into the positive `-m interop` / `-m plot`
+        selectors, which is the opposite of what #1865 arranged.
         """
         tracer = ExtrasGateTracer()
         tracer.record(

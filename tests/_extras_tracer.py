@@ -62,7 +62,7 @@ PACKAGE_MARKERS: dict[str, str] = {
 #   benchmark: no core leg selects a benchmark module (they carry no `core` marker), so it can
 #              never silently skip there. Giving one an extras marker would instead pull it into
 #              the positive `-m interop` / `-m plot` selectors -- the opposite of what #1865
-#              arranged. `tests/guards/test_marker_hygiene.py` makes the same carve-out.
+#              arranged.
 EXEMPT_MARKERS = frozenset({"core_only", "benchmark"})
 
 # Key under which a pytest-xdist worker forwards its offenders to the controller.
