@@ -9,10 +9,10 @@ from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString, Point
 
+from pyramids.base._tracing import _MAX_STEPS
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.engines._validate import world_to_pixel
 from pyramids.dataset.engines.vectorize import (
-    _MAX_STEPS,
     _sample_bilinear,
     _world_to_fractional_cell,
 )

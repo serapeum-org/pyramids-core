@@ -42,6 +42,9 @@ _CYCLE_BREAKERS: dict[str, dict[str, str]] = {
     "dataset._plot_helpers": {
         "mesh_render": "netcdf.ugrid.plot",
     },
+    "dataset._seam": {
+        "_stitch_lon_halves": "dataset.dataset",
+    },
     "dataset._stac": {
         "from_point": "stac.search",
         "from_stac": "dataset.collection",
@@ -70,9 +73,6 @@ _CYCLE_BREAKERS: dict[str, dict[str, str]] = {
         "_IO._overview_dataset_from_array": "dataset.dataset",
         "_IO._overview_dataset_from_file": "dataset.dataset",
         "_IO.to_stac_item": "dataset._stac",
-    },
-    "dataset.engines.spatial": {
-        "_stitch_lon_halves": "dataset.dataset",
     },
     "dataset.ops._geobox_zarr": {
         "write_geobox": "netcdf.cf",

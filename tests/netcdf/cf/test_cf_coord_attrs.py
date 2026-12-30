@@ -4,6 +4,8 @@ Tests that coordinate variables created by _create_dimension get
 proper CF attributes (axis, standard_name, units, long_name).
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -11,6 +13,7 @@ from osgeo import gdal
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.cf import build_coordinate_attrs
 from pyramids.netcdf.netcdf import NetCDFBase
+from pyramids.netcdf.utils import _without_the_axis_remark
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
@@ -30,8 +33,6 @@ class TestBuildCoordinateAttrs:
             ("lat", True, "Y", "latitude", "degrees_north"),
             ("latitude", True, "Y", "latitude", "degrees_north"),
             ("y", False, "Y", "projection_y_coordinate", "m"),
-            ("time", True, "T", "time", None),
-            ("t", True, "T", "time", None),
             ("z", True, "Z", None, None),
             ("depth", True, "Z", None, None),
             ("level", True, "Z", None, None),
@@ -60,6 +61,17 @@ class TestBuildCoordinateAttrs:
                 f"For {dim_name}: expected units={expected_units}, "
                 f"got {attrs.get('units')}"
             )
+
+    @pytest.mark.parametrize("dim_name", ["time", "t", "TIME"])
+    def test_a_time_axis_has_time_units(self, dim_name):
+        """With them it is one, whatever the case of the name."""
+        attrs = build_coordinate_attrs(dim_name, units="days since 2001-01-01")
+        assert attrs == {"axis": "T", "standard_name": "time", "long_name": "time"}
+
+    @pytest.mark.parametrize("units", [None, "", "1", "days", "K"])
+    def test_steps_without_a_date_are_no_times(self, units):
+        """CF has no default for the units of a time, so nothing is claimed (#2128)."""
+        assert build_coordinate_attrs("time", units=units) == {"long_name": "time"}
 
     def test_unknown_dimension_returns_empty(self):
         """Unknown dimension names return an empty dict.
@@ -163,25 +175,45 @@ class TestCreateDimensionCFAttrs:
         )
         assert attrs.get("units") == "m", f"Expected units=m, got {attrs.get('units')}"
 
-    def test_time_dimension_has_cf_attrs(self):
-        """Time dimension gets axis=T and standard_name=time.
-
-        Test scenario:
-            A 3D array with extra_dim_name='time' should produce
-            a time coordinate with axis=T.
-        """
-        arr = np.random.default_rng(SEED).random((3, 5, 10)).astype(np.float64)
-        nc = NetCDFBase.from_array(
-            arr=arr,
+    @staticmethod
+    def _series(**dims) -> NetCDFBase:
+        """Three steps of a small grid, on the dimensions given."""
+        return NetCDFBase.from_array(
+            arr=np.random.default_rng(SEED).random((3, 5, 10)),
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
-            dims=ExtraDimensions(name="time"),
+            dims=ExtraDimensions(name="time", **dims),
         )
-        attrs = self._read_coord_attrs(nc, "time")
-        assert attrs.get("axis") == "T", f"Expected axis=T, got {attrs.get('axis')}"
-        assert attrs.get("standard_name") == "time", (
-            f"Expected standard_name=time, got {attrs.get('standard_name')}"
+
+    def test_a_dated_time_dimension_is_a_time_axis(self):
+        """Its units say what the numbers are, so `axis` and `standard_name` do as well."""
+        attrs = {"time": {"units": "days since 2001-01-01"}}
+        nc = self._series(values=[0, 1, 2], attrs=attrs)
+        written = self._read_coord_attrs(nc, "time")
+        assert (written["axis"], written["standard_name"]) == ("T", "time")
+
+    @pytest.mark.parametrize("dims", [{}, {"values": [3.0, 4.0, 5.0]}])
+    def test_an_undated_time_dimension_is_not(self, dims):
+        """Steps that nobody dated keep their name only, and are found by it (#2128)."""
+        nc = self._series(**dims)
+        assert self._read_coord_attrs(nc, "time") == {"long_name": "time"}
+        assert nc.isel(time=[1]).get_variable("precip").band_count == 1
+
+    @pytest.mark.parametrize("units", ["days since 2001-01-01", None])
+    def test_the_streamed_file_says_the_same(self, tmp_path, units):
+        """Written in one step or in two, the time axis has the same attributes."""
+        attrs = {"time": {"units": units}} if units else None
+        nc = self._series(values=[0, 1, 2], attrs=attrs)
+        nc.to_file(tmp_path / "source.nc")
+        source = NetCDFBase.read_file(tmp_path / "source.nc")
+        source.to_crs(3857, path=tmp_path / "one.nc")
+        source.to_crs(3857).to_file(tmp_path / "two.nc")
+        one, two = (
+            self._read_coord_attrs(NetCDFBase.read_file(tmp_path / name), "time")
+            for name in ("one.nc", "two.nc")
         )
+        assert one == two
+        assert ("axis" in one, "standard_name" in one) == (bool(units), bool(units))
 
     def test_round_trip_preserves_coord_attrs(self, tmp_path):
         """CF coordinate attributes survive write-to-disk and reload.
@@ -205,3 +237,42 @@ class TestCreateDimensionCFAttrs:
         assert x_attrs.get("axis") == "X", (
             f"axis=X lost after round-trip, got {x_attrs.get('axis')}"
         )
+
+
+class TestAStepThatIsNoTimeIsRead:
+    """GDAL remarks on a first dimension that is no time or height; pyramids finds it by name."""
+
+    @pytest.mark.parametrize(
+        "names", [["time"], ["member"], ["time", "level"], ["member", "step"]]
+    )
+    def test_without_a_warning(self, names, tmp_path):
+        """Reading a variable from the file says nothing (#2128)."""
+        shape = (3,) * len(names) + (5, 10)
+        NetCDFBase.from_array(
+            arr=np.ones(shape),
+            geo_ref=GeoReference(geo=GEO),
+            variable_name="precip",
+            dims=ExtraDimensions(dims=[(name, None) for name in names]),
+        ).to_file(tmp_path / "steps.nc")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            read = NetCDFBase.read_file(tmp_path / "steps.nc").get_variable("precip")
+            assert read.read_array().shape == shape
+        assert [str(one.message) for one in caught] == []
+
+    def test_other_remarks_are_passed_on(self):
+        """Only that one is dropped, and the rest arrive in order."""
+        heard = []
+        gdal.PushErrorHandler(lambda kind, number, text: heard.append((number, text)))
+        try:
+            with _without_the_axis_remark():
+                gdal.Error(gdal.CE_Warning, 1, "first")
+                gdal.Error(
+                    gdal.CE_Warning,
+                    1,
+                    "dimension #0 (time) is not a Time or Vertical dimension.",
+                )
+                gdal.Error(gdal.CE_Warning, 5, "second")
+        finally:
+            gdal.PopErrorHandler()
+        assert heard == [(1, "first"), (5, "second")]

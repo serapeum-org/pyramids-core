@@ -58,10 +58,12 @@ from pyramids.netcdf._axis import (
 )
 from pyramids.netcdf._mdim import (
     attach_srs,
+    is_ordered,
     one_name_for_two,
     open_mdarray,
     scalar_no_data,
     unflatten_band_axes,
+    warn_of_unordered,
 )
 from pyramids.netcdf.array_options import (
     CFAttributes,
@@ -76,7 +78,7 @@ from pyramids.netcdf.cf import (
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionInfo
-from pyramids.netcdf.utils import is_cf_time_units
+from pyramids.netcdf.utils import _make_room, is_cf_time_units
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +230,7 @@ class _Variables(_Engine["NetCDFBase"]):
         # the store, so an aux array under this name counts as a collision.
         if variable_name in nc._readable_variable_names():
             rg.DeleteMDArray(variable_name)
+        _make_room(rg, variable_name)
 
         # Read data from the classic dataset. `unpack=False`: this writes the raster
         # back into the store, and the packing is carried onto the MDArray below, so
@@ -329,6 +332,8 @@ class _Variables(_Engine["NetCDFBase"]):
                 this container's root group is flat and netCDF-4 forbids `/` in
                 a name; where that collides with a name already present the copy
                 is suffixed (`"-new"`, then numbered) rather than overwriting.
+                A variable without a dimension gives way instead, since no list
+                of variables names it.
             copy: When True (the default) an in-memory container is copied
                 before mutation so a shared `gdal.Dataset` handle is not
                 corrupted — see #143. Pass False only from a caller that
@@ -401,6 +406,7 @@ class _Variables(_Engine["NetCDFBase"]):
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
+            _make_room(dst_rg, var.rpartition("/")[2])
             # If the variable name already exists in the destination dataset,
             # use a suffixed name to avoid overwriting the original.
             existing = dst_rg.GetMDArrayNames() or []
@@ -530,6 +536,7 @@ class _Variables(_Engine["NetCDFBase"]):
         # work on a writable MEM copy and swap it in, like remove_variable.
         dst, rg = nc._writable_root_group()
         md_arr = open_mdarray(rg, old_name)
+        _make_room(rg, new_name)
         nc._add_md_array_to_group(rg, new_name, md_arr)
         rg.DeleteMDArray(old_name)
         nc._replace_raster(dst)
@@ -1701,6 +1708,7 @@ def _create_extra_dimensions(
         dim_type = gdal.DIM_TYPE_TEMPORAL if i == 0 else None
         values = np.asarray(dim_values)
         dim_dtype = _coordinate_dtype(values, dtype)
+        carried = (dim_attrs or {}).get(dim_name) or {}
         created = NetCDFBase._create_dimension(
             rg,
             dim_name,
@@ -1708,10 +1716,10 @@ def _create_extra_dimensions(
             values,
             dim_type,
             use_set_indexing,
+            units=carried.get("units"),
             # A band dimension is no axis of the map, whatever its name.
             cf_attrs={} if names_a_map_axis(dim_name) else None,
         )
-        carried = (dim_attrs or {}).get(dim_name)
         if carried:
             # `SetIndexingVariable` is skipped on the netCDF driver, so the coordinate
             # array is reached by name there. `_create_dimension` has just created it, so
@@ -1916,6 +1924,19 @@ def _require_netcdf_destination(path: str | Path) -> None:
     )
 
 
+def _warn_of_unordered_labels(extra_dims: list[tuple[str, list]]) -> None:
+    """Say which band dimensions of a file about to be written are not in order.
+
+    Args:
+        extra_dims: `(name, labels)` per band axis. A name given for two axes is said once.
+
+    Warns:
+        UserWarning: As `warn_of_unordered` does.
+    """
+    names = [name for name, labels in extra_dims if not is_ordered(np.asarray(labels))]
+    warn_of_unordered(list(dict.fromkeys(names)))
+
+
 def _create_netcdf_from_array(
     arr: np.ndarray,
     variable_name: str,
@@ -2011,6 +2032,7 @@ def _create_netcdf_from_array(
 
     if path is not None:
         _require_netcdf_destination(path)
+        _warn_of_unordered_labels(extra_dims)
         driver_type = "netCDF"
     else:
         driver_type = MEMORY_DRIVER

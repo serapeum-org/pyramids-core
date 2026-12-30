@@ -43,7 +43,9 @@ class ExtraDimensions:
         attrs: CF attributes to write onto a dimension's coordinate variable, keyed by dimension
             name — `{"time": {"units": "hours since 1900-01-01", "calendar": "standard"}}`. A cube
             computed in memory carries its own `(units, calendar)`; passing them here is what puts
-            them on the store, so the calendar survives `to_file` (#1179). `None` writes none.
+            them on the store, so the calendar survives `to_file` (#1179). `None` writes none, and
+            a dimension called `time` is then written as plain numbers: without units that say
+            since when it counts, it does not claim to be a CF time axis.
             Two things it will not do: a key naming a dimension the array does not have is
             refused by `from_array` with a `ValueError` rather than silently ignored, and a
             dimension left with `values=None` is dropped from `attrs`, because the integer

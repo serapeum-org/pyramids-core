@@ -78,10 +78,10 @@ if TYPE_CHECKING:
     from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset._read_window import resolve_read_window
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._read_request import ReadRequest
 from pyramids.dataset.engines._read_strategies import READ_STRATEGIES
-from pyramids.dataset.engines._read_window import resolve_read_window
 from pyramids.dataset.engines._validate import (
     validate_band_index,
     window_out_of_bounds,

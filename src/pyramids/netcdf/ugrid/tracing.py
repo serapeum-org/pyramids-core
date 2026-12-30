@@ -1,6 +1,6 @@
 """Following a flow across a mesh: the velocity a path reads, and the paths themselves.
 
-The integration is the raster's own (:func:`pyramids.dataset.engines.vectorize._integrate_paths`),
+The integration is the one that a raster uses (:func:`pyramids.base._tracing._integrate_paths`),
 which asks for a velocity at a position and a moment. What a mesh has to supply is that reading:
 the triangle a point is in, and the components interpolated between its three nodes.
 """
@@ -14,14 +14,10 @@ import shapely
 from geopandas import GeoDataFrame
 from pyproj import CRS
 
+from pyramids.base._tracing import _MAX_STEPS, _integrate_paths, _time_bracket
 from pyramids.base.geodesy import metres_per_degree
-from pyramids.dataset.engines.vectorize import (
-    _MAX_STEPS,
-    _integrate_paths,
-    _paths_to_geometry,
-    _time_bracket,
-)
 from pyramids.feature import FeatureCollection
+from pyramids.feature.geometry import _paths_to_geometry
 from pyramids.netcdf.ugrid.analysis import _face_values_to_nodes
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 

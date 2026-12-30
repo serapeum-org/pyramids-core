@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 import shapely
 from geopandas import GeoDataFrame
+from pyproj import CRS
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.multilinestring import MultiLineString
 from shapely.geometry.multipoint import MultiPoint
@@ -1101,3 +1102,55 @@ class GeometryCoords:
             extractor = self._EXTRACTORS.get(gtype, _get_xy_coords)
             result = extractor(geom, axis)
         return result
+
+
+def _paths_to_geometry(
+    track_x: np.ndarray,
+    track_y: np.ndarray,
+    vertices: np.ndarray,
+    seconds_per_step: float,
+) -> tuple[list[LineString], list[list[float]]]:
+    """Turn the integrated position history into lines and their vertex timestamps.
+
+    A parcel that could not take its first step has only its start, which is not a line,
+    so it is dropped rather than emitted as a one-point geometry.
+
+    Args:
+        track_x: Position history, `(parcel, step)`.
+        track_y: The matching y history.
+        vertices: How many leading entries of each row are real.
+        seconds_per_step: The step, in seconds, used to stamp each vertex.
+
+    Returns:
+        tuple: The `LineString`s, and one timestamp list per line -- seconds since that
+        path started, one value per vertex.
+    """
+    lines: list[LineString] = []
+    stamps: list[list[float]] = []
+    for index, kept in enumerate(vertices.tolist()):
+        if kept < 2:
+            continue
+        lines.append(
+            LineString(np.column_stack([track_x[index, :kept], track_y[index, :kept]]))
+        )
+        stamps.append([round(step * seconds_per_step, 9) for step in range(kept)])
+    return lines, stamps
+
+
+def _relabel_crs(
+    gdf: gpd.GeoDataFrame, crs: Any, stacklevel: int = 4
+) -> gpd.GeoDataFrame:
+    """Relabel a frame's CRS without reprojecting, warning on a differing override.
+
+    `set_crs` changes the label only; if the frame already carries a *different* CRS the
+    coordinates stay put and would be mislabelled, so warn — reprojection is `to_crs`.
+    `stacklevel` counts the frames from here up to the user's call.
+    """
+    existing = gdf.crs
+    if existing is not None and not existing.equals(CRS.from_user_input(crs)):
+        warnings.warn(
+            f"to_geodataframe(crs={crs!r}) relabels the CRS without reprojecting; the "
+            f"coordinates stay in {existing.srs}. Use to_crs() to reproject.",
+            stacklevel=stacklevel,
+        )
+    return gdf.set_crs(crs, allow_override=True)
