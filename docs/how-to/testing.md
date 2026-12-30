@@ -205,6 +205,7 @@ identifiers):
 | `@pytest.mark.interop` | the interop peer dep (pixi feature, not an extra) |
 | `@pytest.mark.netcdf_lazy` | `lazy` (kerchunk + h5py) |
 | `@pytest.mark.parquet` | `parquet` |
+| `@pytest.mark.stac` | `stac` |
 | `@pytest.mark.zarr` | zarr alone (narrower than `lazy`, which also needs dask) |
 
 `tests/conftest.py` runs a `pytest_collection_modifyitems` hook that, for each
@@ -220,12 +221,31 @@ def test_kerchunk_roundtrip(tmp_path):
 
 and it runs wherever `[lazy]` is installed (the `lazy` env, and `dev` —
 `lazy` now ships kerchunk + h5py), auto-skipping only where those are
-absent. No manual `try/except ImportError` + `skipif` boilerplate required.
+absent. No manual `skipif` is required.
 
-The skip-decorator aliases (`requires_netcdf_lazy`, …) live in `tests/_marks.py` and are
-still available for inline use on individual test methods when a full class-level marker is
-overkill. (The `parquet_lazy` marker was retired from core when the lazy vector tests moved to
-`pyramids-lazy`; it lives there now.)
+A test file that needs the optional package itself imports it with a guard, because pytest imports every file
+before it looks at the markers:
+
+```python
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
+
+@pytest.mark.interop
+def test_uses_xarray(): ...
+```
+
+Put the marker on the tests or classes that need the package, not on the whole file, so the others still run
+without it. Do not use `pytest.importorskip`: `-m` cannot select such a test, and no job notices when it never
+runs. `tests/guards/test_marker_hygiene.py` fails on it, and on an import without a guard.
+
+The hook applies the `requires_<extra>` decorators of `tests/_marks.py`. Do not put one on a test in place of the
+marker, because `-m` cannot see it. Use one in addition to the marker for a narrower need, such as
+`requires_dask_dataframe`. The benchmarks carry `requires_interop` alone, so that `-m interop` does not start them.
+(The `parquet_lazy` marker was retired from core when the lazy vector tests moved to `pyramids-lazy`; it lives there
+now.)
 
 ### Filtering
 

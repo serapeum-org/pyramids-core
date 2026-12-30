@@ -15,6 +15,7 @@ import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.engines.interop import _MeshInterop
+from tests._marks import requires_dask_dataframe
 
 pytestmark = pytest.mark.core
 
@@ -41,9 +42,10 @@ def test_accessor_is_an_interop_engine():
     assert isinstance(mesh.interop, _MeshInterop)
 
 
+@pytest.mark.lazy
+@requires_dask_dataframe
 def test_npartitions_forwarded_through_accessor():
-    """The ``npartitions`` argument reaches the engine."""
-    pytest.importorskip("dask.dataframe")
+    """The `npartitions` argument reaches the engine."""
     mesh = _mesh()
     assert mesh.interop.to_dask_dataframe(npartitions=3).npartitions == 3
 

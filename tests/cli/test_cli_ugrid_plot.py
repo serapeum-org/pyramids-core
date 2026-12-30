@@ -20,18 +20,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-os.environ["MPLBACKEND"] = "Agg"
-# matplotlib ships only with the [viz] extra; skip this plot module where it is absent.
-matplotlib = pytest.importorskip("matplotlib")
-matplotlib.use("Agg")
-
 from pyramids._cli_groups import add_group
-from pyramids.cli import main  # noqa: E402
-from pyramids.cli_ugrid_plot import add_ugrid_plot_commands  # noqa: E402
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
+from pyramids.cli import main
+from pyramids.cli_ugrid_plot import add_ugrid_plot_commands
+from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = [
-    pytest.mark.plot,
+    pytest.mark.core,
     pytest.mark.filterwarnings("ignore:Animation was deleted without rendering"),
 ]
 
@@ -83,6 +78,7 @@ def _write_mesh(path: Path, data: dict, locations: dict) -> str:
     return str(path)
 
 
+@pytest.mark.plot
 class TestMeshPlot:
     """``pyramids mesh plot``."""
 
@@ -141,6 +137,7 @@ class TestMeshPlot:
             _dispatch(["mesh", "plot", "plot", str(_MESH), out, "--var", "nope"])
 
 
+@pytest.mark.plot
 class TestMeshPlotOutline:
     """``pyramids mesh plot-outline``."""
 
@@ -158,6 +155,7 @@ class TestMeshPlotOutline:
             _dispatch(["mesh", "plot", "plot-outline", str(_MESH), out])
 
 
+@pytest.mark.plot
 class TestMeshPlotVectorField:
     """``pyramids mesh plot-vector-field``."""
 
@@ -215,6 +213,7 @@ class TestMeshPlotVectorField:
             )
 
 
+@pytest.mark.plot
 class TestMeshPlotHistogram:
     """``pyramids mesh plot-histogram``."""
 
@@ -286,6 +285,7 @@ class TestMeshPlotHistogram:
 class TestMeshAnimate:
     """``pyramids mesh animate``."""
 
+    @pytest.mark.plot
     def test_writes_gif(self, tmp_path):
         """animate saves a temporal variable as a GIF."""
         mesh = _write_mesh(
@@ -299,6 +299,7 @@ class TestMeshAnimate:
         )
         assert os.path.exists(out)
 
+    @pytest.mark.plot
     def test_refuses_existing(self, tmp_path):
         """A second animate without --overwrite is refused."""
         mesh = _write_mesh(

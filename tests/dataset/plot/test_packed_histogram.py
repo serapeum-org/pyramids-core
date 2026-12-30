@@ -12,14 +12,12 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 
+try:
+    import matplotlib.pyplot as plt
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = None
+
 pytestmark = pytest.mark.plot
-
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-_cleo_config.Config.set_matplotlib_backend("agg")
-
-# After the cleopatra importorskip: matplotlib arrives with the [viz] extra, so importing
-# it at the top of the file would error instead of skipping on a no-viz install.
-import matplotlib.pyplot as plt
 
 
 @pytest.fixture(autouse=True)

@@ -283,13 +283,25 @@ class TestUncoveredFormats:
         fc = read_resource(gz)
         assert isinstance(fc, FeatureCollection)
 
-    def test_xlsx_tabular(self, tmp_path: Path):
-        pytest.importorskip("openpyxl")
+    def test_xlsx_tabular(self, tmp_path: Path, monkeypatch):
+        """An `.xlsx` path reaches `pandas.read_excel`, and its frame is what comes back.
+
+        No environment of this project installs an Excel engine, so the call is recorded rather than
+        made. With a real file, this test was skipped in every run.
+        """
+        frame = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+        opened = []
+
+        def _read_excel(source):
+            opened.append(str(source))
+            return frame
+
+        monkeypatch.setattr(pd, "read_excel", _read_excel)
         xlsx = tmp_path / "survey.xlsx"
-        pd.DataFrame({"a": [1, 2], "b": [3, 4]}).to_excel(xlsx, index=False)
-        df = read_resource(xlsx)
-        assert isinstance(df, pd.DataFrame)
-        assert list(df.columns) == ["a", "b"]
+        xlsx.write_bytes(b"stub")
+
+        assert read_resource(xlsx) is frame
+        assert opened == [str(xlsx)]
 
 
 class TestLayerOnNonVector:
@@ -504,8 +516,8 @@ class TestReadTabularBranches:
         with pytest.raises(ValueError, match="unsupported tabular suffix"):
             read_tabular(f)
 
+    @pytest.mark.parquet
     def test_parquet_round_trip(self, tmp_path: Path):
-        pytest.importorskip("pyarrow")
         pq = tmp_path / "t.parquet"
         pd.DataFrame({"a": [1, 2]}).to_parquet(pq)
         df = read_tabular(pq)

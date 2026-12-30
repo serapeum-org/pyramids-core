@@ -9,22 +9,14 @@ visual in most mesh notebooks, which is exactly where a backdrop is wanted.
 is requested, with the right CRS and provider), not that tiles are fetched over the network.
 """
 
+from unittest.mock import patch
+
 import numpy as np
 import pytest
 
-# matplotlib ships only with the [viz]/plot extra; the core wheel test env has no
-# plotting stack. Import it through importorskip so this plot-marked module SKIPS at
-# collection there instead of raising ModuleNotFoundError (collection runs before the
-# `-m "core and not vfs and not slow"` deselection).
-matplotlib = pytest.importorskip("matplotlib")
+from pyramids.netcdf.ugrid import MeshDataset
 
-matplotlib.use("Agg")
-
-from unittest.mock import patch  # noqa: E402
-
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
-
-pytestmark = pytest.mark.plot
+pytestmark = pytest.mark.core
 
 _NODE_X = np.array([0.0, 1.0, 1.0, 0.0])
 _NODE_Y = np.array([0.0, 0.0, 1.0, 1.0])
@@ -42,6 +34,7 @@ def _mesh(epsg=32636):
     )
 
 
+@pytest.mark.plot
 class TestBasemapIsAccepted:
     """The defect itself: `basemap=` must not reach the LineCollection."""
 
@@ -69,6 +62,7 @@ class TestBasemapIsAccepted:
         assert glyph is not None
 
 
+@pytest.mark.plot
 class TestStylingStillWorks:
     """The kwargs that always went to the line collection must keep going there."""
 
@@ -103,6 +97,7 @@ class TestCrsGuard:
         with pytest.raises(ValueError, match="CRS"):
             no_crs.glyph.plot_outline(basemap=True)
 
+    @pytest.mark.plot
     def test_the_default_from_arrays_crs_behaves_like_the_data_path(self):
         """`from_arrays` supplies EPSG 4326, so neither entry point raises - they agree."""
         ds = _mesh(epsg=4326)

@@ -1,13 +1,11 @@
 """Tests for the standalone UGRID xarray / Zarr / dask interop module.
 
-Exercises :mod:`pyramids.netcdf.ugrid.interop_xarray`: the ``to_xarray`` / ``from_xarray`` round trip
-(including the connectivity ``start_index`` / ``_FillValue`` encoding trap), the Zarr round trip, and
-the dask ``chunked_variables`` lazy path.
+Exercises :mod:`pyramids.netcdf.ugrid.interop_xarray`: the `to_xarray` / `from_xarray` round trip
+(including the connectivity `start_index` / `_FillValue` encoding trap), the Zarr round trip, and
+the dask `chunked_variables` lazy path.
 
-``xarray`` is pulled at module scope via ``pytest.importorskip`` and the module carries the
-``interop`` marker, so the whole file skips when the optional interop stack is absent (guard
-:mod:`tests.guards.test_marker_hygiene`). The Zarr / dask tests add ``@pytest.mark.lazy`` and an
-inner ``importorskip`` so they also skip without ``pyramids-lazy``.
+The import of `xarray` is guarded, and the `interop` marker sits on the tests that need it, so the
+others run without it.
 """
 
 from __future__ import annotations
