@@ -2843,7 +2843,8 @@ class _Spatial(_Engine["Dataset"]):
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
             ValueError: `all_touched=True` is given with `touch=False`, or with a raster `mask`.
-                Also, no cell that holds data is kept, unless `touch=False` is given.
+                Also, no cell that holds data is kept, unless `touch=False` is given or the raster
+                declares no no-data value. A raster without one comes back filled with zeros.
 
         Examples:
             - Crop the raster using a polygon mask.
