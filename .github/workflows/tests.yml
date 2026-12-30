@@ -199,8 +199,8 @@ jobs:
           # where they execute. The collection test has no mesh in it: it computes a stack-wide
           # operation in a dask worker process, which shows a graph that a worker cannot unpickle
           # and the threaded default hides (#2060). It shares the row because it needs the same env,
-          # and so does the chunked read of a raster file (#2052). The last three files hold one
-          # backend test each. No job ran those until #2026, and two of them had broken unnoticed.
+          # and so does the chunked read of a raster file (#2052). The last four files hold a
+          # few backend tests each. No job ran those until #2026, and most had broken unnoticed.
           - name: mesh_lazy
             env: e2e
             paths: >-
@@ -211,6 +211,7 @@ jobs:
               tests/dataset/ops/test_focal.py
               tests/base/test_utils.py
               tests/netcdf/ugrid/engines/test_interop_accessor.py
+              tests/netcdf/structure/test_public_api_contracts.py
             markexpr: "lazy and not live"
             strict: ""
           # benchmark_smoke: execute every benchmark body ONCE, with timing disabled. This is the
