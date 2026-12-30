@@ -156,6 +156,20 @@ def test_a_result_in_another_unit_does_not_claim_the_old_one(temperature):
         assert "units" not in (result._variable_attrs or {})
 
 
+def test_nor_does_one_whose_values_are_changed_in_place(temperature):
+    """What else is known of the variable stays, and so does the unit when no value changes."""
+    nc = NetCDF.read_file(temperature)
+    variable = nc.get_variable("t2m")
+    said = dict(variable._variable_attrs)
+    variable.bands.change_no_data_value(-1.0, inplace=True)
+    assert variable._variable_attrs == said
+    variable.analysis.apply(lambda kelvin: kelvin - 273.15, inplace=True)
+    assert said.pop("units") == "K"
+    assert variable._variable_attrs == said
+    nc.variables.set("celsius", variable)
+    assert nc.metadata.variables["celsius"].unit in (None, "")
+
+
 #: `t2m` says `coordinates = "number valid_time latitude longitude expver"`.
 ERA5 = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
 

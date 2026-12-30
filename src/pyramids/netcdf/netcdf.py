@@ -3298,7 +3298,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         The snapshot includes the variable's own `_scale` / `_offset`, which is
         right for a swap that leaves the values alone. An in-place compute
         (`apply` / `fill` with `inplace=True`) writes physical values, so it
-        calls `_spend_packing` after this swap to drop them.
+        calls `_spend_packing` after this swap to drop them, and the unit with them.
 
         The record of the raster `get_variable` built (`_store_raster`) is kept only when `src`
         is that raster, as the `epsg` setter passes it. Any other `src` drops it, so the variable
@@ -6978,7 +6978,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._offset = float(value[0])
 
     def _spend_packing(self) -> None:
-        """Drop the variable's own `_scale` / `_offset` after an in-place compute.
+        """Drop the variable's own `_scale` / `_offset` and unit after an in-place compute.
 
         `_update_inplace` deliberately preserves them, which is right for `set_crs`,
         `change_no_data_value` and the `epsg` setter -- none of those touch the values.
@@ -6991,9 +6991,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         `_update_inplace`. The raster swapped in declares no packing on its band, so
         once the pair is gone `_effective_packing` falls back to that band and finds
         nothing to apply.
+
+        The `units` go as well, for the values may be in another unit now, as after a
+        conversion from K to degrees Celsius. A result that is not made in place has none
+        either.
         """
         self._scale = None
         self._offset = None
+        self._variable_attrs = {
+            name: value
+            for name, value in self._variable_attrs.items()
+            if name != "units"
+        }
 
     def _effective_packing(self, band: int = 0) -> tuple[Any, Any]:
         """The `(scale, offset)` a read of this variable must apply.
