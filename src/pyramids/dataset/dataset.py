@@ -3598,7 +3598,7 @@ class Dataset(RasterBase):
         """
         if not domain:
             raise ValueError(
-                "set_meta_data writes named domains only; use the `meta_data` setter "
+                "set_metadata writes named domains only; use the `metadata` setter "
                 "for the default domain (it merges per key and refreshes CRS caches)."
             )
         self._require_writable("set metadata")

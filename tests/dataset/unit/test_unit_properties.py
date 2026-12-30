@@ -388,7 +388,7 @@ class TestBandMetaData:
 
     def test_wrong_length_raises(self, multi_band_dataset):
         """Assigning the wrong number of mappings raises ValueError."""
-        with pytest.raises(ValueError, match="one mapping per band"):
+        with pytest.raises(ValueError, match="bands.set_metadata needs one mapping"):
             multi_band_dataset.bands.metadata = [{"A": "1"}]
 
     def test_read_only_on_disk_raises(self, tmp_path):

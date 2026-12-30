@@ -1013,7 +1013,7 @@ class _Bands(_Engine["Dataset"]):
         if band is None:
             if len(value) != self._ds.band_count:
                 raise ValueError(
-                    f"band_meta_data needs one mapping per band: expected "
+                    f"bands.set_metadata needs one mapping per band: expected "
                     f"{self._ds.band_count}, got {len(value)}."
                 )
             for i, band_md in enumerate(cast(list[dict[str, str]], value)):

@@ -240,7 +240,9 @@ class TestSpatialSubsetRefused:
     def test_subset_by_bounds_is_refused(self):
         """Regression (M3): subset_by_bounds on a ragged mesh must raise too."""
         ds = _volume_dataset()
-        with pytest.raises(ValueError, match="ragged"):
+        with pytest.raises(
+            ValueError, match=r"spatial.crop .* ragged .* selection.collapse_layer\(k\)"
+        ):
             ds.spatial.crop(bbox=(0.0, 0.0, 2.5, 1.0))
 
 

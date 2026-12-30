@@ -366,7 +366,9 @@ class TestMetadataDomains:
         metadata); a whole-domain replace would silently wipe them, so the setter
         points callers at the merging meta_data setter instead.
         """
-        with pytest.raises(ValueError, match="named domains only"):
+        with pytest.raises(
+            ValueError, match="set_metadata writes .* use the `metadata`"
+        ):
             plain.set_metadata({"X": "1"})
 
     def test_get_meta_data_xml_domain_returns_list(self, plain):

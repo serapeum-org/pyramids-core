@@ -1739,7 +1739,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             MeshDataset: The single step, with the time dimension dropped.
         """
         warnings.warn(
-            "MeshDataset.sel_time is deprecated; use isel(time=index) instead.",
+            "MeshDataset.sel_time is deprecated; use selection.isel(time=index) instead.",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -1761,7 +1761,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         warnings.warn(
             "MeshDataset.sel_time_range is deprecated; use "
-            "isel(time=slice(start, stop)) instead.",
+            "selection.isel(time=slice(start, stop)) instead.",
             DeprecationWarning,
             stacklevel=2,
         )
