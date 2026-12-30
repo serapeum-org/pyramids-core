@@ -18,21 +18,18 @@ Three shapes are exported:
   detected. Prefer this over direct instantiation when a method
   accepts `lock=None` as "use the right thing".
 
-The dask import is gated: importing this module does not pull
-`dask.distributed`. `default_lock` only imports it when it
-actually needs to probe for a running client.
+Nothing here imports dask. A client that is running has loaded
+`distributed`, so `default_lock` looks for one there.
 """
 
 from __future__ import annotations
 
+import contextlib
+import sys
 import threading
 import uuid
 import weakref
 from typing import Any
-
-from pyramids.base._optional_deps import lazy_backend_hint, require_optional
-
-_DISTRIBUTED_HINT = lazy_backend_hint("A cluster-wide lock requires dask.distributed.")
 
 _LOCKS: weakref.WeakValueDictionary[str, threading.Lock] = weakref.WeakValueDictionary()
 
@@ -200,14 +197,14 @@ def default_lock(token: str | None = None) -> Any:
 
             ```
     """
-    try:
-        distributed = require_optional(
-            "dask.distributed", _DISTRIBUTED_HINT, return_module=True
-        )
-        # Probe for a running distributed client; raises ValueError when there
-        # is none, which selects the single-process SerializableLock below.
-        distributed.get_client()
-    except (ImportError, ValueError):
+    distributed: Any = sys.modules.get("distributed")
+    get_client = getattr(distributed, "get_client", None)
+    client = None
+    if get_client is not None:
+        # `get_client` raises ValueError when no client is running.
+        with contextlib.suppress(ValueError):
+            client = get_client()
+    if client is None:
         lock: Any = SerializableLock(token)
     else:
         # `distributed.Lock` takes no `client` kwarg -- it resolves the ambient
