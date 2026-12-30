@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.dataset.engines._read_window import resolve_read_window
+from pyramids.dataset._read_window import resolve_read_window
 from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
 

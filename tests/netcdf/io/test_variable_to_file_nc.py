@@ -162,3 +162,22 @@ def test_positional_options_reach_the_netcdf_check(tmp_path):
         variable.io.to_file(
             str(tmp_path / "positional.nc"), 0, None, ["COMPRESS=DEFLATE"]
         )
+
+
+@pytest.mark.parametrize(
+    "name, variable, dimension",
+    [
+        ("cf__7v__1d3-2d3-3d1__y-asc.nc", "tos", "time"),
+        ("coards__4v__1d3-3d1__y-desc.nc", "air", "time"),
+        ("cf__5v__1d4-3d1__geog__y-desc.nc", "t2m", "valid_time"),
+    ],
+)
+def test_a_saved_variable_keeps_its_dates(name, variable, dimension, tmp_path):
+    """The units and the calendar of its time axis are in the file, so the steps have dates."""
+    source = NetCDFBase.read_file(DATA / name).get_variable(variable)
+    source.to_file(tmp_path / "one.nc")
+    saved = NetCDFBase.read_file(tmp_path / "one.nc").get_variable(variable)
+    units, calendar = source._resolved_band_dim_time_attrs()[dimension]
+    assert units
+    assert saved._resolved_band_dim_time_attrs()[dimension] == (units, calendar)
+    assert saved._band_dim_values_map == source._band_dim_values_map

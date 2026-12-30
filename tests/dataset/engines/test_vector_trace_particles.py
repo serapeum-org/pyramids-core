@@ -9,11 +9,10 @@ import pytest
 from geopandas import GeoDataFrame
 from shapely.geometry import Point
 
+from pyramids.base._tracing import _MAX_STEPS, _time_bracket
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.engines.vectorize import (
-    _MAX_STEPS,
     _align_staggered,
-    _time_bracket,
 )
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase

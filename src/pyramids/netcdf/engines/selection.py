@@ -55,13 +55,13 @@ from pyramids.base._timeseries import (
 )
 from pyramids.base.crs import crs_equal, crs_spec, sr_from_epsg, sr_from_user_input
 from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
-from pyramids.dataset.engines._base import _Engine
-from pyramids.dataset.engines.spatial import (
+from pyramids.dataset._seam import (
     _crop_seam_halves,
     _require_antimeridian_seam,
     _split_lon_bbox,
     _stitch_lon_halves,
 )
+from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._label_select import (

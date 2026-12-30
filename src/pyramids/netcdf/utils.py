@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, TypeAlias, cast
 
@@ -114,6 +115,107 @@ def _safe_array_names(group: gdal.Group) -> list[str]:
     except Exception:
         names = []
     return sorted(names)
+
+
+#: The option with which GDAL lists the variables without a dimension as well.
+_WITH_SCALARS = ["SHOW_ZERO_DIM=YES"]
+
+#: What marks a grid mapping variable; the last two where CF has no name for the projection.
+_GRID_MAPPING_MARKS = {"grid_mapping_name", "crs_wkt", "spatial_ref"}
+
+
+def _is_scalar(array: gdal.MDArray) -> bool:
+    """Whether a variable has no dimension and is not a grid mapping variable.
+
+    A store in memory lists such a variable beside the others, and a file does not. It says nothing
+    about the grid, so what looks for the axes or the CRS of a store has to leave it out.
+
+    Args:
+        array: The variable.
+
+    Returns:
+        bool: `True` for a single value, such as the member of an ensemble.
+    """
+    return not array.GetDimensions() and not (
+        {attribute.GetName() for attribute in array.GetAttributes()}
+        & _GRID_MAPPING_MARKS
+    )
+
+
+def _scalar_names(group: gdal.Group) -> list[str]:
+    """The variables of a group that have no dimension, without its grid mapping variables.
+
+    Args:
+        group: A GDAL multidimensional group object.
+
+    Returns:
+        list[str]: Their names, in the order GDAL lists them.
+
+    Examples:
+        - The variable with a dimension, and the grid mapping, are not among them:
+
+          ```python
+          >>> from osgeo import gdal
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> root = store.GetRootGroup()
+          >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+          >>> x = root.CreateDimension("x", None, None, 3)
+          >>> temperature = root.CreateMDArray("temperature", [x], number)
+          >>> member = root.CreateMDArray("member", [], number)
+          >>> crs = root.CreateMDArray("crs", [], number)
+          >>> text = gdal.ExtendedDataType.CreateString()
+          >>> mapping = crs.CreateAttribute("grid_mapping_name", [], text)
+          >>> _scalar_names(root)
+          ['member']
+
+          ```
+    """
+    return [
+        name
+        for name in group.GetMDArrayNames(_WITH_SCALARS) or []
+        if (array := group.OpenMDArray(name)) is not None and _is_scalar(array)
+    ]
+
+
+#: The first form is for a variable on three dimensions, the others for one on four.
+_AXIS_REMARK = re.compile(r"is not a (Time or Vertical|Time|Vertical) dimension")
+
+
+@contextmanager
+def _without_the_axis_remark() -> Iterator[None]:
+    """Drop GDAL's remark on a band dimension that is no time or height; pass on all others.
+
+    It is given for each variable on an ensemble member, or on steps without dates. Nothing here
+    depends on it, for the dimension is found by its name.
+
+    Yields:
+        None: While a file is opened.
+    """
+    remarks: list[tuple[int, int, str]] = []
+    gdal.PushErrorHandler(lambda *remark: remarks.append(remark))
+    try:
+        yield
+    finally:
+        gdal.PopErrorHandler()
+        for kind, number, text in remarks:
+            if not _AXIS_REMARK.search(text):
+                gdal.Error(kind, number, text)
+
+
+def _make_room(group: gdal.Group, name: str) -> None:
+    """Delete the variable without a dimension that has this name, if there is one.
+
+    For a variable or a dimension that is about to be created. No list of variables holds a scalar,
+    so the caller cannot have been told that the name is taken. A dimension beside a scalar of the
+    same name would be written without an error, but GDAL cannot read that scalar from the file.
+
+    Args:
+        group: The writable group that is to get a variable or a dimension of this name.
+        name: The name.
+    """
+    names = group.GetMDArrayNames(_WITH_SCALARS) or []
+    if name in names and _is_scalar(group.OpenMDArray(name)):
+        group.DeleteMDArray(name)
 
 
 def _safe_group_names(group: gdal.Group) -> list[str]:
