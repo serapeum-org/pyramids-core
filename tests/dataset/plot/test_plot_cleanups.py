@@ -233,17 +233,15 @@ class TestPlotPR6Cleanups:
     """Regression coverage for the PR-6 D-4 / D-5 cleanup."""
 
     def test_no_legacy_import_cleopatra_in_plot_modules(self):
-        """D-5 — every plot-adjacent module uses ``require_cleopatra``.
+        """D-5 — no plot-adjacent module brings its own install hint for cleopatra.
 
         Test scenario:
-            The legacy ``import_cleopatra(<verbose message>)`` call
-            sites were consolidated into a single
-            ``require_cleopatra()`` helper in
-            `pyramids.base._optional_deps`. A regression scan of the
-            plot-adjacent modules must not turn up any remaining
-            ``import_cleopatra(`` *calls* (the function definition
-            stays around for downstream consumers). This is a
-            grep-style test: the absence is the assertion.
+            `import_cleopatra(<verbose message>)` takes the hint from its caller, and
+            each caller had written its own. `import_cleopatra_module` and
+            `require_cleopatra` share one, so a regression scan of the plot-adjacent
+            modules must not turn up any `import_cleopatra(` *calls* (the function
+            definition stays around for downstream consumers). This is a grep-style
+            test: the absence is the assertion.
         """
         from pathlib import Path
 
@@ -262,8 +260,9 @@ class TestPlotPR6Cleanups:
                 if "import_cleopatra(" in stripped and not stripped.startswith("#"):
                     offenders.append(f"{rel}: {stripped}")
         assert not offenders, (
-            f"Found legacy `import_cleopatra(` call sites: {offenders}. "
-            "Use `require_cleopatra()` from `pyramids.base._optional_deps`."
+            f"Found legacy `import_cleopatra(` call sites: {offenders}. Use "
+            "`import_cleopatra_module(...)` from `pyramids.base._optional_deps`, or "
+            "`require_cleopatra()` for a check only."
         )
 
     def test_require_cleopatra_callable_from_single_location(self):
@@ -385,12 +384,12 @@ class TestPR6CleanupGrepGuards:
         import_cleopatra("legacy back-compat call")
 
     def test_import_cleopatra_not_called_outside_definition(self):
-        """Grep-style: ``import_cleopatra(`` only fires inside its own module.
+        """Grep-style: `import_cleopatra(` only fires inside its own module.
 
         Test scenario:
-            Sweep every ``.py`` file under ``src/pyramids`` and confirm
+            Sweep every `.py` file under `src/pyramids` and confirm
             no module outside `base/_optional_deps.py` contains a call-style
-            usage of ``import_cleopatra(...)``. The function definition
+            usage of `import_cleopatra(...)`. The function definition
             and its internal forwarding call live in that module; any
             *other* module hit means a caller slipped through D-5.
         """
@@ -414,7 +413,8 @@ class TestPR6CleanupGrepGuards:
                 offenders.append(f"{rel}:{lineno}: {stripped}")
         assert not offenders, (
             "D-5 — `import_cleopatra(` must only appear in "
-            "`base/_optional_deps.py`. Use `require_cleopatra()` elsewhere. "
+            "`base/_optional_deps.py`. Use `import_cleopatra_module(...)` elsewhere, or "
+            "`require_cleopatra()` for a check only. "
             "Offenders:\n  " + "\n  ".join(offenders)
         )
 
