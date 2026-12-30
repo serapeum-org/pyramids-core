@@ -111,6 +111,7 @@ from pyramids.netcdf._mdim import (
     GEOSTATIONARY_PROJECTION,
     axis_flips,
     dataset_is_geostationary,
+    home_of,
     is_ordered,
     needs_x_flip,
     needs_y_flip,
@@ -7668,7 +7669,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # references its raster yet, so carry each aux var in place (copy=False)
                 # to avoid a full MEM copy per aux variable (#143).
                 result._varops._copy_variables(
-                    self, var_name, copy=False, follow=follow
+                    self, var_name, copy=False, follow=follow, keep_groups=True
                 )
             except (RuntimeError, TypeError, ValueError) as exc:
                 # `TypeError` too: a string array with a NULL entry reads back
@@ -14678,7 +14679,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 (`.nc`, or its `.nc4` alias), and one naming another format
                 raises instead of writing netCDF bytes under a misleading name.
             variable_name: Name for the created variable. Defaults to
-                `"data"`.
+                `"data"`. With a path, such as `sensor/w`, it is the variable
+                `w` in the group `sensor`.
             dims: Non-spatial (time / level / …) dimensions of a 3-D+ array.
                 Ignored for 2-D arrays.
             encoding: On-disk write options (chunking, compression); effective
@@ -15276,7 +15278,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             dst_group: The `gdal.Group` to create the copy in.
-            var_name: The name to create it under.
+            var_name: The name to create it under. With a path, it goes into that group below.
             src_mdarray: The `gdal.MDArray` to copy.
             follow: As :meth:`_resolve_dst_dimensions` takes it.
 
@@ -15294,12 +15296,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # A coordinate array brings its dimension's values itself, so the dimension is not
             # given another one first.
             follow = {dimensions[0].GetFullName(): dimensions[0].GetName()}
+        # The dimensions are those of `dst_group`, whichever group below it the array goes into.
+        axes = NetCDFBase._resolve_dst_dimensions(dst_group, dimensions, follow)
+        home, leaf = home_of(dst_group, var_name)
         NetCDFBase._recreate_md_array(
-            dst_group,
-            var_name,
-            src_mdarray,
-            NetCDFBase._resolve_dst_dimensions(dst_group, dimensions, follow),
-            derive_dtype_from_values=True,
+            home, leaf, src_mdarray, axes, derive_dtype_from_values=True
         )
 
     @staticmethod

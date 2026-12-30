@@ -45,6 +45,7 @@ from pyramids.netcdf._axis import (
 )
 from pyramids.netcdf._mdim import (
     attach_srs,
+    home_of,
     open_mdarray,
     strip_netcdf_subdataset_prefix,
     unordered_coordinates,
@@ -2068,6 +2069,7 @@ def _write_data_var(
             f"variable {var_name!r} has shape {shape} but its "
             f"dimensions {tuple(var_dims)} imply {expected}"
         )
+    home, leaf = home_of(root, var_name)
     if np.dtype(write_dtype).kind in ("U", "S", "O"):
         # `numpy_to_gdal_dtype` has no numeric code for a character column, and
         # `ReadAsArray` / `Write` cannot carry one through SWIG. GDAL's string
@@ -2076,12 +2078,12 @@ def _write_data_var(
         # container op (#565). Without it a CF label array is unwritable, so an
         # export carrying one either raised or lost it.
         ext = gdal.ExtendedDataType.CreateString()
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
         # GDAL takes a list, for a single text as well.
         md_arr.Write(np.atleast_1d(np.asarray(values).astype(str)).tolist())
     else:
         ext = gdal.ExtendedDataType.Create(numpy_to_gdal_dtype(np.dtype(write_dtype)))
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
         _write_md_array_streamed(md_arr, values)
     merged = dict(var_attrs)
     merged.update(cf_attrs)
@@ -2749,7 +2751,8 @@ def _build_streaming_multidim(
                 f"{unknown} not in dims {sorted(gdal_dims)}"
             )
         ext = gdal.ExtendedDataType.Create(numpy_to_gdal_dtype(np.dtype(var_dtype)))
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
+        home, leaf = home_of(root, var_name)
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
         # Declare a real CF `_FillValue` *before* the caller streams any slab: netCDF rejects a
         # fill value once data exists, so this must happen at creation. GDAL surfaces it as the
         # `_FillValue` attribute, which CF readers (Panoply, xarray, QGIS) mask missing data on —
