@@ -803,9 +803,13 @@ class _Spatial(_Engine["Dataset"]):
 
         # A raster may have no CRS. That is no obstacle to a new cell size, which moves nothing to
         # another CRS, but GDAL cannot write the WKT of an empty SpatialReference (#2141). A NetCDF
-        # variable works its CRS out from the coordinates, so `epsg` never knows more than `crs`.
-        crs = self._ds.crs
-        wkt = sr_from_wkt(crs).ExportToWkt() if crs else ""
+        # variable may know its CRS as an EPSG code only, as after `set_crs`: the view behind it does
+        # not keep the text (#588).
+        wkt = ""
+        if self._ds.crs:
+            wkt = sr_from_wkt(self._ds.crs).ExportToWkt()
+        elif self._ds.epsg:
+            wkt = sr_from_epsg(self._ds.epsg).ExportToWkt()
 
         ulx = self._ds.geotransform[0]
         uly = self._ds.geotransform[3]

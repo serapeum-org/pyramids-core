@@ -10,6 +10,7 @@ import pytest
 from numpy.testing import assert_allclose
 from shapely.geometry import box
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.netcdf import NetCDFBase
@@ -354,3 +355,23 @@ class TestResampleWithoutCRS:
         ]
         assert result.sel(time=6).read_array().ravel().tolist() == [21, 23, 29, 31]
         assert not result.crs
+
+    @pytest.mark.parametrize("declared", ["code", "text"])
+    @pytest.mark.parametrize(
+        "resample",
+        [
+            lambda variable: variable.resample(2.0),
+            lambda variable: variable.spatial.resample(2.0),
+        ],
+        ids=["variable", "engine"],
+    )
+    def test_a_crs_that_was_declared_is_kept(self, declared, resample):
+        """`set_crs` leaves a variable with a code and no text, and the result needs both."""
+        variable = self._store().get_variable("t")
+        if declared == "code":
+            variable.spatial.set_crs(epsg=4326)
+        else:
+            variable.spatial.set_crs(sr_from_epsg(4326).ExportToWkt())
+        result = resample(variable)
+        assert result.epsg == 4326
+        assert result.spatial.to_crs(3857).epsg == 3857
