@@ -122,8 +122,9 @@ def test_a_coordinate_that_cannot_be_written_is_named(cube, tmp_path):
 )
 def test_what_belongs_to_the_data_is_refused(cube, add, flag):
     """A variable is what the caller wants written, and a coordinate of each step labels it."""
+    dataset = getattr(cube, add)(valid=flag)
     with pytest.raises(ValueError, match="not supported: bool"):
-        NetCDF.from_xarray(getattr(cube, add)(valid=flag))
+        NetCDF.from_xarray(dataset)
 
 
 def test_nothing_is_said(cube):
