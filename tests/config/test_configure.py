@@ -203,6 +203,7 @@ class TestWorkerPlugin:
         fake_client.register_plugin.assert_not_called()
         fake_client.register_worker_plugin.assert_not_called()
 
+    @pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
     def test_a_client_gets_a_plugin_that_replays_the_options(self, stub_dask):
         """`client=` registers one worker plugin, which carries the options that were set.
 

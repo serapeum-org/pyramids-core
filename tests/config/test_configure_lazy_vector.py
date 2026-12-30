@@ -131,6 +131,7 @@ class TestABareBackendInstallDoesNotRaise:
             _cb.clear_compute_backend_cache()
 
 
+@pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
 class TestTheSchedulerNeedsDask:
     """`scheduler=` and `client=` reach dask, which is optional."""
 

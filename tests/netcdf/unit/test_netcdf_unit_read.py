@@ -1184,6 +1184,7 @@ class TestApplyAttributeNoData:
         )
 
 
+@pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
 class TestMaskNoData:
     """`mask_no_data` masks a lazy read with the `ma` of `dask.array`."""
 

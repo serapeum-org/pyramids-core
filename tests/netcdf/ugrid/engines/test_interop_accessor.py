@@ -50,6 +50,7 @@ def test_npartitions_forwarded_through_accessor():
     assert mesh.interop.to_dask_dataframe(npartitions=3).npartitions == 3
 
 
+@pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
 def test_the_frame_goes_to_dask_dataframe(monkeypatch):
     """`dask.dataframe` gets the eager frame and the number of partitions."""
     frames = ModuleType("dask.dataframe")
