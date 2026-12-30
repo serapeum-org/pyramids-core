@@ -358,14 +358,14 @@ class TestInterpMoreRefusals:
     def test_coordinate_less_axis_is_refused(self):
         """A band axis carrying no coordinates has nothing to interpolate from."""
         var = _var([0.0, 10.0, 20.0], [0.0, 10.0, 20.0])
-        var._band_dim_values_map["time"] = None
+        var._band_axes = var._band_axes.labelled({"time": None})
         with pytest.raises(ValueError, match="coordinate-less axis"):
             var.interp(time=[5.0])
 
     def test_nan_source_coordinate_is_refused(self):
         """A source coordinate holding NaN is refused before interpolating."""
         var = _var([0.0, 10.0, 20.0], [0.0, 10.0, 20.0])
-        var._band_dim_values_map["time"] = [0.0, float("nan"), 20.0]
+        var._band_axes = var._band_axes.labelled({"time": [0.0, float("nan"), 20.0]})
         with pytest.raises(ValueError, match="contain NaN"):
             var.interp(time=[5.0])
 
@@ -498,7 +498,7 @@ class TestInterpLikeCallerName:
     def test_coordinate_less_refusal_names_interp_like(self):
         """A coordinate-less source axis refused via interp_like says `interp_like()`."""
         source = _var([0.0, 20.0], [0.0, 20.0])
-        source._band_dim_values_map["time"] = None
+        source._band_axes = source._band_axes.labelled({"time": None})
         other = _var([0.0, 10.0], [0.0, 0.0])
         with pytest.raises(ValueError, match=r"interp_like\(\)"):
             source.interp_like(other)
@@ -517,7 +517,7 @@ class TestInterpDuplicateCoords:
     def test_duplicate_source_coordinates_are_refused(self):
         """Duplicate coordinate values make the interpolation ambiguous, so refuse them."""
         var = _var([0.0, 10.0, 20.0], [0.0, 5.0, 10.0], no_data_value=None)
-        var._band_dim_values_map["time"] = [0.0, 0.0, 10.0]
+        var._band_axes = var._band_axes.labelled({"time": [0.0, 0.0, 10.0]})
         with pytest.raises(ValueError, match="duplicate values"):
             var.interp(time=[5.0])
 

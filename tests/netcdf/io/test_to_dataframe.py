@@ -95,7 +95,7 @@ class TestTheIndex:
             object because `get_variable` answers a fresh view each call.
         """
         variable = _container().get_variable("t")
-        variable._band_dim_values_map["time"] = None
+        variable._band_axes = variable._band_axes.labelled({"time": None})
         frame = variable.to_dataframe()
         assert list(frame.index.names) == ["time", "y", "x"]
         assert list(dict.fromkeys(frame.index.get_level_values("time"))) == [0, 1]

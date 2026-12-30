@@ -42,6 +42,7 @@ from pyramids.base._array_ops import (
 from pyramids.base._array_ops import (
     fillna as fillna_kernel,
 )
+from pyramids.base._band_axes import BandAxes
 from pyramids.base._domain import (
     _DERIVE_NO_DATA,
     fits_dtype,
@@ -3903,26 +3904,9 @@ class _Analysis(_Engine["Dataset"]):
         Returns:
             Dataset: `trimmed`.
         """
-        names = list(getattr(self._ds, "_band_dim_names", ()))
-        if len(names) == 1 and len(bands) != self._ds.band_count:
-            dim = names[0]
-            trimmed._band_dim_sizes = (len(bands),)  # type: ignore[attr-defined]
-            stamps = dict(getattr(self._ds, "_band_dim_values_map", {}))
-            coords = stamps.get(dim)
-            if coords is not None:
-                stamps[dim] = [coords[int(one)] for one in bands]
-            trimmed._band_dim_values_map = stamps  # type: ignore[attr-defined]
-            # The legacy `(name, values)` pair is a view of the canonical fields, and
-            # one staticmethod owns that derivation — including the staleness guard for
-            # a band-shrinking operation, which this is.
-            trimmed._band_dim_name, trimmed._band_dim_values = (  # type: ignore[attr-defined]
-                trimmed._derive_primary_band_view(  # type: ignore[attr-defined]
-                    tuple(trimmed._band_dim_names),
-                    trimmed._band_dim_values_map,
-                    tuple(trimmed._band_dim_sizes),
-                    trimmed.band_count,
-                )
-            )
+        axes = getattr(self._ds, "_band_axes", BandAxes())
+        if len(axes.names) == 1 and len(bands) != self._ds.band_count:
+            trimmed._band_axes = axes.cut(0, bands.tolist())
         return trimmed
 
     def _extract_streamed(
@@ -4924,13 +4908,13 @@ class _Analysis(_Engine["Dataset"]):
         plan = self._plan_point_window(col, row, in_bounds_idx)
         rows_out: list[np.ndarray] = []
         for b in band_list:
-            gdal_band = self._ds.raster.GetRasterBand(b + 1)
-            fill, out_dtype = _point_sample_fill(gdal_band)
+            read = self._ds._part_reader(b)
+            fill, out_dtype = _point_sample_fill(self._ds._iloc(b, whole=True))
             band_values = np.full(n_points, fill, dtype=out_dtype)
             if plan is None:
-                self._sample_per_point(gdal_band, band_values, col, row, in_bounds_idx)
+                self._sample_per_point(read, band_values, col, row, in_bounds_idx)
             else:
-                self._sample_windowed(gdal_band, band_values, in_bounds_idx, plan)
+                self._sample_windowed(read, band_values, in_bounds_idx, plan)
             if unpack:
                 # Unpack to physical units with the band's own packing recipe, so a packed
                 # band's sampled value matches read_array/point (identity packing is a no-op,
@@ -4987,7 +4971,7 @@ class _Analysis(_Engine["Dataset"]):
 
     @staticmethod
     def _sample_windowed(
-        gdal_band: gdal.Band,
+        read: Callable[[int, int, int, int], np.ndarray],
         band_values: np.ndarray,
         in_bounds_idx: np.ndarray,
         plan: _PointWindow,
@@ -4995,7 +4979,7 @@ class _Analysis(_Engine["Dataset"]):
         """Fill `band_values` from strip reads over the planned window.
 
         Args:
-            gdal_band: The band to read.
+            read: Reads a part of the band (`RasterBase._part_reader`).
             band_values: Output array, modified in place.
             in_bounds_idx: Indices of the points that fall inside the raster.
             plan: The window and strip height to read.
@@ -5003,9 +4987,7 @@ class _Analysis(_Engine["Dataset"]):
         for strip_start in range(0, plan.y_size, plan.strip_rows):
             strip_height = min(plan.strip_rows, plan.y_size - strip_start)
             block = np.asarray(
-                gdal_band.ReadAsArray(
-                    plan.x_off, plan.y_off + strip_start, plan.x_size, strip_height
-                )
+                read(plan.x_off, plan.y_off + strip_start, plan.x_size, strip_height)
             )
             local_rows = plan.in_rows - plan.y_off - strip_start
             in_strip = (local_rows >= 0) & (local_rows < strip_height)
@@ -5016,7 +4998,7 @@ class _Analysis(_Engine["Dataset"]):
 
     @staticmethod
     def _sample_per_point(
-        gdal_band: gdal.Band,
+        read: Callable[[int, int, int, int], np.ndarray],
         band_values: np.ndarray,
         col: np.ndarray,
         row: np.ndarray,
@@ -5025,15 +5007,14 @@ class _Analysis(_Engine["Dataset"]):
         """Fill `band_values` with one 1x1 read per point.
 
         Args:
-            gdal_band: The band to read.
+            read: Reads a part of the band (`RasterBase._part_reader`).
             band_values: Output array, modified in place.
             col: Fractional column of every requested point.
             row: Fractional row of every requested point.
             in_bounds_idx: Indices of the points that fall inside the raster.
         """
         for i in in_bounds_idx:
-            window = gdal_band.ReadAsArray(int(col[i]), int(row[i]), 1, 1)
-            band_values[i] = window[0, 0]
+            band_values[i] = read(int(col[i]), int(row[i]), 1, 1)[0, 0]
 
     def sieve(
         self,
@@ -5574,7 +5555,7 @@ class _Analysis(_Engine["Dataset"]):
             masks = [self._ds._read_whole_band(index, mask=True) for index in bands]
         else:
             masks = [
-                np.asarray(self._ds._iloc(index).GetMaskBand().ReadAsArray(*read_args))
+                np.asarray(self._ds._part_reader(index, mask=True)(*read_args))
                 for index in bands
             ]
         result = masks[0] if band is not None else np.stack(masks)

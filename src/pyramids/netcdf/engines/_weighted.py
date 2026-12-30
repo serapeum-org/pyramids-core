@@ -32,6 +32,7 @@ import numpy as np
 
 from pyramids.base._reductions import weighted_statistic as _weighted_statistic
 from pyramids.base.crs import crs_from_user_input, crs_spec, require_crs_spec
+from pyramids.netcdf._axis import free_raster_names
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
 from pyramids.netcdf.engines._along_dim import (
     _Applied,
@@ -317,9 +318,8 @@ def _weighted_applied(
         ValueError: As `_weighted_axes` and `_weights_for` raise.
     """
     band_names = list(var._band_dim_names)
-    values_map = dict(var._band_dim_values_map)
     ndv = _read_no_data(var)
-    axes, names = _weighted_axes(var, dims)
+    axes, _names = _weighted_axes(var, dims)
     arr = nc._materialize_variable_array(var, lazy=True)
     spread = _weights_for(var, weights, arr.shape, axes)
     values = _weighted_statistic(arr, spread, axes, how, ndv, skipna, q)
@@ -328,12 +328,11 @@ def _weighted_applied(
     band_axes = tuple(axis for axis in axes if axis < len(band_names))
     if band_axes:
         values = np.squeeze(values, axis=band_axes)
-    kept = [name for name in band_names if name not in names]
-    layout = {name: values_map.get(name) for name in kept}
+    kept = var._band_axes.without(band_axes)
     rows = len(band_names) in axes
     columns = len(band_names) + 1 in axes
     return (
-        _Applied(np.asarray(values), kept, layout, np.nan),
+        _Applied(np.asarray(values), list(kept.names), dict(kept.labels), np.nan),
         _weighted_geotransform(var, rows, columns),
     )
 
@@ -345,9 +344,10 @@ def _spatial_names(var: NetCDFBase) -> tuple[str, str]:
     so those two names are the answer whatever order the store declares its dimensions in — a
     band dimension *between* the spatial axes, as in `(time, lat, lev, lon)`, does not mislead
     it. Without that record the last two declared dimensions are taken, and a variable that
-    declares none at all — one built in memory, or derived by an operator — answers the
-    `y` / `x` a rebuild gives it. `ROW_AXIS` / `COLUMN_AXIS` are accepted beside whatever
-    comes back, so `dims=("y", "x")` reaches the grid either way.
+    declares none at all — one built in memory, or derived by an operator — answers the names a
+    rebuild gives it: `y` / `x`, or `yc` / `xc` beside a band dimension of that name.
+    `ROW_AXIS` / `COLUMN_AXIS` are accepted beside whatever comes back, so `dims=("y", "x")`
+    reaches the grid either way, unless one is a band dimension.
 
     Args:
         var: The variable.
@@ -363,7 +363,7 @@ def _spatial_names(var: NetCDFBase) -> tuple[str, str]:
     elif len(declared) >= 2:
         names = (declared[-2], declared[-1])
     else:
-        names = (ROW_AXIS, COLUMN_AXIS)
+        names = free_raster_names(var._band_dim_names)
     return names
 
 

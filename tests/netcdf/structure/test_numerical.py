@@ -600,7 +600,7 @@ class TestTheSharedGate:
             dims=ExtraDimensions(name="level", values=None),
         )
         variable = cube.get_variable("t")
-        variable._band_dim_values_map["level"] = None
+        variable._band_axes = variable._band_axes.labelled({"level": None})
 
         with pytest.raises(ValueError, match="differentiate"):
             variable.differentiate("level")
@@ -698,7 +698,7 @@ class TestTheNarrowingGuard:
         """
         cube = _cube([1.0, 2.0, 3.0])
         variable = cube.get_variable("t")
-        variable._band_dim_values_map["level"] = None
+        variable._band_axes = variable._band_axes.labelled({"level": None})
 
         operation = _Differentiate()
 

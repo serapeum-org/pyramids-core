@@ -1146,6 +1146,15 @@ def _is_connectivity(attrs: dict[str, Any]) -> bool:
 #: The CF version every file this package writes claims to conform to. Lower than the newest
 #: version the reader takes, below: reading a version needs only that its files open, while
 #: claiming one says every rule of it is met.
+#:
+#: Last checked in December 2026 (#2051), on 36 files from all four writers, with
+#: `compliance-checker` 6.1.0 and the list of requirements that CF publishes for each version.
+#: No file breaks a rule of CF-1.9 to CF-1.11 that it does not break in CF-1.8 too, and the
+#: packing meets the stricter rules of CF-1.11. The claim stays as it is because some files break
+#: rules that all four versions share: #2127, #2128, #2129 and #2130. Coordinates of type `int64`
+#: are the one difference: CF-1.8 does not allow them, and CF-1.9 does.
+#:
+#: `cfchecker` 4.1.0 cannot help here: asked for a version after CF-1.8 it checks CF-1.8.
 CF_CONVENTIONS_WRITTEN = "CF-1.8"
 
 #: The newest CF version the reader has been tested against; a newer one is read with a warning.

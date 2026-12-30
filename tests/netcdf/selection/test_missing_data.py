@@ -413,7 +413,7 @@ class TestDropna:
             saying it has none rather than acquiring a list the store never held.
         """
         variable = _column(self.COLUMN)
-        variable._band_dim_values_map["time"] = None
+        variable._band_axes = variable._band_axes.labelled({"time": None})
         result = variable.dropna("time")
         assert_allclose(_read(result), [1.0, 3.0])
         assert result.band_count == 2

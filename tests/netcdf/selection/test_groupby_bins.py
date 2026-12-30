@@ -267,7 +267,7 @@ class TestGroupbyBinsRefusals:
             binning it has nothing to cut, so it raises rather than fabricating labels.
         """
         var = _cube([100.0, 300.0, 600.0]).get_variable("t")
-        var._band_dim_values_map["level"] = None
+        var._band_axes = var._band_axes.labelled({"level": None})
         with pytest.raises(ValueError, match="coordinate-less axis"):
             var.groupby_bins("level", [0, 500, 1000], "mean")
 

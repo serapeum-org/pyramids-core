@@ -437,8 +437,7 @@ class TestSelEdgeCases:
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
-        var._band_dim_values_map["time"] = None
-        var._band_dim_values = None
+        var._band_axes = var._band_axes.labelled({"time": None})
         with pytest.raises(ValueError, match="No coordinate values"):
             var.sel(time=6)
 

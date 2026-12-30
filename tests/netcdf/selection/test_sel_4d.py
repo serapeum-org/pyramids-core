@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
+from pyramids.base._band_axes import BandAxes, BandAxis
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.netcdf import NetCDFBase
 
@@ -470,24 +471,15 @@ class TestPreserveNetcdfMetadataSelfHeal:
         """If no map entry matches the new band count, the value stays None.
 
         Test scenario:
-            Force the length guard to fire by tampering with
-            `_band_dim_sizes` so the guard's `prod(sizes) !=
-            wrapped._band_count` check is true. Also scrub the
-            primary-dim entry in the map to a wrong-length list. The
-            self-heal must NOT inject a stale list — it should leave
-            the field as None so the bug surfaces loudly downstream.
+            A layout for another number of bands than the raster has.
+            The labels of its first dimension must not be given for
+            those of the bands there are: the field is None, so the
+            bug surfaces loudly downstream.
         """
         nc = NetCDFBase.read_file(SYNTH_PATH)
         var = nc.get_variable("temperature")
-        # Start from the unmodified 4-D variable. Tamper with state so
-        # preserve's guard fires AND the self-heal lookup misses.
-        var._band_dim_sizes = (NT, NL, 99)  # bogus size, prod != band_count
-        var._band_dim_names = ("time", "pressure_level", "fake")
-        var._band_dim_values_map = {
-            "time": [],  # wrong-length primary entry
-            "pressure_level": LEVEL_VALUES,
-            "fake": [],
-        }
+        var._band_axes = BandAxes((*var._band_axes.axes, BandAxis("fake", 99)))
+        assert var._band_axes.band_count != var.band_count
         rewrapped = var._preserve_netcdf_metadata(var)
         assert rewrapped._band_dim_values is None, (
             f"self-heal injected a stale list: {rewrapped._band_dim_values!r}"

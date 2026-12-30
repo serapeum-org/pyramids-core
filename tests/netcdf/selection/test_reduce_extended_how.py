@@ -1554,7 +1554,7 @@ class TestGroupStamps:
         container = NetCDFBase.read_file(str(ERA5_T2M))
         variable = container.get_variable("t2m")
         stored = container.get_dimension_values("valid_time")
-        variable._band_dim_values_map["valid_time"] = None
+        variable._band_axes = variable._band_axes.labelled({"valid_time": None})
         monkeypatch.setattr(variable, "get_dimension_values", lambda name: stored)
         assert variable._group_stamps("valid_time") is None
 
@@ -1570,7 +1570,9 @@ class TestGroupStamps:
     def test_an_own_stamp_that_does_not_convert_gives_no_stamps(self):
         """A variable whose second own stamp is NaN decodes to `None`, not an error."""
         variable = _dated_container(TIMES, HOURS_2000).get_variable("v")
-        variable._band_dim_values_map["time"] = [0.0, np.nan, 12.0, 18.0]
+        variable._band_axes = variable._band_axes.labelled(
+            {"time": [0.0, np.nan, 12.0, 18.0]}
+        )
         assert variable._band_dim_time_attrs == {"time": HOURS_2000}, (
             variable._band_dim_time_attrs
         )
