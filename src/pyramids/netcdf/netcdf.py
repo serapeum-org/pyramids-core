@@ -12728,7 +12728,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # Take the band dimensions' time units now, while this container is open, so the variable,
         # and anything derived from it, still decodes its stamps (a date `sel`, a frequency
         # `reduce`) after the container is closed.
-        cube._band_dim_time_attrs = cube._resolved_band_dim_time_attrs()
+        cube._band_dim_time_attrs = {
+            **self._time_attrs_of_axes(variable_name, cube._band_dim_names),
+            **cube._resolved_band_dim_time_attrs(),
+        }
         # A container rebuilt by an operation knows the grid it produced; a variable of it holds
         # no coordinate arrays, so it would otherwise fall back to the index space of the view.
         if self._stamped_geotransform is not None:
@@ -12741,6 +12744,34 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         cube._store_raster = cube._raster
         self._hand_on_recorded_steps(cube)
         return cube
+
+    def _time_attrs_of_axes(
+        self, variable_name: str, names: Iterable[str]
+    ) -> dict[str, tuple[str, str]]:
+        """The CF time `(units, calendar)` on the axes of one variable, read off the axes.
+
+        A variable of a group may lie on a `time` of the root. The group does not list that one
+        among its own dimensions, so it is found only through the variable.
+
+        Args:
+            variable_name: A variable of this container.
+            names: The dimensions to look at.
+
+        Returns:
+            dict[str, tuple[str, str]]: `{dimension: (units, calendar)}`, for those with a
+            coordinate that has CF time units.
+        """
+        group = self._working_group()
+        array = open_mdarray(group, variable_name) if group is not None else None
+        found = {}
+        for dimension in array.GetDimensions() if array is not None else []:
+            stamps = dimension.GetIndexingVariable()
+            if stamps is None or dimension.GetName() not in names:
+                continue
+            pair = _variables._time_pair(read_cf_attributes(stamps))
+            if pair is not None:
+                found[dimension.GetName()] = pair
+        return found
 
     def _hand_on_recorded_steps(self, part: NetCDFBase) -> None:
         """Give a variable or a group taken from this container the steps recorded on it.

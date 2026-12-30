@@ -20,10 +20,8 @@ pytestmark = pytest.mark.core
 NAMES = {"v", "sensor/w", "sensor/deep/w", "other/w"}
 
 
-@pytest.fixture
-def grouped(tmp_path) -> Path:
-    """`v` at the root and a `w` in each of three groups, one of them in another."""
-    path = tmp_path / "source.nc"
+def _store(path: Path, *, at_the_root: bool) -> Path:
+    """A `w` in each of three groups, one of them in another, and maybe a `v` at the root."""
     dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = dataset.GetRootGroup()
     number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -45,6 +43,8 @@ def grouped(tmp_path) -> Path:
         "other/w": root.CreateGroup("other"),
     }
     for step, (name, group) in enumerate(places.items()):
+        if group is root and not at_the_root:
+            continue
         array = group.CreateMDArray(name.rpartition("/")[2], axes, number)
         array.SetUnit("K")
         array.SetSpatialRef(sr_from_epsg(4326))
@@ -52,6 +52,18 @@ def grouped(tmp_path) -> Path:
     sensor.CreateMDArray("offset", [], number).Write(np.array(2.5))
     sensor.CreateMDArray("quality", axes[:1], number).Write(np.array([1.0, 2.0, 3.0]))
     return path
+
+
+@pytest.fixture
+def grouped(tmp_path) -> Path:
+    """The store with a grid at the root as well."""
+    return _store(tmp_path / "source.nc", at_the_root=True)
+
+
+@pytest.fixture(params=[True, False], ids=["a grid at the root", "all in groups"])
+def either(request, tmp_path) -> Path:
+    """Both stores. In the second one only the groups use the `time` of the root."""
+    return _store(tmp_path / "source.nc", at_the_root=request.param)
 
 
 BOX = [1.5, 1.5, 4.5, 3.5]
@@ -128,6 +140,29 @@ def test_what_else_is_in_a_group_stays_there(name, streamed, grouped, tmp_path):
     names = set(sensor.GetMDArrayNames(["SHOW_ZERO_DIM=YES"]))
     assert sensor.OpenMDArray("offset").ReadAsArray() == 2.5
     assert ("quality" in names) == (name not in ("isel", "reduce"))
+
+
+def test_a_selection_keeps_the_unit_of_the_dates(either, tmp_path):
+    """The groups use the `time` of the root, whether or not a grid of the root does."""
+    path = _written("isel", False, either, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert root.OpenMDArray("time").GetUnit() == "days since 2001-01-01"
+
+
+@pytest.mark.parametrize("name", ["crop", "to_crs", "resample"])
+def test_a_store_with_groups_is_written_in_slabs(name, either, tmp_path, monkeypatch):
+    """With `path=` it is not built in memory first, so the cases above do test that writer."""
+    written = []
+    stream = NetCDF._stream_apply_to_file
+
+    def recorded(self, *args):
+        written.append(stream(self, *args))
+        return written[-1]
+
+    monkeypatch.setattr(NetCDF, "_stream_apply_to_file", recorded)
+    _written(name, True, either, tmp_path)
+    assert len(written) == 1
+    assert written[0] is not None
 
 
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):
