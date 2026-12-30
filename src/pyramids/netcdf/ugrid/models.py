@@ -1287,6 +1287,11 @@ def _static_from(
     # and drop the whole time coordinate (`time_values`, CF units, calendar): the time axis
     # is gone, so they describe nothing on the now-static variable.
     attributes = _without_time_metadata(var.attributes)
+    if active is _KEEP_ACTIVE:
+        # A static mask is validated against the collapsed shape, and one per step has lost its
+        # steps, whatever the sizes say. An explicit mask is trusted.
+        static = None if var.active_has_time else var.active
+        active = _consistent_active(static, data)
     return MeshVariable(
         name=var.name,
         location=var.location,
@@ -1297,15 +1302,7 @@ def _static_from(
         units=var.units,
         standard_name=var.standard_name,
         dimensions=new_dims,
-        # A static mask is validated against the collapsed shape, and one per step has lost its
-        # steps, whatever the sizes say; an explicit mask is trusted.
-        active=(
-            active
-            if active is not _KEEP_ACTIVE
-            else None
-            if var.active_has_time
-            else _consistent_active(var.active, data)
-        ),
+        active=active,
         _data=data,
     )
 

@@ -7156,13 +7156,11 @@ def _read_data_variables(
         if md_arr is None:
             continue
         attrs = read_cf_attributes(md_arr)
-        dims = md_arr.GetDimensions()
-        shape = tuple(d.GetSize() for d in dims) if dims else ()
-        dim_names = tuple(d.GetName() for d in dims) if dims else ()
-        order = order_from_names(dim_names, topo_info.element_dimensions.get(location))
+        dims = md_arr.GetDimensions() or []
+        stored = [dim.GetName() for dim in dims]
+        order = order_from_names(stored, topo_info.element_dimensions.get(location))
         if order is not None:
-            shape = tuple(shape[axis] for axis in order)
-            dim_names = tuple(dim_names[axis] for axis in order)
+            dims = [dims[axis] for axis in order]
 
         # Through the dedicated accessor, not `attrs`: GDAL's netCDF driver does not list
         # `_FillValue` among an array's attributes, so the attribute lookup found nothing even
@@ -7185,12 +7183,12 @@ def _read_data_variables(
             name=var_name,
             location=location,
             mesh_name=topo_info.mesh_name,
-            shape=shape,
+            shape=tuple(dim.GetSize() for dim in dims),
             attributes=attrs,
             nodata=nodata,
             units=units,
             standard_name=standard_name,
-            dimensions=dim_names,
+            dimensions=tuple(dim.GetName() for dim in dims),
             _loader=_make_variable_loader(path, var_name, order),
             _dtype=dtype,
             _source_path=path,
