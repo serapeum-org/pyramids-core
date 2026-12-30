@@ -42,6 +42,8 @@ _OPTIONAL_DEPS = {
     "dask",
     "dask_geopandas",
     "distributed",
+    # A dependency of dask, and of nothing else here.
+    "cloudpickle",
     "zarr",
     "xarray",
     "kerchunk",
@@ -64,7 +66,12 @@ _OPTIONAL_DEPS = {
 }
 
 # Package -> the marker of the extra that installs it.
-_MARKERS = {**PACKAGE_MARKERS, "PIL": "plot", "pyramids_lazy": "lazy"}
+_MARKERS = {
+    **PACKAGE_MARKERS,
+    "PIL": "plot",
+    "pyramids_lazy": "lazy",
+    "cloudpickle": "lazy",
+}
 
 _FILES = sorted(_TESTS_ROOT.rglob("*.py"))
 
@@ -307,6 +314,7 @@ def test_a_use_of_a_guarded_name_needs_the_marker(source: str, ungated: list[str
         ("import matplotlib.pyplot as plt", {"plt": "plot"}),
         ("import pyarrow", {"pyarrow": "parquet"}),
         ("from PIL import Image", {"Image": "plot"}),
+        ("import cloudpickle", {"cloudpickle": "lazy"}),
         (
             "from pyramids_lazy.netcdf import array as lazy_array",
             {"lazy_array": "lazy"},
