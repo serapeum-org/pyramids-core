@@ -303,6 +303,18 @@ def test_attributes_that_the_caller_gives_are_not_changed(transposed):
     assert attributes["coordinates"] == "lat lon"
 
 
+@pytest.mark.parametrize("operation", OPERATIONS)
+def test_a_list_of_names_is_left_as_it_is(operation, transposed):
+    """CF asks for one text, and a store that has a list instead is still read and cut."""
+    nc = NetCDF.read_file(transposed).copy()
+    text = gdal.ExtendedDataType.CreateString()
+    array = nc._raster.GetRootGroup().OpenMDArray("v")
+    array.DeleteAttribute("coordinates")
+    array.CreateAttribute("coordinates", [2], text).Write(["lat", "lon"])
+    result = OPERATIONS[operation](nc).get_variable("v")
+    assert "lat" in str(result._variable_attrs["coordinates"])
+
+
 def test_axes_that_keep_their_names_are_named_as_before(tmp_path):
     """After saving the store."""
     nc = NetCDF.read_file(ERA5)

@@ -15161,7 +15161,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             name: The attribute's name.
-            value: Its string value, or `None` when GDAL cannot read it back.
+            value: Its value, or `None` when GDAL cannot read it back. Only a string names
+                dimensions as CF writes them, so any other value is returned as it is.
             dim_rename: `{old: new}` dimension renames, empty or `None` for a copy that renames
                 nothing.
 
@@ -15170,7 +15171,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             otherwise.
         """
         rewritten = value
-        if dim_rename and value and name in _CF_DIMENSION_REFERENCING_ATTRIBUTES:
+        if (
+            dim_rename
+            and isinstance(value, str)
+            and name in _CF_DIMENSION_REFERENCING_ATTRIBUTES
+        ):
             alternatives = "|".join(re.escape(old) for old in dim_rename)
             rewritten = re.sub(
                 rf"\b(?:{alternatives})\b", lambda m: dim_rename[m.group(0)], value
