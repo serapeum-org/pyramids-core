@@ -110,8 +110,8 @@ def require_optional(module_name: str, message: str, *, return_module: bool = Fa
 
 
 def import_cleopatra(message: str):
-    """Import cleopatra."""
-    return require_optional("cleopatra", message)
+    """Import and return the `cleopatra` package, or raise `message` as the install hint."""
+    return require_optional("cleopatra", message, return_module=True)
 
 
 def require_cleopatra(msg: str | None = None) -> None:

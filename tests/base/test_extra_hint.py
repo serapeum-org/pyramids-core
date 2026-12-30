@@ -212,6 +212,7 @@ class TestImportHelpersReturnTheModule:
 
     _HELPERS = [
         ("import_zarr", "zarr", ()),
+        ("import_cleopatra", "cleopatra", ()),
         ("import_dask_geopandas", "dask_geopandas", ()),
         ("import_pyarrow", "pyarrow", ()),
         ("import_pystac_client", "pystac_client", ()),
