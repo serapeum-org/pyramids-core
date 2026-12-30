@@ -2371,7 +2371,8 @@ class _Spatial(_Engine["Dataset"]):
                 Vector mask.
             touch (bool):
                 `False` cuts the result to the cells that lie wholly in the bounding box of the polygon,
-                and to its columns only on a south-up raster. Defaults to True.
+                and to its columns only on a south-up raster, where cells that are not square also
+                get another size. Defaults to True.
             cutline_all_touched (bool):
                 Rasterize the cutline with `CUTLINE_ALL_TOUCHED=TRUE`, keeping every cell the cutline overlaps
                 rather than only cells whose centre it contains. Set by the `bbox=` crop so its reprojection /
@@ -2752,7 +2753,8 @@ class _Spatial(_Engine["Dataset"]):
                 the polygon. To keep the cells that the polygon only touches, pass
                 `all_touched=True`. With a `bbox`, `True` keeps every cell that the box overlaps
                 and `False` those that lie wholly in it. On a south-up raster `False` cuts the
-                columns only. A raster mask takes no notice of it. Default is True.
+                columns only, and gives cells that are not square another size. A raster mask takes
+                no notice of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
                 `epsg`. Internally wrapped in a one-row

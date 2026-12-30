@@ -6227,8 +6227,8 @@ class DatasetCollection(CFHistoryMixin):
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
                 `all_touched=True`. On a south-up raster `False` cuts the
-                columns only. A raster mask takes no notice of it. Default
-                is True.
+                columns only, and gives cells that are not square another
+                size. A raster mask takes no notice of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
                 `epsg`. Internally wrapped in a one-row
