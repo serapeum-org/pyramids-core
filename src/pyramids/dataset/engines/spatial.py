@@ -725,7 +725,8 @@ class _Spatial(_Engine["Dataset"]):
         """Resample a raster to a new cell size.
 
         Resample the raster to `cell_size` using the requested interpolation method, keeping the
-        existing CRS and extent. Returns a new in-memory Dataset; the source is left unchanged.
+        existing CRS and extent. A raster without a CRS stays without one. Returns a new in-memory
+        Dataset; the source is left unchanged.
 
         The warp moves the stored values into bands of the source's own type, so a CF-packed raster
         (`scale_factor` / `add_offset`) keeps its packing on the result and reads back in the same
@@ -782,12 +783,15 @@ class _Spatial(_Engine["Dataset"]):
         # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
         x_res, y_res = _resolve_resolution(cell_size)
 
-        sr_src = sr_from_wkt(self._ds.crs)
         # NetCDF variable views expose their CRS as an EPSG code (derived from CF coordinates) rather
-        # than WKT on the raster, so `crs` can be empty even when `epsg` is known. Fall back to epsg to
-        # avoid building a corrupt SpatialReference (which fails on ExportToWkt) (#588).
-        if not self._ds.crs and self._ds.epsg:
-            sr_src = sr_from_epsg(self._ds.epsg)
+        # than WKT on the raster, so `crs` can be empty even when `epsg` is known (#588). A raster may
+        # also have neither. That is no obstacle to a new cell size, which moves nothing to another
+        # CRS, but GDAL cannot write the WKT of an empty SpatialReference.
+        wkt = ""
+        if self._ds.crs:
+            wkt = sr_from_wkt(self._ds.crs).ExportToWkt()
+        elif self._ds.epsg:
+            wkt = sr_from_epsg(self._ds.epsg).ExportToWkt()
 
         ulx = self._ds.geotransform[0]
         uly = self._ds.geotransform[3]
@@ -820,14 +824,14 @@ class _Spatial(_Engine["Dataset"]):
             bands,
             dtype,
             new_geo,
-            sr_src.ExportToWkt(),
+            wkt,
             self._ds.no_data_value,
         )
         gdal.ReprojectImage(
             self._ds.raster,
             dst_obj.raster,
-            sr_src.ExportToWkt(),
-            sr_src.ExportToWkt(),
+            wkt,
+            wkt,
             resampling_method,
         )
         # `ReprojectImage` moves the stored counts onto the new grid and `_build_dataset`
