@@ -233,15 +233,6 @@ def window_out_of_bounds(window: object, rows: int, columns: int) -> OutOfBounds
     )
 
 
-__all__ = [
-    "resolve_band_indices",
-    "validate_band_index",
-    "validate_one_based_band",
-    "window_out_of_bounds",
-    "world_to_pixel",
-]
-
-
 def check_all_touched(mask: Any, touch: bool, all_touched: bool) -> None:
     """Refuse `all_touched=True` next to arguments that say otherwise.
 
@@ -284,3 +275,13 @@ def check_all_touched(mask: Any, touch: bool, all_touched: bool) -> None:
             "crop(all_touched=True) needs a polygon or a `bbox`: a raster mask says itself which "
             "cells to keep."
         )
+
+
+__all__ = [
+    "check_all_touched",
+    "resolve_band_indices",
+    "validate_band_index",
+    "validate_one_based_band",
+    "window_out_of_bounds",
+    "world_to_pixel",
+]
