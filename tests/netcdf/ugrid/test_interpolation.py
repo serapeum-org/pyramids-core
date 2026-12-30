@@ -364,5 +364,18 @@ class TestToDatasetNamesTheLayer:
         assert raster.io.read_array().tolist() == [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
 
     def test_an_image_is_refused_the_same_way(self, layered):
+        mesh = layered(("nLayers", "mesh2d_nFaces"))
         with pytest.raises(ValueError, match="Select a layer first"):
-            layered(("nLayers", "mesh2d_nFaces")).glyph.to_image("t", cell_size=1.0)
+            mesh.glyph.to_image("t", cell_size=1.0)
+
+    def test_a_1d_mesh_is_not_sent_to_select_a_layer(self):
+        """It has no faces to rasterise, whichever layer is taken."""
+        mesh = MeshDataset.from_mesh1d(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.zeros(3),
+            edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+            data={"t": np.zeros((2, 3))},
+        )
+        mesh["t"].dimensions = ("nLayers", "network_nNodes")
+        with pytest.raises(TypeError, match="not available on a 1D mesh"):
+            mesh.io.to_dataset("t", 1.0)
