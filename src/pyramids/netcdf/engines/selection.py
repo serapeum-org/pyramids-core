@@ -61,7 +61,6 @@ from pyramids.dataset._seam import (
     _split_lon_bbox,
     _stitch_lon_halves,
 )
-from pyramids.dataset._touched import check_all_touched
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
@@ -291,6 +290,24 @@ class _Selection(_Engine["NetCDFBase"]):
                 True
 
                 ```
+            - Keep every cell that a polygon touches. This one is smaller than a cell, and holds the
+              centre of none:
+                ```python
+                >>> import geopandas as gpd
+                >>> import numpy as np
+                >>> from shapely.geometry import box
+                >>> from pyramids.netcdf import GeoReference, NetCDF
+                >>> store = NetCDF.from_array(
+                ...     np.arange(16.0).reshape(4, 4),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+                ...     variable_name="depth",
+                ... )
+                >>> pond = gpd.GeoDataFrame(geometry=[box(1.1, 1.1, 1.3, 1.3)], crs=4326)
+                >>> cropped = store.crop(pond, all_touched=True)
+                >>> cropped.get_variable("depth").read_array().tolist()
+                [[9.0]]
+
+                ```
             - Mutual-exclusion guard:
                 ```python
                 >>> from pyramids.feature import FeatureCollection
@@ -317,7 +334,6 @@ class _Selection(_Engine["NetCDFBase"]):
         """
         nc = self._ds
         is_container = nc._is_root_container
-        check_all_touched(mask, touch, all_touched)
         if all_touched and not is_container and _curvilinear_coords_2d(nc) is not None:
             raise ValueError(
                 "crop(all_touched=True) needs the edges of the cells, and a curvilinear grid "

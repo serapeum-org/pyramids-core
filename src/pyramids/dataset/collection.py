@@ -105,9 +105,9 @@ from pyramids.dataset._reduce_ops import (
 from pyramids.dataset._stac import PointCubeOptions
 from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
-from pyramids.dataset._touched import check_all_touched
 from pyramids.dataset.abstract_dataset import CATALOG
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.engines._validate import check_all_touched
 from pyramids.dataset.engines.analysis import (
     _common_sentinel,
     _mask_band_sentinel,

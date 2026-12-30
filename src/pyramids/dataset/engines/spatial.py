@@ -51,7 +51,6 @@ from pyramids.dataset._seam import (
     _require_antimeridian_seam,
     _stitch_lon_halves,
 )
-from pyramids.dataset._touched import check_all_touched
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.feature import FeatureCollection
 from pyramids.feature import _ogr as _feature_ogr
@@ -62,6 +61,7 @@ if TYPE_CHECKING:
 from pyramids.base._grid import grid_size
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.engines._base import _Engine
+from pyramids.dataset.engines._validate import check_all_touched
 from pyramids.dataset.engines._warp import carry_raster_metadata, warp_to_dataset
 from pyramids.dataset.engines._warp import dst_srs_arg as _dst_srs_arg
 from pyramids.dataset.engines.vectorize import _Vector
@@ -779,20 +779,33 @@ class _Spatial(_Engine["Dataset"]):
               ```
               ![resample-source](./../../_images/dataset/resample-source.png)
               ![resample-new](./../../_images/dataset/resample-new.png)
+
+            - A raster on an index grid has no CRS, and the result has none either:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> grid = Dataset.from_array(
+              ...     np.arange(16.0).reshape(4, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=None),
+              ... )
+              >>> larger = grid.spatial.resample(2.0)
+              >>> larger.io.read_array().tolist()
+              [[5.0, 7.0], [13.0, 15.0]]
+              >>> larger.crs
+              ''
+
+              ```
         """
         resampling_method: int = resolve_resampling(method)
         # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
         x_res, y_res = _resolve_resolution(cell_size)
 
-        # NetCDF variable views expose their CRS as an EPSG code (derived from CF coordinates) rather
-        # than WKT on the raster, so `crs` can be empty even when `epsg` is known (#588). A raster may
-        # also have neither. That is no obstacle to a new cell size, which moves nothing to another
-        # CRS, but GDAL cannot write the WKT of an empty SpatialReference.
-        wkt = ""
-        if self._ds.crs:
-            wkt = sr_from_wkt(self._ds.crs).ExportToWkt()
-        elif self._ds.epsg:
-            wkt = sr_from_epsg(self._ds.epsg).ExportToWkt()
+        # A raster may have no CRS. That is no obstacle to a new cell size, which moves nothing to
+        # another CRS, but GDAL cannot write the WKT of an empty SpatialReference (#2141). A NetCDF
+        # variable works its CRS out from the coordinates, so `epsg` never knows more than `crs`.
+        crs = self._ds.crs
+        wkt = sr_from_wkt(crs).ExportToWkt() if crs else ""
 
         ulx = self._ds.geotransform[0]
         uly = self._ds.geotransform[3]
@@ -2824,7 +2837,7 @@ class _Spatial(_Engine["Dataset"]):
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
             ValueError: `all_touched=True` is given with `touch=False`, or with a raster `mask`.
-                Also, the polygon keeps no cell that holds data.
+                Also, no cell that holds data is kept, unless `touch=False` is given.
 
         Examples:
             - Crop the raster using a polygon mask.
