@@ -110,7 +110,7 @@ def interpolate_to_raster(
         algorithm = f"invdistnn:power={power}:max_points={n_neighbors}:nodata={nodata}"
     else:
         algorithm = f"invdist:power={power}:smoothing=0.0:nodata={nodata}"
-    # local import: pyramids.dataset imports pyramids.feature, so import here to break the cycle.
+    # Local import breaks a cycle: `pyramids.dataset` imports `pyramids.feature`, which imports this module.
     from pyramids.dataset import Dataset
 
     return Dataset.from_points(

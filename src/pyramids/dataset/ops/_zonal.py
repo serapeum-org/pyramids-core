@@ -35,6 +35,7 @@ import pandas as pd
 from osgeo import gdal
 
 from pyramids.base._domain import is_no_data
+from pyramids.base._errors import AlignmentError
 from pyramids.base._packing import (
     apply_unpack,
 )
@@ -320,8 +321,6 @@ def zonal_stats(
     # `same_grid`, not `_check_alignment`: the class raster must share ds's grid *and* CRS
     # (not merely its row/column counts), or the zones would come from the wrong ground location.
     if raster_zones and not ds.spatial.same_grid(zones):
-        from pyramids.base._errors import AlignmentError
-
         raise AlignmentError(
             "The class Dataset is not aligned with the current raster, please use the "
             "method 'align' to align both rasters."

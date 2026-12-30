@@ -1318,10 +1318,11 @@ def mesh_render(
     if basemap and tile_crs is None:
         raise ValueError("Dataset must have a CRS (epsg) to use basemap.")
     require_cleopatra()
-    # ``plot_mesh_data`` forwards the typed render groups straight to ``MeshGlyph.plot`` and
-    # rejects the removed loose colour-bar kwargs, so no pre-processing is needed here.
+    # Local import breaks a cycle: `netcdf.ugrid.plot` imports this module.
     from pyramids.netcdf.ugrid.plot import plot_mesh_data
 
+    # `plot_mesh_data` forwards the typed render groups straight to `MeshGlyph.plot` and
+    # rejects the removed loose colour-bar kwargs, so no pre-processing is needed here.
     result = plot_mesh_data(mesh, data, location=location, **kwargs)
     if basemap:
         # The guard above already proved a usable CRS exists when basemap is truthy.

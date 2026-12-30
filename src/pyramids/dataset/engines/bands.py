@@ -93,8 +93,7 @@ class _Bands(_Engine["Dataset"]):
         cells, found in the stored counts, keep their declared ``no_data_value``. See
         :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for the full contract.
         """
-        # Inline import: Dataset lives in the sibling module that imports this engine,
-        # so a top-level import would close the dataset <-> engines cycle.
+        # Local import breaks the dataset.dataset <-> engines.bands cycle.
         from pyramids.dataset.dataset import Dataset
 
         ds = self._ds

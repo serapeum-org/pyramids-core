@@ -38,6 +38,7 @@ from pyramids.base._cf_history import (
     history_as_text,
     stamps_history,
 )
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._dtypes import (
     gdal_to_numpy_dtype,
@@ -105,6 +106,7 @@ from pyramids.netcdf._axis import (
     names_a_map_axis,
     restore_coordinate_attributes,
 )
+from pyramids.netcdf._lazy import mask_no_data
 from pyramids.netcdf._mdim import (
     GEOSTATIONARY_PROJECTION,
     axis_flips,
@@ -6690,9 +6692,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             Any: The lazy `dask` array (a masked dask array when `masked`), still uncomputed.
         """
-        # Deferred so core still imports once this body moves to pyramids-lazy (plan #2).
-        from pyramids.netcdf._lazy import mask_no_data
-
         result = self._read_array_lazy(chunks, lock)
         if window is not None:
             # Slice the oriented `(*band_sizes, y, x)` array to the pixel window so a chunked read
@@ -7044,8 +7043,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
         # OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
         parent = self._parent_nc if self._parent_nc is not None else self
         # Prefer the real /vsimem backing path over a cosmetic from_bytes `name=` that shadows
         # _file_name, so a named in-memory lazy read reopens the true source (#1058; same family as
@@ -8924,8 +8921,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy), which does the per-variable lazy
         # read + builds the LazyNetCDF; raises the branded OptionalPackageDoesNotExist when absent.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().build_lazy_cube(self, chunks)
 
     @_joins_cubes
@@ -10753,8 +10748,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             dict: The manifest dict that was written.
         """
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().to_kerchunk(
             self._file_name,
             output_path,
@@ -10791,8 +10784,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             dict: The combined manifest.
         """
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().combine_kerchunk(
             paths,
             output_path,
@@ -10862,8 +10853,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             TypeError: `chunks` is not `None`, an `int`, a `tuple`, a
                 `list`, a `dict` or `"auto"`.
         """
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().open_mfdataset(
             paths,
             variable,

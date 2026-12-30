@@ -50,6 +50,7 @@ from shapely.geometry import box
 
 from pyramids import _io as _pyramids_io
 from pyramids.base._bbox import Bbox
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._errors import (
     FeatureError,
     VectorDriverError,
@@ -828,8 +829,6 @@ def read_file(
     resolved = _pyramids_io._parse_path(path)
     if backend == "dask":
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded error when absent.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().read_vector_lazy(
             resolved,
             layer=layer,
@@ -1594,8 +1593,6 @@ def read_parquet(
     )
     if backend == "dask":
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded error when absent.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().read_vector_parquet_lazy(
             resolved,
             columns=columns,

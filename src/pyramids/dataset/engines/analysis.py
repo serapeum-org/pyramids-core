@@ -5782,7 +5782,7 @@ class _Analysis(_Engine["Dataset"]):
         # The scratch mask must be a plain raster Dataset that exposes GetRasterBand for
         # polygonisation. self._ds.from_array would build a bandless NetCDFBase
         # container for a variable view, so call the base Dataset classmethod explicitly.
-        # Local import breaks the engines <-> Dataset import cycle.
+        # Local import breaks the dataset.dataset <-> engines.analysis cycle.
         from pyramids.dataset.dataset import Dataset
 
         new_dataset = Dataset.from_array(

@@ -855,7 +855,7 @@ def from_stac(
 
     rewriter = _HrefRewriter(patch_url, signer, alternate)
 
-    # Inline because `pyramids.dataset.collection` imports this module.
+    # Local import breaks a cycle: `dataset.collection` imports this module.
     from pyramids.dataset.collection import DatasetCollection
 
     target_grid = _resolve_target_grid(grids.grid)
@@ -2934,7 +2934,8 @@ def from_point(
     )
     _check_search_dates(start_date=start_date, end_date=end_date)
 
-    # Inline because `pyramids.stac` imports `pyramids.dataset`, which imports this module.
+    # Local import breaks a cycle: `stac.search` loads `pyramids.stac`, which imports
+    # `pyramids.dataset`, which imports this module.
     from pyramids.stac.search import search
 
     items = search(

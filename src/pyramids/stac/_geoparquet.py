@@ -53,6 +53,7 @@ from pyramids.base._stac_item import (
     item_horizontal_bounds,
     parse_rfc3339,
 )
+from pyramids.feature import FeatureCollection
 
 __all__ = [
     "from_geoparquet",
@@ -819,8 +820,6 @@ def to_geoparquet(items: Any, path: str | Path, *, spec: bool = False) -> None:
         to_geoparquet_spec(items, path)
         return
 
-    from pyramids.feature import FeatureCollection
-
     rows = []
     geometries = []
     for item in items:
@@ -869,8 +868,6 @@ def from_geoparquet(path: str | Path, *, spec: bool = False) -> list[dict[str, A
     """
     if spec or _is_spec_geoparquet(path):
         return from_geoparquet_spec(path)
-
-    from pyramids.feature import FeatureCollection
 
     fc = FeatureCollection.read_parquet(str(path))
     return [json.loads(blob) for blob in fc[_ITEM_COLUMN]]

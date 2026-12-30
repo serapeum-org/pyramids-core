@@ -32,6 +32,7 @@ import numpy as np
 
 from pyramids._cli_shared import (
     HELP_DST_RASTER,
+    HELP_INSPECT_RASTER,
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_RESAMPLING,
@@ -44,9 +45,6 @@ from pyramids._cli_shared import (
 from pyramids._cli_shared import refuse_existing as _refuse_existing
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
-from pyramids.cli_dataset import (
-    _HELP_INSPECT_RASTER,
-)
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.cog import _xyz_bounds_3857
 
@@ -377,7 +375,7 @@ def add_dataset_overviews_commands(
         "read-overview-array",
         help="read one overview level to a raster or --json stats",
     )
-    read_overview.add_argument("input", help=_HELP_INSPECT_RASTER)
+    read_overview.add_argument("input", help=HELP_INSPECT_RASTER)
     read_overview.add_argument(
         "output",
         nargs="?",

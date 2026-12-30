@@ -72,6 +72,8 @@ from pyramids.dataset._stac_config import (
     resolve_alias,
     resolve_overrides,
 )
+from pyramids.dataset.ops._geobox_zarr import detect_data_var
+from pyramids.dataset.ops._zarr import _resolve_store
 from pyramids.grib import open_grib
 from pyramids.netcdf import NetCDFBase
 
@@ -931,12 +933,6 @@ def _load_zarr(href: str):
         )
     )
     import zarr
-
-    # These Zarr helpers stayed in core (the eager STAC loader uses them); only the lazy op
-    # bodies moved to pyramids-lazy. Imported here, not at module top, to keep `import
-    # pyramids.stac` off the zarr dependency.
-    from pyramids.dataset.ops._geobox_zarr import detect_data_var
-    from pyramids.dataset.ops._zarr import _resolve_store
 
     root = zarr.open_group(_resolve_store(href, None), mode="r")
     data_name = detect_data_var(root)

@@ -129,8 +129,8 @@ def write_geobox(
         arr.attrs["_ARRAY_DIMENSIONS"] = list(var_dims)
         return arr
 
-    # Local import breaks the pyramids.dataset <-> pyramids.netcdf import cycle
-    # (`pyramids.netcdf` imports `pyramids.dataset.Dataset`).
+    # Local import breaks a cycle: loading `netcdf.cf` loads `pyramids.netcdf`, which imports
+    # `pyramids.dataset`, which imports this module.
     from pyramids.netcdf.cf import (
         build_coordinate_attrs,
         grid_mapping_var_attrs,

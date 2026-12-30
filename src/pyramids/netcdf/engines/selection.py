@@ -42,10 +42,13 @@ from pyramids.base._packing import (
     carry_band_packing,
 )
 from pyramids.base._reductions import (
+    COUNTING_REDUCERS,
+    REDUCERS,
     _check_min_periods,
     _check_window,
     bin_membership,
     refuse_unbinned,
+    validate_min_count,
     window_positions,
 )
 from pyramids.base._timeseries import (
@@ -2498,14 +2501,6 @@ class _Selection(_Engine["NetCDFBase"]):
 
               ```
         """
-        # The reducer registries live in the cycle-free `pyramids.base._reductions`; kept a
-        # local import here for consistency with this method's other local imports.
-        from pyramids.base._reductions import (
-            COUNTING_REDUCERS,
-            REDUCERS,
-            validate_min_count,
-        )
-
         nc = self._ds
         _check_how(how, {*REDUCERS, *COUNTING_REDUCERS})
         q = _check_quantile(how, q)
@@ -2688,9 +2683,6 @@ class _Selection(_Engine["NetCDFBase"]):
 
               ```
         """
-        # The reducer registries live in the cycle-free `pyramids.base._reductions`.
-        from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
-
         nc = self._ds
         _check_how(how, {*REDUCERS, *COUNTING_REDUCERS})
         q = _check_quantile(how, q)
@@ -2804,9 +2796,6 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase.reduce: group by equal labels or a calendar window.
             NetCDFBase.coarsen: reduce fixed-size positional windows.
         """
-        # The reducer registries live in the cycle-free `pyramids.base._reductions`, as `reduce` uses.
-        from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
-
         nc = self._ds
         _check_how(how, {*REDUCERS, *COUNTING_REDUCERS})
         q = _check_quantile(how, q)
@@ -2965,9 +2954,6 @@ class _Selection(_Engine["NetCDFBase"]):
 
               ```
         """
-        # The reducer registries live in the cycle-free `pyramids.base._reductions`.
-        from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
-
         nc = self._ds
         _check_how(how, {*REDUCERS, *COUNTING_REDUCERS})
         q = _check_quantile(how, q)
