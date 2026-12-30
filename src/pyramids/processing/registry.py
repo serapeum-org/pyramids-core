@@ -16,6 +16,10 @@ from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
     INTERPOLATION_METHODS,
 )
+from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
+)
 from pyramids.feature.tessellation import QUADTREE_AGG
 from pyramids.processing.schema import Parameter, ToolMetadata
 
@@ -109,8 +113,20 @@ _BUILTINS: tuple[ToolMetadata, ...] = (
         output_type="Array",
         description="Shaded-relief raster from an elevation raster.",
         parameters=(
-            Parameter("azimuth", "Float", 315.0, True, "Sun azimuth in degrees."),
-            Parameter("altitude", "Float", 45.0, True, "Sun altitude in degrees."),
+            Parameter(
+                "azimuth",
+                "Float",
+                DEFAULT_HILLSHADE_AZIMUTH,
+                True,
+                "Sun azimuth in degrees.",
+            ),
+            Parameter(
+                "altitude",
+                "Float",
+                DEFAULT_HILLSHADE_ALTITUDE,
+                True,
+                "Sun altitude in degrees.",
+            ),
             Parameter("band", "Integer", 0, True, _BAND_DESC),
         ),
     ),

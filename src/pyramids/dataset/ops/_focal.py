@@ -47,6 +47,8 @@ from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import is_no_data
 from pyramids.base._gpu_backend import require_gpu_method
 from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
     aspect_from_gradient,
     slope_from_gradient,
     validate_angle_units,
@@ -669,8 +671,8 @@ def aspect(
 def hillshade(
     ds: Dataset,
     *,
-    azimuth: float = 315.0,
-    altitude: float = 45.0,
+    azimuth: float = DEFAULT_HILLSHADE_AZIMUTH,
+    altitude: float = DEFAULT_HILLSHADE_ALTITUDE,
     chunks: Any = None,
     band: int = 0,
 ) -> np.ndarray | da.Array:

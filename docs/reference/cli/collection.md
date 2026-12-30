@@ -631,7 +631,7 @@ pyramids collection analytics harmonic [-h]
 | `--overwrite` | optional | replace the output if it already exists |
 | `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
 | `--n-harmonics` | optional | harmonics K (>=1) |
-| `--period` | optional | period in day units |
+| `--period` | optional | fundamental period in days (default: 365.25) |
 
 #### `pyramids collection analytics idxmax`
 
@@ -801,7 +801,7 @@ pyramids collection analytics mann-kendall [-h]
 | `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
 | `--overwrite` | optional | replace the output if it already exists |
 | `--times` | optional | comma-separated timestamps, one per timestep (default: the stack's own time axis) |
-| `--alpha` | optional | significance level |
+| `--alpha` | optional | two-sided significance level (default: 0.05) |
 
 #### `pyramids collection analytics pad`
 

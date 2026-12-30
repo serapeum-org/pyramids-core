@@ -20,6 +20,8 @@ from __future__ import annotations
 import numpy as np
 
 from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
     aspect_from_gradient,
     slope_from_gradient,
     validate_angle_units,
@@ -168,8 +170,8 @@ def hillshade(
     mesh: Mesh2d,
     node_values: np.ndarray,
     *,
-    azimuth: float = 315.0,
-    altitude: float = 45.0,
+    azimuth: float = DEFAULT_HILLSHADE_AZIMUTH,
+    altitude: float = DEFAULT_HILLSHADE_ALTITUDE,
 ) -> np.typing.NDArray:
     """Per-face shaded relief of a mesh DEM, clipped to ``0..255``.
 

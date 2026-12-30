@@ -1055,7 +1055,7 @@ pyramids nc calc harmonic [-h] --dim DIM [--n-harmonics N_HARMONICS] [--period P
 |---|---|---|
 | `--dim` | **required** | the dimension to operate along |
 | `--n-harmonics` | optional | number of harmonics K (>= 1) |
-| `--period` | optional | fundamental period in the dimension's own units |
+| `--period` | optional | fundamental period in the dimension's own units (default: 365.25) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc calc mann-kendall`
@@ -1074,7 +1074,7 @@ pyramids nc calc mann-kendall [-h] --dim DIM [--alpha ALPHA] [--overwrite] file 
 | option | | description |
 |---|---|---|
 | `--dim` | **required** | the dimension to operate along |
-| `--alpha` | optional | two-sided significance level |
+| `--alpha` | optional | two-sided significance level (default: 0.05) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc calc polyfit`

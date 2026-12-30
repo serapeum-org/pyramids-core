@@ -48,7 +48,11 @@ from pyramids.base._reductions import (
     refuse_unbinned,
     window_positions,
 )
-from pyramids.base._timeseries import fit_bounds
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
+    fit_bounds,
+)
 from pyramids.base.crs import crs_equal, crs_spec, sr_from_epsg, sr_from_user_input
 from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
 from pyramids.dataset.engines._base import _Engine
@@ -5099,7 +5103,9 @@ class _Selection(_Engine["NetCDFBase"]):
             monotonic=False,
         )
 
-    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDFBase:
+    def mann_kendall(
+        self, dim: str, *, alpha: float = DEFAULT_MANN_KENDALL_ALPHA
+    ) -> NetCDFBase:
         """The non-parametric Mann-Kendall trend test per cell, with Sen's slope.
 
         The standard trend test paired with Sen's slope for climate / hydrology / remote-sensing
@@ -5117,7 +5123,8 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Args:
             dim: The non-spatial dimension to test along.
-            alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1).
+            alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1). Default
+                `0.05`.
 
         Returns:
             NetCDFBase: `dim` replaced by `statistic` of length 4. Float64 declaring NaN.
@@ -5157,7 +5164,7 @@ class _Selection(_Engine["NetCDFBase"]):
         )
 
     def harmonic(
-        self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
+        self, dim: str, *, n_harmonics: int = 2, period: float = DEFAULT_HARMONIC_PERIOD
     ) -> NetCDFBase:
         """The harmonic (seasonal) decomposition per cell along a non-spatial dimension.
 
@@ -5176,7 +5183,7 @@ class _Selection(_Engine["NetCDFBase"]):
         Args:
             dim: The non-spatial dimension to decompose along.
             n_harmonics: Number of harmonics K (>= 1).
-            period: The fundamental period in `dim`'s units (e.g. 365.25 for an annual cycle on a
+            period: The fundamental period in `dim`'s units (default `365.25`, the annual cycle on a
                 day-counted axis).
 
         Returns:
