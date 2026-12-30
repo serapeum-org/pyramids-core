@@ -19,18 +19,20 @@ from unittest.mock import patch
 
 import pytest
 
-pytestmark = pytest.mark.plot
-
-pytest.importorskip(
-    "cleopatra.basemap.geo", reason="cleopatra[tiles] extra not installed"
-)
-
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.basemap.basemap import add_basemap, get_provider
+
+try:
+    from cleopatra.basemap import geo, tiles
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    geo = tiles = None
+
+pytestmark = pytest.mark.core
 
 _ADD_TILES = "cleopatra.basemap.geo.GeoMixin.add_tiles"
 
 
+@pytest.mark.plot
 class TestGetProvider:
     """``get_provider`` delegates to ``cleopatra.basemap.tiles.get_provider``."""
 
@@ -80,6 +82,7 @@ class TestGetProvider:
                 get_provider("CartoDB.Positron")
 
 
+@pytest.mark.plot
 class TestAddBasemap:
     """``add_basemap`` delegates to the cleopatra glyph ``add_tiles`` method."""
 
@@ -160,6 +163,7 @@ class TestAddBasemap:
         mock_add.assert_not_called()
 
 
+@pytest.mark.plot
 class TestCleopatraDelegation:
     """The ``add_basemap`` -> ``GeoMixin.add_tiles`` contract.
 
@@ -174,10 +178,6 @@ class TestCleopatraDelegation:
 
     def test_cleopatra_glyph_add_tiles_exists(self):
         """``GeoMixin.add_tiles`` exists so ``add_basemap`` can delegate."""
-        geo = pytest.importorskip(
-            "cleopatra.basemap.geo",
-            reason="cleopatra[tiles] extra not installed",
-        )
         assert hasattr(geo.GeoMixin, "add_tiles"), (
             "cleopatra.basemap.geo.GeoMixin.add_tiles must exist so "
             "pyramids.basemap.add_basemap can delegate to it."
@@ -193,10 +193,6 @@ class TestCleopatraDelegation:
             worker so a future signature drift is caught here rather than at a
             downstream call site.
         """
-        tiles = pytest.importorskip(
-            "cleopatra.basemap.tiles",
-            reason="cleopatra[tiles] extra not installed",
-        )
         # The glyph `add_tiles` forwards `**kwargs` to this module-level worker,
         # which cleopatra made private in >= 0.46 (`_add_tiles`); pin it
         # intentionally as the drift target, falling back to the pre-0.46 public

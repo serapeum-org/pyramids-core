@@ -23,15 +23,12 @@ from tests.netcdf.plot._plot_helpers import (
 )
 from tests.netcdf.structure.test_curvilinear_coords import _write_packed_store
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    ArrayGlyph = None
 
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("Agg")
+pytestmark = pytest.mark.core
 
 
 class TestNetCDFPlotCoordAxes:
@@ -51,6 +48,7 @@ class TestNetCDFPlotCoordAxes:
         with pytest.raises(ValueError, match=r"coords y="):
             nc.plot(variable="t2m", axes=axes)
 
+    @pytest.mark.plot
     def test_valid_coords_render(self):
         """`coords=(<valid>, <valid>)` passes validation and renders.
 
@@ -83,6 +81,7 @@ class TestNetCDFPlotCoordAxesExtra:
             f"Error must echo the bad name, got: {exc_info.value}"
         )
 
+    @pytest.mark.plot
     def test_coords_pair_both_valid_renders(self):
         """`coords=(<valid>, <valid>)` passes validation and renders.
 
@@ -166,6 +165,7 @@ class TestNetCDFPlotDimResolverFallbacks:
 # four frames inside the resolution chain, so it is attributed to `_plot.py` and trips the
 # `error::DeprecationWarning:pyramids\..*` filter in pyproject.toml. Testing the heuristic means
 # triggering it, so the class downgrades the warning for itself.
+@pytest.mark.plot
 @pytest.mark.filterwarnings("default::DeprecationWarning")
 class TestCurvilinearCoords:
     """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDFBase.plot.
@@ -418,6 +418,7 @@ class TestCurvilinearCoords:
         assert cleo.coords[0].shape == (5, 6)
 
 
+@pytest.mark.plot
 class TestCurvilinearCoordsEdges:
     """PR-3 edge cases not covered by :class:`TestCurvilinearCoords`.
 

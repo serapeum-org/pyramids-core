@@ -816,8 +816,8 @@ class TestLabeledDatasetWrite:
         # streamflow for feature_id 101 (column 0) across the 4 timesteps.
         assert list(df["streamflow"]) == [0.0, 3.0, 6.0, 9.0]
 
+    @pytest.mark.parquet
     def test_to_parquet_round_trip(self, tmp_path: Path, nc_store: Path):
-        pytest.importorskip("pyarrow")
         store = LabeledDataset.read_file(nc_store)
         out = store.to_parquet(tmp_path / "q.parquet")
         assert out.exists()

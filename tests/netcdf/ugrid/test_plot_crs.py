@@ -10,18 +10,14 @@ import numpy as np
 import pyproj
 import pytest
 
-matplotlib = pytest.importorskip("matplotlib")
+from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
+
+pytestmark = pytest.mark.core
 
 _CUSTOM_WKT = pyproj.CRS.from_proj4(
     "+proj=laea +lat_0=52 +lon_0=10 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
 ).to_wkt()
-
-matplotlib.use("Agg")
-
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
-from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph  # noqa: E402
-
-pytestmark = pytest.mark.plot
 
 _NODE_X = np.array([0.0, 1.0, 1.0, 0.0])
 _NODE_Y = np.array([0.0, 0.0, 1.0, 1.0])
@@ -43,16 +39,19 @@ def _mesh(epsg=28992):
 class TestGlyphCarriesDatasetCRS:
     """``plot`` / ``plot_outline`` tag the returned glyph with the dataset CRS."""
 
+    @pytest.mark.plot
     def test_plot_outline_sets_glyph_crs(self):
         """``plot_outline()`` returns a glyph whose ``crs`` equals the dataset epsg."""
         glyph = _mesh(28992).glyph.plot_outline()
         assert glyph.crs == 28992, f"expected glyph.crs==28992, got {glyph.crs!r}"
 
+    @pytest.mark.plot
     def test_plot_sets_glyph_crs(self):
         """``plot(variable)`` returns a glyph whose ``crs`` equals the dataset epsg."""
         glyph = _mesh(28992).glyph.plot("d")
         assert glyph.crs == 28992, f"expected glyph.crs==28992, got {glyph.crs!r}"
 
+    @pytest.mark.plot
     def test_projected_crs_without_epsg_uses_wkt(self):
         """A projected CRS with no EPSG code tags the glyph with the WKT, not ``None``.
 

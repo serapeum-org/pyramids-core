@@ -24,6 +24,11 @@ from pyramids.netcdf.utils import (
     _plan_calendar_interpolation,
 )
 
+try:
+    import xarray
+except ImportError:  # the `interop` marker skips the tests that need it
+    xarray = None
+
 NY, NX = 2, 3
 GEO = (0.0, 1.0, 0.0, 2.0, 0.0, -1.0)
 UNITS = "days since 2001-01-01"
@@ -838,6 +843,7 @@ class TestConvertCalendarKeepsPrecision:
             for date in decoded
         ), f"every stamp should stay at midnight, got {[str(d) for d in decoded]}"
 
+    @pytest.mark.interop
     def test_align_on_year_matches_xarray(self):
         """The mapping is xarray's, so the two agree stamp for stamp.
 
@@ -845,7 +851,6 @@ class TestConvertCalendarKeepsPrecision:
             The same `360_day` pair converted to `noleap` with `align_on="year"` gives the same
             dates through pyramids and through `xarray.DataArray.convert_calendar`.
         """
-        xarray = pytest.importorskip("xarray")
         source = cftime.num2date(
             [0.0, 359.0], UNITS, "360_day", only_use_cftime_datetimes=True
         )
@@ -1000,13 +1005,13 @@ class TestAlignOnYearStaysMonotonic:
             "the converted axis must be strictly monotonic for the numerical members"
         )
 
+    @pytest.mark.interop
     def test_it_matches_xarray_step_for_step(self):
         """xarray drops the collapsed days too, so the two axes agree in length.
 
         Test scenario:
             Both produce 360 unique steps for the same 365-day source.
         """
-        xarray = pytest.importorskip("xarray")
         dates = cftime.num2date(
             [float(step) for step in range(365)],
             UNITS,

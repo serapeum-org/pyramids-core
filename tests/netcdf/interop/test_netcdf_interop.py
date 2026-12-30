@@ -14,10 +14,6 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-xr = pytest.importorskip("xarray")
-
-pytestmark = pytest.mark.interop
-
 from pyramids.dataset import Dataset
 from pyramids.netcdf import GeoReference
 from pyramids.netcdf.engines.interop import (
@@ -25,6 +21,13 @@ from pyramids.netcdf.engines.interop import (
     _write_md_array_streamed,
 )
 from pyramids.netcdf.netcdf import NetCDFBase
+
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
+pytestmark = pytest.mark.core
 
 GEOG_3D_NC = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
 
@@ -155,6 +158,7 @@ def _make_multi_var_nc():
     return nc
 
 
+@pytest.mark.interop
 class TestToXarrayInMemory3D:
     """The interop export on in-memory 3D containers."""
 
@@ -275,6 +279,7 @@ class TestToXarrayInMemory3D:
         ), f"Expected dims ('time', 'y', 'x'), got {ds['temperature'].dims}"
 
 
+@pytest.mark.interop
 class TestToXarrayInMemory2D:
     """The interop export on in-memory 2D containers."""
 
@@ -319,6 +324,7 @@ class TestToXarrayInMemory2D:
         assert "y" in ds.coords, "Should have 'y' coordinate"
 
 
+@pytest.mark.interop
 class TestToXarrayMultiVariable:
     """The interop export on containers with multiple variables."""
 
@@ -354,6 +360,7 @@ class TestToXarrayMultiVariable:
         ), f"pressure shape: {ds['pressure'].shape}"
 
 
+@pytest.mark.interop
 class TestToXarrayFileBacked:
     """The interop export on file-backed NetCDFBase containers."""
 
@@ -395,6 +402,7 @@ class TestToXarrayFileBacked:
         assert "q" in ds.data_vars, "'q' should be in data_vars"
 
 
+@pytest.mark.interop
 class TestFromXarrayDatetimeCoord:
     """The interop import handles a CF-decoded datetime64 time coordinate (ARC-17)."""
 
@@ -426,6 +434,7 @@ class TestFromXarrayDatetimeCoord:
         )
 
 
+@pytest.mark.interop
 class TestFromXarrayRoundTrip:
     """The interop import round-trip data integrity."""
 
@@ -512,6 +521,7 @@ class TestFromXarrayRoundTrip:
         )
 
 
+@pytest.mark.interop
 class TestFromXarrayWithPath:
     """The interop import with an explicit output path."""
 
@@ -563,6 +573,7 @@ class TestFromXarrayWithPath:
         )
 
 
+@pytest.mark.interop
 class TestFromXarrayTempFile:
     """The interop import with no path — uses temp file."""
 
@@ -598,6 +609,7 @@ class TestFromXarrayTempFile:
         )
 
 
+@pytest.mark.interop
 class TestFromXarrayErrors:
     """The interop import error handling."""
 
@@ -643,6 +655,7 @@ class TestFromXarrayErrors:
             NetCDFBase.from_xarray(None)
 
 
+@pytest.mark.interop
 class TestToXarrayErrors:
     """The interop export error handling."""
 
@@ -664,6 +677,7 @@ class TestToXarrayErrors:
                 nc_fake.to_xarray()
 
 
+@pytest.mark.interop
 class TestGlobalAttributes:
     """Round-trip preservation of global attributes."""
 
@@ -700,6 +714,7 @@ class TestGlobalAttributes:
         )
 
 
+@pytest.mark.interop
 class TestFileBacked3DRoundTrip:
     """Integration: round-trip on a file-backed 3D NetCDFBase."""
 
@@ -729,6 +744,7 @@ class TestFileBacked3DRoundTrip:
         )
 
 
+@pytest.mark.interop
 class TestInteropEngineBranches:
     """Engine-level interop import / export behaviour (moved from
     ``test_netcdf_engines.py`` — these genuinely exercise the two interop
@@ -795,6 +811,7 @@ class TestInteropEngineBranches:
         )
 
 
+@pytest.mark.interop
 class TestToXarrayLazy:
     """Chunked interop export builds dask-backed variables in native order (ARC-48)."""
 

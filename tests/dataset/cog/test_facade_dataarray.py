@@ -19,6 +19,11 @@ from pyramids.dataset.cog.facade import (
     _normalize_to_dataset,
 )
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 pytestmark = pytest.mark.core
 
 
@@ -56,7 +61,6 @@ class TestDataArrayToDataset:
         Returns:
             A `(4, 5)` float32 DataArray on a regular lon/lat grid.
         """
-        xr = pytest.importorskip("xarray")
         data = np.arange(20, dtype="float32").reshape(4, 5)
         lat = np.array([12.0, 11.0, 10.0, 9.0])
         lon = np.array([30.0, 31.0, 32.0, 33.0, 34.0])
@@ -113,7 +117,6 @@ class TestDataArrayToDataset:
         Test scenario:
             Coordinates named neither x/y nor lon/lat are rejected.
         """
-        xr = pytest.importorskip("xarray")
         da = xr.DataArray(
             np.zeros((2, 2), dtype="float32"),
             coords={"a": [0, 1], "b": [0, 1]},
@@ -157,7 +160,6 @@ class TestNormalizeToDatasetDataArray:
             An `xr.DataArray` routes to `_dataarray_to_dataset` and
             yields a Dataset of matching shape.
         """
-        xr = pytest.importorskip("xarray")
         da = xr.DataArray(
             np.arange(20, dtype="float32").reshape(4, 5),
             coords={
