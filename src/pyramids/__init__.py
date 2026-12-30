@@ -64,14 +64,15 @@ Config()
 # Where each name lives that is imported on first use (PEP 562). These modules pull in the Dataset,
 # FeatureCollection and IO stack, geopandas included, and a bare `import pyramids` stays light
 # without them.
+_RESOURCE = "pyramids._resource"
 _LAZY_EXPORTS = {
     "MemoryFile": "pyramids._io",
-    "ResourceKind": "pyramids._resource",
-    "read_resource": "pyramids._resource",
+    "ResourceKind": _RESOURCE,
+    "read_resource": _RESOURCE,
     "register_dataset_accessor": "pyramids.dataset",
     "reshape_as_image": "pyramids.base._band_layout",
     "reshape_as_raster": "pyramids.base._band_layout",
-    "sniff_kind": "pyramids._resource",
+    "sniff_kind": _RESOURCE,
 }
 
 

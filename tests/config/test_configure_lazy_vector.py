@@ -142,7 +142,8 @@ class TestTheSchedulerNeedsDask:
         """
         client = MagicMock()
         applied = configure_lazy_vector(scheduler="threads", client=client)
-        assert (applied, stub_dask) == ({"scheduler": "threads"},) * 2
+        assert applied == {"scheduler": "threads"}
+        assert stub_dask == {"scheduler": "threads"}
 
         stub_dask.clear()
         ((plugin,), options) = client.register_plugin.call_args
