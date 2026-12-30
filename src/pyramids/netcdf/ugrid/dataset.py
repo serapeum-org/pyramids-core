@@ -3592,8 +3592,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             var: The variable, for its location and its shape. Its values are not loaded.
 
         Returns:
-            int: The element axis. The last axis when nothing matches the element count, which
-            keeps the previous behaviour for a variable whose shape says nothing.
+            int: The element axis. The last axis that is not time when nothing matches the element
+            count.
         """
         rank = len(var.shape)
         if rank < 2:
@@ -3607,7 +3607,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         elif len(matching) > 1:
             by_name = [axis for axis in matching if axis in named]
             matching = by_name or [a for a in matching if a != var.time_axis_index]
-        return matching[-1] if matching else rank - 1
+        if not matching:
+            # Nothing says which one it is, but it is not the one that is named as time.
+            matching = [axis for axis in range(rank) if axis != var.time_axis_index]
+        return matching[-1]
 
     def _element_count(self, location: str) -> int | None:
         """The number of nodes, edges or faces, or `None` for any other location."""
@@ -3992,7 +3995,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             raise ValueError(f"Variable {variable_name!r} has no loaded data.")
         values = gaps_as_nan(np.asarray(data), var.nodata)
         if var.active is not None:
-            values = _apply_active_mask(var, values)
+            values = _apply_active_mask(var, values, self._element_axis(var))
         return cast("np.typing.NDArray", values)
 
     def _element_values(
@@ -4705,7 +4708,23 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 attributes=dict(var.attributes or {}),
                 dimensions=tuple(names.get(dim, dim) for dim in var.dimensions),
             )
-        return self._rebuild(new_vars)
+        result = self._rebuild(new_vars)
+        if self._topology_info is not None:
+            # The elements go by the new name from here on, see `_own_dimensions`.
+            renamed = {
+                location: names[dim]
+                for location in ("node", "face", "edge")
+                for dim in self._own_dimensions(location)
+                if dim in names
+            }
+            result._topology_info = replace(
+                self._topology_info,
+                element_dimensions={
+                    **self._topology_info.element_dimensions,
+                    **renamed,
+                },
+            )
+        return result
 
     def _drop_dims_impl(self, names: set[str]) -> MeshDataset:
         """Drop every data variable spanning one of the named dimensions.
@@ -5057,12 +5076,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = var.data
             if data is None:
                 raise ValueError(f"Variable {name!r} has no loaded data to restamp.")
-            active = var.active
-            if active is not None and var.active_has_time:
-                # The mask is per step, so it loses exactly the steps the values lost.
-                active = np.take(np.asarray(active), indices, axis=axis)
+            # A mask per step loses exactly the steps the values lost.
             moved = var.with_data(
-                np.take(np.asarray(data), indices, axis=axis), active=active
+                np.take(np.asarray(data), indices, axis=axis),
+                active=var._time_indexed_active(indices),
             )
             moved.attributes = {
                 **var.attributes,
@@ -6364,7 +6381,7 @@ def _transformed_variable(
         transformed = np.where(np.isnan(transformed), var.nodata, transformed)
     if active_fn is not None and var.active_has_time and var.active is not None:
         moved = var.with_data(
-            np.asarray(transformed), active=active_fn(np.asarray(var.active))
+            np.asarray(transformed), active=active_fn(var._mask_by_step())
         )
     else:
         moved = var.with_data(np.asarray(transformed))

@@ -466,10 +466,12 @@ def write_layered_file(
     *,
     steps=2,
     layers=3,
+    time_dim="time",
     face_dim="nmesh2d_face",
     centres=("face",),
     table=("face", "corner"),
     topology=(),
+    central=True,
     mask=None,
 ):
     """A file of six quads in two rows, whose `sal` is stored along `order`.
@@ -482,14 +484,17 @@ def write_layered_file(
         order: The axes of `sal`, by the names in `FACES_LAST`.
         steps: The number of time steps.
         layers: The number of layers.
+        time_dim: The name of the dimension that holds the time steps.
         face_dim: The name of the dimension that holds the faces.
         centres: The axes of the face centres, or `None` for a file without them.
         table: The axes of the face-node table.
         topology: More attributes for the topology variable.
+        central: Write a topology variable. Without one the reader goes by `cf_role` and
+            `standard_name`.
         mask: A wet/dry mask for `sal`, `(time, face)`. It is stored along `order`, less the layers.
     """
     xs, ys = np.meshgrid(np.arange(4.0), np.arange(3.0))
-    names = {"time": "time", "layer": "nmesh2d_layer", "face": face_dim}
+    names = {"time": time_dim, "layer": "nmesh2d_layer", "face": face_dim}
     ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     rg = ds.GetRootGroup()
     sizes = {"node": 12, "corner": 4, "face": 6, "time": steps, "layer": layers}
@@ -514,23 +519,25 @@ def write_layered_file(
         "face_node_connectivity": "face_nodes",
         **dict(topology),
     }
-    add("node_x", ["node"], xs.ravel(), {"standard_name": "projection_x_coordinate"})
-    add("node_y", ["node"], ys.ravel(), {"standard_name": "projection_y_coordinate"})
+    add("node_x", ["node"], xs.ravel(), {"standard_name": "longitude"})
+    add("node_y", ["node"], ys.ravel(), {"standard_name": "latitude"})
     corners = _SIX_QUADS.astype("int32")
     add(
         "face_nodes",
         table,
         corners if table[0] == "face" else corners.T,
-        {"start_index": 0},
+        {"start_index": 0, "cf_role": "face_node_connectivity"},
     )
     if centres:
         attributes["face_coordinates"] = "face_x face_y"
         for name, values in (("face_x", xs), ("face_y", ys)):
             middle = values.ravel()[_SIX_QUADS].mean(axis=1)
             add(name, centres, np.broadcast_to(middle, [sizes[a] for a in centres]), {})
-    add("mesh2d", [], np.array(0, dtype="int32"), attributes)
+    if central:
+        add("mesh2d", [], np.array(0, dtype="int32"), attributes)
     # On the faces and vertical, but no layer coordinate.
-    add("bed", ["face"], np.zeros(6), {"standard_name": "altitude"})
+    on_faces = {} if central else {"location": "face"}
+    add("bed", ["face"], np.zeros(6), {"standard_name": "altitude", **on_faces})
     if mask is not None:
         axes = [axis for axis in order if axis != "layer"]
         wet = np.asarray(mask, dtype="int32")

@@ -14,6 +14,8 @@ from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.interop_xarray import _chunks_in_file
 from pyramids.netcdf.ugrid.io import element_dimensions
 from pyramids.netcdf.ugrid.models import (
+    TIME_CALENDAR_ATTR,
+    TIME_UNITS_ATTR,
     MeshVariable,
     order_from_names,
     standard_axis_order,
@@ -82,11 +84,20 @@ class TestReadFile:
         mesh = read(order, layers=6, centres=None, face_dim=face_dim)
         np.testing.assert_array_equal(mesh["sal"].data, layered_values(2, 6))
 
+    @pytest.mark.parametrize("time_dim", ["time", "nt"])
     @pytest.mark.parametrize("order", _ORDERS[:2])
-    def test_a_mesh_that_moves(self, read, order):
-        """Its face centres have a time axis as well, which is not where the faces are."""
-        mesh = read(order, steps=4, centres=("time", "face"))
+    def test_a_mesh_that_moves(self, read, order, time_dim):
+        """Its face centres have a time axis as well, whatever its name, and that is not the faces."""
+        mesh = read(order, steps=4, time_dim=time_dim, centres=("time", "face"))
         np.testing.assert_array_equal(mesh["sal"].data, layered_values(4, 3))
+
+    @pytest.mark.parametrize("centres", [("face",), None])
+    @pytest.mark.parametrize("face_dim", ["T", "timeface"])
+    def test_a_face_dimension_with_a_name_like_time(self, read, face_dim, centres):
+        mesh = read(FACES_LAST, face_dim=face_dim, centres=centres)
+        assert mesh.n_face == 6
+        assert mesh.mesh.face_node_connectivity.data[0].tolist() == [0, 1, 5, 4]
+        assert mesh.layer_coordinate is None, "the bed level is not a layer coordinate"
 
     def test_a_declared_dimension_that_the_file_does_not_have(self, read):
         """Renaming a dimension with xarray or ncrename leaves `face_dimension` as it was."""
@@ -108,6 +119,20 @@ class TestReadFile:
         np.testing.assert_array_equal(table, expected)
         np.testing.assert_array_equal(mesh["sal"].data, layered_values(2, 3))
 
+    def test_a_table_with_the_faces_second_and_no_topology_variable(self, read):
+        """A 1-D variable on the faces then says which dimension holds them."""
+        mesh = read(_ORDERS[1], central=False, centres=None, table=("corner", "face"))
+        assert mesh.mesh.face_node_connectivity.data[0].tolist() == [0, 1, 5, 4]
+        np.testing.assert_array_equal(mesh["sal"].data, layered_values(2, 3))
+
+    def test_a_mean_over_time_has_no_steps_to_mask(self, read):
+        """With as many layers as steps the mask of the steps used to stay."""
+        mean = read(FACES_LAST, steps=4, layers=4, mask=_WET).analysis.mean()
+        assert mean["sal"].active is None
+        np.testing.assert_array_equal(
+            mean.analysis.masked_values("sal"), layered_values(4, 4).mean(axis=0)
+        )
+
     @pytest.mark.parametrize("order", _ORDERS)
     def test_the_mask_turns_with_the_values(self, read, order, tmp_path):
         mesh = read(order, steps=4, mask=_WET)
@@ -121,10 +146,13 @@ class TestReadFile:
         back = MeshDataset.read_file(tmp_path / "out.nc")["sal"]
         np.testing.assert_array_equal(back.active, _WET)
 
-    def test_a_variable_built_with_the_names_of_the_file(self, read, tmp_path):
-        """With as many layers as faces only the name says which axis is which."""
+    @pytest.mark.parametrize("name", ["nmesh2d_face", "cells"])
+    def test_a_variable_built_with_the_names_of_the_file(self, read, tmp_path, name):
+        """With as many layers as faces only the name says which axis is which, also a new one."""
         mesh = read(FACES_LAST, layers=6)
-        names = ("time", "nmesh2d_face", "nmesh2d_layer")
+        if name != "nmesh2d_face":
+            mesh = mesh.selection.rename_dims(nmesh2d_face=name)
+        names = ("time", name, "nmesh2d_layer")
         values = layered_values(2, 6).transpose(0, 2, 1)
         mesh = mesh.variables.with_variable("new", values, location="face")
         mesh["new"].dimensions = names
@@ -203,8 +231,9 @@ class TestToFile:
         np.testing.assert_array_equal(back.data, values.T)
         np.testing.assert_array_equal(back.active, wet)
 
-    def test_an_edge_variable_of_a_mesh_without_an_edge_table(self, tmp_path):
-        """The number of edges is not known then, and the name says where they are."""
+    @pytest.mark.parametrize("name", ["mesh2d_nEdges", "nmesh2d_edge"])
+    def test_an_edge_variable_of_a_mesh_without_an_edge_table(self, tmp_path, name):
+        """The number of edges is not known then. They are not on the axis that is named as time."""
         values = np.arange(10.0).reshape(5, 2)
         mesh = MeshDataset.from_arrays(
             node_x=np.array([0.0, 1.0, 1.0, 0.0]),
@@ -213,7 +242,7 @@ class TestToFile:
             data={"q": values},
             data_locations={"q": "edge"},
         )
-        mesh["q"].dimensions = ("mesh2d_nEdges", "time")
+        mesh["q"].dimensions = (name, "time")
         mesh.io.to_file(tmp_path / "out.nc")
         back = MeshDataset.read_file(tmp_path / "out.nc")["q"]
         np.testing.assert_array_equal(back.data, values.T)
@@ -302,36 +331,90 @@ class TestAVariableWithTimeLast:
             mesh["depth"].with_data(np.ones((2, 4))).active, wet
         )
 
+    def test_every_member_turns_the_mask(self, mesh):
+        """27 February to 1 March 2020: a calendar without leap days leaves out the third step."""
+        wet = np.arange(8).reshape(4, 2) % 3 == 0
+        mesh["depth"].active = wet.T
+        mesh["depth"].attributes = {
+            "time_values": list(np.arange("2020-02-27", "2020-03-02", dtype="M8[D]")),
+            TIME_UNITS_ATTR: "days since 2020-01-01",
+            TIME_CALENDAR_ATTR: "standard",
+        }
+        kept = mesh.selection.convert_calendar("noleap")["depth"].active
+        np.testing.assert_array_equal(kept, wet[[0, 1, 3]])
+        np.testing.assert_array_equal(mesh.topology.active_mask("depth"), wet)
+        later = mesh.selection.shift(1)["depth"].active
+        np.testing.assert_array_equal(later[1:], wet[:-1])
+
     def test_a_table_takes_the_first_step(self, mesh):
         table = mesh.vector.to_geodataframe("depth")
         assert table["depth"].tolist() == [0.0, 4.0]
 
 
+class TestALayeredVariableBuiltByHand:
+    @pytest.mark.parametrize("order", _ORDERS)
+    def test_its_mask_is_kept(self, read, order, tmp_path):
+        """The mask is `(time, face)` whatever the order of the values is."""
+        mesh = read(FACES_LAST, steps=4)
+        turned = [FACES_LAST.index(axis) for axis in order]
+        names = tuple(mesh["sal"].dimensions[axis] for axis in turned)
+        values = layered_values(4, 3).transpose(turned)
+        mesh = mesh.variables.with_variable("new", values, location="face")
+        mesh["new"].dimensions, mesh["new"].active = names, _WET
+
+        dry = np.isnan(mesh.analysis.masked_values("new"))
+        np.testing.assert_array_equal(
+            dry.transpose(np.argsort(turned)), np.repeat(~_WET[:, None], 3, axis=1)
+        )
+        for kept in (
+            mesh.selection.isel_layer(0),
+            mesh.selection.isel_layer([0, 2]),
+            mesh.analysis.clip(0.0, 9.0, "new"),
+        ):
+            np.testing.assert_array_equal(kept["new"].active, _WET)
+        mesh.io.to_file(tmp_path / "out.nc")
+        back = MeshDataset.read_file(tmp_path / "out.nc")["new"]
+        np.testing.assert_array_equal(back.active, _WET)
+        np.testing.assert_array_equal(back.data, layered_values(4, 3))
+
+
 class TestElementDimensions:
     @pytest.mark.parametrize(
-        "topology, names, expected",
+        "topology, coordinates, table, expected",
         [
-            ({}, ["x", "table"], {"face": "cells"}),
-            ({}, [None, "", "gone", "table"], {"face": "rows"}),
-            ({}, ["moving", "table"], {"face": "cells"}),
-            ({"face_dimension": "declared"}, ["x"], {"face": "declared"}),
-            ({"face_dimension": "not in the file"}, ["x"], {"face": "cells"}),
-            ({"edge_dimension": "declared"}, ["gone"], {}),
+            ({}, ["x"], "table", "cells"),
+            ({}, [None, "", "gone"], "table", "cells"),
+            ({}, [None], "turned", "corners"),
+            ({}, ["x"], "turned", "cells"),
+            ({}, ["moving"], "table", "cells"),
+            ({}, ["steps second"], "table", "cells"),
+            ({}, ["moving"], None, "cells"),
+            ({}, ["stored first"], None, "cells"),
+            ({}, ["T"], None, "T"),
+            ({"face_dimension": "declared"}, ["x"], "table", "declared"),
+            ({"face_dimension": "not in the file"}, ["x"], "table", "cells"),
+            ({"edge_dimension": "declared"}, ["gone"], "gone", None),
         ],
     )
-    def test_the_topology_says_which_one_it_is(self, topology, names, expected):
+    def test_the_topology_says_which_one_it_is(
+        self, topology, coordinates, table, expected
+    ):
         arrays = {
             "x": ["cells"],
-            "moving": ["time", "cells"],
-            "table": ["rows", "corners"],
+            "moving": ["nt", "cells"],
+            "steps second": ["cells", "nt"],
+            "stored first": ["cells", "time"],
+            "T": ["T"],
+            "table": ["cells", "corners"],
+            "turned": ["corners", "cells"],
         }
         found = element_dimensions(
             topology,
-            {"face": names},
+            {"face": (coordinates, table)},
             lambda name: arrays.get(name, []),
-            {"cells", "rows", "corners", "time", "declared"},
+            {"cells", "corners", "time", "nt", "T", "declared"},
         )
-        assert found == expected
+        assert found == ({"face": expected} if expected else {})
 
 
 class TestStandardAxisOrder:

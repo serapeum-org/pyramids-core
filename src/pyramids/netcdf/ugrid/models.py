@@ -95,9 +95,7 @@ _KEEP_ACTIVE: Any = object()
 
 
 def _consistent_active(
-    active: np.ndarray | None,
-    data: np.ndarray | None,
-    time_axis: int | None = None,
+    active: np.ndarray | None, data: np.ndarray | None
 ) -> np.ndarray | None:
     """Keep `active` only when it still lines up with `data`, else drop it to `None`.
 
@@ -106,7 +104,7 @@ def _consistent_active(
     (`reduce`/`diff`/`squeeze`/`concat`/…) would otherwise carry a now wrong-length
     mask. The mask is element-indexed (last axis) with an optional leading time axis, so it is
     consistent with `data` when its last axis matches `data`'s element axis and — for a
-    per-step mask — its leading axis matches `data`'s time axis. When it does not, the
+    per-step mask — its leading axis matches `data`'s leading axis. When it does not, the
     operation changed the shape in a way the carried mask cannot follow, so it is dropped
     rather than left mismatched. An **explicitly** supplied mask is trusted and never passes
     through here.
@@ -114,8 +112,6 @@ def _consistent_active(
     Args:
         active: The source mask being carried implicitly, or `None`.
         data: The derivation's new data array, or `None`.
-        time_axis: The axis of `data` that runs over time. Only the last one makes a difference: the
-            elements are then before it.
 
     Returns:
         `active` when it still matches `data`, otherwise `None`.
@@ -123,17 +119,14 @@ def _consistent_active(
     if active is None or data is None:
         return active
     mask = np.asarray(active)
-    step_axis, element_axis = 0, -1
-    if time_axis is not None and 0 < time_axis == data.ndim - 1:
-        step_axis, element_axis = time_axis, time_axis - 1
-    if mask.shape[-1] != data.shape[element_axis]:
+    if mask.shape[-1] != data.shape[-1]:
         return None
     if mask.ndim > data.ndim:
         # A per-step (2-D) mask cannot apply to data that lost its time axis in a reduction —
         # even when the element count happens to equal the old time length, which would slip
         # past the leading-axis length check below (the square-reduction coincidence).
         return None
-    if mask.ndim >= 2 and mask.shape[0] != data.shape[step_axis]:
+    if mask.ndim >= 2 and mask.shape[0] != data.shape[0]:
         return None
     return active
 
@@ -1107,17 +1100,19 @@ class MeshVariable:
         )
 
     def _carried_active(self, data: np.ndarray | None) -> np.ndarray | None:
-        """The mask for other values of this variable, or `None` when it does not fit them."""
+        """The mask for other values of this variable, or `None` when it does not fit them.
+
+        It fits values of the same shape, in whatever order their axes are.
+        """
         if self.active is None or data is None:
             return self.active
-        same_axes = np.ndim(data) == len(self.shape)
-        mask = self._mask_by_step() if same_axes else np.asarray(self.active)
-        time_axis = self.time_axis_index if same_axes else None
-        return _consistent_active(mask, data, time_axis)
+        if data.shape == tuple(self.shape):
+            return self._mask_by_step()
+        return _consistent_active(self.active, data)
 
 
 def _apply_active_mask(
-    var: MeshVariable, values: np.typing.NDArray
+    var: MeshVariable, values: np.typing.NDArray, element_axis: int
 ) -> np.typing.NDArray:
     """Blank `values` to NaN wherever `var`'s active mask is `False`.
 
@@ -1128,14 +1123,13 @@ def _apply_active_mask(
     reshaped to broadcast against the data's element axis and, for a per-step mask, the
     variable's time axis — so a layer axis in between is spanned without the mask carrying one.
 
-    The data's element axis is the last axis, except for a trailing-time variable (`time`
-    last, e.g. `(n_face, time)`), where it is the axis before time — the layout
-    :attr:`MeshVariable.time_axis_index` already describes and the rest of the module keys off, so a
-    mask applies correctly whichever way the variable stores time.
+    The data's element axis is the last one in a variable that was read from a file. One that was
+    built by hand may have it elsewhere, e.g. `(n_face, time)`, so the caller names it.
 
     Args:
         var: The variable supplying the mask (`var.active` must not be `None`).
         values: The already float, `nodata`-blanked values to mask.
+        element_axis: The axis of `values` that runs over the elements.
 
     Returns:
         np.ndarray: A new array (`np.where` always allocates) with dry elements set to NaN.
@@ -1143,9 +1137,7 @@ def _apply_active_mask(
     masked = np.asarray(values, dtype="float64")
     mask = var._mask_by_step().astype(bool)
     ndim = masked.ndim
-    time_axis = var.time_axis_index
-    trailing_time = time_axis is not None and time_axis == ndim - 1 and ndim >= 2
-    elem_axis = ndim - 2 if trailing_time else ndim - 1
+    time_axis, elem_axis = var.time_axis_index, element_axis
     target = [1] * ndim
     target[elem_axis] = masked.shape[elem_axis]
     reshaped = mask
@@ -1305,9 +1297,14 @@ def _static_from(
         units=var.units,
         standard_name=var.standard_name,
         dimensions=new_dims,
-        # Implicit carry validated against the collapsed shape; an explicit mask trusted.
+        # A static mask is validated against the collapsed shape, and one per step has lost its
+        # steps, whatever the sizes say; an explicit mask is trusted.
         active=(
-            _consistent_active(var.active, data) if active is _KEEP_ACTIVE else active
+            active
+            if active is not _KEEP_ACTIVE
+            else None
+            if var.active_has_time
+            else _consistent_active(var.active, data)
         ),
         _data=data,
     )

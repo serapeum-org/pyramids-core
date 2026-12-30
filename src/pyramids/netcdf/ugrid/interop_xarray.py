@@ -608,10 +608,10 @@ def read_element_dimensions(ds: Any) -> dict[str, str]:
     """
     topology = ds[_topology_name(ds)]
     arrays = {
-        location: [
-            *_split_pair(_names_in(topology, f"{location}_coordinates")),
+        location: (
+            _split_pair(_names_in(topology, f"{location}_coordinates")),
             _names_in(topology, f"{location}_node_connectivity"),
-        ]
+        )
         for location in ("node", "face", "edge")
     }
     return element_dimensions(
