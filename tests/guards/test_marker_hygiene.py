@@ -144,19 +144,18 @@ def _names_used(function: ast.AST) -> set[str]:
 
 
 def _is_gated(decorators: list[ast.expr], marker: str) -> bool:
-    """Whether the decorators carry `marker`, or a skip of their own such as `requires_zarr`."""
+    """Whether the decorators carry `marker`, or `benchmark`, whose files are kept out of the extras jobs."""
     names = {
-        getattr(node, "attr", None) or getattr(node, "id", "")
+        node.attr
         for decorator in decorators
         for node in ast.walk(decorator)
+        if isinstance(node, ast.Attribute)
     }
-    return bool(names & {marker, "skipif"}) or any(
-        name.startswith(("requires_", "needs_")) for name in names
-    )
+    return bool(names & {marker, "benchmark"})
 
 
 def _ungated_tests(tree: ast.Module) -> list[str]:
-    """Tests that use the name of a guarded import and carry nothing that skips them without it.
+    """Tests that use the name of a guarded import and do not carry the marker of its package.
 
     A helper or a fixture of the same file is followed, one from another file is not.
 
@@ -264,10 +263,14 @@ _GUARDED = "try:\n    import xarray as xr\nexcept ImportError:\n    xr = None\n"
             "@pytest.mark.plot\ndef test_x():\n    xr.Dataset()",
             ["test_x needs interop"],
         ),
-        ("@requires_interop\ndef test_x():\n    xr.Dataset()", []),
+        (
+            "@requires_interop\ndef test_x():\n    xr.Dataset()",
+            ["test_x needs interop"],
+        ),
+        ("@pytest.mark.benchmark\ndef test_x():\n    xr.Dataset()", []),
         (
             "@pytest.mark.skipif(xr is None, reason='')\ndef test_x():\n    xr.Dataset()",
-            [],
+            ["test_x needs interop"],
         ),
         ("pytestmark = pytest.mark.interop\ndef test_x():\n    xr.Dataset()", []),
         (
@@ -291,7 +294,10 @@ _GUARDED = "try:\n    import xarray as xr\nexcept ImportError:\n    xr = None\n"
     ],
 )
 def test_a_use_of_a_guarded_name_needs_the_marker(source: str, ungated: list[str]):
-    """A test is reported when it reaches the name and nothing skips it, through helpers and fixtures too."""
+    """A test is reported when it reaches the name without the marker, through helpers and fixtures too.
+
+    A skip of its own does not count: `-m` cannot see it, so no job has to run the test.
+    """
     assert _ungated_tests(ast.parse(_GUARDED + source)) == ungated
 
 

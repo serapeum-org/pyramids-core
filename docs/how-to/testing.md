@@ -241,10 +241,11 @@ Put the marker on the tests or classes that need the package, not on the whole f
 without it. Do not use `pytest.importorskip`: `-m` cannot select such a test, and no job notices when it never
 runs. `tests/guards/test_marker_hygiene.py` fails on it, and on an import without a guard.
 
-The skip-decorator aliases (`requires_netcdf_lazy`, …) live in `tests/_marks.py` and are
-still available for inline use on individual test methods when a full class-level marker is
-overkill. (The `parquet_lazy` marker was retired from core when the lazy vector tests moved to
-`pyramids-lazy`; it lives there now.)
+The hook applies the `requires_<extra>` decorators of `tests/_marks.py`. Do not put one on a test in place of the
+marker, because `-m` cannot see it. Use one in addition to the marker for a narrower need, such as
+`requires_dask_dataframe`. The benchmarks carry `requires_interop` alone, so that `-m interop` does not start them.
+(The `parquet_lazy` marker was retired from core when the lazy vector tests moved to `pyramids-lazy`; it lives there
+now.)
 
 ### Filtering
 
