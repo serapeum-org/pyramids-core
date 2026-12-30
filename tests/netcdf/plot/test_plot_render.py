@@ -243,7 +243,6 @@ class TestNetCDFPlotForwardingExtra:
 
 
 @pytest.mark.plot
-@pytest.mark.plot
 class TestNetCDFPlotAddColorbar:
     """Regression coverage for H1 — ``add_colorbar`` is now honoured."""
 

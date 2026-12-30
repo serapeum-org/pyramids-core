@@ -18,9 +18,9 @@ try:
 except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
     ArrayGlyph = None
 
-# Both markers: these render a dask-backed (lazy) array, so they need the pyramids-lazy backend AND
-# cleopatra. The main CI plot step runs `-m 'plot and not lazy'` (plugin-free); the separate e2e job
-# runs `-m 'plot and lazy'` in the `e2e` env, which installs the plugin.
+# A test that renders a dask-backed (lazy) array needs both `plot` and `lazy`: the pyramids-lazy backend
+# and cleopatra. The main CI plot step runs `-m 'plot and not lazy'`, and the `lazy_plot` row runs
+# `-m 'plot and lazy'` in the `e2e` env, which installs the backend. With `lazy` alone, no job runs it.
 pytestmark = pytest.mark.core
 
 
@@ -28,7 +28,6 @@ class TestNetCDFPlotLazy:
     """Tests for the PR-5 ``chunks=`` lazy static-plot path."""
 
     @pytest.mark.plot
-    @pytest.mark.lazy
     @pytest.mark.lazy
     def test_chunks_dict_routes_through_dask(self, tmp_path):
         """``chunks={"cols": 2, "rows": 2}`` switches the read path to dask.
@@ -54,7 +53,6 @@ class TestNetCDFPlotLazy:
         assert result.arr.shape == (4, 4)
 
     @pytest.mark.plot
-    @pytest.mark.lazy
     @pytest.mark.lazy
     def test_selectors_chunks_renders_selected_slice_not_band_zero(self, tmp_path):
         """`plot(selectors=, chunks=)` renders the SELECTED slice, not storage band 0 (#728 / H1).
@@ -89,7 +87,6 @@ class TestNetCDFPlotLazy:
         )
 
     @pytest.mark.plot
-    @pytest.mark.lazy
     @pytest.mark.lazy
     def test_multi_dim_selectors_chunks_renders_intersected_slice(self, tmp_path):
         """`chunks=` with TWO pinned band dims indexes the intersected flat band (#728 / H1).
@@ -184,7 +181,6 @@ class TestNetCDFPlotLazy:
             f"Expected chunks= hint in logs, got: {msgs}"
         )
 
-    @pytest.mark.lazy
     def test_lazy_hint_not_logged_when_chunks_supplied(self, caplog):
         """No hint is logged when the caller already passed ``chunks=``.
 
@@ -215,7 +211,6 @@ class TestNetCDFPlotLazy:
         )
 
     @pytest.mark.plot
-    @pytest.mark.lazy
     @pytest.mark.lazy
     def test_chunks_with_unpinned_band_dims_renders_2d_slice(self, tmp_path):
         """`chunks=` on a multi-band-dim variable renders a 2-D slice, not the whole cube (L3).
@@ -356,7 +351,6 @@ class TestNetCDFPlotLazyEdges:
 class TestNetCDFPlotChunksKeyContract:
     """``chunks=`` is validated on the static plot path and discarded on the ``animate=`` one."""
 
-    @pytest.mark.lazy
     @pytest.mark.parametrize("spec", [{99: 1}, {"banana": 7}])
     def test_an_invalid_spec_is_inert_on_the_animate_path(self, tmp_path, spec):
         """``animate=`` discards ``chunks=`` before the renderer sees it, so a bad spec renders.
@@ -381,7 +375,6 @@ class TestNetCDFPlotChunksKeyContract:
             f"animate= must ignore chunks={spec}; got {type(result).__name__}"
         )
 
-    @pytest.mark.lazy
     @pytest.mark.parametrize(
         "spec, match",
         [({99: 1}, r"out of range"), ({"banana": 7}, r"Unknown chunks dict key")],
@@ -412,7 +405,6 @@ class TestNetCDFPlotChunksKeyContract:
 class TestNetCDFPlotLazySelectorMethod:
     """``Selectors.method`` reaches the lazy (`chunks=`) flat-band resolution too."""
 
-    @pytest.mark.lazy
     def test_nearest_chunked_render_matches_the_eager_one(self, tmp_path):
         """A snapped selector resolves to the same band on both render paths.
 
@@ -451,7 +443,6 @@ class TestNetCDFPlotLazySelectorMethod:
             err_msg="method='nearest' should draw the slice of the snapped coordinate",
         )
 
-    @pytest.mark.lazy
     def test_a_decoded_label_with_nearest_renders_the_same_lazily(self):
         """A CF date label plus a snapped level draws the same plane on both paths.
 
