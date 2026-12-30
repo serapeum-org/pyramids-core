@@ -58,11 +58,11 @@ from pyramids.netcdf._axis import (
 )
 from pyramids.netcdf._mdim import (
     attach_srs,
+    is_ordered,
     one_name_for_two,
     open_mdarray,
     scalar_no_data,
     unflatten_band_axes,
-    unordered_coordinates,
     warn_of_unordered,
 )
 from pyramids.netcdf.array_options import (
@@ -1924,6 +1924,19 @@ def _require_netcdf_destination(path: str | Path) -> None:
     )
 
 
+def _warn_of_unordered_labels(extra_dims: list[tuple[str, list]]) -> None:
+    """Say which band dimensions of a file about to be written are not in order.
+
+    Args:
+        extra_dims: `(name, labels)` per band axis. A name given for two axes is said once.
+
+    Warns:
+        UserWarning: As `warn_of_unordered` does.
+    """
+    names = [name for name, labels in extra_dims if not is_ordered(np.asarray(labels))]
+    warn_of_unordered(list(dict.fromkeys(names)))
+
+
 def _create_netcdf_from_array(
     arr: np.ndarray,
     variable_name: str,
@@ -2019,6 +2032,7 @@ def _create_netcdf_from_array(
 
     if path is not None:
         _require_netcdf_destination(path)
+        _warn_of_unordered_labels(extra_dims)
         driver_type = "netCDF"
     else:
         driver_type = MEMORY_DRIVER
@@ -2077,8 +2091,6 @@ def _create_netcdf_from_array(
     gdal_extra_dims = _create_extra_dimensions(
         rg, extra_dims, coord_dtype, use_set_indexing, dim_attrs
     )
-    if driver_type == "netCDF":
-        warn_of_unordered(unordered_coordinates(rg))
     # For a dask input with no explicit on-disk chunking, align the netCDF storage
     # BLOCKSIZE with the dask block shape so the streamed windows map onto whole
     # storage chunks. An explicit `chunk_sizes` always wins.
