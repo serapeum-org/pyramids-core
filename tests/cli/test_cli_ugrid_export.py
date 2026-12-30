@@ -354,7 +354,7 @@ class TestToZarr:
 class TestToImage:
     """`pyramids mesh export image`."""
 
-    @pytest.mark.plot  # to-image goes through require_cleopatra
+    @pytest.mark.plot  # to-image needs cleopatra
     def test_writes_png(self, tmp_path):
         """export image writes a readable colour-mapped image."""
         # Pillow — and the cleopatra/matplotlib viz stack the `export image` command renders
