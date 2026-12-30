@@ -9,6 +9,11 @@ from pyramids.netcdf import CoordinateSpec, NetCDFBase
 from pyramids.netcdf._axis import axis_role_of_dimension
 from tests.netcdf.samples.conftest import AIR as CF
 
+try:
+    import matplotlib.pyplot as plt
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = None
+
 pytestmark = pytest.mark.core
 
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -86,9 +91,6 @@ def test_x_dim_y_dim_same_dimension_raises(sample):
 @pytest.mark.plot
 def test_plot_with_x_dim_y_dim(sample):
     """`plot` forwards axes=CoordinateSpec(x_dim/y_dim) so a non-standard variable renders as a map."""
-    pytest.importorskip("cleopatra")
-    plt = pytest.importorskip("matplotlib.pyplot")
-
     nc = NetCDFBase.read_file(sample(NONSTD))
     try:
         assert (

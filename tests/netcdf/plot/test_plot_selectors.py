@@ -19,15 +19,12 @@ from tests.netcdf.plot._plot_helpers import (
     _make_ensemble_nc,
 )
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    ArrayGlyph = None
 
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("Agg")
+pytestmark = pytest.mark.core
 
 
 class TestNetCDFPlotVariableResolution:
@@ -44,6 +41,7 @@ class TestNetCDFPlotVariableResolution:
         with pytest.raises(ValueError, match=r"variable="):
             nc.plot()
 
+    @pytest.mark.plot
     def test_container_with_variable_dispatches_to_subset(self):
         """Passing `variable=` on the container drills down via `get_variable`.
 
@@ -308,6 +306,7 @@ class TestNetCDFPlotVariableResolutionEdges:
         with pytest.raises(ValueError, match=r"is not a valid variable name"):
             nc.plot(variable="missing")
 
+    @pytest.mark.plot
     def test_4d_no_selectors_raises_did_not_pin(self):
         """4-D variable plotted with no selectors must report the under-pin.
 
@@ -414,6 +413,7 @@ class TestNetCDFPlotRejectedKwargsCombinations:
 class TestNetCDFPlotSelectorEdges:
     """Edges for the selector pipeline (``sel``/``isel``/``time``/``level``/``member``)."""
 
+    @pytest.mark.plot
     def test_empty_sel_dict_is_noop(self):
         """``sel={}`` adds no resolved selectors; default render proceeds."""
         nc = make_plot_3d_nc()
@@ -422,6 +422,7 @@ class TestNetCDFPlotSelectorEdges:
             f"Empty sel dict must be a no-op, got {type(result).__name__}"
         )
 
+    @pytest.mark.plot
     def test_empty_isel_dict_is_noop(self):
         """``isel={}`` adds no resolved selectors; default render proceeds."""
         nc = make_plot_3d_nc()

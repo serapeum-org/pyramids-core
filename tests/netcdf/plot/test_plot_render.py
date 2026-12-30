@@ -14,21 +14,13 @@ from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+    from cleopatra.styling.params import Contour, DataStyle
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    ArrayGlyph = Contour = DataStyle = None
 
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("Agg")
-
-_cleo_params = pytest.importorskip(
-    "cleopatra.styling.params", reason="cleopatra not installed"
-)
-Contour = _cleo_params.Contour
-DataStyle = _cleo_params.DataStyle
+pytestmark = pytest.mark.core
 
 
 class TestNetCDFPlotColourForwarding:
@@ -61,6 +53,7 @@ class TestNetCDFPlotColourForwarding:
             nc.plot(variable="t2m")
         assert "robust" not in mock_plot.call_args.kwargs
 
+    @pytest.mark.plot
     def test_levels_extend_cbar_kwargs_forwarded(self):
         """`levels` folds into a `Contour` group; `extend`/`cbar_kwargs` stay loose.
 
@@ -85,6 +78,7 @@ class TestNetCDFPlotColourForwarding:
         assert kw.get("cbar_kwargs") == cbar
 
 
+@pytest.mark.plot
 class TestNetCDFPlotDefaultRender:
     """Regression coverage for the default render path."""
 
@@ -94,10 +88,6 @@ class TestNetCDFPlotDefaultRender:
         result = nc.plot(variable="t2m")
         assert isinstance(result, ArrayGlyph)
 
-    @pytest.mark.skipif(
-        not hasattr(ArrayGlyph, "apply_style"),
-        reason="cleopatra < 0.25 has no glyph.apply_style()",
-    )
     def test_returned_glyph_supports_apply_style(self):
         """The glyph from `NetCDFBase.plot` can be restyled in place (cleopatra 0.25).
 
@@ -223,6 +213,7 @@ class TestNetCDFPlotForwardingExtra:
         assert kw.get("vmin") == pytest.approx(0.0), f"vmin not forwarded: {kw}"
         assert kw.get("vmax") == pytest.approx(1.0), f"vmax not forwarded: {kw}"
 
+    @pytest.mark.plot
     def test_basemap_without_epsg_raises(self):
         """``basemap=True`` on a CRS-less subset must surface the underlying ValueError.
 
@@ -251,6 +242,7 @@ class TestNetCDFPlotForwardingExtra:
                 nc.plot(variable="t2m", basemap=True)
 
 
+@pytest.mark.plot
 @pytest.mark.plot
 class TestNetCDFPlotAddColorbar:
     """Regression coverage for H1 — ``add_colorbar`` is now honoured."""
@@ -345,6 +337,7 @@ class TestNetCDFPlotContainerBehaviour:
         assert mock_plot.called, "Analysis.plot was not invoked"
 
 
+@pytest.mark.plot
 class TestPlotStampsGlyphCRS:
     """`NetCDFBase.plot` stamps the dataset EPSG onto the returned glyph (issue #630).
 

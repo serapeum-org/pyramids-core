@@ -13,17 +13,15 @@ from pyramids.netcdf._plot import NetCDFPlot
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc, _make_curvilinear_nc
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.gridded.array_glyph import FacetGrid as _FacetGrid
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    _FacetGrid = None
 
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-_FacetGrid = _cleo_array.FacetGrid
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("Agg")
+pytestmark = pytest.mark.core
 
 
+@pytest.mark.plot
 class TestNetCDFPlotFaceting:
     """PR-4 — `col=`/`row=`/`col_wrap=` build a multi-subplot grid.
 
@@ -147,6 +145,7 @@ class TestNetCDFPlotFacetingEdges:
     attribute contract.
     """
 
+    @pytest.mark.plot
     def test_col_wrap_one_produces_single_column(self):
         """`col_wrap=1` arranges N panels into N rows × 1 col."""
         nc = make_plot_3d_nc(n_times=4)
@@ -161,6 +160,7 @@ class TestNetCDFPlotFacetingEdges:
         ), f"col_wrap=1 should yield 4 rows × 1 col, got {grid.axes.shape}"
         assert len(grid.name_dicts) == 4
 
+    @pytest.mark.plot
     def test_col_wrap_larger_than_panel_count(self):
         """`col_wrap=8` with N=4 panels still works (single row, 4 visible).
 
@@ -186,6 +186,7 @@ class TestNetCDFPlotFacetingEdges:
             f"Exactly 4 panels should be visible, got {len(visible)}"
         )
 
+    @pytest.mark.plot
     def test_col_with_single_step_degenerate_grid(self):
         """`col="time"` with N=1 yields a 1×1 grid (degenerate but valid).
 
@@ -230,6 +231,7 @@ class TestNetCDFPlotFacetingEdges:
             f"Error must mention col= requirement, got: {exc_info.value}"
         )
 
+    @pytest.mark.plot
     def test_facet_with_sel_pinning_other_dim(self):
         """Faceting `col="time"` plus `sel={"pressure_level": 500}` succeeds.
 
@@ -327,6 +329,7 @@ class TestNetCDFPlotFacetingEdges:
         )
         assert "facet_kwargs" in call_kwargs
 
+    @pytest.mark.plot
     def test_facet_grid_exposes_fig_axes_cbar_name_dicts(self):
         """Returned FacetGrid carries `.fig`, `.axes`, `.cbar`, `.name_dicts`."""
         nc = make_plot_3d_nc(n_times=3)
@@ -349,6 +352,7 @@ class TestNetCDFPlotFacetingEdges:
             f"Error must reference col_wrap, got: {exc_info.value}"
         )
 
+    @pytest.mark.plot
     def test_facet_4d_col_row_grid_shape(self):
         """4-D facet with `col="time", row="pressure_level"` matches dim sizes.
 
@@ -409,6 +413,7 @@ class TestNetCDFPlotFacetingEdges:
                     err_msg=f"facet panel (time={t}, level={lvl}) != sel().read_array(band=0)",
                 )
 
+    @pytest.mark.plot
     def test_facet_with_basemap_adds_one_per_panel(self):
         """`facet=...` + `basemap=True` overlays a tile layer on every panel (M4).
 
@@ -434,6 +439,7 @@ class TestNetCDFPlotFacetingEdges:
                 f"each panel basemap must use the variable's CRS, got: {call.kwargs}"
             )
 
+    @pytest.mark.plot
     def test_facet_with_basemap_skips_hidden_panels(self):
         """`col_wrap` hidden trailing slots get no basemap (M4).
 
@@ -453,6 +459,7 @@ class TestNetCDFPlotFacetingEdges:
             f"expected one add_basemap per visible panel (4), got {mock_add.call_count}"
         )
 
+    @pytest.mark.plot
     def test_facet_with_basemap_string_source_propagates(self):
         """`basemap="CartoDB.Positron"` forwards the provider name to every panel."""
         nc = make_plot_3d_nc(n_times=2)

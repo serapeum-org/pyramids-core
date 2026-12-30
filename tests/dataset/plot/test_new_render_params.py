@@ -13,19 +13,13 @@ from pyramids.dataset import Dataset
 
 from ._render_helpers import render_array
 
-pytestmark = pytest.mark.plot
+try:
+    import matplotlib.pyplot as plt
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph, ColorBar
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = ArrayGlyph = ColorBar = None
 
-# Version-gate first: the module binds a 0.28-only spec (ColorBar) at module scope,
-# so an installed-but-older cleopatra must skip cleanly, not error at collection.
-pytest.importorskip("cleopatra", minversion="0.29", reason="needs cleopatra >= 0.29")
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-_cleo_config.Config.set_matplotlib_backend("agg")
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-ColorBar = _cleo_array.ColorBar
-plt = pytest.importorskip("matplotlib.pyplot", reason="cleopatra not installed")
+pytestmark = pytest.mark.plot
 
 
 @pytest.fixture(autouse=True)

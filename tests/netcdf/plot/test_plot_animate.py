@@ -15,6 +15,13 @@ from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc, _make_fake_render
 
+try:
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph, FrameLabel
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    ArrayGlyph = FrameLabel = None
+
+pytestmark = pytest.mark.core
+
 
 def _default_interior(i: int) -> float:
     """Default interior fill for :func:`_dated_projected_nc`: ``10.0 + i``."""
@@ -64,22 +71,10 @@ def _dated_projected_nc(
     return NetCDFBase.read_file(str(out))
 
 
-pytestmark = pytest.mark.plot
-
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-# cleopatra >= 0.26 bundles the animate frame-label pair into FrameLabel.
-FrameLabel = getattr(_cleo_array, "FrameLabel", None)
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("Agg")
-
-
 class TestNetCDFPlotAnimate:
     """Tests for the PR-5 ``animate=`` kwarg on NetCDFBase.plot."""
 
+    @pytest.mark.plot
     def test_animate_true_returns_array_glyph(self):
         """``animate=True`` on a single-band-dim variable returns ArrayGlyph.
 
@@ -97,6 +92,7 @@ class TestNetCDFPlotAnimate:
         )
         assert result.fig is not None, "Animation must own a Figure"
 
+    @pytest.mark.plot
     def test_animate_string_resolves_named_dim(self):
         """``animate="time"`` walks the named dim and returns ArrayGlyph."""
         nc = make_plot_3d_nc(n_times=4)
@@ -148,6 +144,7 @@ class TestNetCDFPlotAnimate:
         with pytest.raises(ValueError, match=r"exactly one free band dim"):
             nc.plot(variable="temperature", animate=True)
 
+    @pytest.mark.plot
     def test_animate_4d_with_level_pin_picks_time(self):
         """4-D variable: pin ``level``, then ``animate=True`` picks ``time``.
 
@@ -390,7 +387,7 @@ class TestNetCDFPlotAnimate:
             err_msg="frame should be returned unchanged when the mask is empty",
         )
 
-    @pytest.mark.skipif(FrameLabel is None, reason="cleopatra < 0.26 has no FrameLabel")
+    @pytest.mark.plot
     def test_animate_forwards_frame_label_to_render_array(self):
         """``frame_label=FrameLabel(...)`` forwards through NetCDFBase.plot to the animate render.
 

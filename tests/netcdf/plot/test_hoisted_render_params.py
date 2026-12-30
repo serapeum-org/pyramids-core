@@ -19,18 +19,13 @@ import pytest
 from pyramids.netcdf import FacetSpec
 from tests.netcdf.conftest import make_plot_3d_nc
 
-pytestmark = pytest.mark.plot
+try:
+    import matplotlib.pyplot as plt
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph, ColorBar, FacetGrid
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = ArrayGlyph = ColorBar = FacetGrid = None
 
-pytest.importorskip("cleopatra", minversion="0.29", reason="needs cleopatra >= 0.29")
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-_cleo_config.Config.set_matplotlib_backend("Agg")
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-FacetGrid = _cleo_array.FacetGrid
-ColorBar = _cleo_array.ColorBar
-plt = pytest.importorskip("matplotlib.pyplot", reason="cleopatra not installed")
+pytestmark = pytest.mark.plot
 
 
 @pytest.fixture(autouse=True)
