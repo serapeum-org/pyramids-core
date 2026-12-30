@@ -1,21 +1,27 @@
-"""Guard meta-test: no `core`/unmarked module pulls an optional dep at module scope.
+"""Guards on how the tests reach an optional dependency: a marker decides, never the import (#2026).
 
-Prevents the #638 / #645 class of bug — a test module that ``import``s or
-``pytest.importorskip``s an optional dependency at *module* scope while still being
-selected by the extras-free ``-m core`` pure-wheel job. Such a module either aborts
-collection (an unguarded ``import``) or silently skips (a module-level
-``importorskip``), so its coverage is lost in the bare-wheel build and reads as green.
+pytest imports every module under `tests/` while it collects, and looks at the markers only afterwards.
+Two forms of import go wrong there:
 
-Rule: if a test module pulls an optional dependency at MODULE scope, it MUST carry a
-matching extras marker (``lazy`` / ``interop`` / ``netcdf_lazy`` / ``parquet`` /
-``parquet_lazy`` / ``plot`` / ``stac`` / ``vfs``) so it is routed off the core
-selection. Collection-safe forms are intentionally NOT flagged:
+* an unguarded `import xarray` at module scope stops the whole run where the package is absent, whatever
+  marker the module carries (#638, #645);
+* `pytest.importorskip` skips instead, but `-m` cannot see it. At module scope it also drops every test in
+  the file, including the ones that need nothing, and it hid two broken tests that no CI job ran.
 
-* a guarded import — ``try: import zarr`` / ``except ImportError: zarr = None`` — the
-  module still imports without the dep, so per-test ``@pytest.mark.<extra>`` is enough;
-* a function-body ``pytest.importorskip(...)`` inside an individual test.
+The form to use is a guarded import, plus the marker of the extra on the tests that need it:
 
-This is a static AST check; it runs in the ``core`` suite and needs no optional deps.
+    try:
+        import xarray as xr
+    except ImportError:  # the `interop` marker skips the tests that need it
+        xr = None
+
+
+    @pytest.mark.interop
+    def test_uses_xarray(): ...
+
+`tests/conftest.py` turns the marker into a skip where the extra is not installed (`tests/_marks.py`).
+
+These are static checks of the source, so they run in the extras-free jobs too.
 """
 
 from __future__ import annotations
@@ -25,12 +31,9 @@ from pathlib import Path
 
 import pytest
 
-from tests._marks import EXTRA_MARKERS
-
 pytestmark = pytest.mark.core
 
 _TESTS_ROOT = Path(__file__).parents[1]
-_EXTRAS = set(EXTRA_MARKERS)
 
 # Top-level module names of the optional dependencies pyramids gates behind extras.
 _OPTIONAL_DEPS = {
@@ -49,135 +52,99 @@ _OPTIONAL_DEPS = {
     "s3fs",
     "pyarrow",
     "cleopatra",
+    # Both arrive only with cleopatra.
+    "matplotlib",
+    "PIL",
+    "pyramids_lazy",
     "pystac",
     "pystac_client",
     "stac_asset",
 }
 
-
-def _marker_names(value: ast.expr) -> set[str]:
-    """Marker names from a ``pytestmark = ...`` RHS (single mark or list/tuple of marks)."""
-    nodes = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
-    names: set[str] = set()
-    for node in nodes:
-        # ``pytest.mark.<name>`` -> Attribute(attr=<name>, value=Attribute(attr="mark"))
-        if (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Attribute)
-            and node.value.attr == "mark"
-        ):
-            names.add(node.attr)
-    return names
+_FILES = sorted(_TESTS_ROOT.rglob("*.py"))
 
 
-def _importorskip_dep(call: ast.Call) -> str | None:
-    """Top-level module of a ``pytest.importorskip("x.y")`` / ``importorskip("x")`` call."""
-    func = call.func
-    is_importorskip = (
-        isinstance(func, ast.Attribute) and func.attr == "importorskip"
-    ) or (isinstance(func, ast.Name) and func.id == "importorskip")
-    if (
-        is_importorskip
-        and call.args
-        and isinstance(call.args[0], ast.Constant)
-        and isinstance(call.args[0].value, str)
-    ):
-        return call.args[0].value.split(".")[0]
-    return None
+def _unguarded_imports(tree: ast.Module) -> list[str]:
+    """Optional dependencies a module imports at its top level, outside any `try`.
 
+    Args:
+        tree: The parsed module.
 
-def _bare_import_deps(node: ast.stmt) -> list[str]:
-    """Optional-dep top-level modules imported by a top-level ``import`` / ``from`` node."""
-    if isinstance(node, ast.Import):
-        tops = [alias.name.split(".")[0] for alias in node.names]
-    elif isinstance(node, ast.ImportFrom):
-        tops = [(node.module or "").split(".")[0]]
-    else:
-        return []
-    return [top for top in tops if top in _OPTIONAL_DEPS]
-
-
-def _node_importorskip_dep(node: ast.stmt) -> str | None:
-    """Optional dep ``importorskip``ed by a top-level expr/assignment node, else ``None``."""
-    # `pytest.importorskip(...)` appears either bare (`Expr`) or assigned (`da = ...`); both
-    # expose the call as `node.value`, so they collapse into one branch.
-    if isinstance(node, (ast.Expr, ast.Assign)) and isinstance(node.value, ast.Call):
-        dep = _importorskip_dep(node.value)
-        if dep in _OPTIONAL_DEPS:
-            return dep
-    return None
-
-
-def _module_offenders(tree: ast.Module) -> tuple[list[str], list[str]]:
-    """Optional deps pulled at MODULE scope (top-level only; guarded/inner are skipped).
-
-    Returns ``(bare_imports, importorskips)``: bare ``import``/``from`` statements abort
-    collection regardless of marker, while ``importorskip`` is collection-safe but needs
-    the matching extras marker to avoid a silent skip in the core suite.
+    Returns:
+        Their top-level names, sorted, each one once.
     """
-    bare_imports: list[str] = []
-    importorskips: list[str] = []
+    found: set[str] = set()
     for node in tree.body:
-        bare_imports += _bare_import_deps(node)
-        dep = _node_importorskip_dep(node)
-        if dep is not None:
-            importorskips.append(dep)
-    return bare_imports, importorskips
+        if isinstance(node, ast.Import):
+            found |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            found.add((node.module or "").split(".")[0])
+    return sorted(found & _OPTIONAL_DEPS)
 
 
-def _module_markers(tree: ast.Module) -> set[str]:
-    """Marker names declared via a module-level ``pytestmark = ...`` assignment."""
-    markers: set[str] = set()
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "pytestmark"
-            for target in node.targets
-        ):
-            markers |= _marker_names(node.value)
-    return markers
+def _importorskip_lines(tree: ast.Module) -> list[int]:
+    """Lines that reach `importorskip`, as `pytest.importorskip` or by importing the name.
 
+    Args:
+        tree: The parsed module.
 
-_TEST_FILES = sorted(
-    p for p in _TESTS_ROOT.rglob("test_*.py") if p.name != Path(__file__).name
-)
+    Returns:
+        The line numbers, sorted. Strings and comments do not count.
+    """
+    lines: list[int] = []
+    for node in ast.walk(tree):
+        by_attribute = isinstance(node, ast.Attribute) and node.attr == "importorskip"
+        by_import = isinstance(node, ast.ImportFrom) and any(
+            alias.name == "importorskip" for alias in node.names
+        )
+        if by_attribute or by_import:
+            lines.append(node.lineno)
+    return sorted(lines)
 
 
 @pytest.mark.parametrize(
-    "path",
-    _TEST_FILES,
-    ids=lambda p: str(p.relative_to(_TESTS_ROOT)).replace("\\", "/"),
+    "path", _FILES, ids=lambda path: path.relative_to(_TESTS_ROOT).as_posix()
 )
-def test_module_optional_dep_requires_extras_marker(path: Path):
-    """A module pulling an optional dep at module scope must be collection-safe + marked."""
+def test_optional_dependencies_are_gated_by_a_marker(path: Path):
+    """A file guards its optional imports, and never calls `importorskip`."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    bare_imports, importorskips = _module_offenders(tree)
-    rel = path.relative_to(_TESTS_ROOT)
+    rel = path.relative_to(_TESTS_ROOT).as_posix()
 
-    # A bare `import <opt>` runs during collection of EVERY module under `-m core`,
-    # so it aborts the bare-wheel run regardless of the module's marker.
-    assert not bare_imports, (
-        f"{rel} has an UNGUARDED module-level import of optional dependency(ies) "
-        f"{sorted(set(bare_imports))}. pytest imports every module during `-m core` "
-        f"collection, so this aborts the extras-free pure-wheel run. Use "
-        f"`pytest.importorskip(...)` or a guarded `try/except ImportError` instead."
+    unguarded = _unguarded_imports(tree)
+    assert not unguarded, (
+        f"{rel} imports {unguarded} at module scope without a guard. pytest imports every file while it "
+        f"collects, so this stops the whole run where the package is absent, whatever marker the file "
+        f"carries. Put the import in `try: ... except ImportError:`, and the marker of the extra on the "
+        f"tests that need it."
+    )
+    calls = _importorskip_lines(tree)
+    assert not calls, (
+        f"{rel} uses `importorskip` on line(s) {calls}. `-m` cannot select such a test, and no job "
+        f"notices when it never runs. Guard the import with `try: ... except ImportError:`, and put the "
+        f"marker of the extra (`tests/_marks.py::EXTRA_MARKERS`) on the tests that need it."
     )
 
-    # A module-level `importorskip` is collection-safe (it skips the module), but if the
-    # module is `core`/unmarked it is *selected then silently skipped* in the core suite.
-    if importorskips:
-        markers = _module_markers(tree)
-        # A benchmark module is exempt: the concern below is a module being SELECTED by the
-        # `-m core` pure-wheel job and then silently skipping. Benchmark modules carry no `core`
-        # marker, and every core job selects `core` positively, so they are deselected there and
-        # cannot skip silently. Requiring an extras marker on them would instead pull them into
-        # the positive `-m interop` / `-m plot` selectors, which is the opposite of what #1865
-        # arranged. The bare-import assertion above still applies to them in full.
-        if "benchmark" in markers:
-            return
-        assert markers & _EXTRAS, (
-            f"{rel} module-level `importorskip`s optional dependency(ies) "
-            f"{sorted(set(importorskips))}, but its module markers {sorted(markers) or '{}'} "
-            f"include no extras marker ({sorted(_EXTRAS)}). It will silently skip in the "
-            f"`-m core` pure-wheel job. Add the matching marker "
-            f"(e.g. `pytestmark = pytest.mark.lazy`)."
-        )
+
+@pytest.mark.parametrize(
+    "source, unguarded, calls",
+    [
+        ("import xarray as xr", ["xarray"], []),
+        ("import matplotlib.pyplot as plt", ["matplotlib"], []),
+        ("from pyarrow import parquet\nimport dask", ["dask", "pyarrow"], []),
+        ("import cftime\nimport numpy as np\nfrom . import helpers", [], []),
+        ("try:\n    import xarray\nexcept ImportError:\n    xarray = None", [], []),
+        ("def test_x():\n    import xarray", [], []),
+        ("import pytest\nxr = pytest.importorskip('xarray')", [], [2]),
+        ("def test_x():\n    pytest.importorskip('xarray')", [], [2]),
+        ("from pytest import importorskip as need\nneed('xarray')", [], [1]),
+        ("skip = pytest.importorskip", [], [1]),
+        ("text = 'pytest.importorskip'  # pytest.importorskip", [], []),
+    ],
+)
+def test_the_checks_tell_the_forms_apart(
+    source: str, unguarded: list[str], calls: list[int]
+):
+    """Each form is reported by the check meant for it, and the guarded forms by neither."""
+    tree = ast.parse(source)
+    assert _unguarded_imports(tree) == unguarded
+    assert _importorskip_lines(tree) == calls

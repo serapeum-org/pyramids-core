@@ -207,9 +207,7 @@ class TestPackageMarkerMap:
     def test_an_unmapped_package_has_no_marker(self):
         """A gated package outside the map yields no marker, so nothing is recorded for it."""
         assert PACKAGE_MARKERS.get("numpy") is None, "numpy must not map to a marker"
-        assert PACKAGE_MARKERS.get("pyarrow") is None, (
-            "pyarrow is knowingly unmapped pending the #2026 marking sweep"
-        )
+        assert PACKAGE_MARKERS.get("h5py") is None, "no marker gates h5py on its own"
 
     def test_every_helper_routes_through_the_traced_gate(self):
         """Every `import_<pkg>` helper delegates to the traced gate, so one wrapper covers all.
@@ -236,18 +234,8 @@ class TestPackageMarkerMap:
         Keeps the map from falling behind the source: a new optional dependency surfaces here
         instead of being traced into silence.
         """
-        # See PACKAGE_MARKERS' comment: h5py/kerchunk have no marker of their own, and the rest
-        # wait on the `importorskip` -> marker sweep in #2026 because their tests are not yet
-        # marked, so tracing them would fail CI on a pre-existing gap rather than a regression.
-        knowingly_unmapped = {
-            "h5py",
-            "kerchunk",
-            "pyarrow",
-            "dask",
-            "dask_geopandas",
-            "pystac_client",
-            "stac_asset",
-        }
+        # See PACKAGE_MARKERS' comment: these two have no marker of their own.
+        knowingly_unmapped = {"h5py", "kerchunk"}
         unmapped = sorted(
             pkg
             for pkg in _gated_packages()
