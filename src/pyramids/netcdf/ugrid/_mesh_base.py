@@ -140,15 +140,24 @@ class MeshBase:
 
     @staticmethod
     def _read_connectivity(
-        rg: gdal.Group, var_name: str | None, role: str
+        rg: gdal.Group,
+        var_name: str | None,
+        role: str,
+        element_dimension: str | None = None,
     ) -> Connectivity | None:
         """Read an optional UGRID connectivity array from a GDAL group.
 
         Returns `None` when the variable name is empty or the array cannot be
-        opened, otherwise a :class:`Connectivity` tagged with `role`.
+        opened, otherwise a :class:`Connectivity` tagged with `role`. UGRID lets a file store
+        a table with its elements second; `element_dimension` names them, and the table is turned.
         """
         arr = open_mdarray(rg, var_name) if var_name else None
-        return None if arr is None else Connectivity._from_gdal_array(arr, role)
+        if arr is None:
+            return None
+        names = [dim.GetName() for dim in arr.GetDimensions()]
+        if len(names) == 2 and names[1] == element_dimension != names[0]:
+            arr = arr.Transpose([1, 0])
+        return Connectivity._from_gdal_array(arr, role)
 
     @staticmethod
     def _read_coord_array(rg: gdal.Group, var_name: str | None) -> np.ndarray | None:

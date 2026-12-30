@@ -30,7 +30,12 @@ from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
-from pyramids.netcdf.ugrid.models import MeshTopologyInfo, MeshVariable
+from pyramids.netcdf.ugrid.models import (
+    ACTIVE_MASK_ATTR,
+    ACTIVE_MASK_ROLE,
+    MeshTopologyInfo,
+    MeshVariable,
+)
 from tests._driver_discovery_fixtures import make_register
 
 
@@ -456,12 +461,32 @@ def layered_values(steps: int, layers: int) -> np.ndarray:
 
 
 def write_layered_file(
-    path, order, *, steps=2, layers=3, face_dim="nmesh2d_face", centres=True
+    path,
+    order,
+    *,
+    steps=2,
+    layers=3,
+    face_dim="nmesh2d_face",
+    centres=("face",),
+    table=("face", "corner"),
+    topology=(),
+    mask=None,
 ):
     """A file of six quads in two rows, whose `sal` is stored along `order`.
 
     The dimension names are not the ones pyramids writes, so only the topology says which one
-    holds the faces: through the face centres, or through the face-node table without them.
+    holds the faces.
+
+    Args:
+        path: The file to write.
+        order: The axes of `sal`, by the names in `FACES_LAST`.
+        steps: The number of time steps.
+        layers: The number of layers.
+        face_dim: The name of the dimension that holds the faces.
+        centres: The axes of the face centres, or `None` for a file without them.
+        table: The axes of the face-node table.
+        topology: More attributes for the topology variable.
+        mask: A wet/dry mask for `sal`, `(time, face)`. It is stored along `order`, less the layers.
     """
     xs, ys = np.meshgrid(np.arange(4.0), np.arange(3.0))
     names = {"time": "time", "layer": "nmesh2d_layer", "face": face_dim}
@@ -482,22 +507,39 @@ def write_layered_file(
         if axes:
             array.Write(np.ascontiguousarray(values))
 
-    topology = {
+    attributes = {
         "cf_role": "mesh_topology",
         "topology_dimension": 2,
         "node_coordinates": "node_x node_y",
         "face_node_connectivity": "face_nodes",
+        **dict(topology),
     }
     add("node_x", ["node"], xs.ravel(), {"standard_name": "projection_x_coordinate"})
     add("node_y", ["node"], ys.ravel(), {"standard_name": "projection_y_coordinate"})
+    corners = _SIX_QUADS.astype("int32")
     add(
-        "face_nodes", ["face", "corner"], _SIX_QUADS.astype("int32"), {"start_index": 0}
+        "face_nodes",
+        table,
+        corners if table[0] == "face" else corners.T,
+        {"start_index": 0},
     )
     if centres:
-        topology["face_coordinates"] = "face_x face_y"
-        add("face_x", ["face"], xs.ravel()[_SIX_QUADS].mean(axis=1), {})
-        add("face_y", ["face"], ys.ravel()[_SIX_QUADS].mean(axis=1), {})
-    add("mesh2d", [], np.array(0, dtype="int32"), topology)
+        attributes["face_coordinates"] = "face_x face_y"
+        for name, values in (("face_x", xs), ("face_y", ys)):
+            middle = values.ravel()[_SIX_QUADS].mean(axis=1)
+            add(name, centres, np.broadcast_to(middle, [sizes[a] for a in centres]), {})
+    add("mesh2d", [], np.array(0, dtype="int32"), attributes)
+    # On the faces and vertical, but no layer coordinate.
+    add("bed", ["face"], np.zeros(6), {"standard_name": "altitude"})
+    if mask is not None:
+        axes = [axis for axis in order if axis != "layer"]
+        wet = np.asarray(mask, dtype="int32")
+        add(
+            "sal_active",
+            axes,
+            wet if axes == ["time", "face"] else wet.T,
+            {ACTIVE_MASK_ATTR: ACTIVE_MASK_ROLE, "ancillary_for": "sal"},
+        )
     stored = layered_values(steps, layers).transpose(
         [FACES_LAST.index(axis) for axis in order]
     )

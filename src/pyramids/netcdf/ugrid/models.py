@@ -95,38 +95,45 @@ _KEEP_ACTIVE: Any = object()
 
 
 def _consistent_active(
-    active: np.ndarray | None, data: np.ndarray | None
+    active: np.ndarray | None,
+    data: np.ndarray | None,
+    time_axis: int | None = None,
 ) -> np.ndarray | None:
-    """Keep ``active`` only when it still lines up with ``data``, else drop it to ``None``.
+    """Keep `active` only when it still lines up with `data`, else drop it to `None`.
 
     The guard behind the *implicit* mask carry (issue #1331): a shape-preserving derivation
     keeps the source mask automatically, but a time-aggregating or reshaping one
-    (``reduce``/``diff``/``squeeze``/``concat``/…) would otherwise carry a now wrong-length
+    (`reduce`/`diff`/`squeeze`/`concat`/…) would otherwise carry a now wrong-length
     mask. The mask is element-indexed (last axis) with an optional leading time axis, so it is
-    consistent with ``data`` when its last axis matches ``data``'s element axis and — for a
-    per-step mask — its leading axis matches ``data``'s leading axis. When it does not, the
+    consistent with `data` when its last axis matches `data`'s element axis and — for a
+    per-step mask — its leading axis matches `data`'s time axis. When it does not, the
     operation changed the shape in a way the carried mask cannot follow, so it is dropped
     rather than left mismatched. An **explicitly** supplied mask is trusted and never passes
     through here.
 
     Args:
-        active: The source mask being carried implicitly, or ``None``.
-        data: The derivation's new data array, or ``None``.
+        active: The source mask being carried implicitly, or `None`.
+        data: The derivation's new data array, or `None`.
+        time_axis: The axis of `data` that runs over time. Only the last one makes a difference: the
+            elements are then before it.
 
     Returns:
-        ``active`` when it still matches ``data``, otherwise ``None``.
+        `active` when it still matches `data`, otherwise `None`.
     """
     if active is None or data is None:
         return active
     mask = np.asarray(active)
-    if mask.shape[-1] != data.shape[-1]:
+    step_axis, element_axis = 0, -1
+    if time_axis is not None and 0 < time_axis == data.ndim - 1:
+        step_axis, element_axis = time_axis, time_axis - 1
+    if mask.shape[-1] != data.shape[element_axis]:
         return None
     if mask.ndim > data.ndim:
         # A per-step (2-D) mask cannot apply to data that lost its time axis in a reduction —
         # even when the element count happens to equal the old time length, which would slip
         # past the leading-axis length check below (the square-reduction coincidence).
         return None
-    if mask.ndim >= 2 and mask.shape[0] != data.shape[0]:
+    if mask.ndim >= 2 and mask.shape[0] != data.shape[step_axis]:
         return None
     return active
 
@@ -160,6 +167,8 @@ class MeshTopologyInfo:
         crs_wkt: Well-Known Text representation of the CRS, if available.
         coordinate_space: Name of the branch layer a 1D mesh lies along (`"network1d"`), if it
             declares one.
+        element_dimensions: The dimension that holds each kind of element, by location
+            (e.g., `{"face": "nmesh2d_face"}`), as the file names it.
     """
 
     mesh_name: str
@@ -179,6 +188,7 @@ class MeshTopologyInfo:
     data_variables: dict[str, str] = field(default_factory=dict)
     crs_wkt: str | None = None
     coordinate_space: str | None = None
+    element_dimensions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -566,14 +576,13 @@ def _time_axis(dimensions: Sequence[str]) -> int | None:
     return next(axes, None)
 
 
-def elements_last_order(
+def standard_axis_order(
     rank: int, element_axis: int, time_axis: int | None
 ) -> tuple[int, ...] | None:
-    """The order of axes that puts the elements last, or `None` when they are last already.
+    """The order that lays the axes out as `(time, ..., element)`, or `None` when they are already.
 
-    A mesh variable is laid out as `([time], [layer, ...], element)` in memory. A file may
-    store it otherwise: D-Flow FM writes `(time, face, layer)`. Time comes first in the order given
-    here, and the other axes stay in the order they have.
+    That is how a mesh variable is held in memory, with the layers in between. A file may store it
+    otherwise: D-Flow FM writes `(time, face, layer)`. The axes in between keep the order they have.
 
     Args:
         rank: The number of axes.
@@ -587,8 +596,8 @@ def elements_last_order(
         - A layered result as D-Flow FM stores it, `(time, face, layer)`:
             ```python
             >>> import numpy as np
-            >>> from pyramids.netcdf.ugrid.models import elements_last_order
-            >>> order = elements_last_order(3, element_axis=1, time_axis=0)
+            >>> from pyramids.netcdf.ugrid.models import standard_axis_order
+            >>> order = standard_axis_order(3, element_axis=1, time_axis=0)
             >>> order
             (0, 2, 1)
             >>> np.zeros((73, 550, 10)).transpose(order).shape
@@ -597,23 +606,22 @@ def elements_last_order(
             ```
         - Nothing to do for `(time, layer, face)`:
             ```python
-            >>> from pyramids.netcdf.ugrid.models import elements_last_order
-            >>> elements_last_order(3, element_axis=2, time_axis=0) is None
+            >>> from pyramids.netcdf.ugrid.models import standard_axis_order
+            >>> standard_axis_order(3, element_axis=2, time_axis=0) is None
             True
 
             ```
     """
-    if element_axis == rank - 1:
-        return None
     first = () if time_axis in (None, element_axis) else (cast("int", time_axis),)
     others = (axis for axis in range(rank) if axis not in (element_axis, *first))
-    return (*first, *others, element_axis)
+    order = (*first, *others, element_axis)
+    return None if order == tuple(range(rank)) else order
 
 
 def order_from_names(
     dimensions: Sequence[str], element_dimension: str | None
 ) -> tuple[int, ...] | None:
-    """The order that puts the elements last, for axes that a file names.
+    """The order of :func:`standard_axis_order`, for axes that a file names.
 
     Args:
         dimensions: The name of each axis.
@@ -621,13 +629,13 @@ def order_from_names(
             file does not say.
 
     Returns:
-        tuple[int, ...] | None: As :func:`elements_last_order`. `None` as well when no axis has
-            the name.
+        tuple[int, ...] | None: As :func:`standard_axis_order`. `None` as well when no axis has the
+            name.
     """
     axes = [axis for axis, name in enumerate(dimensions) if name == element_dimension]
     if not axes:
         return None
-    return elements_last_order(len(dimensions), axes[-1], _time_axis(dimensions))
+    return standard_axis_order(len(dimensions), axes[-1], _time_axis(dimensions))
 
 
 def _default_dimensions(
@@ -703,7 +711,7 @@ class MeshVariable:
     # File this variable was read from, threaded so a single-step / short-range time selection can
     # read only that slab from disk instead of the whole `(n_time, n_elements)` array (issue #982).
     _source_path: str | None = field(default=None, repr=False)
-    #: The order :func:`elements_last_order` gives for the axes as the file at `_source_path` stores
+    #: The order :func:`standard_axis_order` gives for the axes as the file at `_source_path` stores
     #: them, or `None` when the variable has them in that same order.
     _file_order: tuple[int, ...] | None = field(default=None, repr=False)
 
@@ -850,8 +858,9 @@ class MeshVariable:
         Reads only the requested slab from disk when possible (:meth:`_can_window_time`); otherwise
         slices an already loaded array, or falls back to a full load then slice.
         """
+        result: np.typing.NDArray | None
         if self._data is not None:
-            result = self._data[start] if stop is None else self._data[start:stop]
+            result = self._cut_time(self._data, start, stop)
         elif self._can_window_time(start, stop):
             result = _read_time_slab(
                 cast("str", self._source_path),
@@ -862,11 +871,16 @@ class MeshVariable:
             )
         else:
             data = self.data
-            if data is None:
-                result = None
-            else:
-                result = data[start] if stop is None else data[start:stop]
+            result = None if data is None else self._cut_time(data, start, stop)
         return result
+
+    def _cut_time(
+        self, data: np.typing.NDArray, start: int, stop: int | None
+    ) -> np.typing.NDArray:
+        """One step of loaded values, or a range of them, along the axis that holds time."""
+        steps = start if stop is None else slice(start, stop)
+        index = (*(slice(None),) * (self.time_axis_index or 0), steps)
+        return cast("np.typing.NDArray", data[index])
 
     def isel(self, *, time: int | slice) -> MeshVariable:
         """Select along the time axis by **integer position**, returning a `MeshVariable`.
@@ -991,44 +1005,45 @@ class MeshVariable:
         """
         return self.active is not None and np.asarray(self.active).ndim >= 2
 
+    def _mask_by_step(self) -> np.ndarray:
+        """The mask as :attr:`active` documents it: `(n_time, n_element)` when it has steps.
+
+        A variable that was built with its elements before time may have a mask with the same layout
+        as its values. That one is turned if its sizes fit no other way.
+        """
+        mask = np.asarray(self.active)
+        time_is_last = len(self.shape) == 2 and self.time_axis_index == 1
+        if time_is_last and mask.shape == self.shape != self.shape[::-1]:
+            mask = mask.T
+        return mask
+
     def _time_sliced_active(self, start: int, stop: int | None) -> np.ndarray | None:
         """The active mask reduced the same way :meth:`_read_time_window` reduces the data.
 
-        A per-step mask (:attr:`active_has_time`) is indexed on the variable's own time axis
-        (:attr:`time_axis_index`, not assumed leading) — one step for ``stop is None``, the
-        ``[start, stop)`` range otherwise — so it stays aligned with the collapsed/sliced data
-        even when time is a trailing axis. A static mask has no time axis and is returned
-        unchanged. ``None`` stays ``None``.
+        A per-step mask (:attr:`active_has_time`) gives one step for `stop is None`, and the
+        `[start, stop)` range otherwise. A static mask has no time axis and is returned unchanged.
+        `None` stays `None`.
         """
-        if self.active is None:
-            return None
-        mask = np.asarray(self.active)
         if not self.active_has_time:
-            return mask
-        axis = self.time_axis_index if self.time_axis_index is not None else 0
-        if stop is None:
-            return np.asarray(np.take(mask, start, axis=axis))
-        return np.take(mask, np.arange(start, stop), axis=axis)
+            return None if self.active is None else np.asarray(self.active)
+        mask = self._mask_by_step()
+        return np.asarray(mask[start] if stop is None else mask[start:stop])
 
     def _time_indexed_active(self, indices: np.ndarray) -> np.ndarray | None:
-        """The active mask taking the time steps at ``indices`` on the variable's time axis.
+        """The active mask at the time steps of `indices`.
 
         The counterpart of :meth:`_time_sliced_active` for an arbitrary index sequence rather
-        than a contiguous range. Indexes :attr:`time_axis_index` (not assumed leading). A static
-        mask is returned unchanged; ``None`` stays ``None``.
+        than a contiguous range. A static mask is returned unchanged; `None` stays `None`.
         """
-        if self.active is None:
-            return None
-        mask = np.asarray(self.active)
         if not self.active_has_time:
-            return mask
-        axis = self.time_axis_index if self.time_axis_index is not None else 0
-        return np.take(mask, np.asarray(indices, dtype=np.intp), axis=axis)
+            return None if self.active is None else np.asarray(self.active)
+        return self._mask_by_step()[np.asarray(indices, dtype=np.intp)]
 
     def _take_elements(self, elements: np.ndarray) -> np.ndarray | None:
-        """The data of some elements, taken along the element axis, or ``None`` without data.
+        """The data of some elements, taken along the element axis, or `None` without data.
 
-        The elements are on the last axis unless the file stores time there.
+        The elements are on the last axis, or before it when time is last. That is so only in a
+        variable that was built by hand.
         """
         data = self.data
         if data is None:
@@ -1039,15 +1054,15 @@ class MeshVariable:
         return np.take(array, elements, axis=last - 1 if time_is_last else last)
 
     def _element_sliced_active(self, elements: np.ndarray) -> np.ndarray | None:
-        """The active mask restricted to ``elements`` along its (last) element axis.
+        """The active mask restricted to `elements` along its (last) element axis.
 
         Used when a derivation keeps a subset of mesh elements (e.g. a face selection): the mask
         is element-indexed, so it is taken on its last axis in the given order, which matches the
-        renumbered element order. ``None`` stays ``None``.
+        renumbered element order. `None` stays `None`.
         """
         if self.active is None:
             return None
-        return np.asarray(self.active)[..., elements]
+        return self._mask_by_step()[..., elements]
 
     def with_data(
         self, data: np.ndarray | None, *, active: np.ndarray | None = _KEEP_ACTIVE
@@ -1087,13 +1102,18 @@ class MeshVariable:
             dimensions=self.dimensions,
             # Implicit carry is validated against the new shape (dropped if it no longer
             # lines up); an explicitly supplied mask is trusted as given.
-            active=(
-                _consistent_active(self.active, data)
-                if active is _KEEP_ACTIVE
-                else active
-            ),
+            active=self._carried_active(data) if active is _KEEP_ACTIVE else active,
             _data=data,
         )
+
+    def _carried_active(self, data: np.ndarray | None) -> np.ndarray | None:
+        """The mask for other values of this variable, or `None` when it does not fit them."""
+        if self.active is None or data is None:
+            return self.active
+        same_axes = np.ndim(data) == len(self.shape)
+        mask = self._mask_by_step() if same_axes else np.asarray(self.active)
+        time_axis = self.time_axis_index if same_axes else None
+        return _consistent_active(mask, data, time_axis)
 
 
 def _apply_active_mask(
@@ -1121,7 +1141,7 @@ def _apply_active_mask(
         np.ndarray: A new array (`np.where` always allocates) with dry elements set to NaN.
     """
     masked = np.asarray(values, dtype="float64")
-    mask = np.asarray(var.active, dtype=bool)
+    mask = var._mask_by_step().astype(bool)
     ndim = masked.ndim
     time_axis = var.time_axis_index
     trailing_time = time_axis is not None and time_axis == ndim - 1 and ndim >= 2

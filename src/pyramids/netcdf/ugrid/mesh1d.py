@@ -289,7 +289,10 @@ class Mesh1d(MeshBase):
                 f"plugin.{other}"
             )
         edges = cls._read_connectivity(
-            rg, topo_info.edge_node_var, "edge_node_connectivity"
+            rg,
+            topo_info.edge_node_var,
+            "edge_node_connectivity",
+            topo_info.element_dimensions.get("edge"),
         )
         if edges is None:
             raise NoMeshTopologyError(

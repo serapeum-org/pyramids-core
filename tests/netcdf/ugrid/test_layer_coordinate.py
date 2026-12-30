@@ -19,8 +19,9 @@ from pyproj import CRS
 
 from pyramids.cli import main as cli_main
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
-from pyramids.netcdf.ugrid.dataset import MeshDataset, _element_dimensions
+from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.io import (
+    _element_dimensions,
     _owned_by_mesh,
     parse_layer_coordinate,
     write_layer_coordinate,

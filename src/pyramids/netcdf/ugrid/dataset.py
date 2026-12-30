@@ -128,7 +128,6 @@ from pyramids.netcdf.ugrid.engines.vector import _MeshVector
 from pyramids.netcdf.ugrid.fill import _location_coords
 from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
-    element_dimensions,
     parse_layer_coordinate,
     parse_network1d,
     parse_ugrid_topology,
@@ -171,9 +170,9 @@ from pyramids.netcdf.ugrid.models import (
     _static_from,
     _variable_time_coord,
     _without_time_metadata,
-    elements_last_order,
     order_from_names,
     read_mesh_variable,
+    standard_axis_order,
 )
 from pyramids.netcdf.ugrid.partitions import (
     DEFAULT_GLOBAL_ID_VARIABLE,
@@ -600,12 +599,11 @@ class MeshDataset(_MeshFacades):
         source_name = (
             opened_name if opened_name.startswith("/vsi") else str(Path(path).resolve())
         )
-        element_dims = _element_dimensions(rg, topo_info)
-        data_variables = _read_data_variables(rg, topo_info, source_name, element_dims)
+        data_variables = _read_data_variables(rg, topo_info, source_name)
         # Re-attach each variable's active (wet/dry) mask from its `<var>_active` companion,
         # and rebuild the ragged volume topology from its companion arrays, if present — both
         # are additive, so a file carrying neither reads exactly as before (issues #1331/#1330).
-        _attach_active_masks(rg, data_variables)
+        _attach_active_masks(rg, data_variables, topo_info.element_dimensions)
         volume_topology = parse_volume_topology(rg, topo_info.mesh_name)
         # The uniform-layer vertical coordinate (sigma / z-level), matched on its CF
         # standard_name because this reads foreign files (issue #1743).
@@ -617,7 +615,7 @@ class MeshDataset(_MeshFacades):
             # coordinate: a per-node bed level (`mesh2d_node_z`, `altitude`) is one too. Pass
             # the mesh's own element dimensions and the data-variable names so an
             # element-length field cannot be mistaken for the layer axis.
-            element_dims=set(element_dims.values()),
+            element_dims=set(topo_info.element_dimensions.values()),
             data_variables=set(data_variables),
         )
         # Decode the CF time coordinate onto the temporal variables, so `time_stamp` answers
@@ -1914,8 +1912,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     "selection that leaves out every time step or layer gives such a variable"
                 )
             if not self._names_fit_sizes(var):
-                # GDAL does not compare the sizes. It leaves values out, or writes what is in memory
-                # after them.
+                # GDAL refuses too many values with an error that names no variable. It fills up too
+                # few of them with 9.97e36, without an error.
                 raise ValueError(
                     f"{name!r} cannot be written: its shape {tuple(var.shape)} does not have the "
                     f"{self._element_count(var.location)} {var.location}s of the mesh where its "
@@ -1995,7 +1993,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 dims[DEFAULT_TIME_DIM] = time_dim
             # `load_array` reads each variable without memoising it on the shared dataset, so the
             # write streams one variable at a time instead of holding the whole cube resident (#982).
-            loaded = self._with_elements_last(var.with_data(var.load_array()))
+            loaded = self._in_standard_layout(var.with_data(var.load_array()))
             write_ugrid_data_variable(rg, loaded, mesh_name, dims)
 
         if self._boundary_node_strings:
@@ -2473,7 +2471,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             global_attributes={},
             # Keep the topology's own name: without it a mesh called anything other than
             # "mesh2d" came back renamed, and a re-export then wrote the wrong dimensions.
-            topology_info=_topology_info_named(mesh_name),
+            topology_info=_topology_info_named(
+                mesh_name, element_dimensions=_interop.read_element_dimensions(ds)
+            ),
             crs_wkt=_interop.read_crs_wkt(ds),
             file_name=None,
             # Rebuild the ragged volume topology from its companion arrays when present
@@ -2503,7 +2503,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             mesh=mesh,
             data_variables=data_variables,
             global_attributes={},
-            topology_info=_topology_info_named(_interop.read_mesh_name(opened)),
+            topology_info=_topology_info_named(
+                _interop.read_mesh_name(opened),
+                element_dimensions=_interop.read_element_dimensions(opened),
+            ),
             crs_wkt=_interop.read_crs_wkt(opened),
             file_name=None,
         )
@@ -3582,8 +3585,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         the element count and leaving their coordinates NaN.
 
         The mesh's own element count decides it. When more than one axis has that length, it is the
-        one with the name that :func:`_default_dimensions` gives the elements, or else the last one
-        that is not time.
+        one with the name that the elements go by, or else the last one that is not time. The name
+        decides alone when the count is not known, as for the edges of a mesh without an edge table.
 
         Args:
             var: The variable, for its location and its shape. Its values are not loaded.
@@ -3595,19 +3598,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         rank = len(var.shape)
         if rank < 2:
             return rank - 1
-        expected = self._element_count(var.location)
-        matching = (
-            [axis for axis in range(rank) if var.shape[axis] == expected]
-            if expected
-            else []
-        )
-        if len(matching) > 1:
-            names = self._dimensions_of(var)
-            own_name = _location_dim(self.mesh_name, var.location)
-            named = [axis for axis in matching if names[axis] == own_name]
-            matching = named or [
-                axis for axis in matching if axis != var.time_axis_index
-            ]
+        names, own_names = self._dimensions_of(var), self._own_dimensions(var.location)
+        named = [axis for axis in range(rank) if names[axis] in own_names]
+        count = self._element_count(var.location)
+        matching = [axis for axis in range(rank) if var.shape[axis] == count]
+        if not count:
+            matching = named
+        elif len(matching) > 1:
+            by_name = [axis for axis in matching if axis in named]
+            matching = by_name or [a for a in matching if a != var.time_axis_index]
         return matching[-1] if matching else rank - 1
 
     def _element_count(self, location: str) -> int | None:
@@ -3615,39 +3614,47 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         counts = {"face": self.n_face, "node": self.n_node, "edge": self.n_edge}
         return counts.get(location)
 
+    def _own_dimensions(self, location: str) -> set[str]:
+        """The names that the elements of a location go by: the default one, and the file's own."""
+        names = {_location_dim(self.mesh_name, location)}
+        if self._topology_info is not None:
+            in_file = self._topology_info.element_dimensions.get(location)
+            names.update([in_file] if in_file else [])
+        return names
+
     def _names_fit_sizes(self, var: MeshVariable) -> bool:
         """Whether the names of a variable's axes leave the axis of the elements to the elements."""
-        count = self._element_count(var.location)
-        if not count or not var.shape:
+        if not var.shape:
             return True
-        axis, names = self._element_axis(var), self._dimensions_of(var)
-        own_name = _location_dim(self.mesh_name, var.location)
+        count, axis = self._element_count(var.location), self._element_axis(var)
+        names = self._dimensions_of(var)
+        used = self._own_dimensions(var.location).intersection(names)
         return (
-            var.shape[axis] == count
-            and axis != var.time_axis_index
-            and (own_name not in names or names[axis] == own_name)
+            (not count or var.shape[axis] == count)
+            and (len(var.shape) == 1 or axis != var.time_axis_index)
+            and (not used or names[axis] in used)
         )
 
-    def _with_elements_last(self, var: MeshVariable) -> MeshVariable:
-        """A loaded variable laid out as the writer needs it, with its elements on the last axis.
+    def _in_standard_layout(self, var: MeshVariable) -> MeshVariable:
+        """A loaded variable laid out as `(time, ..., element)`, which is what the writer needs.
 
         Args:
             var: The variable, with names that :meth:`_names_fit_sizes` accepts. One that
                 :meth:`read_file` made is laid out like that already.
 
         Returns:
-            MeshVariable: The same variable, or a copy with its axes, their names and a mask per time
-            step turned.
+            MeshVariable: The same variable, or a copy with its axes and their names turned.
         """
-        element_axis = self._element_axis(var)
-        order = elements_last_order(len(var.shape), element_axis, var.time_axis_index)
+        order = standard_axis_order(
+            len(var.shape), self._element_axis(var), var.time_axis_index
+        )
         if order is None:
             return var
-        active = var.active
-        if active is not None and (var.time_axis_index or 0) > element_axis:
-            active = np.asarray(active).T
-        turned = var.with_data(np.asarray(var.data).transpose(order), active=active)
-        turned.dimensions = tuple(var.dimensions[axis] for axis in order)
+        turned = var.with_data(
+            np.asarray(var.data).transpose(order),
+            active=var._mask_by_step() if var.active is not None else None,
+        )
+        turned.dimensions = tuple(self._dimensions_of(var)[axis] for axis in order)
         return turned
 
     def _row_axes(
@@ -4038,7 +4045,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if apply_active and var.active is not None and result.ndim == 1:
             # Reduce a per-step mask to the same step, then blank dry elements. A static mask
             # is used as-is. Only meaningful once `result` is the 1-D per-element vector.
-            mask = np.asarray(var.active, dtype=bool)
+            mask = var._mask_by_step().astype(bool)
             if mask.ndim >= 2:
                 mask = mask[time_index]
             result = np.where(mask, result, np.nan)
@@ -6096,9 +6103,11 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
 
 
 def _topology_info_named(
-    mesh_name: str, crs_wkt: str | None = None
+    mesh_name: str,
+    crs_wkt: str | None = None,
+    element_dimensions: dict[str, str] | None = None,
 ) -> MeshTopologyInfo:
-    """A minimal topology record carrying just the mesh name.
+    """A minimal topology record carrying just the names of the mesh and of its dimensions.
 
     The bridges rebuild a mesh from arrays rather than from a file's variables, so there are
     no variable names to record -- but the topology's name still has to survive, because it
@@ -6107,7 +6116,8 @@ def _topology_info_named(
 
     Args:
         mesh_name: The topology variable's name.
-        crs_wkt: The CRS to record, or ``None`` for a record carrying none.
+        crs_wkt: The CRS to record, or `None` for a record carrying none.
+        element_dimensions: The dimension that holds each kind of element, when it is known.
 
     Returns:
         MeshTopologyInfo: The record, with the 2-D topology dimension and the conventional
@@ -6119,6 +6129,7 @@ def _topology_info_named(
         node_x_var=f"{mesh_name}_node_x",
         node_y_var=f"{mesh_name}_node_y",
         crs_wkt=crs_wkt,
+        element_dimensions=element_dimensions or {},
     )
 
 
@@ -6737,19 +6748,25 @@ def _make_variable_loader(
     return _load
 
 
-def _attach_active_masks(rg: gdal.Group, variables: dict[str, MeshVariable]) -> None:
-    """Attach each variable's active (wet/dry) mask from its ``<var>_active`` companion.
+def _attach_active_masks(
+    rg: gdal.Group,
+    variables: dict[str, MeshVariable],
+    element_dims: Mapping[str, str],
+) -> None:
+    """Attach each variable's active (wet/dry) mask from its `<var>_active` companion.
 
     The read counterpart of :func:`pyramids.netcdf.ugrid.io._write_active_mask` (issue #1331).
-    For every data variable it tries to open ``<name>_active``; when that array exists and
+    For every data variable it tries to open `<name>_active`; when that array exists and
     carries the active-mask role, its values are read eagerly (the mask is small and boolean)
-    and set on :attr:`MeshVariable.active`. A file with no companions leaves every ``active``
-    at ``None``, so the read is unchanged for a mesh that carries no masks. Mutates
-    ``variables`` in place.
+    and set on :attr:`MeshVariable.active`. A file with no companions leaves every `active`
+    at `None`, so the read is unchanged for a mesh that carries no masks. Mutates
+    `variables` in place.
 
     Args:
         rg: GDAL root group.
         variables: The data variables already built, keyed by name.
+        element_dims: The dimension that holds each kind of element. A mask is laid out by it as the
+            values are.
     """
     for name, var in variables.items():
         companion = open_mdarray(rg, f"{name}{ACTIVE_MASK_SUFFIX}")
@@ -6758,6 +6775,10 @@ def _attach_active_masks(rg: gdal.Group, variables: dict[str, MeshVariable]) -> 
         attrs = read_cf_attributes(companion)
         if attrs.get(ACTIVE_MASK_ATTR) != ACTIVE_MASK_ROLE:
             continue
+        names = [dim.GetName() for dim in companion.GetDimensions()]
+        order = order_from_names(names, element_dims.get(var.location))
+        if order is not None:
+            companion = companion.Transpose(list(order))
         values = companion.ReadAsArray()
         if values is not None:
             var.active = np.asarray(values).astype(bool)
@@ -7092,7 +7113,6 @@ def _read_data_variables(
     rg: gdal.Group,
     topo_info: MeshTopologyInfo,
     path: str,
-    element_dims: Mapping[str, str],
 ) -> dict[str, MeshVariable]:
     """Read every mesh data variable's metadata, deferring the array read.
 
@@ -7101,14 +7121,13 @@ def _read_data_variables(
     eagerly; the array itself loads lazily on first `.data` access via a re-opening
     loader, so `read_file` does not pull every variable into memory.
 
-    The elements are put on the last axis when the file stores them elsewhere, as D-Flow FM does
-    with `(time, face, layer)`. Every other member expects them there.
+    A variable that the file stores otherwise, as D-Flow FM does with `(time, face, layer)`, is laid
+    out as `(time, ..., element)`. Every other member expects that.
 
     Args:
         rg: GDAL root group (used for metadata only).
         topo_info: Parsed topology info with data variable names and locations.
         path: File path threaded into each variable's lazy loader.
-        element_dims: The dimension that holds each kind of element.
 
     Returns:
         Dictionary mapping variable name to MeshVariable.
@@ -7123,7 +7142,7 @@ def _read_data_variables(
         dims = md_arr.GetDimensions()
         shape = tuple(d.GetSize() for d in dims) if dims else ()
         dim_names = tuple(d.GetName() for d in dims) if dims else ()
-        order = order_from_names(dim_names, element_dims.get(location))
+        order = order_from_names(dim_names, topo_info.element_dimensions.get(location))
         if order is not None:
             shape = tuple(shape[axis] for axis in order)
             dim_names = tuple(dim_names[axis] for axis in order)
@@ -7335,46 +7354,6 @@ def _read_mesh(
     else:
         mesh = Mesh2d._from_gdal_group(rg, topo_info)
     return mesh, network
-
-
-def _element_dimensions(rg: gdal.Group, topo_info: MeshTopologyInfo) -> dict[str, str]:
-    """The dimension that holds each kind of element, as :func:`element_dimensions` finds it.
-
-    It is also what keeps a per-node bed level, a 1-D array with a CF vertical `standard_name`, from
-    being read as the layer coordinate (issue #1743).
-
-    Args:
-        rg: GDAL root group.
-        topo_info: The parsed topology record naming the arrays of the mesh.
-
-    Returns:
-        dict[str, str]: The name for each location that has one. Empty when the topology names no
-        array that the file has.
-    """
-
-    def dimensions_of(name: str) -> list[str]:
-        """The dimension names of an array, empty when the file does not have it."""
-        arr = open_mdarray(rg, name)
-        return [] if arr is None else [dim.GetName() for dim in arr.GetDimensions()]
-
-    topology = open_mdarray(rg, topo_info.mesh_name)
-    return element_dimensions(
-        {} if topology is None else read_cf_attributes(topology),
-        {
-            "node": [topo_info.node_x_var, topo_info.node_y_var],
-            "face": [
-                topo_info.face_x_var,
-                topo_info.face_y_var,
-                topo_info.face_node_var,
-            ],
-            "edge": [
-                topo_info.edge_x_var,
-                topo_info.edge_y_var,
-                topo_info.edge_node_var,
-            ],
-        },
-        dimensions_of,
-    )
 
 
 __getattr__ = renamed_module_attributes(
