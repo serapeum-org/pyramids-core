@@ -19,7 +19,7 @@ from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = [
     pytest.mark.core,
-    pytest.mark.filterwarnings('ignore:Animation was deleted without rendering'),
+    pytest.mark.filterwarnings("ignore:Animation was deleted without rendering"),
 ]
 
 _NODE_X = np.array([0.0, 1.0, 1.0, 0.0])

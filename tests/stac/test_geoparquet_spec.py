@@ -27,9 +27,7 @@ from pyramids.stac._geoparquet import (
 try:
     import pyarrow as pa
     import pyarrow.parquet as pq
-except (
-    ImportError
-):  # no [parquet] extra: the `parquet` marker skips the tests that need it
+except ImportError:  # the `parquet` marker skips the tests that need it
     pa = pq = None
 
 pytestmark = pytest.mark.parquet

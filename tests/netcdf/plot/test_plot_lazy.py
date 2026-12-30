@@ -267,7 +267,6 @@ class TestNetCDFPlotLazyEdges:
         )
 
     @pytest.mark.plot
-    @pytest.mark.lazy
     def test_lazy_hint_does_not_fire_for_small_variable(self, caplog):
         """Variables under 100 MB never trigger the hint.
 
@@ -347,7 +346,6 @@ class TestNetCDFPlotLazyEdges:
 
 
 @pytest.mark.plot
-@pytest.mark.lazy
 class TestNetCDFPlotChunksKeyContract:
     """``chunks=`` is validated on the static plot path and discarded on the ``animate=`` one."""
 
@@ -375,6 +373,7 @@ class TestNetCDFPlotChunksKeyContract:
             f"animate= must ignore chunks={spec}; got {type(result).__name__}"
         )
 
+    @pytest.mark.lazy
     @pytest.mark.parametrize(
         "spec, match",
         [({99: 1}, r"out of range"), ({"banana": 7}, r"Unknown chunks dict key")],
