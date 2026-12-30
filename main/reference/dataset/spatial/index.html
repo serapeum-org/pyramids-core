@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -13047,8 +13047,8 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2011" name="__codelineno-0-2011"></a><span class="sd">            type[Dataset]: The base class, or `source` unchanged when the walk finds nothing. That</span>
 <a id="__codelineno-0-2012" name="__codelineno-0-2012"></a><span class="sd">            leaves such a caller exactly where it was, which is safer than the bare `next()` this</span>
 <a id="__codelineno-0-2013" name="__codelineno-0-2013"></a><span class="sd">            replaced — whose `StopIteration` would have aborted the crop outright. (`Dataset`</span>
-<a id="__codelineno-0-2014" name="__codelineno-0-2014"></a><span class="sd">            itself is not usable as the default: this module imports it lazily to break a cycle,</span>
-<a id="__codelineno-0-2015" name="__codelineno-0-2015"></a><span class="sd">            so the name does not exist at call time.)</span>
+<a id="__codelineno-0-2014" name="__codelineno-0-2014"></a><span class="sd">            itself is not usable as the default: `dataset.dataset` imports this module, so here the</span>
+<a id="__codelineno-0-2015" name="__codelineno-0-2015"></a><span class="sd">            name exists for type checkers only.)</span>
 <a id="__codelineno-0-2016" name="__codelineno-0-2016"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2017" name="__codelineno-0-2017"></a>        <span class="n">found</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
 <a id="__codelineno-0-2018" name="__codelineno-0-2018"></a>            <span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="vm">__mro__</span> <span class="k">if</span> <span class="n">RasterBase</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="s2">"__bases__"</span><span class="p">,</span> <span class="p">())),</span>

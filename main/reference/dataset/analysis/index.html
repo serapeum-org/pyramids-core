@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -21685,7 +21685,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5759" name="__codelineno-0-5759"></a>        <span class="c1"># The scratch mask must be a plain raster Dataset that exposes GetRasterBand for</span>
 <a id="__codelineno-0-5760" name="__codelineno-0-5760"></a>        <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDFBase</span>
 <a id="__codelineno-0-5761" name="__codelineno-0-5761"></a>        <span class="c1"># container for a variable view, so call the base Dataset classmethod explicitly.</span>
-<a id="__codelineno-0-5762" name="__codelineno-0-5762"></a>        <span class="c1"># Local import breaks the engines &lt;-&gt; Dataset import cycle.</span>
+<a id="__codelineno-0-5762" name="__codelineno-0-5762"></a>        <span class="c1"># Local import breaks the dataset.dataset &lt;-&gt; engines.analysis cycle.</span>
 <a id="__codelineno-0-5763" name="__codelineno-0-5763"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-0-5764" name="__codelineno-0-5764"></a>
 <a id="__codelineno-0-5765" name="__codelineno-0-5765"></a>        <span class="n">new_dataset</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
@@ -22307,9 +22307,9 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6381" name="__codelineno-0-6381"></a>
 <a id="__codelineno-0-6382" name="__codelineno-0-6382"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-6383" name="__codelineno-0-6383"></a><span class="sd">        """</span>
-<a id="__codelineno-0-6384" name="__codelineno-0-6384"></a>        <span class="n">require_cleopatra</span><span class="p">()</span>
-<a id="__codelineno-0-6385" name="__codelineno-0-6385"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">cleopatra.glyphs.gridded.array_glyph</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArrayGlyph</span>
-<a id="__codelineno-0-6386" name="__codelineno-0-6386"></a>
+<a id="__codelineno-0-6384" name="__codelineno-0-6384"></a>        <span class="n">glyph_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">ArrayGlyph</span><span class="p">]</span> <span class="o">=</span> <span class="n">import_cleopatra_module</span><span class="p">(</span>
+<a id="__codelineno-0-6385" name="__codelineno-0-6385"></a>            <span class="s2">"cleopatra.glyphs.gridded.array_glyph"</span>
+<a id="__codelineno-0-6386" name="__codelineno-0-6386"></a>        <span class="p">)</span><span class="o">.</span><span class="n">ArrayGlyph</span>
 <a id="__codelineno-0-6387" name="__codelineno-0-6387"></a>        <span class="n">arr</span><span class="p">,</span> <span class="n">domain</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_domain_read</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
 <a id="__codelineno-0-6388" name="__codelineno-0-6388"></a>        <span class="c1"># The *physical* sentinel: `arr` is what `read_array` returns, and cleopatra</span>
 <a id="__codelineno-0-6389" name="__codelineno-0-6389"></a>        <span class="c1"># does its own comparison against it, so the stored `-9999` would mask</span>
@@ -22345,7 +22345,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6419" name="__codelineno-0-6419"></a>                <span class="sa">f</span><span class="s2">"Band </span><span class="si">{</span><span class="n">band</span><span class="si">}</span><span class="s2"> has no valid (non-nodata) pixels to render to "</span>
 <a id="__codelineno-0-6420" name="__codelineno-0-6420"></a>                <span class="s2">"an image after masking no-data / exclude_value / NaN."</span>
 <a id="__codelineno-0-6421" name="__codelineno-0-6421"></a>            <span class="p">)</span>
-<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a>        <span class="n">glyph</span> <span class="o">=</span> <span class="n">ArrayGlyph</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">exclude_value</span><span class="o">=</span><span class="n">exclude</span> <span class="k">if</span> <span class="n">exclude</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a>        <span class="n">glyph</span> <span class="o">=</span> <span class="n">glyph_cls</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">exclude_value</span><span class="o">=</span><span class="n">exclude</span> <span class="k">if</span> <span class="n">exclude</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
 <a id="__codelineno-0-6423" name="__codelineno-0-6423"></a>        <span class="n">image</span> <span class="o">=</span> <span class="n">glyph</span><span class="o">.</span><span class="n">to_image</span><span class="p">(</span><span class="n">glyph</span><span class="o">.</span><span class="n">apply_colormap</span><span class="p">(</span><span class="n">cmap</span><span class="p">))</span>
 <a id="__codelineno-0-6424" name="__codelineno-0-6424"></a>        <span class="k">return</span> <span class="n">image</span>
 <a id="__codelineno-0-6425" name="__codelineno-0-6425"></a>
@@ -34955,7 +34955,7 @@ footprint is exact.</p>
 <a id="__codelineno-0-5759" name="__codelineno-0-5759"></a>    <span class="c1"># The scratch mask must be a plain raster Dataset that exposes GetRasterBand for</span>
 <a id="__codelineno-0-5760" name="__codelineno-0-5760"></a>    <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDFBase</span>
 <a id="__codelineno-0-5761" name="__codelineno-0-5761"></a>    <span class="c1"># container for a variable view, so call the base Dataset classmethod explicitly.</span>
-<a id="__codelineno-0-5762" name="__codelineno-0-5762"></a>    <span class="c1"># Local import breaks the engines &lt;-&gt; Dataset import cycle.</span>
+<a id="__codelineno-0-5762" name="__codelineno-0-5762"></a>    <span class="c1"># Local import breaks the dataset.dataset &lt;-&gt; engines.analysis cycle.</span>
 <a id="__codelineno-0-5763" name="__codelineno-0-5763"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-0-5764" name="__codelineno-0-5764"></a>
 <a id="__codelineno-0-5765" name="__codelineno-0-5765"></a>    <span class="n">new_dataset</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
@@ -36905,9 +36905,9 @@ after masking the no-data value, <code>exclude_value</code>, and
 <a id="__codelineno-0-6381" name="__codelineno-0-6381"></a>
 <a id="__codelineno-0-6382" name="__codelineno-0-6382"></a><span class="sd">            ```</span>
 <a id="__codelineno-0-6383" name="__codelineno-0-6383"></a><span class="sd">    """</span>
-<a id="__codelineno-0-6384" name="__codelineno-0-6384"></a>    <span class="n">require_cleopatra</span><span class="p">()</span>
-<a id="__codelineno-0-6385" name="__codelineno-0-6385"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">cleopatra.glyphs.gridded.array_glyph</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArrayGlyph</span>
-<a id="__codelineno-0-6386" name="__codelineno-0-6386"></a>
+<a id="__codelineno-0-6384" name="__codelineno-0-6384"></a>    <span class="n">glyph_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">ArrayGlyph</span><span class="p">]</span> <span class="o">=</span> <span class="n">import_cleopatra_module</span><span class="p">(</span>
+<a id="__codelineno-0-6385" name="__codelineno-0-6385"></a>        <span class="s2">"cleopatra.glyphs.gridded.array_glyph"</span>
+<a id="__codelineno-0-6386" name="__codelineno-0-6386"></a>    <span class="p">)</span><span class="o">.</span><span class="n">ArrayGlyph</span>
 <a id="__codelineno-0-6387" name="__codelineno-0-6387"></a>    <span class="n">arr</span><span class="p">,</span> <span class="n">domain</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_domain_read</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
 <a id="__codelineno-0-6388" name="__codelineno-0-6388"></a>    <span class="c1"># The *physical* sentinel: `arr` is what `read_array` returns, and cleopatra</span>
 <a id="__codelineno-0-6389" name="__codelineno-0-6389"></a>    <span class="c1"># does its own comparison against it, so the stored `-9999` would mask</span>
@@ -36943,7 +36943,7 @@ after masking the no-data value, <code>exclude_value</code>, and
 <a id="__codelineno-0-6419" name="__codelineno-0-6419"></a>            <span class="sa">f</span><span class="s2">"Band </span><span class="si">{</span><span class="n">band</span><span class="si">}</span><span class="s2"> has no valid (non-nodata) pixels to render to "</span>
 <a id="__codelineno-0-6420" name="__codelineno-0-6420"></a>            <span class="s2">"an image after masking no-data / exclude_value / NaN."</span>
 <a id="__codelineno-0-6421" name="__codelineno-0-6421"></a>        <span class="p">)</span>
-<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a>    <span class="n">glyph</span> <span class="o">=</span> <span class="n">ArrayGlyph</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">exclude_value</span><span class="o">=</span><span class="n">exclude</span> <span class="k">if</span> <span class="n">exclude</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a>    <span class="n">glyph</span> <span class="o">=</span> <span class="n">glyph_cls</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">exclude_value</span><span class="o">=</span><span class="n">exclude</span> <span class="k">if</span> <span class="n">exclude</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
 <a id="__codelineno-0-6423" name="__codelineno-0-6423"></a>    <span class="n">image</span> <span class="o">=</span> <span class="n">glyph</span><span class="o">.</span><span class="n">to_image</span><span class="p">(</span><span class="n">glyph</span><span class="o">.</span><span class="n">apply_colormap</span><span class="p">(</span><span class="n">cmap</span><span class="p">))</span>
 <a id="__codelineno-0-6424" name="__codelineno-0-6424"></a>    <span class="k">return</span> <span class="n">image</span>
 </code></pre></div></td></tr></table></div>

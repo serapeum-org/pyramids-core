@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8261,8 +8261,10 @@ call.</p>
    <code>bbox=</code> / <code>mask=</code> / etc. raises <code>ValueError</code>. Filter after
    <code>.compute()</code> or pre-slice with <code>pyogrio</code> directly.</li>
 <li><strong>If you're building your own dask partitioner</strong> or streaming into
-   arrow-consuming code (polars, duckdb), <code>open_arrow</code> returns a
-   <code>pyarrow.RecordBatchReader</code> — no pyramids wrapping, no dask graph.</li>
+   arrow-consuming code (polars, duckdb), use <code>open_arrow</code> as a context
+   manager: <code>with FeatureCollection.open_arrow(path) as (meta, stream):</code>.
+   <code>pyarrow.RecordBatchReader.from_stream(stream)</code> then reads it batch by
+   batch — no pyramids wrapping, no dask graph.</li>
 </ol>
 <h2 id="before-you-benchmark-set-schedulerprocesses"><a class="toclink" href="#before-you-benchmark-set-schedulerprocesses">⚠ Before you benchmark: set <code>scheduler="processes"</code></a><a class="headerlink" href="#before-you-benchmark-set-schedulerprocesses" title="Permanent link">#</a></h2>
 <p>Shapely and GEOS hold the Python GIL. Under dask's <strong>default threaded</strong>
