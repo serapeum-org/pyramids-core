@@ -11,8 +11,8 @@ writable copy of the opened asset:
 
 Why they share code: :func:`pyramids.stac.load_asset` opens an asset
 **read-only** (a remote `/vsicurl` COG cannot be opened for write), and the
-`Dataset.scale` / `Dataset.offset` / `Dataset.no_data_value` /
-`Dataset.band_units` setters all raise
+`Dataset.bands.scale` / `Dataset.bands.offset` / `Dataset.no_data_value` /
+`Dataset.bands.band_units` setters all raise
 :class:`~pyramids.base._errors.ReadOnlyError` on a read-only on-disk handle. So
 neither feature can stamp anything onto the handle it was given; both have to
 build a new, writable in-memory dataset instead. :func:`materialise` is that one

@@ -1597,8 +1597,8 @@ class _Analysis(_Engine["Dataset"]):
         view rather than tiled. The *spatial* axes never broadcast.
 
         The operands must already share a grid. `combine` does **not** resample:
-        :meth:`Dataset.align <pyramids.dataset.Dataset.align>` is the explicit
-        step for that, and applying it implicitly here would silently resample
+        :meth:`Dataset.spatial.align <pyramids.dataset.engines.spatial._Spatial.align>` is the
+        explicit step for that, and applying it implicitly here would silently resample
         data inside what reads as pure arithmetic.
 
         It is a whole-array operation: both operands are read in full and peak
@@ -2078,7 +2078,7 @@ class _Analysis(_Engine["Dataset"]):
         Warns:
             NoDataCollisionWarning: An explicit `no_data_value` occurs among the values
                 `func` computed. The `stacklevel` below is counted for the
-                `Dataset.combine` facade, the documented entry point.
+                `Dataset.analysis.combine`, the documented entry point.
         """
         if not isinstance(other, RasterBase):
             raise TypeError(f"`other` must be a Dataset, got {type(other).__name__}")
@@ -2701,13 +2701,13 @@ class _Analysis(_Engine["Dataset"]):
     ) -> Dataset:
         """Keep the cells a condition selects and mask the rest.
 
-        The counterpart of :meth:`fill`, which writes to the cells that *are* data: `where`
+        The counterpart of :meth:`fill_domain`, which writes to the cells that *are* data: `where`
         decides which cells stay data at all. A cell the condition selects keeps its value
         exactly; every other cell takes `other`, which defaults to the raster's own no-data
         value, so the common call returns the same raster with the unwanted cells gone.
 
         A condition cell that is itself no-data reads as **false**. That is what makes
-        `raster.where(raster > 5)` behave: a comparison declares `255` for a cell it could
+        `raster.analysis.where(raster > 5)` behave: a comparison declares `255` for a cell it could
         not judge — a gap in the operand — and keeping such a cell would keep one the
         comparison never approved. It is also xarray's answer, whose comparison is false at
         a NaN.
@@ -2753,8 +2753,9 @@ class _Analysis(_Engine["Dataset"]):
 
         Raises:
             AlignmentError: A raster condition is on another grid. `where` does not
-                resample; :meth:`Dataset.align <pyramids.dataset.Dataset.align>` is the
-                explicit step for that.
+                resample;
+                :meth:`Dataset.spatial.align <pyramids.dataset.engines.spatial._Spatial.align>`
+                is the explicit step for that.
             TypeError: `other` is neither a number nor `None` — a boolean included, since
                 writing `True` into a band is never what was meant.
             ValueError: An array condition's shape does not broadcast onto this raster's
@@ -2842,8 +2843,9 @@ class _Analysis(_Engine["Dataset"]):
     def equals(self, other: Any) -> bool:
         """Whether two rasters hold the same values on the same grid.
 
-        What :meth:`Dataset.same_grid <pyramids.dataset.Dataset.same_grid>` does not answer:
-        that says the two *could* be combined cell by cell, this says they actually agree.
+        What
+        :meth:`Dataset.spatial.same_grid <pyramids.dataset.engines.spatial._Spatial.same_grid>`
+        does not answer: that says the two *could* be combined cell by cell, this says they actually agree.
         A gap equals a gap — comparing the sentinels as ordinary numbers would call two
         rasters different for marking the same missing cell with a different value, and
         would call a NaN unequal to itself.
@@ -3017,13 +3019,13 @@ class _Analysis(_Engine["Dataset"]):
     def _attribute_tags(ds: Dataset) -> dict:
         """The tags :meth:`identical` compares, whichever shape the raster keeps them in.
 
-        A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDFBase`
-        variable's `meta_data` is a `NetCDFMetadata` — a structured snapshot of the whole
+        A plain raster keeps them in `metadata`, a `dict` of GDAL items. A `NetCDFBase`
+        variable's `metadata` is a `NetCDFMetadata` — a structured snapshot of the whole
         *store*, not of this variable — and `dict()` on it raises, which is what made
         `identical` fail on every variable read from a file. Its own tags are
-        `global_attributes` (whose deprecated alias is the xarray-shaped `attrs`), and those
-        are what xarray compares here. A foreign, xarray-shaped object spells it `attrs` and
-        only that, which is why the fallback below keeps trying it second.
+        `global_attributes`, and those are what xarray compares here. A foreign, xarray-shaped
+        object spells it `attrs` and only that, which is why the fallback below keeps trying it
+        second.
 
         Reading the snapshot would be wrong even if it were a mapping: every variable in
         a file answers the same one, so it would say nothing about the variable.
@@ -3042,10 +3044,8 @@ class _Analysis(_Engine["Dataset"]):
         """
         tags = getattr(ds, "metadata", None)
         if not isinstance(tags, Mapping):
-            # `global_attributes` first: on a NetCDF, `attrs` is its deprecated alias, and
-            # reading it here attributed the warning to this module, where the caller could do
-            # nothing about it (#1698). `attrs` stays as the fallback for a foreign,
-            # xarray-shaped object, which is the only thing that still spells it that way.
+            # A NetCDF variable keeps its own tags in `global_attributes`. `attrs` is the
+            # fallback for a foreign, xarray-shaped object.
             tags = getattr(ds, "global_attributes", None)
         if not isinstance(tags, Mapping):
             tags = getattr(ds, "attrs", None)
@@ -3054,9 +3054,8 @@ class _Analysis(_Engine["Dataset"]):
     def fillna(self, value: float | int) -> Dataset:
         """Give every gap a value, so the raster has no missing cells left.
 
-        The inverse of :meth:`fill`, which writes to the cells that already hold data and
-        leaves the gaps alone. `fillna` writes only to the gaps. The names are one letter
-        apart and the behaviours are opposite, so check which one you meant.
+        The inverse of :meth:`fill_domain`, which writes to the cells that already hold data
+        and leaves the gaps alone. `fillna` writes only to the gaps.
 
         The band type is :meth:`where`'s judgement about the same fill: the two make one
         decision, so a `float32` raster stays `float32` for `2.5` and for either infinity,
@@ -3125,9 +3124,9 @@ class _Analysis(_Engine["Dataset"]):
         The flags come back in the `uint8` a comparison returns, so the result reads as a
         condition for :meth:`where`. Mind which way round: `where` keeps what the condition
         *selects*, and a selected cell that was already a gap stays one, so it is the
-        complement that closes the gaps — `raster.where(raster.notnull(), 0.0)` zeroes them,
-        while `raster.where(raster.isnull(), 0.0)` zeroes the cells that hold data and
-        leaves every gap where it was. xarray's `where` answers exactly the same both ways;
+        complement that closes the gaps — `raster.analysis.where(raster.analysis.notnull(), 0.0)`
+        zeroes them, while `raster.analysis.where(raster.analysis.isnull(), 0.0)` zeroes the cells
+        that hold data and leaves every gap where it was. xarray's `where` answers exactly the same both ways;
         it differs only in flagging with a boolean array, which GDAL has no band type for.
 
         Returns:
@@ -3176,9 +3175,9 @@ class _Analysis(_Engine["Dataset"]):
 
         The complement of :meth:`isnull`, in the same `uint8` flags, so it reads as a
         condition for :meth:`where` — and it is this one, not `isnull`, that a `where`
-        closing the gaps takes: `raster.where(raster.notnull(), 0.0)` keeps every cell that
-        holds data and writes `0.0` into the gaps, which is what :meth:`fillna` does.
-        Selecting on it alone, `raster.where(raster.notnull())`, is a no-op.
+        closing the gaps takes: `raster.analysis.where(raster.analysis.notnull(), 0.0)` keeps
+        every cell that holds data and writes `0.0` into the gaps, which is what :meth:`fillna` does.
+        Selecting on it alone, `raster.analysis.where(raster.analysis.notnull())`, is a no-op.
 
         Returns:
             Dataset: A `uint8` raster on this one's grid, `1` at each cell that holds data,
@@ -3388,8 +3387,8 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
         See Also:
-            Dataset.astype: Clip first, to keep the values inside the target type's range.
-            Dataset.where: Mask the out-of-range cells instead of bounding them.
+            Dataset.analysis.astype: Clip first, to keep the values inside the target type's range.
+            Dataset.analysis.where: Mask the out-of-range cells instead of bounding them.
         """
         self._refuse_a_container("clip")
         values, sentinels, domain = self._operand_arrays(self._ds, None)
@@ -3473,7 +3472,7 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
         See Also:
-            Dataset.astype: Change the band type once the values are whole.
+            Dataset.analysis.astype: Change the band type once the values are whole.
         """
         self._refuse_a_container("round")
         values, sentinels, domain = self._operand_arrays(self._ds, None)
@@ -3556,8 +3555,8 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
         See Also:
-            Dataset.clip: Bound the values first, so none falls outside the new type.
-            Dataset.round: Round first where the cast would otherwise truncate.
+            Dataset.analysis.clip: Bound the values first, so none falls outside the new type.
+            Dataset.analysis.round: Round first where the cast would otherwise truncate.
         """
         self._refuse_a_container("astype")
         values, sentinels, domain = self._operand_arrays(self._ds, None)
@@ -3620,8 +3619,8 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
         See Also:
-            Dataset.where: Keep the cells the flags select.
-            Dataset.isnull: The same `uint8` flags, for the gaps.
+            Dataset.analysis.where: Keep the cells the flags select.
+            Dataset.analysis.isnull: The same `uint8` flags, for the gaps.
         """
         self._refuse_a_container("isin")
         values, _, domain = self._operand_arrays(self._ds, None)
@@ -4211,7 +4210,7 @@ class _Analysis(_Engine["Dataset"]):
 
         The memory- and out-of-bounds-safe counterpart to
         :meth:`extract` with a point mask. Each point is mapped to its
-        containing pixel with a **vectorised inverse geotransform** (``O(1)`` per
+        containing pixel with a **vectorised inverse geotransform** (`O(1)` per
         point) and read with a **1x1 windowed read** — so a handful of points on
         a multi-gigabyte raster touches only those pixels, never the whole array.
         Points falling outside the raster are handled explicitly instead of being
@@ -4219,63 +4218,63 @@ class _Analysis(_Engine["Dataset"]):
 
         Args:
             points (FeatureCollection | GeoDataFrame | DataFrame):
-                Point locations to sample. A ``FeatureCollection`` /
-                ``GeoDataFrame`` with point geometry, or a ``DataFrame`` with
-                ``x`` and ``y`` columns. Coordinates are in ``points_crs`` (the
-                raster's own CRS when that is ``None``).
+                Point locations to sample. A `FeatureCollection` /
+                `GeoDataFrame` with point geometry, or a `DataFrame` with
+                `x` and `y` columns. Coordinates are in `points_crs` (the
+                raster's own CRS when that is `None`).
             points_crs (int | str | None):
                 CRS of the input coordinates, reprojected to the raster CRS when
-                it differs. ``None`` (default) **adopts the features' own
-                declared CRS** when they have one, so a ``FeatureCollection`` or
-                ``GeoDataFrame`` in another CRS is reprojected rather than read
+                it differs. `None` (default) **adopts the features' own
+                declared CRS** when they have one, so a `FeatureCollection` or
+                `GeoDataFrame` in another CRS is reprojected rather than read
                 at the wrong pixels. Only when the features declare no CRS --
-                a plain ``DataFrame`` of ``x``/``y``, or a CRS-less frame -- are
+                a plain `DataFrame` of `x`/`y`, or a CRS-less frame -- are
                 the coordinates taken to be in the raster's own CRS already.
                 An explicit value always wins over the declared one.
                 Reprojecting when the raster has no CRS raises
-                (``require_crs_spec``).
+                (`require_crs_spec`).
             bands (int | list[int] | None):
-                Which band(s) to sample, zero-based. ``None`` (default) samples
-                every band and returns a ``(n_bands, n_points)`` array; a single
-                ``int`` returns a 1-D ``(n_points,)`` array; a list returns a
-                ``(len(bands), n_points)`` array in the requested order.
+                Which band(s) to sample, zero-based. `None` (default) samples
+                every band and returns a `(n_bands, n_points)` array; a single
+                `int` returns a 1-D `(n_points,)` array; a list returns a
+                `(len(bands), n_points)` array in the requested order.
             masked (bool):
-                When ``True`` return a :class:`numpy.ma.MaskedArray` with
-                out-of-bounds points masked. Defaults to ``False``.
+                When `True` return a :class:`numpy.ma.MaskedArray` with
+                out-of-bounds points masked. Defaults to `False`.
             on_out_of_bounds (str):
                 How to treat points outside the raster extent:
 
-                - ``"nodata"`` (default): fill with the band's no-data value
-                  (``NaN`` when the band has none). On a CF-packed band read with
-                  ``unpack=True`` (the default) the fill comes back in **physical units**
-                  (``no_data * scale + offset``) -- consistent with how ``read_array``
+                - `"nodata"` (default): fill with the band's no-data value
+                  (`NaN` when the band has none). On a CF-packed band read with
+                  `unpack=True` (the default) the fill comes back in **physical units**
+                  (`no_data * scale + offset`) -- consistent with how `read_array`
                   unpacks a no-data cell -- so it will **not** equal the stored
-                  ``no_data_value``. Detect out-of-bounds points with ``masked=True`` or
-                  ``on_out_of_bounds="raise"`` rather than comparing against
-                  ``no_data_value``; with ``unpack=False`` the fill is the raw no-data value.
-                - ``"raise"``: raise :class:`OutOfBoundsError`.
-                - ``"snap"``: clamp to the nearest edge pixel (the legacy
+                  `no_data_value`. Detect out-of-bounds points with `masked=True` or
+                  `on_out_of_bounds="raise"` rather than comparing against
+                  `no_data_value`; with `unpack=False` the fill is the raw no-data value.
+                - `"raise"`: raise :class:`OutOfBoundsError`.
+                - `"snap"`: clamp to the nearest edge pixel (the legacy
                   :meth:`extract` behaviour).
             unpack (bool):
-                When ``True`` (default) a CF-packed band (``scale_factor`` /
-                ``add_offset``) is returned in **physical units**, so the sampled
-                value matches :meth:`pyramids.dataset.engines.io._IO.read_array` and :meth:`point` at the
-                same cell. ``False`` returns the **raw stored counts** (the legacy
+                When `True` (default) a CF-packed band (`scale_factor` /
+                `add_offset`) is returned in **physical units**, so the sampled
+                value matches :meth:`Dataset.io.read_array` and :meth:`Dataset.cog.point` at the
+                same cell. `False` returns the **raw stored counts** (the legacy
                 behaviour). A band with no packing is unaffected either way.
 
         Returns:
             np.ndarray:
-                Sampled values, ordered to match ``points``. Shape is
-                ``(n_points,)`` for a single ``int`` band, otherwise
-                ``(n_bands, n_points)``. A :class:`numpy.ma.MaskedArray` when
-                ``masked=True``.
+                Sampled values, ordered to match `points`. Shape is
+                `(n_points,)` for a single `int` band, otherwise
+                `(n_bands, n_points)`. A :class:`numpy.ma.MaskedArray` when
+                `masked=True`.
 
         Raises:
-            ValueError: ``on_out_of_bounds`` is not one of the allowed values, or
-                ``bands`` references a band outside the raster.
-            OutOfBoundsError: ``on_out_of_bounds="raise"`` and a point lies
+            ValueError: `on_out_of_bounds` is not one of the allowed values, or
+                `bands` references a band outside the raster.
+            OutOfBoundsError: `on_out_of_bounds="raise"` and a point lies
                 outside the raster extent.
-            TypeError: ``points`` is not a supported type.
+            TypeError: `points` is not a supported type.
 
         Examples:
             - Sample a 2-band raster at three points and read the per-band values:
@@ -5548,24 +5547,24 @@ class _Analysis(_Engine["Dataset"]):
         *,
         window: Window | None = None,
     ) -> np.typing.NDArray:
-        """Read per-band mask arrays (``0`` invalid, ``255`` valid).
+        """Read per-band mask arrays (`0` invalid, `255` valid).
 
-        The companion to :meth:`Dataset.read_array(masked=True) <read_array>`:
+        The companion to `Dataset.io.read_array(masked=True)`:
         instead of applying the mask, it returns the mask itself, so you can
         inspect *which* pixels are masked.
 
         Args:
-            band: Band index. ``None`` (default) returns every band's mask
-                stacked as ``(band_count, rows, cols)``; an index returns a
-                single ``(rows, cols)`` mask.
+            band: Band index. `None` (default) returns every band's mask
+                stacked as `(band_count, rows, cols)`; an index returns a
+                single `(rows, cols)` mask.
             window: Optional :class:`Window` to read only a sub-block.
 
         Returns:
-            numpy.ndarray: the mask array(s); ``0`` marks out-of-domain pixels
-            and ``255`` marks valid pixels.
+            numpy.ndarray: the mask array(s); `0` marks out-of-domain pixels
+            and `255` marks valid pixels.
 
         Examples:
-            - The mask of a no-data raster is ``0`` exactly at the no-data cells:
+            - The mask of a no-data raster is `0` exactly at the no-data cells:
                 ```python
                 >>> import numpy as np
                 >>> from pyramids.dataset import Dataset, GeoReference
@@ -5870,7 +5869,7 @@ class _Analysis(_Engine["Dataset"]):
                 for a constant input.
 
         See Also:
-            pyramids.dataset.Dataset.normalize: The raster-level facade that
+            pyramids.dataset.Dataset.analysis.normalize: The raster-level method that
                 masks each band's physical no-data to NaN before calling this,
                 so stored sentinels are excluded from the range rather than
                 skewing it.
@@ -6182,12 +6181,12 @@ class _Analysis(_Engine["Dataset"]):
     ) -> Dataset:
         """Remap a band so its distribution matches a reference band's (histogram matching).
 
-        Builds the cumulative distribution of this band and of ``reference``'s
+        Builds the cumulative distribution of this band and of `reference`'s
         band, then maps every source value to the reference value at the same
         cumulative probability. The usual tool for making two acquisitions of
         one scene radiometrically comparable. No-data and non-finite pixels are
         excluded from **both** distributions rather than treated as values, and
-        are written back as ``NaN``, the output's declared no-data, so the result's no-data can
+        are written back as `NaN`, the output's declared no-data, so the result's no-data can
         never collide with a valid remapped value.
 
         The output spans the reference's full range for a continuous (tie-free)
@@ -6198,31 +6197,31 @@ class _Analysis(_Engine["Dataset"]):
         min/max -- this is standard histogram-matching behaviour, not a loss of
         range.
 
-        Both bands are read as :meth:`read_array` returns them, so a CF-packed
+        Both bands are read as :meth:`Dataset.io.read_array` returns them, so a CF-packed
         band contributes physical values.
 
         Args:
             reference (Dataset):
                 The dataset whose distribution to match onto.
             band (int):
-                Zero-based band of this dataset to remap. Defaults to ``0``.
+                Zero-based band of this dataset to remap. Defaults to `0`.
             reference_band (int | None):
-                Zero-based band of ``reference`` to match against. ``None``
-                (default) uses ``band``.
+                Zero-based band of `reference` to match against. `None`
+                (default) uses `band`.
             bins (int):
                 Number of evenly spaced quantile levels used to sample each
                 distribution's cumulative curve; higher gives a finer match.
-                Defaults to ``256``.
+                Defaults to `256`.
 
         Returns:
             Dataset:
-                A new single-band ``float64`` dataset of remapped values, sharing
-                this dataset's geotransform and CRS. No-data cells are ``NaN``,
+                A new single-band `float64` dataset of remapped values, sharing
+                this dataset's geotransform and CRS. No-data cells are `NaN`,
                 the output's declared no-data; casting the result to an integer
-                type discards that ``NaN`` no-data.
+                type discards that `NaN` no-data.
 
         Raises:
-            ValueError: ``bins < 1``, ``band`` / ``reference_band`` is out of
+            ValueError: `bins < 1`, `band` / `reference_band` is out of
                 range, either band has no finite samples after masking, or the
                 source band is constant (no range to remap).
 
@@ -6248,7 +6247,7 @@ class _Analysis(_Engine["Dataset"]):
                 True
 
                 ```
-            - No-data cells are excluded from the match and preserved as ``NaN`` in the output:
+            - No-data cells are excluded from the match and preserved as `NaN` in the output:
                 ```python
                 >>> import numpy as np
                 >>> from pyramids.dataset import Dataset, GeoReference

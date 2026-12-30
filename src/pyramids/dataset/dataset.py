@@ -253,23 +253,23 @@ def register_dataset_accessor(name: str) -> Callable[[type], type]:
     An xarray/pandas-style extension hook: a third-party package attaches a custom
     namespace to every `Dataset` without subclassing or editing the built-in engine
     set. The decorated class is instantiated lazily on first access as
-    ``accessor_cls(ds)`` — where ``ds`` is a transparent weak proxy of the Dataset —
+    `accessor_cls(ds)` — where `ds` is a transparent weak proxy of the Dataset —
     and cached on the instance, so repeated access returns the same object. Because
     registration is on the base `Dataset`, the accessor is available on `NetCDFBase`
     and its `Variable`/`NetCDF` subclasses too.
 
-    Your ``__init__(self, ds)`` receives a weak proxy: read through it (for example
-    ``self._ds.read_array()``); do not persist a strong reference to it.
+    Your `__init__(self, ds)` receives a weak proxy: read through it (for example
+    `self._ds.io.read_array()`); do not persist a strong reference to it.
 
     Args:
         name: The attribute name to expose on `Dataset`. It must not shadow an
             existing attribute, method, property, or engine name.
 
     Returns:
-        A class decorator that registers ``accessor_cls`` and returns it unchanged.
+        A class decorator that registers `accessor_cls` and returns it unchanged.
 
     Raises:
-        ValueError: ``name`` shadows an existing Dataset attribute, method, or
+        ValueError: `name` shadows an existing Dataset attribute, method, or
             engine (a name already registered is instead overwritten with a
             `UserWarning`, matching pandas/xarray).
 
@@ -323,7 +323,7 @@ def register_dataset_accessor(name: str) -> Callable[[type], type]:
 _DEFAULT_CRS = "EPSG:4326"
 
 # Default GTiff creation options for out-of-core allocation
-# (`create_empty` / `empty_like`). TILED keeps windowed writes block-aligned
+# (`create` / `empty_like`). TILED keeps windowed writes block-aligned
 # so a `write_array(window=)` does not amplify into a full-row rewrite;
 # SPARSE_OK lets never-written blocks cost no disk (they read back as the
 # band no-data value, not 0); BIGTIFF is mandatory past the 4 GB
@@ -1037,7 +1037,6 @@ class Dataset(RasterBase):
     # Strong reference to the *source GDAL raster* a warped VRT reads through, kept
     # so it outlives the VRT. It is the raster and not the pyramids `Dataset`, which
     # may be closed or re-wrapped on its own while the VRT is still read.
-    # `NetCDFBase.warped_view` carries this across when it re-wraps a view.
     _warp_source: gdal.Dataset | None
     _vsimem_path: str
     _band_dim_name: str | None
@@ -1224,25 +1223,25 @@ class Dataset(RasterBase):
         return _Glyph(self)
 
     def _read_array(self, *args, **kwargs):
-        """Internal, non-deprecated polymorphic read.
+        """Internal polymorphic read.
 
-        First-party code that may hold either a `Dataset` or a `NetCDFBase` must not call the
-        deprecated `read_array` facade (it would warn) nor `io.read_array` directly (it would
-        skip the `NetCDFBase.read_array` variable/dimension/lazy override). A plain `Dataset` reads
-        through its io engine; `NetCDFBase` overrides this to route to its own `read_array`.
+        First-party code that may hold either a `Dataset` or a `NetCDFBase` must not call
+        `io.read_array` directly (it would skip the `NetCDFBase.read_array`
+        variable/dimension/lazy override). A plain `Dataset` reads through its io engine;
+        `NetCDFBase` overrides this to route to its own `read_array`.
         """
         return self.io.read_array(*args, **kwargs)
 
     def _band_scale(self) -> list[float]:
-        """Internal, non-deprecated band-scale read (`NetCDFBase` overrides for CF-packing)."""
+        """Internal band-scale read (`NetCDFBase` overrides for CF-packing)."""
         return self.bands.scale
 
     def _band_offset(self) -> list[float]:
-        """Internal, non-deprecated band-offset read (`NetCDFBase` overrides for CF-packing)."""
+        """Internal band-offset read (`NetCDFBase` overrides for CF-packing)."""
         return self.bands.offset
 
     def _crop(self, *args, **kwargs):
-        """Internal, non-deprecated crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""
+        """Internal crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""
         return self.spatial.crop(*args, **kwargs)
 
     def _crop_touched(self, mask):
@@ -1252,11 +1251,11 @@ class Dataset(RasterBase):
         )
 
     def _to_crs(self, *args, **kwargs):
-        """Internal, non-deprecated reproject (`NetCDFBase` overrides to materialize a multidim view)."""
+        """Internal reproject (`NetCDFBase` overrides to materialize a multidim view)."""
         return self.spatial.to_crs(*args, **kwargs)
 
     def _zonal_stats(self, *args, **kwargs):
-        """Internal, non-deprecated zonal stats (`NetCDFBase` overrides with its container guard)."""
+        """Internal zonal stats (`NetCDFBase` overrides with its container guard)."""
         return self.analysis.zonal_stats(*args, **kwargs)
 
     def _update_inplace(self, src: gdal.Dataset, access: str | None = None) -> None:
@@ -1325,38 +1324,38 @@ class Dataset(RasterBase):
     def _resolve_plot_band(
         self, band: int | None, rgb: list[int] | None
     ) -> tuple[int, list[int] | None]:
-        """Resolve which band index (and effective ``rgb`` list) to render for :meth:`plot`.
+        """Resolve which band index (and effective `rgb` list) to render for :meth:`plot`.
 
         Applies the GeoTIFF / Sentinel-imagery band-resolution policy that used to live
         inside :meth:`Analysis.plot`. The rules, in order, are:
 
-        1. If ``band`` is explicitly provided, it is returned as-is (and ``rgb`` passes
+        1. If `band` is explicitly provided, it is returned as-is (and `rgb` passes
            through untouched).
-        2. If the dataset has fewer than 3 bands, return ``(0, rgb)``.
+        2. If the dataset has fewer than 3 bands, return `(0, rgb)`.
         3. If the dataset has 3+ bands but **no** band is tagged as an RGB channel
-           (``red``/``green``/``blue``), return ``(0, rgb)``. This is the D-1 fix:
-           ``band_count >= 3`` alone is not a sufficient signal that the data is an RGB
+           (`red`/`green`/`blue`), return `(0, rgb)`. This is the D-1 fix:
+           `band_count >= 3` alone is not a sufficient signal that the data is an RGB
            image — multi-band scalar cubes (e.g. time series stacked into one GeoTIFF)
-           also have ``band_count >= 3`` and must not be misinterpreted as RGB. Only the
-           three RGB-channel interpretations count; ``palette_index``, ``gray_index`` and
+           also have `band_count >= 3` and must not be misinterpreted as RGB. Only the
+           three RGB-channel interpretations count; `palette_index`, `gray_index` and
            the other single-channel tags are rendered as single bands, not RGB (see #910).
-        4. Otherwise, treat the dataset as RGB imagery. If ``rgb`` was supplied, its
+        4. Otherwise, treat the dataset as RGB imagery. If `rgb` was supplied, its
            first entry is the red band. If it was not supplied, resolve red/green/blue
-           via :meth:`get_band_by_color`; fall back to ``[2, 1, 0]`` (the default
+           via :meth:`bands.get_band_by_color`; fall back to `[2, 1, 0]` (the default
            Sentinel-2 band order) only when one or more colour channels can't be
            identified.
 
         Args:
-            band: User-supplied band index, or ``None`` to trigger the heuristic.
-            rgb: User-supplied ``[r, g, b]`` band index list, or ``None``.
+            band: User-supplied band index, or `None` to trigger the heuristic.
+            rgb: User-supplied `[r, g, b]` band index list, or `None`.
 
         Returns:
             tuple[int, list[int] | None]: The resolved single-band index and the
-                effective ``rgb`` list to forward to :meth:`Analysis.plot`. The ``rgb``
-                element is ``None`` when no RGB rendering should happen.
+                effective `rgb` list to forward to :meth:`Analysis.plot`. The `rgb`
+                element is `None` when no RGB rendering should happen.
 
         Examples:
-            - Explicit ``band`` is always returned untouched (rule 1):
+            - Explicit `band` is always returned untouched (rule 1):
 
               ```python
               >>> import numpy as np
@@ -1371,7 +1370,7 @@ class Dataset(RasterBase):
 
               ```
 
-            - Single-band raster falls back to band ``0`` (rule 2):
+            - Single-band raster falls back to band `0` (rule 2):
 
               ```python
               >>> single = np.random.rand(6, 6).astype(np.float32)
@@ -1384,9 +1383,9 @@ class Dataset(RasterBase):
 
               ```
 
-            - Multi-band dataset with no ``ColorInterpretation`` defaults to band ``0``
-              (rule 3, the D-1 fix). ``Dataset.from_array`` produces a multi-band
-              MEM raster whose bands all report ``undefined`` colour interpretation —
+            - Multi-band dataset with no `ColorInterpretation` defaults to band `0`
+              (rule 3, the D-1 fix). `Dataset.from_array` produces a multi-band
+              MEM raster whose bands all report `undefined` colour interpretation —
               asserted explicitly here so this doctest fails loudly if that ever changes:
 
               ```python
@@ -1397,7 +1396,7 @@ class Dataset(RasterBase):
 
               ```
 
-            - Explicit ``rgb`` passes through alongside an explicit ``band``:
+            - Explicit `rgb` passes through alongside an explicit `band`:
 
               ```python
               >>> ds._resolve_plot_band(band=1, rgb=[2, 1, 0])
@@ -1405,9 +1404,9 @@ class Dataset(RasterBase):
 
               ```
 
-            - A ``palette_index`` band is not an RGB channel, so it does not trigger
+            - A `palette_index` band is not an RGB channel, so it does not trigger
               the RGB branch — the raster resolves to the paletted band so its GDAL
-              colour table renders (#913; band ``0`` here). A fresh dataset is built
+              colour table renders (#913; band `0` here). A fresh dataset is built
               here so the example is independent of the tags set above:
 
               ```python
@@ -1471,7 +1470,7 @@ class Dataset(RasterBase):
     def _infer_rgb_band_order(self) -> list[int]:
         """Infer the `[r, g, b]` band-index order from the bands' colour tags.
 
-        Resolves red/green/blue via :meth:`get_band_by_color`; falls back to the
+        Resolves red/green/blue via :meth:`bands.get_band_by_color`; falls back to the
         Sentinel-2 default `[2, 1, 0]` (emitting a :class:`DeprecationWarning`)
         when any channel cannot be identified from the tags.
         """
@@ -1832,7 +1831,7 @@ class Dataset(RasterBase):
     def _spend_packing(self) -> None:
         """Forget the packing once a compute has replaced the values with physical ones.
 
-        Called after an in-place compute (`apply(inplace=True)`, `fill(inplace=True)`),
+        Called after an in-place compute (`apply(inplace=True)`, `fill_domain(inplace=True)`),
         once `_update_inplace` has swapped the computed raster in. That raster holds
         physical values and declares no packing on its bands, so for a plain `Dataset`
         there is nothing left to forget and this does nothing. `NetCDFBase` overrides it,
@@ -1849,7 +1848,7 @@ class Dataset(RasterBase):
         `stats`, `get_histogram`, `plot_histogram`, the domain reads behind `apply` and
         `combine`, `stream_transform`, `map_blocks`, `zonal_stats`, the sentinel
         conversion in `_Analysis._physical_no_data`, and the writers that carry or spend
-        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDFBase.set_variable`) --
+        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDFBase.variables.set`) --
         so they cannot resolve it differently and report the same band in different
         units. For a plain raster the band's own `GetScale` / `GetOffset` are the whole
         story; `NetCDFBase` overrides this because a variable can also carry the pair in
@@ -1963,10 +1962,10 @@ class Dataset(RasterBase):
         return self.bands._set_no_data_value(*args, **kwargs)
 
     def _calculate_bbox(self) -> list:
-        """Concrete override of :meth:`RasterBase._calculate_bbox`.
+        """The bounding box as `[min_x, min_y, max_x, max_y]`.
 
         Direct on Dataset (not via the Bands collaborator) because the
-        `bbox` / `bounds` properties are reachable before the
+        `total_bounds` / `bounds` properties are reachable before the
         collaborator is wired during `Dataset.__init__`.
         """
         # `transform.extent` projects and reduces all four corners, so it returns a
@@ -1979,7 +1978,7 @@ class Dataset(RasterBase):
         return [min_x, min_y, max_x, max_y]
 
     def _calculate_bounds(self):
-        """Concrete override of :meth:`RasterBase._calculate_bounds`."""
+        """The bounding box as a one-row `GeoDataFrame`."""
         x_min, y_min, x_max, y_max = self._calculate_bbox()
         coords = [(x_min, y_max), (x_min, y_min), (x_max, y_min), (x_max, y_max)]
         poly = create_polygon(coords)
@@ -1988,7 +1987,7 @@ class Dataset(RasterBase):
         return gdf
 
     def _get_band_names(self) -> list[str]:
-        """Concrete override of :meth:`RasterBase._get_band_names`.
+        """The name of each band.
 
         Defined directly on Dataset (not via the bands collaborator)
         because `Dataset.__init__` calls `self._get_band_names()`
@@ -2235,9 +2234,9 @@ class Dataset(RasterBase):
                 lazy arrays.
             storage_options: fsspec options for cloud stores.
             level: Pyramid downsample factor to read (`1` = full resolution).
-                Pass a factor written via `to_zarr(overview_factors=...)` to read
+                Pass a factor written via `io.to_zarr(overview_factors=...)` to read
                 that decimated overview level.
-            data_name: Explicit name of the data array. ``None`` (default)
+            data_name: Explicit name of the data array. `None` (default)
                 auto-detects; pass an explicit name to read a specific variable
                 from a foreign GeoZarr store whose auto-detect picks the wrong
                 array.
@@ -2339,7 +2338,7 @@ class Dataset(RasterBase):
         """
 
     def _arithmetic(self, other: Any, op: Callable) -> Any:
-        """Route a binary operator to :meth:`combine`, or decline the operand.
+        """Route a binary operator to :meth:`analysis.combine`, or decline the operand.
 
         Shared by the arithmetic operators and the comparisons — a comparison
         is just a `combine` whose `func` returns booleans, which GDAL has no
@@ -2355,12 +2354,12 @@ class Dataset(RasterBase):
         machinery, with the constant folded into the callable and this raster read
         once rather than twice (:meth:`_Analysis._fold`) — so `ds * 2` agrees with
         `ds * other` on band count, dtype and sentinel. It does *not* always
-        agree with `ds.apply(lambda v: v * 2)`: :meth:`apply` transforms one
-        band and keeps the source's sentinel, while :meth:`combine` spans every
+        agree with `ds.analysis.apply(lambda v: v * 2)`: :meth:`analysis.apply` transforms one
+        band and keeps the source's sentinel, while :meth:`analysis.combine` spans every
         band and derives one (`NaN` for a floating result). The two are
         different tools and the operator can only match one of them; it matches
         the operator family, because `ds * 2` and `ds * other` are the same
-        syntax and should not mean different things. Reach for :meth:`apply`
+        syntax and should not mean different things. Reach for :meth:`analysis.apply`
         when you want its single-band, sentinel-preserving contract.
 
         The scalar's own type is kept where NumPy can hold it, so `ds * 2` on an
@@ -2411,12 +2410,12 @@ class Dataset(RasterBase):
 
         Raises:
             AlignmentError: `other` is a raster that does not share this one's
-                grid and CRS. :meth:`combine` refuses rather than resampling;
-                :meth:`align` is the explicit step.
+                grid and CRS. :meth:`analysis.combine` refuses rather than resampling;
+                :meth:`spatial.align` is the explicit step.
             ValueError: `other` is a raster whose band count neither agrees with
                 this one's nor broadcasts against it (a single band does), or the
                 values `op` produced have a dtype GDAL has no band type for —
-                both raised by :meth:`combine`.
+                both raised by :meth:`analysis.combine`.
 
         See Also:
             Analysis.combine: The engine method every non-identity operand goes
@@ -2427,7 +2426,7 @@ class Dataset(RasterBase):
         result: Any = NotImplemented
         if isinstance(other, RasterBase):
             # `RasterBase`, matching `Analysis.combine`'s own guard: were the two
-            # to differ, `ds - x` would decline an operand `ds.combine(x, ...)`
+            # to differ, `ds - x` would decline an operand `ds.analysis.combine(x, ...)`
             # accepts. `cast` because `RasterBase` is the ABC the engine checks
             # while `combine` is typed for the concrete raster.
             result = self.analysis.combine(cast("Dataset", other), op)
@@ -2484,7 +2483,7 @@ class Dataset(RasterBase):
             ValueError: The values `op` produced have a dtype GDAL has no band type
                 for, or an integer result masked something and no candidate sentinel
                 is free to mark it — both raised by the machinery behind
-                :meth:`combine`.
+                :meth:`analysis.combine`.
 
         See Also:
             Dataset._arithmetic: The left-hand form, and the identity short-circuit
@@ -2502,7 +2501,7 @@ class Dataset(RasterBase):
         """Add another raster, or a real scalar, cell by cell.
 
         Routed through :meth:`_arithmetic`, so both operand kinds land in
-        :meth:`combine` and agree on band span, dtype and derived sentinel.
+        :meth:`analysis.combine` and agree on band span, dtype and derived sentinel.
         `ds + 0` is the one exception: it short-circuits to :meth:`copy`, which
         is why a no-op keeps the band's declared no-data value where a computed
         integer result that masked nothing declares none.
@@ -2581,7 +2580,7 @@ class Dataset(RasterBase):
     def __sub__(self, other: Any) -> Any:
         """Subtract another raster, or a real scalar, cell by cell.
 
-        Routed through :meth:`_arithmetic` into :meth:`combine`. Subtraction has
+        Routed through :meth:`_arithmetic` into :meth:`analysis.combine`. Subtraction has
         no identity to short-circuit on this side, so every operand computes;
         `100 - ds` is the reflected spelling and lives in :meth:`__rsub__`.
 
@@ -2630,7 +2629,7 @@ class Dataset(RasterBase):
     def __mul__(self, other: Any) -> Any:
         """Multiply by another raster, or by a real scalar, cell by cell.
 
-        Routed through :meth:`_arithmetic` into :meth:`combine`. A scalar keeps
+        Routed through :meth:`_arithmetic` into :meth:`analysis.combine`. A scalar keeps
         its own NumPy type, so scaling an integer band by an integer stays in
         that band's dtype; `ds * 1` short-circuits to :meth:`copy`.
 
@@ -2659,7 +2658,7 @@ class Dataset(RasterBase):
               20
 
               ```
-            - A scalar spans every band, unlike :meth:`apply`, which transforms one:
+            - A scalar spans every band, unlike :meth:`analysis.apply`, which transforms one:
 
               ```python
               >>> import numpy as np
@@ -2710,8 +2709,8 @@ class Dataset(RasterBase):
     def __truediv__(self, other: Any) -> Any:
         """Divide by another raster, or by a real scalar, cell by cell.
 
-        Routed through :meth:`_arithmetic` into :meth:`combine`. A true divide
-        always produces a floating result, so the sentinel :meth:`combine`
+        Routed through :meth:`_arithmetic` into :meth:`analysis.combine`. A true divide
+        always produces a floating result, so the sentinel :meth:`analysis.combine`
         derives is `NaN`; a division by zero stores an infinity as a **value**
         rather than masking it, and numpy's own `RuntimeWarning` reaches the
         caller — only `0/0`, which is `NaN`, reads back as a gap.
@@ -2771,7 +2770,7 @@ class Dataset(RasterBase):
     def __pow__(self, other: Any) -> Any:
         """Raise each cell to a power — another raster's, or a real scalar's.
 
-        Routed through :meth:`_arithmetic` into :meth:`combine`, so it inherits the same
+        Routed through :meth:`_arithmetic` into :meth:`analysis.combine`, so it inherits the same
         operand rules, no-data domain, band-dimension labelling and dtype behaviour as
         `*` and `/`: `ds ** 2` on an `int16` band stays `int16`, and a scalar spans every
         band. A fractional power follows NumPy's own casting — `int16 ** 0.5` widens to
@@ -2853,12 +2852,12 @@ class Dataset(RasterBase):
 
         Zero is absorbed from **either** side — `ds + 0` is the same copy — so
         the two spellings of one commutative expression cannot disagree. Every
-        other real scalar computes through :meth:`combine`, so `1 + ds` is
+        other real scalar computes through :meth:`analysis.combine`, so `1 + ds` is
         `ds + 1`. `False + ds` still raises (a bool is not a numeric seed) and
         so does `0j + ds` (no band holds an imaginary part).
 
         Two wrinkles worth knowing. `sum()` of a **single** raster never reaches
-        :meth:`combine`, so it returns that raster's values and sentinel
+        :meth:`analysis.combine`, so it returns that raster's values and sentinel
         verbatim, while `sum()` of two or more goes through `combine` and takes
         `combine`'s derived sentinel (`NaN` for a floating result) — a fold over
         a glob can therefore report a different no-data value depending on how
@@ -3006,10 +3005,10 @@ class Dataset(RasterBase):
         Division does not commute, so this cannot defer to :meth:`__truediv__`.
 
         A cell holding zero divides to an infinity, and that infinity is **stored as a
-        value**, not masked: :meth:`combine` derives `NaN` as the result's sentinel but
+        value**, not masked: :meth:`analysis.combine` derives `NaN` as the result's sentinel but
         has no non-finite handling, so only a `0/0` — which is `NaN` — reads as a gap.
         numpy's own `RuntimeWarning: divide by zero` reaches the caller. Mask the zeros
-        first, or post-process with :meth:`apply`, if an infinity is not what you want
+        first, or post-process with :meth:`analysis.apply`, if an infinity is not what you want
         downstream.
 
         Args:
@@ -3338,7 +3337,7 @@ class Dataset(RasterBase):
 
         See Also:
             Dataset.set_crs : Set the Coordinate Reference System (CRS).
-            Dataset.to_crs : Reproject the dataset to any projection.
+            Dataset.spatial.to_crs : Reproject the dataset to any projection.
             Dataset.epsg : epsg number of the dataset coordinate reference system.
         """
         return self._get_crs()
@@ -3357,7 +3356,7 @@ class Dataset(RasterBase):
 
         See Also:
             - Dataset.set_crs: Set the Coordinate Reference System (CRS).
-            - Dataset.to_crs: Reproject the dataset to any projection.
+            - Dataset.spatial.to_crs: Reproject the dataset to any projection.
             - Dataset.epsg: EPSG number of the dataset coordinate reference system.
         """
         self.spatial.set_crs(value)
@@ -3402,7 +3401,7 @@ class Dataset(RasterBase):
         band is reported back as `NaN` and an **unset** no-data as `None`,
         whatever the dtype, rather than being answered with a number the band's
         real data may already hold. Writing such a sentinel to the band is the
-        step that refuses — `change_no_data_value(None)` on any integer raster
+        step that refuses — `bands.change_no_data_value(None)` on any integer raster
         raises `NoDataValueError`, since there is nothing storable to write.
 
         A sentinel that is set still round-trips through GDAL's
@@ -3510,10 +3509,11 @@ class Dataset(RasterBase):
             - The setter does not change the values of the cells to the new no_data_value, it only changes the
             `no_data_value` attribute.
             - Use this method to change the `no_data_value` attribute to match the value that is stored in the cells.
-            - To change the values of the cells, to the new no_data_value, use the `change_no_data_value` method.
+            - To change the values of the cells, to the new no_data_value, use the
+              `bands.change_no_data_value` method.
 
         See Also:
-            - Dataset.change_no_data_value: Change the No Data Value.
+            - Dataset.bands.change_no_data_value: Change the No Data Value.
         """
         self._require_writable("set the no-data value")
         if isinstance(value, np.ndarray):
@@ -3564,36 +3564,36 @@ class Dataset(RasterBase):
     def set_metadata(self, value: dict[str, str] | list[str], domain: str = "") -> None:
         """Replace a *named* GDAL metadata domain.
 
-        Writes ``value`` into ``domain`` with ``SetMetadata`` — a **replace**, not a
+        Writes `value` into `domain` with `SetMetadata` — a **replace**, not a
         merge (the replace semantics match the band-level
         :meth:`Bands.set_metadata <pyramids.dataset.engines.Bands.set_metadata>`;
         unlike it, this method **refuses the default domain** — see below). Assigning
-        ``{}`` (or ``[]``) empties the domain's keys, though the domain name itself may
-        still be listed by :attr:`meta_data_domains`.
+        `{}` (or `[]`) empties the domain's keys, though the domain name itself may
+        still be listed by :attr:`metadata_domains`.
 
-        Most domains take a ``KEY=VALUE`` mapping; an ``xml:*`` domain instead takes a
-        single-element ``list[str]`` of one XML document, mirroring what
-        :meth:`get_meta_data` returns for it (passing a ``dict`` to an ``xml:*`` domain
-        is a mistake — GDAL flattens it to ``["KEY=VALUE"]``).
+        Most domains take a `KEY=VALUE` mapping; an `xml:*` domain instead takes a
+        single-element `list[str]` of one XML document, mirroring what
+        :meth:`get_metadata` returns for it (passing a `dict` to an `xml:*` domain
+        is a mistake — GDAL flattens it to `["KEY=VALUE"]`).
 
-        The **default** domain (``""``) is deliberately rejected: it holds
-        GDAL/CF-managed keys — ``AREA_OR_POINT`` and the CF axis metadata that drives
+        The **default** domain (`""`) is deliberately rejected: it holds
+        GDAL/CF-managed keys — `AREA_OR_POINT` and the CF axis metadata that drives
         CRS inference — and a whole-domain replace would silently drop them (and the
         CRS/EPSG caches would then re-derive from the corrupted state). Use the
-        :attr:`meta_data` setter for the default domain; it merges per key and
+        :attr:`metadata` setter for the default domain; it merges per key and
         refreshes those caches.
 
         Args:
-            value: The metadata to write into ``domain`` — a ``dict[str, str]``
-                mapping for a ``KEY=VALUE`` domain, or a single-element ``list[str]``
-                for an ``xml:*`` domain.
+            value: The metadata to write into `domain` — a `dict[str, str]`
+                mapping for a `KEY=VALUE` domain, or a single-element `list[str]`
+                for an `xml:*` domain.
             domain: The named GDAL metadata domain to write (for example
-                ``"IMAGE_STRUCTURE"``, ``"RPC"``, or a custom domain). The empty
+                `"IMAGE_STRUCTURE"`, `"RPC"`, or a custom domain). The empty
                 default domain is not accepted.
 
         Raises:
-            ValueError: ``domain`` is the empty default domain — use the
-                :attr:`meta_data` setter instead.
+            ValueError: `domain` is the empty default domain — use the
+                :attr:`metadata` setter instead.
             ReadOnlyError: The dataset is a read-only on-disk file.
         """
         if not domain:
@@ -3706,8 +3706,7 @@ class Dataset(RasterBase):
         :class:`pyramids.feature.FeatureCollection` expose the same
         shape (`GeoDataFrame.total_bounds` is the geopandas name
         for exactly this array), letting both classes satisfy the
-        :class:`pyramids.base.protocols.SpatialObject` protocol. The
-        deprecated :attr:`bbox` returns the same box as a plain `list`.
+        :class:`pyramids.base.protocols.SpatialObject` protocol.
         """
         return np.asarray(self._calculate_bbox())
 
@@ -3995,7 +3994,7 @@ class Dataset(RasterBase):
                 Opened dataset instance.
 
         Notes:
-            A single-raster `.zarr` store written by :meth:`to_zarr` is a GeoZarr store;
+            A single-raster `.zarr` store written by :meth:`io.to_zarr` is a GeoZarr store;
             `read_file` routes it to :meth:`from_zarr` so its CRS, geotransform and band
             roles are recovered (GDAL's generic Zarr driver drops that metadata, returning a
             georeferenceless raster). A cube store written by
@@ -4011,7 +4010,7 @@ class Dataset(RasterBase):
             bypass the routing and open through GDAL directly.
 
         See Also:
-            - :meth:`read_array`: read the values stored in a dataset band.
+            - :meth:`io.read_array`: read the values stored in a dataset band.
             - :meth:`from_bytes`: open a raster held in memory.
             - :meth:`from_zarr`: open a single-raster GeoZarr store (what a `.zarr` path
               routes to, with control over `level` / `chunks` / `storage_options`).
@@ -4310,7 +4309,7 @@ class Dataset(RasterBase):
                 server does not advertise raises :class:`ValueError`.
             bbox: `(minx, miny, maxx, maxy)` in `crs` order (lon/lat for the
                 default `"EPSG:4326"`). `minx > maxx` reads as a window crossing
-                the antimeridian, the same wrap :meth:`crop` accepts: it is fetched
+                the antimeridian, the same wrap :meth:`spatial.crop` accepts: it is fetched
                 as two `GetCoverage` requests either side of the 180 degree seam
                 and concatenated into one raster whose longitude runs on past it
                 (`170 .. 180` then `180 .. 190`). Both halves are read off a
@@ -4327,7 +4326,7 @@ class Dataset(RasterBase):
                 with `crs` and `resolution`, which are then left out here.
             crs: CRS of `bbox`. Defaults to `"EPSG:4326"`.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). `None` (default) keeps the coverage's
+                :meth:`spatial.to_crs` accepts). `None` (default) keeps the coverage's
                 native CRS.
             resolution: Output pixel size in the units of `output_crs` (or the
                 native CRS when `output_crs` is `None`). A scalar gives square
@@ -4492,7 +4491,7 @@ class Dataset(RasterBase):
                 service `GetCapabilities` (joined with commas for the request).
             bbox: `(minx, miny, maxx, maxy)` in `crs` order (lon/lat for the
                 default `"EPSG:4326"`). `minx > maxx` reads as a window crossing
-                the antimeridian, the same wrap :meth:`crop` accepts:
+                the antimeridian, the same wrap :meth:`spatial.crop` accepts:
                 `(170, -10, -170, 10)` is the 20 degrees around Fiji, not the 340
                 the corners subtract to. It is served as two `GetMap` requests
                 either side of the 180 degree seam and stitched into one raster whose
@@ -4518,7 +4517,7 @@ class Dataset(RasterBase):
             bands: Number of bands to request (`3` RGB, `4` RGBA). Defaults to
                 `3`.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). `None` keeps `crs`.
+                :meth:`spatial.to_crs` accepts). `None` keeps `crs`.
             output: Optional path to also write the result to as a GeoTIFF.
                 An :class:`~pyramids.ogc.OgcOutput` is accepted too. It holds the path
                 together with `output_crs` and `resample`, which are then left out here.
@@ -4733,7 +4732,7 @@ class Dataset(RasterBase):
                 An :class:`~pyramids.ogc.OgcWindow` is accepted too. It holds the box together
                 with `resolution`, which is then left out here.
             output_crs: Optional CRS to reproject the result into (any form
-                :meth:`to_crs` accepts). `None` (default) keeps the coverage's
+                :meth:`spatial.to_crs` accepts). `None` (default) keeps the coverage's
                 native CRS.
             resolution: Approximate pixel size of the read window, in the units of
                 the coverage's **native CRS** (CRS84 degrees by default). A scalar
@@ -4814,7 +4813,7 @@ class Dataset(RasterBase):
                 and is not GeoTIFF-only. The copy is made with `CreateCopy`,
                 so a write-by-copy-only format such as PNG or JPEG is accepted
                 here even though the `Create`-based constructors
-                (`from_array`, `create_empty`) refuse it.
+                (`from_array`, `create`) refuse it.
 
         Returns:
             Dataset: An independent copy. Access mode of the returned
@@ -4906,7 +4905,7 @@ class Dataset(RasterBase):
         Safe to call multiple times — subsequent calls after the first are no-ops.
 
         Also releases the per-thread file manager created by
-        `read_array(thread_safe=True)`: the calling thread's handle is
+        `io.read_array(thread_safe=True)`: the calling thread's handle is
         closed eagerly and the manager reference is dropped, so handles
         held by other (finished) threads are released with it. Without
         this, lingering read-only handles would keep the file locked on
@@ -4978,7 +4977,7 @@ class Dataset(RasterBase):
         else:
             if options is not None:
                 # Callers that need tiled / sparse / BigTIFF output (e.g.
-                # create_empty) pass their own options.
+                # create) pass their own options.
                 creation_options = options
             else:
                 creation_options = default_creation_options(driver)
@@ -5017,8 +5016,8 @@ class Dataset(RasterBase):
         """Build a Dataset: allocate, set geo/CRS, optionally fill no-data, optionally write.
 
         Single canonical factory for raster construction. Consolidates the
-        ``_create_dataset + SetGeoTransform + SetProjection + wrap +
-        _set_no_data_value (+ WriteArray)` pattern that `create``,
+        `_create_dataset + SetGeoTransform + SetProjection + wrap +
+        _set_no_data_value (+ WriteArray)` pattern that `create`,
         `from_array`, `dataset_like`, and the per-op factories
         across `Spatial` / `Analysis` all need.
 
@@ -5052,8 +5051,8 @@ class Dataset(RasterBase):
                 don't write).
             options: GDAL creation options forwarded to
                 :meth:`_create_dataset` for disk drivers (e.g. the
-                tiled / sparse / BigTIFF set used by :meth:`create_empty`).
-                `None` (default) keeps the historical ``["COMPRESS=LZW"]``
+                tiled / sparse / BigTIFF set used by :meth:`create`).
+                `None` (default) keeps the historical `["COMPRESS=LZW"]`
                 for GTiff and is ignored by the MEM driver.
 
         Returns:
@@ -5089,35 +5088,35 @@ class Dataset(RasterBase):
     ) -> Dataset:
         """Allocate a new raster from explicit dimensions.
 
-        The single dimensions-first factory (``create_empty`` is a deprecated alias of this
-        method). A never-written cell reads back as ``no_data_value``: the sentinel is stamped
-        on every band at creation, and with a ``.tif`` path the file is **tiled, sparse, and
-        BigTIFF** (see :data:`OUT_OF_CORE_CREATION_OPTIONS`), so a 50 000 x 50 000 float32
-        raster is allocated in O(1) RAM, never-written blocks cost no disk, and writes past the
-        4 GB classic-TIFF ceiling succeed. Scatter result windows in with
-        ``write_array(array, window=Window(col_off, row_off, cols, rows))``.
+        The single dimensions-first factory. A never-written cell reads back as
+        `no_data_value`: the sentinel is stamped on every band at creation, and with a `.tif`
+        path the file is **tiled, sparse, and BigTIFF** (see
+        :data:`OUT_OF_CORE_CREATION_OPTIONS`), so a 50 000 x 50 000 float32 raster is
+        allocated in O(1) RAM, never-written blocks cost no disk, and writes past the 4 GB
+        classic-TIFF ceiling succeed. Scatter result windows in with
+        `io.write_array(array, window=Window(col_off, row_off, cols, rows))`.
 
         Args:
             rows: Number of rows.
             columns: Number of columns.
-            dtype: NumPy dtype name for the bands (e.g. ``"float32"``, ``"int16"``). Default
-                ``"float32"``.
+            dtype: NumPy dtype name for the bands (e.g. `"float32"`, `"int16"`). Default
+                `"float32"`.
             bands: Number of bands. Default 1.
-            geo_ref: How the raster maps to space — an affine ``geo`` transform, or a
-                ``top_left_corner`` + ``cell_size``, plus the ``epsg``. Optional: `None`
+            geo_ref: How the raster maps to space — an affine `geo` transform, or a
+                `top_left_corner` + `cell_size`, plus the `epsg`. Optional: `None`
                 (default) — or a reference carrying *no* transform at all, such as
-                ``GeoReference(epsg=3857)`` — keeps the identity transform
-                ``(0.0, 1.0, 0.0, 0.0, 0.0, -1.0)``. A **partially** specified reference (a
-                ``top_left_corner`` without a ``cell_size`` or the reverse) raises rather than
-                silently discarding the supplied half. ``epsg`` itself defaults to 4326.
+                `GeoReference(epsg=3857)` — keeps the identity transform
+                `(0.0, 1.0, 0.0, 0.0, 0.0, -1.0)`. A **partially** specified reference (a
+                `top_left_corner` without a `cell_size` or the reverse) raises rather than
+                silently discarding the supplied half. `epsg` itself defaults to 4326.
             no_data_value: No-data sentinel stamped on every band at creation. Default
                 :data:`DEFAULT_NO_DATA_VALUE`, so unwritten blocks read back as no-data rather
-                than 0. Passing ``None`` skips the fill and stamps no sentinel, which opts out
+                than 0. Passing `None` skips the fill and stamps no sentinel, which opts out
                 of that guarantee (a sparse GTiff's unwritten blocks then read back as **0**);
                 a GTiff target then emits a :class:`NoDataSentinelWarning`.
             path: Destination, which alone decides the driver. `None` (default) builds an
-                in-memory ``"MEM"`` raster; otherwise the extension selects the format
-                (``.tif`` -> GTiff, ``.nc`` -> netCDF, …). The sparse / tiled / BigTIFF
+                in-memory `"MEM"` raster; otherwise the extension selects the format
+                (`.tif` -> GTiff, `.nc` -> netCDF, …). The sparse / tiled / BigTIFF
                 defaults apply only when the path resolves to GTiff.
             options: GDAL creation options. `None` (default) uses
                 :data:`OUT_OF_CORE_CREATION_OPTIONS` for GTiff. Forwarded to whichever disk
@@ -5128,12 +5127,12 @@ class Dataset(RasterBase):
             Dataset: A new raster whose bands read back as `no_data_value` before any write.
 
         Raises:
-            ValueError: ``options`` is given without a ``path``; or `geo_ref` is partially
-                specified (one half of the ``top_left_corner`` / ``cell_size`` pair).
+            ValueError: `options` is given without a `path`; or `geo_ref` is partially
+                specified (one half of the `top_left_corner` / `cell_size` pair).
             DriverNotExistError: `path` has no extension, or one the driver catalog does not
                 know.
             FileFormatNotSupportedError: `path`'s extension maps to a write-by-copy-only format
-                such as PNG, which cannot be built with ``Create``.
+                such as PNG, which cannot be built with `Create`.
 
         Examples:
             - Create a raster and read its stamped no-data back:
@@ -5250,7 +5249,7 @@ class Dataset(RasterBase):
                 are preserved; otherwise (a `bands` override, or a template
                 band with no sentinel) the template's first-band value is used.
                 Pass an explicit scalar or per-band list to override. If this
-                resolves to ``None`` (passed explicitly, or inherited from a
+                resolves to `None` (passed explicitly, or inherited from a
                 template with no no-data set), no sentinel is stamped and a
                 sparse GTiff's unwritten blocks read back as **0**, not no-data;
                 a path that resolves to GTiff emits a
@@ -5316,11 +5315,11 @@ class Dataset(RasterBase):
                 ```
 
         See Also:
-            - :meth:`create_empty`: Allocate an empty raster from explicit
+            - :meth:`create`: Allocate an empty raster from explicit
               dimensions / CRS instead of copying a template.
             - :meth:`dataset_like`: The array-writing sibling — copies the
               template footprint *and* writes a supplied array.
-            - :meth:`write_array`: Scatter a window into the allocated raster.
+            - :meth:`io.write_array`: Scatter a window into the allocated raster.
         """
         if options is not None and path is None:
             raise ValueError(
@@ -5358,7 +5357,7 @@ class Dataset(RasterBase):
                 stacklevel=2,
             )
         # The tiled / sparse / BigTIFF defaults are GTiff-specific, so apply them
-        # only when the path actually resolves to GTiff — matching `create_empty`.
+        # only when the path actually resolves to GTiff — matching `create`.
         # Hardcoding "GTiff for any path" was harmless while the driver was
         # passed down explicitly; now that it comes from the extension, a `.nc`
         # destination really is netCDF and must not be handed GTiff options.
@@ -5858,7 +5857,7 @@ class Dataset(RasterBase):
         no_data_value: Any = np.nan,
         path: str | Path | None = None,
     ) -> Dataset:
-        """Rebuild a raster from a `(band, y, x)` MultiIndex DataFrame — inverse of `to_dataframe`.
+        """Rebuild a raster from a `(band, y, x)` MultiIndex DataFrame — inverse of `io.to_dataframe`.
 
         The frame is indexed by its axes: the innermost two index levels are the `(y, x)`
         grid and an optional outer level is the positional `band` axis, so
@@ -6135,7 +6134,7 @@ class Dataset(RasterBase):
 
         By default all inputs must already share the same grid and CRS;
         pass `align=True` to resample mismatched rasters onto the first
-        file's grid (nearest-neighbour, via :meth:`align`) — or
+        file's grid (nearest-neighbour, via :meth:`spatial.align`) — or
         `resampling=` to pick the algorithm, globally or per band. When the
         inputs have different numpy dtypes the output dtype is the smallest
         type that holds every input without a lossy cast.
@@ -6280,7 +6279,7 @@ class Dataset(RasterBase):
                 ```
 
         See Also:
-            - :meth:`align`: resample one dataset onto another's grid.
+            - :meth:`spatial.align`: resample one dataset onto another's grid.
             - :meth:`from_array`: build a dataset from a numpy array.
             - :meth:`pyramids.dataset.DatasetCollection.from_files`: stack
               rasters along *time* instead of along *bands*.
@@ -6351,7 +6350,7 @@ class Dataset(RasterBase):
             grid_template = None
             if align:
                 # Resample every input onto the first file's grid in the promoted
-                # dtype. Dataset.align adopts the alignment source's dtype, so cast
+                # dtype. Dataset.spatial.align adopts the alignment source's dtype, so cast
                 # the template first to avoid truncating wider inputs (e.g. a float
                 # band onto an int template).
                 # `Dataset.from_array`, not `cls.from_array`: same reason as
@@ -6402,7 +6401,7 @@ class Dataset(RasterBase):
                         target_np_dtype, copy=False
                     )
                 if align:
-                    # Dataset.align fills the warp fringe with the SOURCE's sentinel;
+                    # Dataset.spatial.align fills the warp fringe with the SOURCE's sentinel;
                     # when sources disagree on nodata (first-wins resolved_nd + a
                     # UserWarning) remap so the array matches the band's declared
                     # nodata. A same-grid source skips the warp and is lossless.

@@ -75,16 +75,16 @@ def _cmd_align(args: argparse.Namespace) -> int:
     """Handle `pyramids raster align` — resample a raster onto a reference raster's grid.
 
     The input is resampled onto the reference's coordinate system, dimensions,
-    and cell size (``Dataset.align``). This is *not* guarded by
-    ``require_matching_crs``: when the two CRSes differ, ``align`` reprojects the
+    and cell size (`Dataset.spatial.align`). This is *not* guarded by
+    `require_matching_crs`: when the two CRSes differ, `align` reprojects the
     input onto the reference grid, which is the intended behaviour.
 
     Args:
-        args: Parsed arguments with ``input``, ``reference``, ``output``,
-            ``resampling``, and ``overwrite``.
+        args: Parsed arguments with `input`, `reference`, `output`,
+            `resampling`, and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     _refuse_existing(args.output, args.overwrite)
     source = Dataset.read_file(args.input)
@@ -99,7 +99,7 @@ def _cmd_resample(args: argparse.Namespace) -> int:
     """Handle `pyramids raster resample` — resample a raster to a new cell size.
 
     Resamples to `--cell-size` with `--resampling`, keeping the source CRS and
-    extent (`Dataset.resample`). One `--cell-size` value is a square cell; two give
+    extent (`Dataset.spatial.resample`). One `--cell-size` value is a square cell; two give
     (x, y).
 
     Args:
@@ -128,16 +128,16 @@ def _cmd_resample(args: argparse.Namespace) -> int:
 def _cmd_combine(args: argparse.Namespace) -> int:
     """Handle `pyramids raster combine` — combine two aligned rasters cell by cell.
 
-    Applies the ``--op`` element-wise binary operation to the two rasters'
-    matching cells (``Dataset.combine``) and writes the result. The operands must
-    already share a grid; ``combine`` does not resample (use ``align`` first).
+    Applies the `--op` element-wise binary operation to the two rasters'
+    matching cells (`Dataset.analysis.combine`) and writes the result. The operands must
+    already share a grid; `combine` does not resample (use `align` first).
 
     Args:
-        args: Parsed arguments with ``a``, ``b``, ``output``, ``op``, ``band``,
-            and ``overwrite``.
+        args: Parsed arguments with `a`, `b`, `output`, `op`, `band`,
+            and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     _refuse_existing(args.output, args.overwrite)
     left = Dataset.read_file(args.a)
@@ -180,14 +180,14 @@ def _cmd_warped_view(args: argparse.Namespace) -> int:
 def _cmd_wrap_longitude(args: argparse.Namespace) -> int:
     """Handle `pyramids raster advanced wrap-longitude` — shift a global grid 0..360 -> -180..180.
 
-    A pure column roll (no resampling) via ``Dataset.wrap_longitude``; the input
+    A pure column roll (no resampling) via `Dataset.spatial.wrap_longitude`; the input
     must span the whole globe in the 0..360 frame.
 
     Args:
-        args: Parsed arguments with ``input``, ``output``, and ``overwrite``.
+        args: Parsed arguments with `input`, `output`, and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     _refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
@@ -200,22 +200,22 @@ def _cmd_wrap_longitude(args: argparse.Namespace) -> int:
 def _cmd_translate(args: argparse.Namespace) -> int:
     """Handle `pyramids raster advanced translate` — subset / rescale / retype a raster.
 
-    A ``gdal_translate``-style one-shot over ``Dataset.translate``: extract a
-    pixel (``--src-win``) or projected (``--proj-win``) window, rescale values
-    (``--scale``), change the output type (``--output-type``), bake in scale/offset
-    (``--unscale``), re-order/select bands (``--bands``), or set a no-data value
-    (``--nodata``). Only the options the user passes are forwarded.
+    A `gdal_translate`-style one-shot over `Dataset.vector.translate`: extract a
+    pixel (`--src-win`) or projected (`--proj-win`) window, rescale values
+    (`--scale`), change the output type (`--output-type`), bake in scale/offset
+    (`--unscale`), re-order/select bands (`--bands`), or set a no-data value
+    (`--nodata`). Only the options the user passes are forwarded.
 
     Args:
-        args: Parsed arguments with ``input``, ``output``, and the optional
-            ``unscale`` / ``output_type`` / ``nodata`` / ``src_win`` / ``proj_win``
-            / ``scale`` / ``bands`` / ``resampling`` / ``overwrite``.
+        args: Parsed arguments with `input`, `output`, and the optional
+            `unscale` / `output_type` / `nodata` / `src_win` / `proj_win`
+            / `scale` / `bands` / `resampling` / `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--scale`` is given a length other than 2 or 4.
+        ValueError: `--scale` is given a length other than 2 or 4.
     """
     _refuse_existing(args.output, args.overwrite)
     kwargs: dict = {}
@@ -319,17 +319,17 @@ def _write_transect(args: argparse.Namespace, profile) -> None:
 def _cmd_transect(args: argparse.Namespace) -> int:
     """Handle `pyramids raster advanced transect` — sample a band along a line.
 
-    Densifies ``--line`` into ordered positions (a fixed ``--n`` count or one
-    roughly every ``--step`` metres) and samples the band at each
-    (``Dataset.transect``), then writes the ``distance`` / ``value`` profile to a
-    CSV or vector output (or prints it with ``--json``).
+    Densifies `--line` into ordered positions (a fixed `--n` count or one
+    roughly every `--step` metres) and samples the band at each
+    (`Dataset.analysis.transect`), then writes the `distance` / `value` profile to a
+    CSV or vector output (or prints it with `--json`).
 
     Args:
-        args: Parsed arguments with ``input``, ``output``, ``line``, ``n``,
-            ``step``, ``band``, ``driver``, ``json``, and ``overwrite``.
+        args: Parsed arguments with `input`, `output`, `line`, `n`,
+            `step`, `band`, `driver`, `json`, and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     if not args.json:
         _refuse_existing(args.output, args.overwrite)
@@ -344,7 +344,7 @@ def _cmd_transect(args: argparse.Namespace) -> int:
 def _cmd_extract(args: argparse.Namespace) -> int:
     """Handle `pyramids raster extract` — pull a raster's values (optionally at points).
 
-    Reads every cell value (`Dataset.extract`), dropping no-data and any
+    Reads every cell value (`Dataset.analysis.extract`), dropping no-data and any
     `--exclude-value`; with `--mask` (a point vector) it reads the values at
     those points instead. The result (one row per band) is written as CSV or
     printed with `--json`.
@@ -366,7 +366,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     mask = None
     if args.mask is not None:
         mask = FeatureCollection.read_file(args.mask)
-    # The `extract` CLI command deliberately uses Dataset.extract (it exposes exclude_value,
+    # The `extract` CLI command deliberately uses Dataset.analysis.extract (it exposes exclude_value,
     # which sample() does not); silence the library-level point-mask DeprecationWarning so it
     # does not print to stderr on every CLI invocation.
     with map_lookup_errors(), warnings.catch_warnings():

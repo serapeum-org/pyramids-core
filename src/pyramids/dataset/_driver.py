@@ -15,7 +15,7 @@ kept distinct, because they need different answers from the caller:
 
 The second case is real: `PNG` and `JP2OpenJPEG` are write-by-copy only, so a
 constructor that builds with `Create` — `Dataset.from_array`,
-`Dataset.create_empty` — cannot produce them. That is the *default* gate, not
+`Dataset.create` — cannot produce them. That is the *default* gate, not
 the whole story: the package has as many write paths that go through
 `CreateCopy` or `gdal.Translate` (`Dataset.copy`, `Dataset.io.to_file`,
 `Vectorize.translate`, `Bands.change_no_data_value`, `Terrain.to_terrain_rgb`), and
@@ -39,7 +39,7 @@ MEMORY_DRIVER = "MEM"
 # The shared catalog. `Catalog.__init__` opens and parses the driver YAML, which
 # costs ~17 ms — and this module sits on the write path of every disk-backed
 # raster, so constructing one per call added that to each `to_file`-style
-# operation (twice for `create_empty` / `empty_like`, which resolve the driver
+# operation (twice for `create` / `empty_like`, which resolve the driver
 # again to decide on the GTiff-only creation options). `get_catalog` is cached,
 # so this instance is the same object `abstract_dataset.CATALOG` holds rather
 # than a third parse of a file already in memory.

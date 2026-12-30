@@ -82,11 +82,9 @@ class _Variables(_Engine["NetCDFBase"]):
     Owns the bodies of the variable-mutation family. `NetCDFBase` holds one instance per
     container as the internal `nc._varops` and surfaces its operations on the single
     public `nc.variables` accessor: read with `nc.variables[name]`, mutate with
-    `nc.variables.add/remove/rename/set`. (`nc.varops` remains as a deprecating alias
-    for the window.) The companion constructor
-    :func:`from_array` is a module-level function (it builds a new
-    container rather than mutating an existing one), reached through the
-    `NetCDFBase.from_array` classmethod façade.
+    `nc.variables.add/remove/rename/set`. The companion constructor :func:`from_array`
+    is a module-level function (it builds a new container rather than mutating an
+    existing one), reached through the `NetCDFBase.from_array` classmethod façade.
 
     Each method reaches the container's GDAL plumbing
     (`_writable_root_group` / `_replace_raster` / `_invalidate_caches` /
@@ -419,7 +417,7 @@ class _Variables(_Engine["NetCDFBase"]):
             ValueError: If `variable_name` is group-qualified (open the group
                 and remove the leaf name from the view instead), or if the
                 working group holds no array by that name. Note that the name
-                need not be in :attr:`variable_names` or the readable superset:
+                need not be in :attr:`NetCDFBase.variable_names` or the readable superset:
                 a dimension coordinate array (`lat`) is in neither and is
                 removable, so the guard resolves the array rather than
                 consulting an enumeration.

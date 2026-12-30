@@ -47,11 +47,10 @@ class _Cell(_Engine["Dataset"]):
 
     Owns the real implementations of `get_cell_coords`, the private cell-geometry
     cores `_cell_polygons` / `_cell_points` (public entry point:
-    `Dataset.to_geodataframe`), and the coordinate conversions `rowcol`
+    `Dataset.vector.to_geodataframe`), and the coordinate conversions `rowcol`
     (map coordinates or a point table -> array indices) and `xy` (its inverse).
-    `nearest_cell` and `map_to_array_coordinates` are deprecated aliases of
-    `rowcol(points, clip=True)`, removed in 0.90.0. The same-named facades on ``Dataset`` were
-    removed at 0.90.0 (#1645), so the engine is now the only spelling.
+    The same-named facades on `Dataset` were removed at 0.90.0 (#1645), so the engine is
+    now the only spelling.
     """
 
     def xy(
@@ -80,17 +79,17 @@ class _Cell(_Engine["Dataset"]):
         *,
         clip: bool = False,
     ) -> tuple[Any, Any] | np.typing.NDArray:
-        """Map map coordinates to array indices ``(row, col)``.
+        """Map map coordinates to array indices `(row, col)`.
 
         The one world-to-array-index method (#1693). It takes either coordinates or a
         table of points, and the container it returns follows the input:
 
-        - scalars -> ``(row, col)`` ints;
-        - sequences -> ``([rows], [cols])`` lists of ints, symmetric with :meth:`xy`;
-        - a point table (`FeatureCollection` / `GeoDataFrame` / `DataFrame` with ``x``
-          and ``y`` columns), passed alone -> an ``(N, 2)`` array of ``[row, col]``.
+        - scalars -> `(row, col)` ints;
+        - sequences -> `([rows], [cols])` lists of ints, symmetric with :meth:`xy`;
+        - a point table (`FeatureCollection` / `GeoDataFrame` / `DataFrame` with `x`
+          and `y` columns), passed alone -> an `(N, 2)` array of `[row, col]`.
 
-        Computed from the exact inverse affine :attr:`transform`, so non-square pixels
+        Computed from the exact inverse affine :attr:`Dataset.transform`, so non-square pixels
         and rotated grids are handled, and a coordinate lying exactly on a cell boundary
         belongs to the cell that contains it under the half-open convention -- the
         upper/right one.
@@ -119,8 +118,8 @@ class _Cell(_Engine["Dataset"]):
                 point that no cell contains.
 
         Returns:
-            tuple | np.ndarray: ``(row, col)`` ints for scalar input,
-                ``([rows], [cols])`` lists for sequence input, or an ``(N, 2)`` index
+            tuple | np.ndarray: `(row, col)` ints for scalar input,
+                `([rows], [cols])` lists for sequence input, or an `(N, 2)` index
                 array for a point table.
 
         Raises:

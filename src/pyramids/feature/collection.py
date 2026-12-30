@@ -3277,7 +3277,7 @@ class FeatureCollection(GeoDataFrame):
 
         See Also:
             geodesic_length: The length counterpart.
-            pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.
+            pyramids.dataset.dataset.Dataset.cell.cell_area: The raster equivalent.
         """
         geometries, resolved = self._geodesic_geometries("geodesic_area")
         values = [

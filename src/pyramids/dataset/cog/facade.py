@@ -494,7 +494,7 @@ def write_cog(
     # dtype-aware predictor (ARC-2), the category-safe default overview
     # resampling (ARC-3), and the STATISTICS retry (ARC-4) are all applied
     # there. write_cog only normalises the input and forwards the caller's
-    # overrides as `extra`, so write_cog and a direct ds.to_cog(...) produce
+    # overrides as `extra`, so write_cog and a direct ds.cog.to_cog(...) produce
     # identical output for identical input.
     output_path = ds.cog.to_cog(output, extra=options or None)
 

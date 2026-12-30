@@ -239,7 +239,7 @@ class ComputeBackend(Protocol):
         ...  # pragma: no cover - protocol
 
     def write_dataset_to_zarr(self, dataset: Any, store: Any, **kwargs: Any) -> Any:
-        """Back ``Dataset.to_zarr``."""
+        """Back `Dataset.io.to_zarr`."""
         ...  # pragma: no cover - protocol
 
     def read_dataset_from_zarr(self, store: Any, **kwargs: Any) -> Any:

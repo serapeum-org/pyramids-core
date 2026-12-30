@@ -1,10 +1,10 @@
-"""Safe string-expression evaluator shared by `Dataset.calc` and the `pyramids raster calc` CLI.
+"""Safe string-expression evaluator shared by `Dataset.analysis.calc` and the `pyramids raster calc` CLI.
 
 A deliberately small AST interpreter for band-algebra expressions over named raster
-arrays (``A``, ``B``, …). It never uses ``eval``/``exec``: a hostile expression
-(``__import__('os')``, attribute access, comprehensions, …) is rejected with a
-``ValueError`` rather than executed. Only arithmetic, comparisons, and a small
-whitelist of ``np.<func>`` calls over the bound arrays are permitted.
+arrays (`A`, `B`, …). It never uses `eval`/`exec`: a hostile expression
+(`__import__('os')`, attribute access, comprehensions, …) is rejected with a
+`ValueError` rather than executed. Only arithmetic, comparisons, and a small
+whitelist of `np.<func>` calls over the bound arrays are permitted.
 """
 
 from __future__ import annotations

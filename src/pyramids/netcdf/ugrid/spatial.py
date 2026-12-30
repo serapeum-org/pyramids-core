@@ -324,9 +324,8 @@ def subset_by_bounds(
         ymax: Maximum y-coordinate.
 
     Returns:
-        tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —
-        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
-        (the ``subset_by_bounds`` accessor was removed in that break).
+        tuple: `(mesh, data_variables)` for the faces whose centroids fall in the box. The
+        public entry point is `mesh.spatial.crop(bbox=...)`.
     """
     boxes = [(xmin, ymin, xmax, ymax)]
     return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))

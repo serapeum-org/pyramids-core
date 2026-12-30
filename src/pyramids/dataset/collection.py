@@ -661,12 +661,8 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     named `Dataset` method built that callable by hand, each with its own inline
     `dask` import for the deferred arm.
 
-    `method_name` is a dotted path that reaches the engine method directly
-    (`"spatial.crop"`, `"analysis.apply"`) rather than the same-named `Dataset` facade,
-    every one of which is deprecated. Dispatching through the facade emitted one
-    `DeprecationWarning` *per timestep*, attributed to this module, which no downstream
-    caller could act on (#1690, #1698). Always name the engine path, never the bare
-    attribute: the bare form resolves to the deprecated facade.
+    `method_name` is a dotted path to the engine method, such as `"spatial.crop"` or
+    `"analysis.apply"`. `Dataset` has no method of the bare name.
 
     What goes into the graph is :func:`~pyramids.base._engine_path.call_operation` with the
     dataset and the path, because a bound engine method does not survive the trip to a worker.
@@ -4321,7 +4317,7 @@ class DatasetCollection(CFHistoryMixin):
             - pyramids.dataset.stac_options.GroupFusion: how a group's overlaps resolve.
             - pyramids.dataset.stac_options.AssetRead: what the reader fixes up on the way in.
             - pyramids.dataset.stac_options.CubeProvenance: what metadata rides along.
-            - Dataset.to_stac_item: the inverse — a raster described as an Item.
+            - Dataset.io.to_stac_item: the inverse — a raster described as an Item.
         """
         return _from_stac(
             items,
@@ -4428,76 +4424,74 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection:
         r"""Build a collection from a folder of rasters or an explicit list of files.
 
-        ``files`` may be a directory (its entries matching ``glob`` are read) or a
+        `files` may be a directory (its entries matching `glob` are read) or a
         sequence of paths. Only the first file is opened eagerly (to derive
         :class:`RasterMeta`); the rest are opened lazily on demand.
 
-        For a folder with no GDAL sidecars (``.aux.xml`` / ``.ovr`` / ..., see
+        For a folder with no GDAL sidecars (`.aux.xml` / `.ovr` / ..., see
         :data:`_SIDECAR_SUFFIXES`), the reader defaults
-        ``GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`` so each raster open skips GDAL's
+        `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` so each raster open skips GDAL's
         per-open directory rescan. On high-latency network storage (SMB / NFS) that
         rescan is a remote listing per file and otherwise dominates the read — the cost
         scales with the folder size, not the file size. The default is applied only when
         the single directory listing this method already performs confirms there is no
         sidecar to discover; a folder that has any, an explicit file / sequence, or an
-        explicit ``gdal_env`` value, leaves the rescan on. The sidecar set
+        explicit `gdal_env` value, leaves the rescan on. The sidecar set
         (:data:`_SIDECAR_SUFFIXES`, matched case-insensitively) covers the common
         raster companions; for an exotic format whose companion is not listed, pass
-        ``gdal_env`` explicitly to keep the rescan on.
+        `gdal_env` explicitly to keep the rescan on.
 
-        When ``date_format`` is given, a date is parsed out of each file *name* and
+        When `date_format` is given, a date is parsed out of each file *name* and
         the timesteps are sorted by it, and those dates become the collection's
-        :attr:`time` axis (used by :meth:`plot` as the frame labels). ``start`` /
-        ``end`` then keep only the timesteps in that inclusive date range.
+        :attr:`time` axis (used by :meth:`plot` as the frame labels). `start` /
+        `end` then keep only the timesteps in that inclusive date range.
 
         Args:
-            files: A folder (``str`` / :class:`~pathlib.Path`, globbed with ``glob``)
+            files: A folder (`str` / :class:`~pathlib.Path`, globbed with `glob`)
                 or an explicit sequence of file paths.
-            glob: :mod:`fnmatch` pattern selecting the rasters when ``files`` is a
-                folder (default ``"*.tif"``; e.g. ``"*.tif*"``, ``"S2_*.tif"``).
-                Ignored for a list. Sidecars (``.aux.xml`` / ``.prj``) do not match.
+            glob: :mod:`fnmatch` pattern selecting the rasters when `files` is a
+                folder (default `"*.tif"`; e.g. `"*.tif*"`, `"S2_*.tif"`).
+                Ignored for a list. Sidecars (`.aux.xml` / `.prj`) do not match.
             date_format: :func:`~datetime.datetime.strptime` format of the date in
-                the file names, e.g. ``"%Y.%m.%d"``. When given, the timesteps are
-                sorted by that date and it becomes the time axis. ``None`` (default)
+                the file names, e.g. `"%Y.%m.%d"`. When given, the timesteps are
+                sorted by that date and it becomes the time axis. `None` (default)
                 keeps the files in their given order with no time axis.
             date_regex: Where the date sits in each file name. Default
-                ``r"\d{4}.\d{2}.\d{2}"`` matches ``1979.01.02`` / ``1979-01-02`` /
-                ``1979_01_02`` (``.`` is any separator). Only used with ``date_format``.
-            order_regex: Numeric-order mode (mutually exclusive with ``date_format``).
+                `r"\d{4}.\d{2}.\d{2}"` matches `1979.01.02` / `1979-01-02` /
+                `1979_01_02` (`.` is any separator). Only used with `date_format`.
+            order_regex: Numeric-order mode (mutually exclusive with `date_format`).
                 When given, an **integer** is parsed from each file *name* with this
                 regex, the timesteps are sorted ascending by it, and those integers
-                become the collection's axis — the faithful equivalent of the deprecated
-                ``read_multiple_files(date=False, with_order=True)``. ``None`` (default)
-                leaves numeric ordering off.
+                become the collection's axis. `None` (default) leaves numeric ordering off.
             start: Inclusive lower bound to keep a subset — a :class:`~datetime.datetime`
-                with ``date_format``, or an ``int`` with ``order_regex``. Needs one of
-                those two; a bare ``start`` / ``end`` with neither raises.
-            end: Inclusive upper bound; see ``start``.
+                with `date_format`, or an `int` with `order_regex`. Needs one of
+                those two; a bare `start` / `end` with neither raises.
+            end: Inclusive upper bound; see `start`.
             meta: Optional pre-computed :class:`RasterMeta`; derived from the first
                 file when omitted.
-            gdal_env: Optional GDAL config (e.g. a signer's ``gdal_env()``) installed
+            gdal_env: Optional GDAL config (e.g. a signer's `gdal_env()`) installed
                 around every open of the backing files, including the eager template
                 open, and persisted on the collection for the lazy reads. Any key here
                 overrides the sidecar-scan default described above (e.g. pass
-                ``{"GDAL_DISABLE_READDIR_ON_OPEN": "FALSE"}`` to force the rescan on).
-            open_options: GDAL open options (mapping or ``["KEY=VALUE"]``)
+                `{"GDAL_DISABLE_READDIR_ON_OPEN": "FALSE"}` to force the rescan on).
+            open_options: GDAL open options (mapping or `["KEY=VALUE"]`)
                 applied to every per-file open in the collection, mirroring
-                ``gdal_env`` (#1025). Default ``None``.
-            validate: When ``True``, check every file's header shape/dtype against the
+                `gdal_env` (#1025). Default `None`.
+            validate: When `True`, check every file's header shape/dtype against the
                 template and raise :class:`AlignmentError` on a mismatch instead of
-                lazily corrupting the cube. Default ``False``.
+                lazily corrupting the cube. Default `False`.
 
         Returns:
-            DatasetCollection: A collection whose ``time_length`` is the number of
+            DatasetCollection: A collection whose `time_length` is the number of
             (kept) files.
 
         Raises:
-            FileNotFoundError: ``files`` is a folder that does not exist or matched no
-                file, or ``start`` / ``end`` exclude every file.
-            ValueError: ``files`` is an empty list; ``date_format`` and ``order_regex``
-                are both given; ``start`` / ``end`` given with neither; or the
-                ``date_regex`` / ``order_regex`` matches no key in a file name.
-            AlignmentError: ``validate=True`` and a file's header does not match.
+            FileNotFoundError: `files` is a folder that does not exist or matched no
+                file, or `start` / `end` exclude every file.
+            ValueError: `files` is an empty list; `date_format` and `order_regex`
+                are both given; `start` / `end` given with neither; or the
+                `date_regex` / `order_regex` matches no key in a file name.
+            AlignmentError: `validate=True` and a file's header does not match.
 
         Examples:
             - Read a folder, unordered:
@@ -4549,8 +4543,7 @@ class DatasetCollection(CFHistoryMixin):
             ]
             resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif order_regex is not None:
-            # Numeric-order mode: order by an integer parsed from each file name — the
-            # faithful equivalent of the deprecated read_multiple_files(date=False).
+            # Numeric-order mode: order by an integer parsed from each file name.
             keys = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
             resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif start is not None or end is not None:
@@ -4580,9 +4573,8 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection:
         """Open the first file as the template and construct the collection.
 
-        Shared by :meth:`from_files` and the deprecated :meth:`read_multiple_files`
-        so both build the same lazy collection (only the first file opened eagerly)
-        with an optional pre-computed ``time_axis``.
+        :meth:`from_files` builds its lazy collection here (only the first file opened
+        eagerly), with an optional pre-computed `time_axis`.
         """
         with cloud_config_from_env(gdal_env, path=list(files)):
             # The template is reachable as `collection.base`, and the legacy
@@ -6373,7 +6365,7 @@ class DatasetCollection(CFHistoryMixin):
         if not isinstance(alignment_src, Dataset):
             raise TypeError("alignment_src input should be a Dataset object")
         # Validate the method here so an invalid name fails fast at call time,
-        # matching `Dataset.align` and the `Raises:` contract above — regardless of
+        # matching `Dataset.spatial.align` and the `Raises:` contract above — regardless of
         # `compute` (the deferred graph would otherwise only raise at `.compute()`)
         # or timestep count (an empty collection never runs a per-step align).
         resolve_resampling(method)
@@ -6647,16 +6639,16 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection | None | Delayed:
         """Apply a function to every timestep raster.
 
-        Each timestep ``Dataset.apply(ufunc)`` runs over the
+        Each timestep `Dataset.analysis.apply(ufunc)` runs over the
         in-domain cells of its band; the result is a new
-        ``Dataset``. The list of new ``Datasets`` is wrapped in a
+        `Dataset`. The list of new `Datasets` is wrapped in a
         new collection (out-of-place) or replaces this collection's
         handles (inplace).
 
         Out-of-place is the default — the previous in-place
         signature mutated a shared numpy cube; with the
-        ``Dataset``-list backing there is no shared cube to mutate
-        and per-timestep ops always produce a new ``Dataset``.
+        `Dataset`-list backing there is no shared cube to mutate
+        and per-timestep ops always produce a new `Dataset`.
 
         Args:
             ufunc (Callable):
@@ -6665,9 +6657,9 @@ class DatasetCollection(CFHistoryMixin):
                 To create a ufunc from a normal function: https://numpy.org/doc/stable/reference/generated/numpy.frompyfunc.html
             inplace (bool):
                 When True, replace this collection's per-timestep
-                ``Dataset`` handles with the new outputs and return
-                ``None``. When False (default), return a new
-                ``DatasetCollection`` wrapping the new outputs.
+                `Dataset` handles with the new outputs and return
+                `None`. When False (default), return a new
+                `DatasetCollection` wrapping the new outputs.
 
             compute: Whether to run the operation now. `True` (the default)
                 applies it immediately. `False` returns a dask `Delayed`

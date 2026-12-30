@@ -111,16 +111,15 @@ def _resolve_resolution(
 def _validate_warp_bbox(
     bbox: Bbox | None,
 ) -> None:
-    """Validate a reprojection ``bbox`` -- length 4 and ``min < max`` on both axes.
+    """Validate a reprojection `bbox` -- length 4 and `min < max` on both axes.
 
-    ``None`` is allowed (no cropping). Shared by :meth:`Spatial.to_crs` and, through it,
-    :meth:`Spatial.warped_view`.
+    `None` is allowed (no cropping). Used by :meth:`Spatial.to_crs`.
 
     Args:
-        bbox: ``(min_x, min_y, max_x, max_y)`` in the target CRS, or ``None``.
+        bbox: `(min_x, min_y, max_x, max_y)` in the target CRS, or `None`.
 
     Raises:
-        ValueError: ``bbox`` is not length 4, or ``min_x >= max_x`` / ``min_y >= max_y``.
+        ValueError: `bbox` is not length 4, or `min_x >= max_x` / `min_y >= max_y`.
     """
     if bbox is None:
         return
@@ -149,7 +148,7 @@ def _check_lon_halves_concatenable(
         east_part: Crop of the post-seam half (wrapped past the seam).
         seam_offset: The distance from the west frame edge to the east one, in the
             halves' own units. Defaults to `360.0`, which is right whenever the
-            halves are in degrees — every `Dataset.crop` and NetCDF path. A network
+            halves are in degrees — every `Dataset.spatial.crop` and NetCDF path. A network
             reader windows the source in the source's CRS, which may be projected,
             and passes the measured value from
             :func:`~pyramids.base._coverage.seam_offset` instead.
@@ -579,8 +578,8 @@ def _survives_a_c_double(value: Any) -> bool:
 class _Spatial(_Engine["Dataset"]):
     """Mixin providing CRS, resampling, alignment and cropping operations for Dataset.
 
-    Owns `set_crs`, `to_crs`, `warped_view`, `wrap_longitude`, `resample`,
-    `fill_gaps`, `same_grid`, `align` and `crop`. The same-named facades on ``Dataset`` were
+    Owns `set_crs`, `to_crs`, `wrap_longitude`, `resample`, `fill_gaps`, `same_grid`,
+    `align` and `crop`. The same-named facades on `Dataset` were
     removed at 0.90.0 (#1645), so the engine is now the only spelling.
 
     `crop` is the **single owner of the crop fill policy**: a rectangular array
@@ -877,8 +876,7 @@ class _Spatial(_Engine["Dataset"]):
             x_res, y_res = _resolve_resolution(cell_size)
             _validate_warp_bbox(bbox)
             # format="VRT" + warp_to_dataset's default access="read_only"/pin=True give a lazy,
-            # pinned reprojected view; outputBounds/multithread are the only extras the lazy
-            # warped_view adds on top (it delegates here).
+            # pinned reprojected view.
             dst_obj = warp_to_dataset(
                 self._ds,
                 gdal.WarpOptions(
@@ -903,13 +901,7 @@ class _Spatial(_Engine["Dataset"]):
         cell_size: float | tuple[float, float] | None = None,
         bbox: Bbox | None = None,
     ) -> Dataset:
-        """The body of :meth:`warped_view`, without its deprecation warning.
-
-        The deprecated facades (`Dataset.warped_view`, `NetCDF.warped_view`) carry their own
-        warning and then land here. Routing them through `warped_view` instead made its
-        `stacklevel=2` warning land on the facade -- that is, on a pyramids file -- so a caller
-        got one warning they could act on and one they could not (#1698). Same split as
-        `io.map_blocks` / `_map_blocks_impl` (#1690).
+        """Reproject to a lazy view with :meth:`to_crs`, giving the warper a thread pool.
 
         Args:
             crs: Target CRS, as an EPSG code or any pyproj-acceptable spec.
@@ -922,7 +914,7 @@ class _Spatial(_Engine["Dataset"]):
         """
         # The lazy, bbox-croppable, multithreaded case of to_crs: its default
         # (maintain_alignment=False) already builds a pinned read-only warped VRT via
-        # warp_to_dataset(format="VRT"); warped_view only pins outputBounds + multithread.
+        # warp_to_dataset(format="VRT"); this only pins outputBounds + multithread.
         return self.to_crs(
             crs, method, cell_size=cell_size, bbox=bbox, multithread=True
         )
@@ -1697,7 +1689,7 @@ class _Spatial(_Engine["Dataset"]):
 
         That equivalence holds only while GDAL and pyramids are looking at the
         same cells. `ComputeRasterMinMax` skips whatever the band's mask marks
-        invalid, and `Dataset.read_array` ignores masks entirely, so on a
+        invalid, and `Dataset.io.read_array` ignores masks entirely, so on a
         mask-banded or alpha-banded raster GDAL's range omits values the band
         genuinely holds -- and the fill derived from it would be one of them,
         which is the defect this whole path exists to avoid. The shortcut is
@@ -3176,7 +3168,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Note:
             A `bbox` crop keeps **every pixel the box overlaps** (the all-touched
-            convention :meth:`read_array` uses for `bbox=`), which for a box not
+            convention :meth:`Dataset.io.read_array` uses for `bbox=`), which for a box not
             aligned to pixel edges can be up to one pixel wider per side than a
             polygon `mask=` crop (GDAL's centre-containment default). When the box
             is axis-aligned in the dataset's own CRS (no `epsg` reprojection, no

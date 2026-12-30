@@ -461,13 +461,13 @@ def _get_coords(row: Any, geom_col: str, coord_type: str) -> Any:
 
     the previous implementation returned the magic value
     `-9999` for `MultiPolygon` rows as a sentinel that the caller
-    (:meth:`FeatureCollection.xy`) filtered out afterwards. That
+    (:meth:`FeatureCollection.with_coordinates`) filtered out afterwards. That
     conflated real coordinate values of `-9999` (plausible in
     several projected CRSes) with the "unhandled geometry" signal and
     could silently drop valid rows. The sentinel is gone; callers
     must explode MultiPolygon rows *before* calling this function
     (:func:`_explode_multipart` does exactly that and is always invoked from
-    :meth:`FeatureCollection.xy`).
+    :meth:`FeatureCollection.with_coordinates`).
 
     Args:
         row (pandas.Series): A row of the GeoDataFrame.

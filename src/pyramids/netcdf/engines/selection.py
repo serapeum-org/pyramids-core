@@ -189,37 +189,37 @@ class _Selection(_Engine["NetCDFBase"]):
         results. On a **variable subset** it delegates to the parent
         :meth:`pyramids.dataset.engines.spatial._Spatial.crop` and re-wraps the result
         as :class:`NetCDFBase` to preserve variable metadata
-        (``_band_dim_name``, ``_band_dim_values``, :meth:`sel`).
+        (`_band_dim_name`, `_band_dim_values`, :meth:`sel`).
 
         Args:
             mask: GeoDataFrame with polygon geometry, or a Dataset
                 to use as a spatial mask. Mutually exclusive with
-                ``bbox``; exactly one of the two must be supplied.
+                `bbox`; exactly one of the two must be supplied.
             touch: If True, include cells that touch the mask
                 boundary. Defaults to True.
-            bbox (keyword-only): ``(west, south, east, north)``
-                quadruple in the CRS named by ``epsg``. Internally
+            bbox (keyword-only): `(west, south, east, north)`
+                quadruple in the CRS named by `epsg`. Internally
                 wrapped in a one-row :class:`FeatureCollection` via
                 :meth:`FeatureCollection.from_bbox` and routed through
                 the same polygon path. The FC is built **once** so a
                 root-container crop does not rebuild it for every
-                variable. Mutually exclusive with ``mask``. A *geographic*
-                bbox with ``west > east`` (the STAC antimeridian
-                convention, e.g. ``(170, -10, -170, 10)``) crosses the
+                variable. Mutually exclusive with `mask`. A *geographic*
+                bbox with `west > east` (the STAC antimeridian
+                convention, e.g. `(170, -10, -170, 10)`) crosses the
                 180° meridian: on a rectilinear variable it is split at
                 the 180°/360° seam and stitched into one contiguous strip;
                 on a curvilinear variable the split halves become a
                 polygon mask over the 2-D coordinates; on a root container
                 it fans out to every variable. Behaviour change: a
-                *geographic* ``west > east`` bbox is read as the STAC
+                *geographic* `west > east` bbox is read as the STAC
                 antimeridian convention (rather than raising
-                ``west < east``) — but only when the dataset's longitude
+                `west < east`) — but only when the dataset's longitude
                 extent reaches the 180 seam. On a *regional* grid that
                 does not reach the seam it raises a clear error instead,
                 catching a transposed / typo'd bbox. A *projected*
-                ``west > east`` bbox is still validated and raises.
-            epsg (keyword-only): CRS for ``bbox`` — anything geopandas
-                accepts for ``crs=`` (EPSG int, ``"EPSG:4326"``, WKT,
+                `west > east` bbox is still validated and raises.
+            epsg (keyword-only): CRS for `bbox` — anything geopandas
+                accepts for `crs=` (EPSG int, `"EPSG:4326"`, WKT,
                 :class:`pyproj.CRS`). Defaults to the dataset's own
                 CRS, so a bbox in the dataset's native CRS needs no
                 extra argument; pass it explicitly for a bbox in a
@@ -227,20 +227,20 @@ class _Selection(_Engine["NetCDFBase"]):
                 it).
             chunks (keyword-only): Lazy-read chunking for the
                 **curvilinear** crop path only — forwarded to
-                :meth:`read_array` so the cropped window is read through
-                the dask-backed lazy path (``"auto"`` or a ``{"rows":
-                ..., "cols": ...}`` dict). The curvilinear crop reads only
-                the polygon's bounding window regardless; ``chunks`` makes
+                :meth:`NetCDFBase.read_array` so the cropped window is read through
+                the dask-backed lazy path (`"auto"` or a `{"rows":
+                ..., "cols": ...}` dict). The curvilinear crop reads only
+                the polygon's bounding window regardless; `chunks` makes
                 that windowed read lazy/chunked. It is a per-variable,
-                curvilinear-only option: it raises ``ValueError`` if given
+                curvilinear-only option: it raises `ValueError` if given
                 for a rectilinear (affine-warp) crop (which is eager), or
                 on a **root container** (call crop on a single variable via
-                :meth:`get_variable` instead).
-            path (keyword-only): Optional output ``.nc`` path. On a **root
+                :meth:`NetCDFBase.get_variable` instead).
+            path (keyword-only): Optional output `.nc` path. On a **root
                 container** the cropped cube is streamed straight to that
                 file one leading-dimension slab at a time (so the whole
                 result is never resident) and a **file-backed** :class:`NetCDFBase`
-                reading it is returned; ``None`` (default) builds the result
+                reading it is returned; `None` (default) builds the result
                 in memory.
 
         Returns:
@@ -254,17 +254,17 @@ class _Selection(_Engine["NetCDFBase"]):
             the source's names.
 
         Raises:
-            ValueError: Both ``mask`` and ``bbox`` were supplied, or
-                ``chunks`` was given on a root container or a rectilinear
+            ValueError: Both `mask` and `bbox` were supplied, or
+                `chunks` was given on a root container or a rectilinear
                 crop.
-            TypeError: Neither ``mask`` nor ``bbox`` was supplied.
+            TypeError: Neither `mask` nor `bbox` was supplied.
 
         Examples:
             - Crop every variable of a root NetCDFBase container by a
               bbox in the dataset's own CRS (`epsg` is inferred). The
-              noah fixture's geotransform is ``cell_size=0.5°``,
-              ``origin=(0, 90)``, 512×512 cells — so its coordinate
-              range is ``x ∈ [0, 256)`` and ``y ∈ (-166, 90]``. The
+              noah fixture's geotransform is `cell_size=0.5°`,
+              `origin=(0, 90)`, 512×512 cells — so its coordinate
+              range is `x ∈ [0, 256)` and `y ∈ (-166, 90]`. The
               bbox below sits well inside that range:
                 ```python
                 >>> from pyramids.netcdf import NetCDFBase
@@ -295,8 +295,8 @@ class _Selection(_Engine["NetCDFBase"]):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: same ``bbox=`` /
-              ``epsg=`` surface for plain rasters.
+            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: same `bbox=` /
+              `epsg=` surface for plain rasters.
             - :meth:`pyramids.feature.FeatureCollection.from_bbox`: the
               shared primitive that builds the one-row FC.
         """
@@ -2372,8 +2372,8 @@ class _Selection(_Engine["NetCDFBase"]):
         ensemble member, ...), leaving the other dimensions and their coordinates, the CRS
         and the grid untouched. The work is done with numpy, streamed through dask when dask is
         installed and the variable is read straight from its file — not a cut, a reprojection, an
-        operator result or a variable changed in place (`fill(..., inplace=True)`), which are
-        read whole; xarray is not needed.
+        operator result or a variable changed in place (`fill_domain(..., inplace=True)`),
+        which are read whole; xarray is not needed.
 
         On a **container**, every gridded variable that has `dim` is reduced, the gridded
         variables without it are carried over, and the result is a new container.
@@ -3412,7 +3412,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
         See Also:
             NetCDFBase.reset_coords: Demotes them back to data variables.
-            NetCDFBase.rename_variable: Renames an array, the only way to make one a
+            NetCDFBase.variables.rename: Renames an array, the only way to make one a
                 dimension's coordinate.
         """
         nc = self._ds
@@ -3879,7 +3879,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ```
 
         See Also:
-            NetCDFBase.rename_variable: Rename a *variable* rather than a dimension.
+            NetCDFBase.variables.rename: Rename a *variable* rather than a dimension.
         """
         nc = self._ds
         mapping = {**(dims or {}), **dims_kwargs}
@@ -4080,7 +4080,7 @@ class _Selection(_Engine["NetCDFBase"]):
         return nc._rebuilt_container(drop=drop)
 
     def update(self, other: Any) -> None:
-        """Add or replace variables from another cube, in place — xarray's `Dataset.update`.
+        """Add or replace variables from another cube, in place, as `xarray.Dataset.update` does.
 
         A bulk `set_variable`: every variable in `other` is written into this container, replacing
         one of the same name and adding the rest. The blessed mutation path — the read-through

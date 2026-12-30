@@ -526,11 +526,11 @@ def _cmd_orthorectify(args: argparse.Namespace) -> int:
 def _cmd_calc(args: argparse.Namespace) -> int:
     """Handle `pyramids raster calc` — evaluate a band expression into a new raster.
 
-    The expression operates on the input rasters bound to ``A``, ``B``, ... in
-    order; it is evaluated by a small AST whitelist, never ``eval``. Every input
+    The expression operates on the input rasters bound to `A`, `B`, ... in
+    order; it is evaluated by a small AST whitelist, never `eval`. Every input
     must already sit on the first one's grid — the same rule
-    :meth:`Dataset.combine <pyramids.dataset.Dataset.combine>` applies, and like
-    it, ``calc`` does not resample. It does *not* share `combine`'s domain
+    :meth:`Dataset.analysis.combine <pyramids.dataset.engines.analysis._Analysis.combine>`
+    applies, and like it, `calc` does not resample. It does *not* share `combine`'s domain
     semantics: the expression sees the raw arrays, so no-data cells take part in
     the arithmetic, and mismatched band counts broadcast rather than raise.
 
@@ -896,7 +896,7 @@ def _cmd_sample(args: argparse.Namespace) -> int:
             ) from None
     ds = Dataset.read_file(args.file)
     values = ds.analysis.sample(DataFrame({"x": xs, "y": ys}))
-    # ds.sample returns (bands, points); transpose to one row per point.
+    # ds.analysis.sample returns (bands, points); transpose to one row per point.
     # Out-of-bounds points come back as NaN — emit them as None/null.
     per_point = [[_json_safe(value) for value in row] for row in values.T.tolist()]
     if args.json:
@@ -1054,7 +1054,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
         sub, "advanced", "power-user primitives (internal reads, low-level mechanics)"
     )
     # `overview` is a noun-verb subgroup: `create` (build pyramids) + `recreate` (rebuild
-    # existing ones), matching Dataset.create_overviews / Dataset.recreate_overviews.
+    # existing ones), matching Dataset.io.create_overviews / Dataset.io.recreate_overviews.
     overview_group = add_group(
         sub, "overview", "build or rebuild a raster's image pyramids (overviews)"
     )

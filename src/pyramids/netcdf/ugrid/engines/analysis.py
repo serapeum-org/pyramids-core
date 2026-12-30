@@ -819,12 +819,13 @@ class _MeshAnalysis(_MeshEngine):
     ) -> MeshDataset:
         """Fill each gap from the nearest valid element in space.
 
-        Where :meth:`interpolate_na` fills along time, this fills across the mesh: a gap takes
+        Where :meth:`MeshDataset.selection.interpolate_na` fills along time, this fills across the
+        mesh: a gap takes
         the value of the closest element that has one.
 
         Args:
-            variable_name: The variable to fill, or ``None`` for the only one.
-            max_distance: Leave a gap unfilled when no valid element is this close. ``None``
+            variable_name: The variable to fill, or `None` for the only one.
+            max_distance: Leave a gap unfilled when no valid element is this close. `None`
                 (the default) is unbounded.
 
         Returns:
@@ -851,16 +852,16 @@ class _MeshAnalysis(_MeshEngine):
         *,
         drop: bool = False,
     ) -> MeshDataset:
-        """Keep the elements ``cond`` selects and mask the rest (issue #1375).
+        """Keep the elements `cond` selects and mask the rest (issue #1375).
 
-        The mesh counterpart of the raster ``where``. A ``nodata`` / NaN element is never
-        selected — there is no value there to keep — so it goes to ``other`` whatever ``cond``
+        The mesh counterpart of the raster `where`. A `nodata` / NaN element is never
+        selected — there is no value there to keep — so it goes to `other` whatever `cond`
         says, leaving the result with one masking convention rather than two.
 
         The per-timestep active mask (:attr:`~pyramids.netcdf.ugrid.models.MeshVariable.active`)
         is **not** applied here. Keeping "dry" distinct from "missing" is the whole point of
         that field (issue #1331), so activity-aware masking is something a caller composes
-        explicitly: ``ds.where(ds.active_mask(name) & (values > 0))``.
+        explicitly: `ds.analysis.where(ds.topology.active_mask(name) & (values > 0))`.
 
         Args:
             cond: A boolean array broadcastable to the variable's values.
@@ -1703,12 +1704,13 @@ class _MeshAnalysis(_MeshEngine):
     ) -> gpd.GeoDataFrame | None:
         """The dissolved outline of the faces carrying valid values (#1379).
 
-        The mesh counterpart of the raster ``footprint`` — "the real coverage of the values".
-        Distinct from :meth:`bounding_polygon`, which dissolves **every** face and so describes
-        the mesh *domain* rather than where data exists, and from :meth:`polygonize`, which
+        The mesh counterpart of the raster `footprint` — "the real coverage of the values".
+        Distinct from :meth:`MeshDataset.topology.bounding_polygon`, which dissolves **every**
+        face and so describes the mesh *domain* rather than where data exists, and from
+        :meth:`MeshDataset.vector.polygonize`, which
         returns one polygon per distinct value.
 
-        "Valid" means not ``nodata`` and not NaN. It deliberately does **not** consult the
+        "Valid" means not `nodata` and not NaN. It deliberately does **not** consult the
         per-timestep active mask: a dry element has a real value and is still covered by the
         data, so excluding it would conflate "no data here" with "dry here", which is the
         distinction issue #1331 exists to preserve. For the wet extent, mask first
@@ -2150,7 +2152,7 @@ class _MeshAnalysis(_MeshEngine):
     ) -> tuple[np.ndarray, np.ndarray]:
         """The variable's value distribution as data (issue #1375).
 
-        The mesh counterpart of the raster ``get_histogram``. :meth:`plot_histogram` could
+        The mesh counterpart of the raster `get_histogram`. :meth:`MeshDataset.glyph.plot_histogram` could
         already *draw* the distribution but gave no way to obtain it; both mask no-data through
         the same helper, so these counts describe exactly the samples those bars show.
 
@@ -2165,7 +2167,7 @@ class _MeshAnalysis(_MeshEngine):
                 bins instead of leaving them out.
 
         Returns:
-            tuple: ``(counts, edges)`` -- per-bin counts and the ``bins + 1`` edges, in the
+            tuple: `(counts, edges)` -- per-bin counts and the `bins + 1` edges, in the
             variable's own units.
 
         Raises:
@@ -2424,14 +2426,14 @@ class _MeshAnalysis(_MeshEngine):
         return count
 
     def masked_values(self, variable_name: str) -> np.typing.NDArray:
-        """The variable's values with both ``nodata`` **and** the active mask blanked to NaN.
+        """The variable's values with both `nodata` **and** the active mask blanked to NaN.
 
-        The **opt-in** counterpart of a bare ``.data`` read (issue #1331): dry elements (where
-        :meth:`active_mask` is ``False``) become NaN on top of the usual ``nodata`` blanking,
-        so a caller that wants "treat dry as missing" gets it explicitly — the values are
+        The **opt-in** counterpart of a bare `.data` read (issue #1331): dry elements (where
+        :meth:`MeshDataset.topology.active_mask` is `False`) become NaN on top of the usual
+        `nodata` blanking, so a caller that wants "treat dry as missing" gets it explicitly — the values are
         never masked by default. Keeps the variable's full shape (every time step and layer),
-        unlike the single-step :meth:`sample` / :meth:`weighted` path. When the variable has no
-        mask the result is just the ``nodata``-blanked values.
+        unlike the single-step :meth:`sample` / :meth:`MeshDataset.selection.weighted` path. When
+        the variable has no mask the result is just the `nodata`-blanked values.
 
         Args:
             variable_name: Name of the data variable.
@@ -2440,7 +2442,7 @@ class _MeshAnalysis(_MeshEngine):
             np.ndarray: The float64 values, dry and missing elements alike as NaN.
 
         Raises:
-            KeyError: ``variable_name`` is not a data variable of this dataset.
+            KeyError: `variable_name` is not a data variable of this dataset.
             ValueError: The variable has no loaded data.
 
         Examples:
@@ -2498,7 +2500,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds._rewrap(var, filled)
 
     def max(self, *, skipna: bool = True) -> MeshDataset:
-        """Maximum over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Maximum over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.
@@ -2512,7 +2514,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds.selection.reduce("max", skipna=skipna)
 
     def min(self, *, skipna: bool = True) -> MeshDataset:
-        """Minimum over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Minimum over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.
@@ -2526,7 +2528,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds.selection.reduce("min", skipna=skipna)
 
     def mean(self, *, skipna: bool = True) -> MeshDataset:
-        """Mean over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Mean over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.
@@ -2540,7 +2542,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds.selection.reduce("mean", skipna=skipna)
 
     def std(self, *, skipna: bool = True) -> MeshDataset:
-        """Std-dev over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Std-dev over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.
@@ -2554,7 +2556,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds.selection.reduce("std", skipna=skipna)
 
     def sum(self, *, skipna: bool = True) -> MeshDataset:
-        """Sum over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Sum over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.
@@ -2568,7 +2570,7 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds.selection.reduce("sum", skipna=skipna)
 
     def var(self, *, skipna: bool = True) -> MeshDataset:
-        """Variance over time of every temporal variable (thin wrapper over :meth:`reduce`).
+        """Variance over time of every temporal variable, through `MeshDataset.selection.reduce`.
 
         Args:
             skipna: Skip the declared no-data value and NaN. Defaults to True.

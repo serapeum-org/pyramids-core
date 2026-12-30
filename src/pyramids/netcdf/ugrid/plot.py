@@ -195,7 +195,7 @@ def plot_vector_field_data(
 ) -> Any:
     """Render a `(u, v)` vector field on a mesh through cleopatra.
 
-    The mesh counterpart of the raster `Dataset.plot_vector_field`: the components are
+    The mesh counterpart of the raster `Dataset.analysis.plot_vector_field`: the components are
     handed to `MeshGlyph.plot_vector_field`, which anchors face-located components at the
     face centroids and node-located ones at the nodes, and colours the arrows by the vector
     magnitude `hypot(u, v)`.
@@ -295,19 +295,19 @@ def animate_mesh_data(
     interval: int = 200,
     **kwargs: Any,
 ) -> Any:
-    """Animate time-varying mesh data through cleopatra's ``MeshGlyph.animate``.
+    """Animate time-varying mesh data through cleopatra's `MeshGlyph.animate`.
 
     The animated counterpart of :func:`plot_mesh_data`, and it adds no drawing of its own:
     cleopatra owns the frames, as it owns every other rendering in pyramids.
 
     Args:
         mesh: The mesh supplying the (fixed) topology every frame is drawn on.
-        data: ``(n_frames, n_elements)`` values, or a list of 1-D frames.
+        data: `(n_frames, n_elements)` values, or a list of 1-D frames.
         time: One label per frame.
-        location: ``"face"`` (default), ``"node"`` or ``"edge"``.
+        location: `"face"` (default), `"node"` or `"edge"`.
         interval: Milliseconds between frames. Defaults to 200.
-        **kwargs: Forwarded to :meth:`MeshGlyph.animate` (``colorbar``, ``color``,
-            ``contour``, ``data_style``, ``edgecolor``, …).
+        **kwargs: Forwarded to :meth:`MeshGlyph.animate` (`colorbar`, `color`,
+            `contour`, `data_style`, `edgecolor`, …).
 
     Returns:
         matplotlib.animation.FuncAnimation: The animation, which has to be kept referenced
@@ -315,7 +315,7 @@ def animate_mesh_data(
 
     See Also:
         plot_mesh_data: One frame rather than a sequence.
-        MeshDataset.animate: Dataset-level convenience method.
+        MeshDataset.glyph.animate: Dataset-level convenience method.
     """
     glyph = _mesh_to_glyph(mesh)
     return glyph.animate(
@@ -352,13 +352,14 @@ def plot_mesh_outline(
         color: Edge color as a matplotlib color string. Defaults
             to `"black"`.
         linewidth: Edge line width in points. Defaults to `0.3`.
-        basemap: ``True`` or a web-tile provider name, drawing a tile backdrop under the
-            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does. ``None`` (default) draws none.
+        basemap: `True` or a web-tile provider name, drawing a tile backdrop under the
+            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does.
+            `None` (default) draws none.
             Before issue #1354 this fell through to the line collection and raised
-            ``LineCollection.set() got an unexpected keyword argument 'basemap'``.
+            `LineCollection.set() got an unexpected keyword argument 'basemap'`.
         basemap_epsg: Dataset EPSG code for the tile fetch, combined with
-            ``basemap_crs_wkt`` via :func:`crs_spec`. When ``basemap`` is truthy and
-            neither yields a usable CRS, tiles cannot be placed and a ``ValueError`` is
+            `basemap_crs_wkt` via :func:`crs_spec`. When `basemap` is truthy and
+            neither yields a usable CRS, tiles cannot be placed and a `ValueError` is
             raised.
         basemap_crs_wkt: Dataset CRS as a WKT string, used for the tile fetch when there
             is no pyproj-resolvable EPSG code (a projected CRS with no EPSG authority
@@ -372,12 +373,12 @@ def plot_mesh_outline(
             `glyph.ax` for the matplotlib Figure and Axes.
 
     Raises:
-        ValueError: ``basemap`` is truthy but ``basemap_epsg`` is ``None`` — tiles cannot be
+        ValueError: `basemap` is truthy but `basemap_epsg` is `None` — tiles cannot be
             placed without a CRS. The data path applies the same guard.
 
     See Also:
         plot_mesh_data: Plot data values on the mesh.
-        MeshDataset.plot_outline: Dataset-level convenience method.
+        MeshDataset.glyph.plot_outline: Dataset-level convenience method.
     """
     tile_crs = crs_spec(basemap_epsg, basemap_crs_wkt)
     if basemap and tile_crs is None:

@@ -520,7 +520,7 @@ class _LazyVariableDict(dict):
         return self._nc._varops.remove_variable(*args, **kwargs)
 
     def rename(self, *args: Any, **kwargs: Any) -> Any:
-        """Rename a variable. See :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.rename_variable`."""
+        """Rename a variable. See :meth:`pyramids.netcdf.engines.variables._Variables.rename_variable`."""
         return self._nc._varops.rename_variable(*args, **kwargs)
 
 
@@ -1195,7 +1195,7 @@ def _variable_table_lines(variables: dict[str, VariableInfo]) -> list[str]:
     cannot stretch the whole table.
 
     Args:
-        variables: The store's arrays, keyed by full path -- `meta_data.variables`, which
+        variables: The store's arrays, keyed by full path -- `metadata.variables`, which
             includes coordinates and bounds, not just the data variables. Must not be empty.
 
     Returns:
@@ -1225,7 +1225,7 @@ def _variable_table_lines(variables: dict[str, VariableInfo]) -> list[str]:
 def _variable_name_lines(names: list[str], published: bool) -> list[str]:
     """Name the variables on one line, for a store that publishes no per-array metadata.
 
-    This is the classic-mode fallback: `meta_data.variables` is empty there, but
+    This is the classic-mode fallback: `metadata.variables` is empty there, but
     `variable_names` still answers, so the names are worth printing even without shapes
     or dtypes.
 
@@ -1249,14 +1249,14 @@ def _variable_name_lines(names: list[str], published: bool) -> list[str]:
 def _global_attribute_count(nc: NetCDFBase, published: bool) -> int:
     """How many global attributes the store carries.
 
-    In multidimensional mode `meta_data` is the source, and the summary is already paying for
+    In multidimensional mode `metadata` is the source, and the summary is already paying for
     it to list the variables. In classic mode it is the wrong source: the classic metadata
     top-up leaves `global_attributes` empty on more than half the corpus -- reporting no
     attributes for a store that has eighteen -- and disagrees with the multidimensional count
     on the rest. The already-open handle's `NC_GLOBAL#`-prefixed keys match the
     multidimensional count on 21 of the 22 classic-openable fixtures, so the handle answers.
 
-    This is an accuracy fix, not a speed one: in classic mode `meta_data` is cheap and this
+    This is an accuracy fix, not a speed one: in classic mode `metadata` is cheap and this
     function opens no file, reading `GetMetadata()` off the already-open handle. Whatever
     opens a classic `print(nc)` does make come from the CRS lookup -- across the 22
     classic-openable fixtures that is anywhere from 0 to 240 of them, and in every one of the
@@ -1702,15 +1702,15 @@ def _compound_dtype(data_type: gdal.ExtendedDataType) -> np.dtype:
 def _container_summary(nc: NetCDFBase) -> str:
     """Describe the store, reporting only what this container can actually know.
 
-    Sourced from `meta_data.variables` -- a `dict[str, VariableInfo]` carrying
+    Sourced from `metadata.variables` -- a `dict[str, VariableInfo]` carrying
     name / shape / dtype / unit for every array including the coordinates. Looping
     `get_variable()` instead would raise on every non-raster variable and produce a wall of
     text (#1090).
 
     This is the summary that costs something. In multidimensional mode the first call builds
-    :attr:`meta_data`, which walks every array in the store: ~44 ms and one file open locally,
+    :attr:`metadata`, which walks every array in the store: ~44 ms and one file open locally,
     cached from then on, so a second `print(nc)` is ~0.5 ms. That is the same cost the
-    previous summary paid -- it interpolated `meta_data` too. The variable summary pays none
+    previous summary paid -- it interpolated `metadata` too. The variable summary pays none
     of it.
 
     That list is deliberately **not** :attr:`variable_names`: it enumerates every array, so it
@@ -1754,7 +1754,7 @@ def _container_summary(nc: NetCDFBase) -> str:
     dims = _capped_join([f"{name}={size}" for name, size in sizes.items()])
     lines.extend(_optional_line("dimensions", dims, published))
 
-    # Classic mode never populates `meta_data.variables` -- true for all 22 classic-openable
+    # Classic mode never populates `metadata.variables` -- true for all 22 classic-openable
     # corpus fixtures -- so the table branch is unreachable there and the fallback is the
     # only listing; skipping the lookup keeps that explicit rather than incidental.
     variables = (nc.metadata.variables or {}) if published else {}
@@ -1783,7 +1783,7 @@ def _variable_summary(nc: NetCDFBase) -> str:
     dimension (`12 along time`) rather than `Band_1 ... Band_12`, because the
     raster vocabulary for a time axis is a standing source of confusion (#1090).
 
-    Reads no pixels, computes no statistics, and never builds :attr:`meta_data`: it reads
+    Reads no pixels, computes no statistics, and never builds :attr:`metadata`: it reads
     band-level properties off the open handle, so it opens no file. What it does cost is a
     few milliseconds of per-band property reads -- most of it :attr:`dtype`, which resolves
     each band through the dtype catalog -- not a walk of the store. That walk was paid by
@@ -3156,8 +3156,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _concrete_cls(cls) -> type[NetCDFBase]:
         """Wrap a newly built store as a `NetCDF` only when called on the base `NetCDFBase`.
 
-        The inherited creation entry points (`create`, `create_empty`, `empty_like`,
-        `dataset_like`, `from_features`, `from_points`) build a GDAL handle in the shared
+        The inherited creation entry points (`create`, `empty_like`, `dataset_like`,
+        `from_features`, `from_points`) build a GDAL handle in the shared
         `Dataset` machinery and wrap it with this hook. On the base `NetCDFBase` that must be a
         `NetCDF` — the concrete type the API-1 split (#614) promises, matching `read_file`
         / `from_array`, and the one that keeps `NetCDFBase.__init__`'s `type(self) is NetCDFBase`
@@ -3270,7 +3270,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         The snapshot includes the variable's own `_scale` / `_offset`, which is
         right for a swap that leaves the values alone. An in-place compute
-        (`apply` / `fill` with `inplace=True`) writes physical values, so it
+        (`apply` / `fill_domain` with `inplace=True`) writes physical values, so it
         calls `_spend_packing` after this swap to drop them.
 
         The record of the raster `get_variable` built (`_store_raster`) is kept only when `src`
@@ -3336,7 +3336,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # method -- this override does not chain `super()`, so the call is repeated
         # here. Best-effort; skipped when `src` is that same handle (the `epsg`
         # setter path, which hands the current raster back as `src`). See
-        # `Dataset._flush_prior_handle` (#815).
+        # `pyramids.dataset.dataset._flush_prior_handle` (#815).
         _flush_prior_handle(self._raster, src)
         self.__dict__.update(new.__dict__)
         self.__dict__.update(preserved)
@@ -3363,8 +3363,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # ... and the resolved axis-coordinate names, which are read off the store's layout.
         self.__dict__.pop("_coordinate_candidate_cache", None)
         # An in-place swap installs a raster holding *different* values — the whole point of
-        # `apply(inplace=True)`, `fill` and `add_band`. The multidim references above are preserved
-        # deliberately (this is still that variable of that file), but they no longer describe what
+        # `apply(inplace=True)`, `fill_domain` and `add_band`. The multidim references above are
+        # preserved deliberately (this is still that variable of that file), but they no longer describe what
         # `self._raster` holds, so a read that goes back to the MDArray returns the pre-mutation
         # data. Nothing else can notice: the swap keeps the grid size, so a shape check sees
         # nothing. Record the divergence so `_window_via_mdarray` stops serving windows from the
@@ -4488,10 +4488,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         south-to-north file is the reverse of the raster's north-up rows. A dimension with
         no indexing variable is omitted rather than mapped to `None`.
 
-        The keys come from :attr:`dimension_names`, **not** from :attr:`dims` — on a variable
-        subset `dims` is `{}` while the names survive, so reading `dims` here would drop the
-        axes a subset can still report. `set(nc.coords) <= set(nc.dimension_names)` is
-        therefore the invariant, and it is the one to rely on. The subset inclusion is strict
+        The keys come from :attr:`dimension_names`, **not** from :attr:`dimension_sizes` — on a
+        variable subset `dimension_sizes` is `{}` while the names survive, so reading it here
+        would drop the axes a subset can still report. `set(nc.coords) <= set(nc.dimension_names)`
+        is therefore the invariant, and it is the one to rely on. The subset inclusion is strict
         in practice, and by more than one axis: a subset tracks only its **band** dimensions,
         so *every* spatial axis answers `None` from :meth:`get_dimension_values` and drops out
         — the x axis as much as the y, and whether or not either was renamed. A subset of a
@@ -4797,7 +4797,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             NetCDFBase.dtypes: The types this sizes from.
-            NetCDFBase.dims: The lengths it sizes over.
+            NetCDFBase.dimension_sizes: The lengths it sizes over.
         """
         total = 0
         unsized = []
@@ -4851,7 +4851,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         - A name the classic subdataset list reports but GDAL declines to open is typed
           `unknown`, from :attr:`dtypes`, rather than taking the whole summary down.
 
-        The attribute block grows rather than thins: :attr:`attrs` falls back to GDAL's
+        The attribute block grows rather than thins: :attr:`global_attributes` falls back to GDAL's
         `GetMetadata()` there, so a global attribute is spelled `:NC_GLOBAL#Conventions = …`
         and every variable's own attributes (`:temperature#units = …`) and GDAL's synthetic
         `NETCDF_DIM_*` entries are listed alongside them.
@@ -4924,7 +4924,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             NetCDFBase.dtypes: The per-variable types this prints.
-            NetCDFBase.dims: The dimension lengths it prints.
+            NetCDFBase.dimension_sizes: The dimension lengths it prints.
         """
         stream = sys.stdout if buf is None else buf
         # `None` on a classic container, which has no multidim group to read axes from;
@@ -5078,8 +5078,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         See Also:
             NetCDFBase.get_variable: The same lookup, raising `ValueError` instead.
             NetCDFBase.variables: The mapping this reads.
-            NetCDFBase.add_variable: Writes a new variable; `set_variable` replaces one and
-                `remove_variable` drops one.
+            NetCDFBase.variables.add: Writes a new variable; `variables.set` replaces one and
+                `variables.remove` drops one.
         """
         return self.variables[name]
 
@@ -5292,7 +5292,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             NetCDFBase.variable_names: The list this yields from.
-            NetCDFBase.dims: The dimensions, which iteration deliberately skips.
+            NetCDFBase.dimension_sizes: The dimensions, which iteration deliberately skips.
         """
         return iter(self.variables)
 
@@ -5458,8 +5458,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """All data variables as a lazy dict of `{name: subset}`.
 
         Variables are loaded on first access per key, not all at once.
-        Cached after loading; invalidated by `add_variable` /
-        `remove_variable` / `set_variable`.
+        Cached after loading; invalidated by `variables.add` /
+        `variables.remove` / `variables.set`.
 
         Each entry is whatever `get_variable` returns for that name: a `NetCDFBase`
         subset for a raster variable, a `LabeledArray` for one with no raster
@@ -5567,7 +5567,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     # a `Variable` subset (band_count > 0) passes the guard and delegates unchanged. The structural
     # fix (make `NetCDF` *compose* a spatial-template `Dataset`) is a larger follow-up.
     def stats(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.stats`."""
+        """NetCDF-guarded facade for `Dataset.analysis.stats`."""
         self._check_not_container("stats")
         return self.analysis.stats(*args, **kwargs)
 
@@ -5592,7 +5592,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             variables: Which variables to summarise, in output-row order. `None` (the default)
-                takes every variable in :attr:`data_vars`. An unknown name raises `KeyError`.
+                takes every variable in :attr:`variables`. An unknown name raises `KeyError`.
             metrics: Which statistics to report, in column order. Defaults to
                 `("count", "min", "max", "mean", "std")`; `median` / `var` / `sum` / `prod` are
                 available too.
@@ -5605,7 +5605,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             statistics and a `count` of 0.
 
         Raises:
-            KeyError: A requested variable is not in :attr:`data_vars`.
+            KeyError: A requested variable is not in :attr:`variables`.
             TypeError: A requested variable is non-numeric.
             ValueError: An unknown metric.
 
@@ -5642,37 +5642,37 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return variable_summary(arrays, metrics=metrics, skipna=skipna, ddof=ddof)
 
     def slope(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.slope`."""
+        """NetCDF-guarded facade for `Dataset.terrain.slope`."""
         self._check_not_container("slope")
         return self.terrain.slope(*args, **kwargs)
 
     def hillshade(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.hillshade`."""
+        """NetCDF-guarded facade for `Dataset.terrain.hillshade`."""
         self._check_not_container("hillshade")
         return self.terrain.hillshade(*args, **kwargs)
 
     def write_array(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.write_array`."""
+        """NetCDF-guarded facade for `Dataset.io.write_array`."""
         self._check_not_container("write_array")
         return self.io.write_array(*args, **kwargs)
 
     def to_cog(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.to_cog`."""
+        """NetCDF-guarded facade for `Dataset.cog.to_cog`."""
         self._check_not_container("to_cog")
         return self.cog.to_cog(*args, **kwargs)
 
     def to_geodataframe(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.to_geodataframe`."""
+        """NetCDF-guarded facade for `Dataset.vector.to_geodataframe`."""
         self._check_not_container("to_geodataframe")
         return self.vector.to_geodataframe(*args, **kwargs)
 
     def zonal_stats(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.zonal_stats`."""
+        """NetCDF-guarded facade for `Dataset.analysis.zonal_stats`."""
         self._check_not_container("zonal_stats")
         return self.analysis.zonal_stats(*args, **kwargs)
 
     def sample(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.sample`."""
+        """NetCDF-guarded facade for `Dataset.analysis.sample`."""
         self._check_not_container("sample")
         return self.analysis.sample(*args, **kwargs)
 
@@ -5682,7 +5682,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return self.analysis.extract_series(*args, **kwargs)
 
     def to_xyz(self, *args, **kwargs):  # type: ignore[override]
-        """NetCDF-guarded facade for `Dataset.to_xyz`."""
+        """NetCDF-guarded facade for `Dataset.io.to_xyz`."""
         self._check_not_container("to_xyz")
         return self.io.to_xyz(*args, **kwargs)
 
@@ -5761,7 +5761,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             plot: One frame, or the same animation via `animate=`.
-            MeshDataset.animate: The unstructured counterpart.
+            MeshDataset.glyph.animate: The unstructured counterpart.
         """
         return self.glyph.animate(
             variable=variable,
@@ -6484,7 +6484,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 (default; floor/ceil so every overlapping pixel is kept)
                 or `"nearest"` (round each edge to the closest pixel
                 boundary, the tightest window). Forwarded verbatim to
-                `Dataset.read_array`; ignored on the lazy path and for
+                `Dataset.io.read_array`; ignored on the lazy path and for
                 pixel windows. Any other value raises `ValueError`.
             squeeze (keyword-only): How the non-spatial (band) dimensions
                 shape the result, making the eager and lazy paths
@@ -6838,7 +6838,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 "read_array(bbox=…) requires an explicit `epsg=` when the "
                 "NetCDFBase has no CRS at all — a bbox without a CRS is ambiguous"
             )
-        # The bbox -> FeatureCollection build is shared with Dataset.read_array via
+        # The bbox -> FeatureCollection build is shared with Dataset.io.read_array via
         # the injected, already-resolved CRS.
         return resolve_read_window(window, bbox, crs=crs)
 
@@ -6846,7 +6846,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def scale(self) -> list[float]:
         """Per-band factor a read applies -- the variable's own `_scale` when it has one.
 
-        `Dataset.scale` reports each GDAL band's slot. A `NetCDFBase` variable can also carry
+        `Dataset.bands.scale` reports each GDAL band's slot. A `NetCDFBase` variable can also carry
         its recipe in Python (`_scale` / `_offset`), which a read applies ahead of the
         band's, and `sel()` builds exactly that: a band declaring nothing with the recipe
         held only on the variable. Reporting the band there said `[1.0]` while every
@@ -6944,7 +6944,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         applied to them a second time. `100 -> 2.5 -> 1.525`, the exact double
         application this module is otherwise careful to rule out.
 
-        Called by `Analysis.apply` and `Analysis.fill` right after their
+        Called by `Analysis.apply` and `Analysis.fill_domain` right after their
         `_update_inplace`. The raster swapped in declares no packing on its band, so
         once the pair is gone `_effective_packing` falls back to that band and finds
         nothing to apply.
@@ -7131,10 +7131,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Some operations on a variable subset build their result as a plain `Dataset` — a
         crop, the `sel` / `isel` cut — and this helper re-wraps it as a `Variable`. Others
-        (`to_crs`, `resample`, `warped_view`) already return this class, and that object is
-        labelled in place and returned. Either way the variable-specific attributes are
-        copied over so that methods like `sel()`, `read_array(unpack=True)`, and further
-        spatial operations continue to work with consistent return types.
+        (`to_crs`, `resample`) already return this class, and that object is labelled in place
+        and returned. Either way the variable-specific attributes are copied over so that
+        methods like `sel()`, `read_array(unpack=True)`, and further spatial operations
+        continue to work with consistent return types.
 
         The canonical multi-band-dim fields (`_band_dim_names`,
         `_band_dim_values_map`, `_band_dim_sizes`) are propagated, and the
@@ -7605,11 +7605,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _carry_aux_variables(
         self, result: NetCDFBase, aux_vars: list[str], operation: str
     ) -> None:
-        """Copy non-spatial auxiliary variables into ``result`` unchanged.
+        """Copy non-spatial auxiliary variables into `result` unchanged.
 
         They can't be cropped/reprojected/reduced through the raster path but must
         survive the op, so each is copied verbatim (dims / values / attrs) via
-        :meth:`add_variable`. Best-effort: a copy failure for one variable warns
+        `variables.add`. Best-effort: a copy failure for one variable warns
         rather than failing the whole operation.
 
         The coordinate arrays those auxiliaries are indexed by are carried by
@@ -7622,12 +7622,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             operation: Operation name, for the warning message.
 
         Returns:
-            None: ``result`` is mutated in place — each carried variable is
+            None: `result` is mutated in place — each carried variable is
             added to it. A copy failure for one variable emits a
             :class:`UserWarning` naming that variable and continues.
 
         Examples:
-            - Carry an ERA5 cube's 1-D ``number`` auxiliary into a freshly
+            - Carry an ERA5 cube's 1-D `number` auxiliary into a freshly
               cropped result so it survives the op (requires an open store):
                 ```python
                 >>> cropped = nc._apply_to_all_variables("crop", {"mask": mask})  # doctest: +SKIP
@@ -8835,7 +8835,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Facade — :meth:`Interop.to_dataframe <pyramids.netcdf.engines.interop.Interop.to_dataframe>`.
 
         A cube tabulates by variable/`dropna`, deliberately unlike the raster
-        `Dataset.to_dataframe(*, bands=…)` it overrides — hence `type: ignore[override]`,
+        `Dataset.io.to_dataframe(*, bands=…)` it overrides — hence `type: ignore[override]`,
         matching `read_array` and the other intentionally-divergent NetCDFBase facades.
         """
         return self.interop.to_dataframe(variables=variables, dropna=dropna)
@@ -9133,9 +9133,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Only a variable that still reads as its store is streamed (`_reads_as_its_store`): the
         chunked read rebuilds the store's variable from the parent file, so anything derived from it
-        — a `sel` / `isel` cut, a crop, `to_crs`, `resample`, `warped_view`, an operator result, an
-        in-place `apply` / `fill` / `change_no_data_value` — is read eagerly from its own raster
-        instead.
+        — a `sel` / `isel` cut, a crop, `to_crs`, `resample`, an operator result, an
+        in-place `apply` / `fill_domain` / `change_no_data_value` — is read eagerly from its own
+        raster instead.
 
         Args:
             var: The variable to read.
@@ -9171,8 +9171,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         while it still holds that very object:
 
         - every derivation returns a new object with no record — a `sel` / `isel` cut, `to_crs`,
-          `warped_view`, `resample`, a crop, an operator result;
-        - an in-place `apply`, `fill` or `change_no_data_value` swaps a new raster in through
+          `resample`, a crop, an operator result;
+        - an in-place `apply`, `fill_domain` or `change_no_data_value` swaps a new raster in through
           `_update_inplace`, and `_replace_raster` swaps one in directly; both drop the record
           (it becomes `None`). The `epsg` setter hands `_update_inplace` the same raster, so the
           record is kept and still matches;
@@ -9554,7 +9554,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         On a **root MDIM container** this reprojects every variable
         and returns a new container. On a **variable subset** it
-        delegates to `Dataset.to_crs()` and wraps the result as
+        delegates to `Dataset.spatial.to_crs()` and wraps the result as
         `NetCDFBase` to preserve variable metadata.
 
         Args:
@@ -9578,8 +9578,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 variables, so it need not equal the rectangle passed.
             multithread: Pass GDAL's warper a thread pool. Defaults to False. Consulted only on
                 the default (lazy, VRT-backed) path; `maintain_alignment=True` does not warp, so
-                it is accepted and has no effect there. `multithread=True` is what the removed
-                `warped_view` pinned.
+                it is accepted and has no effect there.
 
         Returns:
             NetCDFBase: Reprojected container or variable subset.
@@ -9716,7 +9715,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if mem is None:
             # Both copies failed (a full-image allocation, so essentially only on OOM or a broken
             # source). Say so here: the view is left in place, and the callers that do not check
-            # `_md_view_materialized` -- to_crs, warped_view, resample, the COG writer -- would
+            # `_md_view_materialized` -- to_crs, resample, the COG writer -- would
             # otherwise surface GDAL's opaque "arrayStartIdx[...] >= <dim>" from a windowed read of
             # a reversed view.
             warnings.warn(
@@ -9915,8 +9914,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if rg is None or var is None or spatial is None or not flips_known:
             return None
         # Reading from the MDArray is only equivalent while the wrapper's raster still *is* that
-        # variable. An in-place mutation (`apply(inplace=True)`, `fill`, `add_band`) swaps in a
-        # raster of the same size holding different values while keeping the multidim references,
+        # variable. An in-place mutation (`apply(inplace=True)`, `fill_domain`, `add_band`) swaps
+        # in a raster of the same size holding different values while keeping the multidim references,
         # so every size and shape check still passes and the window would silently return the
         # pre-mutation data (#1071 review).
         if getattr(self, "_raster_diverged_from_source", False):
@@ -10228,7 +10227,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         On a **root MDIM container** this resamples every variable
         and returns a new container. On a **variable subset** it
-        delegates to `Dataset.resample()` and wraps the result as
+        delegates to `Dataset.spatial.resample()` and wraps the result as
         `NetCDFBase` to preserve variable metadata.
 
         Args:
@@ -11138,22 +11137,22 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         }
 
     def get_time_values(self, var_name: str = "time") -> np.typing.NDArray | None:
-        """Raw (undecoded) values of the time coordinate, or ``None`` if absent.
+        """Raw (undecoded) values of the time coordinate, or `None` if absent.
 
-        Use this when :meth:`get_time_variable` returns ``None`` because the
-        store's CF ``units`` are not parseable — some cloud Zarr stores do not
-        surface ``units`` through GDAL, so dates can't be decoded. The raw
-        offsets, together with the dimension's ``calendar`` / ``units`` attributes
-        (``meta_data.get_dimension(var_name).attrs``) and :attr:`dimension_sizes`,
-        let a caller map a date window to integer indices for :meth:`subset` and
+        Use this when :meth:`get_time_variable` returns `None` because the
+        store's CF `units` are not parseable — some cloud Zarr stores do not
+        surface `units` through GDAL, so dates can't be decoded. The raw
+        offsets, together with the dimension's `calendar` / `units` attributes
+        (`metadata.get_dimension(var_name).attrs`) and :attr:`dimension_sizes`,
+        let a caller map a date window to integer indices for :meth:`selection.subset` and
         detect out-of-range — instead of hard-coding an unverifiable schedule.
 
         Args:
             var_name: Name of the time coordinate / dimension. Defaults to
-                ``"time"``.
+                `"time"`.
 
         Returns:
-            numpy.ndarray or None: The raw coordinate values, or ``None`` when
+            numpy.ndarray or None: The raw coordinate values, or `None` when
             the store has no such dimension. On a variable subset the values are
             that view's own — a time-subsetted cube reports the steps it kept, not
             the source file's whole axis.
@@ -11775,8 +11774,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         different questions and only this one is an enumeration.
 
         The classification is consulted on *every* call, not only when
-        `meta_data` happens to be cached already. Preferring it conditionally
-        made the answer depend on whether anything had read `meta_data` first --
+        `metadata` happens to be cached already. Preferring it conditionally
+        made the answer depend on whether anything had read `metadata` first --
         and `__str__` reads it, so merely printing or logging a container
         changed which variables the object reported.
 
@@ -11796,7 +11795,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 -- so every readability check opened every MDArray in the store
                 twice, and :meth:`get_variable` makes one such check per call,
                 which put the second walk inside the fan-out's per-variable
-                loop. Passing it in removes the second walk. ``None`` (the
+                loop. Passing it in removes the second walk. `None` (the
                 default) walks here, which is what :attr:`variable_names` does.
                 Ignored in classic mode, which has no MDIM group to walk.
 
@@ -13339,7 +13338,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> Dataset:
         """Combine two rasters cell by cell, keeping the operands' band dimensions.
 
-        Delegates to `Dataset.combine`. Its engine, `_Analysis._combine`, checks the band
+        Delegates to `Dataset.analysis.combine`. Its engine, `_Analysis._combine`, checks the band
         layouts through `_combine_layout_source` once the grids and band counts are known to
         agree and before any pixel is read, then labels the result with the band dimensions —
         names, sizes and coordinates — through `_label_combined`, so a combined
@@ -13422,8 +13421,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 and band counts agree, and their dimension names or sizes differ. Differing
                 coordinate values are not refused. Operands whose band counts differ skip the
                 check — a single band against *n* broadcasts, and any other pair is refused by
-                `Dataset.combine` with its own message.
-            AlignmentError: The operands do not share a grid, raised by `Dataset.combine`.
+                `Dataset.analysis.combine` with its own message.
+            AlignmentError: The operands do not share a grid, raised by `Dataset.analysis.combine`.
                 A grid mismatch is reported as this whether or not the band layouts also
                 disagree, since the layouts are only compared on a shared grid.
 
@@ -13661,7 +13660,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Raises:
             ValueError: Both operands carry band dimensions, share a grid and a band count,
                 and their dimension names or sizes differ. With differing grids or band counts
-                the check is skipped, so `Dataset.combine` reports that more basic mismatch
+                the check is skipped, so `Dataset.analysis.combine` reports that more basic mismatch
                 with its own error.
         """
         theirs = (
@@ -13966,7 +13965,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         For `.nc` / `.nc4` files the full multidimensional structure
         (groups, dimensions, variables, attributes) is preserved via
         `CreateCopy` with the netCDF driver. For other extensions
-        (e.g. `.tif`), the parent `Dataset.to_file` is used — but only
+        (e.g. `.tif`), the parent `Dataset.io.to_file` is used — but only
         on variable subsets, not on root MDIM containers.
 
         Args:

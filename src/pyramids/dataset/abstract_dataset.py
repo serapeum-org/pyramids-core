@@ -661,15 +661,14 @@ class RasterBase(ABC):
     @property
     @abstractmethod
     def total_bounds(self) -> np.typing.NDArray:
-        """Bounding box ``[minx, miny, maxx, maxy]`` as a NumPy array.
+        """Bounding box `[minx, miny, maxx, maxy]` as a NumPy array.
 
-        The canonical bounding box, matching ``GeoDataFrame.total_bounds`` and
+        The canonical bounding box, matching `GeoDataFrame.total_bounds` and
         :class:`pyramids.feature.FeatureCollection` so both satisfy the
-        :class:`pyramids.base.protocols.SpatialObject` protocol. The deprecated
-        :attr:`bbox` returns the same box as a plain ``list``.
+        :class:`pyramids.base.protocols.SpatialObject` protocol.
 
         Returns:
-            numpy.ndarray: The box ``[minx, miny, maxx, maxy]``, normalised
+            numpy.ndarray: The box `[minx, miny, maxx, maxy]`, normalised
             min-before-max on each axis regardless of grid orientation.
         """
         pass  # pragma: no cover
@@ -768,13 +767,11 @@ class RasterBase(ABC):
     def metadata(self):
         """Dataset-level GDAL metadata from the default domain.
 
-        The canonical spelling of this accessor; the old ``meta_data`` name is kept
-        on :class:`~pyramids.dataset.Dataset` / :class:`~pyramids.netcdf.NetCDFBase` as a
-        deprecated alias. Read a non-default domain with :meth:`get_metadata`, and
-        list the domains that exist with :attr:`metadata_domains`.
+        Read a non-default domain with :meth:`get_metadata`, and list the domains that
+        exist with :attr:`metadata_domains`.
 
         Returns:
-            dict[str, str]: The default-domain ``KEY=VALUE`` tags, ``{}`` when none
+            dict[str, str]: The default-domain `KEY=VALUE` tags, `{}` when none
             are set.
 
         See Also:

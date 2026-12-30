@@ -237,7 +237,7 @@ def _cmd_set_rpcs(args: argparse.Namespace) -> int:
 
     Raises:
         ValueError: `--rpc-json` is not a JSON object, or required RPC keys are
-            missing (`Dataset.set_rpcs` lists them).
+            missing (`Dataset.georef.set_rpcs` lists them).
     """
     _refuse_existing(args.output, args.overwrite)
     with open(args.rpc_json, encoding="utf-8") as handle:

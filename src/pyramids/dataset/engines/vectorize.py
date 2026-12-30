@@ -1845,7 +1845,7 @@ class _Vector(_Engine["Dataset"]):
                 `.png` -> PNG, `.jpg` -> JPEG, `.nc` -> netCDF, …), which is what makes the format
                 conversion listed above reachable. `gdal.Translate` writes by copy, so a
                 write-by-copy-only format such as PNG or JPEG is accepted here even though the
-                `Create`-based constructors (`Dataset.from_array`, `Dataset.create_empty`) refuse it.
+                `Create`-based constructors (`Dataset.from_array`, `Dataset.create`) refuse it.
             **kwargs:
                 Options forwarded to :func:`gdal.TranslateOptions`:
                 unscale:
@@ -2219,10 +2219,11 @@ class _Vector(_Engine["Dataset"]):
         """Group all the connected values between two bounds.
 
         This is connected-component **region grouping** — a flood-fill of the cells whose value falls
-        within ``[lower_bound, upper_bound]`` — **not** unsupervised pixel k-means: there are no
-        ``n_clusters`` / ``bands`` / ``seed`` parameters, and the output is a label raster of the
+        within `[lower_bound, upper_bound]` — **not** unsupervised pixel k-means: there are no
+        `n_clusters` / `bands` / `seed` parameters, and the output is a label raster of the
         contiguous regions, not cluster centroids. For pixel-wise k-means classification, run
-        ``sklearn.cluster.KMeans`` over :meth:`read_array` and wrap the labels with :meth:`dataset_like`.
+        `sklearn.cluster.KMeans` over :meth:`Dataset.io.read_array` and wrap the labels with
+        :meth:`Dataset.dataset_like`.
 
         Args:
             lower_bound (Number):
