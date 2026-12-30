@@ -244,7 +244,9 @@ class TestRefusals:
             answer a different interpolation than the one that was asked for.
         """
         variable = _variable(GAPPED, EVEN)
-        variable._band_dim_values_map["time"] = ["a", "b", "c", "d"]
+        variable._band_axes = variable._band_axes.labelled(
+            {"time": ["a", "b", "c", "d"]}
+        )
         with pytest.raises(
             ValueError, match="cannot measure distance along 'time'"
         ) as raised:

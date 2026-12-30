@@ -248,7 +248,9 @@ class TestIdxExtremum:
     def test_a_text_coordinate_is_refused(self):
         """Text stamps cannot be answered as a band, so they are refused."""
         variable = _container().get_variable("v")
-        variable._band_dim_values_map["time"] = ["a", "b", "c", "d"]
+        variable._band_axes = variable._band_axes.labelled(
+            {"time": ["a", "b", "c", "d"]}
+        )
         with pytest.raises(ValueError, match="numeric coordinate"):
             variable.idxmax("time")
 

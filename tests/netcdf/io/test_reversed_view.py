@@ -8,10 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pytest
 from osgeo import gdal
+from shapely.geometry import Point
 
+from pyramids.dataset import Window
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -23,10 +26,16 @@ STEPS, ROWS, COLUMNS = 3, 20, 24
 REVERSED = [("lat",), ("lon",), ("lat", "lon")]
 
 
-def _write(path: Path, reversed_axes: tuple[str, ...], chunks: str | None) -> Path:
+def _write(
+    path: Path,
+    reversed_axes: tuple[str, ...],
+    chunks: str | None,
+    no_data: float | None = None,
+) -> Path:
     """`v` on `(t, lat, lon)`, the same values on the map however the axes run in the file.
 
-    A chunked one declares a no-data value, which no cell has. The other declares none.
+    A chunked one declares a no-data value, which no cell has. The other declares none, unless
+    `no_data` gives one.
     """
     store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = store.GetRootGroup()
@@ -49,8 +58,8 @@ def _write(path: Path, reversed_axes: tuple[str, ...], chunks: str | None) -> Pa
         array.Write(np.ascontiguousarray(axis))
     options = [f"BLOCKSIZE={chunks}"] if chunks else []
     array = root.CreateMDArray("v", list(dims.values()), number, options)
-    if chunks:
-        array.SetNoDataValueDouble(-999)
+    if chunks or no_data is not None:
+        array.SetNoDataValueDouble(-999 if no_data is None else no_data)
     array.Write(np.ascontiguousarray(values))
     return path
 
@@ -201,6 +210,79 @@ def test_proximity_is_that_of_the_band_as_drawn(variable, as_drawn, options):
     assert not variable._md_view_materialized, "the other bands were copied too"
 
 
+POINTS = gpd.GeoDataFrame(
+    geometry=[Point(31.1, 11.1), Point(40.2, 18.3), Point(33.3, 15.2), Point(50, 50)],
+    crs=4326,
+)
+WINDOWS = [
+    Window(1, 2, 5, 3),
+    Window(0, 0, COLUMNS, ROWS),
+    Window(17, 13, 7, 7),
+    Window(23, 19, 1, 1),
+    Window(8, 8, 8, 8),
+]
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda v: [v.analysis.read_masks(2, window=window) for window in WINDOWS],
+        lambda v: [v.analysis.read_masks(window=window) for window in WINDOWS],
+        lambda v: [v.analysis.sample(POINTS)],
+        lambda v: [v.analysis.sample(POINTS.iloc[[n]]) for n in range(len(POINTS))],
+        lambda v: list(v.io.get_tile(7)),
+        lambda v: list(v.io.get_tile(COLUMNS)),
+        lambda v: [v.cog.point(x, y) for x, y in ((33.1, 12.1), (41.3, 19.4))],
+    ],
+    ids="mask masks points point tiles tile cell".split(),
+)
+@pytest.mark.parametrize("chunks", [None, "1,8,8", "1,20,24", "3,7,9"])
+def test_a_part_of_a_band_is_that_of_the_band_as_drawn(
+    tmp_path, reversed_axes, chunks, read
+):
+    """GDAL could not read some parts through the reversed view: `arrayStartIdx[1] = 4 >= 3`."""
+    drawn = _write(tmp_path / "drawn.nc", (), "1,8,8", no_data=2)
+    path = _write(tmp_path / "reversed.nc", reversed_axes, chunks, no_data=2)
+    variable = NetCDF.read_file(path).get_variable("v")
+    parts = read(variable)
+    expected = read(NetCDF.read_file(drawn).get_variable("v"))
+    assert len(parts) == len(expected)
+    for part, other in zip(parts, expected):
+        np.testing.assert_array_equal(part, other)
+    assert not variable._md_view_materialized, "the variable was copied into memory"
+
+
+def test_the_tiles_of_a_variable_with_one_band(tmp_path, reversed_axes):
+    """A tile of a raster with one band has no band axis."""
+    tiles = []
+    for axes in (reversed_axes, ()):
+        path = tmp_path / f"{len(axes)}.nc"
+        store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        root = store.GetRootGroup()
+        number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        values = np.arange(48.0).reshape(6, 8)
+        dims = []
+        for name, unit, stop in (
+            ("lat", "degrees_north", 6),
+            ("lon", "degrees_east", 8),
+        ):
+            axis = np.arange(stop, dtype="float64")
+            # Rows run from north to south on the map, and columns from west to east.
+            flip = (name == "lat") != (name in axes)
+            dims.append(root.CreateDimension(name, None, None, stop))
+            array = root.CreateMDArray(name, [dims[-1]], number)
+            array.SetUnit(unit)
+            array.Write(np.ascontiguousarray(axis[::-1] if flip else axis))
+            if name in axes:
+                values = np.flip(values, len(dims) - 1)
+        root.CreateMDArray("v", dims, number).Write(np.ascontiguousarray(values))
+        del array, dims, root, store
+        tiles.append(list(NetCDF.read_file(path).get_variable("v").io.get_tile(4)))
+    assert [tile.shape for tile in tiles[0]] == [(4, 4), (4, 4), (2, 4), (2, 4)]
+    for tile, drawn in zip(*tiles, strict=True):
+        np.testing.assert_array_equal(tile, drawn)
+
+
 def test_the_file_is_opened_once_and_no_other_view_of_it_is_built(
     tmp_path, monkeypatch
 ):
@@ -281,4 +363,6 @@ def test_the_view_serves_when_the_array_does_not(tmp_path, monkeypatch, why):
 
         monkeypatch.setattr(gdal.MDArray, "ReadAsArray", refusing)
     assert variable._stored_plane(0) is None
+    part = variable._part_reader(0)(0, 0, COLUMNS, ROWS)
+    np.testing.assert_array_equal(part, expected[0])
     np.testing.assert_array_equal(variable.read_array(), expected)

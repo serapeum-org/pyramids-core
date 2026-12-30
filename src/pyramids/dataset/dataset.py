@@ -24,6 +24,7 @@ from osgeo import gdal
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES, X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._band_axes import BandAxes
 from pyramids.base._bbox import Bbox
 from pyramids.base._color_interp import (
     RGB_CHANNEL_INTERPS,
@@ -1026,12 +1027,12 @@ class Dataset(RasterBase):
     no reference cycle to delay the release of the GDAL handle.
     """
 
-    # Instance attributes assigned outside ``__init__`` — lazily by the io
-    # engine (``_backend``), by warp/georef operations (``_warp_source``),
-    # by the bytes/VSI round-trip (``_vsimem_path``), or on the base
-    # ``Dataset`` that ``NetCDFBase`` produces for a flattened band axis (the
-    # ``_band_dim_*`` / ``_variable_attrs`` group, also initialised in
-    # ``NetCDFBase.__init__``). Declared here so the checker knows the surface;
+    # Instance attributes assigned outside `__init__` — lazily by the io
+    # engine (`_backend`), by warp/georef operations (`_warp_source`),
+    # by the bytes/VSI round-trip (`_vsimem_path`), or on the base
+    # `Dataset` that `NetCDFBase` produces for a flattened band axis
+    # (`_band_axes` / `_variable_attrs`, also initialised in
+    # `NetCDFBase.__init__`). Declared here so the checker knows the surface;
     # the runtime values are set where each is produced.
     _backend: str
     # Strong reference to the *source GDAL raster* a warped VRT reads through, kept
@@ -1040,11 +1041,7 @@ class Dataset(RasterBase):
     # `NetCDFBase.warped_view` carries this across when it re-wraps a view.
     _warp_source: gdal.Dataset | None
     _vsimem_path: str
-    _band_dim_name: str | None
-    _band_dim_values: list[Any] | None
-    _band_dim_names: tuple[str, ...]
-    _band_dim_values_map: dict[str, list[Any] | None]
-    _band_dim_sizes: tuple[int, ...]
+    _band_axes: BandAxes
     _variable_attrs: dict[str, Any]
 
     def __init__(

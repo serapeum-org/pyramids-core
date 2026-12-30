@@ -263,7 +263,7 @@ def require_same_steps(
 ) -> None:
     """Refuse to give one of two axes that share a dimension other steps than the second has.
 
-    An operation along `dim` changes the first axis of that name. A variable holds one list of
+    An operation along `dim` changes the first axis of that name. A file holds one list of
     coordinates per name, so the new ones would stand for the second axis too, and its cells would
     be saved under the wrong ones. A cut is let through: the two axes then differ in length, which
     is refused when a container is built.
@@ -271,8 +271,8 @@ def require_same_steps(
     Args:
         names: The band dimensions of the result.
         dim: The dimension the operation ran along.
-        before: Its steps, as positions or as coordinates.
-        after: The steps that the first axis has now.
+        before: The positions of its steps.
+        after: The positions of those that the first axis has now.
 
     Raises:
         ValueError: `dim` names two axes, and the first has as many steps as before but others.
@@ -280,39 +280,6 @@ def require_same_steps(
     if list(names).count(dim) > 1 and len(before) == len(after):
         if list(before) != list(after):
             raise one_name_for_two(dim)
-
-
-def copy_band_values_map(
-    values_map: dict[str, list[Any] | None],
-) -> dict[str, list[Any] | None]:
-    """Copy a band-dimension coordinate map together with the lists inside it.
-
-    A derived variable (an operator result, a selection, a reprojection) starts from its
-    operand's map. `dict(values_map)` copies only the outer map, so both objects would share
-    each dimension's list and an in-place edit of one's stamps would rewrite the other's.
-
-    Args:
-        values_map: `{dimension: coordinate values or None}`.
-
-    Returns:
-        dict[str, list[Any] | None]: A copy whose lists are new lists; `None` stays `None`.
-
-    Examples:
-        - The copy's lists are independent of the original's:
-            ```python
-            >>> from pyramids.netcdf._mdim import copy_band_values_map
-            >>> original = {"time": [0.0, 6.0], "bottom_top": None}
-            >>> copied = copy_band_values_map(original)
-            >>> copied["time"].append(12.0)
-            >>> original["time"], copied["bottom_top"]
-            ([0.0, 6.0], None)
-
-            ```
-    """
-    return {
-        name: None if values is None else list(values)
-        for name, values in values_map.items()
-    }
 
 
 def scalar_no_data(no_data_value: Any) -> Any:

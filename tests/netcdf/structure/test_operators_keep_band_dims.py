@@ -22,7 +22,6 @@ from osgeo import gdal
 from pyramids.base._errors import AlignmentError
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf._mdim import copy_band_values_map
 from pyramids.netcdf.engines.variables import _create_multi_band_dims
 from pyramids.netcdf.netcdf import NetCDFBase
 
@@ -298,7 +297,7 @@ class TestEveryOperatorKeepsTheBandDimensions:
         """Editing a result's coordinate map leaves the operand's untouched."""
         result = cube * 2
         assert result._band_dim_values_map["time"] == TIMES
-        result._band_dim_values_map["time"] = None
+        result._band_axes = result._band_axes.labelled({"time": None})
         assert cube._band_dim_values_map["time"] == TIMES
 
     def test_a_dimensionless_raster_operand_leaves_the_labels_on(self, cube):
@@ -458,7 +457,7 @@ class TestASingleBandOperandBroadcasts:
             a single stamp for four planes.
         """
         cube = _variable([("time", TIMES)])
-        cube._band_dim_values_map["time"] = None
+        cube._band_axes = cube._band_axes.labelled({"time": None})
         single = _variable([("time", [99.0])], name="mask")
 
         result = cube + single
@@ -743,7 +742,7 @@ class TestHowTheLayoutsAreCompared:
         """
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         bare = labelled * 1
-        bare._band_dim_values_map["time"] = None
+        bare._band_axes = bare._band_axes.labelled({"time": None})
         left, right = (bare, labelled) if side == "left" else (labelled, bare)
         result = left + right
         assert result._band_dim_values_map["time"] == TIMES, (
@@ -870,9 +869,11 @@ class TestHowTheLayoutsAreCompared:
         same = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         other = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         stamps = ["00:00", "06:00", "12:00", "18:00"]
-        left._band_dim_values_map["time"] = list(stamps)
-        same._band_dim_values_map["time"] = list(stamps)
-        other._band_dim_values_map["time"] = ["00:00", "06:00", "12:00", "19:00"]
+        left._band_axes = left._band_axes.labelled({"time": list(stamps)})
+        same._band_axes = same._band_axes.labelled({"time": list(stamps)})
+        other._band_axes = other._band_axes.labelled(
+            {"time": ["00:00", "06:00", "12:00", "19:00"]}
+        )
         assert NetCDFBase._disagreeing_coordinates(left, same) == []
         assert NetCDFBase._disagreeing_coordinates(left, other) == ["time"]
 
@@ -1364,7 +1365,7 @@ class TestTimeUnitsDecideAgreement:
         left = self._with_units(
             [("time", TIMES), ("pressure_level", LEVELS)], "hours since 2000-01-01"
         )
-        left._band_dim_values_map["time"] = None
+        left._band_axes = left._band_axes.labelled({"time": None})
         right = self._with_units(
             [("time", [24.0, 30.0, 36.0, 42.0]), ("pressure_level", LEVELS)],
             "days since 1990-01-01",
@@ -1430,7 +1431,9 @@ def _time_level(
         NetCDFBase: The variable.
     """
     variable = _variable([("time", TIMES), ("pressure_level", LEVELS)])
-    variable._band_dim_values_map["time"] = None if stamps is None else list(stamps)
+    variable._band_axes = variable._band_axes.labelled(
+        {"time": None if stamps is None else list(stamps)}
+    )
     variable._band_dim_time_attrs = {} if units is None else {"time": units}
     return variable
 
@@ -1706,7 +1709,7 @@ class TestLabelCombined:
             tmp_path: pytest temp directory.
         """
         source = self._labelled()
-        source._band_dim_values_map["pressure_level"] = None
+        source._band_axes = source._band_axes.labelled({"pressure_level": None})
         partner = _time_level([24.0, 30.0, 36.0, 42.0], HOURS_2000)
         target = _label_less_twin(tmp_path)
         source._label_combined(target, (source, ["time"], partner))
@@ -1881,7 +1884,7 @@ class TestFillBandLabel:
     def test_only_the_named_dimension_is_filled(self):
         """Filling `time` leaves the result's coordinate-less `pressure_level` as it is."""
         result = _time_level(None)
-        result._band_dim_values_map["pressure_level"] = None
+        result._band_axes = result._band_axes.labelled({"pressure_level": None})
         partner = _time_level(TIMES, HOURS_2000)
         NetCDFBase._fill_band_label(result, partner, "time", {"time": HOURS_2000})
         assert result._band_dim_values_map == {
@@ -2041,44 +2044,6 @@ class TestBandLayoutSource:
         source, disagreeing = left._band_layout_source(right())
         assert source is left, source
         assert disagreeing == [], disagreeing
-
-
-class TestCopyBandValuesMap:
-    """`copy_band_values_map` copies the map and every coordinate list inside it."""
-
-    def test_each_list_is_a_new_list_holding_the_same_values(self):
-        """The copy equals the original, and neither the map nor any list is shared."""
-        original = {"time": [0.0, 6.0], "pressure_level": [1000.0, 850.0]}
-        copied = copy_band_values_map(original)
-        assert copied == original, copied
-        assert copied is not original
-        shared = [name for name in original if copied[name] is original[name]]
-        assert shared == [], f"lists shared with the original: {shared}"
-
-    def test_none_stays_none_and_an_empty_list_stays_a_list(self):
-        """A coordinate-less dimension stays `None`; an empty coordinate list is not mistaken for one."""
-        original: dict = {"time": None, "step": []}
-        copied = copy_band_values_map(original)
-        assert copied == {"time": None, "step": []}, copied
-        assert copied["step"] is not original["step"]
-
-    def test_a_tuple_comes_back_as_a_list(self):
-        """Tuple coordinates are copied into a list, so the copy can be edited in place."""
-        copied = copy_band_values_map({"time": (0.0, 6.0)})
-        assert copied["time"] == [0.0, 6.0], copied
-        assert isinstance(copied["time"], list), type(copied["time"])
-
-    def test_the_dimension_order_is_kept(self):
-        """The copy lists its dimensions in the original's order."""
-        copied = copy_band_values_map({"z": [1], "a": None, "m": [2, 3]})
-        assert list(copied) == ["z", "a", "m"], list(copied)
-
-    def test_an_empty_map_copies_to_a_new_empty_map(self):
-        """A variable with no band dimensions copies to its own empty map."""
-        original: dict = {}
-        copied = copy_band_values_map(original)
-        assert copied == {}, copied
-        assert copied is not original, "the copy should be a new map"
 
 
 class TestACoordinatelessDimensionIsWrittenWithoutStamps:

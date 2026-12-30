@@ -765,6 +765,93 @@ class TestDimensionsIndexAdditionalEdgeCases:
         assert idx["x.y-1_2"].values == [1, 2]
 
 
+class TestPartialAndMalformedKeys:
+    """What `from_metadata` makes of keys and values that are not complete (#2116)."""
+
+    @pytest.mark.parametrize("prefix", ["NETCDF_DIM_", "CUSTOM_DIM_", "", "a.b*"])
+    @pytest.mark.parametrize(
+        "metadata, expected",
+        [
+            pytest.param({}, {}, id="nothing"),
+            pytest.param(
+                {"time": "{7}"},
+                {"time": (None, None, None, {"_root": "{7}"})},
+                id="a key without a suffix",
+            ),
+            pytest.param(
+                {"time_def": "{2,6}"},
+                {"time_def": (None, None, None, {"_root": "{2,6}"})},
+                id="a suffix in lower case is a part of the name",
+            ),
+            pytest.param(
+                {"time_DEF": "{a,b}", "time_VALUES": "{jan,1.5,2}"},
+                {
+                    "time": (
+                        3,
+                        ["jan", 1.5, 2],
+                        None,
+                        {"DEF": "{a,b}", "VALUES": "{jan,1.5,2}"},
+                    )
+                },
+                id="a definition that is not a number",
+            ),
+            pytest.param(
+                {"time_DEF": "{x,2,6.5,6}"},
+                {"time": (2, None, (2, 6), {"DEF": "{x,2,6.5,6}"})},
+                id="the integers of a definition",
+            ),
+            pytest.param(
+                {"time_DEF": "{}", "time_VALUES": "{}"},
+                {"time": (None, None, None, {"DEF": "{}", "VALUES": "{}"})},
+                id="empty lists",
+            ),
+            pytest.param(
+                {"EXTRA": "{time,,level}", "level_DEF": "{1,6}"},
+                {
+                    "level": (1, None, (1, 6), {"DEF": "{1,6}"}),
+                    "time": (None, None, None, {}),
+                },
+                id="a dimension that is only listed",
+            ),
+            pytest.param(
+                {"EXTRA_DEF": "{4,6}"},
+                {"EXTRA": (4, None, (4, 6), {"DEF": "{4,6}"})},
+                id="a dimension called EXTRA",
+            ),
+            pytest.param(
+                {"two words_DEF": "{2,6}", "": "{1}"}, {}, id="names that are no name"
+            ),
+        ],
+    )
+    def test_each_dimension_keeps_what_could_be_read(self, metadata, expected, prefix):
+        """Size, values, definition and raw text; the prefix may hold any character.
+
+        Args:
+            metadata: The keys, without the prefix, and their values.
+            expected: `(size, values, def_fields, raw)` per dimension.
+            prefix: The prefix put in front of every key.
+        """
+        full = {prefix + key: value for key, value in metadata.items()}
+        index = DimensionsIndex.from_metadata(full, prefix=prefix)
+        read = {
+            name: (one.size, one.values, one.def_fields, one.raw)
+            for name, one in ((name, index[name]) for name in index.names)
+        }
+        assert read == expected
+        assert index.names == sorted(expected)
+
+    def test_a_definition_and_values_that_disagree_are_refused(self):
+        """The error names the dimension and both lengths."""
+        metadata = {"NETCDF_DIM_t_DEF": "{3,6}", "NETCDF_DIM_t_VALUES": "{1,2}"}
+        with pytest.raises(ValueError, match=r"'t': values length \(2\).*size \(3\)"):
+            DimensionsIndex.from_metadata(metadata)
+
+    def test_a_value_that_is_no_text_is_refused(self):
+        """GDAL gives text only, so anything else is a mistake of the caller."""
+        with pytest.raises(TypeError):
+            DimensionsIndex.from_metadata({"NETCDF_DIM_t_DEF": 3})
+
+
 class TestParseGdalNetcdfDimensions:
     def test_wrapper_function(self):
         """Convenience wrapper delegates to from_metadata."""
