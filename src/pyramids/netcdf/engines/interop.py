@@ -51,9 +51,9 @@ from pyramids.netcdf._mdim import (
     warn_of_unordered,
 )
 from pyramids.netcdf.cf import (
+    _apply_md_array_attrs,
     build_coordinate_attrs,
     srs_from_wkt,
-    write_attributes_to_md_array,
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
@@ -1977,27 +1977,6 @@ def _encode_temporal_array(
         encoded = np.where(np.isnat(as_ns), np.nan, seconds)
         cf_attrs = {"units": "seconds"}
     return encoded, cf_attrs
-
-
-def _apply_md_array_attrs(md_arr: gdal.MDArray, attrs: dict[str, Any]) -> None:
-    """Write MDArray attributes, routing the CF `units` through `SetUnit`.
-
-    GDAL's netCDF writer moves the CF `units` attribute onto the MDArray's own
-    unit slot; if we also write it as a regular attribute it is dropped on the
-    next `CreateCopy`. Split it out so the round trip is lossless.
-
-    Args:
-        md_arr: The target multidimensional array.
-        attrs: Attributes to attach; a `units` key is applied via `SetUnit`.
-    """
-    if not attrs:
-        return
-    remaining = dict(attrs)
-    unit = remaining.pop("units", None)
-    if unit is not None:
-        md_arr.SetUnit(str(unit))
-    if remaining:
-        write_attributes_to_md_array(md_arr, remaining)
 
 
 def _write_md_array_streamed(md_arr: gdal.MDArray, arr: Any) -> None:

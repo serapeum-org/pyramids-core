@@ -134,6 +134,7 @@ from pyramids.netcdf.array_options import (
 )
 from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
+    _apply_md_array_attrs,
     build_coordinate_attrs,
     detect_axis,
     write_attributes_to_md_array,
@@ -7982,7 +7983,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # A spatial name comes from the readable enumeration, so it may be
         # group-qualified; the resolver walks the path, `OpenMDArray` does not.
         src_md = open_mdarray(rg, name)
-        attrs = _read_attributes(src_md) if src_md is not None else {}
+        attrs = NetCDFBase._attrs_with_unit(src_md) if src_md is not None else {}
         if getattr(var, "_scale", None) is not None:
             attrs["scale_factor"] = var._scale
         if getattr(var, "_offset", None) is not None:
@@ -8094,28 +8095,26 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     if iv_name not in aux_vars:
                         coords[dn] = (
                             self._md_array_to_numpy(iv),
-                            NetCDFBase._aux_attrs_with_unit(iv),
+                            NetCDFBase._attrs_with_unit(iv),
                         )
         arr = np.ascontiguousarray(self._md_array_to_numpy(src_md))
         var_specs[name] = (
             aux_dim_names,
             arr.dtype,
-            NetCDFBase._aux_attrs_with_unit(src_md),
+            NetCDFBase._attrs_with_unit(src_md),
         )
         aux_data[name] = arr
 
     @staticmethod
-    def _aux_attrs_with_unit(md_arr) -> dict[str, Any]:
-        """A carried array's attributes, with the `units` GDAL lifted out put back.
+    def _attrs_with_unit(md_arr) -> dict[str, Any]:
+        """An array's attributes, with the `units` GDAL lifted out put back.
 
         GDAL moves `units` out of the attribute dictionary into the MDArray's own
         unit slot -- the same lift that hides `scale_factor` / `add_offset` from
-        :func:`~pyramids.netcdf.utils._read_attributes`. The eager arm copies the
-        slot across (:meth:`_add_md_array_to_group` calls ``SetUnit``), so
-        without this the streamed file's carried `lat` / `lon` / `band_id` came
-        back with no units at all while the eager one said `degrees_north` --
-        the difference between an axis a CF reader can interpret and one it
-        cannot.
+        :func:`~pyramids.netcdf.utils._read_attributes`. Whatever is rebuilt
+        from its attributes has no unit without this: the data of a `crop`, a
+        `to_crs` or a `resample` (#2144), and the `lat` / `lon` / `band_id` that
+        a streamed file carries.
 
         Args:
             md_arr: The source :class:`osgeo.gdal.MDArray`.
@@ -8572,7 +8571,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         md_arr = open_mdarray(rg, var_name) if rg is not None else None
         if md_arr is not None:
             if attrs:
-                write_attributes_to_md_array(md_arr, attrs)
+                _apply_md_array_attrs(md_arr, attrs)
             # A driver that does not carry packing answers `RuntimeError`
             # rather than storing it. That is not a reason to fail the
             # operation -- the array itself is intact either way -- so the
@@ -13295,7 +13294,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     @staticmethod
     def _copy_variable_attrs(cube: NetCDFBase, md_arr) -> None:
         """Copy the variable's attributes and CF `scale`/`offset` packing onto the subset."""
-        cube._variable_attrs = _read_attributes(md_arr)
+        cube._variable_attrs = NetCDFBase._attrs_with_unit(md_arr)
         try:
             cube._scale = md_arr.GetScale()
             cube._offset = md_arr.GetOffset()

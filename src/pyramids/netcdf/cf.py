@@ -157,6 +157,27 @@ def write_attributes_to_md_array(
     _write_attrs(md_arr, attrs)
 
 
+def _apply_md_array_attrs(md_arr: gdal.MDArray, attrs: dict[str, Any]) -> None:
+    """Write MDArray attributes, routing the CF `units` through `SetUnit`.
+
+    GDAL's netCDF writer moves the CF `units` attribute onto the MDArray's own
+    unit slot; if we also write it as a regular attribute it is dropped on the
+    next `CreateCopy`. Split it out so the round trip is lossless.
+
+    Args:
+        md_arr: The target multidimensional array.
+        attrs: Attributes to attach; a `units` key is applied via `SetUnit`.
+    """
+    if not attrs:
+        return
+    remaining = dict(attrs)
+    unit = remaining.pop("units", None)
+    if unit is not None:
+        md_arr.SetUnit(str(unit))
+    if remaining:
+        write_attributes_to_md_array(md_arr, remaining)
+
+
 def build_coordinate_attrs(
     dim_name: str,
     is_geographic: bool | None = True,

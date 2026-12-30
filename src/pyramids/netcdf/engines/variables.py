@@ -72,6 +72,7 @@ from pyramids.netcdf.array_options import (
 )
 from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
+    _apply_md_array_attrs,
     build_coordinate_attrs,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
@@ -310,7 +311,7 @@ class _Variables(_Engine["NetCDFBase"]):
 
         # Set variable attributes (RT-7)
         if attrs:
-            write_attributes_to_md_array(md_arr, attrs)
+            _apply_md_array_attrs(md_arr, attrs)
 
         nc._invalidate_caches()
 
