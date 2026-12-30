@@ -320,6 +320,17 @@ def _package() -> dict[str, _Module]:
     return _read_package(_SRC)
 
 
+def test_another_package_is_never_imported_inside_a_function():
+    """An optional dependency goes through the helper, and a required one is imported at the top."""
+    found = _from_elsewhere(_package())
+    assert not found, (
+        f"{len(found)} imports of another package inside a function: {found}. Import a required "
+        "dependency at the top of the module. For an optional one call `require_optional(..., "
+        "return_module=True)` or an `import_<package>` helper of `pyramids.base._optional_deps`, "
+        "which return the module or raise the install hint."
+    )
+
+
 def test_the_inline_imports_are_the_recorded_ones():
     """A new inline import is refused, and an entry goes when its import does."""
     found = {(item.module, item.function, item.target) for item in _own(_package())}

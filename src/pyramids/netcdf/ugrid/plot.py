@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._optional_deps import (
     extra_hint,
-    require_cleopatra,
+    import_cleopatra_module,
 )
 from pyramids.base.crs import crs_spec
 from pyramids.basemap import basemap as _basemap_module
@@ -58,14 +58,15 @@ def _mesh_to_glyph(mesh: Mesh2d, **kwargs: Any) -> Any:
         OptionalPackageDoesNotExist: If cleopatra is not installed.
             The error message includes install instructions.
     """
-    require_cleopatra(_CLEOPATRA_MSG)
-    from cleopatra.glyphs.gridded.mesh_glyph import MeshGlyph
+    glyph_cls = import_cleopatra_module(
+        "cleopatra.glyphs.gridded.mesh_glyph", _CLEOPATRA_MSG
+    ).MeshGlyph
 
     edge_nodes = None
     if mesh.edge_node_connectivity is not None:
         edge_nodes = mesh.edge_node_connectivity.data
 
-    result = MeshGlyph(
+    result = glyph_cls(
         node_x=mesh.node_x,
         node_y=mesh.node_y,
         face_node_connectivity=mesh.face_node_connectivity.data,

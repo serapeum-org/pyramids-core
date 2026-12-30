@@ -30,7 +30,9 @@ from pyramids.base._dtypes import (
 )
 from pyramids.base._errors import NoDataValueError, ReadOnlyError
 from pyramids.base._optional_deps import (
-    require_cleopatra,
+    extra_hint,
+    import_cleopatra_module,
+    require_optional,
 )
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
@@ -48,6 +50,10 @@ from pyramids.dataset.engines._validate import (
 from pyramids.dataset.ops.units import convert_array
 
 logger = logging.getLogger(__name__)
+
+_MATPLOTLIB_HINT = extra_hint(
+    "A colour ramp from a colormap requires matplotlib.", "viz"
+)
 
 
 # Substring GDAL raises when a write is attempted on a read-only band; matched in
@@ -1493,19 +1499,13 @@ class _Bands(_Engine["Dataset"]):
             band, start_value, end_value, start_color, end_color, colormap
         )
 
-        require_cleopatra()
-        from cleopatra.styling.colors import Colors
-
+        colors = import_cleopatra_module("cleopatra.styling.colors")
         if colormap:
             ramp = self._ramp_from_colormap(colormap, start_value, end_value)
         else:
-            # ``_validate_color_ramp_args`` guarantees the colour pair is present when
-            # ``colormap`` is unset (exactly one of the pair / colormap is given), but mypy
-            # can't follow that cross-method narrowing — now that the mypy override reads
-            # cleopatra's inline types, ``Colors`` needs concrete ``str`` colours.
-            assert start_color is not None
-            assert end_color is not None
-            start_rgb, end_rgb = Colors([start_color, end_color]).to_rgb(
+            # `_validate_color_ramp_args` guarantees the colour pair is present when
+            # `colormap` is unset: exactly one of the pair / colormap is given.
+            start_rgb, end_rgb = colors.Colors([start_color, end_color]).to_rgb(
                 normalized=False
             )
             ramp = gdal.ColorTable()
@@ -1612,11 +1612,10 @@ class _Bands(_Engine["Dataset"]):
             gdal.ColorTable:
                 A colour table with one opaque entry per value in the range.
         """
-        # matplotlib is a hard cleopatra dependency, so it is importable once
-        # require_cleopatra() has passed (the caller enforces that); imported here for
-        # the same reason _set_color_table imports cleopatra lazily (optional viz extra).
-        from matplotlib import colormaps
-
+        matplotlib = require_optional(
+            "matplotlib", _MATPLOTLIB_HINT, return_module=True
+        )
+        colormaps = matplotlib.colormaps
         if colormap not in colormaps:
             raise ValueError(
                 f"unknown colormap {colormap!r}; pass a name from matplotlib's "
@@ -1652,10 +1651,8 @@ class _Bands(_Engine["Dataset"]):
             overwrite (bool):
                 True to overwrite the existing color table. Default is False.
         """
-        require_cleopatra()
-        from cleopatra.styling.colors import Colors
-
-        color = Colors(color_df["color"].tolist())
+        colors = import_cleopatra_module("cleopatra.styling.colors")
+        color = colors.Colors(color_df["color"].tolist())
         color_rgb = color.to_rgb(normalized=False)
         color_df = color_df.copy(deep=True)
         color_df.loc[:, ["red", "green", "blue"]] = color_rgb

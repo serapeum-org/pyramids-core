@@ -15,7 +15,11 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString
 
-from pyramids.base._optional_deps import extra_hint, require_cleopatra, require_optional
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_cleopatra_module,
+    require_optional,
+)
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
 
@@ -485,11 +489,12 @@ def plot_histogram(
         contour_lines: Spatial contour extraction from the same
             mesh variable.
     """
-    require_cleopatra()
-    from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph
+    glyph_cls = import_cleopatra_module(
+        "cleopatra.glyphs.stats.histogram_glyph"
+    ).HistogramGlyph
 
     valid = valid_samples(values, nodata)
-    glyph = HistogramGlyph(valid, ax=ax, **HistogramGlyph.filter_kwargs(kwargs))
+    glyph = glyph_cls(valid, ax=ax, **glyph_cls.filter_kwargs(kwargs))
     result = glyph.histogram(bins=bins)
     return result
 

@@ -239,6 +239,7 @@ class TestPackageMarkerMap:
         # See PACKAGE_MARKERS' comment: h5py/kerchunk have no marker of their own, and the rest
         # wait on the `importorskip` -> marker sweep in #2026 because their tests are not yet
         # marked, so tracing them would fail CI on a pre-existing gap rather than a regression.
+        # `osgeo_utils` ships with GDAL, so no environment is without it and no marker is needed.
         knowingly_unmapped = {
             "h5py",
             "kerchunk",
@@ -247,6 +248,7 @@ class TestPackageMarkerMap:
             "dask_geopandas",
             "pystac_client",
             "stac_asset",
+            "osgeo_utils",
         }
         unmapped = sorted(
             pkg

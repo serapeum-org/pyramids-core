@@ -199,9 +199,7 @@ def item_search(
     criteria = _resolve_criteria("item_search", criteria, separate)
     _reject_both_aois(criteria.bbox, intersects)
 
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    pystac_client = import_pystac_client(_STAC_INSTALL_HINT)
     opened = isinstance(client_or_url, str)
     client = open_client(client_or_url, signer=signer) if opened else client_or_url
     # The returned `ItemSearch` keeps reading through this client, so it cannot
@@ -212,7 +210,7 @@ def item_search(
             stack.callback(close_client, client)
 
         if criteria.filter is not None and not client.conforms_to(
-            ConformanceClasses.FILTER
+            pystac_client.ConformanceClasses.FILTER
         ):
             raise ValueError(
                 "the STAC endpoint does not advertise the CQL2 FILTER conformance "

@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._optional_deps import import_zarr, lazy_backend_hint
 from pyramids.dataset.transform import GeoTransform
 
 ZARR_SCHEMA_VERSION = "2"
@@ -241,8 +242,11 @@ def finalize_zarr_metadata(
         cols: Raster column count.
         dims: Dimension names of the ``data`` array.
     """
-    import zarr
-
+    zarr = import_zarr(
+        lazy_backend_hint(
+            "Writing a Zarr store requires the optional 'zarr' dependency."
+        )
+    )
     root = zarr.open_group(resolved_store, mode="a")
     root.attrs.update(root_attrs)
     root["data"].attrs.update(data_attrs)

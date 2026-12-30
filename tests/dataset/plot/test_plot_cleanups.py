@@ -1,5 +1,6 @@
 """Plot tests: Phase-3 cross-cutting behaviour and PR-6 cleanup guards."""
 
+import re
 from unittest.mock import patch
 
 import numpy as np
@@ -393,7 +394,6 @@ class TestPR6CleanupGrepGuards:
             and its internal forwarding call live in that module; any
             *other* module hit means a caller slipped through D-5.
         """
-        import re
         from pathlib import Path
 
         repo = Path(__file__).parents[3]
@@ -418,14 +418,14 @@ class TestPR6CleanupGrepGuards:
             "Offenders:\n  " + "\n  ".join(offenders)
         )
 
-    def test_require_cleopatra_used_by_plot_modules(self):
-        """Plot-adjacent modules import ``require_cleopatra`` (positive check).
+    def test_plot_modules_use_a_shared_cleopatra_guard(self):
+        """Plot-adjacent modules reach cleopatra through a shared guard (positive check).
 
         Test scenario:
-            The D-5 cleanup replaced the per-module ``import_cleopatra``
-            calls with ``require_cleopatra``. Confirm each plot-adjacent
-            module imports the new helper so a future regression that
-            silently drops the guard surfaces here, not at runtime.
+            `require_cleopatra` checks for the package, and `import_cleopatra_module` returns
+            one of its modules; both raise the same install hint. Confirm each plot-adjacent
+            module uses one of them, so a future regression that silently drops the guard
+            surfaces here, not at runtime.
         """
         from pathlib import Path
 
@@ -439,8 +439,9 @@ class TestPR6CleanupGrepGuards:
         missing: list[str] = []
         for rel in targets:
             text = (repo / rel).read_text(encoding="utf-8")
-            if "require_cleopatra" not in text:
+            if not re.search(r"\b(require_cleopatra|import_cleopatra_module)\(", text):
                 missing.append(rel)
         assert not missing, (
-            f"Modules missing `require_cleopatra` import/usage: {missing}"
+            "Modules without `require_cleopatra` or `import_cleopatra_module`: "
+            f"{missing}"
         )

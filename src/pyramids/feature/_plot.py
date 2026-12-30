@@ -17,6 +17,7 @@ import numpy as np
 
 from pyramids.base._errors import CRSError, GeometryWarning
 from pyramids.base._optional_deps import (
+    import_cleopatra_module,
     require_cleopatra,
 )
 from pyramids.base.crs import crs_spec
@@ -142,21 +143,23 @@ def plot_cleopatra(
 
 def scatter_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
     """Build a cleopatra ScatterGlyph from `fc`'s point coordinates."""
-    require_cleopatra()
-    from cleopatra.glyphs.primitives.scatter_glyph import ScatterGlyph
+    glyph_cls = import_cleopatra_module(
+        "cleopatra.glyphs.primitives.scatter_glyph"
+    ).ScatterGlyph
 
-    return ScatterGlyph(
+    return glyph_cls(
         fc.geometry.x.to_numpy(),
         fc.geometry.y.to_numpy(),
         values=values,
-        **ScatterGlyph.filter_kwargs(kwargs),
+        **glyph_cls.filter_kwargs(kwargs),
     )
 
 
 def polygon_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
     """Build a cleopatra PolygonGlyph from `fc`'s polygon exterior rings."""
-    require_cleopatra()
-    from cleopatra.glyphs.primitives.polygon_glyph import PolygonGlyph
+    glyph_cls = import_cleopatra_module(
+        "cleopatra.glyphs.primitives.polygon_glyph"
+    ).PolygonGlyph
 
     polygons: list = []
     poly_values: list | None = [] if values is not None else None
@@ -179,8 +182,8 @@ def polygon_glyph(fc: Any, values: Any, **kwargs: Any) -> Any:
             GeometryWarning,
             stacklevel=5,
         )
-    return PolygonGlyph(
+    return glyph_cls(
         polygons,
         values=np.asarray(poly_values) if poly_values is not None else None,
-        **PolygonGlyph.filter_kwargs(kwargs),
+        **glyph_cls.filter_kwargs(kwargs),
     )

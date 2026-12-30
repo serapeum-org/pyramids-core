@@ -45,6 +45,7 @@ import pyogrio
 import pyproj
 from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
+from pyogrio.raw import open_arrow as _pyogrio_open_arrow
 from pyproj.exceptions import CRSError as _PyprojCRSError
 from shapely.geometry import box
 
@@ -1542,15 +1543,6 @@ def open_arrow(
     batch_size: int | None = None,
 ) -> Any:
     """Open a vector file as a streaming pyarrow RecordBatchReader (see FeatureCollection.open_arrow)."""
-    try:
-        from pyogrio.raw import open_arrow as _pyogrio_open_arrow
-    except ImportError as exc:
-        raise ImportError(
-            "open_arrow requires the optional 'pyogrio' dependency. "
-            "Install with one of:\n"
-            "  - PyPI:        pip install pyogrio\n"
-            "  - conda-forge: conda install -c conda-forge pyogrio"
-        ) from exc
     resolved = _pyramids_io._parse_path(path)
     kwargs: dict[str, Any] = {}
     if layer is not None:

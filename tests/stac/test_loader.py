@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import inspect
-import sys
 import textwrap
 import types
 
@@ -786,8 +785,7 @@ class TestLoadZarrDispatch:
             fake.Array = FakeArray
             data = FakeArray(ndim) if ndim is not None else object()
             fake.open_group = lambda store, mode="r": {"var": data}
-            monkeypatch.setitem(sys.modules, "zarr", fake)
-            monkeypatch.setattr(_loader, "import_zarr", lambda *a, **k: None)
+            monkeypatch.setattr(_loader, "import_zarr", lambda *a, **k: fake)
             monkeypatch.setattr(_loader, "_resolve_store", lambda href, _: href)
             monkeypatch.setattr(_loader, "detect_data_var", lambda root: "var")
             monkeypatch.setattr(

@@ -30,6 +30,10 @@ import uuid
 import weakref
 from typing import Any
 
+from pyramids.base._optional_deps import lazy_backend_hint, require_optional
+
+_DISTRIBUTED_HINT = lazy_backend_hint("A cluster-wide lock requires dask.distributed.")
+
 _LOCKS: weakref.WeakValueDictionary[str, threading.Lock] = weakref.WeakValueDictionary()
 
 _LOCKS_GUARD = threading.RLock()
@@ -197,17 +201,17 @@ def default_lock(token: str | None = None) -> Any:
             ```
     """
     try:
-        from dask.distributed import Lock as _DistributedLock
-        from dask.distributed import get_client
-
+        distributed = require_optional(
+            "dask.distributed", _DISTRIBUTED_HINT, return_module=True
+        )
         # Probe for a running distributed client; raises ValueError when there
         # is none, which selects the single-process SerializableLock below.
-        get_client()
+        distributed.get_client()
     except (ImportError, ValueError):
         lock: Any = SerializableLock(token)
     else:
         # `distributed.Lock` takes no `client` kwarg -- it resolves the ambient
         # client itself (the same one `get_client()` just returned). A stable
         # `token` names the lock so cluster-wide callers on one resource share it.
-        lock = _DistributedLock(name=f"pyramids-{token or uuid.uuid4()}")
+        lock = distributed.Lock(name=f"pyramids-{token or uuid.uuid4()}")
     return lock

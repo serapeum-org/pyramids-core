@@ -145,13 +145,11 @@ def get_queryables(
 
             ```
     """
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    pystac_client = import_pystac_client(_STAC_INSTALL_HINT)
     names = [collections] if isinstance(collections, str) else list(collections or ())
     queryables: dict[str, Any]
     with resolved_client(client_or_url, signer=signer, opener=open_client) as client:
-        if not client.conforms_to(ConformanceClasses.FILTER):
+        if not client.conforms_to(pystac_client.ConformanceClasses.FILTER):
             raise ValueError(
                 "the STAC endpoint does not advertise the CQL2 FILTER conformance "
                 "class, so it publishes no queryables."
@@ -255,11 +253,9 @@ def search_collections(
         fields=fields,
         limit=limit,
     )
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    pystac_client = import_pystac_client(_STAC_INSTALL_HINT)
     with resolved_client(client_or_url, signer=signer, opener=open_client) as client:
-        if not client.conforms_to(ConformanceClasses.COLLECTION_SEARCH):
+        if not client.conforms_to(pystac_client.ConformanceClasses.COLLECTION_SEARCH):
             raise ValueError(
                 "the STAC endpoint does not advertise the COLLECTION_SEARCH "
                 "conformance class, so its collections cannot be searched at the "
@@ -267,7 +263,7 @@ def search_collections(
             )
 
         if q is not None and not client.conforms_to(
-            ConformanceClasses.COLLECTION_SEARCH_FREE_TEXT
+            pystac_client.ConformanceClasses.COLLECTION_SEARCH_FREE_TEXT
         ):
             raise ValueError(
                 "the STAC endpoint does not advertise the COLLECTION_SEARCH_FREE_TEXT "

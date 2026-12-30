@@ -32,6 +32,7 @@ from typing import Any
 
 from pyramids.base._optional_deps import (
     import_basemap,
+    import_cleopatra_module,
 )
 
 logger = logging.getLogger(__name__)
@@ -93,10 +94,7 @@ def get_provider(name: str | None = None) -> Any:
             ``source`` is a string.
         cleopatra.basemap.tiles.get_provider: The underlying implementation.
     """
-    import_basemap(_BASEMAP_MSG)
-    from cleopatra.basemap.tiles import get_provider as _get_provider
-
-    return _get_provider(name)
+    return import_basemap(_BASEMAP_MSG).get_provider(name)
 
 
 def add_basemap(
@@ -194,7 +192,7 @@ def add_basemap(
         cleopatra.basemap.geo.GeoMixin.add_tiles: The underlying glyph method.
     """
     import_basemap(_BASEMAP_MSG)
-    from cleopatra.basemap.geo import GeoMixin
+    geo = import_cleopatra_module("cleopatra.basemap.geo", _BASEMAP_MSG)
 
     # cleopatra >= 0.46 exposes web tiles only through the glyph `add_tiles`
     # method (the module-level `tiles.add_tiles` is now private `_add_tiles`).
@@ -203,7 +201,7 @@ def add_basemap(
     # safe: `crs` reads the backing `_crs` class attribute, which defaults to
     # None on a bare instance, so the method's `self.crs` read is a harmless
     # pass-through, and the explicit `crs` below (the data CRS) always wins.
-    result = GeoMixin().add_tiles(
+    result = geo.GeoMixin().add_tiles(
         ax=ax,
         source=source,
         crs=crs,

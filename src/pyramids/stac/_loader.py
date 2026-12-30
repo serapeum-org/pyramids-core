@@ -927,13 +927,11 @@ def _load_zarr(href: str):
         OptionalPackageDoesNotExist: When `pyramids-lazy` (zarr) is missing.
         TypeError: The detected data variable is a group rather than an array.
     """
-    import_zarr(
+    zarr = import_zarr(
         lazy_backend_hint(
             "Reading a STAC Zarr asset requires the optional 'zarr' dependency."
         )
     )
-    import zarr
-
     root = zarr.open_group(_resolve_store(href, None), mode="r")
     data_name = detect_data_var(root)
     data = root[data_name]

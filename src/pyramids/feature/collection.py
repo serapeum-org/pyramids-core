@@ -2041,7 +2041,7 @@ class FeatureCollection(GeoDataFrame):
             consumption.
 
         Raises:
-            ImportError: If :mod:`pyogrio` is not installed.
+            pyogrio.errors.DataSourceError: The file cannot be opened.
         """
         return _read.open_arrow(
             path,
