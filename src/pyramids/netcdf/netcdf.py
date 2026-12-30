@@ -165,6 +165,7 @@ from pyramids.netcdf.models import (
 from pyramids.netcdf.plot_options import CoordinateSpec, FacetSpec, Selectors
 from pyramids.netcdf.utils import (
     _WITH_SCALARS,
+    _has_scalars,
     _is_scalar,
     _make_room,
     _read_attributes,
@@ -7660,7 +7661,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
                 ```
         """
-        self._carry_scalars(self._working_group(), result._working_group())
         dropped: list[tuple[str, Exception]] = []
         follow = self._dimensions_followed(result) if aux_vars else {}
         for var_name in aux_vars:
@@ -7678,6 +7678,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # container operation rather than being dropped with a warning
                 # like every other variable that cannot be carried.
                 dropped.append((var_name, exc))
+        self._carry_scalars(self._working_group(), result._working_group())
         if dropped:
             # One aggregated warning naming every dropped variable, so a silent
             # data loss across crop/to_crs/resample/reduce is hard to miss in a
@@ -7859,7 +7860,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             for name in aux_vars:
                 if name in aux_data:
                     writer.write_whole(name, aux_data[name])
-        if _scalar_names(rg):
+        if _has_scalars(rg):
             written = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
             self._carry_scalars(rg, written.GetRootGroup())
             written = None
@@ -14253,8 +14254,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Add the variables without a dimension that a copy of `source` left out.
 
         GDAL lists such a variable only when it is asked to, so neither `CreateCopy` from a file
-        nor a loop over `GetMDArrayNames()` brings it along. The groups below are done as well,
-        where the copy has them.
+        nor a loop over `GetMDArrayNames()` brings it along. The groups below are done as well. One
+        that the copy lacks is made when it has such a variable.
 
         A grid mapping variable is left out: GDAL writes the one that it links to the variables. So
         is a scalar whose name a dimension of the copy has taken.
@@ -14276,9 +14277,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 stacklevel=_caller_stacklevel(),
             )
         for name in source.GetGroupNames() or []:
-            if name in (target.GetGroupNames() or []):
+            below = source.OpenGroup(name)
+            if _has_scalars(below):
+                known = name in (target.GetGroupNames() or [])
                 NetCDFBase._carry_scalars(
-                    source.OpenGroup(name), target.OpenGroup(name)
+                    below, target.OpenGroup(name) if known else target.CreateGroup(name)
                 )
 
     @staticmethod

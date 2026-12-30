@@ -198,6 +198,26 @@ def test_a_store_with_groups_is_written_in_slabs(name, either, tmp_path, monkeyp
     assert written[0] is not None
 
 
+@pytest.mark.parametrize("name, streamed", WAYS)
+def test_single_values_are_kept_in_every_group(name, streamed, either, tmp_path):
+    """Also in a group that has no grid, and in one that has nothing else."""
+    store = gdal.OpenEx(str(either), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    station = root.CreateGroup("station")
+    time = root.OpenMDArray("time").GetDimensions()
+    station.CreateMDArray("level", time, number).Write(np.array([1.0, 2.0, 3.0]))
+    station.CreateMDArray("height", [], number).Write(np.array(7.0))
+    alone = root.CreateGroup("setup").CreateGroup("first")
+    alone.CreateMDArray("gain", [], number).Write(np.array(8.0))
+    del store, root, station, time, alone
+    path = _written(name, streamed, either, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert root.OpenMDArrayFromFullname("/sensor/offset").ReadAsArray() == 2.5
+    assert root.OpenMDArrayFromFullname("/station/height").ReadAsArray() == 7
+    assert root.OpenMDArrayFromFullname("/setup/first/gain").ReadAsArray() == 8
+
+
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):
     """And as in the source."""
     result = NetCDF.read_file(grouped).reduce("time", "mean")
