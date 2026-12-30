@@ -151,7 +151,7 @@ pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEM
 | `--mask` | optional | raster whose footprint crops the stack |
 | `--bbox` | optional | crop to this bounding box instead of a mask |
 | `--epsg` | optional | CRS of --bbox (default: the stack's own CRS) |
-| `--no-touch` | optional | keep only cells whose centre is inside, not every touched cell |
+| `--no-touch` | optional | with --bbox, leave out the cells that stick out of the box |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids collection info`

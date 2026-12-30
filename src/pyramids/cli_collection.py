@@ -1085,7 +1085,7 @@ def _add_crop(csub: argparse._SubParsersAction) -> None:
         "--no-touch",
         dest="touch",
         action="store_false",
-        help="keep only cells whose centre is inside, not every touched cell",
+        help="with --bbox, leave out the cells that stick out of the box",
     )
     c.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     c.set_defaults(func=_cmd_collection_crop, touch=True)
