@@ -4,8 +4,12 @@ import pytest
 
 from pyramids.netcdf import NetCDFBase
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 pytestmark = pytest.mark.interop
-xr = pytest.importorskip("xarray")
 
 
 @pytest.mark.samples("gridded")

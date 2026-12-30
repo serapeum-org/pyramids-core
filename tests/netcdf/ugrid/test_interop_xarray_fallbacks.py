@@ -1,23 +1,22 @@
 """The optional-encoding and fall-back branches of the UGRID xarray bridge.
 
-``test_interop_xarray.py`` pins the round trip and the connectivity ``start_index`` /
-``_FillValue`` trap, and ``test_interop_xarray_edges.py`` pins edge connectivity, the
+`test_interop_xarray.py` pins the round trip and the connectivity `start_index` /
+`_FillValue` trap, and `test_interop_xarray_edges.py` pins edge connectivity, the
 dataset-level CRS and the dimension-name fall-backs. What remains unexercised is the part of
 :mod:`pyramids.netcdf.ugrid.interop_xarray` that only a mesh built the long way reaches, which
 is what this file pins:
 
 - the face-centre coordinates: named in the topology attributes, exported as their own variables,
   and restored by :func:`from_xarray` -- without them a reader has to recompute every centroid;
-- a variable's ``standard_name``, and a metadata-only variable with no array (skipped, not
+- a variable's `standard_name`, and a metadata-only variable with no array (skipped, not
   exported as an empty one);
-- the ``Mesh2d``-level CRS fall-back a bare-mesh caller relies on, including a CRS object that
+- the `Mesh2d`-level CRS fall-back a bare-mesh caller relies on, including a CRS object that
   refuses to serialise (best-effort: the export drops the CRS rather than failing);
-- the non-string and unparseable ``crs_wkt`` branches of both CRS readers, which must answer
-  ``None`` rather than raising out of a read;
+- the non-string and unparseable `crs_wkt` branches of both CRS readers, which must answer
+  `None` rather than raising out of a read;
 - the two skip paths of :func:`chunked_variables`, where a variable has nothing to chunk.
 
-``xarray`` is pulled at module scope via ``pytest.importorskip`` and the module carries the
-``interop`` marker, as :mod:`tests.guards.test_marker_hygiene` requires.
+The import of `xarray` is guarded, and the `interop` marker skips the tests where it is missing.
 """
 
 from __future__ import annotations
@@ -38,7 +37,10 @@ from pyramids.netcdf.ugrid.interop_xarray import (
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
 
 pytestmark = pytest.mark.interop
 

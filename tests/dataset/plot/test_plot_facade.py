@@ -2,6 +2,7 @@
 
 import inspect
 import warnings
+from importlib.metadata import version as _pkg_version
 from unittest.mock import patch
 
 import numpy as np
@@ -12,21 +13,13 @@ from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset.engines import _Analysis
 from pyramids.netcdf import NetCDFBase
 
+try:
+    import matplotlib.pyplot as plt
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = ArrayGlyph = None
+
 pytestmark = pytest.mark.plot
-
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("agg")
-
-# Must follow the cleopatra importorskip above: matplotlib arrives via the [viz] extra, so
-# importing it at the top of the file would error instead of skipping on a no-viz install.
-from importlib.metadata import version as _pkg_version
-
-import matplotlib.pyplot as plt
 
 
 @pytest.fixture(autouse=True)

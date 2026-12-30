@@ -26,6 +26,11 @@ from pyramids.netcdf.engines.interop import (
     write_multidim_netcdf,
 )
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 pytestmark = pytest.mark.core
 
 
@@ -794,24 +799,24 @@ class TestCfCoordinateHelpers:
         """
         assert interop._dim_type(name) == expected, name
 
+    @pytest.mark.interop
     def test_crs_wkt_from_xarray_global_attr(self):
         """The CRS is read from a `crs_wkt` global attribute.
 
         Test scenario:
             An xarray dataset with only a `crs_wkt` attr resolves that WKT.
         """
-        xr = pytest.importorskip("xarray")
         wkt = self._srs(4326).ExportToWkt()
         ds = xr.Dataset({"t": (("y", "x"), np.zeros((2, 2)))}, attrs={"crs_wkt": wkt})
         assert interop._crs_wkt_from_xarray(ds) == wkt
 
+    @pytest.mark.interop
     def test_crs_wkt_from_xarray_spatial_ref_var(self):
         """The CRS is read from a `spatial_ref` variable's `crs_wkt` attribute.
 
         Test scenario:
             An xarray dataset carrying a `spatial_ref` scalar with `crs_wkt`.
         """
-        xr = pytest.importorskip("xarray")
         wkt = self._srs(4326).ExportToWkt()
         ds = xr.Dataset(
             {"t": (("y", "x"), np.zeros((2, 2)))},
@@ -819,6 +824,7 @@ class TestCfCoordinateHelpers:
         )
         assert interop._crs_wkt_from_xarray(ds) == wkt
 
+    @pytest.mark.interop
     def test_crs_wkt_from_xarray_crs_var_spatial_ref_attr(self):
         """The CRS is read from a `crs` variable's `spatial_ref` attribute (fallback name/attr).
 
@@ -827,7 +833,6 @@ class TestCfCoordinateHelpers:
             `spatial_ref` attribute holds the WKT is used (exercises both the second
             variable name and the `spatial_ref`-attr fallback).
         """
-        xr = pytest.importorskip("xarray")
         wkt = self._srs(4326).ExportToWkt()
         ds = xr.Dataset(
             {"t": (("y", "x"), np.zeros((2, 2)))},
@@ -835,12 +840,12 @@ class TestCfCoordinateHelpers:
         )
         assert interop._crs_wkt_from_xarray(ds) == wkt
 
+    @pytest.mark.interop
     def test_crs_wkt_from_xarray_none_when_absent(self):
         """A dataset with no CRS anywhere yields None.
 
         Test scenario:
             A bare xarray dataset resolves to None (from_xarray never fabricates one).
         """
-        xr = pytest.importorskip("xarray")
         ds = xr.Dataset({"t": (("y", "x"), np.zeros((2, 2)))})
         assert interop._crs_wkt_from_xarray(ds) is None

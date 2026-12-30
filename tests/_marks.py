@@ -4,8 +4,10 @@ One source of truth for every `[project.optional-dependencies]` group.
 
 Two consumers:
 
-* Inline `@requires_<extra>` decorators — kept for test files that
-  already guard individual methods with `pytest.mark.skipif(...)`.
+* Inline `@requires_<extra>` decorators — for a need the markers do not
+  express, such as `requires_dask_dataframe`, and for the benchmarks. A
+  test that needs an extra carries its marker as well: `-m` cannot see a
+  decorator (`tests/guards/test_marker_hygiene.py`).
 * `pytest_collection_modifyitems` in :mod:`tests.conftest` — calls
   :func:`extras_skip_marks`, which reads :data:`EXTRA_MARKERS` and the
   test's real markers to auto-apply a skip when a test is tagged with
@@ -95,13 +97,7 @@ requires_stac = pytest.mark.skipif(
 )
 
 
-# Precise dask.array-only gate for tests that exercise the array backend
-# without needing zarr (e.g. the ArrayLike protocol tests). Distinct from
-# `requires_lazy`, which also requires zarr.
-requires_dask_array = pytest.mark.skipif(
-    not HAS_DASK_ARRAY, reason="dask.array not installed"
-)
-# Precise zarr-only gate, the mirror of the dask one above: `to_zarr`/`from_zarr` call
+# Precise zarr-only gate: `to_zarr`/`from_zarr` call
 # `require_optional("zarr", ...)` and never touch dask, so `requires_lazy` would over-gate them
 # and skip in a zarr-present/dask-absent env such as the `dev` pixi environment.
 requires_zarr = pytest.mark.skipif(

@@ -23,7 +23,6 @@ Covered:
 
 from __future__ import annotations
 
-import importlib.util
 import pickle
 
 import geopandas as gpd
@@ -32,6 +31,13 @@ from shapely.geometry import Point, Polygon, box
 
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
+
+try:
+    import cloudpickle
+except (
+    ImportError
+):  # it comes with dask: the `lazy` marker skips the test that needs it
+    cloudpickle = None
 
 pytestmark = pytest.mark.core
 
@@ -145,16 +151,11 @@ class TestMetadataDedup:
         assert len(type(duplicate)._metadata) == len(set(type(duplicate)._metadata))
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("cloudpickle") is None,
-    reason="cloudpickle not installed",
-)
+@pytest.mark.lazy
 class TestCloudpickle:
-    """``cloudpickle`` (dask.distributed) round-trip works."""
+    """The `cloudpickle` round trip, which dask.distributed uses, works."""
 
     def test_round_trip(self, fc: FeatureCollection):
-        import cloudpickle
-
         restored = cloudpickle.loads(cloudpickle.dumps(fc))
         assert isinstance(restored, FeatureCollection)
         assert len(restored) == len(fc)

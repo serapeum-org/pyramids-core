@@ -54,7 +54,7 @@ class TestToGeoparquetGuards:
             to_geoparquet([123], "x.parquet")
 
 
-@pytest.mark.stac
+@pytest.mark.parquet
 class TestRoundTrip:
     """Round-trip items through GeoParquet (needs pyarrow)."""
 
@@ -143,7 +143,7 @@ class TestRoundTrip:
         ]
 
 
-@pytest.mark.stac
+@pytest.mark.parquet
 class TestBboxVerdictMatchesFromStac:
     """The writer and `from_stac(bbox=...)` must judge one Item's bbox alike (#1977)."""
 

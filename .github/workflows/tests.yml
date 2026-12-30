@@ -191,24 +191,19 @@ jobs:
             paths: "tests/netcdf/plot/test_plot_lazy.py"
             markexpr: "plot and lazy and not live"
             strict: ""
-          # mesh_lazy: the end-to-end tests for MeshDataset.open_mfdataset(chunks=...) and for the
-          # mesh kerchunk methods drive the real pyramids-lazy backend (#1458, #1856). Like lazy_plot
-          # they need the plugin, so they run in the `e2e` env -- the one core test env that installs it
-          # (via the `e2e` dependency-group, floored in pyproject.toml).
-          # Elsewhere the `lazy` mark auto-skips them (conftest's requires_lazy), so this row is
-          # where they execute. The collection test has no mesh in it: it computes a stack-wide
-          # operation in a dask worker process, which shows a graph that a worker cannot unpickle
-          # and the threaded default hides (#2060). It shares the row because it needs the same env,
-          # and so does the chunked read of a raster file (#2052).
+          # mesh_lazy: every test that drives the real pyramids-lazy backend, wherever it is: the mesh
+          # and kerchunk readers (#1458, #1856), a stack-wide operation in a dask worker process
+          # (#2060), the chunked read of a raster file (#2052) and others. Like lazy_plot they need the
+          # plugin, so they run in the `e2e` env -- the one core test env that installs it (via the
+          # `e2e` dependency-group, floored in pyproject.toml). Elsewhere the `lazy` mark auto-skips
+          # them (conftest's requires_lazy), so this row is where they execute.
+          # It selects by marker over the whole tree. It used to list files, and a backend test in any
+          # other file ran in no job, so several broke unnoticed (#2026).
           - name: mesh_lazy
             env: e2e
-            paths: >-
-              tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py
-              tests/netcdf/ugrid/test_kerchunk_lazy_e2e.py
-              tests/dataset/collection/test_collection_lazy_e2e.py
-              tests/dataset/io/test_read_array_lazy_e2e.py
-            markexpr: "lazy and not live"
-            strict: ""
+            paths: ""
+            markexpr: "lazy and not plot and not benchmark and not live"
+            strict: "--strict-extra-skips"
           # benchmark_smoke: execute every benchmark body ONCE, with timing disabled. This is the
           # pull-request guard the #1865 move did not by itself provide. The suite now lives under
           # tests/ so a sweep of the tree reaches it, but `-m "not benchmark"` keeps it out of every
