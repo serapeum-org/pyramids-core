@@ -230,12 +230,12 @@ class TestPlotPR6Cleanups:
     """Regression coverage for the PR-6 D-4 / D-5 cleanup."""
 
     def test_no_legacy_import_cleopatra_in_plot_modules(self):
-        """D-5 — no plot-adjacent module brings its own install hint for cleopatra.
+        """D-5 — no plot-adjacent module calls `import_cleopatra`, which has no hint of its own.
 
         Test scenario:
             `import_cleopatra(<verbose message>)` takes the hint from its caller, and
             each caller had written its own. `import_cleopatra_module` and
-            `require_cleopatra` share one, so a regression scan of the plot-adjacent
+            `require_cleopatra` have a default one, so a regression scan of the plot-adjacent
             modules must not turn up any `import_cleopatra(` *calls* (the function
             definition stays around for downstream consumers). This is a grep-style
             test: the absence is the assertion.
