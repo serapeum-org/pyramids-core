@@ -36,7 +36,6 @@ from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
     extra_hint,
     import_stac_asset,
-    require_optional,
 )
 from pyramids.dataset.stac_options import AssetSelection, DownloadPolicy
 
@@ -203,16 +202,13 @@ def _download(
     selection = resolve_options(selection, AssetSelection, "selection", **chosen)
     policy = resolve_options(policy, DownloadPolicy, "policy", **options)
     stac_asset = import_stac_asset(_STAC_ASSET_INSTALL_HINT)
-    blocking = require_optional(
-        "stac_asset.blocking", _STAC_ASSET_INSTALL_HINT, return_module=True
-    )
     extra: dict[str, Any] = (
         {}
         if policy.max_concurrent is None
         else {"max_concurrent_downloads": _validated_concurrency(policy.max_concurrent)}
     )
     config = stac_asset.Config(**_config_kwargs(stac_asset, selection, policy))
-    downloader = getattr(blocking, function_name)
+    downloader = getattr(stac_asset.blocking, function_name)
     return downloader(target, str(directory), config=config, **extra)
 
 

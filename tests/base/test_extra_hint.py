@@ -216,7 +216,6 @@ class TestImportHelpersReturnTheModule:
         ("import_dask_geopandas", "dask_geopandas", ()),
         ("import_pyarrow", "pyarrow", ()),
         ("import_pystac_client", "pystac_client", ()),
-        ("import_stac_asset", "stac_asset", ()),
         ("import_basemap", "cleopatra.basemap.tiles", ()),
         (
             "import_cleopatra_module",
@@ -264,6 +263,28 @@ class TestImportHelpersReturnTheModule:
 
         with pytest.raises(OptionalPackageDoesNotExist, match="^the hint$"):
             getattr(_optional_deps, helper)(*arguments, "the hint")
+
+    @pytest.mark.parametrize("is_loadable", [True, False])
+    def test_stac_asset_comes_with_its_blocking_module(self, monkeypatch, is_loadable):
+        """`stac_asset` does not load `stac_asset.blocking`, which holds the downloaders.
+
+        Args:
+            monkeypatch: Puts stand-ins for both modules in `sys.modules`.
+            is_loadable: Whether the second one can be imported.
+
+        Test scenario:
+            The helper asks for both, so a caller does not have to ask a second time.
+        """
+        package = ModuleType("stac_asset")
+        blocking = ModuleType("stac_asset.blocking") if is_loadable else None
+        monkeypatch.setitem(sys.modules, "stac_asset", package)
+        monkeypatch.setitem(sys.modules, "stac_asset.blocking", blocking)
+
+        if is_loadable:
+            assert _optional_deps.import_stac_asset("unused") is package
+        else:
+            with pytest.raises(OptionalPackageDoesNotExist, match="^the hint$"):
+                _optional_deps.import_stac_asset("the hint")
 
     def test_a_cleopatra_module_has_the_hint_of_the_guard(self, monkeypatch):
         """`import_cleopatra_module` replaced `require_cleopatra` in most callers.

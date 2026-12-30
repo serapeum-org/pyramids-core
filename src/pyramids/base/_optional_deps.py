@@ -434,7 +434,12 @@ def import_pystac_client(message: str):
 
 
 def import_stac_asset(message: str):
-    """Import and return the `stac_asset` module (the `[stac]` extra), or raise `message`."""
+    """Import and return the `stac_asset` module (the `[stac]` extra), or raise `message`.
+
+    Its `blocking` module holds the downloaders, and `import stac_asset` does not load it, so it is
+    loaded here as well.
+    """
+    require_optional("stac_asset.blocking", message)
     return require_optional("stac_asset", message, return_module=True)
 
 
