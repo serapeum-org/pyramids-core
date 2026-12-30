@@ -85,14 +85,14 @@ class TestLayerAxisDetection:
     def test_a_named_non_temporal_two_d_variable_is_layered(self):
         assert _layered({"a": 4}).n_layer == 4
 
-    def test_a_variable_whose_time_dimension_is_last_has_no_layer_axis(self):
-        # Time in the element slot breaks the [time?, layer?, element] layout, so no axis can
-        # be claimed as the layer axis — reporting axis 0 would name the element axis.
+    @pytest.mark.parametrize("steps", [3, 2])
+    def test_a_variable_whose_time_dimension_is_last_has_no_layer_axis(self, steps):
+        """Reporting axis 0 would name the faces, also with as many steps as faces."""
         dataset = MeshDataset.from_arrays(
             node_x=NODE_X,
             node_y=NODE_Y,
             face_node_connectivity=TRIANGLES,
-            data={"v": np.zeros((2, 3))},
+            data={"v": np.zeros((2, steps))},
             data_locations={"v": "face"},
         )
         dataset["v"].dimensions = ("mesh2d_nFaces", "time")

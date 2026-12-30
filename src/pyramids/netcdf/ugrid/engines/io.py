@@ -420,10 +420,28 @@ class _MeshIO(_MeshEngine):
             pyramids Dataset with the interpolated data.
 
         Raises:
-            KeyError: No variable is named ``variable_name``.
+            KeyError: No variable is named `variable_name`.
             ValueError: The variable exists but holds no data (nothing was loaded and it
                 carries no lazy loader), so there is nothing to interpolate. Or it has layers:
                 select one first, with `selection.isel_layer`.
+
+        Examples:
+            - One layer of a variable that has two:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2, 3]]),
+                ...     data={"salinity": np.array([[30.0], [35.0]])},
+                ... )
+                >>> mesh["salinity"].dimensions = ("nLayers", "mesh2d_nFaces")
+                >>> bottom = mesh.selection.isel_layer(1)
+                >>> bottom.io.to_dataset("salinity", cell_size=0.5).io.read_array().tolist()
+                [[35.0, 35.0], [35.0, 35.0]]
+
+                ```
         """
         return self._ds._to_dataset_impl(
             variable_name,
