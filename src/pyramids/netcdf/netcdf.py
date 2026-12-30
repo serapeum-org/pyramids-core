@@ -7709,14 +7709,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         result_rg = cast(gdal.Group, result._working_group())
         axes = {dimension.GetName() for dimension in result_rg.GetDimensions() or []}
         followed: dict[str, str] = {}
-        for name in result_rg.GetMDArrayNames() or []:
+        # With those in the groups, whose dimensions are at the root as well.
+        for name in result._readable_variable_names(result_rg):
             source = None if name in axes else open_mdarray(source_rg, name)
-            if source is None:
+            rebuilt = open_mdarray(result_rg, name)
+            if source is None or rebuilt is None:
                 continue
-            kept = [
-                dimension.GetName()
-                for dimension in result_rg.OpenMDArray(name).GetDimensions()
-            ]
+            kept = [dimension.GetName() for dimension in rebuilt.GetDimensions()]
             names = [dimension.GetName() for dimension in source.GetDimensions()]
             for dimension in source.GetDimensions():
                 target = NetCDFBase._name_after(dimension.GetName(), names, kept)

@@ -459,6 +459,7 @@ class TestCarryAuxVariablesWarn:
         result = Mock()
         result._working_group.return_value.GetDimensions.return_value = []
         result._working_group.return_value.GetMDArrayNames.return_value = []
+        result._readable_variable_names.return_value = []
         result._varops._copy_variables.side_effect = RuntimeError("boom")
         return result
 

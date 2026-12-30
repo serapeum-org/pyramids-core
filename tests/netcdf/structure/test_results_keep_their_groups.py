@@ -142,6 +142,39 @@ def test_what_else_is_in_a_group_stays_there(name, streamed, grouped, tmp_path):
     assert ("quality" in names) == (name not in ("isel", "reduce"))
 
 
+RELABELLED = {
+    "convert_calendar": lambda one, **to: one.convert_calendar("noleap"),
+    "assign_coords": lambda one, **to: one.assign_coords(time=[100.0, 101.0, 102.0]),
+    "cumsum": lambda one, **to: one.cumsum("time"),
+}
+KEEPS_TIME = [
+    *(way for way in WAYS if way.values[0] not in ("isel", "reduce")),
+    *(pytest.param(name, False, id=name) for name in RELABELLED),
+]
+
+
+@pytest.mark.parametrize("name, streamed", KEEPS_TIME)
+def test_a_series_shares_the_dates_of_the_grid_beside_it(
+    name, streamed, either, tmp_path
+):
+    """There is one `time`, with a unit, also where the operation gave it other labels."""
+    path = tmp_path / "result.nc"
+    operation = RELABELLED.get(name) or OPERATIONS[name][0]
+    if streamed:
+        operation(NetCDF.read_file(either), path=path).close()
+    else:
+        operation(NetCDF.read_file(either)).to_file(path)
+    dataset = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    root = dataset.GetRootGroup()
+    sensor = root.OpenGroup("sensor")
+    axes = {
+        sensor.OpenMDArray(one).GetDimensions()[0].GetFullName()
+        for one in ("w", "quality")
+    }
+    assert axes == {"/time"}
+    assert root.OpenMDArray("time").GetUnit().startswith("days since 2001-01-01")
+
+
 def test_a_selection_keeps_the_unit_of_the_dates(either, tmp_path):
     """The groups use the `time` of the root, whether or not a grid of the root does."""
     path = _written("isel", False, either, tmp_path)
