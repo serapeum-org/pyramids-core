@@ -20,15 +20,19 @@ from pyramids.base._errors import TimeDecodingWarning
 from pyramids.netcdf.engines import interop
 from pyramids.netcdf.netcdf import NetCDFBase
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 CF_PATH = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
 COARDS_PATH = "tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc"
 NOLEAP_PATH = "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
 
 
+@pytest.mark.interop
 class TestADecodedTimeAxis:
     """A standard-calendar CF time axis is exported as datetimes."""
 
@@ -59,6 +63,7 @@ class TestADecodedTimeAxis:
         assert "calendar" not in xds.coords["time"].attrs
 
 
+@pytest.mark.interop
 class TestXarrayTimeOperationsNowWork:
     """The operations the undecoded axis made unreachable."""
 
@@ -100,6 +105,7 @@ class TestXarrayTimeOperationsNowWork:
         )
 
 
+@pytest.mark.interop
 class TestAxesThatAreNotDecoded:
     """Axes the decoder must leave alone rather than fail on."""
 
@@ -255,6 +261,7 @@ def round_tripped(tmp_path):
     return exported, NetCDFBase.from_xarray(exported, tmp_path / "round-trip.nc")
 
 
+@pytest.mark.interop
 class TestTheTimeAxisSurvivesTheRoundTrip:
     """`to_xarray()` -> `from_xarray()` returns the axis in the units it arrived in (M4/M5)."""
 
@@ -408,6 +415,7 @@ class TestEncodingATimeAxis:
 class TestTheUndecodedAxisIsReported:
     """A declined CF time axis warns rather than degrading in silence (M9)."""
 
+    @pytest.mark.interop
     def test_a_non_standard_calendar_warns(self):
         """The `noleap` fixture names the dimension and why it kept its offsets.
 
@@ -420,6 +428,7 @@ class TestTheUndecodedAxisIsReported:
         with pytest.warns(TimeDecodingWarning, match="time"):
             nc.to_xarray()
 
+    @pytest.mark.interop
     def test_the_warning_names_the_dimension(self):
         """The message carries the coordinate's own name, not just "a time axis"."""
         nc = NetCDFBase.read_file(NOLEAP_PATH)
@@ -457,6 +466,7 @@ class TestTheUndecodedAxisIsReported:
                 np.array([0.0]), {"units": "hours since 2024-01-01"}, "time"
             )
 
+    @pytest.mark.interop
     def test_a_decoded_axis_says_nothing(self):
         """The CF fixture decodes cleanly, so no warning is emitted."""
         with warnings.catch_warnings():
@@ -474,6 +484,7 @@ class TestTheUndecodedAxisIsReported:
                 is None
             )
 
+    @pytest.mark.interop
     def test_decode_times_false_says_nothing(self):
         """Asking for the offsets deliberately is not a degradation to report."""
         with warnings.catch_warnings():
@@ -538,6 +549,7 @@ def bounded_time_file(tmp_path):
     return path
 
 
+@pytest.mark.interop
 class TestPromotedBoundsAreDecodedToo:
     """A CF bounds array follows the coordinate that names it (review round-1 L2)."""
 
@@ -762,6 +774,7 @@ class TestTheRangeGuardIsTheTypesOwn:
         )
 
 
+@pytest.mark.interop
 class TestTheWarningBlamesTheCaller:
     """The reported location is the user's line, not a pyramids frame (round-2 L1)."""
 
@@ -860,6 +873,7 @@ def auxiliary_time_file(tmp_path):
     return path
 
 
+@pytest.mark.interop
 class TestAnAuxiliaryTimeCoordinateIsDecoded:
     """A promoted time field decodes from its own units (round-2 L2)."""
 

@@ -41,7 +41,10 @@ from osgeo import gdal
 from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.engines.interop import _promote_cf_non_data_arrays
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
 
 pytestmark = pytest.mark.interop
 

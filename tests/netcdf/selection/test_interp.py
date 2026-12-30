@@ -18,6 +18,11 @@ from numpy.testing import assert_allclose
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 pytestmark = pytest.mark.core
 
 GEO = (0.0, 1.0, 0.0, 1.0, 0.0, -1.0)
@@ -165,9 +170,9 @@ class TestInterpLike:
 class TestInterpMatchesXarray:
     """The band-axis result agrees with `xarray.DataArray.interp` (parity)."""
 
+    @pytest.mark.interop
     def test_linear_matches_xarray(self):
         """Linear interp of a time series matches xarray on the shared stamps."""
-        xr = pytest.importorskip("xarray")
         values = [0.0, 4.0, 9.0, 16.0]
         stamps = [0.0, 10.0, 20.0, 30.0]
         targets = [5.0, 12.0, 27.0]

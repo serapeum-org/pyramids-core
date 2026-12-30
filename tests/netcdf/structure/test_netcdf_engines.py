@@ -36,6 +36,11 @@ from pyramids.netcdf.engines.variables import _Variables
 from pyramids.netcdf.netcdf import _NetCDFIO
 from tests._marks import requires_interop
 
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
+
 pytestmark = pytest.mark.core
 
 CURVILINEAR_PATH = "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
@@ -221,7 +226,6 @@ class TestInteropEngine:
             references a ``grid_mapping`` variable, and the CRS round-trips (``variable_names
             == ["temp"]``, no grid-mapping var leak).
         """
-        xr = pytest.importorskip("xarray")
         from osgeo import gdal, osr
 
         srs = osr.SpatialReference()
