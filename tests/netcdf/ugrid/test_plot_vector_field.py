@@ -311,7 +311,7 @@ class TestRefusals:
 
         Test scenario:
             Round 1 moved the loose-cbar rejection ahead of `_mesh_to_glyph` to save a glyph
-            construction on a typo. `require_cleopatra` lives inside `_mesh_to_glyph`, so
+            construction on a typo. The cleopatra guard is inside `_mesh_to_glyph`, so
             that made a caller with no usable cleopatra *and* a `cbar_label` typo hear about
             the typo -- and it left this function ordering the two checks the opposite way
             from its sibling `plot_mesh_data`.
@@ -469,8 +469,8 @@ class TestCleopatraFloor:
         """A glyph with no `plot_vector_field` raises the branded upgrade hint (L1).
 
         Test scenario:
-            `require_cleopatra` only checks that cleopatra is importable, and the guarded
-            import in `_plot_helpers` brands only the 0.38-era names -- so a cleopatra 0.43
+            The cleopatra guard only checks that the module is importable, and the check of
+            the names in `_plot_helpers` brands only the 0.38-era ones -- so a cleopatra 0.43
             satisfied every guard and the call died on a bare
             `AttributeError: 'MeshGlyph' object has no attribute 'plot_vector_field'`.
         """

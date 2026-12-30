@@ -81,10 +81,9 @@ def pystac_client_stub(monkeypatch):
     module.ConformanceClasses = types.SimpleNamespace(
         FILTER="f", COLLECTION_SEARCH="c", COLLECTION_SEARCH_FREE_TEXT="t"
     )
-    monkeypatch.setitem(sys.modules, "pystac_client", module)
     for name in ("pyramids.stac.search", "pyramids.stac.collections"):
         monkeypatch.setattr(
-            sys.modules[name], "import_pystac_client", lambda *_a, **_k: None
+            sys.modules[name], "import_pystac_client", lambda *_a, **_k: module
         )
 
 
@@ -192,7 +191,7 @@ def downloads(monkeypatch) -> list[tuple]:
     monkeypatch.setitem(sys.modules, "stac_asset", module)
     monkeypatch.setitem(sys.modules, "stac_asset.blocking", blocking)
     monkeypatch.setattr(
-        sys.modules["pyramids.stac.download"], "import_stac_asset", lambda *_a: None
+        sys.modules["pyramids.stac.download"], "import_stac_asset", lambda *_a: module
     )
     return asked
 

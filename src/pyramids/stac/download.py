@@ -201,9 +201,7 @@ def _download(
     chosen = {name: options.pop(name) for name in _SELECTION_KEYWORDS}
     selection = resolve_options(selection, AssetSelection, "selection", **chosen)
     policy = resolve_options(policy, DownloadPolicy, "policy", **options)
-    import_stac_asset(_STAC_ASSET_INSTALL_HINT)
-    import stac_asset.blocking
-
+    stac_asset = import_stac_asset(_STAC_ASSET_INSTALL_HINT)
     extra: dict[str, Any] = (
         {}
         if policy.max_concurrent is None

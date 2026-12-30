@@ -38,6 +38,7 @@ from pyramids import _io
 from pyramids.base._errors import FileFormatNotSupportedError
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
+from pyramids.netcdf import NetCDFBase
 
 ResourceKind = Literal["raster", "vector", "tabular"]
 
@@ -526,10 +527,6 @@ def _read_raster(path: Path) -> Dataset:
     if suffix in _NETCDF_SUFFIXES:
         # `Dataset.read_file` opens a netCDF as a plain raster, losing the
         # variable and time dimensions the NetCDF reader recovers.
-        from pyramids.netcdf import (
-            NetCDFBase,  # noqa: PLC0415 - cycle: netcdf imports Dataset
-        )
-
         reader: Callable[[str], Dataset] = NetCDFBase.read_file
     else:
         reader = Dataset.read_file

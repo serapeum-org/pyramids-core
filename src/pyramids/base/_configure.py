@@ -29,9 +29,19 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
+from pyramids.base._optional_deps import (
+    import_dask,
+    lazy_backend_hint,
+    require_optional,
+)
 from pyramids.base.remote import CloudConfig, remote_read_preset
 
 logger = logging.getLogger(__name__)
+
+_DASK_HINT = lazy_backend_hint("Setting the scheduler of dask requires dask.")
+_DISTRIBUTED_HINT = lazy_backend_hint(
+    "Configuring the workers of a dask client requires dask.distributed."
+)
 
 
 # Ten retries take about 20 minutes against a server that keeps answering 503. A caller opts in to
@@ -146,6 +156,10 @@ def configure(
     Returns:
         dict[str, str]: The effective key->value config dict that was
         applied. Useful for logging and for round-tripping to workers.
+
+    Raises:
+        OptionalPackageDoesNotExist: `client` was given and dask is not installed. The options
+            are set in this process by then.
 
     Examples:
         - Apply cloud defaults locally (no cluster):
@@ -273,9 +287,11 @@ def _register_plugin(client: Any, plugin: Any, name: str) -> None:
 
 def _register_worker_plugin(client: Any, env: dict[str, str]) -> None:
     """Register a WorkerPlugin that replays `env` on each dask worker."""
-    from dask.distributed import WorkerPlugin
+    distributed: Any = require_optional(
+        "dask.distributed", _DISTRIBUTED_HINT, return_module=True
+    )
 
-    class PyramidsConfigPlugin(WorkerPlugin):
+    class PyramidsConfigPlugin(distributed.WorkerPlugin):
         """Apply pyramids.configure env on every dask worker."""
 
         name = "pyramids-configure"
@@ -338,6 +354,10 @@ def configure_lazy_vector(
         dict: The settings that were applied (useful for logging and
         for round-tripping to workers).
 
+    Raises:
+        OptionalPackageDoesNotExist: `scheduler` or `client` was given and dask is not
+            installed.
+
     Examples:
         - Set a process scheduler + 256 MiB partitions locally:
             ```python
@@ -357,9 +377,7 @@ def configure_lazy_vector(
     """
     applied: dict[str, Any] = {}
     if scheduler is not None:
-        import dask
-
-        dask.config.set(scheduler=scheduler)
+        import_dask(_DASK_HINT).config.set(scheduler=scheduler)
         applied["scheduler"] = scheduler
     if target_bytes_per_partition is not None:
         # The lazy-vector partitioning runs in the pyramids-lazy backend; set its knob. It needs
@@ -433,9 +451,11 @@ def _register_lazy_vector_worker_plugin(
     settings: dict[str, Any],
 ) -> None:
     """Replay :func:`configure_lazy_vector` settings on every dask worker."""
-    from dask.distributed import WorkerPlugin
+    distributed: Any = require_optional(
+        "dask.distributed", _DISTRIBUTED_HINT, return_module=True
+    )
 
-    class PyramidsLazyVectorPlugin(WorkerPlugin):
+    class PyramidsLazyVectorPlugin(distributed.WorkerPlugin):
         """Apply configure_lazy_vector settings on every dask worker."""
 
         name = "pyramids-configure-lazy-vector"
@@ -445,9 +465,9 @@ def _register_lazy_vector_worker_plugin(
 
         def setup(self, worker: Any) -> None:  # pragma: no cover - on workers
             if "scheduler" in self._settings:
-                import dask
-
-                dask.config.set(scheduler=self._settings["scheduler"])
+                import_dask(_DASK_HINT).config.set(
+                    scheduler=self._settings["scheduler"]
+                )
             if "target_bytes_per_partition" in self._settings:
                 _set_lazy_backend_partition_bytes(
                     int(self._settings["target_bytes_per_partition"])

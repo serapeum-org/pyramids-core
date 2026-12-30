@@ -233,8 +233,9 @@ class TestPackageMarkerMap:
         Keeps the map from falling behind the source: a new optional dependency surfaces here
         instead of being traced into silence.
         """
-        # See PACKAGE_MARKERS' comment: these two have no marker of their own.
-        knowingly_unmapped = {"h5py", "kerchunk"}
+        # See PACKAGE_MARKERS' comment: these two have no marker of their own. `osgeo_utils` ships
+        # with GDAL, so no environment is without it and no marker is needed.
+        knowingly_unmapped = {"h5py", "kerchunk", "osgeo_utils"}
         unmapped = sorted(
             pkg
             for pkg in _gated_packages()

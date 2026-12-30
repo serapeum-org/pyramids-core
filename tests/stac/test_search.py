@@ -89,17 +89,18 @@ class _FakeClient:
 def _stub_pystac_client(request, monkeypatch):
     """Stub the pystac-client import + ConformanceClasses so no extra is needed.
 
-    `search` calls `import_pystac_client` then `from pystac_client import
-    ConformanceClasses`. We satisfy the guard and inject a tiny module exposing
-    a `ConformanceClasses.FILTER` attribute so the test runs without the extra.
+    `search` reads `ConformanceClasses` from the module that `import_pystac_client`
+    returns. We return a tiny one exposing a `ConformanceClasses.FILTER` attribute so
+    the test runs without the extra.
 
     Tests marked `stac` want the real package, so the stub steps aside for them.
     """
     if request.node.get_closest_marker("stac") is None:
-        monkeypatch.setattr(_SEARCH_MOD, "import_pystac_client", lambda *a, **k: None)
         fake_mod = types.ModuleType("pystac_client")
         fake_mod.ConformanceClasses = types.SimpleNamespace(FILTER="filter")
-        monkeypatch.setitem(sys.modules, "pystac_client", fake_mod)
+        monkeypatch.setattr(
+            _SEARCH_MOD, "import_pystac_client", lambda *a, **k: fake_mod
+        )
 
 
 class TestSearch:

@@ -68,6 +68,7 @@ from pyproj import CRS
 from pyramids.base._bbox import Bbox
 from pyramids.base.crs import stamp_crs
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
+from pyramids.feature._sampling_drivers import resolve_driver, sampling_drivers
 from pyramids.feature.collection import FeatureCollection
 
 #: The column every location group must carry. Selection by name is the capability this type exists
@@ -1344,14 +1345,8 @@ class SamplingDataset:
         """Read a station/cross-section file through a registered sampling driver.
 
         pyramids itself ships no sampling reader: the formats are model-specific, so they live in
-        plugins that register under the ``pyramids.sampling_drivers`` entry-point group. This is
+        plugins that register under the `pyramids.sampling_drivers` entry-point group. This is
         the dispatch into them.
-
-        The import of the registry is **inside** this method, not at module scope, to break the
-        cycle between ``series`` and ``_sampling_drivers`` -- the driver module documents the
-        ``SamplingDataset`` it returns and this module dispatches into the driver module. It is
-        the documented carveout for exactly that case, and it is pushed to the smallest scope
-        that needs it.
 
         Args:
             path: The source to read.
@@ -1364,17 +1359,13 @@ class SamplingDataset:
             SamplingDataset: Whatever the driver returned.
 
         Raises:
-            DriverNotExistError: ``driver`` names no installed driver.
-            ValueError: ``driver`` is ``None``. Nothing can be inferred yet, so a clear refusal
+            DriverNotExistError: `driver` names no installed driver.
+            ValueError: `driver` is `None`. Nothing can be inferred yet, so a clear refusal
                 beats guessing.
             TypeError: The driver returned something other than a :class:`SamplingDataset`. A
                 misbehaving plugin should fail here, naming itself, rather than somewhere less
                 obvious downstream.
         """
-        # Cycle-break: _sampling_drivers references SamplingDataset in its docs/protocol, and
-        # this module dispatches into it. Scoped to this method, per the repo's carveout.
-        from pyramids.feature._sampling_drivers import resolve_driver, sampling_drivers
-
         if driver is None:
             raise ValueError(
                 f"pass `driver=` to read {path!r}: pyramids ships no sampling reader, and "

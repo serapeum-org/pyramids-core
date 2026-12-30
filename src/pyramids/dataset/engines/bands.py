@@ -30,13 +30,18 @@ from pyramids.base._dtypes import (
 )
 from pyramids.base._errors import NoDataValueError, ReadOnlyError
 from pyramids.base._optional_deps import (
-    require_cleopatra,
+    extra_hint,
+    import_cleopatra_module,
+    require_optional,
 )
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset.abstract_dataset import DEFAULT_NO_DATA_VALUE
 
 if TYPE_CHECKING:
+    from cleopatra.styling.colors import Colors
+    from matplotlib.cm import ColormapRegistry
+
     from pyramids.dataset.dataset import Dataset
 
 from pyramids.dataset._driver import MEMORY_DRIVER, resolve_output_driver
@@ -48,6 +53,10 @@ from pyramids.dataset.engines._validate import (
 from pyramids.dataset.ops.units import convert_array
 
 logger = logging.getLogger(__name__)
+
+_MATPLOTLIB_HINT = extra_hint(
+    "A colour ramp from a colormap requires matplotlib.", "viz"
+)
 
 
 # Substring GDAL raises when a write is attempted on a read-only band; matched in
@@ -93,8 +102,7 @@ class _Bands(_Engine["Dataset"]):
         cells, found in the stored counts, keep their declared ``no_data_value``. See
         :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for the full contract.
         """
-        # Inline import: Dataset lives in the sibling module that imports this engine,
-        # so a top-level import would close the dataset <-> engines cycle.
+        # Local import breaks the dataset.dataset <-> engines.bands cycle.
         from pyramids.dataset.dataset import Dataset
 
         ds = self._ds
@@ -1494,19 +1502,19 @@ class _Bands(_Engine["Dataset"]):
             band, start_value, end_value, start_color, end_color, colormap
         )
 
-        require_cleopatra()
-        from cleopatra.styling.colors import Colors
-
+        colors_cls: type[Colors] = import_cleopatra_module(
+            "cleopatra.styling.colors"
+        ).Colors
         if colormap:
             ramp = self._ramp_from_colormap(colormap, start_value, end_value)
         else:
-            # ``_validate_color_ramp_args`` guarantees the colour pair is present when
-            # ``colormap`` is unset (exactly one of the pair / colormap is given), but mypy
-            # can't follow that cross-method narrowing — now that the mypy override reads
-            # cleopatra's inline types, ``Colors`` needs concrete ``str`` colours.
+            # `_validate_color_ramp_args` guarantees the colour pair is present when
+            # `colormap` is unset (exactly one of the pair / colormap is given), but mypy
+            # can't follow that cross-method narrowing, and `Colors` needs concrete `str`
+            # colours.
             assert start_color is not None
             assert end_color is not None
-            start_rgb, end_rgb = Colors([start_color, end_color]).to_rgb(
+            start_rgb, end_rgb = colors_cls([start_color, end_color]).to_rgb(
                 normalized=False
             )
             ramp = gdal.ColorTable()
@@ -1613,11 +1621,9 @@ class _Bands(_Engine["Dataset"]):
             gdal.ColorTable:
                 A colour table with one opaque entry per value in the range.
         """
-        # matplotlib is a hard cleopatra dependency, so it is importable once
-        # require_cleopatra() has passed (the caller enforces that); imported here for
-        # the same reason _set_color_table imports cleopatra lazily (optional viz extra).
-        from matplotlib import colormaps
-
+        colormaps: ColormapRegistry = require_optional(
+            "matplotlib", _MATPLOTLIB_HINT, return_module=True
+        ).colormaps
         if colormap not in colormaps:
             raise ValueError(
                 f"unknown colormap {colormap!r}; pass a name from matplotlib's "
@@ -1653,10 +1659,10 @@ class _Bands(_Engine["Dataset"]):
             overwrite (bool):
                 True to overwrite the existing color table. Default is False.
         """
-        require_cleopatra()
-        from cleopatra.styling.colors import Colors
-
-        color = Colors(color_df["color"].tolist())
+        colors_cls: type[Colors] = import_cleopatra_module(
+            "cleopatra.styling.colors"
+        ).Colors
+        color = colors_cls(color_df["color"].tolist())
         color_rgb = color.to_rgb(normalized=False)
         color_df = color_df.copy(deep=True)
         color_df.loc[:, ["red", "green", "blue"]] = color_rgb
