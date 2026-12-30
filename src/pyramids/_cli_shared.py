@@ -24,6 +24,10 @@ from types import TracebackType
 from typing import Any, TextIO
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
+)
 
 OUTPUT_FORMATS = ("text", "json", "csv", "table")
 
@@ -41,6 +45,10 @@ HELP_INTERPOLATION = "interpolation method (default: linear)"
 HELP_SKIPNA = "exclude missing values from the reduction (default: on)"
 HELP_MAX_GAP = "maximum number of consecutive gaps to fill (default: no limit)"
 HELP_DPI = "output DPI (default: 150)"
+HELP_SIGNIFICANCE = (
+    f"two-sided significance level (default: {DEFAULT_MANN_KENDALL_ALPHA:g})"
+)
+HELP_PERIOD_DAYS = f"fundamental period in days (default: {DEFAULT_HARMONIC_PERIOD:g})"
 HELP_SRC_RASTER = "source raster path"
 HELP_SRC_VECTOR = "source vector path"
 HELP_SRC_NETCDF = "NetCDF path"

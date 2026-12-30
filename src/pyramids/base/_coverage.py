@@ -264,7 +264,7 @@ def seam_halves(
     """The one or two `west < east` boxes a request should actually ask for.
 
     A network reader has no grid to measure when it validates a bbox -- it is
-    fetching the grid. So unlike :func:`pyramids.dataset.engines.spatial._antimeridian_halves`,
+    fetching the grid. So unlike :func:`pyramids.dataset._seam._antimeridian_halves`,
     which reads the seam out of a dataset it already holds, this splits at the
     180 degree meridian, which is where the seam is for the geographic CRS an
     OGC request declares.
@@ -601,9 +601,9 @@ def seam_offset(
 
 
 def window_overlaps(projwin: list[float], src: gdal.Dataset) -> bool:
-    """Whether a native-CRS ``[ulx, uly, lrx, lry]`` window meets `src`'s own extent.
+    """Whether a native-CRS `[ulx, uly, lrx, lry]` window meets `src`'s own extent.
 
-    The seam readers split an antimeridian ``bbox`` into two halves and fetch each
+    The seam readers split an antimeridian `bbox` into two halves and fetch each
     one; a half that misses the coverage entirely is skipped rather than requested.
     GDAL does not refuse such a window -- it warns ("Computed source window ...
     falls completely outside source raster extent") and fills the result with
@@ -611,19 +611,19 @@ def window_overlaps(projwin: list[float], src: gdal.Dataset) -> bool:
     request whose answer is a block of nothing, and then concatenating that block
     into the stitch as though it were data. This is the network equivalent of the
     overlap test in
-    :func:`pyramids.dataset.engines.spatial._crop_seam_halves`, which reads the
+    :func:`pyramids.dataset._seam._crop_seam_halves`, which reads the
     extent off a dataset it already holds.
 
     Note:
         The extent is bounded by all four corners, so a rotated geotransform
-        (``gt[2]`` / ``gt[4]`` non-zero) is measured rather than under-reported --
+        (`gt[2]` / `gt[4]` non-zero) is measured rather than under-reported --
         two opposite corners are not enough, because a rotated grid reaches beyond
         both of them on one axis. No reader can currently deliver a rotated source
-        here, since ``gdal.Translate(projWin=...)`` refuses a rotated geotransform
+        here, since `gdal.Translate(projWin=...)` refuses a rotated geotransform
         outright, so this is a defensive bound rather than a supported path.
 
     Args:
-        projwin: ``[ulx, uly, lrx, lry]`` in `src`'s CRS, as
+        projwin: `[ulx, uly, lrx, lry]` in `src`'s CRS, as
             :func:`pyramids.base._coverage.native_projwin` returns it.
         src: The opened coverage, read for its geotransform and pixel size.
 

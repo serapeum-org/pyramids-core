@@ -65,6 +65,16 @@ def _normalise(text: str) -> str:
     return result
 
 
+def _literal_text(node: ast.AST | None) -> str | None:
+    """Return the text of a string or an f-string, with `{...}` for each value an f-string fills in."""
+    text = None
+    if isinstance(node, ast.JoinedStr):
+        text = "".join(_literal_text(part) or "{...}" for part in node.values)
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        text = node.value
+    return text
+
+
 def _help_constants(tree: ast.Module) -> list[tuple[str, int]]:
     """Return `(sentence, line)` for each module-level `HELP_*` or `_HELP_*` string."""
     found = []
@@ -79,25 +89,21 @@ def _help_constants(tree: ast.Module) -> list[tuple[str, int]]:
             isinstance(target, ast.Name) and _HELP_NAME.match(target.id)
             for target in targets
         )
-        if (
-            named
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        ):
-            found.append((node.value.value, node.lineno))
+        sentence = _literal_text(node.value) if named else None
+        if sentence is not None:
+            found.append((sentence, node.lineno))
     return found
 
 
 def _inline_help(tree: ast.Module) -> list[tuple[str, int]]:
     """Return `(sentence, line)` for each `help="..."` written at a call."""
     return [
-        (keyword.value.value, keyword.value.lineno)
+        (sentence, keyword.value.lineno)
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         for keyword in node.keywords
         if keyword.arg == "help"
-        and isinstance(keyword.value, ast.Constant)
-        and isinstance(keyword.value.value, str)
+        and (sentence := _literal_text(keyword.value)) is not None
     ]
 
 
@@ -238,6 +244,16 @@ class TestHelpProse:
         sources = {
             _SHARED: 'HELP_DST_RASTER = "destination raster path"\n',
             "src/pyramids/cli_new.py": module,
+        }
+        assert len(_retyped_shared_prose(sources)) == 1
+
+    def test_a_retyped_sentence_that_shows_a_default_is_found(self):
+        """A sentence that fills in its default from a constant is compared like any other."""
+        sources = {
+            _SHARED: 'HELP_LEVEL = f"significance level (default: {LEVEL:g})"\n',
+            "src/pyramids/cli_new.py": (
+                'parser.add_argument("--alpha", help=f"significance level (default: {ALPHA})")\n'
+            ),
         }
         assert len(_retyped_shared_prose(sources)) == 1
 

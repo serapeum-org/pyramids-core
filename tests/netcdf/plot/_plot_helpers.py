@@ -56,9 +56,7 @@ def _make_3d_nc_with_dates():
         dims=ExtraDimensions(name="time", values=list(range(len(times)))),
     )
     var = nc.get_variable("t2m")
-    var._band_dim_values = list(times)
-    var._band_dim_values_map = dict(var._band_dim_values_map)
-    var._band_dim_values_map["time"] = list(times)
+    var._band_axes = var._band_axes.labelled({"time": list(times)})
     return nc, times, var
 
 

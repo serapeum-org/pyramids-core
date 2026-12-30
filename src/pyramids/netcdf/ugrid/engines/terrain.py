@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
+)
 from pyramids.netcdf.ugrid import terrain as _terrain
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
@@ -80,8 +84,8 @@ class _MeshTerrain(_MeshEngine):
 
     def hillshade(
         self,
-        azimuth: float = 315.0,
-        altitude: float = 45.0,
+        azimuth: float = DEFAULT_HILLSHADE_AZIMUTH,
+        altitude: float = DEFAULT_HILLSHADE_ALTITUDE,
         variable_name: str | None = None,
     ) -> np.ndarray:
         """Per-face shaded relief of a mesh DEM, clipped to ``0..255`` (issue #1374).

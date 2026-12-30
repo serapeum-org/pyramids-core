@@ -23,6 +23,7 @@ the GDAL 3.13 ``AsClassicDataset`` materialisation) deliberately stay in ``netcd
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -33,6 +34,7 @@ from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 
 #: PROJECTION attribute of the CF geostationary (GOES / Himawari / MTG) fixed-grid CRS.
 GEOSTATIONARY_PROJECTION = "Geostationary_Satellite"
@@ -263,7 +265,7 @@ def require_same_steps(
 ) -> None:
     """Refuse to give one of two axes that share a dimension other steps than the second has.
 
-    An operation along `dim` changes the first axis of that name. A variable holds one list of
+    An operation along `dim` changes the first axis of that name. A file holds one list of
     coordinates per name, so the new ones would stand for the second axis too, and its cells would
     be saved under the wrong ones. A cut is let through: the two axes then differ in length, which
     is refused when a container is built.
@@ -271,8 +273,8 @@ def require_same_steps(
     Args:
         names: The band dimensions of the result.
         dim: The dimension the operation ran along.
-        before: Its steps, as positions or as coordinates.
-        after: The steps that the first axis has now.
+        before: The positions of its steps.
+        after: The positions of those that the first axis has now.
 
     Raises:
         ValueError: `dim` names two axes, and the first has as many steps as before but others.
@@ -280,39 +282,6 @@ def require_same_steps(
     if list(names).count(dim) > 1 and len(before) == len(after):
         if list(before) != list(after):
             raise one_name_for_two(dim)
-
-
-def copy_band_values_map(
-    values_map: dict[str, list[Any] | None],
-) -> dict[str, list[Any] | None]:
-    """Copy a band-dimension coordinate map together with the lists inside it.
-
-    A derived variable (an operator result, a selection, a reprojection) starts from its
-    operand's map. `dict(values_map)` copies only the outer map, so both objects would share
-    each dimension's list and an in-place edit of one's stamps would rewrite the other's.
-
-    Args:
-        values_map: `{dimension: coordinate values or None}`.
-
-    Returns:
-        dict[str, list[Any] | None]: A copy whose lists are new lists; `None` stays `None`.
-
-    Examples:
-        - The copy's lists are independent of the original's:
-            ```python
-            >>> from pyramids.netcdf._mdim import copy_band_values_map
-            >>> original = {"time": [0.0, 6.0], "bottom_top": None}
-            >>> copied = copy_band_values_map(original)
-            >>> copied["time"].append(12.0)
-            >>> original["time"], copied["bottom_top"]
-            ([0.0, 6.0], None)
-
-            ```
-    """
-    return {
-        name: None if values is None else list(values)
-        for name, values in values_map.items()
-    }
 
 
 def scalar_no_data(no_data_value: Any) -> Any:
@@ -520,6 +489,93 @@ def scaled_axis_ascends(dims: list, index: int) -> bool | None:
         if ascends_strictly or descends_strictly:
             result = ascends_strictly != inverted
     return result
+
+
+def unordered_coordinates(group: gdal.Group | None, prefix: str = "") -> list[str]:
+    """The dimensions whose coordinate neither rises nor falls all the way.
+
+    CF requires that of a coordinate variable, which is a variable with the name of its only
+    dimension.
+
+    Args:
+        group: The group to look at, with the groups below it, or `None` for a raster without one.
+        prefix: The path of the group, put before the names.
+
+    Returns:
+        list[str]: Their names, with the path of a group below the first one.
+
+    Examples:
+        - A label given twice, and one that is out of order:
+
+          ```python
+          >>> import numpy as np
+          >>> from osgeo import gdal
+          >>> from pyramids.netcdf._mdim import unordered_coordinates
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> root = store.GetRootGroup()
+          >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+          >>> for name, labels in (("a", [1, 1]), ("b", [3, 1, 2]), ("c", [3, 2, 1])):
+          ...     dimension = root.CreateDimension(name, None, None, len(labels))
+          ...     array = root.CreateMDArray(name, [dimension], number)
+          ...     written = array.Write(np.array(labels, dtype="float64"))
+          >>> unordered_coordinates(root)
+          ['a', 'b']
+
+          ```
+    """
+    found: list[str] = []
+    if group is None:
+        return found
+    for name in group.GetMDArrayNames() or []:
+        array = group.OpenMDArray(name)
+        if (
+            array is not None
+            and [one.GetName() for one in array.GetDimensions()] == [name]
+            and array.GetDataType().GetClass() == gdal.GEDTC_NUMERIC
+            # GDAL refuses to read a coordinate without records, and an order takes two labels.
+            and array.GetDimensions()[0].GetSize() > 1
+            and not is_ordered(array.ReadAsArray())
+        ):
+            found.append(prefix + name)
+    for name in group.GetGroupNames() or []:
+        found += unordered_coordinates(group.OpenGroup(name), f"{prefix}{name}/")
+    return found
+
+
+def is_ordered(values: np.ndarray) -> bool:
+    """Whether labels rise or fall all the way. Labels in words are not asked to.
+
+    Neighbours are compared, and not subtracted: that would wrap around for unsigned numbers, and
+    dates in nanoseconds are too large for a float.
+
+    Args:
+        values: The labels of one dimension.
+
+    Returns:
+        bool: `False` for one given twice, one out of order, or a missing one.
+    """
+    before, after = values[:-1], values[1:]
+    return values.dtype.kind not in "iufM" or bool(
+        np.all(after > before) or np.all(after < before)
+    )
+
+
+def warn_of_unordered(names: list[str]) -> None:
+    """Say which dimensions of a file about to be written are not in order.
+
+    Args:
+        names: Their names. Without any, nothing is said.
+
+    Warns:
+        UserWarning: There are some. They are written nevertheless, for the caller may want that
+            order.
+    """
+    if names:
+        warnings.warn(
+            f"the labels of {', '.join(map(repr, names))} neither rise nor fall all the way, as "
+            "CF requires of the coordinate of a dimension. They are written as they are.",
+            stacklevel=_caller_stacklevel(),
+        )
 
 
 def _indexing_variable(dims: list, index: int) -> gdal.MDArray | None:

@@ -42,7 +42,9 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_MAX_GAP,
     HELP_OVERWRITE,
+    HELP_PERIOD_DAYS,
     HELP_RESAMPLING,
+    HELP_SIGNIFICANCE,
     ProgressReporter,
     emit,
     force_agg_backend,
@@ -57,6 +59,10 @@ from pyramids._cli_shared import (
 from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
+)
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
 )
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
@@ -1261,7 +1267,12 @@ def _add_analytics(csub: argparse._SubParsersAction) -> None:
         group, "mann-kendall", "Mann-Kendall trend test with Sen's slope, per pixel"
     )
     mk.add_argument("--times", default=None, help=_HELP_TIMES)
-    mk.add_argument("--alpha", type=float, default=0.05, help="significance level")
+    mk.add_argument(
+        "--alpha",
+        type=float,
+        default=DEFAULT_MANN_KENDALL_ALPHA,
+        help=HELP_SIGNIFICANCE,
+    )
     mk.set_defaults(func=_cmd_collection_mann_kendall)
 
     hm = _analytics_raster_parser(
@@ -1275,7 +1286,12 @@ def _add_analytics(csub: argparse._SubParsersAction) -> None:
         default=2,
         help="harmonics K (>=1)",
     )
-    hm.add_argument("--period", type=float, default=365.25, help="period in day units")
+    hm.add_argument(
+        "--period",
+        type=float,
+        default=DEFAULT_HARMONIC_PERIOD,
+        help=HELP_PERIOD_DAYS,
+    )
     hm.set_defaults(func=_cmd_collection_harmonic)
 
     an = _analytics_stack_parser(

@@ -65,6 +65,7 @@ from pyramids.base._reductions import (
     window_members,
     window_positions,
 )
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.base._summary import DEFAULT_METRICS, variable_summary
 from pyramids.base.crs import (
     crs_spec,
@@ -74,7 +75,6 @@ from pyramids.base.crs import (
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset._exclude import require_frame_interval
-from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature.geometry import create_polygon
 from pyramids.netcdf._mdim import (

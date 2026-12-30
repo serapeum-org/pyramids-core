@@ -1,15 +1,18 @@
 """Slope and aspect trigonometry over a gradient field (D7).
 
-The angle math that turns a surface gradient ``(dz_dx, dz_dy)`` into a slope or an
+The angle math that turns a surface gradient `(dz_dx, dz_dy)` into a slope or an
 aspect is identical for a raster DEM and a mesh DEM -- only the way the gradient is
 produced differs (centred differences over a box for a raster, a per-face plane fit for
-a mesh). That geometry stays with the caller; this module owns only the trig, so the
+a mesh). That geometry stays with the caller; this module owns the trig, so the
 two hierarchies share one definition of what "slope in degrees" and "aspect clockwise
-from north" mean, and one place that rejects an unknown ``units``.
+from north" mean, and one place that rejects an unknown `units`.
 
-``pyramids.base.geodesy`` answers how far apart two coordinates are on the ellipsoid;
+It also declares where the light of `hillshade` stands by default. Each hierarchy has its own
+`hillshade`, and both read the two angles here.
+
+`pyramids.base.geodesy` answers how far apart two coordinates are on the ellipsoid;
 this module answers the angle of a local height gradient -- a different question, which
-is why it is its own module rather than folded into ``geodesy``.
+is why it is its own module rather than folded into `geodesy`.
 
 Pure numpy, so a caller may pass an eager array or a dask block alike.
 """
@@ -19,6 +22,12 @@ from __future__ import annotations
 import numpy as np
 
 _ANGLE_UNITS = ("degrees", "radians")
+
+DEFAULT_HILLSHADE_AZIMUTH = 315.0
+"""Azimuth of the light in degrees clockwise from north, for every `hillshade`: north-west, as maps are shaded."""
+
+DEFAULT_HILLSHADE_ALTITUDE = 45.0
+"""Altitude of the light in degrees above the horizon, for every `hillshade`."""
 
 
 def validate_angle_units(units: str, *, operation: str = "slope") -> None:

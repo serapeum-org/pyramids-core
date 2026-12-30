@@ -60,6 +60,30 @@ DEFAULT_NO_DATA_VALUE = -9999
 DEFAULT_RTOL: float = 0.001
 
 
+class _DeriveNoData:
+    """Singleton marking `combine`'s "work the sentinel out for me" default.
+
+    A distinct object because `None` is already meaningful for `no_data_value`
+    -- it asks for a result with no sentinel at all. A named class rather than
+    a bare `object()` so the rendered signature reads
+    `no_data_value: Any = <derive>` instead of a memory address that changes on
+    every docs build.
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        """Render as `<derive>` in signatures, `help()` and the API docs.
+
+        Returns:
+            str: The stable placeholder shown wherever the default is printed.
+        """
+        return "<derive>"
+
+
+_DERIVE_NO_DATA = _DeriveNoData()
+
+
 class _Inherit:
     """The type of :data:`INHERIT_NO_DATA`, so it names itself where it is rendered.
 

@@ -39,6 +39,8 @@ from pyramids._cli_shared import (
     HELP_JSON,
     HELP_MESH,
     HELP_OVERWRITE,
+    HELP_PERIOD_DAYS,
+    HELP_SIGNIFICANCE,
     HELP_VAR,
     HELP_VAR_OVER_TIME,
     emit,
@@ -47,6 +49,10 @@ from pyramids._cli_shared import (
     map_lookup_errors,
     refuse_existing,
     resolve_vector_driver,
+)
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
 )
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
@@ -1017,7 +1023,10 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
     mk.add_argument("file", help=HELP_MESH)
     mk.add_argument("output", help=_HELP_MESH_OUT)
     mk.add_argument(
-        "--alpha", type=float, default=0.05, help="two-sided significance level"
+        "--alpha",
+        type=float,
+        default=DEFAULT_MANN_KENDALL_ALPHA,
+        help=HELP_SIGNIFICANCE,
     )
     _add_var(mk, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(mk)
@@ -1036,7 +1045,10 @@ def _register_trend(msub: argparse._SubParsersAction) -> None:
         help="number of harmonics K (>= 1)",
     )
     hm.add_argument(
-        "--period", type=float, default=365.25, help="fundamental period in days"
+        "--period",
+        type=float,
+        default=DEFAULT_HARMONIC_PERIOD,
+        help=HELP_PERIOD_DAYS,
     )
     _add_var(hm, prose=HELP_VAR_OVER_TIME)
     _add_overwrite(hm)

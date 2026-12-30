@@ -224,9 +224,7 @@ class TestSelSlice:
         # Manually flip the band-dim coords to mimic a descending axis;
         # the underlying band data stays in storage order so the test
         # only exercises the slice-bound logic.
-        var._band_dim_values = list(reversed(var._band_dim_values))
-        var._band_dim_values_map = dict(var._band_dim_values_map)
-        var._band_dim_values_map["time"] = list(var._band_dim_values)
+        var._band_axes = var._band_axes.labelled({"time": var._band_dim_values[::-1]})
 
         result = var.sel(time=slice(None, None))
         assert sorted(result._band_dim_values) == [0.0, 6.0, 12.0, 18.0, 24.0], (
@@ -244,9 +242,7 @@ class TestSelSlice:
         """
         nc = _make_nc()
         var = nc.get_variable("temp")
-        var._band_dim_values = list(reversed(var._band_dim_values))
-        var._band_dim_values_map = dict(var._band_dim_values_map)
-        var._band_dim_values_map["time"] = list(var._band_dim_values)
+        var._band_axes = var._band_axes.labelled({"time": var._band_dim_values[::-1]})
 
         result = var.sel(time=slice(18, 6))
         assert sorted(result._band_dim_values) == [6.0, 12.0, 18.0], (
@@ -300,9 +296,7 @@ class TestSelSlice:
         """
         nc = _make_nc()
         var = nc.get_variable("temp")
-        var._band_dim_values = list(reversed(var._band_dim_values))
-        var._band_dim_values_map = dict(var._band_dim_values_map)
-        var._band_dim_values_map["time"] = list(var._band_dim_values)
+        var._band_axes = var._band_axes.labelled({"time": var._band_dim_values[::-1]})
 
         time_slice = slice(100, 200)
         with pytest.raises(ValueError, match="No bands match"):

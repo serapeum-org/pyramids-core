@@ -33,6 +33,7 @@ from osgeo import gdal
 from shapely import box, contains_xy
 
 from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._band_axes import BandAxes, BandAxis
 from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import AlignmentError
@@ -47,16 +48,20 @@ from pyramids.base._reductions import (
     refuse_unbinned,
     window_positions,
 )
-from pyramids.base._timeseries import fit_bounds
+from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
+    fit_bounds,
+)
 from pyramids.base.crs import crs_equal, crs_spec, sr_from_epsg, sr_from_user_input
 from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
-from pyramids.dataset.engines._base import _Engine
-from pyramids.dataset.engines.spatial import (
+from pyramids.dataset._seam import (
     _crop_seam_halves,
     _require_antimeridian_seam,
     _split_lon_bbox,
     _stitch_lon_halves,
 )
+from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._label_select import (
@@ -71,7 +76,6 @@ from pyramids.netcdf._label_select import (
     summarise_values,
 )
 from pyramids.netcdf._mdim import (
-    copy_band_values_map,
     open_mdarray,
     require_same_steps,
     scalar_no_data,
@@ -829,8 +833,10 @@ class _Selection(_Engine["NetCDFBase"]):
                 dimension-reducing: a length-one `list` or `slice` (`isel(time=[0])`,
                 `isel(time=slice(0, 1))`) keeps its axis, as xarray keeps it, and a
                 pre-existing length-one band dimension the call never indexed (an ensemble
-                `member=1`, say) is kept too. Keyword-only, so it is never read as a
-                dimension name; `drop=False` (the default) keeps every axis, as before.
+                `member=1`, say) is kept too. So is the second axis of a dimension that the
+                variable uses twice, since only the first is cut. Keyword-only, so it is
+                never read as a dimension name; `drop=False` (the default) keeps every axis,
+                as before.
             **indexers: One or more `dimension=selector` pairs. Each selector is an index,
                 a `list` or `tuple` of indices, or a `slice` of them. "Index" means
                 anything `operator.index()` accepts, so a numpy integer counts and needs no
@@ -1018,15 +1024,15 @@ class _Selection(_Engine["NetCDFBase"]):
         result = nc
         for dim_name, dim_indices in resolved:
             result = _subset_along_dim(result, dim_name, dim_indices)
-        if drop:
+        if drop and scalar_dims:
             # Match xarray: drop only the axes a *scalar* selector collapsed. A length-one
             # `list` or `slice` keeps its axis there, and a pre-existing length-one band dim
             # the call never indexed is kept too — so this is neither a blanket `squeeze()`
             # nor a drop-every-length-one rule (#1193). A scalar always resolves to one
             # index, so each squeezed axis is length one by construction.
-            for dim_name in scalar_dims:
-                if dim_name in result._band_dim_names:
-                    result = result.squeeze(dim_name)
+            # A dimension used twice keeps its second axis, which was not cut.
+            dropped = [nc._band_dim_names.index(name) for name in scalar_dims]
+            result = _relabelled(result, result._band_axes.without(dropped))
         return result
 
     def sel(
@@ -1192,9 +1198,9 @@ class _Selection(_Engine["NetCDFBase"]):
                         >>> from pyramids.netcdf import NetCDFBase
                         >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
-                        >>> var.sel(time=12, pressure_level=500)._band_dim_values_map
+                        >>> dict(var.sel(time=12, pressure_level=500)._band_dim_values_map)
                         {'time': [12.0], 'pressure_level': [500.0]}
-                        >>> var.sel(pressure_level=500, time=12)._band_dim_values_map
+                        >>> dict(var.sel(pressure_level=500, time=12)._band_dim_values_map)
                         {'time': [12.0], 'pressure_level': [500.0]}
                         >>> var.sel(time=12).sel(pressure_level=500).read_array().shape
                         (1, 1, 5, 6)
@@ -1354,9 +1360,9 @@ class _Selection(_Engine["NetCDFBase"]):
         # keywords' bands.
         #
         # Resolving against the original receiver rather than the progressively narrowed
-        # one is equivalent: `_subset_along_dim` copies `_band_dim_values_map` and replaces
-        # only its own dimension's entry, so cutting `time` leaves `pressure_level`'s
-        # coordinates exactly as they were, and a selector resolves to the same positions
+        # one is equivalent: `_subset_along_dim` cuts one axis of the band layout and leaves the
+        # others as they are, so cutting `time` leaves `pressure_level`'s coordinates exactly
+        # as they were, and a selector resolves to the same positions
         # either way. An earlier version of this hoisted only the name check, on the stated
         # grounds that a preceding cut could narrow the coordinates a label needs — which
         # is not something any cut does.
@@ -2022,25 +2028,17 @@ class _Selection(_Engine["NetCDFBase"]):
                     f"squeeze() drops a dimension of length one, and {dim!r} has "
                     f"length {length}. Select one step first with isel({dim}=[0])."
                 )
-            gone = {dim}
-        else:
-            gone = {name for name, size in zip(names, sizes) if size == 1}
+        gone = [
+            axis
+            for axis, (name, size) in enumerate(zip(names, sizes))
+            if size == 1 and dim in (None, name)
+        ]
         if not gone:
             # Nothing to drop: reading and rebuilding every band would copy the whole cube
             # for a call that changes nothing, and would mark the result as rebuilt in
             # memory, forfeiting its lazy read. xarray's squeeze is a free view here.
             return _rewrapped(nc)
-        values_map = {
-            name: stamps
-            for name, stamps in nc._band_dim_values_map.items()
-            if name not in gone
-        }
-        return _relabelled(
-            nc,
-            tuple(name for name in names if name not in gone),
-            tuple(size for name, size in zip(names, sizes) if name not in gone),
-            values_map,
-        )
+        return _relabelled(nc, nc._band_axes.without(gone))
 
     def expand_dims(self, dim: str, value: Any = None) -> NetCDFBase:
         """Add a band dimension of length one, outermost.
@@ -2136,16 +2134,8 @@ class _Selection(_Engine["NetCDFBase"]):
                 f"coordinate value, not {value!r}. Build each plane and join them with "
                 f"NetCDFBase.concat() for a longer axis."
             )
-        values_map = {
-            dim: None if value is None else [value],
-            **nc._band_dim_values_map,
-        }
-        return _relabelled(
-            nc,
-            (dim, *nc._band_dim_names),
-            (1, *nc._band_dim_sizes),
-            values_map,
-        )
+        added = BandAxis(dim, 1, None if value is None else (value,))
+        return _relabelled(nc, BandAxes((added, *nc._band_axes.axes)))
 
     def subset(
         self,
@@ -2683,7 +2673,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ... )
               >>> var = nc.get_variable("t")
               >>> change = var.isel(time=slice(2, 4)) - var.isel(time=slice(0, 2))
-              >>> change.coarsen("time", 2)._band_dim_values_map
+              >>> dict(change.coarsen("time", 2)._band_dim_values_map)
               {'time': None}
               >>> numbered = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
@@ -5113,7 +5103,9 @@ class _Selection(_Engine["NetCDFBase"]):
             monotonic=False,
         )
 
-    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDFBase:
+    def mann_kendall(
+        self, dim: str, *, alpha: float = DEFAULT_MANN_KENDALL_ALPHA
+    ) -> NetCDFBase:
         """The non-parametric Mann-Kendall trend test per cell, with Sen's slope.
 
         The standard trend test paired with Sen's slope for climate / hydrology / remote-sensing
@@ -5131,7 +5123,8 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Args:
             dim: The non-spatial dimension to test along.
-            alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1).
+            alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1). Default
+                `0.05`.
 
         Returns:
             NetCDFBase: `dim` replaced by `statistic` of length 4. Float64 declaring NaN.
@@ -5171,7 +5164,7 @@ class _Selection(_Engine["NetCDFBase"]):
         )
 
     def harmonic(
-        self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
+        self, dim: str, *, n_harmonics: int = 2, period: float = DEFAULT_HARMONIC_PERIOD
     ) -> NetCDFBase:
         """The harmonic (seasonal) decomposition per cell along a non-spatial dimension.
 
@@ -5190,7 +5183,7 @@ class _Selection(_Engine["NetCDFBase"]):
         Args:
             dim: The non-spatial dimension to decompose along.
             n_harmonics: Number of harmonics K (>= 1).
-            period: The fundamental period in `dim`'s units (e.g. 365.25 for an annual cycle on a
+            period: The fundamental period in `dim`'s units (default `365.25`, the annual cycle on a
                 day-counted axis).
 
         Returns:
@@ -7736,9 +7729,15 @@ def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
         # would copy the whole store. It must still be a *fresh* wrapper rather than `nc`, so
         # that the result is an object of its own, as it is when something was dropped.
         return _rewrapped_container(nc)
-    return _cut_container_along(
-        nc, [(name, [0], True) for name in gone], sizes, "squeeze"
-    )
+    result = nc
+    while gone:
+        result = _cut_container_along(
+            result, [(name, [0], True) for name in gone], sizes, "squeeze"
+        )
+        # A dimension that a variable uses twice has another axis to drop.
+        left = _gridded_band_dimensions(result, "squeeze")
+        gone = [name for name in gone if name in left]
+    return result
 
 
 def _container_isel(
@@ -9811,9 +9810,7 @@ def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
     return result
 
 
-def _relabelled(
-    nc: NetCDFBase, names: tuple, sizes: tuple, values_map: dict
-) -> NetCDFBase:
+def _relabelled(nc: NetCDFBase, axes: BandAxes) -> NetCDFBase:
     """Every band of `nc`, rebuilt under a new band-dimension layout.
 
     `squeeze` and `expand_dims` change the layout without moving any data, and neither can
@@ -9823,9 +9820,7 @@ def _relabelled(
 
     Args:
         nc: The variable.
-        names: The new band dimension names.
-        sizes: Their lengths, which must multiply to the band count.
-        values_map: Their coordinates.
+        axes: The new layout, whose lengths must multiply to the band count.
 
     Returns:
         NetCDFBase: The relabelled variable.
@@ -9837,16 +9832,8 @@ def _relabelled(
         geo_ref=GeoReference(geo=nc.geotransform, epsg=crs_spec(nc.epsg, nc.crs)),
     )
     result = nc._preserve_netcdf_metadata(rebuilt)
-    result._band_dim_names = tuple(names)
-    result._band_dim_sizes = tuple(sizes)
-    result._band_dim_values_map = dict(values_map)
-    result._band_dim_time_attrs = result._kept_time_attrs(names)
-    result._band_dim_name, result._band_dim_values = nc._derive_primary_band_view(
-        result._band_dim_names,
-        result._band_dim_values_map,
-        result._band_dim_sizes,
-        result._band_count,
-    )
+    result._band_axes = axes
+    result._band_dim_time_attrs = result._kept_time_attrs(axes.names)
     return result
 
 
@@ -10081,8 +10068,7 @@ def _relabel_per_variable(
         names, values_map = relabel(nc)
         rename_map = dict(zip(nc._band_dim_names, names))
         result = _rewrapped(nc)
-        result._band_dim_names = tuple(names)
-        result._band_dim_values_map = dict(values_map)
+        result._band_axes = nc._band_axes.renamed(names).labelled(values_map)
         # Re-key from the resolved (CF-time-only) view, matching `_copy_band_dim_metadata` and
         # the container path: a non-time entry (a pressure level's `millibar`) is dropped rather
         # than carried under the new key, so the single-variable and container paths agree (N1).
@@ -10090,12 +10076,6 @@ def _relabel_per_variable(
             rename_map.get(name, name): attrs
             for name, attrs in nc._kept_time_attrs(nc._band_dim_names).items()
         }
-        result._band_dim_name, result._band_dim_values = nc._derive_primary_band_view(
-            result._band_dim_names,
-            result._band_dim_values_map,
-            nc._band_dim_sizes,
-            result._band_count,
-        )
         return result
 
     def _fn(var: NetCDFBase) -> tuple:
@@ -10140,8 +10120,6 @@ def _subset_along_dim(
         nc._band_dim_names, dim_name, range(sizes[dim_axis]), dim_indices
     )
     band_indices = _map_dim_to_band_indices(dim_axis, sizes, dim_indices)
-    coords = nc._band_dim_values_map.get(dim_name)
-    selected_coords = None if coords is None else [coords[i] for i in dim_indices]
     selected = _read_selected_bands(nc, band_indices)
 
     ndv = nc.no_data_value
@@ -10154,22 +10132,7 @@ def _subset_along_dim(
         geo_ref=GeoReference(geo=nc.geotransform, epsg=crs_spec(nc.epsg, nc.crs)),
     )
     result = nc._preserve_netcdf_metadata(ds_result)
-    new_sizes = tuple(
-        len(dim_indices) if i == dim_axis else s for i, s in enumerate(sizes)
-    )
-    result._band_dim_sizes = new_sizes
-    result._band_dim_values_map = copy_band_values_map(nc._band_dim_values_map)
-    result._band_dim_values_map[dim_name] = selected_coords
-    # Re-derive the legacy primary-dim view from the (now updated) canonical
-    # fields so it tracks the pinned selection — single source of truth in
-    # `_derive_primary_band_view`.
-    result._band_dim_name, result._band_dim_values = nc._derive_primary_band_view(
-        result._band_dim_names,
-        result._band_dim_values_map,
-        result._band_dim_sizes,
-        result._band_count,
-    )
-
+    result._band_axes = nc._band_axes.cut(dim_axis, dim_indices)
     return result
 
 

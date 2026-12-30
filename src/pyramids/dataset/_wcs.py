@@ -86,14 +86,14 @@ from pyramids.base._ogc_api import read_http_error as _read_http_error
 from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 from pyramids.base.crs import crs_from_user_input
 
-# The stitch the crop engine already owns: it concatenates two longitude-adjacent
+# The stitch that the crop uses: it concatenates two longitude-adjacent
 # rasters keeping the west half's geotransform, so longitude continues past the
 # seam (170..180 then 180..190) instead of jumping back to -180. Reused rather
 # than reimplemented so a WCS / OGC API seam read and `Dataset.spatial.crop` produce the
-# same raster. Importing it here is not a cycle: `engines.spatial` pulls in
-# `Dataset` only under TYPE_CHECKING and through a function-local import.
+# same raster. Importing it here is not a cycle: `_seam` pulls in `Dataset`
+# only under TYPE_CHECKING and through a function-local import.
 from pyramids.dataset._ogc_output import finish_read
-from pyramids.dataset.engines.spatial import _stitch_lon_halves
+from pyramids.dataset._seam import _stitch_lon_halves
 
 # Cap on how much of an HTTP-error body is inlined into a WCSError message; the
 # full body is still carried on WCSError.response_body. Keeps a multi-KB HTML

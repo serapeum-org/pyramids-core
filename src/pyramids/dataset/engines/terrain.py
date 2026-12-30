@@ -26,6 +26,10 @@ from pyramids.base._domain import is_no_data
 from pyramids.base._errors import FailedToSaveError
 from pyramids.base._packing import apply_unpack
 from pyramids.base._resampling import resolve_resampling
+from pyramids.base._terrain import (
+    DEFAULT_HILLSHADE_ALTITUDE,
+    DEFAULT_HILLSHADE_AZIMUTH,
+)
 from pyramids.dataset._driver import resolve_output_driver
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._validate import validate_band_index
@@ -254,8 +258,8 @@ class _Terrain(_Engine["Dataset"]):
     def hillshade(
         self,
         *,
-        azimuth: float = 315.0,
-        altitude: float = 45.0,
+        azimuth: float = DEFAULT_HILLSHADE_AZIMUTH,
+        altitude: float = DEFAULT_HILLSHADE_ALTITUDE,
         chunks: Any = None,
         band: int = 0,
     ) -> np.ndarray | da.Array:

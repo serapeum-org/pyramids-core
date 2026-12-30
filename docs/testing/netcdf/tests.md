@@ -82,7 +82,7 @@ every file (`tests/netcdf/samples/test_smoke_all_files.py`):
 |---|---|---|---|
 | **Convention** | CF / COARDS / none / UGRID(MPAS) detection and handling | `cf__*`, `coards__*`, `none__*`, `ugrid__*` | `samples/test_cf.py`, `samples/test_global_attributes.py`, `structure/test_global_attributes.py` |
 | **Variables** | variable listing, access, metadata, rename | high-count files (`cf__48v…`, `none__111v…`) | `samples/test_variables_access.py`, `structure/test_add_variable_metadata.py`, `structure/test_rename_variable.py` |
-| **Dimensions & coords** | 1-D…4-D ranks, coordinate reads, band-dim tracking | `cf__12v…`, `coards__5v…` (4-D) | `samples/test_dimensions_coords.py`, `structure/test_dimensions.py`, `structure/test_band_dim_view.py` |
+| **Dimensions & coords** | 1-D…4-D ranks, coordinate reads, band-dim tracking | `cf__12v…`, `coards__5v…` (4-D) | `samples/test_dimensions_coords.py`, `structure/test_dimensions.py`, `structure/test_band_layout.py` |
 | **Groups** | nested-group traversal (netCDF-4) | `none__35v__1d35__groups-nc4.nc` | `structure/test_groups.py`, `samples/test_groups.py` |
 | **Curvilinear / staggered** | 2-D coordinate grids, staggered cells, windowed crop | `none__4v…__curv`, `none__5v…__curv`, `cf__8v…__curv-stag` | `samples/test_curvilinear_crop.py` |
 | **String variables** | string/char-typed vars in the read path | `none__111v…__str`, `none__17v…__stag-str` | `samples/test_labeled.py`, `unit/test_netcdf_unit_read.py` |

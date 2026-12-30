@@ -63,6 +63,8 @@ from pyramids.base._resampling import (
     resolve_resampling,
 )
 from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
     anomaly_axis,
     argextremum_axis,
     cumulative_integrate_axis,
@@ -983,7 +985,9 @@ class _ColSeries(_CollectionEngine):
         """
         return self._dc.groupby(*args, **kwargs)
 
-    def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
+    def mann_kendall(
+        self, times: Sequence, *, alpha: float = DEFAULT_MANN_KENDALL_ALPHA
+    ) -> Dataset:
         """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.
 
         The standard non-parametric trend test paired with Sen's slope for climate /
@@ -1001,7 +1005,7 @@ class _ColSeries(_CollectionEngine):
             times: Per-timestep timestamps, length `time_length`, anything
                 :func:`pandas.to_datetime` accepts. Only Sen's slope uses their spacing; the
                 Mann-Kendall statistic depends on the value order alone.
-            alpha: Two-sided significance level deciding the `direction` band.
+            alpha: Two-sided significance level deciding the `direction` band (default `0.05`).
 
         Returns:
             Dataset: A grid-attached dataset whose bands are, in order, `tau`, `p_value`,
@@ -1034,7 +1038,7 @@ class _ColSeries(_CollectionEngine):
         times: Sequence,
         *,
         n_harmonics: int = 2,
-        period: float = 365.25,
+        period: float = DEFAULT_HARMONIC_PERIOD,
     ) -> Dataset:
         """Per-pixel harmonic (seasonal) decomposition over the stack, grid-attached.
 
@@ -1052,7 +1056,7 @@ class _ColSeries(_CollectionEngine):
                 :func:`pandas.to_datetime` accepts; converted to day offsets so `period` is
                 read in days.
             n_harmonics: Number of harmonics `K` (`>= 1`).
-            period: The fundamental period in days (`365.25` = the annual cycle).
+            period: The fundamental period in days (default `365.25`, the annual cycle).
 
         Returns:
             Dataset: A grid-attached dataset of `2*n_harmonics + 1` bands in order
@@ -3149,7 +3153,9 @@ class DatasetCollection(CFHistoryMixin):
         )
         return self.resample(*args, **kwargs)
 
-    def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
+    def mann_kendall(
+        self, times: Sequence, *, alpha: float = DEFAULT_MANN_KENDALL_ALPHA
+    ) -> Dataset:
         """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.
 
         Calls `dc.series.mann_kendall`, which documents the arguments and the result.
@@ -3161,7 +3167,7 @@ class DatasetCollection(CFHistoryMixin):
         times: Sequence,
         *,
         n_harmonics: int = 2,
-        period: float = 365.25,
+        period: float = DEFAULT_HARMONIC_PERIOD,
     ) -> Dataset:
         """Per-pixel harmonic (seasonal) decomposition over the stack, grid-attached.
 

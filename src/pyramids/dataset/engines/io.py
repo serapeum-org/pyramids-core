@@ -75,10 +75,10 @@ if TYPE_CHECKING:
     from pyramids.dataset.stac_options import BandMetadata, Footprint, StacExtensions
 
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset._read_window import resolve_read_window
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._read_request import ReadRequest
 from pyramids.dataset.engines._read_strategies import READ_STRATEGIES
-from pyramids.dataset.engines._read_window import resolve_read_window
 from pyramids.dataset.engines._validate import (
     validate_band_index,
     window_out_of_bounds,
@@ -3522,16 +3522,14 @@ class _IO(_Engine["Dataset"]):
 
               ```
         """
-        for xoff, yoff, xsize, ysize in self._tile_offsets(size=size):
+        for tile_window in self._tile_offsets(size=size):
             # The captured cloud config is installed per tile, never across the
             # yield: holding it open while the consumer's loop body runs would
             # leak it into their scope, and `gdal.config_options` restores a
             # snapshot on exit — so two interleaved generators leaving in
             # non-LIFO order would silently strip each other's config.
             with self._ds._cloud_config():
-                tile = self._ds.raster.ReadAsArray(
-                    xoff=xoff, yoff=yoff, xsize=xsize, ysize=ysize
-                )
+                tile = self._ds._part_reader(None)(*tile_window)
             # Physical units, like `read_array`. `to_geodataframe(tile=True)`
             # builds its rows from these tiles, so leaving them in stored counts made the
             # tiled and untiled arms of that one method disagree by the packing factor.

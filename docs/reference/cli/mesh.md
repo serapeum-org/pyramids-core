@@ -1435,7 +1435,7 @@ pyramids mesh analysis harmonic [-h] [--n-harmonics N_HARMONICS] [--period PERIO
 | option | | description |
 |---|---|---|
 | `--n-harmonics` | optional | number of harmonics K (>= 1) |
-| `--period` | optional | fundamental period in days |
+| `--period` | optional | fundamental period in days (default: 365.25) |
 | `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 
@@ -1454,7 +1454,7 @@ pyramids mesh analysis mann-kendall [-h] [--alpha ALPHA] [--var VAR] [--overwrit
 
 | option | | description |
 |---|---|---|
-| `--alpha` | optional | two-sided significance level |
+| `--alpha` | optional | two-sided significance level (default: 0.05) |
 | `--var` | optional | variable to act on (default: every one with a time axis) |
 | `--overwrite` | optional | replace the output if it already exists |
 

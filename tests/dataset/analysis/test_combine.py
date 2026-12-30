@@ -17,10 +17,11 @@ from functools import reduce
 import numpy as np
 import pytest
 
+from pyramids.base._domain import _DERIVE_NO_DATA
 from pyramids.base._errors import AlignmentError, NoDataCollisionWarning
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.dataset.engines.analysis import _DERIVE_NO_DATA, _Analysis
+from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.dataset.engines.io import _IO
 
 pytestmark = pytest.mark.core

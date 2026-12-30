@@ -41,9 +41,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pytest
-from osgeo import gdal
+from osgeo import gdal, osr
+from shapely.geometry import box
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
@@ -247,6 +249,70 @@ class TestTheAxesDescribeThemselvesOnBothArms:
             assert not ({"lat", "lon"} & names), (
                 f"the {label} arm carried a source spatial axis: {sorted(names)}"
             )
+
+
+def _crs_in_file(path: Path) -> osr.SpatialReference | None:
+    """The CRS that GDAL finds for `v`, as any other reader of the file would."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    return root.OpenMDArray("v").GetSpatialRef()
+
+
+def _own_store(epsg: int | None) -> NetCDFBase:
+    """`v` on `(level, y, x)`, built here and not read from a file."""
+    corner = (300000.0, 4000000.0) if epsg == 32636 else (30.0, 20.0)
+    cell = 1000.0 if epsg == 32636 else 1.0
+    return NetCDFBase.from_array(
+        np.arange(60.0).reshape(3, 4, 5),
+        geo_ref=GeoReference(
+            geo=(corner[0], cell, 0.0, corner[1], 0.0, -cell), epsg=epsg
+        ),
+        variable_name="v",
+        dims=ExtraDimensions(name="level", values=[1.0, 2.0, 3.0]),
+    )
+
+
+def _western_half(store: NetCDFBase, **where) -> NetCDFBase:
+    """Crop to the west; `where` may hold `path`."""
+    x, dx, _, y, _, dy = store.get_variable("v").geotransform
+    area = box(x, y + 4 * dy, x + 2 * dx, y)
+    return store.crop(gpd.GeoDataFrame(geometry=[area], crs=store.crs), **where)
+
+
+class TestTheStreamedFileHasItsCRS:
+    """`path=` wrote a file that named a grid mapping it did not have, and no CRS (#2127)."""
+
+    @pytest.mark.parametrize("epsg", [4326, 32636])
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda store, **where: store.to_crs(3857, **where),
+            lambda store, **where: store.resample(
+                2 * store.get_variable("v").geotransform[1], **where
+            ),
+            _western_half,
+        ],
+        ids=["to_crs", "resample", "crop"],
+    )
+    def test_the_crs_is_that_of_the_saved_result(self, tmp_path, operation, epsg):
+        """The file of one step says the same as `operation(...).to_file(...)`."""
+        operation(_own_store(epsg)).to_file(tmp_path / "two steps.nc")
+        operation(_own_store(epsg), path=tmp_path / "one step.nc")
+        expected = _crs_in_file(tmp_path / "two steps.nc")
+        found = _crs_in_file(tmp_path / "one step.nc")
+        assert expected is not None
+        assert found is not None, "the streamed file has no CRS"
+        assert found.IsSame(expected), found.ExportToWkt()
+
+    def test_a_variable_that_is_not_on_the_map_has_no_crs(self, tmp_path):
+        """`lat_bnds` on `(lat, bnds)` and `time_bnds` are carried along, and lie nowhere."""
+        _eager, streamed = _both_arms(BOUNDS, tmp_path)
+        group = streamed._working_group()
+        with_crs = {
+            name
+            for name in group.GetMDArrayNames()
+            if group.OpenMDArray(name).GetSpatialRef() is not None
+        }
+        assert with_crs == {"tos"}
 
 
 class TestTheFillValueSurvivesBothArms:

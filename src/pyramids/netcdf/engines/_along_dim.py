@@ -37,6 +37,7 @@ from pyramids.base._reductions import (
     cumprod_axis,
     cumsum_axis,
     diff_axis,
+    other_axes,
     reduce_axis,
     reduce_variable_array,
     rolling_axis,
@@ -65,6 +66,8 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._stacklevel import _caller_stacklevel as _user_stacklevel
 from pyramids.base._timeseries import (
+    DEFAULT_HARMONIC_PERIOD,
+    DEFAULT_MANN_KENDALL_ALPHA,
     anomaly_axis,
     argextremum_axis,
     cumulative_integrate_axis,
@@ -78,7 +81,11 @@ from pyramids.base._timeseries import (
 )
 from pyramids.base.crs import crs_spec
 from pyramids.dataset.transform import GeoTransform
-from pyramids.netcdf._mdim import require_same_steps, scalar_no_data
+from pyramids.netcdf._mdim import (
+    one_name_for_two,
+    require_same_steps,
+    scalar_no_data,
+)
 
 if TYPE_CHECKING:
     from pyramids.netcdf.netcdf import NetCDFBase
@@ -726,7 +733,7 @@ class _Extremum(_AlongDim):
         else:
             values = np.where(missing, np.nan, labels[positions])
             result_ndv = np.nan
-        kept = [name for name in band_names if name != dim]
+        kept = other_axes(band_names, axis)
         return _Applied(
             values, kept, {name: values_map.get(name) for name in kept}, result_ndv
         )
@@ -1398,7 +1405,7 @@ class _Integrate(_AlongDim):
         # so a sentinel of `0.0` must not claim it. The refill stays at this call site.
         fill: Any = np.nan if ndv is None or _is_zero_sentinel(ndv) else ndv
         values = np.where(np.isnan(integral), fill, integral)
-        remaining = [name for name in band_names if name != dim]
+        remaining = other_axes(band_names, axis)
         kept = {name: values_map[name] for name in remaining}
         return _Applied(np.asarray(values), remaining, kept, fill)
 
@@ -1505,7 +1512,7 @@ class _PolyFit(_AlongDim):
         )
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         # Integers, as xarray stamps its own `degree` axis (int64): a power is a count, and a
         # float stamp reads oddly in `sel(degree=2)`.
         kept[self.coord_name] = list(range(self.deg, -1, -1))
@@ -1647,7 +1654,7 @@ class _CurveFit(_AlongDim):
         values = np.moveaxis(shaped, 0, axis)
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         # Positional stamps, and `-1` for the residual so `sel(param=-1)` reaches it by a value
         # that cannot collide with a parameter's index. First, not last, to keep the axis
         # ascending.
@@ -1671,7 +1678,7 @@ class _MannKendall(_AlongDim):
         coord_name: The dimension the four statistics land on.
     """
 
-    alpha: float = 0.05
+    alpha: float = DEFAULT_MANN_KENDALL_ALPHA
     coord_name: str = "statistic"
     caller: str = "mann_kendall"
     verb: ClassVar[str] = "trend-test"
@@ -1708,7 +1715,7 @@ class _MannKendall(_AlongDim):
         values = np.stack([tau, p_value, direction, sens], axis=axis)
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         kept[self.coord_name] = list(range(4))
         return _Applied(np.asarray(values), names, kept, np.nan)
 
@@ -1730,7 +1737,7 @@ class _Harmonic(_AlongDim):
     """
 
     n_harmonics: int = 2
-    period: float = 365.25
+    period: float = DEFAULT_HARMONIC_PERIOD
     coord_name: str = "harmonic"
     caller: str = "harmonic"
     verb: ClassVar[str] = "decompose"
@@ -1762,7 +1769,7 @@ class _Harmonic(_AlongDim):
         )
         names = list(band_names)
         names[axis] = self.coord_name
-        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept = {name: values_map[name] for name in other_axes(band_names, axis)}
         kept[self.coord_name] = list(range(2 * self.n_harmonics + 1))
         return _Applied(np.asarray(bands), names, kept, np.nan)
 
@@ -1989,8 +1996,9 @@ class _TakeSteps(_AlongDim):
             selected = [coords[index] for index in self.kept]
         if self.squeeze:
             values = np.squeeze(values, axis=axis)
-            band_names = [name for name in band_names if name != dim]
-            values_map.pop(dim, None)
+            band_names = other_axes(band_names, axis)
+            if dim not in band_names:
+                values_map.pop(dim, None)
         else:
             values_map[dim] = selected
         return _Applied(values, band_names, values_map, ndv)
@@ -2074,20 +2082,30 @@ def _apply_along(op: _AlongDim, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _A
         _Applied: What the operation made of the variable.
 
     Raises:
-        ValueError: `dim` names two axes of the result, and the operation gave the first other
-            steps than the second still has (:func:`~pyramids.netcdf._mdim.require_same_steps`).
+        ValueError: `dim` names two axes of the result, and the first has another length or other
+            labels than the second (:func:`~pyramids.netcdf._mdim.one_name_for_two`).
     """
     applied = op.apply(nc, var, dim)
-    names = applied.band_names
-    if isinstance(op, _TakeSteps):
-        size = var._band_dim_sizes[var._band_dim_names.index(dim)]
-        require_same_steps(names, dim, range(size), op.kept)
-    require_same_steps(
-        names,
-        dim,
-        var._band_dim_values_map.get(dim) or [],
-        applied.values_map.get(dim) or [],
-    )
+    axis = var._band_dim_names.index(dim)
+    others = var._band_axes.without([axis])
+    if dim in others.names:
+        second = others.axes[others.names.index(dim)]
+        names = applied.band_names
+        if names.count(dim) == var._band_dim_names.count(dim):
+            # The first axis is still there. One name needs one length and one list of labels.
+            if isinstance(op, _TakeSteps):
+                size = var._band_dim_sizes[axis]
+                require_same_steps(names, dim, range(size), op.kept)
+            labels = applied.values_map.get(dim)
+            if (
+                applied.values.shape[names.index(dim)] != second.size
+                or (None if labels is None else tuple(labels)) != second.labels
+            ):
+                raise one_name_for_two(dim)
+        else:
+            # The first axis is gone, and the labels in `values_map` are its.
+            kept = {**applied.values_map, dim: others.labels[dim]}
+            applied = applied._replace(values_map=kept)
     return applied
 
 
@@ -2196,17 +2214,7 @@ def _variable_from_applied(
     unlabelled = [
         dim_name for dim_name in band_names if values_map.get(dim_name) is None
     ]
-    for dim_name in unlabelled:
-        variable._band_dim_values_map[dim_name] = None
-    if unlabelled:
-        variable._band_dim_name, variable._band_dim_values = (
-            variable._derive_primary_band_view(
-                variable._band_dim_names,
-                variable._band_dim_values_map,
-                variable._band_dim_sizes,
-                variable._band_count,
-            )
-        )
+    variable._band_axes = variable._band_axes.labelled(dict.fromkeys(unlabelled))
     # The rebuilt container has no store to read time units from, so carry the operand's for
     # the dimensions that kept their stamps.
     variable._band_dim_time_attrs = nc._kept_time_attrs(

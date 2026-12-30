@@ -26,6 +26,8 @@ from pyramids.base._gpu_backend import require_gpu_method
 from pyramids.base._reductions import gaps_as_nan
 
 __all__ = [
+    "DEFAULT_HARMONIC_PERIOD",
+    "DEFAULT_MANN_KENDALL_ALPHA",
     "anomaly_axis",
     "argextremum_axis",
     "cumulative_integrate_axis",
@@ -41,6 +43,15 @@ __all__ = [
     "rank_axis",
     "theil_sen_axis",
 ]
+
+DEFAULT_MANN_KENDALL_ALPHA = 0.05
+"""Two-sided significance level at which `mann_kendall` calls a trend significant, in every layer that offers it."""
+
+DEFAULT_HARMONIC_PERIOD = 365.25
+"""Fundamental period of `harmonic`, in every layer that offers it: a year, for an axis that counts days.
+
+`NetCDFBase.harmonic` reads the period in the units of the dimension, so an axis in hours needs another one.
+"""
 
 
 def numeric_coordinate(values: Any, *, unit: str = "seconds") -> np.typing.NDArray:
@@ -280,14 +291,14 @@ def mann_kendall_axis(
     *,
     axis: int = 0,
     nodata: Any = None,
-    alpha: float = 0.05,
+    alpha: float = DEFAULT_MANN_KENDALL_ALPHA,
 ) -> np.typing.NDArray:
-    """Per-element Mann-Kendall trend test along ``axis``.
+    """Per-element Mann-Kendall trend test along `axis`.
 
     The standard non-parametric test paired with Sen's slope in climate / hydrology / remote
-    sensing. Returns a stack of ``(tau, p_value, S, direction)`` on a new leading axis (the one
-    ``axis`` named), where ``direction`` is ``-1`` / ``0`` / ``+1`` for a decreasing / not-
-    significant-at-``alpha`` / increasing trend. The statistic depends only on the **order** of
+    sensing. Returns a stack of `(tau, p_value, S, direction)` on a new leading axis (the one
+    `axis` named), where `direction` is `-1` / `0` / `+1` for a decreasing / not-
+    significant-at-`alpha` / increasing trend. The statistic depends only on the **order** of
     the values, not on the spacing of the axis, so it takes no coordinate (Sen's slope, which
     does use the spacing, is the separate :func:`theil_sen_axis`). Fully-finite elements are
     tested in one vectorised pass; elements carrying gaps are tested on their remaining finite
@@ -296,13 +307,13 @@ def mann_kendall_axis(
     Args:
         values: The data array.
         axis: The axis to test along.
-        nodata: Sentinel to exclude alongside ``NaN``, or ``None``. Without it a declared
-            ``-9999`` is tested as though it were a measurement, which also shifts every rank.
-        alpha: Two-sided significance level deciding ``direction``.
+        nodata: Sentinel to exclude alongside `NaN`, or `None`. Without it a declared
+            `-9999` is tested as though it were a measurement, which also shifts every rank.
+        alpha: Two-sided significance level deciding `direction` (default `0.05`).
 
     Returns:
-        np.ndarray: ``axis`` replaced by a length-4 axis holding ``(tau, p_value, S,
-        direction)``. An element with fewer than 4 finite steps yields ``NaN`` on every band,
+        np.ndarray: `axis` replaced by a length-4 axis holding `(tau, p_value, S,
+        direction)`. An element with fewer than 4 finite steps yields `NaN` on every band,
         since the normal approximation is not meaningful there.
     """
     array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
@@ -483,43 +494,44 @@ def harmonic_axis(
     *,
     axis: int = 0,
     n_harmonics: int = 2,
-    period: float = 365.25,
+    period: float = DEFAULT_HARMONIC_PERIOD,
     nodata: Any = None,
 ) -> np.typing.NDArray:
-    """Fit mean + linear trend + ``K`` harmonics per element along ``axis``.
+    """Fit mean + linear trend + `K` harmonics per element along `axis`.
 
     The seasonal-cycle decomposition underlying phenology, de-seasonalising and seasonal
     gap-filling. Each element is fitted by least squares to
-    ``mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]`` and reported as a
-    stack of ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`` on a new leading axis, where
-    ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` in radians (so
-    ``amp_k·cos(2πk t/period − phase_k)`` is the fitted harmonic). ``resid_sigma`` is the RMS of
+    `mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]` and reported as a
+    stack of `(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)` on a new leading axis, where
+    `amp_k = hypot(a_k, b_k)` and `phase_k = atan2(b_k, a_k)` in radians (so
+    `amp_k·cos(2πk t/period − phase_k)` is the fitted harmonic). `resid_sigma` is the RMS of
     the fit residual over the element's fitted steps. Fully-finite elements are solved in one
     batched least squares; gappy ones are solved individually.
 
-    ``coord`` is read through :func:`numeric_coordinate` with ``unit="days"``, so a datetime
-    axis is measured in **days** and the default ``period=365.25`` is the annual cycle; ``period``
-    must share units with ``coord``. A numeric coordinate is taken as-is, so the
-    :class:`DatasetCollection` method (day offsets) and the ``NetCDFBase`` method (raw axis offsets)
+    `coord` is read through :func:`numeric_coordinate` with `unit="days"`, so a datetime
+    axis is measured in **days** and the default `period=365.25` is the annual cycle; `period`
+    must share units with `coord`. A numeric coordinate is taken as-is, so the
+    :class:`DatasetCollection` method (day offsets) and the `NetCDFBase` method (raw axis offsets)
     pass their own numbers unchanged, while a mesh's decoded datetime axis measures in days and
     so agrees with them.
 
     Args:
         values: The data array.
-        coord: The coordinate along ``axis``, in days (datetime axis) or sharing ``period``'s
+        coord: The coordinate along `axis`, in days (datetime axis) or sharing `period`'s
             units (numeric axis).
         axis: The axis to fit along.
-        n_harmonics: Number of harmonics ``K`` (``>= 1``).
-        period: The fundamental period, in ``coord``'s units (days by default).
-        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+        n_harmonics: Number of harmonics `K` (`>= 1`).
+        period: The fundamental period, in `coord`'s units (default `365.25`, a year on an axis in
+            days).
+        nodata: Sentinel to exclude alongside `NaN`, or `None`.
 
     Returns:
-        np.ndarray: ``axis`` replaced by a length ``2*K + 1`` axis holding
-        ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``. An element with fewer than
-        ``2*K + 2`` finite steps yields ``NaN`` on every band.
+        np.ndarray: `axis` replaced by a length `2*K + 1` axis holding
+        `(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`. An element with fewer than
+        `2*K + 2` finite steps yields `NaN` on every band.
 
     Raises:
-        ValueError: ``n_harmonics`` is below 1.
+        ValueError: `n_harmonics` is below 1.
     """
     if n_harmonics < 1:
         raise ValueError(f"harmonic: n_harmonics must be >= 1, got {n_harmonics}.")

@@ -14,6 +14,7 @@ import os
 import pytest
 
 DOCTEST_MODULES = [
+    "pyramids.dataset._seam",
     "pyramids.dataset.engines.spatial",
     "pyramids.dataset.engines.vectorize",
     "pyramids.base.crs",
