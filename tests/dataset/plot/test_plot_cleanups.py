@@ -12,15 +12,12 @@ from pyramids.netcdf.netcdf import NetCDFBase
 
 from ._render_helpers import render_array
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    ArrayGlyph = None
 
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("agg")
+pytestmark = pytest.mark.plot
 
 
 @pytest.fixture(autouse=True)

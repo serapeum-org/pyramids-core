@@ -13,8 +13,6 @@ import pytest
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.interop_xarray import from_xarray, read_crs_wkt, to_xarray
 
-xr = pytest.importorskip("xarray")
-
 pytestmark = pytest.mark.interop
 
 

@@ -12,16 +12,15 @@ import warnings
 import numpy as np
 import pytest
 
-# _normalize_backend moved to the pyramids-lazy backend; only TestNormalizeBackend needs it. Guard the
-# import and skip just that class when the backend is absent, rather than aborting collection.
-try:
-    from pyramids_lazy._kerchunk_facade import _normalize_backend
-except ImportError:  # pragma: no cover - backend absent, or its optional deps are
-    _normalize_backend = None
-
 from pyramids.netcdf import GeoReference, LabeledArray, NetCDFBase
 from pyramids.netcdf.labeled import _is_zarr_store, _LabeledArray
 from pyramids.netcdf.models import CFInfo
+
+# `_normalize_backend` is in the pyramids-lazy backend, and only `TestNormalizeBackend` needs it.
+try:
+    from pyramids_lazy.netcdf.kerchunk.facade import _normalize_backend
+except ImportError:  # no backend: the `lazy` marker skips the tests that need it
+    _normalize_backend = None
 
 
 @pytest.fixture(scope="module")
@@ -90,10 +89,7 @@ class TestDimensionModelRename:
             _ = dims.NoSuchThing
 
 
-@pytest.mark.skipif(
-    _normalize_backend is None,
-    reason="requires the pyramids-lazy backend (_normalize_backend moved there)",
-)
+@pytest.mark.lazy
 class TestNormalizeBackend:
     """API-10: kerchunk backend canonical 'legacy', 'kerchunk' deprecated alias."""
 

@@ -23,7 +23,6 @@ Pipelines covered
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import geopandas as gpd
@@ -210,10 +209,7 @@ class TestGeoInterfaceRoundTrip:
             assert g_orig.equals(g_back)
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("pyarrow") is None,
-    reason="pyarrow not installed (install with pyramids-core[parquet])",
-)
+@pytest.mark.parquet
 class TestParquetWorkflow:
     """ARC-32 + ARC-26: Parquet → reproject → write multi-format GPKG."""
 

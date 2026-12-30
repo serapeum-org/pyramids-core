@@ -7,25 +7,21 @@ CRS-less dataset still raises. ``add_basemap`` is patched throughout — these a
 CRS, not a real tile fetch.
 """
 
+from unittest.mock import patch
+
 import geopandas as gpd
 import numpy as np
 import pyproj
 import pytest
 from shapely.geometry import Point
 
-matplotlib = pytest.importorskip("matplotlib")
-
-matplotlib.use("Agg")
-
-from unittest.mock import patch  # noqa: E402
-
-from pyramids.base._errors import CRSError  # noqa: E402
-from pyramids.dataset import Dataset  # noqa: E402
-from pyramids.dataset._plot_helpers import RenderRequest, mesh_render  # noqa: E402
-from pyramids.feature import FeatureCollection  # noqa: E402
-from pyramids.netcdf import GeoReference  # noqa: E402
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
-from pyramids.netcdf.ugrid.plot import plot_mesh_outline  # noqa: E402
+from pyramids.base._errors import CRSError
+from pyramids.dataset import Dataset
+from pyramids.dataset._plot_helpers import RenderRequest, mesh_render
+from pyramids.feature import FeatureCollection
+from pyramids.netcdf import GeoReference
+from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.plot import plot_mesh_outline
 
 pytestmark = pytest.mark.plot
 

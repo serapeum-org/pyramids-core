@@ -508,6 +508,7 @@ class TestMaxConcurrentIsAnInteger:
             dl_mod._validated_concurrency(count)
 
 
+@pytest.mark.stac
 @requires_stac_asset
 class TestAgainstTheRealConfig:
     """The forwarded names are fields of the installed `stac_asset.Config`.

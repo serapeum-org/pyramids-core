@@ -50,12 +50,10 @@ _WHOLE_TREE_MARKER = "--ignore=tests/netcdf"
 
 
 def _declared_markers(path: Path) -> set[str]:
-    """Marker names in a module's ``pytestmark``, accepting the bare and the list forms.
+    """Marker names in a module's `pytestmark`, accepting the bare and the list forms.
 
-    ``pytest.mark.benchmark`` and ``pytest.mark.filterwarnings(...)`` both appear, so a bare
-    ``Attribute`` and a ``Call`` wrapping one each resolve to the marker's name. Overlaps slightly
-    with ``test_marker_hygiene._module_markers``; kept local so this guard has no import edge onto
-    another test module.
+    `pytest.mark.benchmark` and `pytest.mark.filterwarnings(...)` both appear, so a bare `Attribute`
+    and a `Call` wrapping one each resolve to the marker's name.
     """
     names: set[str] = set()
     for node in ast.parse(path.read_text(encoding="utf-8")).body:

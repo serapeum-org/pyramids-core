@@ -28,7 +28,6 @@ def _report(reason: str, *, skipped: bool = True, wasxfail=None) -> SimpleNamesp
     [
         "pyramids-core[viz] not installed",
         "the optional interop dependency is not installed",
-        "could not import 'pyarrow'",
         "dask.dataframe needs dask + pyarrow (pyramids-core[parquet])",
     ],
 )

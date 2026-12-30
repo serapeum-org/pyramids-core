@@ -19,16 +19,8 @@ import warnings
 import numpy as np
 import pytest
 
-matplotlib = pytest.importorskip("matplotlib")
-matplotlib.use("Agg")
-
-mesh_glyph = pytest.importorskip(
-    "cleopatra.glyphs.gridded.mesh_glyph", reason="cleopatra not installed"
-)
-MeshGlyph = mesh_glyph.MeshGlyph
-
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
-from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph  # noqa: E402
+from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
 
 pytestmark = [
     pytest.mark.plot,

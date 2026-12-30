@@ -13,8 +13,6 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
 
-xr = pytest.importorskip("xarray")
-
 pytestmark = pytest.mark.interop
 
 
