@@ -51,6 +51,7 @@ from pyramids.dataset._seam import (
     _require_antimeridian_seam,
     _stitch_lon_halves,
 )
+from pyramids.dataset._touched import check_all_touched
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.feature import FeatureCollection
 from pyramids.feature import _ogr as _feature_ogr
@@ -2352,12 +2353,13 @@ class _Spatial(_Engine["Dataset"]):
             feature (FeatureCollection | GeoDataFrame):
                 Vector mask.
             touch (bool):
-                Include cells that touch the polygon, not only those entirely inside the polygon mask. Defaults to True.
+                `False` cuts the result to the cells that lie wholly in the bounding box of the polygon.
+                Defaults to True.
             cutline_all_touched (bool):
                 Rasterize the cutline with `CUTLINE_ALL_TOUCHED=TRUE`, keeping every cell the cutline overlaps
                 rather than only cells whose centre it contains. Set by the `bbox=` crop so its reprojection /
-                rotated-grid fallback matches the windowed fast path's overlap semantics. Defaults to False (the
-                GDAL centre-containment default) for a user-supplied polygon mask. Ignored when `touch` is False.
+                rotated-grid fallback matches the windowed fast path's overlap semantics, and by
+                `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
 
         Returns:
             Dataset:
@@ -2713,6 +2715,7 @@ class _Spatial(_Engine["Dataset"]):
         *,
         bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
+        all_touched: bool = False,
     ) -> Dataset:
         """Crop dataset using a polygon mask, a raster mask, or a bbox tuple.
 
@@ -2727,7 +2730,11 @@ class _Spatial(_Engine["Dataset"]):
                 Mutually exclusive with `bbox`; exactly one of the two must
                 be supplied.
             touch (bool):
-                Include the cells that touch the polygon, not only those that lie entirely inside the polygon mask.
+                What `False` leaves out. With a polygon, a cell is kept when the polygon holds its
+                centre, and `False` also leaves out a cell that sticks out of the bounding box of
+                the polygon. To keep the cells that the polygon only touches, pass
+                `all_touched=True`. With a `bbox`, `True` keeps every cell that the box overlaps
+                and `False` those that lie wholly in it. A raster mask takes no notice of it.
                 Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
@@ -2755,6 +2762,10 @@ class _Spatial(_Engine["Dataset"]):
                 the dataset's own CRS, so a bbox in the dataset's native CRS
                 needs no extra argument; pass it explicitly for a bbox in a
                 different CRS (the standard reprojection path takes care of it).
+            all_touched (bool, keyword-only):
+                Keep every cell that the polygon touches, and not only those whose centre it holds.
+                A polygon that is smaller than a cell then gives the cell it is in, where it would
+                otherwise find nothing to crop to. A `bbox` does this already. Default is False.
 
         Returns:
             Dataset:
@@ -2767,7 +2778,8 @@ class _Spatial(_Engine["Dataset"]):
             A `bbox` crop keeps **every pixel the box overlaps** (the all-touched
             convention :meth:`read_array` uses for `bbox=`), which for a box not
             aligned to pixel edges can be up to one pixel wider per side than a
-            polygon `mask=` crop (GDAL's centre-containment default). When the box
+            polygon `mask=` crop, which goes by the cell centres unless
+            `all_touched=True` is given. When the box
             is axis-aligned in the dataset's own CRS (no `epsg` reprojection, no
             antimeridian split, a north-up grid, `touch=True`) it is cropped by
             reading only that pixel window straight from the source, so a small crop
@@ -2811,6 +2823,8 @@ class _Spatial(_Engine["Dataset"]):
             AlignmentError: A raster `mask` does not share the dataset's grid.
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
+            ValueError: `all_touched=True` is given with `touch=False`, or with a raster `mask`.
+                Also, the polygon keeps no cell that holds data.
 
         Examples:
             - Crop the raster using a polygon mask.
@@ -2896,6 +2910,26 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
+            - Keep every cell that a polygon touches. This one holds the centres of four cells and
+              overlaps all sixteen:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> raster = Dataset.from_array(
+              ...     np.arange(16.0).reshape(4, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+              ... )
+              >>> basin = gpd.GeoDataFrame(geometry=[box(0.6, 0.6, 3.4, 3.4)], crs=4326)
+              >>> raster.spatial.crop(basin).shape
+              (1, 2, 2)
+              >>> raster.spatial.crop(basin, all_touched=True).shape
+              (1, 4, 4)
+
+              ```
+
             - Crop using a `(west, south, east, north)` bbox tuple instead of
               a hand-built `FeatureCollection` (the bbox CRS defaults to the
               dataset's own):
@@ -2955,6 +2989,7 @@ class _Spatial(_Engine["Dataset"]):
               ```
 
         """
+        check_all_touched(mask, touch, all_touched)
         bbox_mask = False
         if bbox is not None:
             # Resolve the bbox: a completed crop (antimeridian split or windowed fast
@@ -2972,9 +3007,10 @@ class _Spatial(_Engine["Dataset"]):
         if isinstance(mask, GeoDataFrame):
             # A bbox that fell through the fast path (reprojection / rotated grid) still
             # crops by overlap, so its warp uses the all-touched cutline to match the fast
-            # path; a user-supplied polygon mask keeps GDAL's centre-containment default.
+            # path; a user-supplied polygon mask keeps GDAL's centre-containment default,
+            # unless `all_touched` asks for the other.
             dst = self._crop_with_polygon_warp(
-                mask, touch=touch, cutline_all_touched=bbox_mask
+                mask, touch=touch, cutline_all_touched=bbox_mask or all_touched
             )
         elif isinstance(mask, RasterBase):
             dst = self._crop_with_raster(mask)
