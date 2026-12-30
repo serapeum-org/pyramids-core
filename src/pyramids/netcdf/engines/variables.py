@@ -315,10 +315,7 @@ class _Variables(_Engine["NetCDFBase"]):
                 pass  # nosec B110
 
         # Set variable attributes (RT-7)
-        if given is None:
-            attrs = _attrs_for(nc, dataset, attrs, md_arr)
-        if attrs:
-            _apply_md_array_attrs(md_arr, attrs)
+        _write_variable_attrs(nc, dataset, attrs, md_arr, carried=given is None)
 
         nc._invalidate_caches()
 
@@ -754,22 +751,29 @@ def _free_target_name(source_name: str, existing: Sequence[str]) -> str:
     return candidate
 
 
-def _attrs_for(
-    nc: NetCDFBase, dataset: Any, attrs: dict | None, md_arr: gdal.MDArray
-) -> dict[str, Any]:
-    """The attributes `dataset` brings along, naming the dimensions of the array it is written to.
+def _write_variable_attrs(
+    nc: NetCDFBase,
+    dataset: Any,
+    attrs: dict | None,
+    md_arr: gdal.MDArray,
+    *,
+    carried: bool,
+) -> None:
+    """Write the attributes of a variable that `set_variable` has made.
 
     Args:
         nc: The container of the array.
-        dataset: The variable that the attributes are from.
-        attrs: Its attributes, or `None`.
+        dataset: The raster that was written to it.
+        attrs: The attributes, or `None`.
         md_arr: The array.
-
-    Returns:
-        dict[str, Any]: The attributes. Only the ones that name dimensions are changed.
+        carried: Whether they are those of `dataset`, and not given by the caller. Then the ones
+            that name dimensions are changed to name those of the array.
     """
-    now = [one.GetName() for one in md_arr.GetDimensions()]
-    return nc._attrs_on_axes(dataset, attrs or {}, now)
+    if attrs and carried:
+        now = [one.GetName() for one in md_arr.GetDimensions()]
+        attrs = nc._attrs_on_axes(dataset, attrs, now)
+    if attrs:
+        _apply_md_array_attrs(md_arr, attrs)
 
 
 def _resolve_band_metadata(
