@@ -3303,15 +3303,15 @@ class _Selection(_Engine["NetCDFBase"]):
         xarray's `set_coords`, expressed the way CF and GDAL already express it: a variable
         is a coordinate of another because that other names it in its `coordinates`
         attribute. pyramids already *reads* that — `cf.classify_variables` assigns the
-        auxiliary-coordinate role from it, and `variable_names` / `data_vars` filter
+        auxiliary-coordinate role from it, and `variable_names` / `variables` filter
         themselves by the roles — so this is the write side, and the partition needs no new
-        model. A promoted variable therefore leaves `data_vars`, as it does in xarray, and
+        model. A promoted variable therefore leaves `variable_names`, as it does in xarray, and
         everything that iterates variables (`merge`, `concat`, `apply`, `reduce`,
         `to_dataframe`, `to_xarray`) follows without being told.
 
         What it does **not** do is promote to a *dimension* coordinate. The netCDF driver
         skips GDAL's `SetIndexingVariable`, so a dimension's coordinate is the same-named
-        1-D array by CF convention and cannot be reassigned; `rename_variable` is the only
+        1-D array by CF convention and cannot be reassigned; `variables.rename` is the only
         honest way to make an array a dimension's coordinate. Naming a dimension here is
         refused rather than silently doing nothing.
 
@@ -3334,8 +3334,8 @@ class _Selection(_Engine["NetCDFBase"]):
         variables: it is the only way the two stay symmetric.
 
         It also means the promotion lives on the receivers, not on the promoted array, so
-        `remove_variable` on the last variable holding the reference silently un-promotes
-        it — the array reappears in `data_vars`. That is CF's model rather than a quirk of
+        `variables.remove` on the last variable holding the reference silently un-promotes
+        it — the array reappears in `variable_names`. That is CF's model rather than a quirk of
         this implementation, but it is worth knowing before removing variables from a cube
         whose roles you have set.
 
@@ -3433,14 +3433,14 @@ class _Selection(_Engine["NetCDFBase"]):
         It removes the named variables from every data variable's CF `coordinates`
         attribute — deleting the attribute outright when nothing is left in it — so
         `cf.classify_variables` stops reporting them as coordinates and they reappear in
-        `variable_names` / `data_vars`.
+        `variable_names` / `variables`.
 
         It matters for files that over-declare. A store that lists a per-cell experiment
         flag or a scan angle as a coordinate keeps it out of the data-variable role, so
         anything driven by the roles treats it as a label rather than as data a caller may
         want to analyse. This is how to get it back.
 
-        The variable is never deleted — only its role changes. `remove_variable` and
+        The variable is never deleted — only its role changes. `variables.remove` and
         `drop_dims` are the members that remove data.
 
         A **container** operation and non-mutating, as :meth:`set_coords` is. A
@@ -4082,7 +4082,7 @@ class _Selection(_Engine["NetCDFBase"]):
     def update(self, other: Any) -> None:
         """Add or replace variables from another cube, in place, as `xarray.Dataset.update` does.
 
-        A bulk `set_variable`: every variable in `other` is written into this container, replacing
+        A bulk `variables.set`: every variable in `other` is written into this container, replacing
         one of the same name and adding the rest. The blessed mutation path — the read-through
         variables mapping refuses item assignment and points here. Mutates the receiver and returns
         `None`, as xarray does. Grids must match (no resampling), consistent with `merge`/`concat`,

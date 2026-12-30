@@ -466,7 +466,7 @@ def resize_axis(arr: Any, axis: int, size: int) -> Any:
 def _check_window(window: Any, *, caller: str) -> int:
     """A `coarsen` or `rolling` window as a positive `int`, or the refusal why it is not.
 
-    The shared home (D10) for the window guard both the raster `Selection` and the mesh
+    The shared home for the window guard both the raster `Selection` and the mesh
     `MeshDataset.selection.rolling` need, so it is written and worded once.
 
     Args:
@@ -570,7 +570,7 @@ def window_positions(
     The positional counterpart of a frequency binning: `coarsen` reduces a dimension into
     fixed-width blocks of `window` steps, and this returns the length those blocks cover
     plus one array of positions per block. Shared by the raster `Selection.coarsen` and the
-    mesh `MeshDataset.selection.coarsen` so there is one block-boundary policy (D6).
+    mesh `MeshDataset.selection.coarsen` so there is one block-boundary policy.
 
     Args:
         dim: The dimension, for the messages.

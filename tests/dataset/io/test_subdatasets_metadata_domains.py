@@ -360,11 +360,11 @@ class TestMetadataDomains:
         assert plain.get_metadata("D") == {"C": "3"}, "set_meta_data must replace"
 
     def test_set_meta_data_rejects_default_domain(self, plain):
-        """set_meta_data refuses the default domain (it would drop GDAL-managed keys).
+        """`set_metadata` refuses the default domain (it would drop GDAL-managed keys).
 
         The default domain holds georeferencing keys (AREA_OR_POINT, CF axis
         metadata); a whole-domain replace would silently wipe them, so the setter
-        points callers at the merging meta_data setter instead.
+        points callers at the merging `metadata` setter instead.
         """
         with pytest.raises(
             ValueError, match="set_metadata writes .* use the `metadata`"

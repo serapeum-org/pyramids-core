@@ -535,7 +535,7 @@ class _COG(_Engine["Dataset"]):
         Some GDAL builds abort the `STATISTICS=YES` sampling pass on float
         on-disk sources with "no valid pixels found in sampling". The COG
         itself is fine without embedded statistics, so on that specific error
-        we retry once with `STATISTICS` dropped. Lives here (ARC-4) rather
+        we retry once with `STATISTICS` dropped. Lives here rather
         than in the :func:`write_cog` facade so a direct `ds.cog.to_cog(...)` is
         equally robust.
 
