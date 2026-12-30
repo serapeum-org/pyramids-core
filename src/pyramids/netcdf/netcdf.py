@@ -7529,9 +7529,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             auxiliaries, in first-seen order and each named once.
         """
         names: list[str] = []
-        # The result's group is flat and `add_variable` copies under the leaf
-        # segment, so `taken` and the first-seen check are both decided on the
-        # leaf: two sub-groups' `n` axes cannot both land, and carrying the
+        # The dimensions of the result, and with them their coordinates, are all
+        # at its root, so `taken` and the first-seen check are both decided on
+        # the leaf: two sub-groups' `n` axes cannot both land, and carrying the
         # second as `n-new` would name an axis nothing is indexed by.
         leaves: set[str] = set()
         for var_name in aux_vars:
