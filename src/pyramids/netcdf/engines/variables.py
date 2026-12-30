@@ -418,7 +418,11 @@ class _Variables(_Engine["NetCDFBase"]):
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
-            if keep_groups and not _is_dimension_coordinate(var_rg, var, md_arr):
+            if (
+                keep_groups
+                and "/" in var
+                and not _is_dimension_coordinate(var_rg, var, md_arr)
+            ):
                 # A coordinate goes where its dimension is, which is the root of a result.
                 target_name = var
             else:

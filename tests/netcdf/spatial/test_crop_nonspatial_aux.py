@@ -29,6 +29,7 @@ import pytest
 from osgeo import gdal
 from shapely.geometry import box
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
@@ -490,3 +491,33 @@ class TestCarryAuxVariablesWarn:
         assert len(record) == 1, f"must emit exactly one warning, got {len(record)}"
         message = str(record[0].message)
         assert "'number'" in message and "'expver'" in message, message
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda nc: nc.crop(bbox=[0.5, 0.5, 2.5, 2.5]),
+        lambda nc: nc.to_crs(3857),
+        lambda nc: nc.resample(2.0),
+    ],
+    ids=["crop", "to_crs", "resample"],
+)
+def test_stations_at_x_and_y_are_carried(operation):
+    """The axes of the result have these names, so the two get a suffix instead of being lost."""
+    source = gdal.GetDriverByName("MEM").CreateMultiDimensional("stations")
+    root = source.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = []
+    for name in ("lat", "lon"):
+        axes.append(root.CreateDimension(name, None, None, 4))
+        axis = root.CreateMDArray(name, axes[-1:], number)
+        axis.Write(np.array([3.5, 2.5, 1.5, 0.5][:: 1 if name == "lat" else -1]))
+    grid = root.CreateMDArray("rain", axes, number)
+    grid.SetSpatialRef(sr_from_epsg(4326))
+    grid.Write(np.ones((4, 4)))
+    station = root.CreateDimension("station", None, None, 2)
+    for name in ("x", "y"):
+        root.CreateMDArray(name, [station], number).Write(np.array([1.0, 2.0]))
+    result = operation(NetCDF(source))
+    assert {"x-new", "y-new"} <= set(result.variable_names)
+    assert result.get_variable("x-new").values.tolist() == [1.0, 2.0]
