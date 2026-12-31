@@ -2498,26 +2498,24 @@ class _Spatial(_Engine["Dataset"]):
     def _correct_wrap_cutline_error(src: Dataset) -> Dataset:
         """Trim the all-nodata border GDAL leaves after a cutline warp.
 
-        ``gdal.Warp`` with ``cropToCutline=False`` (the ``touch=True``
+        `gdal.Warp` with `cropToCutline=False` (the `touch=True`
         crop path) keeps the source grid and fills the cells outside the
         cutline with the no-data value, producing a frame of fully-nodata
         rows and columns around the real data. This rebuilds the dataset
         from the array with those edge rows/columns removed and the
         geotransform shifted to the new top-left corner.
 
-        The output CRS is copied from the source **WKT** (``src.crs``)
-        rather than round-tripped through ``src.epsg``: a custom CRS with
+        The output CRS is copied from the source **WKT** (`src.crs`)
+        rather than round-tripped through `src.epsg`: a custom CRS with
         no resolvable EPSG (e.g. a spherical-earth GRIB GEOGCS) would
         otherwise be relabelled — or, before issue #403 was fixed, crash
-        on ``sr_from_epsg`` — so the exact source CRS is preserved. When the
-        source is unprojected (``src.crs`` is empty) the copy is skipped, so
-        the rebuilt dataset keeps the :meth:`Dataset.from_array`
-        default CRS instead of having its projection wiped to empty.
+        on `sr_from_epsg` — so the exact source CRS is preserved. A source
+        without a CRS gives a result without one (#2156).
 
         Args:
             src (Dataset): Result of the cutline warp, expected to carry a
                 fully-nodata border. Its single no-data value
-                (``src.no_data_value[0]``) marks the cells to trim. The
+                (`src.no_data_value[0]`) marks the cells to trim. The
                 backing array must be 2D (single band) or 3D
                 (band, row, col).
 
@@ -2525,15 +2523,14 @@ class _Spatial(_Engine["Dataset"]):
             Dataset: A new in-memory dataset with the all-nodata border
             rows/columns removed, the geotransform shifted to the trimmed
             top-left corner, and the no-data value and band count preserved.
-            The CRS is the source CRS, or the ``from_array`` default
-            when the source is unprojected.
+            The CRS is that of the source, and there is none when the source has none.
 
         Raises:
             ValueError: If the source array is neither 2D nor 3D.
 
         See Also:
             Spatial.crop: Caller that applies this correction when
-                ``touch=True``.
+                `touch=True`.
 
         References:
             https://github.com/serapeum-org/pyramids-core/issues/74
@@ -2614,14 +2611,14 @@ class _Spatial(_Engine["Dataset"]):
         new_src = src.from_array(
             small_array,
             no_data_value=src.no_data_value,
-            geo_ref=GeoReference(geo=new_gt),
+            geo_ref=GeoReference(geo=new_gt, epsg=None),
         )
         # Preserve the source CRS from its WKT rather than round-tripping
         # through src.epsg: a custom CRS with no EPSG (e.g. a spherical-earth
         # GRIB GEOGCS) has no resolvable code, so passing epsg=src.epsg would
         # relabel — or, before issue #403 was fixed, crash on — the output.
-        # Skip when the source is unprojected: setting an empty WKT would
-        # wipe the from_array default, so leave that default in place.
+        # A source without a CRS gives a result without one: nothing says that its
+        # coordinates are degrees.
         if src.crs:
             new_src.crs = src.crs
         carry_packing(src._raster, new_src._raster)
@@ -2801,6 +2798,10 @@ class _Spatial(_Engine["Dataset"]):
 
         Hint:
             - If the mask is a dataset with multi-bands, the `crop` method will use the first band as the mask.
+
+        Note:
+            The result has the CRS of this raster. If the raster has none, neither has
+            the result, whatever the CRS of the mask.
 
         Note:
             A `bbox` crop keeps **every pixel the box overlaps** (the all-touched

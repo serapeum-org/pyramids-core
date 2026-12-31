@@ -259,6 +259,11 @@ the polygon. On a south-up raster it did not cut the rows, or changed the size o
 cells of zero or negative size, and raises a `ValueError` now. Pass `touch=True` for the cells whose centre it holds
 ([#2158](https://github.com/serapeum-org/pyramids-core/issues/2158)).
 
+**A crop of data without a CRS has none either.** `spatial.crop`, and the crop of a NetCDF store and of a
+`DatasetCollection`, labelled such data EPSG:4326, whatever its coordinates were. If the code after the crop needs a
+CRS, declare it on the raster first with `spatial.set_crs`
+([#2156](https://github.com/serapeum-org/pyramids-core/issues/2156)).
+
 **`vector.to_geodataframe(mask=..., touch=False)` goes by the cell centres, as its docs say.** It also left out the
 cells that stick out of the bounding box of the mask, so it can give more rows now.
 

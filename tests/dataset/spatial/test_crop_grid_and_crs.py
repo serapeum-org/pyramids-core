@@ -1,7 +1,8 @@
 """The grid and the CRS that a crop gives back.
 
 `crop(touch=False)` keeps the whole cells inside the bounding box of the polygon, whichever row a
-file stores first, and refuses a polygon that holds none (#2157, #2158).
+file stores first, and refuses a polygon that holds none (#2157, #2158). A raster without a CRS
+has none after a crop either (#2156).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon, box
 
-from pyramids.dataset import Dataset, GeoReference
+from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -155,3 +156,44 @@ class TestNoWholeCell:
         cropped = _raster().spatial.crop(_mask(box(1.8, 1.8, 3.2, 3.2)), touch=False)
         assert cropped.shape == (1, 1, 1)
         assert cropped.geotransform == pytest.approx((2, 1, 0, 3, 0, -1))
+
+
+class TestWithoutCRS:
+    """A crop of data that has no CRS."""
+
+    AREA = (1.2, 1.2, 6.8, 5.8)
+
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize(
+        "epsg, mask_crs", [(None, None), (None, 32636), (32636, 32636)]
+    )
+    def test_a_polygon(self, epsg, mask_crs, touch):
+        """The result was labelled EPSG:4326, and `touch=False` failed in GDAL."""
+        raster = _raster(epsg=epsg)
+        cropped = raster.spatial.crop(_mask(box(*self.AREA), crs=mask_crs), touch=touch)
+        assert cropped.epsg == epsg
+        assert bool(cropped.crs) is (epsg is not None)
+        assert cropped.shape == ((1, 5, 6) if touch else (1, 3, 4))
+
+    @pytest.mark.parametrize("epsg", [None, 32636])
+    def test_a_box_and_a_raster(self, epsg):
+        """The other two kinds of mask."""
+        raster = _raster(epsg=epsg)
+        for cropped in (
+            raster.spatial.crop(bbox=self.AREA, epsg=32636),
+            raster.spatial.crop(raster),
+        ):
+            assert cropped.epsg == epsg
+            assert bool(cropped.crs) is (epsg is not None)
+
+    @pytest.mark.parametrize("epsg", [None, 32636])
+    def test_a_netcdf_store_and_a_collection(self, epsg):
+        """Both crop their variables, or files, one by one."""
+        mask = _mask(box(*self.AREA), crs=32636)
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 12.0, 0.0, -1.0), epsg=epsg)
+        store = NetCDF.from_array(VALUES, geo_ref=reference, variable_name="t")
+        assert store.get_variable("t").crop(mask).epsg == epsg
+        assert store.crop(mask).epsg == epsg
+        collection = DatasetCollection.from_dataset(_raster(epsg=epsg), 2)
+        collection.values = np.stack([VALUES, VALUES])
+        assert collection.crop(mask).base.epsg == epsg

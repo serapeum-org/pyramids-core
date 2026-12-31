@@ -130,13 +130,8 @@ class TestCorrectWrapCutlineError:
         # test is named for exactly that (ARC-26).
         assert corrected.epsg is None
 
-    def test_unprojected_source_keeps_from_array_default(self):
-        """An unprojected source keeps the default CRS, not an empty WKT.
-
-        When ``src.crs`` is empty, the ``if src.crs:`` guard skips the WKT
-        copy so the rebuilt dataset retains the ``from_array`` default
-        (WGS84 / EPSG:4326) rather than having its projection wiped to empty.
-        """
+    def test_a_source_without_a_crs_gives_a_result_without_one(self):
+        """It was labelled EPSG:4326, the default of `from_array` (#2156)."""
         nd = -9999.0
         arr = np.array(
             [
@@ -157,8 +152,8 @@ class TestCorrectWrapCutlineError:
 
         corrected = _Spatial._correct_wrap_cutline_error(ds)
 
-        assert corrected.crs != "", "output projection must not be wiped to empty"
-        assert corrected.epsg == 4326, f"expected default 4326, got {corrected.epsg}"
+        assert corrected.crs == ""
+        assert corrected.epsg is None
 
 
 class TestApply:
