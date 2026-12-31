@@ -1118,7 +1118,8 @@ class _Analysis(_Engine["Dataset"]):
             out_band.WriteArray(band_array)
             band_nodata = single.raster.GetRasterBand(1).GetNoDataValue()
             if band_nodata is not None:
-                out_band.SetNoDataValue(band_nodata)
+                # On the band and on the dataset: a masked read asks the dataset.
+                dst_obj.bands._change_no_data_value_attr(index, band_nodata)
         return dst_obj
 
     def map_blocks(
