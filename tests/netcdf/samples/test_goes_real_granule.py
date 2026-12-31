@@ -1,32 +1,25 @@
-"""Linux-only integration test: read a real GOES granule from NOAA S3 and
-verify the geostationary geotransform fix (issue #449) end to end.
+"""Read a real GOES granule from NOAA and check its geostationary grid (issue #449) end to end.
 
-The synthetic tests in ``test_geostationary_geotransform.py`` prove the
-radians-to-metres mechanism. This test closes the remaining gap by reading an
-actual GOES-16 (``lon_0=-75``) and GOES-18 (``lon_0=-137``) ABI granule and
-asserting the cube comes back with a geostationary CRS, a metre geotransform,
-and a non-degenerate ``to_crs(4326)``.
+The synthetic tests in `test_geostationary_geotransform.py` prove the radians-to-metres mechanism.
+This test closes the remaining gap: it reads an actual GOES-16 (`lon_0=-75`) and GOES-18
+(`lon_0=-137`) ABI granule, and asserts that the cube comes back with a geostationary CRS, a metre
+geotransform, and a non-degenerate `to_crs(4326)`.
 
-Gating:
+* **Live (network)**: it reads the public NOAA Open Data buckets, without credentials
+  (`AWS_NO_SIGN_REQUEST`). It is marked `live`, so run it with `-m live`.
+* **Downloaded first**: the granule is copied to a temporary folder and read from there. Opened from
+  `/vsis3/`, the netCDF driver needs Linux, and there the open never returned, which stopped the
+  weekly live run every time.
+* **Network-tolerant**: if the bucket or the prefix is unreachable or empty, it skips.
 
-* **Linux only** — GDAL's netCDF driver needs Linux ``userfaultfd`` to open a
-  ``.nc`` over any ``/vsi*`` path (the same constraint as
-  ``test_netcdf_archive.py``), so it is skipped on Windows / macOS.
-* **Live (network)** — it hits the public NOAA Open Data buckets (no credentials,
-  via ``AWS_NO_SIGN_REQUEST``). Marked ``@pytest.mark.live`` and deselected from the
-  default suite; run it with ``-m live``.
-* **Network-tolerant** — if the bucket/prefix is unreachable or empty it skips
-  rather than fails.
+Run it with:
 
-Run it with::
-
-    pixi run -e dev pytest -m live tests/netcdf/test_goes_real_granule.py -v
+    pixi run -e dev pytest -m live tests/netcdf/samples/test_goes_real_granule.py -v
 """
 
 from __future__ import annotations
 
 import fnmatch
-import sys
 
 import pytest
 from osgeo import gdal
@@ -43,7 +36,7 @@ _S3_CONFIG = {"AWS_NO_SIGN_REQUEST": "YES", "AWS_REGION": "us-east-1"}
 
 
 def _first_granule(bucket: str, sat: str) -> str | None:
-    """Return a ``/vsis3/`` path to the first matching CMIPF granule, or None.
+    """Return a `/vsis3/` path to the first matching CMIPF granule, or None.
 
     Returns None on any listing failure (offline, throttled, empty prefix) so
     the caller can skip cleanly.
@@ -62,10 +55,6 @@ def _first_granule(bucket: str, sat: str) -> str | None:
     return result
 
 
-@pytest.mark.skipif(
-    not sys.platform.startswith("linux"),
-    reason="GDAL netCDF driver needs Linux userfaultfd for /vsis3/ paths",
-)
 @pytest.mark.parametrize(
     "bucket, sat, expected_lon_0",
     [
@@ -77,27 +66,30 @@ class TestRealGoesGranule:
     """Read an actual GOES granule and verify the geostationary fix."""
 
     def test_geostationary_geotransform_and_reproject(
-        self, bucket: str, sat: str, expected_lon_0: float
+        self, bucket: str, sat: str, expected_lon_0: float, tmp_path
     ):
         """The granule reads with a metre geotransform and reprojects cleanly.
 
         Args:
-            bucket: NOAA Open Data bucket (``noaa-goes16`` / ``noaa-goes18``).
-            sat: ABI satellite token in the filename (``G16`` / ``G18``).
+            bucket: NOAA Open Data bucket (`noaa-goes16` / `noaa-goes18`).
+            sat: ABI satellite token in the filename (`G16` / `G18`).
             expected_lon_0: Sub-satellite longitude for that platform.
+            tmp_path: Where the granule is downloaded to.
 
         Test scenario:
-            Open the CMIPF ``CMI`` variable straight from S3, assert it is read
+            Open the CMIPF `CMI` variable of the downloaded file, assert it is read
             as geostationary with a metre-scaled geotransform centred on the
-            expected sub-satellite longitude, and that ``to_crs(4326)`` yields a
+            expected sub-satellite longitude, and that `to_crs(4326)` yields a
             non-degenerate extent (the user-facing symptom from issue #449).
         """
         path = _first_granule(bucket, sat)
         if path is None:
             pytest.skip(f"no CMIPF granule reachable at s3://{bucket}/{_PREFIX}")
 
+        local = str(tmp_path / "granule.nc")
         with gdal.config_options(_S3_CONFIG):
-            cube = NetCDFBase.read_file(path).get_variable("CMI")
+            assert gdal.CopyFile(path, local) == 0, f"could not download {path}"
+            cube = NetCDFBase.read_file(local).get_variable("CMI")
 
             assert cube._is_geostationary(), "granule CRS not read as geostationary"
 
@@ -111,6 +103,10 @@ class TestRealGoesGranule:
             )
 
             warped = cube.to_crs(4326)
-            minx, miny, maxx, maxy = warped.bbox
-            assert maxx - minx > 1.0, f"degenerate reprojected width: {warped.bbox}"
-            assert maxy - miny > 1.0, f"degenerate reprojected height: {warped.bbox}"
+            minx, miny, maxx, maxy = warped.total_bounds
+            assert maxx - minx > 1.0, (
+                f"degenerate reprojected width: {warped.total_bounds}"
+            )
+            assert maxy - miny > 1.0, (
+                f"degenerate reprojected height: {warped.total_bounds}"
+            )

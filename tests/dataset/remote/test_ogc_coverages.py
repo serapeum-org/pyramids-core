@@ -578,13 +578,6 @@ def coverage_server():
         yield url
 
 
-@pytest.fixture(scope="class")
-def global_coverage_server():
-    """The same mock advertising a coverage that spans the 180 degree seam."""
-    with _serving(GLOBAL_BOUNDS) as url:
-        yield url
-
-
 @pytest.mark.skipif(
     gdal.GetDriverByName("OGCAPI") is None,
     reason="GDAL build lacks the OGCAPI driver; the real-driver path cannot run",
@@ -643,15 +636,19 @@ class TestRealDriverOffline:
 @pytest.mark.slow
 @pytest.mark.live
 class TestLiveOgcCoverages:
-    """Gated live test against a public service.
+    """Live test against a public service that no longer answers without an account.
 
-    GNOSIS (``maps.gnosis.earth``) currently answers the coverage read with HTTP
-    401 for anonymous clients, so this is expected to require credentials; it is
-    kept behind ``-m live`` and skipped in the default suite.
+    `maps.gnosis.earth` answers the coverage read with HTTP 401, so the test is expected to fail. It
+    is strict: the day the service opens up again, the live run says so.
     """
 
     ENDPOINT = "https://maps.gnosis.earth/ogcapi"
 
+    @pytest.mark.xfail(
+        raises=OGCAPIError,
+        strict=True,
+        reason="the server answers 401 without an account",
+    )
     def test_live_read(self):
         coverage = os.environ.get(
             "PYRAMIDS_OGC_COVERAGES_NAME", "SRTM_ViewFinderPanorama"

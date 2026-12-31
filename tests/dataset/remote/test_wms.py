@@ -972,7 +972,7 @@ class TestLiveWms:
     def test_wms_by_size(self):
         ds = Dataset.from_wms(self.OSM, layers="OSM-WMS", bbox=BBOX, size=(256, 256))
         assert ds.shape == (3, 256, 256)
-        assert ds.bbox == pytest.approx([5.0, 51.0, 6.0, 52.0])
+        assert ds.total_bounds == pytest.approx([5.0, 51.0, 6.0, 52.0])
         assert ds.epsg == 4326
 
     def test_wms_by_resolution(self):
@@ -987,8 +987,9 @@ class TestLiveWms:
             resolution=0.01,
         )
         assert ds.shape[-2:] == (100, 100)
-        assert ds.epsg == 4326  # CRS84 is unresolvable -> epsg_from_wkt default 4326
-        assert ds.bbox[0] == pytest.approx(5.0, abs=0.05)
+        assert ds.epsg is None  # CRS84 has no EPSG code
+        assert "CRS84" in ds.crs
+        assert ds.total_bounds[0] == pytest.approx(5.0, abs=0.05)
 
     def test_wmts_unknown_layer_lists_available(self):
         with pytest.raises(ValueError, match="not advertised"):
@@ -1009,12 +1010,12 @@ class TestLiveWms:
             self.OSM, layers="OSM-WMS", bbox=self.FIJI, size=(512, 256)
         )
         assert ds.shape == (3, 256, 512)
-        assert ds.bbox[0] == pytest.approx(179.0, abs=0.01)
-        assert ds.bbox[2] == pytest.approx(181.0, abs=0.01)
+        assert ds.total_bounds[0] == pytest.approx(179.0, abs=0.01)
+        assert ds.total_bounds[2] == pytest.approx(181.0, abs=0.01)
 
     def test_wmts_across_the_antimeridian(self):
         ds = Dataset.from_wmts(
             self.GIBS, layer=self.TRUECOLOR, bbox=self.FIJI, resolution=0.01
         )
         assert ds.shape[-2:] == (100, 200)
-        assert ds.bbox[0] == pytest.approx(179.0, abs=0.05)
+        assert ds.total_bounds[0] == pytest.approx(179.0, abs=0.05)

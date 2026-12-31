@@ -871,22 +871,21 @@ class TestSubsetInterleavedLayer:
 @pytest.mark.vfs
 @pytest.mark.live
 class TestSubsetLiveNWM:
-    """Opt-in live test against the public NWM retrospective gridded Zarr.
+    """Live test against the public NWM retrospective gridded Zarr store.
 
-    Off by default — it hits a public S3 bucket, so it runs only when
-    ``PYRAMIDS_RUN_NWM_SUBSET_TEST=1`` is set (and is also marked ``slow``/``vfs``).
-    When it runs, a transport-level failure skips gracefully via
-    :func:`_skip_if_network_else_raise`, but a real ``read_file`` / ``subset``
-    defect propagates and fails. Verifies the three fixes together: anonymous
-    remote multidim open (region pinned), CRS preserved on the windowed slice,
-    and a bounded ``(time, bbox)`` read.
+    It reads a public S3 bucket, so it runs only with `-m live`. A transport-level failure skips it
+    through `_skip_if_network_else_raise`, but a real defect of `read_file` or `selection.subset`
+    fails it. It verifies three fixes together: the anonymous remote multidim open (with its region
+    pinned), the CRS preserved on the windowed slice, and a bounded `(time, bbox)` read.
     """
 
     def test_subset_one_timestep_bbox(self):
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
                 nc = NetCDFBase.read_file(NWM_LDASOUT)
-                ds = nc.subset("ACCET", time=0, bbox=(-78.0, 38.0, -75.0, 40.0))
+                ds = nc.selection.subset(
+                    "ACCET", time=0, bbox=(-78.0, 38.0, -75.0, 40.0)
+                )
         except (RuntimeError, OSError) as exc:  # transport vs. real failure
             _skip_if_network_else_raise(exc)
 
@@ -900,7 +899,9 @@ class TestSubsetLiveNWM:
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
                 nc = NetCDFBase.read_file(NWM_LDASOUT)
-                ds = nc.subset("ACCET", time=(0, 3), bbox=(-78.0, 38.0, -75.0, 40.0))
+                ds = nc.selection.subset(
+                    "ACCET", time=(0, 3), bbox=(-78.0, 38.0, -75.0, 40.0)
+                )
         except (RuntimeError, OSError) as exc:
             _skip_if_network_else_raise(exc)
 
@@ -926,7 +927,7 @@ class TestSubsetLiveNWM:
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
                 nc = NetCDFBase.read_file(NWM_LDASOUT)
-                ds = nc.subset(
+                ds = nc.selection.subset(
                     "SOIL_M",
                     time=0,
                     soil_layers_stag=0,
