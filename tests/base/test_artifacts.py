@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from osgeo import gdal
@@ -54,6 +56,19 @@ class TestArtifactDir:
         d = artifact_dir()
         assert _artifacts._ROOT == os.path.dirname(d), "root should be the dirs' parent"
 
+    def test_threads_that_come_first_together_share_one_root(self):
+        """Each made a root of its own, and only the last one was removed at exit (#2162)."""
+        workers = 8
+        gate = threading.Barrier(workers)
+
+        def first_use(_):
+            gate.wait()
+            return os.path.dirname(artifact_dir())
+
+        with ThreadPoolExecutor(workers) as pool:
+            parents = set(pool.map(first_use, range(workers)))
+        assert parents == {_artifacts._ROOT}
+
 
 class TestCleanup:
     """Tests for cleanup (also the atexit hook)."""
@@ -98,6 +113,22 @@ class TestCleanup:
         artifact_dir()
         cleanup()
         cleanup()  # must not raise
+
+    def test_a_root_made_meanwhile_is_still_tracked(self, monkeypatch):
+        """A thread can ask for a folder while the old root is being removed."""
+        artifact_dir()
+        made = []
+        remove = _artifacts.shutil.rmtree
+
+        def remove_slowly(path, **options):
+            if not made:
+                made.append(os.path.dirname(artifact_dir()))
+            remove(path, **options)
+
+        monkeypatch.setattr(_artifacts.shutil, "rmtree", remove_slowly)
+        cleanup()
+        assert os.path.isdir(made[0])
+        assert _artifacts._ROOT == made[0]
 
 
 class TestCleanupArming:
