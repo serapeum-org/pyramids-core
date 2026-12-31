@@ -45,11 +45,13 @@ import pyogrio
 import pyproj
 from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
+from pyogrio.raw import open_arrow as _pyogrio_open_arrow
 from pyproj.exceptions import CRSError as _PyprojCRSError
 from shapely.geometry import box
 
 from pyramids import _io as _pyramids_io
 from pyramids.base._bbox import Bbox
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._errors import (
     FeatureError,
     VectorDriverError,
@@ -828,8 +830,6 @@ def read_file(
     resolved = _pyramids_io._parse_path(path)
     if backend == "dask":
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded error when absent.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().read_vector_lazy(
             resolved,
             layer=layer,
@@ -1542,16 +1542,7 @@ def open_arrow(
     where: str | None = None,
     batch_size: int | None = None,
 ) -> Any:
-    """Open a vector file as a streaming pyarrow RecordBatchReader (see FeatureCollection.open_arrow)."""
-    try:
-        from pyogrio.raw import open_arrow as _pyogrio_open_arrow
-    except ImportError as exc:
-        raise ImportError(
-            "open_arrow requires the optional 'pyogrio' dependency. "
-            "Install with one of:\n"
-            "  - PyPI:        pip install pyogrio\n"
-            "  - conda-forge: conda install -c conda-forge pyogrio"
-        ) from exc
+    """Open a vector file as a stream of Arrow record batches (see `FeatureCollection.open_arrow`)."""
     resolved = _pyramids_io._parse_path(path)
     kwargs: dict[str, Any] = {}
     if layer is not None:
@@ -1594,8 +1585,6 @@ def read_parquet(
     )
     if backend == "dask":
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded error when absent.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().read_vector_parquet_lazy(
             resolved,
             columns=columns,

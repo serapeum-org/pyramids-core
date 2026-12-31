@@ -42,7 +42,7 @@ list_collections``), so the module path is rarely spelled out at all.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
@@ -52,6 +52,9 @@ from pyramids.base._optional_deps import (
 from pyramids.dataset.stac_options import SearchCriteria
 from pyramids.stac._clients import malformed_query_as_value_error, resolved_client
 from pyramids.stac.client import open_client
+
+if TYPE_CHECKING:
+    from pystac_client import ConformanceClasses
 
 _STAC_INSTALL_HINT = extra_hint(
     "collection discovery requires the optional 'pystac-client' dependency.",
@@ -145,13 +148,13 @@ def get_queryables(
 
             ```
     """
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    conformance: type[ConformanceClasses] = import_pystac_client(
+        _STAC_INSTALL_HINT
+    ).ConformanceClasses
     names = [collections] if isinstance(collections, str) else list(collections or ())
     queryables: dict[str, Any]
     with resolved_client(client_or_url, signer=signer, opener=open_client) as client:
-        if not client.conforms_to(ConformanceClasses.FILTER):
+        if not client.conforms_to(conformance.FILTER):
             raise ValueError(
                 "the STAC endpoint does not advertise the CQL2 FILTER conformance "
                 "class, so it publishes no queryables."
@@ -255,11 +258,11 @@ def search_collections(
         fields=fields,
         limit=limit,
     )
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    conformance: type[ConformanceClasses] = import_pystac_client(
+        _STAC_INSTALL_HINT
+    ).ConformanceClasses
     with resolved_client(client_or_url, signer=signer, opener=open_client) as client:
-        if not client.conforms_to(ConformanceClasses.COLLECTION_SEARCH):
+        if not client.conforms_to(conformance.COLLECTION_SEARCH):
             raise ValueError(
                 "the STAC endpoint does not advertise the COLLECTION_SEARCH "
                 "conformance class, so its collections cannot be searched at the "
@@ -267,7 +270,7 @@ def search_collections(
             )
 
         if q is not None and not client.conforms_to(
-            ConformanceClasses.COLLECTION_SEARCH_FREE_TEXT
+            conformance.COLLECTION_SEARCH_FREE_TEXT
         ):
             raise ValueError(
                 "the STAC endpoint does not advertise the COLLECTION_SEARCH_FREE_TEXT "

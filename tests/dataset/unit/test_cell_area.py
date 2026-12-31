@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 from pyproj import CRS
+from scipy import integrate
 
 from pyramids.base._domain import is_stored_no_data
 from pyramids.dataset import Dataset, GeoReference
@@ -879,7 +880,6 @@ class TestPrecisionAtSmallCellSizes:
             Checked here against the ellipsoid's own area element, integrated
             numerically, rather than against another closed form.
         """
-        scipy_integrate = pytest.importorskip("scipy.integrate")
         geod = CRS.from_epsg(4326).get_geod()
         semi_major, eccentricity_squared = geod.a, geod.f * (2.0 - geod.f)
 
@@ -893,7 +893,7 @@ class TestPrecisionAtSmallCellSizes:
             )
 
         low, high = np.radians(latitude), np.radians(latitude + size)
-        exact = scipy_integrate.quad(element, low, high, epsabs=0, epsrel=1e-13)[0]
+        exact = integrate.quad(element, low, high, epsabs=0, epsrel=1e-13)[0]
 
         answer = float(_Cell._zone_areas(np.array([high, low]), geod.a, geod.f)[0])
 

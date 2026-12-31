@@ -35,8 +35,10 @@ Rules of thumb:
    `bbox=` / `mask=` / etc. raises `ValueError`. Filter after
    `.compute()` or pre-slice with `pyogrio` directly.
 3. **If you're building your own dask partitioner** or streaming into
-   arrow-consuming code (polars, duckdb), `open_arrow` returns a
-   `pyarrow.RecordBatchReader` — no pyramids wrapping, no dask graph.
+   arrow-consuming code (polars, duckdb), use `open_arrow` as a context
+   manager: `with FeatureCollection.open_arrow(path) as (meta, stream):`.
+   `pyarrow.RecordBatchReader.from_stream(stream)` then reads it batch by
+   batch — no pyramids wrapping, no dask graph.
 
 ## ⚠ Before you benchmark: set `scheduler="processes"`
 

@@ -154,7 +154,7 @@ def _array_to_dataset(
             hold exactly six terms; or ``crs`` cannot be resolved to an EPSG
             code (raised by :func:`_coerce_epsg`).
     """
-    # Function-scope import: avoids the dataset <-> engines.cog <-> cog cycle.
+    # Local import breaks the dataset -> engines.cog -> cog.facade -> dataset cycle.
     from pyramids.dataset.dataset import Dataset
 
     if crs is None or transform is None:
@@ -363,7 +363,7 @@ def _normalize_to_dataset(
             array input.
         TypeError: When ``data`` is an unsupported type.
     """
-    # Function-scope import: avoids the dataset <-> engines.cog <-> cog cycle.
+    # Local import breaks the dataset -> engines.cog -> cog.facade -> dataset cycle.
     from pyramids.dataset.dataset import Dataset
 
     ds: Dataset

@@ -6,8 +6,8 @@ using nearest-neighbor or linear interpolation.
 
 Depends on:
     - mesh.py: Mesh2d
-    - scipy.spatial: cKDTree (optional, imported inline)
-    - scipy.interpolate: LinearNDInterpolator (optional, imported inline)
+    - scipy.spatial: cKDTree
+    - scipy.interpolate: LinearNDInterpolator
 """
 
 from __future__ import annotations

@@ -142,11 +142,12 @@ class TestAWholeCopy:
         assert "my_crs" not in _scalars(saved)
 
 
-def test_an_operation_keeps_those_of_its_own_group(store):
-    """Its result has no groups, so what is in one stays behind, and nothing fails."""
+def test_an_operation_keeps_those_of_each_group(store):
+    """Each stays in the group where the source has it."""
     root = NetCDF.read_file(store).isel(time=[0])._working_group()
     assert sorted(_scalar_names(root)) == ["gain", "site"]
     assert root.OpenMDArray("gain").ReadAsArray() == 7
+    assert root.OpenGroup("sensor").OpenMDArray("offset").ReadAsArray() == 2.5
 
 
 def test_a_variable_is_copied_alone(tmp_path):

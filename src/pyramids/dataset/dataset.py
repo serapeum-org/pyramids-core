@@ -29,6 +29,7 @@ from pyramids.base._bbox import Bbox
 from pyramids.base._color_interp import (
     RGB_CHANNEL_INTERPS,
 )
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
     column_array,
@@ -2240,8 +2241,6 @@ class Dataset(RasterBase):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
         # OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return cast(
             "Dataset",
             require_compute_backend().read_dataset_from_zarr(

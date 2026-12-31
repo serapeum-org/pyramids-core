@@ -21,7 +21,10 @@ import pytest
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.interop_xarray import to_xarray
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
 
 pytestmark = pytest.mark.interop
 

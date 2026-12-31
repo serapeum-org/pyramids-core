@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pyramids.base._compute_backend import backend_lazy_type
 from pyramids.base._deprecation import renamed_module_attributes
 from pyramids.base._module_dir import lazy_dir
 from pyramids.netcdf.array_options import (
@@ -78,8 +79,6 @@ def _lazy_attribute(name: str) -> Any:
     """
     if name != "LazyNetCDF":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    from pyramids.base._compute_backend import backend_lazy_type
-
     return backend_lazy_type("lazy_netcdf_type", "pyramids.netcdf.LazyNetCDF")
 
 

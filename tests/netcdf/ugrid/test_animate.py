@@ -11,22 +11,14 @@ The Agg backend is forced before any pyplot import, so nothing here opens a wind
 import numpy as np
 import pytest
 
-# matplotlib ships only with the [viz]/plot extra; the core wheel test env has no
-# plotting stack. Import it through importorskip so this plot-marked module SKIPS at
-# collection there instead of raising ModuleNotFoundError (collection runs before the
-# `-m "core and not vfs and not slow"` deselection).
-matplotlib = pytest.importorskip("matplotlib")
-
-matplotlib.use("Agg")
-
-from pyramids.base.georeference import GeoReference  # noqa: E402
-from pyramids.dataset import Dataset  # noqa: E402
-from pyramids.dataset.collection import DatasetCollection  # noqa: E402
-from pyramids.netcdf import ExtraDimensions, NetCDFBase  # noqa: E402
-from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
+from pyramids.base.georeference import GeoReference
+from pyramids.dataset import Dataset
+from pyramids.dataset.collection import DatasetCollection
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
+from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = [
-    pytest.mark.plot,
+    pytest.mark.core,
     pytest.mark.filterwarnings("ignore:Animation was deleted without rendering"),
 ]
 
@@ -55,6 +47,7 @@ def _raster(bands=3):
     )
 
 
+@pytest.mark.plot
 class TestUgridAnimate:
     """The mesh had no animation at all before this."""
 
@@ -113,6 +106,7 @@ class TestUgridAnimate:
         assert _mesh(values, location="node").glyph.animate() is not None
 
 
+@pytest.mark.plot
 class TestDatasetAnimate:
     """Bands as frames, which previously needed a DatasetCollection."""
 
@@ -174,6 +168,7 @@ class TestDatasetAnimate:
             subject.animate()
 
 
+@pytest.mark.plot
 class TestNetCDFAnimate:
     """A name for the path ``plot(animate=...)`` already provided."""
 
@@ -198,6 +193,7 @@ class TestNetCDFAnimate:
         assert type(cube.animate("t")) is type(cube.plot(variable="t", animate=True))
 
 
+@pytest.mark.plot
 class TestDatasetCollectionAnimate:
     """A name for what the collection's `plot` already was."""
 
@@ -234,6 +230,7 @@ class TestSingleBandRepeatedFrames:
     this test is what keeps the claim honest.
     """
 
+    @pytest.mark.plot
     def test_one_band_repeated_gives_two_frames(self):
         raster = _raster(1)
         assert raster.band_count == 1
@@ -269,6 +266,7 @@ class TestInterval:
         ):
             animate(interval=interval)
 
+    @pytest.mark.plot
     @pytest.mark.parametrize("interval, delay", [(1, 1), (None, 1000)])
     def test_one_and_none_still_animate(self, animate, interval, delay):
         """`None` leaves the delay to matplotlib."""

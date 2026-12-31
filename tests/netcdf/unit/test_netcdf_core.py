@@ -597,11 +597,9 @@ class TestSetVariableEdgeCases:
     """Additional edge case tests for set_variable."""
 
     def test_set_variable_with_explicit_attrs(self):
-        """Verify set_variable writes explicit attributes to the MDArray.
+        """The attributes given are written, and `units` is the unit of the array.
 
-        Test scenario:
-            Passing attrs={"units": "K", "scale_factor": 1.0} should create
-            corresponding attributes on the MDArray.
+        That is where GDAL has it for a file, so the two read alike (#2144).
         """
         nc = make_2d_nc()
         ds = Dataset.from_array(
@@ -617,8 +615,8 @@ class TestSetVariableEdgeCases:
         rg = nc._raster.GetRootGroup()
         md_arr = rg.OpenMDArray("pressure")
         assert md_arr is not None, "pressure variable should exist"
-        attr_names = [a.GetName() for a in md_arr.GetAttributes()]
-        assert "units" in attr_names, f"Expected 'units' attribute, got {attr_names}"
+        assert md_arr.GetUnit() == "hPa"
+        assert md_arr.GetAttribute("long_name").Read() == "Surface Pressure"
 
     def test_set_variable_2d_array(self):
         """Verify set_variable works with 2D arrays (no band dimension).

@@ -24,10 +24,13 @@ from pyramids.stac._geoparquet import (
     to_geoparquet_spec,
 )
 
-pytestmark = pytest.mark.stac
+try:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+except ImportError:  # the `parquet` marker skips the tests that need it
+    pa = pq = None
 
-pa = pytest.importorskip("pyarrow")
-pq = pytest.importorskip("pyarrow.parquet")
+pytestmark = pytest.mark.parquet
 
 
 def _item(item_id, lon, lat):

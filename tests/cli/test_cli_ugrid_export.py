@@ -26,6 +26,14 @@ from pyramids.netcdf.ugrid import MeshDataset, _drivers
 from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.models import MeshVariable
 
+# Pillow, and the cleopatra/matplotlib stack that `export image` renders with, ship only in the
+# [viz] extra. Guarded, so this module still collects, and its other export tests still run,
+# where Pillow is absent.
+try:
+    from PIL import Image
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    Image = None
+
 _MESH = Path(__file__).parents[1] / "data" / "netcdf" / "ugrid" / "ugrid.nc"
 
 
@@ -354,14 +362,9 @@ class TestToZarr:
 class TestToImage:
     """`pyramids mesh export image`."""
 
-    @pytest.mark.plot  # to-image goes through require_cleopatra
+    @pytest.mark.plot  # to-image needs cleopatra
     def test_writes_png(self, tmp_path):
         """export image writes a readable colour-mapped image."""
-        # Pillow — and the cleopatra/matplotlib viz stack the `export image` command renders
-        # with — only ships in the [viz] extra. Import it here, not at module top level, so
-        # this module still *collects* (and its non-viz export tests still run) in the core /
-        # lazy / interop wheel envs, which have no Pillow.
-        Image = pytest.importorskip("PIL.Image")
         out = str(tmp_path / "m.png")
         # The file's own variables hold no value anywhere, so there is nothing in them to draw.
         mesh = MeshDataset.read_file(_MESH)

@@ -269,21 +269,18 @@ class TestSetVariableAttributes:
         assert md_arr is not None, "pressure variable should exist"
 
     def test_set_variable_with_string_attr(self):
-        """Verify set_variable writes string attributes.
-
-        Covers the string attribute branch.
-        """
+        """A string attribute is written, and `units` is the unit of the array."""
         nc = make_2d_nc()
         ds = _make_dataset_2d()
         nc.variables.set(
             "wind",
             ds,
-            attrs={"units": "m/s"},
+            attrs={"units": "m/s", "long_name": "wind speed"},
         )
         rg = nc._raster.GetRootGroup()
         md_arr = rg.OpenMDArray("wind")
-        attr_names = [a.GetName() for a in md_arr.GetAttributes()]
-        assert "units" in attr_names, f"Expected 'units' attribute, got {attr_names}"
+        assert md_arr.GetUnit() == "m/s"
+        assert md_arr.GetAttribute("long_name").Read() == "wind speed"
 
     def test_set_variable_no_data_exception_path(self):
         """Verify set_variable handles exception when SetNoDataValueDouble fails.

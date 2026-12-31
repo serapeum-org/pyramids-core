@@ -9,12 +9,15 @@ import sys
 import tarfile
 import warnings
 import zipfile
+from importlib import import_module
 from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
 import pytest
 
+import pyramids
+import pyramids.io
 from pyramids import read_resource, sniff_kind
 from pyramids._resource import (
     _archive_members_for_kind,
@@ -280,13 +283,25 @@ class TestUncoveredFormats:
         fc = read_resource(gz)
         assert isinstance(fc, FeatureCollection)
 
-    def test_xlsx_tabular(self, tmp_path: Path):
-        pytest.importorskip("openpyxl")
+    def test_xlsx_tabular(self, tmp_path: Path, monkeypatch):
+        """An `.xlsx` path reaches `pandas.read_excel`, and its frame is what comes back.
+
+        No environment of this project installs an Excel engine, so the call is recorded rather than
+        made. With a real file, this test was skipped in every run.
+        """
+        frame = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+        opened = []
+
+        def _read_excel(source):
+            opened.append(str(source))
+            return frame
+
+        monkeypatch.setattr(pd, "read_excel", _read_excel)
         xlsx = tmp_path / "survey.xlsx"
-        pd.DataFrame({"a": [1, 2], "b": [3, 4]}).to_excel(xlsx, index=False)
-        df = read_resource(xlsx)
-        assert isinstance(df, pd.DataFrame)
-        assert list(df.columns) == ["a", "b"]
+        xlsx.write_bytes(b"stub")
+
+        assert read_resource(xlsx) is frame
+        assert opened == [str(xlsx)]
 
 
 class TestLayerOnNonVector:
@@ -434,6 +449,38 @@ class TestLazyImport:
         assert "read_resource" in names
         assert "sniff_kind" in names
 
+    @pytest.mark.parametrize("name, home", sorted(pyramids._LAZY_EXPORTS.items()))
+    def test_each_lazy_export_is_the_one_of_its_home(self, monkeypatch, name, home):
+        """A name comes from the module the table says, and stays once it was used.
+
+        Args:
+            monkeypatch: Drops the name from the package, as before its first use.
+            name: The exported name.
+            home: The module that defines it.
+        """
+        monkeypatch.delitem(vars(pyramids), name, raising=False)
+
+        value = getattr(pyramids, name)
+
+        assert value is getattr(import_module(home), name)
+        assert vars(pyramids)[name] is value, "the name was not kept"
+
+    @pytest.mark.parametrize("name", sorted(pyramids.io._LAZY_NAMES))
+    def test_each_lazy_export_of_io_comes_from_sniff(self, monkeypatch, name):
+        """`pyramids.io` hands out the names of its `sniff` module, and the module itself.
+
+        Args:
+            monkeypatch: Drops the name from the package, as before its first use.
+            name: The exported name.
+        """
+        sniff = import_module("pyramids.io.sniff")
+        monkeypatch.delitem(vars(pyramids.io), name, raising=False)
+
+        value = getattr(pyramids.io, name)
+
+        assert value is (sniff if name == "sniff" else getattr(sniff, name))
+        assert vars(pyramids.io)[name] is value, "the name was not kept"
+
 
 class TestHelperRobustness:
     """Defensive branches that must never raise or mis-dispatch."""
@@ -469,8 +516,8 @@ class TestReadTabularBranches:
         with pytest.raises(ValueError, match="unsupported tabular suffix"):
             read_tabular(f)
 
+    @pytest.mark.parquet
     def test_parquet_round_trip(self, tmp_path: Path):
-        pytest.importorskip("pyarrow")
         pq = tmp_path / "t.parquet"
         pd.DataFrame({"a": [1, 2]}).to_parquet(pq)
         df = read_tabular(pq)

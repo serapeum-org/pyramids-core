@@ -110,8 +110,8 @@ def require_optional(module_name: str, message: str, *, return_module: bool = Fa
 
 
 def import_cleopatra(message: str):
-    """Import cleopatra."""
-    return require_optional("cleopatra", message)
+    """Import and return the `cleopatra` package, or raise `message` as the install hint."""
+    return require_optional("cleopatra", message, return_module=True)
 
 
 def require_cleopatra(msg: str | None = None) -> None:
@@ -177,6 +177,51 @@ def require_cleopatra(msg: str | None = None) -> None:
     """
     effective = msg if msg is not None else _DEFAULT_CLEOPATRA_MSG
     import_cleopatra(effective)
+
+
+def import_cleopatra_module(module_name: str, msg: str | None = None):
+    """Import and return one module of the optional cleopatra package.
+
+    cleopatra comes with the `[viz]` extra, so its classes cannot be imported at the top of a
+    module. Call this where a class is needed, and read the class from the module it returns.
+
+    Args:
+        module_name: Dotted path of the module, e.g. `"cleopatra.styling.colors"`.
+        msg: Override for the default error message, as in :func:`require_cleopatra`.
+
+    Returns:
+        The imported module.
+
+    Raises:
+        OptionalPackageDoesNotExist: The module cannot be imported: cleopatra is not installed, or
+            does not have it.
+
+    Examples:
+        - Read a class from the module, and use it:
+            ```python
+            >>> from pyramids.base._optional_deps import import_cleopatra_module
+            >>> colors = import_cleopatra_module("cleopatra.styling.colors")
+            >>> [int(part) for part in colors.Colors(["#ff0000"]).to_rgb(normalized=False)[0]]
+            [255, 0, 0]
+
+            ```
+        - A module that is not there raises the hint:
+            ```python
+            >>> from pyramids.base._errors import OptionalPackageDoesNotExist
+            >>> from pyramids.base._optional_deps import import_cleopatra_module
+            >>> try:
+            ...     import_cleopatra_module("cleopatra.not_a_module", "install the [viz] extra")
+            ... except OptionalPackageDoesNotExist as exc:
+            ...     print(exc)
+            install the [viz] extra
+
+            ```
+
+    See Also:
+        require_cleopatra: Only checks that cleopatra is installed.
+    """
+    message = msg if msg is not None else _DEFAULT_CLEOPATRA_MSG
+    return require_optional(module_name, message, return_module=True)
 
 
 def lazy_backend_hint(lead: str) -> str:
@@ -369,37 +414,37 @@ def extra_hint(lead: str, extra: str) -> str:
 
 
 def import_zarr(message: str):
-    """Import zarr."""
-    return require_optional("zarr", message)
+    """Import and return the `zarr` module, or raise `message` as the install hint."""
+    return require_optional("zarr", message, return_module=True)
 
 
 def import_dask_geopandas(message: str):
-    """Import dask_geopandas."""
-    return require_optional("dask_geopandas", message)
+    """Import and return the `dask_geopandas` module, or raise `message` as the install hint."""
+    return require_optional("dask_geopandas", message, return_module=True)
 
 
 def import_pyarrow(message: str):
-    """Import pyarrow."""
-    return require_optional("pyarrow", message)
+    """Import and return the `pyarrow` module, or raise `message` as the install hint."""
+    return require_optional("pyarrow", message, return_module=True)
 
 
 def import_pystac_client(message: str):
-    """Import pystac_client."""
-    return require_optional("pystac_client", message)
+    """Import and return the `pystac_client` module, or raise `message` as the install hint."""
+    return require_optional("pystac_client", message, return_module=True)
 
 
 def import_stac_asset(message: str):
-    """Import stac_asset (ships via the optional [stac] extra)."""
-    return require_optional("stac_asset", message)
+    """Import and return the `stac_asset` module (the `[stac]` extra), or raise `message`.
+
+    Its `blocking` module holds the downloaders, and `import stac_asset` does not load it, so it is
+    loaded here as well.
+    """
+    require_optional("stac_asset.blocking", message)
+    return require_optional("stac_asset", message, return_module=True)
 
 
 def import_dask(message: str):
-    """Import and return the ``dask`` module, or raise the backend install hint.
-
-    Returned so callers can use ``dask`` without a bare inline ``import`` of
-    their own (dask is optional, so it cannot be a top-level import). Callers
-    that only need the guard may ignore the return value.
-    """
+    """Import and return the `dask` module, or raise `message` as the install hint."""
     return require_optional("dask", message, return_module=True)
 
 
@@ -446,17 +491,14 @@ def import_xarray(message: str):
 
 
 def import_h5py(message: str):
-    """Import and return :mod:`h5py`.
-
-    Unlike the guard-only helpers above, this returns the imported module because
-    callers need the live ``h5py`` handle to walk an HDF5 container.
+    """Import and return :mod:`h5py`, for callers that walk an HDF5 container.
 
     Args:
         message: The install hint raised when h5py is missing (compose it with
             :func:`lazy_backend_hint`).
 
     Returns:
-        The imported ``h5py`` module.
+        The imported `h5py` module.
 
     Raises:
         OptionalPackageDoesNotExist: When h5py is not installed.
@@ -465,5 +507,5 @@ def import_h5py(message: str):
 
 
 def import_basemap(message: str):
-    """Import the web-tile basemap backend (``cleopatra.basemap.tiles``, the ``[tiles]`` extra)."""
-    return require_optional("cleopatra.basemap.tiles", message)
+    """Import and return the web-tile basemap backend, `cleopatra.basemap.tiles` (the `[tiles]` extra)."""
+    return require_optional("cleopatra.basemap.tiles", message, return_module=True)

@@ -8,12 +8,12 @@ import pytest
 from pyramids.netcdf import FacetSpec, NetCDFBase, Selectors
 from tests.netcdf.samples.conftest import RHUM
 
+try:
+    import matplotlib.pyplot as plt
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = None
+
 pytestmark = pytest.mark.plot
-# Skip the whole module (not error) on a no-viz install: the importorskip calls must run before any
-# matplotlib/cleopatra use, so a bare-wheel `pytest -m core tests/` collects without these optional
-# deps instead of failing collection with ModuleNotFoundError.
-pytest.importorskip("cleopatra")
-plt = pytest.importorskip("matplotlib.pyplot")
 
 
 # A known plottable (finite-valued) data variable per gridded sample file.

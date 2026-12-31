@@ -157,6 +157,27 @@ def write_attributes_to_md_array(
     _write_attrs(md_arr, attrs)
 
 
+def _apply_md_array_attrs(md_arr: gdal.MDArray, attrs: dict[str, Any]) -> None:
+    """Write MDArray attributes, routing the CF `units` through `SetUnit`.
+
+    GDAL's netCDF writer moves the CF `units` attribute onto the MDArray's own
+    unit slot; if we also write it as a regular attribute it is dropped on the
+    next `CreateCopy`. Split it out so the round trip is lossless.
+
+    Args:
+        md_arr: The target multidimensional array.
+        attrs: Attributes to attach; a `units` key is applied via `SetUnit`.
+    """
+    if not attrs:
+        return
+    remaining = dict(attrs)
+    unit = remaining.pop("units", None)
+    if unit is not None:
+        md_arr.SetUnit(str(unit))
+    if remaining:
+        write_attributes_to_md_array(md_arr, remaining)
+
+
 def build_coordinate_attrs(
     dim_name: str,
     is_geographic: bool | None = True,
@@ -1151,10 +1172,9 @@ def _is_connectivity(attrs: dict[str, Any]) -> bool:
 #: `compliance-checker` 6.1.0 and the list of requirements that CF publishes for each version.
 #: No file breaks a rule of CF-1.9 to CF-1.11 that it does not break in CF-1.8 too, and the
 #: packing meets the stricter rules of CF-1.11. The claim stays as it is because some files break
-#: two rules that all four versions share. Labels that neither rise nor fall all the way are written
-#: as they are, with a warning. And `crop`, `to_crs` and `resample` call the new axes `y` and `x`,
-#: while the attribute `coordinates` still names the `latitude` and `longitude` of the source.
-#: Coordinates of type `int64` are the one difference: CF-1.8 does not allow them, and CF-1.9 does.
+#: a rule that all four versions share: labels that neither rise nor fall all the way are written as
+#: they are, with a warning. Coordinates of type `int64` are the one difference: CF-1.8 does not
+#: allow them, and CF-1.9 does.
 #:
 #: `cfchecker` 4.1.0 cannot help here: asked for a version after CF-1.8 it checks CF-1.8.
 CF_CONVENTIONS_WRITTEN = "CF-1.8"

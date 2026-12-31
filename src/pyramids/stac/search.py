@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Sequence
-from typing import Any, TypedDict, Unpack
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack
 
 from pyramids.base._option_objects import resolve_options
 from pyramids.base._optional_deps import (
@@ -52,6 +52,9 @@ from pyramids.stac._clients import (
     resolved_client,
 )
 from pyramids.stac.client import open_client
+
+if TYPE_CHECKING:
+    from pystac_client import ConformanceClasses
 
 _STAC_INSTALL_HINT = extra_hint(
     "search requires the optional 'pystac-client' dependency.",
@@ -199,9 +202,9 @@ def item_search(
     criteria = _resolve_criteria("item_search", criteria, separate)
     _reject_both_aois(criteria.bbox, intersects)
 
-    import_pystac_client(_STAC_INSTALL_HINT)
-    from pystac_client import ConformanceClasses
-
+    conformance: type[ConformanceClasses] = import_pystac_client(
+        _STAC_INSTALL_HINT
+    ).ConformanceClasses
     opened = isinstance(client_or_url, str)
     client = open_client(client_or_url, signer=signer) if opened else client_or_url
     # The returned `ItemSearch` keeps reading through this client, so it cannot
@@ -211,9 +214,7 @@ def item_search(
         if opened:
             stack.callback(close_client, client)
 
-        if criteria.filter is not None and not client.conforms_to(
-            ConformanceClasses.FILTER
-        ):
+        if criteria.filter is not None and not client.conforms_to(conformance.FILTER):
             raise ValueError(
                 "the STAC endpoint does not advertise the CQL2 FILTER conformance "
                 "class, so a `filter` cannot be used against it."

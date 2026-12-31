@@ -28,10 +28,6 @@ try:
 except ImportError:  # pragma: no cover - exercised only without the extra
     xr = None
 
-# Guarded rather than a module-level `importorskip`, so the file still collects
-# without the labeled-array extra; the tests that need it are marked.
-needs_xarray = pytest.mark.skipif(xr is None, reason="requires xarray")
-
 X = 499985.0 + 30.0 * np.arange(6)
 Y = 4600015.0 - 30.0 * np.arange(4)
 
@@ -40,7 +36,6 @@ class TestTheSpatialCoordinatesMustBeTheLastTwoAxes:
     """A coordinate that does not label the axis it is used for is refused."""
 
     @pytest.mark.interop
-    @needs_xarray
     def test_a_trailing_time_axis_is_refused(self):
         """The regression: a 4x6x3 array became a 6x3 raster with 4 bands.
 
@@ -61,7 +56,6 @@ class TestTheSpatialCoordinatesMustBeTheLastTwoAxes:
             _dataarray_to_dataset(da, None, None)
 
     @pytest.mark.interop
-    @needs_xarray
     def test_the_message_says_how_to_fix_it(self):
         """A refusal the caller can act on names the axes and the remedy.
 
@@ -85,7 +79,6 @@ class TestTheSpatialCoordinatesMustBeTheLastTwoAxes:
         assert "'x' (6)" in message, "the message does not name the x axis and its size"
 
     @pytest.mark.interop
-    @needs_xarray
     def test_a_two_dimensional_array_still_builds(self):
         """The ordinary case must be untouched.
 
@@ -106,7 +99,6 @@ class TestTheSpatialCoordinatesMustBeTheLastTwoAxes:
         assert dataset.band_count == 1
 
     @pytest.mark.interop
-    @needs_xarray
     def test_a_leading_band_axis_still_builds(self):
         """`(time, y, x)` is the shape a multi-band export actually has.
 
@@ -128,7 +120,6 @@ class TestTheSpatialCoordinatesMustBeTheLastTwoAxes:
         assert dataset.band_count == 3
 
     @pytest.mark.interop
-    @needs_xarray
     def test_transposed_spatial_axes_are_refused(self):
         """`(x, y)` is the subtler half of the same mistake.
 

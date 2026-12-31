@@ -18,23 +18,14 @@ from shapely.geometry import Point, Polygon, box
 from pyramids.base._errors import GeometryWarning
 from pyramids.feature import FeatureCollection
 
-pytestmark = pytest.mark.plot
+try:
+    from cleopatra.glyphs.primitives.polygon_glyph import PolygonGlyph
+    from cleopatra.glyphs.primitives.scatter_glyph import ScatterGlyph
+    from matplotlib.axes import Axes
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    PolygonGlyph = ScatterGlyph = Axes = None
 
-# Guard every optional-dependency import (cleopatra + its matplotlib backend)
-# behind importorskip so the module skips cleanly in a core-only install
-# (e.g. the wheel-test job), rather than erroring at collection.
-_pg = pytest.importorskip(
-    "cleopatra.glyphs.primitives.polygon_glyph", reason="cleopatra not installed"
-)
-_sg = pytest.importorskip(
-    "cleopatra.glyphs.primitives.scatter_glyph", reason="cleopatra not installed"
-)
-_cfg = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-_mpl_axes = pytest.importorskip("matplotlib.axes", reason="matplotlib not installed")
-_cfg.Config.set_matplotlib_backend("agg")
-PolygonGlyph = _pg.PolygonGlyph
-ScatterGlyph = _sg.ScatterGlyph
-Axes = _mpl_axes.Axes
+pytestmark = pytest.mark.plot
 
 
 @pytest.fixture(autouse=True)

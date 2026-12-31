@@ -11,19 +11,17 @@ from __future__ import annotations
 import re
 
 # The optional-dependency skip idioms this suite actually produces:
-#   * the ``requires_<extra>`` decorators in ``tests/_marks.py`` — e.g.
+#   * the `requires_<extra>` decorators in `tests/_marks.py` — e.g.
 #     "pyramids-core[viz] not installed", "the optional interop dependency is not installed",
-#     "dask.dataframe needs dask + pyarrow (pyramids-core[parquet])";
-#   * ``pytest.importorskip("x")`` — default reason "could not import 'x'".
-# The pattern matches those three shapes ("not installed", a "pyramids-core[" extra reference, and
-# "could not import"). It deliberately does NOT try to catch arbitrary free-text wording (e.g. a
-# bare ``pytest.skip("dask + zarr required")``): matching generic words like "required" or "not
+#     "dask.dataframe needs dask + pyarrow (pyramids-core[parquet])".
+# `pytest.importorskip` is not one of them: `tests/guards/test_marker_hygiene.py` refuses it.
+# The pattern matches those two shapes ("not installed", and a "pyramids-core[" extra reference).
+# It deliberately does NOT try to catch arbitrary free-text wording (e.g. a bare
+# `pytest.skip("dask + zarr required")`): matching generic words like "required" or "not
 # available" would false-positive legitimate platform skips and turn them red in a strict job. A
 # dependency skip must therefore be written with one of the canonical forms above — the project
 # convention — to be seen by the gate.
-DEPENDENCY_SKIP_REASON = re.compile(
-    r"not installed|could not import|pyramids-core\[", re.IGNORECASE
-)
+DEPENDENCY_SKIP_REASON = re.compile(r"not installed|pyramids-core\[", re.IGNORECASE)
 
 
 def skip_reason(report) -> str:

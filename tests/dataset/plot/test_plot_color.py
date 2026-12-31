@@ -11,10 +11,6 @@ from pyramids.dataset.engines import _Glyph
 
 pytestmark = pytest.mark.plot
 
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("agg")
-
 
 @pytest.fixture(autouse=True)
 def _close_matplotlib_figures():

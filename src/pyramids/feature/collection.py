@@ -2014,7 +2014,7 @@ class FeatureCollection(GeoDataFrame):
         where: str | None = None,
         batch_size: int | None = None,
     ) -> Any:
-        """Open a vector file as a streaming :class:`pyarrow.RecordBatchReader`.
+        """Open a vector file as a stream of Arrow record batches.
 
         Thin wrapper over :func:`pyogrio.raw.open_arrow` that surfaces
         the underlying Arrow RecordBatch iterator. Rows are yielded in
@@ -2036,12 +2036,14 @@ class FeatureCollection(GeoDataFrame):
                 uses the driver default.
 
         Returns:
-            pyarrow.RecordBatchReader: A streaming reader. Call
-            `.read_all()` to materialise, or iterate for row-batch
-            consumption.
+            A context manager. Entering it gives a dictionary of metadata and
+            an Arrow stream. `pyarrow.RecordBatchReader.from_stream(stream)`
+            reads the stream: iterate over the reader for one batch at a time,
+            or call its `read_all()` for the whole table.
 
         Raises:
-            ImportError: If :mod:`pyogrio` is not installed.
+            pyogrio.errors.DataSourceError: On entering, when the file cannot be opened.
+            pyogrio.errors.DataLayerError: On entering, when the file has no such layer.
         """
         return _read.open_arrow(
             path,

@@ -1,6 +1,6 @@
 """Validation guards for `set_color_ramp` (#911) — viz-free, so they run in the main lane.
 
-Every case here raises before `require_cleopatra()`, so these need neither cleopatra nor
+Every case here raises before cleopatra is imported, so these need neither cleopatra nor
 matplotlib; the palette-building tests that do live in `tests/dataset/plot/test_plot_color.py`.
 """
 

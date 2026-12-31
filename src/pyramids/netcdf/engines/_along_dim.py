@@ -1257,8 +1257,6 @@ def _reduced_array(
     Raises:
         ValueError: `group_positions` does not cover `dim`, after any `resize`, exactly.
     """
-    # Local import breaks the netcdf.py <-> engines.selection import cycle.
-
     if override is not None:
         # A lazy cube composing ops (#1237): reduce the cube's CURRENT (possibly already
         # transformed) dask array and its carried band layout, rather than re-reading from `var`.
@@ -2475,7 +2473,7 @@ def _reduces_as_a_variable(nc: NetCDFBase) -> bool:
     Returns:
         bool: `True` for a `Variable` or anything carrying band dimensions.
     """
-    # Local import breaks the netcdf.py <-> engines.selection import cycle.
+    # Local import breaks the netcdf.py <-> engines._along_dim import cycle.
     from pyramids.netcdf.netcdf import Variable
 
     return isinstance(nc, Variable) or bool(nc._band_dim_names)

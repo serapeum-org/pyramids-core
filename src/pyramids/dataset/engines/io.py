@@ -30,7 +30,10 @@ from pyramids.base._band_layout import (
     normalize_band_selection,
 )
 from pyramids.base._bbox import Bbox
-from pyramids.base._compute_backend import require_backend_method
+from pyramids.base._compute_backend import (
+    require_backend_method,
+    require_compute_backend,
+)
 from pyramids.base._deprecation import renamed_arguments
 from pyramids.base._domain import INHERIT_NO_DATA, is_no_data, is_stored_no_data
 from pyramids.base._dtypes import (
@@ -2250,10 +2253,8 @@ class _IO(_Engine["Dataset"]):
 
     def to_zarr(self, store, *, chunks=None, **kwargs):
         """Serialise this Dataset to a Zarr store. See :meth:`pyramids.dataset.engines.io._IO.to_zarr` for the contract."""
-        # Inline to defer the optional lazy compute backend (pyramids-lazy); it raises the
-        # branded OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
+        # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
+        # OptionalPackageDoesNotExist when no backend is installed.
         resolved_chunks = chunks if chunks is not None else "auto"
         return require_compute_backend().write_dataset_to_zarr(
             self._ds, store, chunks=resolved_chunks, **kwargs
@@ -2308,7 +2309,7 @@ class _IO(_Engine["Dataset"]):
             ValueError: `time` or `asset` was given next to one of the keywords it stands for, or
                 `bands` asks for a histogram of less than one bin.
         """
-        # Inline because `_stac` imports `dataset.dataset`, which imports this module.
+        # Local import breaks a cycle: `_stac` imports `dataset.dataset`, which imports this module.
         from pyramids.dataset._stac import to_stac_item
 
         return to_stac_item(
@@ -4817,9 +4818,8 @@ class _IO(_Engine["Dataset"]):
         Returns:
             Dataset: The overview level, wrapping a lazily opened GDAL handle.
         """
-        # Circular import: `pyramids.dataset.dataset` imports this engine module while it
-        # is still initialising, so `Dataset` is only reachable from inside a call. Same
-        # carve-out as `engines/analysis.py`.
+        # Circular import: `dataset.dataset` imports this module while it is still initialising,
+        # so `Dataset` is only reachable from inside a call.
         from pyramids.dataset.dataset import Dataset as _Dataset
 
         # The level is reopened from disk, so anything still sitting in the parent
@@ -4870,7 +4870,7 @@ class _IO(_Engine["Dataset"]):
             CRS, its per-band no-data values — a band the parent left without one keeps
             none — and a geotransform scaled by the decimation factor.
         """
-        # Circular import: see _overview_dataset_from_file.
+        # Circular import: `dataset.dataset` imports this module, see `_overview_dataset_from_file`.
         from pyramids.dataset.dataset import Dataset as _Dataset
 
         planes = [

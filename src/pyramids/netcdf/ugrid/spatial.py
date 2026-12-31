@@ -10,7 +10,7 @@ Depends on:
     - models.py: MeshVariable
     - pyramids.base.crs: sr_from_epsg
     - pyproj: CRS
-    - scipy.spatial: cKDTree (optional, imported inline)
+    - scipy.spatial: cKDTree
     - shapely: STRtree, Polygon (already a pyramids dependency)
 """
 

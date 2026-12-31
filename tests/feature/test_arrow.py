@@ -80,22 +80,3 @@ class TestOpenArrow:
             reader = pa.RecordBatchReader.from_stream(stream)
             table = reader.read_all()
         assert table.num_rows == 10
-
-
-class TestImportError:
-    def test_raises_without_pyogrio(self, tmp_path, monkeypatch):
-        import builtins
-
-        real_import = builtins.__import__
-
-        def fake_import(name, *args, **kwargs):
-            if name == "pyogrio.raw":
-                raise ImportError("no pyogrio")
-            if name == "pyogrio":
-                raise ImportError("no pyogrio")
-            return real_import(name, *args, **kwargs)
-
-        monkeypatch.setattr(builtins, "__import__", fake_import)
-        dummy = str(tmp_path / "ignored.gpkg")
-        with pytest.raises(ImportError, match="pyogrio"):
-            FeatureCollection.open_arrow(dummy)

@@ -63,7 +63,7 @@ from pyramids.base._errors import (
     ReadOnlyError,
 )
 from pyramids.base._optional_deps import (
-    require_cleopatra,
+    import_cleopatra_module,
 )
 from pyramids.base._packing import (
     _is_identity_packing,
@@ -5758,7 +5758,7 @@ class _Analysis(_Engine["Dataset"]):
         # The scratch mask must be a plain raster Dataset that exposes GetRasterBand for
         # polygonisation. self._ds.from_array would build a bandless NetCDFBase
         # container for a variable view, so call the base Dataset classmethod explicitly.
-        # Local import breaks the engines <-> Dataset import cycle.
+        # Local import breaks the dataset.dataset <-> engines.analysis cycle.
         from pyramids.dataset.dataset import Dataset
 
         new_dataset = Dataset.from_array(
@@ -6380,9 +6380,9 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
         """
-        require_cleopatra()
-        from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
-
+        glyph_cls: type[ArrayGlyph] = import_cleopatra_module(
+            "cleopatra.glyphs.gridded.array_glyph"
+        ).ArrayGlyph
         arr, domain = self._domain_read(band)
         # The *physical* sentinel: `arr` is what `read_array` returns, and cleopatra
         # does its own comparison against it, so the stored `-9999` would mask
@@ -6418,7 +6418,7 @@ class _Analysis(_Engine["Dataset"]):
                 f"Band {band} has no valid (non-nodata) pixels to render to "
                 "an image after masking no-data / exclude_value / NaN."
             )
-        glyph = ArrayGlyph(arr, exclude_value=exclude if exclude else np.nan)
+        glyph = glyph_cls(arr, exclude_value=exclude if exclude else np.nan)
         image = glyph.to_image(glyph.apply_colormap(cmap))
         return image
 
