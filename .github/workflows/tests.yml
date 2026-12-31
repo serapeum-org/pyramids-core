@@ -70,23 +70,17 @@ jobs:
           cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
-      - name: Run netcdf tests (xdist-isolated — the crash-prone subtree)
-        # Only the netcdf subtree runs under pytest-xdist. After the lazy decouple the main envs are
-        # plugin-free, and the netcdf/structure suite accumulates GDAL/HDF5 native state that faults
-        # the whole interpreter when it runs in one process without the dask stack loaded. `-n auto
-        # --dist loadfile` (one file per worker, the mode the `test-fast` task uses) resets that native
-        # state between files, turning the process-killing crash back into ordinary pass/fail.
-        # It is scoped to tests/netcdf on purpose: running the WHOLE suite under xdist makes the
-        # geodesic datum-shift tests (tests/feature) race on PROJ's shared on-disk grid cache
-        # (PROJ_NETWORK=ON), which returns NaN on one worker — so everything else runs serially below.
+      - name: Run netcdf tests
+        # Every test step of this workflow runs with `-n auto --dist loadfile`: one worker per core, and all
+        # the tests of one file on the same worker. Many files share a fixture between their tests, and the
+        # cells of a notebook share a kernel.
         # Direct pytest (not the `main` task) keeps `not vfs`/`not live` out of CI without editing the
         # pixi task (which would invalidate pixi.lock). pytest-cov combines the per-worker coverage.
         run: pixi run -e ${{ matrix.environment }} pytest tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live' -n auto --dist loadfile --cov-report=xml --cov-append --cov-fail-under=0
 
-      - name: Run main tests (serial — everything except netcdf/plot/interop/vfs/live/benchmark)
-        # The rest of the suite runs serially (no xdist): it has no native-crash problem, and serial
-        # execution is what keeps PROJ's datum-grid cache from being raced by concurrent workers (see
-        # the netcdf step). --cov-append aggregates onto the netcdf step's coverage.
+      - name: Run main tests (everything except netcdf/plot/interop/vfs/live/benchmark)
+        # A step of its own, so a failure says which half it is in. --cov-append adds to the coverage of
+        # the netcdf step.
         #
         # `not benchmark` is what keeps tests/benchmarks/ out of pull-request CI. The suite lives under
         # tests/ (so a tree-wide sweep reaches it -- #1865) but is a set of timing runs, not assertions:
@@ -94,23 +88,23 @@ jobs:
         # from benchmarks.yml post-merge. This is the ONLY selector in CI that needs the exclusion --
         # every other one is positive (`core`, `plot`, `parquet`, `e2e`, `interop`, `live or vfs`) or
         # path-scoped, and so cannot reach the directory.
-        run: pixi run -e ${{ matrix.environment }} pytest --ignore=tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live and not benchmark' --cov-report=xml --cov-append --cov-fail-under=0
+        run: pixi run -e ${{ matrix.environment }} pytest --ignore=tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live and not benchmark' -n auto --dist loadfile --cov-report=xml --cov-append --cov-fail-under=0
 
       - name: Run plot tests (eager only; lazy-plot runs in the lazy_plot e2e job)
         # Explicit -m (not the `plot` task) so we can exclude the lazy (dask-backed) plot tests, which
         # need the pyramids-lazy backend the plugin-free main-matrix envs do not install. They run in
         # the `lazy_plot` extras target (the `e2e` env installs the plugin). Overriding here instead of
         # editing the pixi `plot` task avoids invalidating pixi.lock's manifest hash.
-        run: pixi run -e ${{ matrix.environment }} pytest -vvv --cov=src/pyramids -sv -m 'plot and not lazy' --cov-report=xml --cov-append --cov-fail-under=0
+        run: pixi run -e ${{ matrix.environment }} pytest -vvv --cov=src/pyramids -sv -m 'plot and not lazy' -n auto --dist loadfile --cov-report=xml --cov-append --cov-fail-under=0
 
       - name: Run interop tests
-        run: pixi run -e ${{ matrix.environment }} interop-tests --cov-fail-under=84
+        run: pixi run -e ${{ matrix.environment }} interop-tests --cov-fail-under=84 -n auto --dist loadfile
 
       - name: Upload coverage reports to Codecov with GitHub Action
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
 
       - name: test Jupyter notebooks
-        run: pixi run -e ${{ matrix.environment }} notebooks
+        run: pixi run -e ${{ matrix.environment }} notebooks -n auto --dist loadfile
 
   extras-package:
     # id-token: write is scoped here (not workflow-level) for the Codecov OIDC upload.
@@ -271,6 +265,7 @@ jobs:
         run: >-
           pixi run -e ${{ matrix.target.env }}
           pytest -vvv ${{ matrix.target.paths }} -m "${{ matrix.target.markexpr }}"
+          -n auto --dist loadfile
           --cov=src/pyramids --cov-report=xml --cov-report=term-missing
           --cov-fail-under=0 ${{ matrix.target.strict }}
 

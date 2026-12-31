@@ -1,6 +1,6 @@
-"""Guard five workflow policies that nothing else can enforce from inside the test suite.
+"""Guard six workflow policies that nothing else can enforce from inside the test suite.
 
-All five are CI configuration with no importable unit, so these are assertions rather than a test
+All six are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -41,6 +41,9 @@ module -- each one fails if the change that introduced it is reverted.
    test entirely. Both spellings type-check under `actionlint` and lint clean as YAML, so a revert
    of this single token is invisible to every other check, and the workflow has no `pull_request`
    trigger to catch it before merge.
+
+6. Every test step of `tests.yml` must run in parallel. A step without `-n auto` still passes, only
+   slower, and it was one such step that brought the Windows jobs to 44 of their 45 minutes.
 """
 
 from __future__ import annotations
@@ -61,6 +64,7 @@ _PURE_WHEEL_TEST = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
 _BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
+_TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
 _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 
 # pure-wheel-test.yml carries the `# python-matrix` marker on a `python-version: [...]` line, so
@@ -597,3 +601,27 @@ class TestTheWheelTestChecksOutTheTriggeringCommit:
             f"and resolves per-job to main's tip at job start, so one run tests several trees. "
             f"Offending ref expressions: {drifting}"
         )
+
+
+class TestEveryTestStepRunsInParallel:
+    """`tests.yml` gives each of its test steps one worker per core."""
+
+    def test_no_step_runs_one_test_at_a_time(self):
+        """Each command that starts pytest asks for `-n auto --dist loadfile`.
+
+        Test scenario:
+            The interop and notebook steps go through a pixi task, so they are found by the name of the
+            task. `loadfile` is part of the rule: the cells of a notebook need the same worker.
+        """
+        jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        steps = {
+            f"{job}: {step['name']}": _commands(step["run"])
+            for job, definition in jobs.items()
+            for step in definition["steps"]
+            if re.search(r"\b(pytest|interop-tests|notebooks)\b", step.get("run", ""))
+        }
+        assert len(steps) >= 6, f"expected the six test steps, found {sorted(steps)}"
+        serial = [
+            name for name, run in steps.items() if "-n auto --dist loadfile" not in run
+        ]
+        assert not serial, f"these steps run one test at a time: {serial}"
