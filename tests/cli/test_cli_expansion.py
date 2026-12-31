@@ -516,11 +516,16 @@ _HELP_ARGVS = [
 class TestHelpSurfaceAll:
     """Every subcommand exposes --help and exits 0 (T-1)."""
 
+    @pytest.fixture(scope="class")
+    def parser(self):
+        """One parser for all the cases: building its 501 commands is what takes the time."""
+        return _build_parser()
+
     @pytest.mark.parametrize("argv", _HELP_ARGVS)
-    def test_help_exits_zero(self, argv, capsys):
+    def test_help_exits_zero(self, parser, argv, capsys):
         """Each subcommand (and subgroup) prints usage and exits 0."""
         with pytest.raises(SystemExit) as exc:
-            main(argv)
+            parser.parse_args(argv)
         assert exc.value.code == 0, f"{argv} --help must exit 0"
         assert "usage" in capsys.readouterr().out.lower()
 

@@ -9,7 +9,7 @@ import pytest
 from geopandas import GeoDataFrame
 from shapely.geometry import Point
 
-from pyramids.base._tracing import _MAX_STEPS, _time_bracket
+from pyramids.base._tracing import _time_bracket
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.engines.vectorize import (
     _align_staggered,
@@ -477,7 +477,7 @@ class TestTraceParticlesValidation:
 class TestTraceParticlesStepCeiling:
     """Tests the ceiling on a step this method chooses for itself."""
 
-    def test_a_fast_outlier_coarsens_the_default_step(self):
+    def test_a_fast_outlier_coarsens_the_default_step(self, monkeypatch):
         """One very fast cell cannot make the chosen step count unbounded.
 
         Test scenario:
@@ -486,6 +486,7 @@ class TestTraceParticlesStepCeiling:
             method chose is coarsened to the ceiling rather than refused -- the caller
             asked for no particular step, so they are owed a result.
         """
+        monkeypatch.setattr("pyramids.dataset.engines.vectorize._MAX_STEPS", 200)
         rows = cols = 50
         fast = np.full((rows, cols), 1.0)
         fast[25, 25] = 500.0
@@ -507,7 +508,7 @@ class TestTraceParticlesStepCeiling:
             duration=86400.0,
         )
         vertices = len(out.geometry.iloc[0].coords)
-        assert vertices <= _MAX_STEPS + 1, (
+        assert vertices <= 201, (
             f"the chosen step count must stay bounded, got {vertices} vertices"
         )
 
@@ -819,6 +820,7 @@ class TestTraceParticlesEpochTimes:
             allowance, so `reach` refused the final step: 18000 vertices ending at 3599.8 s
             and 35,997 m, against 18001 ending at 3600.0 s and 36,000 m. The drift is
             systematic, not a knife-edge, so it dropped the last step every time.
+            The 300 steps traced here are enough: the last one ended at 59.8 s instead of 60.
         """
         shape = (40, 40)
         arr = np.stack(
@@ -842,9 +844,9 @@ class TestTraceParticlesEpochTimes:
             out = flow.vector.trace_particles(
                 u_bands=[0, 1],
                 v_bands=[2, 3],
-                times=[start, start + 3600.0],
+                times=[start, start + 60.0],
                 seeds=_seed(1000.0, 20000.0, 32633),
-                duration=3600.0,
+                duration=60.0,
                 step=0.2,
             )
             coords = np.asarray(out.geometry.iloc[0].coords)
@@ -858,6 +860,6 @@ class TestTraceParticlesEpochTimes:
             f"an absolute time origin must not change the path: relative gave "
             f"{runs['relative']}, epoch gave {runs['epoch']}"
         )
-        assert runs["epoch"][1] == pytest.approx(3600.0, abs=1e-6), (
+        assert runs["epoch"][1] == pytest.approx(60.0, abs=1e-6), (
             f"the last vertex must land on `duration`; got {runs['epoch'][1]}"
         )
