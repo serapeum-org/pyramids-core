@@ -1724,8 +1724,9 @@ wrong: write it again from the original.
   to `from_arrays`, which reads the first axis as time. It used to fill the variable up with `9.97e+36` when it had too
   few values, and to stop with an error of GDAL when it had too many. Turn the array, or set
   `mesh["depth"].dimensions = ("mesh2d_nFaces", "time")`.
-- **`io.to_dataset` and `glyph.to_image` ask for one layer**, also when a variable has only one. A `(time, face, 1)`
-  variable used to be rasterised with `method="linear"`, though not with `"nearest"`. Use
+- **`io.to_dataset`, `io.rasterize_like` and `glyph.to_image` ask for one layer**, also when a variable has only one.
+  `io.rasterize_like` used to take the first layer of a `(layer, face)` variable without saying so, and `io.to_dataset`
+  rasterised a `(time, face, 1)` variable with `method="linear"`, though not with `"nearest"`. Use
   `mesh.selection.isel_layer(0)` first.
 
 **A fit of a layered mesh keeps its layers.** After `polyfit`, `curvefit`, `harmonic` or `mann_kendall` on a

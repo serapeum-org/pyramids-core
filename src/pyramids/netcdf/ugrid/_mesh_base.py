@@ -151,13 +151,14 @@ class MeshBase:
         opened, otherwise a :class:`Connectivity` tagged with `role`. UGRID lets a file store
         a table with its elements second; `element_dimension` names them, and the table is turned.
         """
+        table = None
         arr = open_mdarray(rg, var_name) if var_name else None
-        if arr is None:
-            return None
-        names = [dim.GetName() for dim in arr.GetDimensions()]
-        if len(names) == 2 and names[1] == element_dimension != names[0]:
-            arr = arr.Transpose([1, 0])
-        return Connectivity._from_gdal_array(arr, role)
+        if arr is not None:
+            names = [dim.GetName() for dim in arr.GetDimensions()]
+            if len(names) == 2 and names[1] == element_dimension != names[0]:
+                arr = arr.Transpose([1, 0])
+            table = Connectivity._from_gdal_array(arr, role)
+        return table
 
     @staticmethod
     def _read_coord_array(rg: gdal.Group, var_name: str | None) -> np.ndarray | None:

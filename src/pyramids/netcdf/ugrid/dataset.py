@@ -1588,6 +1588,33 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         result = None if labels is None else np.asarray(labels)
         return result if result is not None and len(result) == count else None
 
+    def _values_to_rasterise(
+        self, var: MeshVariable, operation: str
+    ) -> np.typing.NDArray:
+        """One value per element of a loaded variable: its first time step, with `NaN` for the gaps.
+
+        Args:
+            var: The variable.
+            operation: The calling method, for the message.
+
+        Returns:
+            np.ndarray: The values, `(n_element,)`.
+
+        Raises:
+            ValueError: The variable has layers.
+        """
+        data = np.asarray(var.data)
+        if var.has_time:
+            # First step along the variable's own time axis (not blindly axis 0, which for
+            # a trailing-time variable would take the first face) — see `_element_values`.
+            data = np.take(data, 0, axis=cast("int", var.time_axis_index))
+        if data.ndim > 1:
+            raise ValueError(
+                f"{operation}() needs one value per element, but {var.name!r} has shape "
+                f"{tuple(var.shape)}. Select a layer first, e.g. with selection.isel_layer(0)."
+            )
+        return cast("np.typing.NDArray", self._gap_free(var, data))
+
     def _to_dataset_impl(
         self,
         variable_name: str,
@@ -1599,23 +1626,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> Dataset:
         """Implementation of :meth:`_MeshIO.to_dataset`; see that method for the contract."""
         var = self[variable_name]
-        data = var.data
-        if data is None:
+        if var.data is None:
             raise ValueError(f"Variable '{variable_name}' has no data loaded.")
-        if var.has_time:
-            # First step along the variable's own time axis (not blindly axis 0, which for
-            # a trailing-time variable would take the first face) — see `_element_values`.
-            data = np.take(np.asarray(data), 0, axis=cast("int", var.time_axis_index))
         mesh = self._require_mesh2d("rasterising to a grid (to_dataset)")
-        if np.ndim(data) > 1:
-            raise ValueError(
-                f"to_dataset() needs one value per element, but {var.name!r} has shape "
-                f"{tuple(var.shape)}. Select a layer first, e.g. with selection.isel_layer(0)."
-            )
 
         grid_array, geotransform = mesh_to_grid(
             mesh=mesh,
-            data=self._gap_free(var, data),
+            data=self._values_to_rasterise(var, "to_dataset"),
             location=var.location,
             cell_size=cell_size,
             method=method,
@@ -3627,16 +3644,17 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     def _names_fit_sizes(self, var: MeshVariable) -> bool:
         """Whether the names of a variable's axes leave the axis of the elements to the elements."""
-        if not var.shape:
-            return True
-        count, axis = self._element_count(var.location), self._element_axis(var)
-        names = self._dimensions_of(var)
-        used = self._own_dimensions(var.location).intersection(names)
-        return (
-            (not count or var.shape[axis] == count)
-            and (len(var.shape) == 1 or axis != var.time_axis_index)
-            and (not used or names[axis] in used)
-        )
+        fits = True
+        if var.shape:
+            count, axis = self._element_count(var.location), self._element_axis(var)
+            names = self._dimensions_of(var)
+            used = self._own_dimensions(var.location).intersection(names)
+            fits = (
+                (not count or var.shape[axis] == count)
+                and (len(var.shape) == 1 or axis != var.time_axis_index)
+                and (not used or names[axis] in used)
+            )
+        return fits
 
     def _in_standard_layout(self, var: MeshVariable) -> MeshVariable:
         """A loaded variable laid out as `(time, ..., element)`, which is what the writer needs.
@@ -3651,14 +3669,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         order = standard_axis_order(
             len(var.shape), self._element_axis(var), var.time_axis_index
         )
-        if order is None:
-            return var
-        turned = var.with_data(
-            np.asarray(var.data).transpose(order),
-            active=var._mask_by_step() if var.active is not None else None,
-        )
-        turned.dimensions = tuple(self._dimensions_of(var)[axis] for axis in order)
-        return turned
+        result = var
+        if order is not None:
+            result = var.with_data(
+                np.asarray(var.data).transpose(order),
+                active=var._mask_by_step() if var.active is not None else None,
+            )
+            result.dimensions = tuple(self._dimensions_of(var)[axis] for axis in order)
+        return result
 
     def _row_axes(
         self, var: MeshVariable, values: np.typing.NDArray

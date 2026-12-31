@@ -625,10 +625,11 @@ def order_from_names(
         tuple[int, ...] | None: As :func:`standard_axis_order`. `None` as well when no axis has the
             name.
     """
+    order = None
     axes = [axis for axis, name in enumerate(dimensions) if name == element_dimension]
-    if not axes:
-        return None
-    return standard_axis_order(len(dimensions), axes[-1], _time_axis(dimensions))
+    if axes:
+        order = standard_axis_order(len(dimensions), axes[-1], _time_axis(dimensions))
+    return order
 
 
 def _default_dimensions(
@@ -1104,11 +1105,12 @@ class MeshVariable:
 
         It fits values of the same shape, in whatever order their axes are.
         """
-        if self.active is None or data is None:
-            return self.active
-        if data.shape == tuple(self.shape):
-            return self._mask_by_step()
-        return _consistent_active(self.active, data)
+        mask = self.active
+        if mask is not None and data is not None and data.shape == tuple(self.shape):
+            mask = self._mask_by_step()
+        else:
+            mask = _consistent_active(mask, data)
+        return mask
 
 
 def _apply_active_mask(

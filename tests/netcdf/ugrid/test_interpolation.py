@@ -363,6 +363,38 @@ class TestToDatasetNamesTheLayer:
         raster = mesh.selection.isel_layer(0).io.to_dataset("t", 1.0, method=method)
         assert raster.io.read_array().tolist() == [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
 
+    @pytest.mark.parametrize("method", ["nearest", "linear", "idw"])
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("nLayers", "mesh2d_nFaces"),
+            ("time", "nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "nLayers"),
+        ],
+    )
+    def test_the_grid_of_another_raster(self, layered, dimensions, method):
+        """`rasterize_like` took the first layer without a word, or failed when there was time too."""
+        mesh = layered(dimensions)
+        one = mesh.selection.isel_layer(0)
+        reference = one.io.to_dataset("t", 1.0)
+        with pytest.raises(ValueError, match=r"^rasterize_like.*Select a layer first"):
+            mesh.io.rasterize_like(reference, "t", method=method)
+
+        raster = one.io.rasterize_like(reference, "t", method=method)
+        expected = [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
+        np.testing.assert_allclose(raster.io.read_array(), expected)
+
+    def test_the_first_step_when_time_is_stored_last(self, layered):
+        """`rasterize_like` took the first face there."""
+        mesh = layered(("nLayers", "mesh2d_nFaces"))
+        reference = mesh.selection.isel_layer(0).io.to_dataset("t", 1.0)
+        mesh = mesh.variables.with_variable(
+            "s", np.arange(12.0).reshape(6, 2), location="face"
+        )
+        mesh["s"].dimensions = ("mesh2d_nFaces", "time")
+        raster = mesh.io.rasterize_like(reference, "s")
+        assert raster.io.read_array().tolist() == [[6.0, 8.0, 10.0], [0.0, 2.0, 4.0]]
+
     def test_an_image_is_refused_the_same_way(self, layered):
         mesh = layered(("nLayers", "mesh2d_nFaces"))
         with pytest.raises(ValueError, match="Select a layer first"):

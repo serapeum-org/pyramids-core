@@ -608,7 +608,8 @@ class _MeshIO(_MeshEngine):
 
         Args:
             reference: The raster whose grid to match (a pyramids `Dataset` / `NetCDFBase`).
-            variable_name: The variable to interpolate, or `None` for the only one.
+            variable_name: The variable to interpolate, or `None` for the only one. The first step
+                of a variable with time steps is taken.
             method: `"nearest"`, `"linear"` or `"idw"`. Defaults to `"nearest"`.
             nodata: The value for cells the mesh does not cover.
             max_distance: How far a `"nearest"` / `"idw"` sample may reach. `None` uses
@@ -619,7 +620,8 @@ class _MeshIO(_MeshEngine):
 
         Raises:
             ValueError: An unknown `method`, or the mesh declares a CRS while `reference`
-                declares none to reproject into.
+                declares none to reproject into. Or the variable has layers: select one first, with
+                `selection.isel_layer`.
         """
         # Rasterising samples the face field onto a grid; a 1D mesh has no faces (#1652).
         mesh = self._ds._require_mesh2d(
@@ -628,7 +630,7 @@ class _MeshIO(_MeshEngine):
         var = self._ds._facade_variable("rasterize_like", variable_name)
         return _regrid.rasterize_like(
             mesh,
-            self._ds._gap_free(var),
+            self._ds._values_to_rasterise(var, "rasterize_like"),
             reference,
             location=var.location,
             method=method,
