@@ -16376,8 +16376,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             variable_name: Name of the variable to crop.
             mask: GeoDataFrame with polygon geometry, or a Dataset
                 to use as a spatial mask.
-            touch: If True, include cells touching the mask boundary.
-                Defaults to True.
+            touch: What `False` leaves out. A cell is kept when the polygon
+                holds its centre, and `False` also leaves out a cell that
+                sticks out of the bounding box of the polygon. Defaults to
+                True. To keep the cells that the polygon only touches, call
+                :meth:`crop` with `all_touched=True`.
 
         Returns:
             NetCDFBase: This container (modified in-place).

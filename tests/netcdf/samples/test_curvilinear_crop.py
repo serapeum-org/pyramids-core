@@ -543,3 +543,16 @@ def test_bbox_geotransform_spans_coord_envelope():
     lat = np.array([[40.0, 40.0], [30.0, 30.0]])
     gt = NetCDFBase._bbox_geotransform(lon, lat)
     assert gt == (5.0, 10.0, 0.0, 45.0, 0.0, -10.0), f"unexpected geotransform: {gt}"
+
+
+def test_a_curvilinear_grid_refuses_all_touched(sample):
+    """It gives the centres of its cells and not their edges, so the touched cells are unknown."""
+    nc = NetCDFBase.read_file(sample(ROMS))
+    try:
+        salt = nc.get_variable("salt")
+        polygon = _fc([(-91, 28), (-88, 28), (-88, 30.5), (-91, 30.5)])
+        for selection in ({"mask": polygon}, {"bbox": (-91, 28, -88, 30.5)}):
+            with pytest.raises(ValueError, match="curvilinear grid gives their centre"):
+                salt.crop(**selection, all_touched=True)
+    finally:
+        nc.close()

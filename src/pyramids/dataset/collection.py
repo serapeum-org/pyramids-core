@@ -110,6 +110,7 @@ from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
 from pyramids.dataset.abstract_dataset import CATALOG
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.engines._validate import check_all_touched
 from pyramids.dataset.engines.analysis import (
     _common_sentinel,
     _mask_band_sentinel,
@@ -6184,40 +6185,45 @@ class DatasetCollection(CFHistoryMixin):
 
     def crop(
         self,
-        mask: Dataset | str | None = None,
+        mask: gpd.GeoDataFrame | FeatureCollection | Dataset | None = None,
         inplace: bool = False,
         touch: bool = True,
         *,
         bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
+        all_touched: bool = False,
         compute: bool = True,
     ) -> DatasetCollection | None | Delayed:
         """Crop every timestep against `mask` or a `bbox`.
 
         Args:
-            mask (Dataset | None):
-                Dataset object of the mask raster to crop the rasters (to get
-                the NoData value and its location in the array). Mask should
-                include the name of the raster and the extension like
-                "data/dem.tif", or you can read the mask raster using gdal
-                and use it as the first parameter to the function. Mutually
-                exclusive with `bbox`; exactly one of the two must be
-                supplied.
+            mask (GeoDataFrame | FeatureCollection | Dataset | None):
+                A table of polygons, or a raster whose no-data cells are cut
+                out. Mutually exclusive with `bbox`; exactly one of the two
+                must be supplied.
             inplace (bool):
                 If True, mutate this collection in place and return None.
                 If False (default), return a new `DatasetCollection`.
             touch (bool):
-                Include the cells that touch the polygon, not only those that lie entirely inside the polygon mask.
-                Default is True.
+                What `False` leaves out. A cell is kept when the polygon
+                holds its centre, and `False` also leaves out a cell that
+                sticks out of the bounding box of the polygon. To keep the
+                cells that the polygon only touches, pass
+                `all_touched=True`. On a south-up raster `False` cuts the
+                columns only, and gives cells that are not square another
+                size. A raster mask takes no notice of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
                 `epsg`. Internally wrapped in a one-row
                 :class:`FeatureCollection` (built once and reused across
-                timesteps). Mutually exclusive with `mask`.
+                timesteps), and cropped to as any other polygon. Mutually
+                exclusive with `mask`.
             epsg (Any, keyword-only):
                 CRS for `bbox` — anything `geopandas` accepts. Defaults to
                 the collection's own CRS.
-
+            all_touched (bool, keyword-only):
+                Keep every cell that the polygon or the box touches, and not
+                only those whose centre it holds. Default is False.
             compute: Whether to run the operation now. `True` (the default)
                 applies it immediately. `False` returns a dask `Delayed`
                 that produces the result when computed, so several
@@ -6235,6 +6241,11 @@ class DatasetCollection(CFHistoryMixin):
             `None`, so anything branching on `collection.time is None`, or
             writing the result with `to_netcdf` / `to_zarr`, sees a time
             coordinate where it saw none before.
+
+        Raises:
+            ValueError: Both `mask` and `bbox` are given, or `all_touched=True`
+                is given with `touch=False` or with a raster `mask`.
+            TypeError: Neither `mask` nor `bbox` is given.
 
         Examples:
             - Crop every timestep against another dataset used as a mask:
@@ -6290,8 +6301,9 @@ class DatasetCollection(CFHistoryMixin):
             raise TypeError(
                 "crop requires a `mask` or a `bbox` (west, south, east, north)"
             )
+        check_all_touched(mask, touch, all_touched)
         return self._apply_operator(
-            _named_op("spatial.crop", mask, touch=touch),
+            _named_op("spatial.crop", mask, touch=touch, all_touched=all_touched),
             inplace=inplace,
             compute=compute,
         )

@@ -648,6 +648,10 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ('weights', 'dims', 'how', 'skipna', 'q'),
         ('variable_name', 'how', 'time_index', 'skipna', 'q'),
     ),
+    "spatial.crop": (
+        ('mask', 'touch', 'bbox', 'epsg', 'all_touched'),
+        ('mask', 'touch', 'bbox', 'epsg'),
+    ),
     "spatial.resample": (('cell_size', 'method'), ('freq', 'how', 'skipna', 'q')),
     "spatial.to_crs": (
         (
@@ -771,6 +775,10 @@ ENGINE_REASONS: dict[str, str] = {
     "selection.subset": (
         "a mesh has no row and column axes to name (`y_dim`, `x_dim`), and layers are selected "
         "with `sel_layer`, not `**dims`"
+    ),
+    "spatial.crop": (
+        "a mesh keeps the faces that a polygon touches unless `touch` is false; a raster goes by "
+        "the cell centres, and `all_touched` asks for the touched cells (#2145)"
     ),
     "terrain.hillshade": "`variable_name` for `band`; computed in memory, so no `chunks`",
     "terrain.slope": "`variable_name` for `band`; computed in memory, so no `chunks`",
@@ -1907,7 +1915,7 @@ class TestTheEngineBaselineRecordsHow:
 
     def test_the_baseline_holds_the_measured_count(self):
         """Growing or shrinking the baseline has to be a visible edit here too."""
-        assert len(ENGINE_BASELINE) == 87, f"now {len(ENGINE_BASELINE)} entries"
+        assert len(ENGINE_BASELINE) == 88, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_every_entry_has_one_reason(self):
         """A recorded difference is explained once: by `engine.member`, or by name in DIVERGENT."""
