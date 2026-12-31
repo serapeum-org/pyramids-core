@@ -1208,6 +1208,33 @@ class TestMaskTouch:
         assert table.dtypes.iloc[:2].tolist() == [np.dtype(kind)] * 2
         assert (table["nir"] - table["red"] == 16).all()
 
+    @pytest.mark.parametrize("bands", [None, [1], [3, 2]])
+    def test_each_band_has_a_type_of_its_own(self, bands):
+        """A packed band, two plain ones, and an integer one that declares a gap."""
+        source = gdal.GetDriverByName("MEM").Create("", 4, 4, 0)
+        source.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
+        cells = np.arange(16).reshape(4, 4)
+        for kind in (gdal.GDT_Int16, gdal.GDT_Byte, gdal.GDT_Float32, gdal.GDT_Int32):
+            source.AddBand(kind)
+            source.GetRasterBand(source.RasterCount).WriteArray(cells)
+        source.GetRasterBand(1).SetScale(0.5)
+        source.GetRasterBand(4).SetNoDataValue(9)
+        raster = Dataset(source)
+        mask = GeoDataFrame(geometry=[box(1.1, 1.1, 2.9, 2.9)])
+        table = raster.vector.to_geodataframe(mask=mask, touch=False, bands=bands)
+        whole = [
+            (np.dtype("float64"), [2.5, 3.0, 4.5, 5.0]),
+            (np.dtype("uint8"), [5, 6, 9, 10]),
+            (np.dtype("float32"), [5.0, 6.0, 9.0, 10.0]),
+            (np.dtype("float64"), [5.0, 6.0, None, 10.0]),
+        ]
+        expected = [whole[band] for band in (bands or range(4))]
+        found = [table.iloc[:, index] for index in range(len(expected))]
+        assert [column.dtype for column in found] == [kind for kind, _ in expected]
+        assert [
+            [None if np.isnan(value) else value for value in column] for column in found
+        ] == [values for _, values in expected]
+
     def test_a_packed_band_stays_in_physical_units(self):
         """Its values are not integers, whatever the band stores."""
         geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)

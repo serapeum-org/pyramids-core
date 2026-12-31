@@ -4421,12 +4421,15 @@ class TestSouthUpSources:
         assert found[0].io.read_array(masked=True).mask.any()
         self._assert_alike(*found)
 
-    def test_a_reduction_copies_no_tile(self, tmp_path, monkeypatch):
-        """It reads strip by strip, so a tile must not be held in memory as a whole."""
+    @pytest.mark.parametrize(
+        "method, cell", [("mean", (2.0, 2.0)), ("last", (1.0, 1.0))]
+    )
+    def test_no_tile_is_copied_without_need(self, tmp_path, monkeypatch, method, cell):
+        """A reduction reads strip by strip, and tiles on one grid are read exactly."""
         monkeypatch.setattr(merge_mod, "_in_memory", None)
         cells = np.ones((4, 4), "float32")
-        other = self._tile(tmp_path, "b.tif", 4.0, cells, cell=(2.0, 2.0))
-        merged = self._merged(tmp_path, True, (other,), "mean", cells)
+        other = self._tile(tmp_path, "b.tif", 4.0, cells, cell=cell)
+        merged = self._merged(tmp_path, True, (other,), method, cells)
         assert np.nanmax(merged.io.read_array(masked=True)) == 1
 
     @pytest.mark.parametrize("method", ["last", "min"])
