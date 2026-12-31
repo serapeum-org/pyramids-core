@@ -10,7 +10,7 @@ from __future__ import annotations
 import geopandas as gpd
 import numpy as np
 import pytest
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Polygon, box
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.netcdf import NetCDF
@@ -120,6 +120,24 @@ class TestWholeCells:
         cropped = raster.spatial.crop(_mask(box(1.2, 1.2, 6.8, 5.8)), touch=False)
         assert cropped.geotransform == pytest.approx((2, 1, 0, 5, 0, -1))
         np.testing.assert_array_equal(cropped.io.read_array(), VALUES[7:10, 2:6])
+
+    def test_a_rotated_grid_is_left_to_gdal(self):
+        """Its cells do not run along the box, so GDAL puts the crop on a north-up grid."""
+        reference = GeoReference(geo=(0.0, 0.8, 0.6, 12.0, 0.6, -0.8), epsg=4326)
+        raster = Dataset.from_array(VALUES, geo_ref=reference, no_data_value=-9999.0)
+        area = box(4.2, 8.2, 8.8, 12.8)
+        cropped = raster.spatial.crop(_mask(area), touch=False)
+        west, south, east, north = cropped.total_bounds
+        assert (west, north) == pytest.approx((4.2, 12.8), abs=1.1)
+        assert (east, south) == pytest.approx((8.8, 8.2), abs=1.1)
+        assert cropped.geotransform[1] > 0 > cropped.geotransform[5]
+        assert set(cropped.io.read_array().ravel()) <= set(VALUES.ravel()) | {-9999.0}
+
+    @pytest.mark.parametrize("line", [[(2, 1), (2, 5)], [(1, 2), (5, 2)]])
+    def test_a_line_is_refused_by_gdal(self, line):
+        """It has no area, which is another mistake than a polygon that is too small."""
+        with pytest.raises(RuntimeError, match="Cutline"):
+            _raster().spatial.crop(_mask(LineString(line)), touch=False)
 
     @pytest.mark.parametrize("slack, columns", [(9e-4, 3), (1.1e-3, 1)])
     def test_an_edge_just_inside_a_grid_line_is_on_it(self, slack, columns):

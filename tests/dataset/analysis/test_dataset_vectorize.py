@@ -1113,6 +1113,16 @@ class TestMaskTouch:
         found = self._sources()[source].vector.to_geodataframe(mask=mask, touch=False)
         assert found.iloc[:, 0].tolist() == rows
 
+    @pytest.mark.parametrize("source", ["raster", "cube"])
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_raster_mask_says_itself_which_cells(self, source, touch):
+        """`touch` is about polygons."""
+        marks = np.where(np.arange(16).reshape(4, 4) % 5 == 0, 1.0, -9999.0)
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        mask = Dataset.from_array(marks, geo_ref=geo_ref, no_data_value=-9999.0)
+        table = self._sources()[source].vector.to_geodataframe(mask=mask, touch=touch)
+        assert table.iloc[:, 0].tolist() == [1, 6, 11, 16]
+
     def test_crop_keeps_its_own_rule(self):
         """`crop` takes a mask by the cell centres, whatever `touch` says."""
         mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
