@@ -1838,7 +1838,8 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
     ]
     srs = srs_from_wkt(wkt)
     axes: dict[str, gdal.MDArray] = {}
-    linked: set[str] = set()
+    # Written again below. No variable may name it any more, for `variables.set` does not.
+    linked = {"spatial_ref"}
     arrays = [cast("gdal.MDArray", open_mdarray(group, name)) for name in names]
     for array in arrays:
         attributes = _read_attributes(array)

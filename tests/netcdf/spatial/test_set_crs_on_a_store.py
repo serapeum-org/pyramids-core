@@ -102,6 +102,22 @@ class TestASetCrsReachesTheVariables:
         assert store.to_crs(4326).epsg == 4326
 
 
+@pytest.mark.parametrize("change", ["replaced", "removed"])
+@pytest.mark.parametrize("after", [32637, None])
+def test_after_a_variable_was_changed(change, after, tmp_path):
+    """`variables.set` leaves the old grid mapping, which nothing names any more."""
+    store = _store(32636)
+    store.variables.set("u", store.get_variable("t") + 1.0)
+    if change == "replaced":
+        store.variables.set("t", store.get_variable("t") - 1.0)
+    else:
+        store.variables.remove("t")
+    store.spatial.set_crs(crs=sr_from_epsg(after).ExportToWkt() if after else "")
+    store.to_file(tmp_path / "store.nc")
+    for one in (store, NetCDF.read_file(tmp_path / "store.nc")):
+        assert one.get_variable("u").epsg == after
+
+
 @pytest.mark.parametrize("before", [None, 32637])
 def test_a_cleared_crs_is_gone_everywhere(before, tmp_path):
     """An empty string declares that there is none."""
