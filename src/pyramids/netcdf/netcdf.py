@@ -10490,8 +10490,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             alignment_src: What to align onto: a raster, a variable, or a container, which stands
-                for the grid of its first gridded variable. Only the grid is taken from it, and
-                the data type.
+                for the grid of its first gridded variable. Only the grid is taken from it.
             method: Resampling method, as :meth:`Spatial.align
                 <pyramids.dataset.engines.spatial.Spatial.align>` takes it. Defaults to
                 `"nearest neighbor"`.
@@ -10506,9 +10505,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             CRSError: This dataset or `alignment_src` has no CRS.
 
         Notes:
-            The result has the data type of `alignment_src`, so values that are put on the grid of
-            an integer raster lose their fraction. Its spatial axes are named `y` / `x`, as after
-            `resample`.
+            The result keeps the data type and the no-data value of this dataset, where
+            `spatial.align` takes the data type of `alignment_src`. Its spatial axes are named `y` /
+            `x`, as after `resample`.
 
         Examples:
             - Put a cube on the coarser grid of another one, and take a date of it:
@@ -10570,6 +10569,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         else:
             # The warp reads windows of the backing raster, as in `resample`.
             self._materialize_md_view()
+            if isinstance(template, Dataset):
+                # `spatial.align` takes the data type of the target too. A packed one has integers,
+                # so a gap would be a 0 and a value would be rounded or cut off.
+                template = Dataset._build_dataset(
+                    template.columns,
+                    template.rows,
+                    1,
+                    self.gdal_dtype[0],
+                    template.geotransform,
+                    template.crs,
+                    None,
+                )
             result = self._preserve_netcdf_metadata(
                 self.spatial.align(template, method=method)
             )

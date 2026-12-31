@@ -103,6 +103,41 @@ def test_two_stores_can_be_compared_after_it(fine, coarse):
     assert {"t", "half", "other"} <= set(joined.variable_names)
 
 
+@pytest.mark.parametrize("kind", ["packed", "integer"])
+@pytest.mark.parametrize("one", ["store", "variable"])
+def test_only_the_grid_is_taken_from_the_target(one, kind):
+    """With the type of a packed target a gap was 0, and a value was rounded or cut off."""
+    values = np.full((4, 4), 101325.75)
+    values[0, 0] = np.nan
+    source = NetCDF.from_array(
+        values,
+        geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
+        variable_name="pressure",
+        no_data_value=np.nan,
+    )
+    target = Dataset.from_array(
+        np.ones((6, 6), dtype="int16"),
+        geo_ref=GeoReference(top_left_corner=(-1.0, 5.0), cell_size=1.0, epsg=4326),
+    )
+    if kind == "packed":
+        target.bands.scale = [0.01]
+    store = NetCDF.from_array(
+        np.zeros((6, 6)),
+        geo_ref=GeoReference(top_left_corner=(-1.0, 5.0), cell_size=1.0, epsg=4326),
+        variable_name="base",
+    )
+    store.variables.set("target", target)
+    result = (source if one == "store" else source.get_variable("pressure")).align(
+        store.get_variable("target")
+    )
+    if one == "store":
+        result = result.get_variable("pressure")
+    expected = np.full((6, 6), np.nan)
+    expected[1:5, 1:5] = values
+    np.testing.assert_array_equal(result.read_array().squeeze(), expected)
+    assert np.isnan(result.no_data_value[0])
+
+
 def test_a_store_in_another_crs_is_reprojected():
     """The target decides the CRS too."""
     metres = _cube(100_000.0, 4, epsg=3857)
