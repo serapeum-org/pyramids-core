@@ -76,6 +76,11 @@ This is the value of GDAL's `cropToCutline`, which chose these cells before. It 
 `_GRID_SNAP_TOLERANCE`, so a crop on a north-up grid keeps the cells it always had.
 """
 
+_NO_WHOLE_CELL = (
+    "crop produced no valid pixels: no whole cell lies inside the bounding box of the polygon. "
+    "Pass touch=True to keep the cells whose centre it holds."
+)
+
 
 @overload
 def _resolve_resolution(
@@ -2176,10 +2181,7 @@ class _Spatial(_Engine["Dataset"]):
             first = [math.ceil(float(edge.min()) - _WHOLE_CELL_SLACK) for edge in edges]
             last = [math.floor(float(edge.max()) + _WHOLE_CELL_SLACK) for edge in edges]
             if first[0] >= last[0] or first[1] >= last[1]:
-                raise _NoWholeCellError(
-                    "crop produced no valid pixels: no whole cell lies inside the bounding box "
-                    "of the polygon. Pass touch=True to keep the cells whose centre it holds."
-                )
+                raise _NoWholeCellError(_NO_WHOLE_CELL)
             x, y = grid.apply(
                 np.array([first[0], last[0]]), np.array([first[1], last[1]])
             )
@@ -2540,6 +2542,9 @@ class _Spatial(_Engine["Dataset"]):
             if touch:
                 empty_ok = for_rows and not cutline_all_touched
                 dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj, empty_ok)
+            elif not GeoTransform(*dst_obj.geotransform).is_north_up:
+                # GDAL chose the cells of a rotated grid, and does not check that one fits.
+                raise _NoWholeCellError(_NO_WHOLE_CELL)
 
         return dst_obj
 

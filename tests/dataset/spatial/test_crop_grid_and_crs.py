@@ -133,6 +133,14 @@ class TestWholeCells:
         assert cropped.geotransform[1] > 0 > cropped.geotransform[5]
         assert set(cropped.io.read_array().ravel()) <= set(VALUES.ravel()) | {-9999.0}
 
+    @pytest.mark.parametrize("bounds", [(5.1, 10.1, 5.3, 10.3), (5.1, 8, 5.3, 12)])
+    def test_a_rotated_grid_gives_no_broken_cells(self, bounds):
+        """GDAL turns the cells round, or makes them empty, when none fits in the box."""
+        reference = GeoReference(geo=(0.0, 0.8, 0.6, 12.0, 0.6, -0.8), epsg=4326)
+        raster = Dataset.from_array(VALUES, geo_ref=reference, no_data_value=-9999.0)
+        with pytest.raises(ValueError, match="no whole cell"):
+            raster.spatial.crop(_mask(box(*bounds)), touch=False)
+
     @pytest.mark.parametrize("line", [[(2, 1), (2, 5)], [(1, 2), (5, 2)]])
     def test_a_line_is_refused_by_gdal(self, line):
         """It has no area, which is another mistake than a polygon that is too small."""
