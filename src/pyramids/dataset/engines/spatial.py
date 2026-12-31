@@ -1889,7 +1889,8 @@ class _Spatial(_Engine["Dataset"]):
 
         Raises:
             TypeError: `alignment_src` is not a `RasterBase`, or `method` is not a string.
-            ValueError: `method` is not one of the supported interpolation methods.
+            ValueError: `method` is not one of the supported interpolation methods, or either
+                raster is a root NetCDF container, which has no bands of its own.
             CRSError: Either raster has no CRS. Aligning needs both, and
                 pyramids will not assume WGS 84 for an unprojected grid
                 (ARC-26).
@@ -1901,6 +1902,13 @@ class _Spatial(_Engine["Dataset"]):
                 "First parameter should be a Dataset read using Dataset.openRaster or a path to the raster, "
                 f"given {type(alignment_src)}"
             )
+        for raster in (self._ds, src):
+            if getattr(raster, "_is_root_container", False):
+                raise ValueError(
+                    "spatial.align() works on a single variable, not a root NetCDF container -- "
+                    "call get_variable(<name>) first, or call align() on the container itself, "
+                    "which fans out per variable and takes a container to align onto."
+                )
 
         # Validate/resolve the method up front so a bad name is rejected before any warp runs, even on the
         # same-CRS path (where `to_crs` below is skipped and would otherwise be the only validator).

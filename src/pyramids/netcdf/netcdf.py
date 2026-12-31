@@ -10423,6 +10423,103 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result = self._preserve_netcdf_metadata(result)._persist_to(path)
         return cast("NetCDFBase", result)
 
+    @stamps_history()
+    def align(
+        self, alignment_src: Dataset, *, method: str = DEFAULT_RESAMPLING
+    ) -> NetCDFBase:
+        """Put the dataset on the grid of another one: its CRS, extent, rows, columns and cells.
+
+        On a **root MDIM container** this aligns every variable and returns a new container. On a
+        **variable subset** it aligns that variable. Either keeps its other dimensions, so two
+        cubes of one region can be subtracted or joined after it.
+
+        Args:
+            alignment_src: What to align onto: a raster, a variable, or a container, which stands
+                for the grid of its first gridded variable. Only the grid is taken from it, and
+                the data type.
+            method: Resampling method, as :meth:`Spatial.align
+                <pyramids.dataset.engines.spatial.Spatial.align>` takes it. Defaults to
+                `"nearest neighbor"`.
+
+        Returns:
+            NetCDFBase: The aligned container or variable.
+
+        Raises:
+            TypeError: `alignment_src` is not a raster.
+            ValueError: `method` is not a resampling method, `alignment_src` is a container without
+                a gridded variable, or this is one.
+            CRSError: This dataset or `alignment_src` has no CRS.
+
+        Notes:
+            The result has the data type of `alignment_src`, so values that are put on the grid of
+            an integer raster lose their fraction. Its spatial axes are named `y` / `x`, as after
+            `resample`.
+
+        Examples:
+            - Put a cube on the coarser grid of another one, and take a date of it:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> def cube(cell_size, size):
+              ...     return NetCDF.from_array(
+              ...         np.ones((2, size, size), dtype="float32"),
+              ...         geo_ref=GeoReference(
+              ...             top_left_corner=(0.0, 4.0), cell_size=cell_size, epsg=4326
+              ...         ),
+              ...         variable_name="t",
+              ...     )
+              >>> fine, coarse = cube(1.0, 4), cube(2.0, 2)
+              >>> aligned = fine.align(coarse).get_variable("t")
+              >>> aligned.shape
+              (2, 2, 2)
+              >>> aligned.sel(time=1).shape
+              (1, 2, 2)
+
+              ```
+
+            - One variable is aligned on its own, and can then be compared with the other:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> grids = [
+              ...     GeoReference(top_left_corner=(0.0, 4.0), cell_size=size, epsg=4326)
+              ...     for size in (1.0, 2.0)
+              ... ]
+              >>> fine = NetCDF.from_array(np.full((4, 4), 3.0), geo_ref=grids[0], variable_name="t")
+              >>> coarse = NetCDF.from_array(np.ones((2, 2)), geo_ref=grids[1], variable_name="t")
+              >>> target = coarse.get_variable("t")
+              >>> (fine.get_variable("t").align(target) - target).read_array().tolist()
+              [[2.0, 2.0], [2.0, 2.0]]
+
+              ```
+
+        See Also:
+            - :meth:`interp_like`: Puts the band dimensions of two cubes on one set of labels.
+            - :meth:`resample`: Changes the cell size only.
+        """
+        template = alignment_src
+        if isinstance(template, NetCDFBase) and template._is_root_container:
+            names = template._spatial_variable_names()
+            if not names:
+                raise ValueError(
+                    "align() takes the grid of a gridded variable, and the container to align "
+                    "onto has none."
+                )
+            template = template._require_raster_variable(names[0])
+        if self._is_root_container:
+            result = self._apply_to_all_variables(
+                "align", {"alignment_src": template, "method": method}
+            )
+        else:
+            # The warp reads windows of the backing raster, as in `resample`.
+            self._materialize_md_view()
+            result = self._preserve_netcdf_metadata(
+                self.spatial.align(template, method=method)
+            )
+        return cast("NetCDFBase", result)
+
     def isel(self, *, drop: bool = False, **indexers: Any) -> NetCDFBase:
         """Facade — :meth:`Selection.isel <pyramids.netcdf.engines.selection.Selection.isel>`.
 

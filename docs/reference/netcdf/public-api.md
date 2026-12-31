@@ -1,7 +1,7 @@
 # `NetCDFBase` — the shared NetCDF public API
 
 A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
-concrete types, `NetCDF` (the container) and `Variable` — 138 in all: 101 methods, 28 properties,
+concrete types, `NetCDF` (the container) and `Variable` — 139 in all: 102 methods, 28 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
@@ -208,6 +208,7 @@ A variable with no raster plane is the exception — see each member's docstring
 | `crop()`        | Crops by polygon mask, raster mask, or bbox tuple. `chunks=` is Variable only.      |
 | `to_crs()`      | Reprojects the dataset to another CRS.                                              |
 | `resample()`    | Resamples to a different cell size.                                                 |
+| `align()`       | Puts it on the grid of another raster, variable or container.                       |
 
 ## Editing variables in place
 

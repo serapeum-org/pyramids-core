@@ -981,6 +981,10 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
     # #1855 removed the first two renames by aligning the names. These five were checked for #1885:
     # the capability is on the mesh, and a second name for it would add nothing.
+    "align": (
+        "regrid",
+        "`mesh.spatial.regrid(target)`: this data on another object's cells",
+    ),
     "chunk": (
         "open_mfdataset",
         "`open_mfdataset(path, chunks=...)` reads one file lazily too",
