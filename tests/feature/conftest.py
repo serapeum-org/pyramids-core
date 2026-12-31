@@ -8,7 +8,6 @@ from geopandas.geodataframe import GeoDataFrame
 from osgeo import ogr
 from osgeo.gdal import Dataset
 from shapely import wkt
-from shapely.geometry import Polygon
 
 from pyramids.feature import FeatureCollection
 

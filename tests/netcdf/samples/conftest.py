@@ -13,7 +13,6 @@ Tests parametrize via the ``sample_name`` parameter:
 See ``planning/netcdf/testing/netcdf-test-plan.md`` for the full model.
 """
 
-from collections import Counter
 from pathlib import Path
 
 import pytest

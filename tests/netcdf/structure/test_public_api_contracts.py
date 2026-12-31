@@ -12,7 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
-from pyramids.netcdf import GeoReference, LabeledArray, NetCDFBase
+from pyramids.netcdf import LabeledArray
 from pyramids.netcdf.labeled import _is_zarr_store, _LabeledArray
 from pyramids.netcdf.models import CFInfo
 
