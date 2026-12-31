@@ -3948,6 +3948,42 @@ class FeatureCollection(GeoDataFrame):
         values: np.ndarray = geometries.to_numpy()
         return values
 
+    @staticmethod
+    def _is_contiguous(geometry: Any, other: Any, rule: str, overlap: float) -> bool:
+        """Whether `other` is a neighbour of `geometry` under `rule` and `overlap`.
+
+        Two polygons are neighbours when they `touches` (Queen: boundaries meet,
+        interiors stay disjoint) or, when `overlap` is positive, overlap by a sliver no
+        larger than `overlap` of the smaller area. The default `overlap=0.0` admits
+        touch contiguity only and skips the GEOS overlay entirely. Under `rook` the
+        shared part must be a one-dimensional edge, not a single point.
+
+        Args:
+            geometry: The polygon whose neighbours are being found.
+            other: The candidate polygon.
+            rule: `queen` (edge or vertex) or `rook` (edge only).
+            overlap: The overlap tolerance as a fraction of the smaller area; `0.0`
+                admits touch contiguity only.
+
+        Returns:
+            bool: `True` when `other` is a neighbour of `geometry`.
+        """
+        if geometry.touches(other):
+            shares_border = True
+        elif overlap <= 0.0:
+            # No tolerance, so a non-touching pair is never a neighbour; skipping here
+            # keeps the default path a single `touches` predicate (no GEOS overlay).
+            shares_border = False
+        else:
+            shared = geometry.intersection(other).area
+            shares_border = 0.0 < shared <= overlap * min(geometry.area, other.area)
+        result = shares_border
+        if result and rule == "rook":
+            # Rook needs a shared *edge*; a corner-only touch intersects in a point,
+            # whose length is 0, so it is dropped.
+            result = geometry.intersection(other).length > 0.0
+        return result
+
     def adjacency(
         self, *, rule: str = "queen", max_overlap: float = 0.0
     ) -> dict[int, list[int]]:
@@ -4033,34 +4069,14 @@ class FeatureCollection(GeoDataFrame):
         index = self.geometry.sindex
         neighbours: dict[int, list[int]] = {}
         for position, geometry in enumerate(geometries):
-            found: list[int] = []
-            for candidate in sorted(int(c) for c in index.query(geometry)):
-                if candidate == position:
-                    continue
-                other = geometries[candidate]
-                # `touches` is Queen: boundaries meet, interiors stay disjoint. A pair
-                # that does not touch may still be neighbours when they overlap by a
-                # sliver no larger than `max_overlap` of the smaller area -- digitised
-                # borders often overlap slightly. An overlap above the tolerance or no
-                # overlap at all is dropped; the default `max_overlap=0.0` drops every
-                # overlap, leaving pure touch contiguity. (A containment overlaps by the
-                # whole smaller area, so it is dropped for any `max_overlap` below 1.0.)
-                if not geometry.touches(other):
-                    # The default max_overlap=0.0 admits no overlap at all, so skip the
-                    # GEOS overlay on that path: the tolerance test below can never pass
-                    # for a positive shared area, so continuing here restores the old
-                    # fast path (a single `touches` predicate per candidate).
-                    if overlap == 0.0:
-                        continue
-                    shared = geometry.intersection(other).area
-                    if not 0.0 < shared <= overlap * min(geometry.area, other.area):
-                        continue
-                # Rook needs a shared *edge*; a corner-only touch intersects in a
-                # point, whose length is 0, so it is dropped.
-                if normalised == "rook" and geometry.intersection(other).length <= 0.0:
-                    continue
-                found.append(candidate)
-            neighbours[position] = found
+            neighbours[position] = [
+                candidate
+                for candidate in sorted(int(c) for c in index.query(geometry))
+                if candidate != position
+                and self._is_contiguous(
+                    geometry, geometries[candidate], normalised, overlap
+                )
+            ]
         return neighbours
 
     def greedy_colors(
