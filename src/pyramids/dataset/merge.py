@@ -865,7 +865,7 @@ def _turned_north_up(source: gdal.Dataset, subject: str) -> gdal.Dataset:
 
     Returns:
         gdal.Dataset: An in-memory warped VRT, with the no-data value and the mask of the
-        source.
+        source. The caller's `n` is left to the mosaic, as for a source that was north-up.
 
     Raises:
         RuntimeError: GDAL failed to warp the source.
