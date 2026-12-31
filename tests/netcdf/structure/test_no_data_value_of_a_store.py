@@ -143,6 +143,23 @@ class TestChangeNoDataValue:
         assert np.argwhere(gaps).tolist() == [[0, 0, 0]]
         np.testing.assert_equal(made.read_array()[0, 0, 0], new)
 
+    @pytest.mark.parametrize("inplace", [False, True])
+    def test_a_view_of_a_group_changes_its_own(self, inplace, store, tmp_path):
+        """`get_group` gives a store as well, and the rest of the file is none of its business."""
+        view = store.get_group("sensor")
+        made = view.bands.change_no_data_value(-1.0, -9999.0, inplace=inplace)
+        assert made.variable_names == ["w"]
+        assert made.get_variable("w").no_data_value[0] == -1.0
+        assert _told(store) == {"t": (-9999.0, -9999.0), "sensor/w": (-9999.0, -9999.0)}
+        path = tmp_path / "view.nc"
+        saved = view.bands.change_no_data_value(
+            -2.0, -1.0 if inplace else -9999.0, path=path
+        )
+        assert saved.variable_names == ["w"]
+        whole = NetCDF.read_file(path)
+        assert whole.get_variable("sensor/w").no_data_value[0] == -2.0
+        assert whole.get_variable("t").no_data_value[0] == -9999.0
+
     @pytest.mark.parametrize("new, old", [(None, -9999.0), ([-1.0, -1.0], -9999.0)])
     def test_a_cell_needs_one_value(self, new, old, store):
         """The variables may have other numbers of steps, so a list is of no use."""

@@ -36,11 +36,13 @@ from pyramids.dataset.engines.georef import _Georef
 from pyramids.dataset.engines.spatial import _Spatial
 from pyramids.dataset.engines.terrain import _Terrain
 from pyramids.dataset.engines.vectorize import _Vector
+from pyramids.netcdf._mdim import open_mdarray
+from pyramids.netcdf.cf import write_single_attr
 from pyramids.netcdf.engines._along_dim import (
-    _apply_per_variable,
     _Holds,
     _read_no_data,
     _Rebuilt,
+    _rebuilt_container,
 )
 from pyramids.netcdf.engines.variables import (
     _forget_the_old_no_data,
@@ -209,15 +211,14 @@ def _on_the_values(
             stacklevel=_caller_stacklevel(),
         )
 
-    labelled: set[str] = set()
-    bare: set[str] = set()
+    rebuilt: dict[str, _Rebuilt] = {}
 
-    def rebuilt(var: NetCDFBase) -> _Rebuilt:
-        if var._source_var_name in data:
-            made = getattr(var.analysis, method)(**how)
-            result = _as_rebuilt(var, made)
+    def rebuild(var: NetCDFBase, name: str) -> _Rebuilt:
+        if name in data:
+            made = getattr(var.analysis, method)(**{**how, **_namesake(how, name)})
+            rebuilt[name] = _as_rebuilt(var, made)
         else:
-            result = _Rebuilt(
+            rebuilt[name] = _Rebuilt(
                 store._materialize_variable_array(var),
                 list(var._band_dim_names),
                 dict(var._band_dim_values_map),
@@ -225,30 +226,63 @@ def _on_the_values(
                 var.geotransform,
                 holds=_Holds.VALUES,
             )
-        for name in result.band_names:
-            (bare if result.values_map.get(name) is None else labelled).add(name)
-        return result
+        return rebuilt[name]
 
-    result = _apply_per_variable(store, rebuilt, caller=caller or method, holds=holds)
-    _drop_labels(result, bare - labelled)
+    result = _rebuilt_container(store, rebuild, caller=caller or method, holds=holds)
+    _drop_invented_labels(result, rebuilt)
     return result
 
 
-def _drop_labels(store: NetCDFBase, names: set[str]) -> None:
-    """Take the labels of dimensions away that the rebuild numbered, for they had none.
+def _namesake(how: dict[str, Any], name: str) -> dict[str, Any]:
+    """The other operand of `combine` for one variable: the one of its name, if it is a store.
+
+    Args:
+        how: The arguments of the method.
+        name: The name of the variable, with its group.
+
+    Returns:
+        dict[str, Any]: The operand as `other`, or nothing when `how` has no store.
+
+    Raises:
+        ValueError: The store has no gridded variable of that name.
+    """
+    other = how.get("other")
+    found = {}
+    if getattr(other, "_is_root_container", False):
+        store = cast("NetCDFBase", other)
+        if name not in store._spatial_variable_names():
+            raise ValueError(
+                f"combine(): the other container has no variable {name!r} with a grid. It has "
+                f"{store._spatial_variable_names()}."
+            )
+        found["other"] = store._require_raster_variable(name)
+    return found
+
+
+def _drop_invented_labels(store: NetCDFBase, rebuilt: dict[str, _Rebuilt]) -> None:
+    """Take the labels away that the rebuild made up for dimensions without any.
 
     Such an axis is that of a WRF file, or of the difference of two stores whose dates disagree.
     With the numbers 0, 1, 2 it would seem to have dates.
 
     Args:
         store: The rebuilt store, which is changed.
-        names: The dimensions.
+        rebuilt: What each of its variables was made from, by its name.
     """
     group = cast("gdal.Group", store._working_group())
-    there = names.intersection(group.GetMDArrayNames() or [])
-    for name in there:
+    labelled: set[str] = set()
+    bare: set[str] = set()
+    for name, made in rebuilt.items():
+        # A dimension may have another name here, when two variables disagree about its labels.
+        axes = cast("gdal.MDArray", open_mdarray(group, name)).GetDimensions()
+        for before, axis in zip(made.band_names, axes):
+            has_labels = made.values_map.get(before) is not None
+            (labelled if has_labels else bare).add(axis.GetName())
+    invented = (bare - labelled).intersection(group.GetMDArrayNames() or [])
+    for name in invented:
         group.DeleteMDArray(name)
-    if there:
+        store._band_dim_time_attrs.pop(name, None)
+    if invented:
         store._invalidate_caches()
         store._restore_stamped_grid()
 
@@ -302,10 +336,11 @@ def _returned(
     if path is not None:
         made = made._persist_to(path)
     if inplace:
-        there = made.global_attributes
+        root = made._raster.GetRootGroup()
+        there = {one.GetName() for one in root.GetAttributes()}
         for name, value in store.global_attributes.items():
-            if name not in there and name != "history":
-                made.set_global_attribute(name, value)
+            if name not in there:
+                write_single_attr(root, name, value)
         store._replace_raster(made._raster)
         store._invalidate_caches()
         store._restore_stamped_grid()
@@ -429,9 +464,15 @@ class _StoreBands(_Bands):
             NoDataValueError: A variable cannot hold `new_value`.
             ValueError: A list is given. A store takes one value for all variables.
         """
-        made = self._ds.copy()
+        group = self._ds._group_path
+        whole = self._ds.copy()
+        # The copy is one of the whole file, and a view of a group is about that group only.
+        made = whole.get_group(group) if group else whole
         _write_no_data_of_variables(made, new_value, replaces=old_value)
-        return _returned(self._ds, made, inplace, path)
+        if path is not None:
+            whole = whole._persist_to(path)
+            made = whole.get_group(group) if group else whole
+        return _returned(self._ds, made, inplace)
 
 
 @_needs_one_variable("cell", works=("rowcol", "xy"))
@@ -509,8 +550,8 @@ class _StoreAnalysis(_NetCDFAnalysis):
     """`nc.analysis` of a whole store.
 
     A method works on the data variables that lie on the axes of the map, see
-    :func:`_on_the_values`. :class:`~pyramids.dataset.engines.analysis._Analysis` documents the arguments. `band` picks a
-    step of one variable, so a store takes none.
+    :func:`_on_the_values`. :class:`~pyramids.dataset.engines.analysis._Analysis` documents the
+    arguments. `band` picks a step of one variable, so a store takes none.
     """
 
     def clip(
@@ -570,13 +611,7 @@ class _StoreAnalysis(_NetCDFAnalysis):
         """
         self._refuse_a_band("combine", band)
         how = {"other": other, "func": func, "no_data_value": no_data_value}
-        return _on_the_values(
-            self._ds,
-            "_combine_with_its_namesake",
-            how,
-            _Holds.OTHER,
-            caller="combine",
-        )
+        return _on_the_values(self._ds, "combine", how, _Holds.OTHER)
 
     def _fold(
         self,

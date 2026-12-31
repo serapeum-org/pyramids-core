@@ -400,6 +400,32 @@ def test_a_mask_on_plain_axes_keeps_its_place_on_the_map():
     assert "mask" in store._spatial_variable_names()
 
 
+@pytest.mark.parametrize(
+    "calculate, expected",
+    [
+        (lambda one: one * 2.0, lambda cells: cells * 2.0),
+        (lambda one: one - one, lambda cells: cells * 0.0),
+        (lambda one: one.analysis.clip(0.0, 150.0), lambda cells: cells.clip(0, 150)),
+        (lambda one: one.analysis.fillna(0.0), lambda cells: cells),
+    ],
+    ids=["times", "two stores", "clip", "fillna"],
+)
+@pytest.mark.parametrize("at_the_root", [True, False])
+def test_an_operation_on_the_values_reaches_the_groups(
+    calculate, expected, at_the_root, tmp_path
+):
+    """Three variables have the name `w`, and one of them is told from the others by its group."""
+    store = NetCDF.read_file(_store(tmp_path / "in.nc", at_the_root=at_the_root))
+    made = calculate(store)
+    names = {"sensor/w", "sensor/deep/w", "other/w"} | ({"v"} if at_the_root else set())
+    for name in names:
+        np.testing.assert_allclose(
+            made.get_variable(name).read_array(),
+            expected(store.get_variable(name).read_array()),
+        )
+    assert made.get_variable("sensor/quality").values.tolist() == [1.0, 2.0, 3.0]
+
+
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):
     """And as in the source."""
     result = NetCDF.read_file(grouped).reduce("time", "mean")

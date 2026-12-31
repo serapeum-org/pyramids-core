@@ -353,6 +353,16 @@ class TestTwoStores:
             assert dict(variable._band_dim_values_map) == {"time": None}
             assert variable.shape == (4, 6, 6)
 
+    def test_dates_that_disagree_beside_a_variable_without_steps(self):
+        """`u` has the dates of the other store, and `t` has none, although both say `time`."""
+        early, late = _store(), _store()
+        early.variables.set("u", early.get_variable("t").isel(time=0, drop=True))
+        late = late.assign_coords(time=[7.0, 8.0, 9.0, 10.0])
+        made = early - late
+        assert dict(made.get_variable("t")._band_dim_values_map) == {"time": None}
+        labels = made.get_variable("u")._band_dim_values_map
+        assert [list(one) for one in labels.values()] == [[7.0, 8.0, 9.0, 10.0]]
+
     def test_a_variable_without_steps_beside_a_cube(self):
         """An elevation gets the dates of the cube that is taken from it, and the cube its own."""
         store = _store()
@@ -463,6 +473,17 @@ def test_the_axes_keep_their_names_and_the_store_its_title():
             "lat",
             "lon",
         ]
+
+
+def test_the_history_of_a_file_stays_with_it(tmp_path):
+    """Also when the store is changed in place, and then saved."""
+    store = NetCDF.read_file(DATA / "coards__5v__1d4-4d1__y-desc.nc")
+    before = store.global_attributes["history"]
+    store.analysis.apply(np.abs, inplace=True)
+    store.to_file(tmp_path / "store.nc")
+    assert (
+        before in NetCDF.read_file(tmp_path / "store.nc").global_attributes["history"]
+    )
 
 
 class TestInPlaceAndToAFile:

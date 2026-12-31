@@ -58,8 +58,9 @@ They have the same methods. What one does on a container depends on what it give
 
 A variable without a grid, such as the bounds of the time, is carried through unchanged. An operation on the values also
 leaves the 2-D coordinates and the quality flags as they are, and it names the variables on staggered axes that it
-leaves out. A few methods that change the data still need one variable: `analysis.where`, `analysis.map_blocks`, `analysis.match_histogram`,
-`analysis.percentile_stretch`, `analysis.proximity`, `bands.convert_units` and `vector.translate`.
+leaves out. A few methods that change the data still need one variable: `analysis.where`, `analysis.map_blocks`,
+`analysis.match_histogram`, `analysis.percentile_stretch`, `analysis.proximity`, `bands.convert_units` and
+`vector.translate`.
 
 ---
 

@@ -2787,40 +2787,11 @@ class _NetCDFIO(_IO):
 class _NetCDFAnalysis(_Analysis):
     """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine of a NetCDF variable.
 
-    A whole store has an engine of its own, `_StoreAnalysis`, which runs the methods of this one
-    on every variable.
+    It is the one of a raster. A whole store has `_StoreAnalysis`, which runs its methods on every
+    variable.
     """
 
     _ds: NetCDFBase
-
-    def _combine_with_its_namesake(
-        self,
-        other: Any,
-        func: Callable[[np.ndarray, np.ndarray], np.ndarray],
-        no_data_value: Any,
-    ) -> Dataset:
-        """`combine`, with the variable of the same name where `other` is a store.
-
-        Args:
-            other: A raster, a variable or a store.
-            func: As `combine` takes it.
-            no_data_value: As `combine` takes it.
-
-        Returns:
-            Dataset: What `combine` returns.
-
-        Raises:
-            ValueError: The store has no gridded variable of that name.
-        """
-        if isinstance(other, NetCDFBase) and other._is_root_container:
-            name = self._ds._source_var_name
-            if name not in other._spatial_variable_names():
-                raise ValueError(
-                    f"combine(): the other container has no variable {name!r} with a grid. It "
-                    f"has {other._spatial_variable_names()}."
-                )
-            other = other._require_raster_variable(cast(str, name))
-        return self.combine(other, func, no_data_value=no_data_value)
 
 
 class _NetCDFGlyph(_Glyph):

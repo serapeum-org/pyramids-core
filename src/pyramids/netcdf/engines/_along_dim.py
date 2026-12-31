@@ -2521,48 +2521,84 @@ def _apply_per_variable(
             holds=holds,
         )
     else:
-        rg = nc._working_group()
-        spatial_vars = nc._spatial_variable_names(rg)
-        # The *gridded* inventory, not `variable_names`: a container can hold variables and
-        # still have nothing to fan out over (every array 1-D). The loop below then leaves
-        # `result` and `grid` as `None` and `_stamped` fails with
-        # `TypeError: 'NoneType' object is not iterable`, which is not a refusal.
-        if not spatial_vars:
-            raise ValueError(f"Cannot {caller} an empty container (no data variables).")
-        aux_vars = nc._carryable_aux_names(rg, spatial_vars)
-        result: NetCDFBase | None = None
-        grid: tuple | None = None
-        time_attrs: dict[str, tuple[str, str]] = {}
-        said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
-        for var_name in spatial_vars:
-            var = nc._require_raster_variable(var_name)
-            made = _Rebuilt(*fn(var))
-            grid = made.geotransform if grid is None else grid
-            result = nc._stack_reduced_variable(
-                result,
-                var_name,
-                made.values,
-                made.geotransform,
-                crs_spec(var.epsg, var.crs),
-                made.no_data,
-                made.band_names,
-                made.values_map,
-                source=var,
-                time_attrs=made.time_attrs,
-            )
-            said[var_name] = (var, _said_of_result(var, made.holds or holds))
-            dates = made.time_attrs
-            if dates is None:
-                dates = var._kept_time_attrs(made.band_names)
-            time_attrs = {**dates, **time_attrs}
-        _stamped(cast("NetCDFBase", result), cast(tuple, grid))
-        cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
-        _carry_auxiliaries(
-            nc, cast("NetCDFBase", result), rg, aux_vars, list(dropped), caller, noun
+        out = _rebuilt_container(
+            nc,
+            lambda var, _: fn(var),
+            caller=caller,
+            dropped=dropped,
+            noun=noun,
+            holds=holds,
         )
-        cast("NetCDFBase", result)._describe_variables(said)
-        out = cast("NetCDFBase", result)
     return out
+
+
+def _rebuilt_container(
+    nc: NetCDFBase,
+    fn: Callable[[NetCDFBase, str], tuple],
+    *,
+    caller: str,
+    dropped: tuple[str, ...] = (),
+    noun: str = "reduced",
+    holds: _Holds = _Holds.VALUES,
+) -> NetCDFBase:
+    """The container branch of :func:`_apply_per_variable`, whose `fn` also gets the name.
+
+    Args:
+        nc: The container.
+        fn: Builds a result variable from the variable and its name in the container, which has
+            the group in it, as `sensor/w`.
+        caller: As :func:`_apply_per_variable` takes it.
+        dropped: As :func:`_apply_per_variable` takes it.
+        noun: As :func:`_apply_per_variable` takes it.
+        holds: As :func:`_apply_per_variable` takes it.
+
+    Returns:
+        NetCDFBase: The rebuilt container.
+
+    Raises:
+        ValueError: The container has no data variables.
+    """
+    rg = nc._working_group()
+    spatial_vars = nc._spatial_variable_names(rg)
+    # The *gridded* inventory, not `variable_names`: a container can hold variables and
+    # still have nothing to fan out over (every array 1-D). The loop below then leaves
+    # `result` and `grid` as `None` and `_stamped` fails with
+    # `TypeError: 'NoneType' object is not iterable`, which is not a refusal.
+    if not spatial_vars:
+        raise ValueError(f"Cannot {caller} an empty container (no data variables).")
+    aux_vars = nc._carryable_aux_names(rg, spatial_vars)
+    result: NetCDFBase | None = None
+    grid: tuple | None = None
+    time_attrs: dict[str, tuple[str, str]] = {}
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
+    for var_name in spatial_vars:
+        var = nc._require_raster_variable(var_name)
+        made = _Rebuilt(*fn(var, var_name))
+        grid = made.geotransform if grid is None else grid
+        result = nc._stack_reduced_variable(
+            result,
+            var_name,
+            made.values,
+            made.geotransform,
+            crs_spec(var.epsg, var.crs),
+            made.no_data,
+            made.band_names,
+            made.values_map,
+            source=var,
+            time_attrs=made.time_attrs,
+        )
+        said[var_name] = (var, _said_of_result(var, made.holds or holds))
+        dates = made.time_attrs
+        if dates is None:
+            dates = var._kept_time_attrs(made.band_names)
+        time_attrs = {**dates, **time_attrs}
+    _stamped(cast("NetCDFBase", result), cast(tuple, grid))
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    _carry_auxiliaries(
+        nc, cast("NetCDFBase", result), rg, aux_vars, list(dropped), caller, noun
+    )
+    cast("NetCDFBase", result)._describe_variables(said)
+    return cast("NetCDFBase", result)
 
 
 def _carry_auxiliaries(
