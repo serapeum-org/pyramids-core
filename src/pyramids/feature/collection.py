@@ -3976,9 +3976,11 @@ class FeatureCollection(GeoDataFrame):
             max_overlap: The largest overlap, as a fraction of the smaller of the two
                 areas, that still counts as a shared border. Default `0.0` counts no
                 overlap (pure touch contiguity); e.g. `0.01` admits a pair overlapping
-                by up to 1% of the smaller area. Must be non-negative and finite. An
-                overlap above the tolerance, a containment, or two disjoint polygons
-                are never neighbours.
+                by up to 1% of the smaller area. Must be non-negative and finite, and
+                in practice below `1.0`: the overlap can be at most the whole smaller
+                area, so a tolerance of `1.0` or more admits even a fully contained
+                polygon. Below `1.0`, an overlap above the tolerance, a containment,
+                or two disjoint polygons are never neighbours.
 
         Returns:
             dict[int, list[int]]: For each polygon's row position, the sorted row
@@ -4039,9 +4041,10 @@ class FeatureCollection(GeoDataFrame):
                 # `touches` is Queen: boundaries meet, interiors stay disjoint. A pair
                 # that does not touch may still be neighbours when they overlap by a
                 # sliver no larger than `max_overlap` of the smaller area -- digitised
-                # borders often overlap slightly. A larger overlap, a containment, or
-                # no overlap at all is dropped; the default `max_overlap=0.0` drops
-                # every overlap, leaving pure touch contiguity.
+                # borders often overlap slightly. An overlap above the tolerance or no
+                # overlap at all is dropped; the default `max_overlap=0.0` drops every
+                # overlap, leaving pure touch contiguity. (A containment overlaps by the
+                # whole smaller area, so it is dropped for any `max_overlap` below 1.0.)
                 if not geometry.touches(other):
                     # The default max_overlap=0.0 admits no overlap at all, so skip the
                     # GEOS overlay on that path: the tolerance test below can never pass
