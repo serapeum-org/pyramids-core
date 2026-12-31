@@ -921,23 +921,41 @@ def _settle_grids(
     if grid is not None:
         settled = [grid.in_cells(source) for source in sources]
     else:
-        resample_alg = resolve_resampling(resampling)
-        upright = [s for s in sources if not _is_rotated(s)]
-        like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
-        settled, turned = [], []
-        for index, (path, source) in enumerate(zip(src_paths, sources)):
-            subject = f"source {index + 1}/{len(src_paths)} {path!r}"
-            if _is_rotated(source):
-                source = _straightened(source, subject, resample_alg, n, like)
-                like = like or GeoTransform(*source.GetGeoTransform())
-            elif not GeoTransform(*source.GetGeoTransform()).is_north_up:
-                source = _turned_north_up(source, subject)
-                turned.append(index)
-            settled.append(source)
+        settled, turned = _each_north_up(sources, src_paths, resampling, n)
         if composited and turned and _SharedGrid.shared_by(settled) is None:
             for index in turned:
                 settled[index] = _in_memory(settled[index])
     return settled, grid
+
+
+def _each_north_up(
+    sources: list, src_paths: list[str], resampling: str, n: float | int | str
+) -> tuple[list, list[int]]:
+    """Straighten the rotated sources, and turn the south-up ones.
+
+    Args:
+        sources: See :func:`_settle_grids`, as for the other three.
+        src_paths: Their paths, for error messages.
+        resampling: The resampling method for a rotated source.
+        n: The caller's no-data override.
+
+    Returns:
+        tuple[list, list[int]]: The sources north-up, and the positions of the turned ones.
+    """
+    resample_alg = resolve_resampling(resampling)
+    upright = [s for s in sources if not _is_rotated(s)]
+    like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
+    settled, turned = [], []
+    for index, (path, source) in enumerate(zip(src_paths, sources)):
+        subject = f"source {index + 1}/{len(src_paths)} {path!r}"
+        if _is_rotated(source):
+            source = _straightened(source, subject, resample_alg, n, like)
+            like = like or GeoTransform(*source.GetGeoTransform())
+        elif not GeoTransform(*source.GetGeoTransform()).is_north_up:
+            source = _turned_north_up(source, subject)
+            turned.append(index)
+        settled.append(source)
+    return settled, turned
 
 
 def _source_bounds(
