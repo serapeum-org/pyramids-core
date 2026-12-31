@@ -46,6 +46,7 @@ from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
 )
 from pyramids.base._engine_path import resolve_operation
+from pyramids.base._errors import NoDataValueError
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._packing import (
     _is_identity_packing,
@@ -4331,6 +4332,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._crs_cache = None
         self.__dict__.pop("_cf_crs_cache", None)
         self._epsg_resolved = False
+
+    def _spread_no_data_value(self, value: Any) -> None:
+        """Declare a no-data value that was set on this container on each gridded variable.
+
+        Only the label changes, as on a raster (#2160).
+
+        Args:
+            value: The value, or `None` for none.
+
+        Raises:
+            NoDataValueError: A variable of integers cannot hold it. Then none is changed.
+        """
+        if not self._is_root_container:
+            return
+        group = cast("gdal.Group", self._working_group())
+        arrays = {
+            name: cast("gdal.MDArray", open_mdarray(group, name))
+            for name in self._spatial_variable_names(group)
+        }
+        for name, array in arrays.items():
+            kind = np.dtype(
+                gdal_to_numpy_dtype(array.GetDataType().GetNumericDataType())
+            )
+            if value is None or not np.issubdtype(kind, np.integer):
+                continue
+            limits = np.iinfo(kind)
+            if not (
+                float(value).is_integer() and limits.min <= float(value) <= limits.max
+            ):
+                raise NoDataValueError(
+                    f"{name!r} holds {kind.name} and cannot have the no-data value {value}."
+                )
+        for array in arrays.values():
+            if value is None:
+                array.DeleteNoDataValue()
+            else:
+                array.SetNoDataValueDouble(float(value))
+        self._invalidate_caches()
+        self._restore_stamped_grid()
 
     def _spread_crs(self) -> None:
         """Write the CRS that was just set on this container on each of its gridded variables.

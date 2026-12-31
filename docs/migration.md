@@ -1521,6 +1521,12 @@ raster, and most of their methods failed on it with an unclear error, or gave an
 - `sortby` leaves out a series along the dimension that it sorts, such as `expver`, with a warning, for it would no
   longer fit.
 
+**The no-data value of a store reaches its variables.** `nc.bands.change_no_data_value(new, old)` and
+`nc.no_data_value = value` changed nothing in the variables of a store, and gave no error
+([#2160](https://github.com/serapeum-org/pyramids-core/issues/2160)). The first now changes the label and the cells of
+every gridded variable, and the second the label only, as on a raster. A variable of integers that cannot hold the value
+is named in a `NoDataValueError`. What has no grid, such as a series, is left as it is.
+
 **A crop to a box keeps every cell that the box overlaps, as `Dataset.spatial.crop` does.** On a variable, a store and a
 `DatasetCollection`, `crop(bbox=...)` kept the cells whose centre lies in the box, so the same box gave fewer cells than
 on a raster ([#2159](https://github.com/serapeum-org/pyramids-core/issues/2159)). With cells of one degree and the box

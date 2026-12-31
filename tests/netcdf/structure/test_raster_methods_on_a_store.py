@@ -65,6 +65,9 @@ ON_EVERY_VARIABLE = {
     "analysis.fill_domain": lambda one: one.analysis.fill_domain(3.0),
     "analysis.fillna": lambda one: one.analysis.fillna(0.0),
     "analysis.round": lambda one: one.analysis.round(1),
+    "bands.change_no_data_value": lambda one: one.bands.change_no_data_value(
+        -1.0, -9999.0
+    ),
     "selection.sortby": lambda one: one.selection.sortby("time"),
 }
 #: Works on a store as the method of the store itself.
@@ -182,13 +185,21 @@ class TestOnEveryVariable:
         assert said["long_name"] == "Temperature"
 
 
-def test_a_replaced_no_data_value_is_not_named_any_more():
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda store: store.analysis.astype("float32", no_data_value=-1.0),
+        lambda store: store.bands.change_no_data_value(-1.0, -9999.0),
+    ],
+    ids=["astype", "change_no_data_value"],
+)
+def test_a_replaced_no_data_value_is_not_named_any_more(call):
     """`missing_value` would tell a reader to look for the one of before."""
     store = _store()
     store.variables.set(
         "u", store.get_variable("t"), attrs={"missing_value": -9999.0, "units": "K"}
     )
-    made = store.analysis.astype("float32", no_data_value=-1.0).get_variable("u")
+    made = call(store).get_variable("u")
     assert made.no_data_value[0] == -1.0
     assert "missing_value" not in made._variable_attrs
     assert made._variable_attrs["units"] == "K"

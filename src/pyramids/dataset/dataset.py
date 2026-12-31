@@ -3527,6 +3527,7 @@ class Dataset(RasterBase):
             - Use this method to change the `no_data_value` attribute to match the value that is stored in the cells.
             - To change the values of the cells, to the new no_data_value, use the
               `bands.change_no_data_value` method.
+            - On a whole NetCDF store a scalar goes to every gridded variable.
 
         See Also:
             - Dataset.bands.change_no_data_value: Change the No Data Value.
@@ -3553,6 +3554,17 @@ class Dataset(RasterBase):
         else:
             for i in range(self.band_count):
                 self.bands._change_no_data_value_attr(i, value)
+            self._spread_no_data_value(value)
+
+    def _spread_no_data_value(self, value: Any) -> None:
+        """Hand a no-data value that was just set on to what the dataset holds.
+
+        A raster has it on its bands, so there is nothing to do. `NetCDFBase` overrides it, for
+        the variables of a container have one each.
+
+        Args:
+            value: The value.
+        """
 
     @property
     def metadata(self):

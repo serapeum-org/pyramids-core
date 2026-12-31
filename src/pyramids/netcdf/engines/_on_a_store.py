@@ -287,6 +287,39 @@ class _StoreSpatial(_Spatial):
 class _StoreBands(_Bands):
     """`nc.bands` of a whole store, which has no bands: only its variables do."""
 
+    _ds: NetCDFBase
+
+    def change_no_data_value(
+        self,
+        new_value: Any,
+        old_value: Any | None = None,
+        inplace: bool = False,
+        *,
+        path: str | Path | None = None,
+    ) -> Dataset | None:
+        """Change the no-data value of every gridded variable, its label and its cells (#2160).
+
+        What has no grid is carried through as it is.
+
+        Args:
+            new_value: The new no-data value.
+            old_value: The value of the cells that are to become `new_value`. `None` (default)
+                takes the cells that are NaN.
+            inplace: Whether to change this store. `False` (default) returns a new one.
+            path: A file for the result.
+
+        Returns:
+            NetCDFBase: The changed store.
+        """
+        made = _on_every_variable(
+            self._ds,
+            "bands.change_no_data_value",
+            {"new_value": new_value, "old_value": old_value},
+            lambda var: _but_the_old_sentinel(var._variable_attrs),
+            stored=True,
+        )
+        return _returned(self._ds, made, inplace, path)
+
 
 @_needs_one_variable("cell", works=("rowcol", "xy"))
 class _StoreCell(_Cell):
