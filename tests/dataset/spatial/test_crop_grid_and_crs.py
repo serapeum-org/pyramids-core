@@ -138,14 +138,16 @@ class TestWholeCells:
         """GDAL turns the cells round, or makes them empty, when none fits in the box."""
         reference = GeoReference(geo=(0.0, 0.8, 0.6, 12.0, 0.6, -0.8), epsg=4326)
         raster = Dataset.from_array(VALUES, geo_ref=reference, no_data_value=-9999.0)
+        mask = _mask(box(*bounds))
         with pytest.raises(ValueError, match="no whole cell"):
-            raster.spatial.crop(_mask(box(*bounds)), touch=False)
+            raster.spatial.crop(mask, touch=False)
 
     @pytest.mark.parametrize("line", [[(2, 1), (2, 5)], [(1, 2), (5, 2)]])
     def test_a_line_is_refused_by_gdal(self, line):
         """It has no area, which is another mistake than a polygon that is too small."""
+        raster, mask = _raster(), _mask(LineString(line))
         with pytest.raises(RuntimeError, match="Cutline"):
-            _raster().spatial.crop(_mask(LineString(line)), touch=False)
+            raster.spatial.crop(mask, touch=False)
 
     @pytest.mark.parametrize("slack, columns", [(9e-4, 3), (1.1e-3, 1)])
     def test_an_edge_just_inside_a_grid_line_is_on_it(self, slack, columns):
