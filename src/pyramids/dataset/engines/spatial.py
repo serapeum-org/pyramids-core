@@ -183,8 +183,9 @@ class _Spatial(_Engine["Dataset"]):
     def set_crs(self, crs: str | None = None, epsg: int | None = None) -> None:
         """Set the Coordinate Reference System (CRS).
 
-        Assign the CRS of the raster in place, from either a WKT string (``crs``) or an EPSG
-        code (``epsg``). Exactly one of the two must be supplied.
+        Assign the CRS of the raster in place, from either a WKT string (`crs`) or an EPSG
+        code (`epsg`). Exactly one of the two must be supplied. On a NetCDF container every
+        gridded variable gets it, and so does all that is made from the container.
 
         Args:
             crs (str | None):
@@ -204,7 +205,7 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             ReadOnlyError: If the dataset is opened read-only.
             TypeError: If the dataset is backed by an ASCII driver, which cannot store a CRS.
-            ValueError: If neither ``crs`` nor ``epsg`` is provided.
+            ValueError: If neither `crs` nor `epsg` is provided.
         """
         # ASCII cannot store a CRS in any mode, so that TypeError takes precedence
         # over the read-only guard below.
@@ -239,6 +240,7 @@ class _Spatial(_Engine["Dataset"]):
         # cached borrowed value (ARC-26).
         # The inferred-CF cache exists on every Dataset; the container ones only
         # on NetCDFBase. All three derive from the projection just replaced.
+        self._ds._spread_crs()
         self._ds.__dict__.pop("_cf_crs_cache", None)
         if hasattr(self._ds, "_container_crs_cache"):
             self._ds._container_crs_cache = None

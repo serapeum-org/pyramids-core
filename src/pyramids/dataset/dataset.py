@@ -1827,6 +1827,13 @@ class Dataset(RasterBase):
             opts.get("percentile"),
         )
 
+    def _spread_crs(self) -> None:
+        """Hand a CRS that was just set on to what the dataset holds.
+
+        A raster has it on its bands, so there is nothing to do. `NetCDFBase` overrides it, for
+        the variables of a container have a CRS of their own.
+        """
+
     def _spend_packing(self) -> None:
         """Forget the packing once a compute has replaced the values with physical ones.
 

@@ -20,6 +20,7 @@ own GDAL plumbing (`_writable_root_group` / `_replace_raster` /
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -75,12 +76,13 @@ from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
     _apply_md_array_attrs,
     build_coordinate_attrs,
+    srs_from_wkt,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionInfo
-from pyramids.netcdf.utils import _make_room, is_cf_time_units
+from pyramids.netcdf.utils import _make_room, _read_attributes, is_cf_time_units
 
 logger = logging.getLogger(__name__)
 
@@ -1813,6 +1815,95 @@ def _write_grid_mapping(rg: Any, md_arr: Any, srse: Any) -> None:
     gm_params["grid_mapping_name"] = gm_name
     write_attributes_to_md_array(crs_arr, gm_params)
     write_attributes_to_md_array(md_arr, {"grid_mapping": gm_var_name})
+
+
+def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
+    """Give the gridded variables of a container one CRS, or take theirs away.
+
+    The arrays, the grid mapping they name and the axes of the map are then as in a container that
+    is made with that CRS.
+
+    Args:
+        nc: The container.
+        wkt: The CRS, or an empty string for none.
+    """
+    group = cast("gdal.Group", nc._working_group())
+    names = nc._spatial_variable_names(group) or [
+        # Its axes may have names that say nothing, and it can still be read as a raster.
+        name
+        for name in nc.variable_names
+        if nc._declares_raster_plane(name)
+    ]
+    srs = srs_from_wkt(wkt)
+    axes: dict[str, gdal.MDArray] = {}
+    linked: set[str] = set()
+    arrays = [cast("gdal.MDArray", open_mdarray(group, name)) for name in names]
+    for array in arrays:
+        attributes = _read_attributes(array)
+        if "grid_mapping" in attributes:
+            linked |= set(re.findall(r"[^\s:]+", str(attributes["grid_mapping"])))
+            array.DeleteAttribute("grid_mapping")
+        if srs is None:
+            array.SetSpatialRef(None)
+        else:
+            attach_srs(array, srs)
+        for dimension in array.GetDimensions()[-2:]:
+            labels = dimension.GetIndexingVariable()
+            if labels is not None:
+                axes[dimension.GetFullName()] = labels
+    for name in linked:
+        mapping = open_mdarray(group, name)
+        if mapping is not None and not mapping.GetDimensions():
+            group.DeleteMDArray(name)
+    if srs is not None:
+        _make_room(group, "spatial_ref")
+        for number, array in enumerate(arrays):
+            if number == 0:
+                _write_grid_mapping(group, array, srs)
+            else:
+                write_attributes_to_md_array(array, {"grid_mapping": "spatial_ref"})
+        for labels in axes.values():
+            _write_axis_of_crs(labels, bool(srs.IsGeographic()))
+    _forget_global_crs(nc)
+
+
+def _write_axis_of_crs(labels: gdal.MDArray, is_geographic: bool) -> None:
+    """Make the attributes of an axis of the map agree with a CRS.
+
+    Args:
+        labels: The coordinate of the axis.
+        is_geographic: Whether the CRS is in degrees.
+    """
+    wanted = build_coordinate_attrs(labels.GetName(), is_geographic)
+    said = {**_read_attributes(labels), "units": labels.GetUnit()}
+    said = {name: value for name, value in said.items() if value}
+    if said.get("standard_name", wanted.get("standard_name")) == wanted.get(
+        "standard_name"
+    ):
+        # What a file says of its axis is kept, such as `km`.
+        wanted = {name: value for name, value in wanted.items() if name not in said}
+    for name in set(wanted) & set(_read_attributes(labels)):
+        labels.DeleteAttribute(name)
+    if "units" in wanted and labels.GetUnit():
+        labels.SetUnit("")
+    write_attributes_to_md_array(labels, wanted)
+
+
+def _forget_global_crs(nc: NetCDFBase) -> None:
+    """Delete the CRS that pyramids keeps among the global attributes of some files.
+
+    `NetCDFBase._crs_from_global_attrs` reads it when the variables have none, so a CRS that is
+    replaced or cleared would come back from there.
+
+    Args:
+        nc: The container.
+    """
+    root = nc._root_group_ref()
+    attributes = {} if root is None else _read_attributes(root)
+    if "geotransform" in map(str.lower, attributes):
+        for name in attributes:
+            if name.lower() in ("crs_wkt", "epsg"):
+                root.DeleteAttribute(name)
 
 
 def _is_dask_array(obj: Any) -> bool:

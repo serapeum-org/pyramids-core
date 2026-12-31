@@ -4291,12 +4291,25 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # rather than naming `Dataset`, so an intermediate class that overrides
         # the setter is not skipped.
         super(NetCDFBase, type(self)).epsg.fset(self, value)  # type: ignore[attr-defined]
+        self._spread_crs()
         # Both derived caches are now stale: the borrowed container CRS, and the
         # memoised resolution flag that would otherwise pin the old answer.
         self._container_crs_cache = None
         self._crs_cache = None
         self.__dict__.pop("_cf_crs_cache", None)
         self._epsg_resolved = False
+
+    def _spread_crs(self) -> None:
+        """Write the CRS that was just set on this container on each of its gridded variables.
+
+        They have a CRS of their own, and all that is made from the container goes by theirs
+        (#2155). Without a CRS on the container they lose theirs as well.
+        """
+        if self._is_root_container:
+            _variables._write_crs_of_variables(self, self._raster.GetProjection())
+            self._invalidate_caches()
+            # The grid is the one from before.
+            self._restore_stamped_grid()
 
     def _get_epsg(self) -> int | None:
         """EPSG code, or ``None`` for a geostationary CRS.
