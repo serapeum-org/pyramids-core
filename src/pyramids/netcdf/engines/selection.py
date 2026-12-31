@@ -186,6 +186,7 @@ class _Selection(_Engine["NetCDFBase"]):
         *,
         bbox: Bbox | list[float] | None = None,
         epsg: Any = None,
+        all_touched: bool = False,
         chunks: Any = None,
         path: str | Path | None = None,
     ) -> NetCDFBase:
@@ -202,8 +203,12 @@ class _Selection(_Engine["NetCDFBase"]):
             mask: GeoDataFrame with polygon geometry, or a Dataset
                 to use as a spatial mask. Mutually exclusive with
                 `bbox`; exactly one of the two must be supplied.
-            touch: If True, include cells that touch the mask
-                boundary. Defaults to True.
+            touch: What `False` leaves out. A cell is kept when the polygon
+                holds its centre, and `False` also leaves out a cell that
+                sticks out of the bounding box of the polygon. To keep the
+                cells that the polygon only touches, pass
+                `all_touched=True`. A raster mask and a curvilinear grid take
+                no notice of it. Defaults to True.
             bbox (keyword-only): `(west, south, east, north)`
                 quadruple in the CRS named by `epsg`. Internally
                 wrapped in a one-row :class:`FeatureCollection` via
@@ -232,6 +237,10 @@ class _Selection(_Engine["NetCDFBase"]):
                 extra argument; pass it explicitly for a bbox in a
                 different CRS (the standard reprojection path handles
                 it).
+            all_touched (keyword-only): Keep every cell that the polygon or
+                the box touches, and not only those whose centre it holds. A
+                curvilinear grid gives the centres of its cells only, so it
+                refuses the keyword. Defaults to False.
             chunks (keyword-only): Lazy-read chunking for the
                 **curvilinear** crop path only — forwarded to
                 :meth:`NetCDFBase.read_array` so the cropped window is read through
@@ -263,7 +272,8 @@ class _Selection(_Engine["NetCDFBase"]):
         Raises:
             ValueError: Both `mask` and `bbox` were supplied, or
                 `chunks` was given on a root container or a rectilinear
-                crop.
+                crop. Also, `all_touched=True` was given with `touch=False`,
+                with a raster mask or on a curvilinear grid.
             TypeError: Neither `mask` nor `bbox` was supplied.
 
         Examples:
@@ -281,6 +291,24 @@ class _Selection(_Engine["NetCDFBase"]):
                 >>> cropped = nc.crop(bbox=(10.0, -50.0, 50.0, -20.0))
                 >>> sorted(cropped.variables) == sorted(nc.variables)
                 True
+
+                ```
+            - Keep every cell that a polygon touches. This one is smaller than a cell, and holds the
+              centre of none:
+                ```python
+                >>> import geopandas as gpd
+                >>> import numpy as np
+                >>> from shapely.geometry import box
+                >>> from pyramids.netcdf import GeoReference, NetCDF
+                >>> store = NetCDF.from_array(
+                ...     np.arange(16.0).reshape(4, 4),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+                ...     variable_name="depth",
+                ... )
+                >>> pond = gpd.GeoDataFrame(geometry=[box(1.1, 1.1, 1.3, 1.3)], crs=4326)
+                >>> cropped = store.crop(pond, all_touched=True)
+                >>> cropped.get_variable("depth").read_array().tolist()
+                [[9.0]]
 
                 ```
             - Mutual-exclusion guard:
@@ -309,8 +337,13 @@ class _Selection(_Engine["NetCDFBase"]):
         """
         nc = self._ds
         is_container = nc._is_root_container
+        if all_touched and not is_container and _curvilinear_coords_2d(nc) is not None:
+            raise ValueError(
+                "crop(all_touched=True) needs the edges of the cells, and a curvilinear grid "
+                "gives their centres only. Its crop goes by the centres."
+            )
         antimeridian = self._try_antimeridian(
-            bbox, mask, epsg, is_container, touch, chunks
+            bbox, mask, epsg, is_container, touch, chunks, all_touched
         )
         if antimeridian is not None:
             return cast("NetCDFBase", antimeridian._persist_to(path))
@@ -328,10 +361,14 @@ class _Selection(_Engine["NetCDFBase"]):
             # `path` streams every cropped variable straight to `path` slab-by-slab (bounded memory)
             # and returns a file-backed NetCDFBase; `path=None` keeps the in-memory fan-out.
             result = nc._apply_to_all_variables(
-                "crop", {"mask": mask, "touch": touch}, path=path
+                "crop",
+                {"mask": mask, "touch": touch, "all_touched": all_touched},
+                path=path,
             )
         else:
-            result = self._crop_one(mask, touch=touch, chunks=chunks)._persist_to(path)
+            result = self._crop_one(
+                mask, touch=touch, chunks=chunks, all_touched=all_touched
+            )._persist_to(path)
         return cast("NetCDFBase", result)
 
     def _try_antimeridian(
@@ -342,22 +379,24 @@ class _Selection(_Engine["NetCDFBase"]):
         is_container: bool,
         touch: bool,
         chunks: Any,
+        all_touched: bool,
     ) -> NetCDFBase | None:
         """Return an antimeridian crop when a geographic west>east bbox warrants it.
 
         Args:
-            bbox: The crop bbox, or ``None``.
-            mask: The crop mask, or ``None`` (antimeridian is bbox-only).
-            epsg: The bbox CRS override, or ``None`` (defaults to the dataset CRS).
-            is_container: Whether ``self`` is a root MDIM container.
+            bbox: The crop bbox, or `None`.
+            mask: The crop mask, or `None` (antimeridian is bbox-only).
+            epsg: The bbox CRS override, or `None` (defaults to the dataset CRS).
+            is_container: Whether `self` is a root MDIM container.
             touch: Forwarded to the per-half crop.
             chunks: Forwarded to the per-half crop.
+            all_touched: Forwarded to the per-half crop.
 
         Returns:
-            The cropped result when the bbox is a geographic ``west > east``
+            The cropped result when the bbox is a geographic `west > east`
             antimeridian request on a geographic dataset — a stitched variable
             strip, a masked curvilinear window, or a container with every variable
-            cropped — otherwise ``None``.
+            cropped — otherwise `None`.
         """
         result: NetCDFBase | None = None
         if bbox is not None and mask is None:
@@ -372,10 +411,12 @@ class _Selection(_Engine["NetCDFBase"]):
                 _require_antimeridian_seam(nc, bbox_tuple)
                 if is_container:
                     result = self._crop_antimeridian_container(
-                        bbox_tuple, crs, touch, chunks
+                        bbox_tuple, crs, touch, chunks, all_touched
                     )
                 else:
-                    result = self._crop_antimeridian(bbox_tuple, crs, touch, chunks)
+                    result = self._crop_antimeridian(
+                        bbox_tuple, crs, touch, chunks, all_touched
+                    )
         return result
 
     def _crop_antimeridian_container(
@@ -384,6 +425,7 @@ class _Selection(_Engine["NetCDFBase"]):
         crs: Any,
         touch: bool,
         chunks: Any,
+        all_touched: bool,
     ) -> NetCDFBase:
         """Fan an antimeridian bbox out across every variable of a root container.
 
@@ -395,26 +437,33 @@ class _Selection(_Engine["NetCDFBase"]):
         Note: as with any container fan-out, a *curvilinear* variable is rebuilt
         from its cropped result's affine (bbox) geotransform, so its 2-D lon/lat
         coordinates are dropped and it comes back rectilinear-approximated. Crop a
-        curvilinear variable directly (``get_variable(name).crop(...)``) to keep
+        curvilinear variable directly (`get_variable(name).crop(...)`) to keep
         its 2-D coordinates.
 
         Args:
-            bbox: ``(west, south, east, north)`` with ``west > east``.
+            bbox: `(west, south, east, north)` with `west > east`.
             crs: The bbox CRS, forwarded to every per-variable crop.
             touch: Forwarded to every per-variable crop.
-            chunks: Must be ``None`` — antimeridian crops are eager.
+            chunks: Must be `None` — antimeridian crops are eager.
+            all_touched: Forwarded to every per-variable crop.
 
         Returns:
             NetCDFBase: A new container with every gridded variable cropped.
 
         Raises:
-            ValueError: ``chunks`` was supplied.
+            ValueError: `chunks` was supplied.
         """
         _reject_antimeridian_chunks(chunks)
         return cast(
             "NetCDFBase",
             self._ds._apply_to_all_variables(
-                "crop", {"bbox": bbox, "epsg": crs, "touch": touch}
+                "crop",
+                {
+                    "bbox": bbox,
+                    "epsg": crs,
+                    "touch": touch,
+                    "all_touched": all_touched,
+                },
             ),
         )
 
@@ -424,30 +473,33 @@ class _Selection(_Engine["NetCDFBase"]):
         crs: Any,
         touch: bool,
         chunks: Any,
+        all_touched: bool,
     ) -> NetCDFBase:
-        """Crop a variable with a geographic ``west > east`` (antimeridian) bbox.
+        """Crop a variable with a geographic `west > east` (antimeridian) bbox.
 
         A curvilinear variable (2-D lon/lat coords) is masked on its coordinate
         arrays; a rectilinear one splits the bbox at the grid's longitude seam
-        (``180`` on a ``-180..180`` grid, ``360`` on a ``0..360`` grid), crops each
-        ``west < east`` half through the normal path, and concatenates the halves
+        (`180` on a `-180..180` grid, `360` on a `0..360` grid), crops each
+        `west < east` half through the normal path, and concatenates the halves
         along longitude into one contiguous variable whose coordinates continue past
         the seam. A half outside the variable's longitude extent is skipped, so a
         single-sided overlap returns just that half.
 
         Args:
-            bbox: ``(west, south, east, north)`` with ``west > east``.
+            bbox: `(west, south, east, north)` with `west > east`.
             crs: The bbox CRS.
             touch: Forwarded to the per-half crop / curvilinear mask.
-            chunks: Curvilinear-only lazy read; must be ``None`` on the rectilinear
+            chunks: Curvilinear-only lazy read; must be `None` on the rectilinear
                 path, whose merge is eager.
+            all_touched: Forwarded to the per-half crop. :meth:`crop` has refused it for a
+                curvilinear variable.
 
         Returns:
             NetCDFBase: The cropped strip (rectilinear) or masked window (curvilinear)
             spanning the seam.
 
         Raises:
-            ValueError: ``chunks`` was supplied on the rectilinear path, or the bbox
+            ValueError: `chunks` was supplied on the rectilinear path, or the bbox
                 does not overlap the variable's longitude extent.
         """
         curv = _curvilinear_coords_2d(self._ds)
@@ -458,7 +510,9 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _crop_seam_halves(
                 self._ds,
                 bbox,
-                lambda half: self.crop(bbox=half, epsg=crs, touch=touch),
+                lambda half: self.crop(
+                    bbox=half, epsg=crs, touch=touch, all_touched=all_touched
+                ),
                 self._merge_lon_halves,
             )
         return result
@@ -576,7 +630,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Curvilinear grids (2-D lon/lat coords, no single affine geotransform) can't be clipped by the
         affine cutline warp, so they mask on their 2-D coordinates; rectilinear grids use the affine
-        crop and re-wrap to preserve NetCDF metadata. ``chunks`` is valid only on the curvilinear path.
+        crop and re-wrap to preserve NetCDF metadata. `chunks` is valid only on the curvilinear path.
 
         The rectilinear path first offers the crop to :meth:`_mask_window_source`, which reads just
         the mask's window from the MDArray when it can prove that equivalent, and otherwise declines
@@ -588,7 +642,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Args:
             mask: The resolved polygon/raster mask to crop with.
-            touch: If True, include cells touching the mask boundary. Defaults to True.
+            touch: As :meth:`crop` takes it.
             chunks: Lazy-read chunking, valid only on the curvilinear path; see :meth:`crop`.
             all_touched: Keep every cell a polygon overlaps rather than those whose centre it
                 holds. No effect on a curvilinear grid.
@@ -597,7 +651,7 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase: The cropped variable subset.
 
         Raises:
-            ValueError: ``chunks`` was given for a rectilinear (affine) crop, which is eager.
+            ValueError: `chunks` was given for a rectilinear (affine) crop, which is eager.
         """
         nc = self._ds
         curv = _curvilinear_coords_2d(nc)
@@ -625,12 +679,9 @@ class _Selection(_Engine["NetCDFBase"]):
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
             # NetCDFBase.crop override reached via `super().crop(...)`, bypassing this engine.
-            if all_touched:
-                cropped = source.spatial._crop_with_polygon_warp(
-                    mask, touch=True, cutline_all_touched=True
-                )
-            else:
-                cropped = source.spatial.crop(mask=mask, touch=touch)
+            cropped = source.spatial.crop(
+                mask=mask, touch=touch, all_touched=all_touched
+            )
             result = nc._preserve_netcdf_metadata(cropped)
         return result
 

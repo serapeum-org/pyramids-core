@@ -1735,7 +1735,7 @@ pyramids nc vars crop-var [-h] --var VAR --mask MASK [--no-touch] [--overwrite] 
 |---|---|---|
 | `--var` | **required** | variable name |
 | `--mask` | **required** | polygon vector mask to crop to |
-| `--no-touch` | optional | exclude cells that only touch the mask boundary |
+| `--no-touch` | optional | leave out the cells that stick out of the bounding box of the mask |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc vars remove-var`

@@ -361,23 +361,23 @@ def _cmd_nc_set_var(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_crop_var(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc crop-var`` — crop one variable to a vector mask.
+    """Handle `pyramids nc crop-var` — crop one variable to a vector mask.
 
-    ``crop_variable`` crops the variable to the ``--mask`` polygons and stores the result
-    back on an in-memory copy of the container, which is written to ``output``; the source
-    is read read-only and left untouched. ``--no-touch`` excludes cells that only touch the
-    mask boundary.
+    `crop_variable` crops the variable to the `--mask` polygons and stores the result
+    back on an in-memory copy of the container, which is written to `output`; the source
+    is read read-only and left untouched. The cells whose centre is in the mask are kept, and
+    `--no-touch` leaves out those that stick out of its bounding box.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``mask``, ``no_touch``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `var`, `mask`, `no_touch`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: ``--var`` is not a valid variable, or the mask does not overlap the
-            variable (raised by ``crop_variable``).
+        ValueError: `--var` is not a valid variable, or the mask does not overlap the
+            variable (raised by `crop_variable`).
     """
     refuse_existing(args.output, args.overwrite)
     mask = FeatureCollection.read_file(args.mask)
@@ -587,7 +587,7 @@ def add_nc_vars_commands(
     nc_cpv.add_argument(
         "--no-touch",
         action="store_true",
-        help="exclude cells that only touch the mask boundary",
+        help="leave out the cells that stick out of the bounding box of the mask",
     )
     nc_cpv.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     nc_cpv.set_defaults(func=_cmd_nc_crop_var)
