@@ -85,15 +85,57 @@ class TestLayerAxisDetection:
     def test_a_named_non_temporal_two_d_variable_is_layered(self):
         assert _layered({"a": 4}).n_layer == 4
 
-    def test_a_variable_whose_time_dimension_is_last_has_no_layer_axis(self):
-        # Time in the element slot breaks the [time?, layer?, element] layout, so no axis can
-        # be claimed as the layer axis — reporting axis 0 would name the element axis.
+    def test_the_names_decide_between_as_many_layers_as_faces(self):
+        dataset = _layered({"a": 2})
+        dataset["a"].dimensions = ("mesh2d_nFaces", "mesh2d_nLayers")
+        picked = dataset.selection.isel_layer(0)["a"]
+        assert picked.dimensions == ("mesh2d_nFaces",)
+        assert picked.data.tolist() == [0.0, 2.0]
+
+    @pytest.mark.parametrize(
+        "steps, dimensions",
+        [
+            (3, ("mesh2d_nFaces", "time")),
+            (2, ("mesh2d_nFaces", "time")),
+            (3, ("time", "mesh2d_nFaces")),
+        ],
+    )
+    def test_the_faces_are_not_taken_for_layers(self, steps, dimensions):
+        """With time last, with as many steps as faces, and with names that contradict the sizes."""
         dataset = MeshDataset.from_arrays(
             node_x=NODE_X,
             node_y=NODE_Y,
             face_node_connectivity=TRIANGLES,
-            data={"v": np.zeros((2, 3))},
+            data={"v": np.zeros((2, steps))},
             data_locations={"v": "face"},
         )
-        dataset["v"].dimensions = ("mesh2d_nFaces", "time")
+        dataset["v"].dimensions = dimensions
         assert dataset.n_layer is None
+
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("time", "mesh2d_nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "mesh2d_nLayers"),
+            ("mesh2d_nFaces", "mesh2d_nLayers", "time"),
+        ],
+    )
+    def test_the_layer_axis_is_found_wherever_the_faces_sit(self, dimensions):
+        """D-Flow FM writes `(time, face, layer)`, and `isel_layer` took a face for a layer (#2146)."""
+        order = ("time", "mesh2d_nLayers", "mesh2d_nFaces")
+        values = np.arange(24.0).reshape(4, 3, 2)  # 4 steps, 3 layers, 2 faces
+        dataset = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=TRIANGLES,
+            data={"a": values.transpose([order.index(name) for name in dimensions])},
+            data_locations={"a": "face"},
+        )
+        dataset["a"].dimensions = dimensions
+
+        picked = dataset.selection.isel_layer(1)["a"]
+
+        assert dataset.n_layer == 3
+        assert picked.dimensions == tuple(d for d in dimensions if d != order[1])
+        expected = values[:, 1] if dimensions[0] == "time" else values[:, 1].T
+        np.testing.assert_array_equal(picked.data, expected)

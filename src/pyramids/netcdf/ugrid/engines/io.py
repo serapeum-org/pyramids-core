@@ -420,9 +420,28 @@ class _MeshIO(_MeshEngine):
             pyramids Dataset with the interpolated data.
 
         Raises:
-            KeyError: No variable is named ``variable_name``.
+            KeyError: No variable is named `variable_name`.
             ValueError: The variable exists but holds no data (nothing was loaded and it
-                carries no lazy loader), so there is nothing to interpolate.
+                carries no lazy loader), so there is nothing to interpolate. Or it has layers:
+                select one first, with `selection.isel_layer`.
+
+        Examples:
+            - One layer of a variable that has two:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2, 3]]),
+                ...     data={"salinity": np.array([[30.0], [35.0]])},
+                ... )
+                >>> mesh["salinity"].dimensions = ("nLayers", "mesh2d_nFaces")
+                >>> bottom = mesh.selection.isel_layer(1)
+                >>> bottom.io.to_dataset("salinity", cell_size=0.5).io.read_array().tolist()
+                [[35.0, 35.0], [35.0, 35.0]]
+
+                ```
         """
         return self._ds._to_dataset_impl(
             variable_name,
@@ -589,7 +608,8 @@ class _MeshIO(_MeshEngine):
 
         Args:
             reference: The raster whose grid to match (a pyramids `Dataset` / `NetCDFBase`).
-            variable_name: The variable to interpolate, or `None` for the only one.
+            variable_name: The variable to interpolate, or `None` for the only one. The first step
+                of a variable with time steps is taken.
             method: `"nearest"`, `"linear"` or `"idw"`. Defaults to `"nearest"`.
             nodata: The value for cells the mesh does not cover.
             max_distance: How far a `"nearest"` / `"idw"` sample may reach. `None` uses
@@ -600,7 +620,8 @@ class _MeshIO(_MeshEngine):
 
         Raises:
             ValueError: An unknown `method`, or the mesh declares a CRS while `reference`
-                declares none to reproject into.
+                declares none to reproject into. Or the variable has layers: select one first, with
+                `selection.isel_layer`.
         """
         # Rasterising samples the face field onto a grid; a 1D mesh has no faces (#1652).
         mesh = self._ds._require_mesh2d(
@@ -609,7 +630,7 @@ class _MeshIO(_MeshEngine):
         var = self._ds._facade_variable("rasterize_like", variable_name)
         return _regrid.rasterize_like(
             mesh,
-            self._ds._gap_free(var),
+            self._ds._values_to_rasterise(var, "rasterize_like"),
             reference,
             location=var.location,
             method=method,

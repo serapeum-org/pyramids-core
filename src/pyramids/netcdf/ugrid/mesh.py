@@ -994,21 +994,23 @@ class Mesh2d(MeshBase):
             ValueError: If required node coordinate arrays cannot be read.
         """
         node_x, node_y, crs = cls._read_nodes(rg, topo_info)
+        face_dim = topo_info.element_dimensions.get("face")
+        edge_dim = topo_info.element_dimensions.get("edge")
 
         face_node_conn = cls._read_connectivity(
-            rg, topo_info.face_node_var, "face_node_connectivity"
+            rg, topo_info.face_node_var, "face_node_connectivity", face_dim
         )
         edge_node_conn = cls._read_connectivity(
-            rg, topo_info.edge_node_var, "edge_node_connectivity"
+            rg, topo_info.edge_node_var, "edge_node_connectivity", edge_dim
         )
         face_edge_conn = cls._read_connectivity(
-            rg, topo_info.face_edge_var, "face_edge_connectivity"
+            rg, topo_info.face_edge_var, "face_edge_connectivity", face_dim
         )
         face_face_conn = cls._read_connectivity(
-            rg, topo_info.face_face_var, "face_face_connectivity"
+            rg, topo_info.face_face_var, "face_face_connectivity", face_dim
         )
         edge_face_conn = cls._read_connectivity(
-            rg, topo_info.edge_face_var, "edge_face_connectivity"
+            rg, topo_info.edge_face_var, "edge_face_connectivity", edge_dim
         )
 
         face_x = cls._read_coord_array(rg, topo_info.face_x_var)
