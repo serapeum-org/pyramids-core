@@ -8953,7 +8953,7 @@ ds.shape, ds.epsg, (len(polys), polys.epsg)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[3]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7efecaae3770&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fdf14803770&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9069,7 +9069,7 @@ clipped.shape, clipped.epsg</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[5]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7efec27fac10&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fdf0c316d50&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9189,7 +9189,7 @@ inner.shape</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7efec25bb4d0&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fdf0c0f3610&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9263,8 +9263,8 @@ mask.shape, valid, 'valid of', mask.size</div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="notes">Notes<a class="anchor-link" href="#notes">¶</a></h2><ul>
-<li><code>crop</code> accepts a <code>FeatureCollection</code> or a GeoDataFrame as the mask; pass <code>touch=False</code> to
-keep only cells whose centre falls inside the geometry.</li>
+<li><code>crop</code> accepts a <code>FeatureCollection</code> or a GeoDataFrame as the mask. It keeps the cells whose
+centre falls inside the geometry; pass <code>all_touched=True</code> to keep every cell that it touches.</li>
 <li>See also: <a href="reproject-resample-align.ipynb">Reproject / resample / align</a>,
 <a href="zonal-statistics.ipynb">Zonal statistics</a>.</li>
 </ul>

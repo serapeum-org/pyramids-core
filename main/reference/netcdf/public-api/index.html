@@ -8827,6 +8827,9 @@ A variable with no raster plane is the exception — see each member's docstring
 </tr>
 </tbody>
 </table>
+<p><code>crop()</code> keeps the cells whose centre the polygon or the box holds. <code>crop(..., all_touched=True)</code> keeps every cell that
+it touches (<a href="../../dataset/spatial/#which-cells-a-polygon-keeps">more</a>). A curvilinear grid gives the centres of its
+cells only, and refuses the keyword.</p>
 <h2 id="editing-variables-in-place"><a class="toclink" href="#editing-variables-in-place">Editing variables in place</a><a class="headerlink" href="#editing-variables-in-place" title="Permanent link">#</a></h2>
 <p>Adding, replacing, removing and renaming a variable go through the <code>variables</code> mapping.</p>
 <table>
