@@ -602,27 +602,48 @@ def _footprint(source: gdal.Dataset) -> gdal.Dataset:
     return blank
 
 
-def _composited(ordered: Sequence[gdal.Dataset]) -> list[gdal.Dataset]:
-    """The sources that :func:`gdal.BuildVRT` uses, so that the others do not name its bands.
+def _refuse_misfits(ordered: Sequence[gdal.Dataset], paths: Sequence[str]) -> None:
+    """Raise when :func:`gdal.BuildVRT` would leave a source out of the mosaic.
 
-    It skips a source that is south-up, and one whose bands differ from those of the first
-    in number, type, colour, scale or offset. It also skips a palette of another length,
-    which is not looked for here.
+    It skips a source whose bands differ from those of the first one, in type or packing for
+    example, and only logs a warning. The mosaic would be smaller, or have a hole.
+
+    Args:
+        ordered: The sources, in the order in which it gets them.
+        paths: Their paths, in the same order.
+
+    Raises:
+        RuntimeError: It would skip a source. The message names each one, with its reason.
     """
-    north_up = [source for source in ordered if source.GetGeoTransform()[5] < 0]
-    layouts = [
-        [
-            (
-                band.DataType,
-                band.GetColorInterpretation(),
-                band.GetScale() or 1.0,
-                band.GetOffset() or 0.0,
+    reasons = [_why_skipped(ordered[0], source) for source in ordered[1:]]
+    misfits = [f"{path!r} ({why})" for path, why in zip(paths[1:], reasons) if why]
+    if misfits:
+        raise RuntimeError(
+            redact_credentials(
+                f"the mosaic leaves out {len(misfits)} of {len(ordered)} sources: "
+                f"{', '.join(misfits)}. method='first' and method='last' need the same bands "
+                "in every source: their number, data type, colours, scale and offset. The "
+                "other methods need the same number only."
             )
-            for band in _bands(source)
-        ]
-        for source in north_up
-    ]
-    return [src for src, layout in zip(north_up, layouts) if layout == layouts[0]]
+        )
+
+
+def _why_skipped(first: gdal.Dataset, source: gdal.Dataset) -> str:
+    """Why :func:`gdal.BuildVRT` skips `source` in a mosaic with `first`; empty if it does not.
+
+    Its log is the only place that says so. The sources of the mosaic it returns cannot be
+    listed: GDAL crashes on that when one of them is an in-memory warp.
+    """
+    logged: list[str] = []
+    gdal.PushErrorHandler(lambda _level, _code, text: logged.append(text))
+    try:
+        # A failure is left to the real build, which says what it was doing.
+        with contextlib.suppress(RuntimeError):
+            gdal.BuildVRT("", [first, source])
+    finally:
+        gdal.PopErrorHandler()
+    skipped = [text.split(". Skipping")[0] for text in logged if "Skipping" in text]
+    return "; ".join(skipped)
 
 
 _CORNERS_DOMAIN = "PYRAMIDS_MERGE"
@@ -828,13 +849,45 @@ def _straightened(
     )
 
 
-def _settle_rotation(
+def _turned_north_up(
+    source: gdal.Dataset, subject: str, n: float | int | str
+) -> gdal.Dataset:
+    """A source with its rows from north to south and its columns from west to east.
+
+    :func:`gdal.BuildVRT` takes no other. The cells keep their size and their place, so each
+    is copied and none is resampled. GDAL warps in floating point, though, so an integer
+    beyond 2**53 is rounded, as it is in a source that is reprojected.
+
+    Args:
+        source: A source that runs along the map axes, but the other way: south-up mostly.
+        subject: What to call the source in an error.
+        n: The caller's no-data override, which replaces what the source declares.
+
+    Returns:
+        gdal.Dataset: An in-memory warped VRT.
+
+    Raises:
+        RuntimeError: GDAL failed to warp the source.
+    """
+    return _warped(
+        source,
+        subject,
+        "turning the source north-up",
+        n,
+        dstSRS=source.GetProjection(),
+        outputBounds=_source_bounds(source),
+        width=source.RasterXSize,
+        height=source.RasterYSize,
+    )
+
+
+def _settle_grids(
     sources: list,
     src_paths: list[str],
     resampling: str,
     n: float | int | str,
 ) -> tuple[list, _SharedGrid | None]:
-    """Turn rotated sources into ones the compositor can place.
+    """Turn rotated and south-up sources into ones the compositor can place.
 
     Args:
         sources: Open sources in one CRS.
@@ -845,28 +898,30 @@ def _settle_rotation(
 
     Returns:
         tuple[list, _SharedGrid | None]: The sources to merge, and the shared grid to
-        put the result back on. `sources` itself and `None` when nothing is rotated.
-        When every source lies on one grid they come back placed by cell on it, which
-        includes north-up tiles that carry a rotation of rounding noise.
-        Otherwise the rotated ones come back north-up, lined up with the first source
-        that already was, and there is no grid to go back to.
+        put the result back on. The sources as they are and `None` when all are north-up.
+        When a source is rotated and all lie on one grid, they come back placed by cell on
+        it, which includes north-up tiles that carry a rotation of rounding noise.
+        Otherwise there is no grid to go back to. The rotated ones come back north-up,
+        lined up with the first source that is not rotated, and the south-up ones turned.
     """
     settled, grid = sources, None
     if any(_is_rotated(source) for source in sources):
         grid = _SharedGrid.shared_by(sources)
-        if grid is not None:
-            settled = [grid.in_cells(source) for source in sources]
-        else:
-            resample_alg = resolve_resampling(resampling)
-            upright = [s for s in sources if not _is_rotated(s)]
-            like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
-            settled = []
-            for index, (path, source) in enumerate(zip(src_paths, sources)):
-                if _is_rotated(source):
-                    subject = f"source {index + 1}/{len(src_paths)} {path!r}"
-                    source = _straightened(source, subject, resample_alg, n, like)
-                    like = like or GeoTransform(*source.GetGeoTransform())
-                settled.append(source)
+    if grid is not None:
+        settled = [grid.in_cells(source) for source in sources]
+    else:
+        resample_alg = resolve_resampling(resampling)
+        upright = [s for s in sources if not _is_rotated(s)]
+        like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
+        settled = []
+        for index, (path, source) in enumerate(zip(src_paths, sources)):
+            subject = f"source {index + 1}/{len(src_paths)} {path!r}"
+            if _is_rotated(source):
+                source = _straightened(source, subject, resample_alg, n, like)
+                like = like or GeoTransform(*source.GetGeoTransform())
+            elif not GeoTransform(*source.GetGeoTransform()).is_north_up:
+                source = _turned_north_up(source, subject, n)
+            settled.append(source)
     return settled, grid
 
 
@@ -1854,6 +1909,9 @@ def merge_rasters(
     the first source that is north-up already. The corners that resampling or
     reprojecting a source leaves empty are gaps, like the pixels no source covers.
 
+    South-up sources, which store their southernmost row first, are accepted too. Each is
+    turned north-up, without resampling, and so is the mosaic.
+
     `"median"` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip
     reduction cannot do, and asking for it raises :class:`NotImplementedError`
@@ -1902,12 +1960,7 @@ def merge_rasters(
             them with.
 
             The value is read from each source's **band 1**, and one marker is
-            stamped on every band of the output. It is read from *every* source,
-            including one `BuildVRT` goes on to drop for a band type that
-            disagrees with the first's -- so on such a mosaic a source that
-            contributes no pixel can still decide the marker, or raise the
-            disagreement warning. That is a symptom of the drop, which GDAL
-            reports separately, rather than of the inheritance. A multi-band merge therefore
+            stamped on every band of the output. A multi-band merge therefore
             keeps band 1's answer throughout: where band 1 declares nothing and
             band 2 declares a marker, nothing is inherited, and where the bands
             declare different markers, band 1's is stamped over band 2's. For a
@@ -2106,9 +2159,9 @@ def merge_rasters(
         `BuildVRT` + `Translate` — specifically that of the first source **in
         z-order**, which for `method="first"` is the *last* one you passed,
         since the list is reversed so that it wins. That is the source
-        `BuildVRT` takes its band type from; one whose band type disagrees is
-        skipped entirely, with a GDAL warning naming it, so the output then
-        covers the remaining sources' extent rather than the union. The
+        `BuildVRT` takes its band type from. A source with other bands raises,
+        because `BuildVRT` would leave it out of the mosaic: the number of the
+        bands, their data type, colours, scale and offset have to agree. The
         reduction methods (`"min"`/`"max"`/`"sum"`/`"count"`/`"mean"`)
         align every source onto
         the union grid with `gdal.Warp` (nearest resampling — exact for
@@ -2152,7 +2205,9 @@ def merge_rasters(
         RuntimeError: GDAL failed to open a source, reproject it, or build the
             source mosaic. When a source is at fault the message names it and
             its position in `src`, and chains GDAL's own error; any credential
-            in a signed URL is redacted.
+            in a signed URL is redacted. Also, a source of `method="first"` or
+            `method="last"` has other bands than the first one, so that it would
+            be missing from the mosaic. The message names it, with the reason.
         DriverNotExistError: `dst` has no extension, or one the driver catalog
             does not know.
         FileFormatNotSupportedError: `dst`'s extension maps to a
@@ -2355,13 +2410,14 @@ def merge_rasters(
         requested = _requested_no_data(no_data_value)
         _validated_init(init)
         sources, opened = _prepare_sources(src_paths, dst_crs, resampling, n)
-        sources, grid = _settle_rotation(sources, src_paths, resampling, n)
+        sources, grid = _settle_grids(sources, src_paths, resampling, n)
         if grid is not None and bbox is not None:
             bbox, bbox_crs = grid.bbox_in_cells(bbox, bbox_crs), None
         # z-order: "last" keeps natural order (last source wins); "first"
         # reverses so the original first source is placed last in the VRT and
         # therefore wins.
-        ordered = list(reversed(sources)) if method == "first" else sources
+        step = -1 if method == "first" else 1
+        ordered, ordered_paths = sources[::step], src_paths[::step]
         no_data = _settled_no_data(
             method, ordered, opened, src_paths, requested, init, n, bbox, bbox_crs
         )
@@ -2374,7 +2430,9 @@ def merge_rasters(
             ]
             _merge_reduce(labelled, str(dst), method, no_data, bbox, bbox_crs, grid)
         else:
-            _write_z_order(ordered, src_paths, str(dst), no_data, bbox, bbox_crs, grid)
+            _write_z_order(
+                ordered, ordered_paths, str(dst), no_data, bbox, bbox_crs, grid
+            )
 
 
 def _write_z_order(
@@ -2390,7 +2448,7 @@ def _write_z_order(
 
     Args:
         ordered: The sources, the one that wins an overlap last.
-        src_paths: The source paths, for the error message on a failed build.
+        src_paths: Their paths, in the same order, for the error messages.
         dst: Output raster path.
         no_data: What the output declares, what its uncovered pixels hold, and what is
             skipped in the sources.
@@ -2400,9 +2458,10 @@ def _write_z_order(
             output back on the map; `None` when they are in map coordinates.
 
     Raises:
-        RuntimeError: GDAL failed to build or write the mosaic.
+        RuntimeError: GDAL failed to build or write the mosaic, or left a source out of it.
         ValueError: `bbox` selects nothing of the mosaic.
     """
+    _refuse_misfits(ordered, src_paths)
     vrt_opts = gdal.BuildVRTOptions(
         srcNodata=no_data.ignored,
         VRTNodata=no_data.fill,
@@ -2414,7 +2473,7 @@ def _write_z_order(
         subject=f"sources {src_paths!r}",
         hint=_READABLE_RASTERS_HINT,
     )
-    _carry_band_info(vrt_ds, _composited(ordered))
+    _carry_band_info(vrt_ds, ordered)
     proj_win = src_win = None
     if bbox is not None:
         # Resolve the window here, in the mosaic's own CRS, and hand Translate a

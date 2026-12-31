@@ -245,6 +245,14 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**`merge_rasters` leaves no source out.** A raster that stores its southernmost row first (south-up) used to be left out
+of the mosaic, with only a GDAL warning, or to raise when it was alone. It is merged now, and the mosaic is north-up.
+`method="first"` and `method="last"` also left out a source whose bands differ from those of the others in number, data
+type, colours, scale or offset. That raises a `RuntimeError` now, which names the source and the reason. Give such
+sources the same bands first, for example with `analysis.astype`, or use a method that combines the values, such as
+`"mean"`, which needs the same number of bands only. Check a mosaic that was built from such a mix: it was missing data
+([#2151](https://github.com/serapeum-org/pyramids-core/issues/2151)).
+
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
 ([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).

@@ -3354,13 +3354,9 @@ class TestBboxGridGeometry:
             Ordering the row offsets by value, rather than assuming north-up, is what
             stops a south-up grid raising a spurious "does not overlap".
 
-            This pins `_restrict_grid` on its own terms and is NOT evidence that
-            pyramids merges south-up rasters. The case cannot be reached end-to-end:
-            the union grid always comes from `gdal.BuildVRT`, which skips south-up
-            sources outright ("does not support positive NS resolution"), and
-            `_merge_reduce`'s strip loop would hand `gdal.Warp` an `outputBounds` with
-            `minY > maxY` if one ever did arrive. The ordering stays as defensive code
-            so the helper remains correct in isolation.
+            This pins `_restrict_grid` on its own terms. A merge does not get here with
+            such a grid: a south-up source is turned north-up first, so the union grid is
+            north-up too. The ordering keeps the helper correct in isolation.
         """
         gt, x_size, y_size = merge_mod._restrict_grid(
             (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), 6, 4, "", (1.0, 1.0, 4.0, 3.0), None
@@ -4282,6 +4278,207 @@ class TestReprojectedCorners:
         assert found["std"] == pytest.approx(cells.std())
 
 
+def _drop_no_data(raster):
+    """Let the bands of an open raster declare no no-data value."""
+    for index in range(1, raster.RasterCount + 1):
+        raster.GetRasterBand(index).DeleteNoDataValue()
+
+
+class TestSouthUpSources:
+    """`merge_rasters` on rasters that store their southernmost row first (#2151)."""
+
+    @staticmethod
+    def _tile(folder, name, left, cells, cell=(1.0, 1.0), south_up=False, change=None):
+        """Write `cells`, given north row first, as a tile whose south-west corner is `(left, 0)`."""
+        width, height = cell
+        top = height * cells.shape[-2]
+        grid = (left, width, 0.0, top, 0.0, -height)
+        if south_up:
+            grid, cells = (left, width, 0.0, 0.0, 0.0, height), cells[..., ::-1, :]
+        path = write_raster(folder / name, np.ascontiguousarray(cells), (left, top))
+        raster = gdal.Open(path, gdal.GA_Update)
+        raster.SetGeoTransform(grid)
+        if change is not None:
+            change(raster)
+        raster = None
+        return path
+
+    def _merged(
+        self, folder, south_up, others=(), method="last", cells=None, **options
+    ):
+        """Merge one tile, stored either way round, with `others`; give back the raster."""
+        cells = np.arange(12, dtype="float32").reshape(3, 4) if cells is None else cells
+        merge_options = options.pop("merge", {})
+        tile = self._tile(folder, "tile.tif", 0.0, cells, south_up=south_up, **options)
+        out = str(folder / f"out_{len(list(folder.iterdir()))}.tif")
+        merge_rasters([tile, *others], out, method=method, **merge_options)
+        return Dataset.read_file(out)
+
+    def _assert_alike(self, one, other):
+        """Two rasters have one grid, one no-data value and the same cells."""
+        assert one.geotransform == pytest.approx(other.geotransform)
+        assert one.no_data_value == pytest.approx(other.no_data_value, nan_ok=True)
+        assert one.dtype == other.dtype
+        found, expected = (r.io.read_array(masked=True) for r in (one, other))
+        np.testing.assert_array_equal(found.mask, expected.mask)
+        np.testing.assert_array_equal(found.filled(0), expected.filled(0))
+
+    @pytest.mark.parametrize("method", merge_mod._MERGE_METHODS)
+    @pytest.mark.parametrize("order", [1, -1], ids=["first", "last"])
+    def test_it_is_merged_with_a_north_up_neighbour(self, tmp_path, method, order):
+        """The western half was missing from the mosaic, and nothing raised."""
+        cells = np.arange(12, dtype="float32").reshape(3, 4)
+        east = self._tile(tmp_path, "east.tif", 4.0, cells + 100)
+        found = []
+        for south_up in (True, False):
+            tile = self._tile(tmp_path, "tile.tif", 0.0, cells, south_up=south_up)
+            out = str(tmp_path / f"out_{south_up}.tif")
+            merge_rasters([tile, east][::order], out, method=method)
+            found.append(Dataset.read_file(out))
+        assert found[0].shape == (1, 3, 8)
+        self._assert_alike(*found)
+
+    @pytest.mark.parametrize("method", ["last", "mean"])
+    def test_it_is_merged_alone(self, tmp_path, method):
+        """This raised a `RuntimeError`. The mosaic is north-up."""
+        merged = self._merged(tmp_path, True, method=method)
+        assert merged.geotransform == (0.0, 1.0, 0.0, 3.0, 0.0, -1.0)
+        assert merged.io.read_array().tolist() == [
+            [0, 1, 2, 3],
+            [4, 5, 6, 7],
+            [8, 9, 10, 11],
+        ]
+
+    @pytest.mark.parametrize("method", ["last", "mean"])
+    @pytest.mark.parametrize(
+        "kind, change",
+        [
+            ("float32", lambda raster: raster.GetRasterBand(1).SetNoDataValue(5)),
+            ("uint8", _drop_no_data),
+            ("int16", lambda raster: raster.GetRasterBand(1).SetScale(0.1)),
+            ("uint8", lambda raster: raster.GetRasterBand(1).SetColorInterpretation(3)),
+            ("float64", lambda raster: raster.GetRasterBand(1).SetDescription("B04")),
+        ],
+        ids=["no-data", "every value used", "packed", "colour", "name"],
+    )
+    def test_what_the_file_declares_is_kept(self, tmp_path, method, kind, change):
+        """Turning a raster over adds no gap, and loses no declaration."""
+        cells = np.arange(256).reshape(16, 16).astype(kind)
+        found = [
+            self._merged(tmp_path, south_up, method=method, cells=cells, change=change)
+            for south_up in (True, False)
+        ]
+        self._assert_alike(*found)
+        bands = [raster.raster.GetRasterBand(1) for raster in found]
+        for read in ("GetScale", "GetColorInterpretation", "GetDescription"):
+            assert getattr(bands[0], read)() == getattr(bands[1], read)()
+
+    @pytest.mark.parametrize("method", ["last", "max"])
+    @pytest.mark.parametrize("resampling", ["nearest neighbor", "bilinear"])
+    def test_no_cell_is_resampled(self, tmp_path, method, resampling):
+        """Not on cells that are not square, nor beside a tile on another grid."""
+        cells = np.random.default_rng(0).normal(size=(7, 5)).astype("float64")
+        other = self._tile(tmp_path, "b.tif", 2.13, cells[:4, :3], cell=(0.7, 0.4))
+        for others in ((), (other,)):
+            found = [
+                self._merged(
+                    tmp_path,
+                    south_up,
+                    others,
+                    method,
+                    cells,
+                    cell=(1 / 3, 0.1),
+                    merge={"resampling": resampling},
+                )
+                for south_up in (True, False)
+            ]
+            self._assert_alike(*found)
+
+    @pytest.mark.parametrize("method", ["last", "min"])
+    def test_a_window_takes_the_same_cells(self, tmp_path, method):
+        """`bbox` is in map coordinates, whichever row comes first in the file."""
+        options = {"method": method, "merge": {"bbox": (1.0, 0.0, 3.0, 2.0)}}
+        found = [
+            self._merged(tmp_path, south_up, **options) for south_up in (True, False)
+        ]
+        assert found[0].io.read_array().tolist() == [[5, 6], [9, 10]]
+        self._assert_alike(*found)
+
+    def test_it_is_merged_with_a_rotated_neighbour(self, tmp_path):
+        """The rotated one is lined up with it, and it stays in the mosaic."""
+        cells = np.full((4, 4), 7, "float32")
+        turn = lambda raster: raster.SetGeoTransform((5.0, 0.8, 0.6, 2.0, 0.6, -0.8))
+        rotated = self._tile(tmp_path, "b.tif", 5.0, cells + 1, change=turn)
+        found = [
+            self._merged(tmp_path, up, (rotated,), cells=cells) for up in (True, False)
+        ]
+        assert (found[0].io.read_array() == 7).sum() == 16
+        self._assert_alike(*found)
+
+    def test_a_collection_merges_it(self, tmp_path):
+        """`DatasetCollection.merge` passes its files to the same code."""
+        cells = np.arange(12, dtype="float32").reshape(3, 4)
+        tiles = [
+            self._tile(tmp_path, "a.tif", 0.0, cells, south_up=True),
+            self._tile(tmp_path, "b.tif", 4.0, cells, south_up=True),
+        ]
+        out = str(tmp_path / "out.tif")
+        DatasetCollection.from_files(tiles).merge(out)
+        merged = Dataset.read_file(out).io.read_array()
+        assert merged.tolist() == np.hstack([cells, cells]).tolist()
+
+
+class TestSourcesThatDoNotFit:
+    """A z-order merge refuses the sources that GDAL would leave out of the mosaic (#2151)."""
+
+    @pytest.mark.filterwarnings("ignore:.*does not support heterogeneous")
+    @pytest.mark.parametrize("method, order", [("last", 1), ("last", -1), ("first", 1)])
+    @pytest.mark.parametrize(
+        "kind, bands, change, reason",
+        [
+            ("float32", 1, lambda band: None, "band data type"),
+            ("int16", 2, lambda band: None, "band numbers"),
+            ("int16", 1, lambda band: band.SetColorInterpretation(3), "color interp"),
+            ("int16", 1, lambda band: band.SetScale(0.1), "band scale"),
+            ("int16", 1, lambda band: band.SetOffset(5.0), "band offset"),
+        ],
+        ids=["type", "bands", "colour", "scale", "offset"],
+    )
+    def test_the_error_names_the_source_and_the_reason(
+        self, tmp_path, kind, bands, change, reason, method, order
+    ):
+        """The mosaic came back smaller, and only GDAL's log said so."""
+        write_raster(tmp_path / "a.tif", np.ones((1, 4, 4), "int16"), (0, 4))
+        write_raster(tmp_path / "b.tif", np.ones((bands, 4, 4), kind), (4, 4))
+        raster = gdal.Open(str(tmp_path / "b.tif"), gdal.GA_Update)
+        change(raster.GetRasterBand(1))
+        raster = None
+        paths = [str(tmp_path / name) for name in ("a.tif", "b.tif")][::order]
+        out = tmp_path / "out.tif"
+        with pytest.raises(RuntimeError, match="leaves out 1 of 2 sources") as caught:
+            merge_rasters(paths, str(out), method=method)
+        left_out = paths[0] if method == "first" else paths[1]
+        message = str(caught.value)
+        assert repr(left_out) in message and reason in message
+        assert not out.exists()
+
+    @pytest.mark.filterwarnings("ignore:.*does not support heterogeneous")
+    def test_a_credential_is_not_shown(self, tmp_path, monkeypatch):
+        """The path of a source can be a signed URL."""
+        good = write_raster(tmp_path / "a.tif", np.ones((4, 4), "int16"), (0, 4))
+        bad = write_raster(tmp_path / "b.tif", np.ones((4, 4), "float32"), (4, 4))
+        signed = "https://host/b.tif?X-Amz-Signature=hunter2"
+        opened = merge_mod._open_source
+        monkeypatch.setattr(
+            merge_mod,
+            "_open_source",
+            lambda path, subject: opened(bad if path == signed else path, subject),
+        )
+        with pytest.raises(RuntimeError, match="leaves out 1 of 2") as caught:
+            merge_rasters([good, signed], str(tmp_path / "out.tif"))
+        assert "hunter2" not in str(caught.value)
+
+
 class TestBandNamesAndMetadata:
     """The mosaic's bands carry the names and metadata that every tile agrees on."""
 
@@ -4345,35 +4542,19 @@ class TestBandNamesAndMetadata:
         merge_rasters(tiles, out, method=method)
         assert self._read(out) == (["B04", ""], [{"unit": "1"}, {"unit": "1"}])
 
-    @pytest.mark.filterwarnings("ignore:.*does not support")
-    @pytest.mark.parametrize("order", [1, -1], ids=["first", "second"])
-    @pytest.mark.parametrize(
-        "kind, change",
-        [
-            ("float32", lambda raster: None),
-            ("int16", lambda r: r.GetRasterBand(1).SetColorInterpretation(3)),
-            ("int16", lambda raster: raster.GetRasterBand(1).SetScale(0.1)),
-            ("int16", lambda raster: raster.GetRasterBand(1).SetOffset(5.0)),
-            ("int16", lambda raster: raster.SetGeoTransform((2, 1, 0, 0, 0, 1))),
-        ],
-        ids=["type", "colour", "scale", "offset", "south-up"],
-    )
-    def test_a_tile_that_gdal_leaves_out_has_no_say(
-        self, tmp_path, kind, change, order
-    ):
-        """`BuildVRT` skips a tile unlike the first one, so its names do not count."""
-        cells = np.full((2, 4, 4), 2, kind)
+    @pytest.mark.parametrize("method", ["last", "max"])
+    def test_a_south_up_tile_has_a_say(self, tmp_path, method):
+        """It is in the mosaic, so a name that it does not share is dropped."""
         tiles = [
             self._tile(tmp_path, "a.tif", 0),
-            self._tile(tmp_path, "b.tif", 2, ("red", "nir"), {"day": "2"}, cells),
+            self._tile(tmp_path, "b.tif", 2, ("B04", "nir"), {"day": "2"}),
         ]
         raster = gdal.Open(tiles[1], gdal.GA_Update)
-        change(raster)
+        raster.SetGeoTransform((2, 1, 0, 0, 0, 1))
         raster = None
         out = str(tmp_path / "out.tif")
-        merge_rasters(tiles[::order], out)
-        used = tiles[0] if (gdal.Open(out).ReadAsArray() == 0).any() else tiles[1]
-        assert self._read(out) == self._read(used)
+        merge_rasters(tiles, out, method=method)
+        assert self._read(out) == (["B04", ""], [{}, {}])
 
     @pytest.mark.parametrize("method", ["first", "last", "sum"])
     def test_statistics_the_tiles_share_are_left_out(self, tmp_path, method):
@@ -4470,16 +4651,6 @@ class TestBandCounts:
         with pytest.raises(ValueError, match="same number of bands") as caught:
             merge_rasters([two, signed], str(tmp_path / "out.tif"), method="min")
         assert "hunter2" not in str(caught.value)
-
-    @pytest.mark.filterwarnings("ignore:.*heterogeneous band numbers")
-    @pytest.mark.parametrize("method", ["first", "last"])
-    def test_the_z_order_methods_leave_it_out(self, tmp_path, method):
-        """GDAL skips it and says so, whichever of the two wins an overlap."""
-        two, one = self._tiles(tmp_path)
-        tiles = [two, one] if method == "last" else [one, two]
-        out = str(tmp_path / "out.tif")
-        merge_rasters(tiles, out, method=method)
-        assert np.unique(Dataset.read_file(out).io.read_array()).tolist() == [1]
 
 
 class TestPackedSources:
