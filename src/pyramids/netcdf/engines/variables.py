@@ -38,10 +38,12 @@ from pyramids.base._dataframe_grid import (
     reshape_to_grid,
     value_columns,
 )
+from pyramids.base._domain import is_no_data
 from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
 )
-from pyramids.base._errors import FileFormatNotSupportedError
+from pyramids.base._errors import FileFormatNotSupportedError, NoDataValueError
 from pyramids.base._packing import (
     _is_identity_packing,
     write_packing,
@@ -560,6 +562,10 @@ class _Variables(_Engine["NetCDFBase"]):
         rg.DeleteMDArray(old_name)
         nc._replace_raster(dst)
         nc._invalidate_caches()
+
+
+#: Stands for an argument that was left out, where `None` has a meaning.
+_NOTHING: Any = object()
 
 
 def _is_dimension_coordinate(rg: Any, name: str, md_arr: Any) -> bool:
@@ -1891,6 +1897,106 @@ def _map_axes_of(arrays: list[gdal.MDArray]) -> list[gdal.MDArray]:
     }
     labels = [one.GetIndexingVariable() for one in dimensions.values()]
     return [one for one in labels if one is not None]
+
+
+def _write_no_data_of_variables(
+    nc: NetCDFBase, value: Any, *, replaces: Any = _NOTHING
+) -> None:
+    """Declare one no-data value on the data variables of a container that lie on a grid.
+
+    Args:
+        nc: The container, whose arrays are changed.
+        value: The value, or `None` to take the label away.
+        replaces: The value of the cells that become `value`, `None` for those that are NaN. When
+            it is left out, no cell is changed.
+
+    Raises:
+        NoDataValueError: A variable cannot hold `value`, or the container is a file that has its
+            cells already. Then nothing is changed.
+        ValueError: One of the two is a list, or there is no value for the cells.
+    """
+    if (
+        np.ndim(value)
+        or np.ndim(replaces)
+        or (value is None and replaces is not _NOTHING)
+    ):
+        raise ValueError(
+            f"A container takes one no-data value for all of its variables, got {value!r}"
+            + ("." if replaces is _NOTHING else f" for {replaces!r}.")
+        )
+    group = cast("gdal.Group", nc._working_group())
+    gridded = set(nc._spatial_variable_names(group))
+    arrays = {
+        name: cast("gdal.MDArray", open_mdarray(group, name))
+        for name in nc.variable_names
+        if name in gridded or nc._looks_like_a_grid(group, name)
+    }
+    stored = {name: _as_stored(value, array, name) for name, array in arrays.items()}
+    for name, array in arrays.items():
+        if replaces is not _NOTHING:
+            cells = array.ReadAsArray()
+            gaps = is_no_data(cells, replaces)
+            if gaps.any():
+                cells[gaps] = stored[name]
+                array.Write(cells)
+        try:
+            if value is None:
+                array.DeleteNoDataValue()
+            else:
+                array.SetNoDataValueDouble(float(stored[name]))
+        except RuntimeError as error:
+            raise NoDataValueError(
+                f"A netCDF file cannot get another no-data value for {name!r}, which has its "
+                f"cells already. Set it on `nc.copy()`, or write another file with "
+                f"`nc.bands.change_no_data_value(new, old, path=...)`."
+            ) from error
+    _forget_the_old_no_data(nc, list(arrays))
+
+
+def _as_stored(value: Any, array: gdal.MDArray, name: str) -> Any:
+    """A no-data value in the type of an array.
+
+    Args:
+        value: The value, or `None`.
+        array: The array.
+        name: Its name, for the message.
+
+    Returns:
+        Any: The value, which a cell of the array can be equal to.
+
+    Raises:
+        NoDataValueError: The type has no such value.
+    """
+    stored = None
+    if value is not None:
+        kind = np.dtype(gdal_to_numpy_dtype(array.GetDataType().GetNumericDataType()))
+        number = float(value)
+        whole = np.issubdtype(kind, np.integer)
+        limits = np.iinfo(kind) if whole else np.finfo(kind)
+        fits = limits.min <= number <= limits.max and (number.is_integer() or not whole)
+        if not fits and (whole or np.isfinite(number)):
+            raise NoDataValueError(
+                f"{name!r} holds {kind.name} and cannot have the no-data value {value}."
+            )
+        stored = kind.type(number)
+    return stored
+
+
+def _forget_the_old_no_data(nc: NetCDFBase, names: list[str] | None = None) -> None:
+    """Delete the attribute `missing_value`, which names the no-data value of before.
+
+    Args:
+        nc: The container, whose arrays are changed.
+        names: The variables. `None` for all data variables.
+    """
+    group = cast("gdal.Group", nc._working_group())
+    for name in nc.variable_names if names is None else names:
+        array = open_mdarray(group, name)
+        for attribute in _read_attributes(array) if array is not None else ():
+            if attribute.lower() == "missing_value":
+                cast("gdal.MDArray", array).DeleteAttribute(attribute)
+    nc._invalidate_caches()
+    nc._restore_stamped_grid()
 
 
 def _write_axis_of_crs(labels: gdal.MDArray, is_geographic: bool) -> None:

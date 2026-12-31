@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -27,6 +28,7 @@ from pyramids.base._array_ops import KEEP_NO_DATA
 from pyramids.base._cf_history import stamps_history
 from pyramids.base._domain import _DERIVE_NO_DATA
 from pyramids.base._resampling import DEFAULT_RESAMPLING
+from pyramids.base._stacklevel import _caller_stacklevel
 from pyramids.dataset.engines.bands import _Bands
 from pyramids.dataset.engines.cell import _Cell
 from pyramids.dataset.engines.cog import _COG
@@ -34,7 +36,16 @@ from pyramids.dataset.engines.georef import _Georef
 from pyramids.dataset.engines.spatial import _Spatial
 from pyramids.dataset.engines.terrain import _Terrain
 from pyramids.dataset.engines.vectorize import _Vector
-from pyramids.netcdf.engines._along_dim import _Holds, _said_of_result
+from pyramids.netcdf.engines._along_dim import (
+    _apply_per_variable,
+    _Holds,
+    _read_no_data,
+    _Rebuilt,
+)
+from pyramids.netcdf.engines.variables import (
+    _forget_the_old_no_data,
+    _write_no_data_of_variables,
+)
 from pyramids.netcdf.netcdf import (
     _is_netcdf_write,
     _NetCDFAnalysis,
@@ -46,6 +57,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import pandas as pd
+    from osgeo import gdal
 
     from pyramids.base._bbox import Bbox
     from pyramids.dataset import Dataset
@@ -128,28 +140,146 @@ def _on_every_variable(
     store: NetCDFBase,
     operation: str,
     how: dict[str, Any],
-    said_of: Callable[[Any], dict[str, Any]] | None = None,
-    *,
-    stored: bool = False,
     path: str | Path | None = None,
 ) -> NetCDFBase:
-    """Run an operation on every gridded variable of a store.
+    """Run an operation that changes the grid on every variable of a store that lies on it.
+
+    The 2-D coordinates of a curvilinear grid are among them, for they lie on it as well.
 
     Args:
         store: The store.
-        operation: The engine and the method, as `analysis.round`, or a method of the variable.
+        operation: A method of the variable, or an engine and its method, as
+            `spatial.wrap_longitude`.
         how: Its arguments.
-        said_of: Which attributes of a variable hold for its result. `None` keeps them all.
-        stored: Whether it works on the stored values, so that a packed variable stays packed.
         path: A file that the results are written to one by one.
 
     Returns:
         NetCDFBase: The store of the results, with the variables without a grid as they were.
     """
-    made = store._apply_to_all_variables(
-        operation, how, path, value_preserving=stored, said_of=said_of
+    return cast("NetCDFBase", store._apply_to_all_variables(operation, how, path))
+
+
+def _on_the_values(
+    store: NetCDFBase,
+    method: str,
+    how: dict[str, Any],
+    holds: _Holds,
+    caller: str | None = None,
+) -> NetCDFBase:
+    """Run a method of `analysis` on the values of every data variable of a store.
+
+    The grid stays the one it is, so its axes keep their names. What tells where or how good the
+    data are, such as the 2-D coordinates of a curvilinear grid or a quality flag, is no data. It
+    is carried as it is, and so is a variable without a grid.
+
+    Args:
+        store: The store.
+        method: The method.
+        how: Its arguments.
+        holds: What the cells of the results hold, which decides what is said of them.
+        caller: What the user called, for the messages. `None` for `method`.
+
+    Returns:
+        NetCDFBase: The store of the results.
+
+    Raises:
+        ValueError: No data variable lies on the axes of the map.
+
+    Warns:
+        UserWarning: Some lie on other axes, such as the wind of a WRF file between the cells.
+            They are carried as they are.
+    """
+    group = store._working_group()
+    data = store.variable_names
+    gridded = set(store._spatial_variable_names(group))
+    others = [
+        name
+        for name in data
+        if name not in gridded and store._looks_like_a_grid(group, name)
+    ]
+    advice = f"Work on one by itself: `nc.get_variable({(others or ['<name>'])[0]!r})`."
+    if not gridded.intersection(data):
+        raise ValueError(
+            f"No data variable of this container lies on the axes of the map. Others are {others}. "
+            f"{advice}"
+        )
+    if others:
+        warnings.warn(
+            f"{others} do not lie on the axes of the map and are left as they are. {advice}",
+            stacklevel=_caller_stacklevel(),
+        )
+
+    labelled: set[str] = set()
+    bare: set[str] = set()
+
+    def rebuilt(var: NetCDFBase) -> _Rebuilt:
+        if var._source_var_name in data:
+            made = getattr(var.analysis, method)(**how)
+            result = _as_rebuilt(var, made)
+        else:
+            result = _Rebuilt(
+                store._materialize_variable_array(var),
+                list(var._band_dim_names),
+                dict(var._band_dim_values_map),
+                _read_no_data(var),
+                var.geotransform,
+                holds=_Holds.VALUES,
+            )
+        for name in result.band_names:
+            (bare if result.values_map.get(name) is None else labelled).add(name)
+        return result
+
+    result = _apply_per_variable(store, rebuilt, caller=caller or method, holds=holds)
+    _drop_labels(result, bare - labelled)
+    return result
+
+
+def _drop_labels(store: NetCDFBase, names: set[str]) -> None:
+    """Take the labels of dimensions away that the rebuild numbered, for they had none.
+
+    Such an axis is that of a WRF file, or of the difference of two stores whose dates disagree.
+    With the numbers 0, 1, 2 it would seem to have dates.
+
+    Args:
+        store: The rebuilt store, which is changed.
+        names: The dimensions.
+    """
+    group = cast("gdal.Group", store._working_group())
+    there = names.intersection(group.GetMDArrayNames() or [])
+    for name in there:
+        group.DeleteMDArray(name)
+    if there:
+        store._invalidate_caches()
+        store._restore_stamped_grid()
+
+
+def _as_rebuilt(var: NetCDFBase, made: Any) -> _Rebuilt:
+    """The cells of a result with the dimensions they have.
+
+    Args:
+        var: The variable that `made` is a result of.
+        made: The result. It may have more steps than `var`, when it was combined with a variable
+            that has more.
+
+    Returns:
+        _Rebuilt: The cells, with the labels of `made`, or those of `var` when it has none.
+    """
+    labelled = made if getattr(made, "_band_dim_names", None) else var
+    names, sizes = list(labelled._band_dim_names), list(labelled._band_dim_sizes)
+    labels = dict(labelled._band_dim_values_map)
+    if int(np.prod(sizes)) != made.band_count:
+        # The bands of a raster with several, which have no names.
+        names, sizes, labels = ["bands"], [made.band_count], {}
+    cells = np.asarray(made.read_array(squeeze=True))
+    dated = [name for name in names if labels.get(name) is not None]
+    return _Rebuilt(
+        cells.reshape((*sizes, *cells.shape[-2:])),
+        names,
+        labels,
+        _read_no_data(made),
+        var.geotransform,
+        time_attrs=labelled._kept_time_attrs(dated),
     )
-    return cast("NetCDFBase", made)
 
 
 def _returned(
@@ -172,33 +302,15 @@ def _returned(
     if path is not None:
         made = made._persist_to(path)
     if inplace:
+        there = made.global_attributes
+        for name, value in store.global_attributes.items():
+            if name not in there and name != "history":
+                made.set_global_attribute(name, value)
         store._replace_raster(made._raster)
         store._invalidate_caches()
         store._restore_stamped_grid()
         made = store
     return made
-
-
-def _values_still(var: Any) -> dict[str, Any]:
-    """The attributes that hold for the same values, rounded or in another type."""
-    return _said_of_result(var, _Holds.VALUES)
-
-
-def _unit_still(var: Any) -> dict[str, Any]:
-    """The attributes that hold for other values in the same unit."""
-    return _said_of_result(var, _Holds.UNIT)
-
-
-def _name_still(var: Any) -> dict[str, Any]:
-    """The attributes that hold for the values of any function, which may have another unit."""
-    return _said_of_result(var, _Holds.OTHER)
-
-
-def _but_the_old_sentinel(said: dict[str, Any]) -> dict[str, Any]:
-    """Attributes without `missing_value`, which names the no-data value of before."""
-    return {
-        name: value for name, value in said.items() if name.lower() != "missing_value"
-    }
 
 
 @_needs_one_variable("spatial", works=("set_crs",))
@@ -249,7 +361,7 @@ class _StoreSpatial(_Spatial):
             "multithread": multithread,
             "to_epsg": to_epsg,
         }
-        return _on_every_variable(self._ds, "to_crs", how, stored=True, path=path)
+        return _on_every_variable(self._ds, "to_crs", how, path)
 
     @stamps_history()
     def resample(  # type: ignore[override]
@@ -260,7 +372,7 @@ class _StoreSpatial(_Spatial):
     ) -> NetCDFBase:
         """Resample every variable. :meth:`NetCDFBase.resample` documents the arguments."""
         how = {"cell_size": cell_size, "method": method}
-        return _on_every_variable(self._ds, "resample", how, stored=True, path=path)
+        return _on_every_variable(self._ds, "resample", how, path)
 
     @stamps_history()
     def align(  # type: ignore[override]
@@ -272,7 +384,7 @@ class _StoreSpatial(_Spatial):
             ValueError: `alignment_src` is a store without a gridded variable.
         """
         how = {"alignment_src": alignment_src, "method": method}
-        return _on_every_variable(self._ds, "align", how, stored=True)
+        return _on_every_variable(self._ds, "align", how)
 
     def wrap_longitude(self) -> NetCDFBase:  # type: ignore[override]
         """Move every variable from the 0/360 frame of longitudes to the -180/180 frame.
@@ -280,7 +392,7 @@ class _StoreSpatial(_Spatial):
         :meth:`~pyramids.dataset.engines.spatial._Spatial.wrap_longitude` says which grids it
         takes.
         """
-        return _on_every_variable(self._ds, "spatial.wrap_longitude", {}, stored=True)
+        return _on_every_variable(self._ds, "spatial.wrap_longitude", {})
 
 
 @_needs_one_variable("bands")
@@ -299,10 +411,12 @@ class _StoreBands(_Bands):
     ) -> Dataset | None:
         """Change the no-data value of every gridded variable, its label and its cells (#2160).
 
-        What has no grid is carried through as it is.
+        The rest of the store is as it was. A variable whose gaps hold another value than
+        `old_value` gets the label too, so its gaps are values from then on. Change that one by
+        itself.
 
         Args:
-            new_value: The new no-data value.
+            new_value: The new no-data value, in the stored counts of a packed variable.
             old_value: The value of the cells that are to become `new_value`. `None` (default)
                 takes the cells that are NaN.
             inplace: Whether to change this store. `False` (default) returns a new one.
@@ -310,14 +424,13 @@ class _StoreBands(_Bands):
 
         Returns:
             NetCDFBase: The changed store.
+
+        Raises:
+            NoDataValueError: A variable cannot hold `new_value`.
+            ValueError: A list is given. A store takes one value for all variables.
         """
-        made = _on_every_variable(
-            self._ds,
-            "bands.change_no_data_value",
-            {"new_value": new_value, "old_value": old_value},
-            lambda var: _but_the_old_sentinel(var._variable_attrs),
-            stored=True,
-        )
+        made = self._ds.copy()
+        _write_no_data_of_variables(made, new_value, replaces=old_value)
         return _returned(self._ds, made, inplace, path)
 
 
@@ -391,13 +504,24 @@ class _StoreIO(_NetCDFIO):
         return self._ds.interop.to_dataframe(variables=variables, dropna=dropna)
 
 
-@_needs_one_variable("analysis", works=("animate", "clip", "plot"))
+@_needs_one_variable("analysis", works=("animate", "plot"))
 class _StoreAnalysis(_NetCDFAnalysis):
     """`nc.analysis` of a whole store.
 
-    :class:`~pyramids.dataset.engines.analysis._Analysis` documents the arguments. `band` picks a
+    A method works on the data variables that lie on the axes of the map, see
+    :func:`_on_the_values`. :class:`~pyramids.dataset.engines.analysis._Analysis` documents the arguments. `band` picks a
     step of one variable, so a store takes none.
     """
+
+    def clip(
+        self,
+        min: Any = None,
+        max: Any = None,
+        bound_names: tuple[str, str] = ("min", "max"),
+    ) -> Dataset:
+        """Clamp every variable."""
+        how = {"min": min, "max": max, "bound_names": bound_names}
+        return _on_the_values(self._ds, "clip", how, _Holds.UNIT)
 
     def _refuse_a_band(self, method: str, band: int | None) -> None:
         """Refuse the number of a band, for each variable has steps of its own.
@@ -426,7 +550,7 @@ class _StoreAnalysis(_NetCDFAnalysis):
         """Apply a function to every variable."""
         self._refuse_a_band("apply", band)
         how = {"func": func, "elementwise": elementwise}
-        made = _on_every_variable(self._ds, "analysis.apply", how, _name_still)
+        made = _on_the_values(self._ds, "apply", how, _Holds.OTHER)
         return _returned(self._ds, made, inplace)
 
     def combine(
@@ -439,13 +563,19 @@ class _StoreAnalysis(_NetCDFAnalysis):
     ) -> Dataset:
         """Combine every variable with a raster, or with the variable of its name in a store.
 
+        The result has the variables of this store. One that only `other` has is left out.
+
         Raises:
             ValueError: `other` is a store without a variable of that name, or `band` is given.
         """
         self._refuse_a_band("combine", band)
         how = {"other": other, "func": func, "no_data_value": no_data_value}
-        return _on_every_variable(
-            self._ds, "analysis._combine_with_its_namesake", how, _name_still
+        return _on_the_values(
+            self._ds,
+            "_combine_with_its_namesake",
+            how,
+            _Holds.OTHER,
+            caller="combine",
         )
 
     def _fold(
@@ -458,40 +588,30 @@ class _StoreAnalysis(_NetCDFAnalysis):
         """What `nc * 2`, `-nc` and the other operators with one store do."""
         self._refuse_a_band("fold", band)
         how = {"func": func, "no_data_value": no_data_value}
-        return _on_every_variable(self._ds, "analysis._fold", how, _name_still)
+        return _on_the_values(self._ds, "_fold", how, _Holds.OTHER, caller="arithmetic")
 
     def fill_domain(
         self, value: float | int, inplace: bool = False, path: str | Path | None = None
     ) -> Dataset | None:
         """Fill the cells with data in every variable."""
-        made = _on_every_variable(
-            self._ds, "analysis.fill_domain", {"value": value}, _unit_still
-        )
+        made = _on_the_values(self._ds, "fill_domain", {"value": value}, _Holds.UNIT)
         return _returned(self._ds, made, inplace, path)
 
     def fillna(self, value: float | int) -> Dataset:
         """Fill the gaps in every variable."""
-        return _on_every_variable(
-            self._ds, "analysis.fillna", {"value": value}, _unit_still
-        )
+        return _on_the_values(self._ds, "fillna", {"value": value}, _Holds.UNIT)
 
     def round(self, decimals: int = 0) -> Dataset:
         """Round every variable."""
-        return _on_every_variable(
-            self._ds, "analysis.round", {"decimals": decimals}, _values_still
-        )
+        return _on_the_values(self._ds, "round", {"decimals": decimals}, _Holds.VALUES)
 
     def astype(self, dtype: Any, *, no_data_value: Any = KEEP_NO_DATA) -> Dataset:
         """Change the data type of every variable."""
         how = {"dtype": dtype, "no_data_value": no_data_value}
-        return _on_every_variable(
-            self._ds,
-            "analysis.astype",
-            how,
-            _values_still
-            if no_data_value is KEEP_NO_DATA
-            else lambda var: _but_the_old_sentinel(_values_still(var)),
-        )
+        made = _on_the_values(self._ds, "astype", how, _Holds.VALUES)
+        if no_data_value is not KEEP_NO_DATA:
+            _forget_the_old_no_data(made)
+        return made
 
     def sieve(
         self,
@@ -509,7 +629,7 @@ class _StoreAnalysis(_NetCDFAnalysis):
             "connectedness": connectedness,
             "mask": mask,
         }
-        return _on_every_variable(self._ds, "analysis.sieve", how, stored=True)
+        return _on_the_values(self._ds, "sieve", how, _Holds.VALUES)
 
 
 #: The engine of a variable, and the one that a store has in its place.

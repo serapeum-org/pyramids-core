@@ -46,7 +46,6 @@ from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
 )
 from pyramids.base._engine_path import resolve_operation
-from pyramids.base._errors import NoDataValueError
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._packing import (
     _is_identity_packing,
@@ -2786,15 +2785,10 @@ class _NetCDFIO(_IO):
 
 
 class _NetCDFAnalysis(_Analysis):
-    """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine, container-aware for clip.
+    """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine of a NetCDF variable.
 
-    `_Analysis.clip` works on a single raster and refuses a container, because the
-    container fan-out could not carry a value-transforming operation safely (the
-    rebuild re-stamps the source's packing recipe over the transformed values,
-    #1858). The fan-out now takes a `value_preserving` flag, so a container
-    `clip` can fan out over every variable with that flag `False` — reading
-    physical values and skipping the re-stamp — instead of refusing. Every other
-    read and every non-container receiver keeps the base `_Analysis` path.
+    A whole store has an engine of its own, `_StoreAnalysis`, which runs the methods of this one
+    on every variable.
     """
 
     _ds: NetCDFBase
@@ -2827,33 +2821,6 @@ class _NetCDFAnalysis(_Analysis):
                 )
             other = other._require_raster_variable(cast(str, name))
         return self.combine(other, func, no_data_value=no_data_value)
-
-    def clip(
-        self,
-        min: Any = None,
-        max: Any = None,
-        bound_names: tuple[str, str] = ("min", "max"),
-    ) -> Dataset:
-        """Clamp every variable of a container, or the single raster otherwise.
-
-        A container (`_is_md_array` and not a `_is_subset` variable) fans `clip`
-        out over its spatial variables with `value_preserving=False`; anything
-        else — a single variable or a plain raster — uses the base `_Analysis.clip`
-        unchanged. `bound_names` carries the caller's bound spelling (e.g. a CLI's
-        `--lower`/`--upper`) through to the validation messages, defaulting to
-        `min`/`max`.
-        """
-        owner = self._ds
-        if getattr(owner, "_is_md_array", False) and not getattr(
-            owner, "_is_subset", False
-        ):
-            clipped = owner._apply_to_all_variables(
-                "analysis.clip",
-                {"min": min, "max": max, "bound_names": bound_names},
-                value_preserving=False,
-            )
-            return cast("Dataset", clipped)
-        return super().clip(min, max, bound_names=bound_names)
 
 
 class _NetCDFGlyph(_Glyph):
@@ -4340,37 +4307,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             value: The value, or `None` for none.
-
-        Raises:
-            NoDataValueError: A variable of integers cannot hold it. Then none is changed.
         """
-        if not self._is_root_container:
-            return
-        group = cast("gdal.Group", self._working_group())
-        arrays = {
-            name: cast("gdal.MDArray", open_mdarray(group, name))
-            for name in self._spatial_variable_names(group)
-        }
-        for name, array in arrays.items():
-            kind = np.dtype(
-                gdal_to_numpy_dtype(array.GetDataType().GetNumericDataType())
-            )
-            if value is None or not np.issubdtype(kind, np.integer):
-                continue
-            limits = np.iinfo(kind)
-            if not (
-                float(value).is_integer() and limits.min <= float(value) <= limits.max
-            ):
-                raise NoDataValueError(
-                    f"{name!r} holds {kind.name} and cannot have the no-data value {value}."
-                )
-        for array in arrays.values():
-            if value is None:
-                array.DeleteNoDataValue()
-            else:
-                array.SetNoDataValueDouble(float(value))
-        self._invalidate_caches()
-        self._restore_stamped_grid()
+        if self._is_root_container:
+            _variables._write_no_data_of_variables(self, value)
 
     def _spread_crs(self) -> None:
         """Write the CRS that was just set on this container on each of its gridded variables.
@@ -6484,13 +6423,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @property
     def analysis(self) -> _NetCDFAnalysis:
-        """Analysis engine (``nc.analysis``), container-aware for clip — see :class:`_NetCDFAnalysis`.
-
-        Overrides :attr:`Dataset.analysis` to return a :class:`_NetCDFAnalysis`, so a
-        container-wide ``clip`` fans out over every variable (value-transform safe)
-        instead of being refused (#1858). Every other member, and every
-        non-container receiver, is the inherited ``_Analysis`` behaviour.
-        """
+        """Analysis engine (`nc.analysis`) — see :class:`_NetCDFAnalysis`."""
         return self._engine(_NetCDFAnalysis)
 
     # NetCDFBase adds a leading `variable` selector (and unpack/bbox/masked
@@ -8336,8 +8269,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         path=None,
         *,
         warn_demoted=True,
-        value_preserving=True,
-        said_of=None,
     ):
         """Apply a spatial operation to every gridded variable in the container.
 
@@ -8355,9 +8286,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             path: Write the result to this file instead of building it in memory.
             warn_demoted: Whether to warn about a variable that is carried through although it
                 looks like a grid.
-            value_preserving: `False` for an operation that changes values, such as `clip`.
-            said_of: Which attributes of a variable hold for its result, as a function of the
-                variable. `None` keeps them all.
 
         Returns:
             NetCDFBase: New container with the operation applied to every gridded
@@ -8393,12 +8321,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._warn_demoted_variables(rg, aux_vars, operation, warn_demoted)
 
         if path is not None:
-            # The streaming slab writer carries the source's packing recipe, so it
-            # is only correct for a value-preserving op (crop / to_crs / resample).
-            # No value-transforming caller passes a `path` today — `clip` fans out
-            # eagerly — so this branch always runs value-preserving; a future
-            # streaming value-transform would need the same `value_preserving`
-            # threading here (#1858).
+            # The streaming slab writer carries the source's packing recipe too, so it is
+            # only for an operation that keeps the values (crop / to_crs / resample).
             return self._to_file_via_stream_or_eager(
                 operation, op_kwargs, spatial_vars, aux_vars, path
             )
@@ -8408,8 +8332,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             aux_vars,
             operation,
             op_kwargs,
-            value_preserving=value_preserving,
-            said_of=said_of,
         )
 
     @staticmethod
@@ -8499,8 +8421,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         aux_vars,
         operation,
         op_kwargs,
-        value_preserving=True,
-        said_of=None,
     ) -> NetCDFBase:
         """Build an in-memory container by applying ``operation`` to each spatial variable.
 
@@ -8509,12 +8429,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         unchanged. This is the historical eager fan-out — the ``path=None`` default of
         :meth:`_apply_to_all_variables`.
 
-        ``value_preserving`` says whether ``operation`` leaves values unchanged. ``True``
-        (crop / to_crs / resample) reads the stored counts and re-stamps the source's
-        scale/offset onto the rebuild, so the packing recipe still describes it. ``False``
-        (a value transform such as ``clip``, #1858) reads physical values and skips the
-        re-stamp, since the operation works in physical space and drops the packing — a
-        re-stamp there would scale the result by the source factor (the `3570.25` defect).
+        It is for an operation that moves the values and keeps them, such as crop, to_crs and
+        resample. The stored counts are read, and the source's scale/offset is stamped onto the
+        rebuild, so the packing recipe still describes it. One that changes the values would be
+        scaled by the source factor (#1858). It goes through `_on_the_values`.
         """
         result = None
         for var_name in spatial_vars:
@@ -8525,17 +8443,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # variables to 2-D, so re-expand when the variable carried a
             # band/time/level dim originally.
             #
-            # `unpack` follows `value_preserving`: a value-preserving op keeps the
-            # stored counts (`unpack=False`) and `_carry_variable_attrs` re-stamps
+            # `unpack=False` keeps the stored counts: `_carry_variable_attrs` re-stamps
             # the source scale/offset below, so the array written here has to be
-            # the counts that recipe describes. A value transform reads physical
-            # values (`unpack=True`) and the re-stamp is skipped, so the rebuild
-            # holds the transformed values with no packing declared over them.
+            # the counts that recipe describes.
             # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` this rebuild's
             # `unflatten_band_axes` expects, rather than the dimension-preserving default a
             # variable now returns (#1241); the compensation below then stays the inverse of
             # GDAL's flatten exactly as before.
-            var_arr = var_result.read_array(unpack=not value_preserving, squeeze=True)
+            var_arr = var_result.read_array(unpack=False, squeeze=True)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
             # Un-flatten the band axes back to one axis per band dimension — the
@@ -8604,13 +8519,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # preserves. Written in place rather than re-stamped through
                 # `set_variable`, which would write the array a second time and
                 # drop the `grid_mapping` that `from_array` just added.
-                NetCDFBase._carry_variable_attrs(
-                    result,
-                    var_name,
-                    var,
-                    value_preserving=value_preserving,
-                    said_of=said_of,
-                )
+                NetCDFBase._carry_variable_attrs(result, var_name, var)
             else:
                 # Subsequent variables: drop into the existing container through
                 # the classic-raster `Dataset.from_array`, which reads at most a
@@ -8642,13 +8551,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 result.variables.set(var_name, ds, copy=False)
                 # After it, since the attributes name the dimensions that it has made. Not
                 # before as well: GDAL ignores a second write to an attribute in memory.
-                NetCDFBase._carry_variable_attrs(
-                    result,
-                    var_name,
-                    var,
-                    value_preserving=value_preserving,
-                    said_of=said_of,
-                )
+                NetCDFBase._carry_variable_attrs(result, var_name, var)
 
         self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
         self._carry_aux_dimension_coordinates(
@@ -8659,11 +8562,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _carry_variable_attrs(
-        container: NetCDFBase,
-        var_name: str,
-        source: Any,
-        value_preserving: bool = True,
-        said_of: Callable[[Any], dict[str, Any]] | None = None,
+        container: NetCDFBase, var_name: str, source: Any
     ) -> None:
         """Copy a source variable's own CF attributes and packing onto a rebuild.
 
@@ -8696,21 +8595,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             container: The freshly built container holding `var_name`.
             var_name: Name of the variable to stamp.
             source: The variable the attributes and packing are copied from.
-            value_preserving: Whether the operation left values unchanged. `True`
-                re-stamps the source's `scale_factor` / `add_offset` (the rebuild
-                holds stored counts). `False` (a value transform such as `clip`,
-                #1858) skips the packing: the rebuild already holds physical
-                values, so re-stamping would scale them by the source factor. CF
-                attributes (`long_name`, `standard_name`, …) are carried either way.
-            said_of: As `_apply_to_all_variables` takes it.
         """
-        attrs = (
-            dict(getattr(source, "_variable_attrs", {}) or {})
-            if said_of is None
-            else said_of(source)
-        )
-        scale = getattr(source, "_scale", None) if value_preserving else None
-        offset = getattr(source, "_offset", None) if value_preserving else None
+        attrs = dict(getattr(source, "_variable_attrs", {}) or {})
+        scale = getattr(source, "_scale", None)
+        offset = getattr(source, "_offset", None)
         rg = (
             container._working_group()
             if attrs or scale is not None or offset is not None
@@ -10624,8 +10512,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Notes:
             The result keeps the data type and the no-data value of this dataset, where
-            `spatial.align` takes the data type of `alignment_src`. Its spatial axes are named `y` /
-            `x`, as after `resample`.
+            `spatial.align` takes the data type of `alignment_src`. Integers without a no-data value
+            become a float, so that a cell which is not covered is a gap. Its spatial axes are named
+            `y` / `x`, as after `resample`.
 
         Examples:
             - Put a cube on the coarser grid of another one, and take a date of it:

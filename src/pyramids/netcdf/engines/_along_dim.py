@@ -109,6 +109,29 @@ class _Applied(NamedTuple):
     no_data: Any
 
 
+class _Rebuilt(NamedTuple):
+    """What :func:`_apply_per_variable` makes a variable from. The first five are always given.
+
+    Attributes:
+        values: The cells, laid out `(*band_dim_sizes, rows, cols)`.
+        band_names: The band dimensions, in the order of the axes.
+        values_map: Their coordinates, `None` for one that has none.
+        no_data: The no-data value of `values`.
+        geotransform: The grid.
+        time_attrs: The CF `(units, calendar)` of the dimensions that have dates. `None` for
+            those of the source.
+        holds: What the cells hold. `None` for what the operation says.
+    """
+
+    values: Any
+    band_names: list[str]
+    values_map: dict[str, Any]
+    no_data: Any
+    geotransform: tuple
+    time_attrs: dict[str, tuple[str, str]] | None = None
+    holds: _Holds | None = None
+
+
 class _Holds(Enum):
     """What the cells of a result hold, next to those of the variable it is made from.
 
@@ -2457,7 +2480,8 @@ def _apply_per_variable(
 ) -> NetCDFBase:
     """Rebuild a variable, or every gridded variable of a container, through `fn`.
 
-    `fn(var)` returns `(values, band_names, values_map, no_data, geotransform)`. Unlike
+    `fn(var)` returns `(values, band_names, values_map, no_data, geotransform)`, and may add the
+    last two of :class:`_Rebuilt`. Unlike
     `_apply_to_container`, which runs only on the variables spanning one named dimension, this runs
     on every gridded variable, so it serves the whole-variable operations — `transpose` (reorders
     band axes), the spatial `pad` (grows the grid), `coarsen` and `broadcast_like`. Auxiliary
@@ -2489,11 +2513,11 @@ def _apply_per_variable(
     """
     single = _reduces_as_a_variable(nc) if as_variable is None else as_variable
     if single:
-        values, band_names, values_map, ndv, geo = fn(nc)
+        made = _Rebuilt(*fn(nc))
         out: NetCDFBase = _variable_from_applied(
             nc,
-            _Applied(values, band_names, values_map, ndv),
-            geotransform=geo,
+            _Applied(made.values, made.band_names, made.values_map, made.no_data),
+            geotransform=made.geotransform,
             holds=holds,
         )
     else:
@@ -2512,21 +2536,25 @@ def _apply_per_variable(
         said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
         for var_name in spatial_vars:
             var = nc._require_raster_variable(var_name)
-            values, band_names, values_map, ndv, geo = fn(var)
-            grid = geo if grid is None else grid
+            made = _Rebuilt(*fn(var))
+            grid = made.geotransform if grid is None else grid
             result = nc._stack_reduced_variable(
                 result,
                 var_name,
-                values,
-                geo,
+                made.values,
+                made.geotransform,
                 crs_spec(var.epsg, var.crs),
-                ndv,
-                band_names,
-                values_map,
+                made.no_data,
+                made.band_names,
+                made.values_map,
                 source=var,
+                time_attrs=made.time_attrs,
             )
-            said[var_name] = (var, _said_of_result(var, holds))
-            time_attrs = {**var._kept_time_attrs(band_names), **time_attrs}
+            said[var_name] = (var, _said_of_result(var, made.holds or holds))
+            dates = made.time_attrs
+            if dates is None:
+                dates = var._kept_time_attrs(made.band_names)
+            time_attrs = {**dates, **time_attrs}
         _stamped(cast("NetCDFBase", result), cast(tuple, grid))
         cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
         _carry_auxiliaries(

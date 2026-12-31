@@ -5,6 +5,8 @@ A store has no bands of its own, so changing the ones it has changed nothing, wi
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -14,6 +16,7 @@ from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 
 pytestmark = pytest.mark.core
 
+DATA = Path(__file__).parents[2] / "data" / "netcdf"
 GRID = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
 
 
@@ -104,6 +107,48 @@ class TestChangeNoDataValue:
         assert (raw.dtype, raw[0, 0, 0], raw[0, 0, 1]) == (np.int16, -1, 2)
         assert made.read_array()[0, 0, 1] == 1.0
 
+    @pytest.mark.parametrize("inplace", [False, True])
+    def test_the_rest_of_the_store_is_as_it_was(self, inplace):
+        """Its title, the names of its axes and all that is said of the variable."""
+        store = NetCDF.read_file(DATA / "coards__4v__1d3-3d1__y-desc.nc").copy()
+        root = store._raster.GetRootGroup()
+        attributes = dict(store.global_attributes)
+        said = {
+            one.GetName(): one.Read() for one in root.OpenMDArray("air").GetAttributes()
+        }
+        made = store.bands.change_no_data_value(-1, 0, inplace=inplace)
+        array = made._raster.GetRootGroup().OpenMDArray("air")
+        assert dict(made.global_attributes) == attributes
+        assert [one.GetName() for one in array.GetDimensions()] == [
+            "time",
+            "lat",
+            "lon",
+        ]
+        assert {one.GetName(): one.Read() for one in array.GetAttributes()} == said
+        assert array.GetNoDataValue() == -1
+
+    @pytest.mark.parametrize(
+        "old, new", [(-9999.0, float("nan")), (float("nan"), 1e20), (None, 1e20)]
+    )
+    def test_nan_as_the_old_or_the_new_value(self, old, new):
+        """`None` stands for the cells that are NaN, as on a raster."""
+        store = NetCDF.from_array(
+            _cells(-9999.0 if old == -9999.0 else np.nan),
+            geo_ref=GRID,
+            variable_name="t",
+            no_data_value=-9999.0 if old == -9999.0 else np.nan,
+        )
+        made = store.bands.change_no_data_value(new, old).get_variable("t")
+        gaps = np.ma.getmaskarray(made.read_array(masked=True))
+        assert gaps.sum() == 1 and gaps[0, 0, 0]
+        np.testing.assert_equal(made.read_array()[0, 0, 0], new)
+
+    @pytest.mark.parametrize("new, old", [(None, -9999.0), ([-1.0, -1.0], -9999.0)])
+    def test_a_cell_needs_one_value(self, new, old, store):
+        """The variables may have other numbers of steps, so a list is of no use."""
+        with pytest.raises(ValueError, match="one no-data value"):
+            store.bands.change_no_data_value(new, old)
+
 
 class TestTheSetter:
     """`no_data_value =` changes the label only, as on a raster."""
@@ -128,7 +173,33 @@ class TestTheSetter:
         )
         with pytest.raises(NoDataValueError, match="'mask' holds uint8"):
             store.no_data_value = value
+        with pytest.raises(NoDataValueError, match="'mask' holds uint8"):
+            store.bands.change_no_data_value(value, 0, inplace=True)
         assert _told(store)["t"] == (-9999.0, -9999.0)
+
+    @pytest.mark.parametrize(
+        "file, names, not_these",
+        [
+            ("none__17v__1d1-2d5-3d6-4d5__stag-str.nc", ("T", "U", "V"), ()),
+            ("cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc", ("salt", "zeta"), ("lat_rho",)),
+        ],
+        ids=["WRF", "ROMS"],
+    )
+    def test_variables_on_staggered_axes_have_it_too(self, file, names, not_these):
+        """As they have the CRS of the store. The coordinates of the cells are no data."""
+        store = NetCDF.read_file(DATA / file).copy()
+        store.no_data_value = -1.0
+        for name in names:
+            assert store.get_variable(name).no_data_value[0] == -1.0
+        for name in not_these:
+            assert store.get_variable(name).no_data_value[0] != -1.0
+
+    def test_a_file_cannot_have_another_one(self, store, tmp_path):
+        """GDAL refuses it once there are cells. The message says what can be done."""
+        store.to_file(tmp_path / "store.nc")
+        opened = NetCDF.read_file(tmp_path / "store.nc", read_only=False)
+        with pytest.raises(NoDataValueError, match=r"nc\.copy\(\)"):
+            opened.no_data_value = -1.0
 
     def test_a_read_only_file_is_refused(self, store, tmp_path):
         """As for a raster."""

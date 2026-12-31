@@ -1513,8 +1513,9 @@ raster, and most of their methods failed on it with an unclear error, or gave an
 
 - These change the data or the grid, and give a store with every variable changed: `analysis.apply`, `combine`,
   `fill_domain`, `fillna`, `round`, `astype` and `sieve`, `spatial.crop`, `resample`, `to_crs`, `align` and
-  `wrap_longitude`, `sortby`, and the operators, such as `nc * 2` and `nc_a - nc_b`. Two stores are combined by the names
-  of their variables.
+  `wrap_longitude`, `sortby`, and the operators, such as `nc * 2` and `nc_a - nc_b`. Two stores are combined by the
+  names of their variables. An operation on the values leaves the 2-D coordinates of a curvilinear grid and the quality
+  flags as they are. `analysis.clip`, which worked on a store before, cut them off as well.
 - All others raise a `ValueError` that names a variable to use. Some of them used to answer: `analysis.stats()`,
   `analysis.sample(...)`, `cog.point(...)` and `bands.checksum()` with an empty result, `spatial.same_grid(...)` with
   `False`, and `io.to_stac_item(...)` with the box of an empty raster. Call them on `nc.get_variable(name)`.
@@ -1524,8 +1525,8 @@ raster, and most of their methods failed on it with an unclear error, or gave an
 **The no-data value of a store reaches its variables.** `nc.bands.change_no_data_value(new, old)` and
 `nc.no_data_value = value` changed nothing in the variables of a store, and gave no error
 ([#2160](https://github.com/serapeum-org/pyramids-core/issues/2160)). The first now changes the label and the cells of
-every gridded variable, and the second the label only, as on a raster. A variable of integers that cannot hold the value
-is named in a `NoDataValueError`. What has no grid, such as a series, is left as it is.
+every gridded variable, and the second the label only, as on a raster. Both raise a `NoDataValueError` when a variable
+of integers cannot hold the value, and name it. What has no grid, such as a series, is left as it is.
 
 **A crop to a box keeps every cell that the box overlaps, as `Dataset.spatial.crop` does.** On a variable, a store and a
 `DatasetCollection`, `crop(bbox=...)` kept the cells whose centre lies in the box, so the same box gave fewer cells than

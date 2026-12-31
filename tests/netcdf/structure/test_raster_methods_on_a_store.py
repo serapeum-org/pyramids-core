@@ -8,6 +8,8 @@ with an empty table.
 from __future__ import annotations
 
 import inspect
+import warnings
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -21,6 +23,7 @@ from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
+DATA = Path(__file__).parents[2] / "data" / "netcdf"
 GRID = GeoReference(geo=(0.0, 1.0, 0.0, 6.0, 0.0, -1.0), epsg=4326)
 VALUES = np.random.default_rng(0).uniform(1.0, 50.0, (4, 6, 6))
 
@@ -301,6 +304,57 @@ class TestTwoStores:
         with pytest.raises(ValueError, match="no variable 'u'"):
             _store().analysis.combine(other, np.add)
 
+    @pytest.mark.parametrize("few", ["mean", "one step"])
+    def test_more_steps_than_the_first_store(self, few, tmp_path):
+        """The dates are those of the store that has them, also in the file."""
+        cube = _store()
+        first = cube.reduce("time", "mean") if few == "mean" else cube.isel(time=[1])
+        other = _store(VALUES + 1.0).analysis.fillna(0.0)
+        made = first.analysis.combine(other, np.subtract)
+        made.to_file(tmp_path / "made.nc")
+        for store in (made, NetCDF.read_file(tmp_path / "made.nc")):
+            for name in ("t", "u"):
+                alone = first.get_variable(name) - other.get_variable(name)
+                variable = store.get_variable(name)
+                np.testing.assert_allclose(variable.read_array(), alone.read_array())
+                assert variable._band_dim_values_map == alone._band_dim_values_map
+                assert list(variable._band_dim_values_map["time"]) == [3, 1, 2, 0]
+                assert variable._band_dim_time_attrs == alone._band_dim_time_attrs
+
+    def test_dates_that_disagree_are_dropped(self, tmp_path):
+        """As for a variable. Numbers in their place would seem to be dates."""
+        late = NetCDF.from_array(
+            VALUES,
+            geo_ref=GRID,
+            variable_name="t",
+            dims=ExtraDimensions(name="time", values=[7.0, 8.0, 9.0, 10.0]),
+        )
+        early = NetCDF.from_array(
+            VALUES,
+            geo_ref=GRID,
+            variable_name="t",
+            dims=ExtraDimensions(name="time", values=[0.0, 1.0, 2.0, 3.0]),
+        )
+        made = late - early
+        made.to_file(tmp_path / "made.nc")
+        for one in (made, NetCDF.read_file(tmp_path / "made.nc")):
+            variable = one.get_variable("t")
+            assert dict(variable._band_dim_values_map) == {"time": None}
+            assert variable.shape == (4, 6, 6)
+
+    def test_a_variable_without_steps_beside_a_cube(self):
+        """An elevation gets the dates of the cube that is taken from it, and the cube its own."""
+        store = _store()
+        store.variables.set("u", store.get_variable("t").isel(time=0, drop=True))
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*other values")
+            made = store.analysis.combine(_store(), np.add)
+        for name in ("t", "u"):
+            labels = made.get_variable(name)._band_dim_values_map
+            assert {one: list(is_at) for one, is_at in labels.items()} == {
+                "time": [3.0, 1.0, 2.0, 0.0]
+            }
+
 
 class TestTheOperators:
     """Arithmetic is `combine` with one operand or two."""
@@ -323,6 +377,81 @@ class TestTheOperators:
             cells = made.get_variable(name).read_array(masked=True)
             np.testing.assert_allclose(cells[1:], expected[1:])
             assert np.ma.getmaskarray(cells).sum() == 1
+
+
+class TestWhatIsNoData:
+    """An operation on the values is about the data, and not about where it is."""
+
+    CURVED = DATA / "none__4v__1d1-2d2-3d1__curv.nc"
+
+    @pytest.mark.parametrize(
+        "calculate",
+        [
+            lambda one: one * 2.0,
+            lambda one: one - one,
+            lambda one: one.analysis.apply(np.square),
+            lambda one: one.analysis.round(0),
+            lambda one: one.analysis.clip(0.0, 30.0),
+            lambda one: one.analysis.fill_domain(1.0),
+        ],
+        ids=["times", "two stores", "apply", "round", "clip", "fill_domain"],
+    )
+    def test_the_coordinates_of_a_curved_grid_stay(self, calculate):
+        """They are arrays on the map as well, and a crop goes by them."""
+        store = NetCDF.read_file(self.CURVED)
+        made = calculate(store)
+        for name in ("xc", "yc"):
+            np.testing.assert_array_equal(
+                made.get_variable(name).read_array(),
+                store.get_variable(name).read_array(),
+            )
+        box = {"bbox": (200, 40, 250, 60), "epsg": 4326}
+        assert made.crop(**box).get_variable("Tair").shape == (
+            store.crop(**box).get_variable("Tair").shape
+        )
+
+    def test_a_quality_flag_stays(self):
+        """`CMI` names it in `ancillary_variables`."""
+        store = NetCDF.read_file(DATA / "cf__9v__1d7-2d2__geos__y-desc.nc")
+        made = store - 1.0
+        np.testing.assert_array_equal(
+            made.get_variable("DQF").read_array(),
+            store.get_variable("DQF").read_array(),
+        )
+
+    def test_a_variable_off_the_map_is_named(self):
+        """The wind of WRF lies between the cells. The rest is calculated."""
+        store = NetCDF.read_file(DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc")
+        with pytest.warns(UserWarning, match=r"'U', 'V'\] do not lie.*nc\.get"):
+            made = store * 2.0
+        for name, times in (("T", 2.0), ("U", 1.0)):
+            np.testing.assert_allclose(
+                made.get_variable(name).read_array(),
+                store.get_variable(name).read_array() * times,
+            )
+
+    def test_a_store_without_the_map_is_refused(self):
+        """All variables of this ROMS file lie on staggered axes."""
+        store = NetCDF.read_file(DATA / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc")
+        with pytest.raises(ValueError, match=r"nc\.get_variable\('salt'\)"):
+            _ = store * 2.0
+
+
+def test_the_axes_keep_their_names_and_the_store_its_title():
+    """The grid is the one it was. A store that is changed in place is the same file."""
+    store = NetCDF.read_file(DATA / "coards__4v__1d3-3d1__y-desc.nc").copy()
+    # What is written anew follows CF, whatever the file did.
+    before = {**store.global_attributes, "Conventions": "CF-1.8"}
+    made = store - 273.15
+    assert store.analysis.apply(np.sqrt, inplace=True) is store
+    assert dict(store.global_attributes) == before
+    for one in (made, store):
+        array = one._raster.GetRootGroup().OpenMDArray("air")
+        assert [axis.GetName() for axis in array.GetDimensions()] == [
+            "time",
+            "lat",
+            "lon",
+        ]
 
 
 class TestInPlaceAndToAFile:
