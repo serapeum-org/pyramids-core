@@ -1,7 +1,8 @@
 """The `_cube(lazy=...)` seam and the streaming analytics' `lazy=` opt-in (#1726).
 
 The streaming itself runs over `DatasetCollection.data`, i.e. the optional pyramids-lazy backend,
-which is absent in the dev env — so the chunk-wise reduction is exercised in that plugin's suite.
+so the chunk-wise reduction is exercised in that plugin's suite. The tests that need it to be absent
+hide it, so they give the same answer in an environment that has it.
 These tests pin what lives in pyramids-core and needs no backend: the `_cube` cube-selection
 (auto / force-lazy / force-eager), the non-raising availability probe's fallback, and that `rolling`
 threads `lazy=` through to the seam. Monkeypatching stands in for the backend's dask cube.
@@ -23,6 +24,17 @@ def _collection(n: int = 3) -> DatasetCollection:
         for i in range(n)
     ]
     return DatasetCollection(scenes[0], n, datasets=scenes)
+
+
+@pytest.fixture
+def without_a_backend(monkeypatch):
+    """The lazy backend looks absent, also in an environment that has it."""
+
+    def absent(*_args, **_kwargs):
+        raise OptionalPackageDoesNotExist("no lazy backend")
+
+    monkeypatch.setattr(collection_mod, "require_backend_method", absent)
+    monkeypatch.setattr(collection_mod, "require_compute_backend", absent)
 
 
 class TestCubeSelection:
@@ -67,7 +79,7 @@ class TestCubeSelection:
         )
         assert coll.series._cube(lazy=True) == "DASK", "lazy=True forces the dask cube"
 
-    def test_force_lazy_without_a_backend_raises(self):
+    def test_force_lazy_without_a_backend_raises(self, without_a_backend):
         """`lazy=True` with no backend raises OptionalPackageDoesNotExist (via `data`)."""
         coll = _collection(n=3)
         with pytest.raises(OptionalPackageDoesNotExist):
@@ -88,7 +100,7 @@ class TestRollingLazy:
             "lazy=False changes nothing eager"
         )
 
-    def test_lazy_true_is_routed_to_the_dask_cube(self):
+    def test_lazy_true_is_routed_to_the_dask_cube(self, without_a_backend):
         """rolling(lazy=True) forces the dask path, so with no backend it raises via `data`."""
         coll = _collection(n=4)
         with pytest.raises(OptionalPackageDoesNotExist):
@@ -120,7 +132,7 @@ class TestStreamingMembersLazy:
         )
 
     @pytest.mark.parametrize("name", list(_STREAMING))
-    def test_lazy_true_is_routed_to_the_dask_cube(self, name):
+    def test_lazy_true_is_routed_to_the_dask_cube(self, without_a_backend, name):
         """`lazy=True` forces the dask path, so with no backend each raises via `data`."""
         call = _STREAMING[name]
         coll = _collection(n=4)

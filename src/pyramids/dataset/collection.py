@@ -2167,13 +2167,20 @@ class _ColSeries(_CollectionEngine):
                 result out of it: :meth:`pad` a collection of one empty step, and
                 :meth:`weighted` a grid of gaps.
         """
-        datasets = self._dc.datasets
-        if not datasets:
+        self._refuse_an_empty_collection()
+        return self._dc._stack_timesteps(self._dc.datasets, band=None)
+
+    def _refuse_an_empty_collection(self) -> None:
+        """Raise when there is no timestep to compute along.
+
+        Raises:
+            ValueError: The collection has no timesteps.
+        """
+        if not self._dc.datasets:
             raise ValueError(
                 "cannot compute along the time axis of an empty collection "
                 "(time_length == 0)."
             )
-        return self._dc._stack_timesteps(datasets, band=None)
 
     def _cube(self, *, lazy: bool | None = None) -> Any:
         """The stack as a dask cube (streaming) or an eager numpy cube, for the along-time analytics.
@@ -2193,12 +2200,17 @@ class _ColSeries(_CollectionEngine):
 
         Returns:
             A dask `(time, [band,] rows, cols)` cube, or the eager numpy equivalent.
+
+        Raises:
+            OptionalPackageDoesNotExist: `lazy` is `True` and there is no backend.
+            ValueError: The collection has no timesteps, whichever cube is asked for.
         """
-        if lazy is False:
-            return self._stacked_cube()
-        if lazy is True:
-            return self._dc.data
-        return self._dc.data if _lazy_backend_available() else self._stacked_cube()
+        if lazy is True or (lazy is None and _lazy_backend_available()):
+            self._refuse_an_empty_collection()
+            cube = self._dc.data
+        else:
+            cube = self._stacked_cube()
+        return cube
 
     def _cube_nodata(self) -> Any:
         """The collection's declared no-data value for :meth:`_stacked_cube`, `None` if NaN.
