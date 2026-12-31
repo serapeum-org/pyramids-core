@@ -1831,43 +1831,66 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
     group = cast("gdal.Group", nc._working_group())
     gridded = set(nc._spatial_variable_names(group))
     # With those on axes whose names say nothing, such as the wind of a WRF file.
-    names = [
-        name
+    arrays = [
+        cast("gdal.MDArray", open_mdarray(group, name))
         for name in nc._readable_variable_names(group)
         if name in gridded or nc._looks_like_a_grid(group, name)
     ]
     srs = srs_from_wkt(wkt)
-    axes: dict[str, gdal.MDArray] = {}
-    # Written again below. No variable may name it any more, for `variables.set` does not.
-    linked = {"spatial_ref"}
-    arrays = [cast("gdal.MDArray", open_mdarray(group, name)) for name in names]
-    for array in arrays:
-        attributes = _read_attributes(array)
-        if "grid_mapping" in attributes:
-            linked |= set(re.findall(r"[^\s:]+", str(attributes["grid_mapping"])))
-            array.DeleteAttribute("grid_mapping")
-        if srs is None:
+    _drop_grid_mappings(group, arrays)
+    if srs is None:
+        for array in arrays:
             array.SetSpatialRef(None)
-        else:
+    elif arrays:
+        _make_room(group, "spatial_ref")
+        _write_grid_mapping(group, arrays[0], srs)
+        for array in arrays[1:]:
+            write_attributes_to_md_array(array, {"grid_mapping": "spatial_ref"})
+        for array in arrays:
             attach_srs(array, srs)
-        for dimension in array.GetDimensions():
-            labels = dimension.GetIndexingVariable()
-            if labels is not None and dimension.GetName().lower() in AXIS_NAMES:
-                axes[dimension.GetFullName()] = labels
+        for labels in _map_axes_of(arrays):
+            _write_axis_of_crs(labels, bool(srs.IsGeographic()))
+    _forget_global_crs(nc)
+
+
+def _drop_grid_mappings(group: gdal.Group, arrays: list[gdal.MDArray]) -> None:
+    """Delete the grid mappings of some arrays, and the attribute that names them.
+
+    `spatial_ref` goes in any case. No variable may name it any more, for `variables.set` does not.
+
+    Args:
+        group: The group that the arrays are read from.
+        arrays: The arrays.
+    """
+    linked = {"spatial_ref"}
+    for array in arrays:
+        named = _read_attributes(array).get("grid_mapping")
+        if named is not None:
+            linked |= set(re.findall(r"[^\s:]+", str(named)))
+            array.DeleteAttribute("grid_mapping")
     for name in linked:
         mapping = open_mdarray(group, name)
         if mapping is not None and not mapping.GetDimensions():
             group.DeleteMDArray(name)
-    if srs is not None:
-        _make_room(group, "spatial_ref")
-        for number, array in enumerate(arrays):
-            if number == 0:
-                _write_grid_mapping(group, array, srs)
-            else:
-                write_attributes_to_md_array(array, {"grid_mapping": "spatial_ref"})
-        for labels in axes.values():
-            _write_axis_of_crs(labels, bool(srs.IsGeographic()))
-    _forget_global_crs(nc)
+
+
+def _map_axes_of(arrays: list[gdal.MDArray]) -> list[gdal.MDArray]:
+    """The coordinates of the axes of the map that some arrays lie on, each once.
+
+    Args:
+        arrays: The arrays.
+
+    Returns:
+        list[gdal.MDArray]: The coordinates.
+    """
+    dimensions = {
+        dimension.GetFullName(): dimension
+        for array in arrays
+        for dimension in array.GetDimensions()
+        if dimension.GetName().lower() in AXIS_NAMES
+    }
+    labels = [one.GetIndexingVariable() for one in dimensions.values()]
+    return [one for one in labels if one is not None]
 
 
 def _write_axis_of_crs(labels: gdal.MDArray, is_geographic: bool) -> None:
