@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from osgeo import gdal
+from scipy.io import netcdf_file
 
 from pyramids.netcdf import NetCDF
 
@@ -107,6 +108,98 @@ def test_the_edges_of_a_gaussian_grid():
     assert root.OpenMDArray("lat_bnds").ReadAsArray()[0].tolist() == (
         pytest.approx([88.233220, 90.0])
     )
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda one: one.crop(bbox=(-5, 5, 25, 45), epsg=4326),
+        lambda one: one.resample(5.0),
+        lambda one: one.to_crs(3857),
+    ],
+    ids=["crop", "resample", "to_crs"],
+)
+def test_after_a_new_grid_a_series_is_as_it_was(operation, store):
+    """The rows are others then, so the series keeps its axis, which has no labels any more."""
+    made = operation(store)
+    np.testing.assert_array_equal(
+        made.get_variable("zone").values, store.get_variable("zone").values
+    )
+    np.testing.assert_array_equal(
+        made.get_variable("edges").read_array(),
+        store.get_variable("edges").read_array(),
+    )
+
+
+@pytest.mark.parametrize("onto", ["the source", "the result"])
+def test_the_labels_are_read_as_they_are_packed(onto):
+    """Those of GOES are stored as 0 to 499 with a negative factor, so they run down."""
+    source = NetCDF.read_file(DATA / "cf__9v__1d7-2d2__geos__y-desc.nc")
+    result = source.analysis.clip(-1e9, 1e9)
+    one, other = (source.copy(), result) if onto == "the source" else (result, source)
+    one.variables.add(other, "CMI")
+    np.testing.assert_allclose(
+        one.get_variable("CMI-new").read_array(), other.get_variable("CMI").read_array()
+    )
+
+
+def test_longitudes_across_the_seam(tmp_path):
+    """150, 165, -180, -165 run to the east, although the last is less than the first."""
+    longitudes = [150.0, 165.0, -180.0, -165.0]
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(
+        str(tmp_path / "seam.nc")
+    )
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    time = root.CreateDimension("time", None, None, 2)
+    lat = root.CreateDimension("lat", None, None, 2)
+    lon = root.CreateDimension("lon", None, None, 4)
+    for name, axis, labels, unit in (
+        ("time", time, [0.0, 1.0], "days since 2001-01-01"),
+        ("lat", lat, [10.0, 0.0], "degrees_north"),
+        ("lon", lon, longitudes, "degrees_east"),
+    ):
+        array = root.CreateMDArray(name, [axis], number)
+        array.SetUnit(unit)
+        array.Write(np.array(labels))
+    root.CreateMDArray("t", [time, lat, lon], number).Write(np.ones((2, 2, 4)))
+    root.CreateMDArray("zone", [lon], number).Write(np.array(longitudes))
+    del dataset, root, time, lat, lon, axis, array
+    store = NetCDF.read_file(tmp_path / "seam.nc")
+    for made in (store.cumsum("time"), store * 2.0):
+        assert made.get_variable("zone").values.tolist() == longitudes
+
+
+@pytest.mark.parametrize("step", [1, -1], ids=["from the south", "from the north"])
+def test_a_file_that_is_saved_array_by_array(step, tmp_path, monkeypatch):
+    """GDAL cannot copy two columns of text in one call. A copy of a store turns nothing."""
+    latitudes = np.array(LATITUDES)[::step]
+    path = tmp_path / "in.nc"
+    with netcdf_file(str(path), "w") as file:
+        for name, size in (("lat", 4), ("lon", 2), ("wide", 6), ("narrow", 5)):
+            file.createDimension(name, size)
+        file.createVariable("t", "d", ("lat", "lon"))[:] = latitudes[:, None]
+        for name, word, width in (
+            ("station", "KDEN12", "wide"),
+            ("report", "METAR", "narrow"),
+        ):
+            letters = np.array([list(word)] * 4, dtype="S1")
+            file.createVariable(name, "c", ("lat", width))[:] = letters
+        file.createVariable("lat", "d", ("lat",))[:] = latitudes
+        file.createVariable("lon", "d", ("lon",))[:] = [0.0, 10.0]
+    copied = []
+    by_array = NetCDF._manual_netcdf_copy
+    monkeypatch.setattr(
+        NetCDF,
+        "_manual_netcdf_copy",
+        lambda self, path: (copied.append(path), by_array(self, path)),
+    )
+    source = NetCDF.read_file(path)
+    source.to_file(tmp_path / "out.nc")
+    assert copied, "GDAL copied the file itself, so this no longer tests the fallback"
+    saved = NetCDF.read_file(tmp_path / "out.nc")._raster.GetRootGroup()
+    assert saved.OpenMDArray("lat").ReadAsArray().tolist() == latitudes.tolist()
+    assert saved.OpenMDArray("t").ReadAsArray()[:, 0].tolist() == latitudes.tolist()
 
 
 def test_new_dates_move_nothing(store):

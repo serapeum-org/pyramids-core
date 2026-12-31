@@ -411,6 +411,7 @@ class _Variables(_Engine["NetCDFBase"]):
         else:
             dst, dst_rg = nc._writable_root_group()
 
+        copied = []
         for var in names_to_copy:
             # Group-qualified names reach here from the variable
             # enumeration, so resolve through the helper that walks them.
@@ -431,6 +432,10 @@ class _Variables(_Engine["NetCDFBase"]):
                 existing = dst_rg.GetMDArrayNames() or []
                 target_name = _free_target_name(var, existing)
             nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow)
+            if not _is_dimension_coordinate(var_rg, var, md_arr):
+                copied.append((md_arr, target_name))
+        for md_arr, target_name in copied:
+            nc._turn_with_axes(md_arr, open_mdarray(dst_rg, target_name))
 
         if not in_place:
             nc._replace_raster(dst)

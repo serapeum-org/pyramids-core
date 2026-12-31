@@ -15645,56 +15645,58 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         NetCDFBase._recreate_md_array(
             home, leaf, src_mdarray, axes, derive_dtype_from_values=True
         )
-        if leaf not in [one.GetName() for one in axes]:
-            NetCDFBase._turn_cells(
-                home.OpenMDArray(leaf),
-                [
-                    number
-                    for number, (before, after) in enumerate(zip(dimensions, axes))
-                    if NetCDFBase._runs_the_other_way(before, after)
-                ],
-            )
 
     @staticmethod
-    def _runs_the_other_way(before: gdal.Dimension, after: gdal.Dimension) -> bool:
-        """Whether two axes of the map are the same one, stored from its other end.
+    def _turn_with_axes(source: gdal.MDArray, copied: gdal.MDArray) -> None:
+        """Turn the cells of a copied array along each axis of the map that runs the other way.
 
-        Many files store their rows from the south, and a result has them from the north.
+        Many files store their rows from the south, and a result has them from the north. It is
+        for an array that went from one store to another, once the labels are there as well.
 
         Args:
-            before: The axis of the array that is copied.
-            after: The one it is copied onto.
+            source: The array it is a copy of.
+            copied: The copy, which is changed.
+        """
+        after = copied.GetDimensions()
+        is_a_plane = len(after) > 1
+        turned = [
+            number
+            for number, axis in enumerate(source.GetDimensions())
+            if axis.GetName().lower() in _Y_DIM_NAMES | _X_DIM_NAMES
+            and NetCDFBase._run_opposite(axis, after[number], is_a_plane)
+        ]
+        if turned and copied.GetDataType().GetClass() == gdal.GEDTC_STRING:
+            # Only a list of texts gets here: GDAL cannot write a table of them.
+            copied.Write(copied.Read()[::-1])
+        elif turned:
+            copied.Write(np.flip(copied.ReadAsArray(), tuple(turned)).copy())
+
+    @staticmethod
+    def _run_opposite(
+        one: gdal.Dimension, other: gdal.Dimension, is_a_plane: bool
+    ) -> bool:
+        """Whether one axis of the map ascends and the other descends.
+
+        The labels themselves are not compared: those of a result are evenly spaced, and the rows
+        of a Gaussian grid are not.
+
+        Args:
+            one: An axis.
+            other: The same axis in another store.
+            is_a_plane: Whether the array on them has rows and columns. Then an axis without
+                labels, as in a WRF file, runs from the south or the west, as it is read. A series
+                is read as it is stored, so nothing is known of it.
 
         Returns:
-            bool: `True` for an axis of the map that has its labels the other way round. One
-            without labels, as in a WRF file, runs from the south or the west, as it is read. The
-            labels themselves are not compared: those of a result are evenly spaced, and the rows
-            of a Gaussian grid are not. Any other axis is `False`, for new dates move no cells.
+            bool: `False` also when it cannot be told, as for longitudes that cross the seam.
         """
-        turned = False
-        if after.GetName().lower() in _Y_DIM_NAMES | _X_DIM_NAMES:
-            descends = []
-            for one in (before, after):
-                labels = [0, 1]
-                if NetCDFBase._has_labels(one):
-                    labels = NetCDFBase._read_band_dim_values(one)
-                descends.append(labels[-1] < labels[0])
-            turned = descends[0] != descends[1]
-        return turned
-
-    @staticmethod
-    def _turn_cells(array: gdal.MDArray, axes: list[int]) -> None:
-        """Write the cells of an array the other way round along some of its axes.
-
-        Args:
-            array: The array, which is changed.
-            axes: The numbers of the axes.
-        """
-        if axes and array.GetDataType().GetClass() == gdal.GEDTC_STRING:
-            # Only a list of texts gets here: GDAL cannot write a table of them.
-            array.Write(array.Read()[::-1])
-        elif axes:
-            array.Write(np.flip(array.ReadAsArray(), tuple(axes)).copy())
+        runs = []
+        for axis in (one, other):
+            ascends = scaled_axis_ascends([axis], 0)
+            if ascends is None and is_a_plane and not NetCDFBase._has_labels(axis):
+                ascends = True
+            runs.append(ascends)
+        return None not in runs and runs[0] != runs[1]
 
     @staticmethod
     def _recreate_md_array(
