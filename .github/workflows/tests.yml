@@ -271,3 +271,29 @@ jobs:
 
       - name: Upload coverage reports to Codecov with GitHub Action
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+
+  report-red-main:
+    # Nobody waits for a run on main, so a failure there opens an issue. While that issue is open, later
+    # failures add a comment to it.
+    needs: [main-package, extras-package]
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "ci: the test suite fails on main"
+        run: |
+          body="The run for ${GITHUB_SHA::9} failed: ${RUN_URL}"
+          number=$(gh issue list --state open --search "in:title \"${TITLE}\"" \
+            --json number --jq '.[0].number // empty')
+          if [[ -n "${number}" ]]; then
+            gh issue comment "${number}" --body "${body}"
+          else
+            gh issue create --title "${TITLE}" --body "${body}"
+          fi
