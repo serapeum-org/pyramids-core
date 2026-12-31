@@ -126,7 +126,6 @@ _HOWS_IN_THE_UNIT = frozenset(
 """The statistics whose result is in the unit of the data."""
 
 _SAID_OF_VALUES = STORED_VALUE_TAGS | {
-    "actual_range",
     "cell_methods",
     "flag_masks",
     "flag_meanings",
@@ -167,9 +166,10 @@ def _said_of_result(var: Any, holds: _Holds) -> dict[str, Any]:
         holds: What the cells of the result hold.
 
     Returns:
-        dict[str, Any]: The attributes. The `grid_mapping` is left out, for the result has its own.
+        dict[str, Any]: The attributes, without the `grid_mapping`, for the result has its own.
     """
-    gone: set[str] = {"grid_mapping"}
+    # The least and the greatest value may be among those that are left out.
+    gone: set[str] = {"grid_mapping", "actual_range"}
     if holds is not _Holds.VALUES:
         gone |= _SAID_OF_VALUES
     elif not _is_identity_packing(*var._effective_packing()):

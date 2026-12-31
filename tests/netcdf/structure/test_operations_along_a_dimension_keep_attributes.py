@@ -160,6 +160,13 @@ def test_a_packed_store_leaves_what_describes_the_counts():
     assert _said(result)["units"] == "K"
 
 
+@pytest.mark.parametrize("operation", SAME_VALUES)
+def test_the_range_of_all_values_is_not_that_of_some(operation):
+    """`actual_range` is the least and the greatest value, and those may be left out."""
+    made = SAME_VALUES[operation](_cube(actual_range=[280.0, 375.0]))
+    assert "actual_range" not in _said(made)
+
+
 class TestJoinedStores:
     """`concat` and `merge` say what all the parts say."""
 
