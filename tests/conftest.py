@@ -12,6 +12,14 @@ import pandas as pd
 import pytest
 from pandas import DataFrame
 
+# GDAL reads these from the environment, so a developer's own keys would sign the requests of the tests,
+# and a failing comparison would print them. No test needs one: the live tests read public services.
+_CLOUD_VARIABLES = re.compile(
+    r"(AWS|AZURE_STORAGE|GS|OSS|SWIFT)_|(GOOGLE_APPLICATION_CREDENTIALS|AZURE_NO_SIGN_REQUEST)$"
+)
+for _name in [name for name in os.environ if _CLOUD_VARIABLES.match(name)]:
+    del os.environ[_name]
+
 # pyramids.__init__ activates the vendored osgeo if present (sys.path
 # injection, GDAL_DATA / PROJ_DATA / GDAL_DRIVER_PATH env vars, Windows
 # add_dll_directory + PATH prepend). Must run BEFORE any
