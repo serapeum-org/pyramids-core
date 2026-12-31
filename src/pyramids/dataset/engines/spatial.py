@@ -638,6 +638,9 @@ class _Spatial(_Engine["Dataset"]):
                 gdal_band = dst.GetRasterBand(band + 1)
                 gdal_band.WriteArray(gdal_band.ReadAsArray()[:, order])
             dst.SetGeoTransform(gt)
+        undeclared = self._undeclared_crs()
+        if undeclared:
+            dst.SetProjection(undeclared)
         return self._ds.__class__(dst)
 
     @staticmethod

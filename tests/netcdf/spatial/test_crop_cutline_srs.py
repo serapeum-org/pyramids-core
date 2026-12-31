@@ -14,11 +14,13 @@ from __future__ import annotations
 import logging
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
+from pyramids.dataset import GeoReference
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -49,6 +51,47 @@ class _Capture(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         self.messages.append(record.getMessage())
+
+
+class TestCRSFromTheAxes:
+    """A variable can know its CRS although its raster declares no projection (#2156)."""
+
+    @staticmethod
+    def _variable(declared):
+        """One on a grid from 0 to 360 degrees, with the CRS of its axes or a declared one."""
+        if declared is None:
+            return NetCDFBase.read_file(FIXTURE).get_variable("tos")
+        grid = GeoReference(geo=(0.0, 45.0, 0.0, 90.0, 0.0, -45.0), epsg=None)
+        store = NetCDF.from_array(np.ones((2, 4, 8)), geo_ref=grid, variable_name="t")
+        variable = store.get_variable("t")
+        variable.spatial.set_crs(epsg=declared)
+        return variable
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda variable: variable.spatial.wrap_longitude(),
+            lambda variable: variable.bands.select([1]),
+            lambda variable: variable.bands.select([1], lazy=True),
+            lambda variable: variable.vector.translate(),
+        ],
+        ids=["wrap_longitude", "select", "select, lazy", "translate"],
+    )
+    @pytest.mark.parametrize("declared", [None, 4269], ids=["axes", "set_crs"])
+    def test_an_operation_keeps_it(self, operation, declared):
+        """Only the default of `crop` gave it back, right or wrong."""
+        variable, expected = self._variable(declared), declared or 4326
+        assert variable.epsg == expected
+        assert not variable.raster.GetProjection()
+        result = operation(variable)
+        assert result.epsg == expected
+        area = FeatureCollection.from_bbox((20, -50, 100, 50), epsg=expected)
+        assert result.spatial.crop(area).epsg == expected
+
+    def test_a_crs_that_is_asked_for_wins(self):
+        """`translate(outputSRS=...)` is the caller's choice."""
+        variable = self._variable(None)
+        assert variable.vector.translate(outputSRS="EPSG:4269").epsg == 4269
 
 
 class TestVariableCutlineCropSRS:

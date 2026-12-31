@@ -1927,6 +1927,7 @@ class _Vector(_Engine["Dataset"]):
             # here even though the `Create`-based constructors refuse it.
             driver = resolve_output_driver(path, for_copy=True)
 
+        kwargs.setdefault("outputSRS", self._undeclared_crs() or None)
         options = gdal.TranslateOptions(format=driver, **kwargs)
         dst = gdal.Translate(str(path), self._ds.raster, options=options)
         # A copy-only driver (PNG, JPEG) hands back a read-only dataset;
