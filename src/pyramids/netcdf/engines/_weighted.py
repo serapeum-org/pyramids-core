@@ -119,7 +119,22 @@ def _weighted_variable(
     applied, geotransform = _weighted_applied(
         nc, var, weights, dims, how=how, skipna=skipna, q=q
     )
-    return _variable_from_applied(var, applied, geotransform, holds=_holds_after(how))
+    return _variable_from_applied(
+        var, applied, geotransform, holds=_weighted_holds(how)
+    )
+
+
+def _weighted_holds(how: str) -> _Holds:
+    """What the result of a weighted statistic holds.
+
+    Args:
+        how: The statistic, as `weighted` takes it.
+
+    Returns:
+        _Holds: As for the plain statistic, but a sum is in the unit of the data times that of the
+        weights, such as cell areas, and nobody says what theirs is.
+    """
+    return _Holds.OTHER if how == "sum" else _holds_after(how)
 
 
 def _weighted_container(
@@ -190,7 +205,7 @@ def _weighted_container(
                 )
             )
             grid = geotransform if grid is None else grid
-            holds = _holds_after(how)
+            holds = _weighted_holds(how)
         else:
             arr = nc._materialize_variable_array(var)
             holds = _Holds.VALUES

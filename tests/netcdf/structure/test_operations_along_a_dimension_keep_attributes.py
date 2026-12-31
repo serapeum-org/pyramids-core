@@ -94,6 +94,8 @@ ANOTHER_UNIT = {
         how: lambda one, how=how: one.reduce("time", how)
         for how in ("var", "prod", "count", "any", "all")
     },
+    # In the unit of the data times that of the weights, such as cell areas.
+    "weighted sum": lambda one: one.weighted([1.0] * 6, "time", how="sum"),
     "rolling variance": lambda one: one.rolling("time", 2, how="var"),
     "cumprod": lambda one: one.cumprod("time"),
     "rank": lambda one: one.rank("time"),
