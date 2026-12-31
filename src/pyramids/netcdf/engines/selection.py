@@ -4235,7 +4235,7 @@ class _Selection(_Engine["NetCDFBase"]):
         if not _same_spatial_grid(nc, other):
             raise ValueError(
                 "interp_like() interpolates only band dimensions, but the two spatial grids "
-                "differ. Put this cube on other's grid first with to_crs() / resample(), "
+                "differ. Put this cube on other's grid first (`cube = cube.align(other)`), "
                 "then interp_like()."
             )
         shared = [dim for dim in _band_dims_of(nc) if dim in _band_dims_of(other)]
@@ -7050,7 +7050,7 @@ def _refuse_spatial_band_op(
         raise ValueError(
             f"{caller}() {verb} only band (non-spatial) dimensions; {dim!r} is a spatial "
             "axis. For a new spatial grid use resample() (new cell size), to_crs() (new CRS) or "
-            "spatial.align() (onto another dataset's grid); for scattered points use "
+            "align() (onto another dataset's grid); for scattered points use "
             "analysis.extract() / cog.point()."
         )
 
