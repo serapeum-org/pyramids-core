@@ -23,21 +23,6 @@ except ImportError:  # no backend: the `lazy` marker skips the tests that need i
     _normalize_backend = None
 
 
-@pytest.fixture(scope="module")
-def small_nc():
-    """A tiny single-variable in-memory NetCDFBase container.
-
-    Returns:
-        NetCDFBase: A 2x4x4 container with one ``t`` variable (a time axis of length 2).
-    """
-    arr = np.arange(2 * 4 * 4, dtype=np.float32).reshape(2, 4, 4)
-    return NetCDFBase.from_array(
-        arr,
-        geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
-        variable_name="t",
-    )
-
-
 class TestDimensionModelRename:
     """API-6: ClassicDim* canonical names, old names deprecated aliases."""
 

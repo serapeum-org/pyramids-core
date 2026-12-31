@@ -228,16 +228,6 @@ def caps(sample_name):
 
 
 @pytest.fixture
-def rank_histogram():
-    """Return a helper computing ``{rank: count}`` from a ``NetCDFMetadata.variables`` mapping."""
-
-    def _hist(variables):
-        return dict(Counter(len(info.shape) for info in variables.values()))
-
-    return _hist
-
-
-@pytest.fixture
 def tos(sample):
     """Open the TOS sample and yield its ``tos`` variable view; close the parent on teardown."""
     nc = NetCDFBase.read_file(sample(TOS))

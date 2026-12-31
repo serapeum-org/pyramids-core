@@ -253,16 +253,6 @@ def polygons_coello_gdf() -> GeoDataFrame:
     return gpd.read_file("tests/data/coello_polygons.geojson")
 
 
-@pytest.fixture(scope="session")
-def rasterized_mask_path() -> str:
-    return "tests/data/rasterized_mask.tif"
-
-
-@pytest.fixture(scope="session")
-def rasterized_mask_array() -> np.ndarray:
-    return np.array([[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]])
-
-
 @pytest.fixture(scope="function")
 def rasterized_mask_values() -> np.ndarray:
     return np.array([1, 2, 3, 15, 16, 17, 29, 30, 31])

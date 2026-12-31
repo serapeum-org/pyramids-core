@@ -72,16 +72,6 @@ def simple_polygon_gdf() -> GeoDataFrame:
 
 
 @pytest.fixture()
-def multipolygon_gdf() -> GeoDataFrame:
-    """GeoDataFrame whose geometry column contains a MultiPolygon."""
-    poly1 = box(0.0, 0.0, 1.0, 1.0)
-    poly2 = box(2.0, 2.0, 3.0, 3.0)
-    mpoly = MultiPolygon([poly1, poly2])
-    gdf = gpd.GeoDataFrame({"id": [1]}, geometry=[mpoly], crs="EPSG:4326")
-    return gdf
-
-
-@pytest.fixture()
 def multipoint_geom() -> MultiPoint:
     """A MultiPoint geometry with three points."""
     return MultiPoint([Point(1, 2), Point(3, 4), Point(5, 6)])

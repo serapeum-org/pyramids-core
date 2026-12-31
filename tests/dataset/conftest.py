@@ -288,11 +288,6 @@ def aligned_raster() -> Dataset:
 
 
 @pytest.fixture(scope="module")
-def aligned_raster_arr(aligned_raster) -> np.ndarray:
-    return aligned_raster.ReadAsArray()
-
-
-@pytest.fixture(scope="module")
 def rasters_folder_path() -> str:
     return "tests/data/geotiff/raster-folder"
 
@@ -357,11 +352,6 @@ def crop_by_wrap_touch_false_result() -> gdal.Dataset:
 @pytest.fixture(scope="module")
 def raster_mask() -> Dataset:
     return gdal.Open("tests/data/raster_mask.tif")
-
-
-@pytest.fixture(scope="module")
-def basin_polygon() -> gpd.GeoDataFrame:
-    return gpd.read_file("tests/data/basin.geojson")
 
 
 @pytest.fixture(scope="module")
