@@ -38,6 +38,7 @@ from pandas import DataFrame
 
 from pyramids._cli_shared import (
     HELP_BAND,
+    HELP_INSPECT_RASTER,
     HELP_JSON,
     HELP_OVERWRITE,
     emit,
@@ -47,7 +48,6 @@ from pyramids._cli_shared import (
     split_pair,
 )
 from pyramids._cli_shared import refuse_existing as _refuse_existing
-from pyramids.cli_dataset import _HELP_INSPECT_RASTER
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
@@ -595,7 +595,7 @@ def add_dataset_inspect_commands(
             main subsystem; isolation parsers omit it so those verbs stay flat locally.
     """
     stats = sub.add_parser("stats", help="band statistics (min/max/mean/std)")
-    stats.add_argument("file", help=_HELP_INSPECT_RASTER)
+    stats.add_argument("file", help=HELP_INSPECT_RASTER)
     stats.add_argument(
         "--band", type=int, default=None, help=f"{HELP_BAND} (default: all bands)"
     )
@@ -608,7 +608,7 @@ def add_dataset_inspect_commands(
     stats.set_defaults(func=_cmd_stats)
 
     histogram = sub.add_parser("histogram", help="a band's value histogram")
-    histogram.add_argument("file", help=_HELP_INSPECT_RASTER)
+    histogram.add_argument("file", help=HELP_INSPECT_RASTER)
     histogram.add_argument(
         "--band", type=int, default=0, help=f"{HELP_BAND} (default 0)"
     )
@@ -633,7 +633,7 @@ def add_dataset_inspect_commands(
     histogram.set_defaults(func=_cmd_histogram)
 
     meta = sub.add_parser("get-metadata", help="a GDAL metadata domain's contents")
-    meta.add_argument("file", help=_HELP_INSPECT_RASTER)
+    meta.add_argument("file", help=HELP_INSPECT_RASTER)
     meta.add_argument(
         "--domain",
         default="",
@@ -645,7 +645,7 @@ def add_dataset_inspect_commands(
     set_meta = sub.add_parser(
         "set-metadata", help="set a GDAL metadata domain's items in place"
     )
-    set_meta.add_argument("file", help=_HELP_INSPECT_RASTER)
+    set_meta.add_argument("file", help=HELP_INSPECT_RASTER)
     set_meta.add_argument(
         "--item",
         action="append",
@@ -664,7 +664,7 @@ def add_dataset_inspect_commands(
     get_rat = (advanced or sub).add_parser(
         "get-attribute-table", help="a band's raster attribute table"
     )
-    get_rat.add_argument("file", help=_HELP_INSPECT_RASTER)
+    get_rat.add_argument("file", help=HELP_INSPECT_RASTER)
     get_rat.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
     get_rat.add_argument("--json", action="store_true", help=HELP_JSON)
     get_rat.set_defaults(func=_cmd_get_attribute_table)
@@ -683,7 +683,7 @@ def add_dataset_inspect_commands(
     mask = (advanced or sub).add_parser(
         "mask-flags", help="decode a band's GDAL mask flags"
     )
-    mask.add_argument("file", help=_HELP_INSPECT_RASTER)
+    mask.add_argument("file", help=HELP_INSPECT_RASTER)
     mask.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
     mask.add_argument("--json", action="store_true", help=HELP_JSON)
     mask.set_defaults(func=_cmd_mask_flags)
@@ -691,7 +691,7 @@ def add_dataset_inspect_commands(
     footprint = sub.add_parser(
         "footprint", help="the covered extent of a band as polygons"
     )
-    footprint.add_argument("file", help=_HELP_INSPECT_RASTER)
+    footprint.add_argument("file", help=HELP_INSPECT_RASTER)
     footprint.add_argument(
         "output", nargs="?", help="destination vector path (omit to print GeoJSON)"
     )
@@ -721,7 +721,7 @@ def add_dataset_inspect_commands(
     footprint.set_defaults(func=_cmd_footprint)
 
     cell_area = sub.add_parser("cell-area", help="per-cell ground area summary")
-    cell_area.add_argument("file", help=_HELP_INSPECT_RASTER)
+    cell_area.add_argument("file", help=HELP_INSPECT_RASTER)
     cell_area.add_argument(
         "--unit",
         default="m2",
@@ -734,7 +734,7 @@ def add_dataset_inspect_commands(
     domain_area = sub.add_parser(
         "domain-area", help="ground area of a band's valid cells"
     )
-    domain_area.add_argument("file", help=_HELP_INSPECT_RASTER)
+    domain_area.add_argument("file", help=HELP_INSPECT_RASTER)
     domain_area.add_argument(
         "--band", type=int, default=0, help=f"{HELP_BAND} (default 0)"
     )
@@ -750,7 +750,7 @@ def add_dataset_inspect_commands(
     count = sub.add_parser(
         "count-domain-cells", help="number of a band's valid (non-no-data) cells"
     )
-    count.add_argument("file", help=_HELP_INSPECT_RASTER)
+    count.add_argument("file", help=HELP_INSPECT_RASTER)
     count.add_argument("--band", type=int, default=0, help=f"{HELP_BAND} (default 0)")
     count.add_argument("--json", action="store_true", help=HELP_JSON)
     count.set_defaults(func=_cmd_count_domain_cells)
@@ -772,7 +772,7 @@ def add_dataset_inspect_commands(
     checksum = (advanced or sub).add_parser(
         "checksum", help="per-band GDAL checksum for integrity verification"
     )
-    checksum.add_argument("file", help=_HELP_INSPECT_RASTER)
+    checksum.add_argument("file", help=HELP_INSPECT_RASTER)
     checksum.add_argument(
         "--band", type=int, default=None, help=f"{HELP_BAND} (default: all bands)"
     )
@@ -782,7 +782,7 @@ def add_dataset_inspect_commands(
     xy = (advanced or sub).add_parser(
         "xy", help="map (row, col) indices to map coordinates (x, y)"
     )
-    xy.add_argument("file", help=_HELP_INSPECT_RASTER)
+    xy.add_argument("file", help=HELP_INSPECT_RASTER)
     xy.add_argument(
         "--row", type=int, nargs="+", required=True, help="row index/indices"
     )
@@ -800,7 +800,7 @@ def add_dataset_inspect_commands(
     rowcol = (advanced or sub).add_parser(
         "rowcol", help="map map coordinates (x, y) to (row, col) indices"
     )
-    rowcol.add_argument("file", help=_HELP_INSPECT_RASTER)
+    rowcol.add_argument("file", help=HELP_INSPECT_RASTER)
     rowcol.add_argument(
         "--x", type=float, nargs="+", required=True, help="x coordinate(s)"
     )
@@ -816,7 +816,7 @@ def add_dataset_inspect_commands(
     cell_coords = (advanced or sub).add_parser(
         "cell-coords", help="coordinates of each in-domain cell"
     )
-    cell_coords.add_argument("file", help=_HELP_INSPECT_RASTER)
+    cell_coords.add_argument("file", help=HELP_INSPECT_RASTER)
     cell_coords.add_argument(
         "--location",
         default="center",
@@ -834,7 +834,7 @@ def add_dataset_inspect_commands(
     band_color = (advanced or sub).add_parser(
         "band-color", help="read or set per-band colour interpretation"
     )
-    band_color.add_argument("file", help=_HELP_INSPECT_RASTER)
+    band_color.add_argument("file", help=HELP_INSPECT_RASTER)
     band_color.add_argument(
         "--set",
         nargs="+",
@@ -848,7 +848,7 @@ def add_dataset_inspect_commands(
     band_units = (advanced or sub).add_parser(
         "band-units", help="read or relabel per-band unit labels"
     )
-    band_units.add_argument("file", help=_HELP_INSPECT_RASTER)
+    band_units.add_argument("file", help=HELP_INSPECT_RASTER)
     band_units.add_argument(
         "--set",
         nargs="+",
@@ -862,7 +862,7 @@ def add_dataset_inspect_commands(
     color_table = (advanced or sub).add_parser(
         "color-table", help="read or set the colour table"
     )
-    color_table.add_argument("file", help=_HELP_INSPECT_RASTER)
+    color_table.add_argument("file", help=HELP_INSPECT_RASTER)
     color_table.add_argument(
         "--from-csv",
         dest="from_csv",

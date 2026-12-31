@@ -120,26 +120,25 @@ class _FakeClient:
 def _stub_pystac_client(request, monkeypatch):
     """Stub the pystac-client import + ConformanceClasses so no extra is needed.
 
-    Each helper calls ``import_pystac_client`` and some then do ``from
-    pystac_client import ConformanceClasses``. We satisfy the guard and inject a
-    tiny module exposing the three classes the helpers gate on, so the tests run
-    without the extra installed.
+    Each helper calls `import_pystac_client` and some then read
+    `ConformanceClasses` from the module it returns. We return a tiny one
+    exposing the three classes the helpers gate on, so the tests run without the
+    extra installed.
 
-    Tests marked ``stac`` deliberately want the real package (to pin the
+    Tests marked `stac` deliberately want the real package (to pin the
     conformance-class names the stub would otherwise paper over), so the stub
     steps aside for them.
     """
     if request.node.get_closest_marker("stac") is None:
-        monkeypatch.setattr(
-            _COLLECTIONS_MOD, "import_pystac_client", lambda *a, **k: None
-        )
         fake_mod = types.ModuleType("pystac_client")
         fake_mod.ConformanceClasses = types.SimpleNamespace(
             FILTER=_FILTER,
             COLLECTION_SEARCH=_COLLECTION_SEARCH,
             COLLECTION_SEARCH_FREE_TEXT=_FREE_TEXT,
         )
-        monkeypatch.setitem(sys.modules, "pystac_client", fake_mod)
+        monkeypatch.setattr(
+            _COLLECTIONS_MOD, "import_pystac_client", lambda *a, **k: fake_mod
+        )
 
 
 class TestListCollections:

@@ -18,13 +18,14 @@ Three shapes are exported:
   detected. Prefer this over direct instantiation when a method
   accepts `lock=None` as "use the right thing".
 
-The dask import is gated: importing this module does not pull
-`dask.distributed`. `default_lock` only imports it when it
-actually needs to probe for a running client.
+Nothing here imports dask. A client that is running has loaded
+`distributed`, so `default_lock` looks for one there.
 """
 
 from __future__ import annotations
 
+import contextlib
+import sys
 import threading
 import uuid
 import weakref
@@ -160,9 +161,8 @@ def default_lock(token: str | None = None) -> Any:
     Otherwise returns a fresh :class:`SerializableLock` (in-process,
     pickle-safe).
 
-    Does **not** import `dask.distributed` unless a client is
-    actually probed, so calling this in a dask-free environment is
-    free.
+    Imports nothing: a client that is running has loaded `distributed`
+    already, and without it there is no client to find.
 
     Args:
         token: Optional stable identity for the lock. When given, every
@@ -196,18 +196,18 @@ def default_lock(token: str | None = None) -> Any:
 
             ```
     """
-    try:
-        from dask.distributed import Lock as _DistributedLock
-        from dask.distributed import get_client
-
-        # Probe for a running distributed client; raises ValueError when there
-        # is none, which selects the single-process SerializableLock below.
-        get_client()
-    except (ImportError, ValueError):
+    distributed: Any = sys.modules.get("distributed")
+    get_client = getattr(distributed, "get_client", None)
+    client = None
+    if get_client is not None:
+        # `get_client` raises ValueError when no client is running.
+        with contextlib.suppress(ValueError):
+            client = get_client()
+    if client is None:
         lock: Any = SerializableLock(token)
     else:
         # `distributed.Lock` takes no `client` kwarg -- it resolves the ambient
         # client itself (the same one `get_client()` just returned). A stable
         # `token` names the lock so cluster-wide callers on one resource share it.
-        lock = _DistributedLock(name=f"pyramids-{token or uuid.uuid4()}")
+        lock = distributed.Lock(name=f"pyramids-{token or uuid.uuid4()}")
     return lock

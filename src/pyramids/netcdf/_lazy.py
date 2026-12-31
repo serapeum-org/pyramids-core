@@ -14,8 +14,8 @@ from typing import Any
 import numpy as np
 
 from pyramids.base._optional_deps import (
-    import_dask,
     lazy_backend_hint,
+    require_optional,
 )
 
 _DASK_MISSING_MESSAGE = lazy_backend_hint("dask is required for lazy NetCDFBase reads.")
@@ -37,10 +37,11 @@ def mask_no_data(arr: Any, fill: Any) -> Any:
 
     Returns:
         dask.array.Array: A dask masked array over `arr`.
-    """
-    import_dask(_DASK_MISSING_MESSAGE)
-    import dask.array as da
 
+    Raises:
+        OptionalPackageDoesNotExist: dask is not installed.
+    """
+    da = require_optional("dask.array", _DASK_MISSING_MESSAGE, return_module=True)
     if fill is None:
         result = da.ma.masked_array(arr)
     elif np.isnan(fill):

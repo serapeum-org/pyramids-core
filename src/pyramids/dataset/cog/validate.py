@@ -22,6 +22,7 @@ from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._optional_deps import require_optional
 from pyramids.base.remote import is_network_backed
 from pyramids.dataset.cog._overviews import enumerate_overviews
 from pyramids.dataset.cog.options import COG_READ_DEFAULTS
@@ -220,8 +221,11 @@ def _osgeo_validate(
         FileNotFoundError: The underlying file cannot be opened
             (raised via `ValidateCloudOptimizedGeoTIFFException`).
     """
-    from osgeo_utils.samples import validate_cloud_optimized_geotiff as v
-
+    v = require_optional(
+        "osgeo_utils.samples.validate_cloud_optimized_geotiff",
+        "This GDAL does not have its sample validator of cloud-optimized GeoTIFFs.",
+        return_module=True,
+    )
     # Structural pre-check before invoking the validator — avoids
     # depending on GDAL's error-message phrasing (which varies by
     # version and locale) to detect "file not found".

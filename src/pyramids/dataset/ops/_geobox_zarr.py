@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._optional_deps import import_zarr, lazy_backend_hint
 from pyramids.dataset.transform import GeoTransform
 
 ZARR_SCHEMA_VERSION = "2"
@@ -129,8 +130,8 @@ def write_geobox(
         arr.attrs["_ARRAY_DIMENSIONS"] = list(var_dims)
         return arr
 
-    # Local import breaks the pyramids.dataset <-> pyramids.netcdf import cycle
-    # (`pyramids.netcdf` imports `pyramids.dataset.Dataset`).
+    # Local import breaks a cycle: loading `netcdf.cf` loads `pyramids.netcdf`, which imports
+    # `pyramids.dataset`, which imports this module.
     from pyramids.netcdf.cf import (
         build_coordinate_attrs,
         grid_mapping_var_attrs,
@@ -241,8 +242,11 @@ def finalize_zarr_metadata(
         cols: Raster column count.
         dims: Dimension names of the ``data`` array.
     """
-    import zarr
-
+    zarr = import_zarr(
+        lazy_backend_hint(
+            "Writing a Zarr store requires the optional 'zarr' dependency."
+        )
+    )
     root = zarr.open_group(resolved_store, mode="a")
     root.attrs.update(root_attrs)
     root["data"].attrs.update(data_attrs)

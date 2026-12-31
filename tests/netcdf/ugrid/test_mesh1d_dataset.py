@@ -349,7 +349,7 @@ class TestTopologyAgnosticOpsWorkOn1d:
         )
         assert ds1.analysis.equals(ds2) is False
 
-    @pytest.mark.plot  # the glyph half goes through require_cleopatra
+    @pytest.mark.plot  # the glyph half needs cleopatra
     def test_value_only_analysis_and_glyph_still_work(self):
         """``get_histogram`` / ``masked_values`` / ``plot_histogram`` are value-only (#1652).
 

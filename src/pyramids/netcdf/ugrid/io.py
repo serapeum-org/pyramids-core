@@ -1786,7 +1786,8 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
         pyramids.netcdf.ugrid.dataset.MeshDataset.network: Where a driver hands the parsed layer
             so a read -> write keeps it.
     """
-    # Local import: `branches` imports `write_ugrid_network1d` from this module (io <-> branches).
+    # Local import breaks the io <-> branches cycle: `branches` imports `write_ugrid_network1d` from
+    # this module.
     from pyramids.netcdf.ugrid.branches import Network
 
     result = None

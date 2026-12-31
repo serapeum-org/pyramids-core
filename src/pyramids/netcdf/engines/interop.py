@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.base._dtypes import (
     numpy_to_gdal_dtype,
 )
@@ -565,8 +566,6 @@ class _Interop(_Engine["NetCDFBase"]):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
         # OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().to_dask_dataframe(
             self._ds, variables=variables, dropna=dropna, chunks=chunks
         )
@@ -1552,8 +1551,6 @@ def _lazy_var_data(ds: NetCDFBase, var_name: str, chunks: Any, md_arr: Any) -> A
     path = _reopenable_path(ds)
     if path is None:
         return ds._md_array_to_numpy(md_arr)
-    from pyramids.base._compute_backend import require_compute_backend
-
     try:
         return require_compute_backend().read_array_lazy(
             ds,

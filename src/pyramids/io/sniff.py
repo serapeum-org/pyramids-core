@@ -44,7 +44,7 @@ from pyramids._resource import (
 from pyramids.base._artifacts import artifact_dir
 from pyramids.base._optional_deps import (
     extra_hint,
-    import_pyarrow,
+    require_optional,
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
@@ -115,9 +115,7 @@ def _load_parquet(path: Path) -> FeatureCollection | pd.DataFrame:
         OptionalPackageDoesNotExist: `pyarrow` (the `[parquet]` extra) is
             not installed.
     """
-    import_pyarrow(_PARQUET_EXTRA_HINT)
-    import pyarrow.parquet as pq  # [parquet] extra, guarded above
-
+    pq = require_optional("pyarrow.parquet", _PARQUET_EXTRA_HINT, return_module=True)
     metadata = pq.read_metadata(str(path)).metadata or {}
     if b"geo" in metadata:
         return FeatureCollection.read_parquet(str(path))

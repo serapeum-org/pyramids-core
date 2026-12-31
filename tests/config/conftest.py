@@ -9,6 +9,9 @@ fixture below snapshots the whole GDAL config before each config test and restor
 so the tests stay isolated regardless of collection order or which keys they set.
 """
 
+import sys
+from types import ModuleType, SimpleNamespace
+
 import pytest
 from osgeo import gdal
 
@@ -25,3 +28,16 @@ def _restore_gdal_config():
     for key, value in before.items():
         if after.get(key) != value:
             gdal.SetConfigOption(key, value)
+
+
+@pytest.fixture
+def stub_dask(monkeypatch):
+    """Stand in for dask, and return the settings that were given to `dask.config.set`."""
+    settings: dict = {}
+    dask = ModuleType("dask")
+    dask.config = SimpleNamespace(set=settings.update)
+    distributed = ModuleType("dask.distributed")
+    distributed.WorkerPlugin = type("WorkerPlugin", (), {})
+    monkeypatch.setitem(sys.modules, "dask", dask)
+    monkeypatch.setitem(sys.modules, "dask.distributed", distributed)
+    return settings

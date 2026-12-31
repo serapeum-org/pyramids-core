@@ -7357,7 +7357,7 @@ def _read_mesh(
         tuple: A `Mesh1d` or a `Mesh2d`, by the dimension the file declares. Beside a `Mesh1d` the
         branch layer it names, or `None` when it names none or the file does not hold it.
     """
-    # Local import: `mesh1d` imports `MeshDataset` from this module (dataset <-> mesh1d).
+    # Local import breaks the dataset <-> mesh1d cycle: `mesh1d` imports `MeshDataset` from this module.
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
     mesh: Mesh2d | Mesh1d

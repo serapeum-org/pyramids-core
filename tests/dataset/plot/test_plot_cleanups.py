@@ -1,5 +1,6 @@
 """Plot tests: Phase-3 cross-cutting behaviour and PR-6 cleanup guards."""
 
+import re
 from unittest.mock import patch
 
 import numpy as np
@@ -229,17 +230,15 @@ class TestPlotPR6Cleanups:
     """Regression coverage for the PR-6 D-4 / D-5 cleanup."""
 
     def test_no_legacy_import_cleopatra_in_plot_modules(self):
-        """D-5 — every plot-adjacent module uses ``require_cleopatra``.
+        """D-5 — no plot-adjacent module calls `import_cleopatra`, which has no hint of its own.
 
         Test scenario:
-            The legacy ``import_cleopatra(<verbose message>)`` call
-            sites were consolidated into a single
-            ``require_cleopatra()`` helper in
-            `pyramids.base._optional_deps`. A regression scan of the
-            plot-adjacent modules must not turn up any remaining
-            ``import_cleopatra(`` *calls* (the function definition
-            stays around for downstream consumers). This is a
-            grep-style test: the absence is the assertion.
+            `import_cleopatra(<verbose message>)` takes the hint from its caller, and
+            each caller had written its own. `import_cleopatra_module` and
+            `require_cleopatra` have a default one, so a regression scan of the plot-adjacent
+            modules must not turn up any `import_cleopatra(` *calls* (the function
+            definition stays around for downstream consumers). This is a grep-style
+            test: the absence is the assertion.
         """
         from pathlib import Path
 
@@ -258,8 +257,9 @@ class TestPlotPR6Cleanups:
                 if "import_cleopatra(" in stripped and not stripped.startswith("#"):
                     offenders.append(f"{rel}: {stripped}")
         assert not offenders, (
-            f"Found legacy `import_cleopatra(` call sites: {offenders}. "
-            "Use `require_cleopatra()` from `pyramids.base._optional_deps`."
+            f"Found legacy `import_cleopatra(` call sites: {offenders}. Use "
+            "`import_cleopatra_module(...)` from `pyramids.base._optional_deps`, or "
+            "`require_cleopatra()` for a check only."
         )
 
     def test_require_cleopatra_callable_from_single_location(self):
@@ -381,16 +381,15 @@ class TestPR6CleanupGrepGuards:
         import_cleopatra("legacy back-compat call")
 
     def test_import_cleopatra_not_called_outside_definition(self):
-        """Grep-style: ``import_cleopatra(`` only fires inside its own module.
+        """Grep-style: `import_cleopatra(` only fires inside its own module.
 
         Test scenario:
-            Sweep every ``.py`` file under ``src/pyramids`` and confirm
+            Sweep every `.py` file under `src/pyramids` and confirm
             no module outside `base/_optional_deps.py` contains a call-style
-            usage of ``import_cleopatra(...)``. The function definition
+            usage of `import_cleopatra(...)`. The function definition
             and its internal forwarding call live in that module; any
             *other* module hit means a caller slipped through D-5.
         """
-        import re
         from pathlib import Path
 
         repo = Path(__file__).parents[3]
@@ -411,18 +410,19 @@ class TestPR6CleanupGrepGuards:
                 offenders.append(f"{rel}:{lineno}: {stripped}")
         assert not offenders, (
             "D-5 — `import_cleopatra(` must only appear in "
-            "`base/_optional_deps.py`. Use `require_cleopatra()` elsewhere. "
+            "`base/_optional_deps.py`. Use `import_cleopatra_module(...)` elsewhere, or "
+            "`require_cleopatra()` for a check only. "
             "Offenders:\n  " + "\n  ".join(offenders)
         )
 
-    def test_require_cleopatra_used_by_plot_modules(self):
-        """Plot-adjacent modules import ``require_cleopatra`` (positive check).
+    def test_plot_modules_use_a_shared_cleopatra_guard(self):
+        """Plot-adjacent modules reach cleopatra through a shared guard (positive check).
 
         Test scenario:
-            The D-5 cleanup replaced the per-module ``import_cleopatra``
-            calls with ``require_cleopatra``. Confirm each plot-adjacent
-            module imports the new helper so a future regression that
-            silently drops the guard surfaces here, not at runtime.
+            `require_cleopatra` checks for the package, and `import_cleopatra_module` returns
+            one of its modules; both raise the same install hint. Confirm each plot-adjacent
+            module uses one of them, so a future regression that silently drops the guard
+            surfaces here, not at runtime.
         """
         from pathlib import Path
 
@@ -436,8 +436,9 @@ class TestPR6CleanupGrepGuards:
         missing: list[str] = []
         for rel in targets:
             text = (repo / rel).read_text(encoding="utf-8")
-            if "require_cleopatra" not in text:
+            if not re.search(r"\b(require_cleopatra|import_cleopatra_module)\(", text):
                 missing.append(rel)
         assert not missing, (
-            f"Modules missing `require_cleopatra` import/usage: {missing}"
+            "Modules without `require_cleopatra` or `import_cleopatra_module`: "
+            f"{missing}"
         )

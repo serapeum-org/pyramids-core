@@ -323,7 +323,7 @@ def _stitch_lon_halves(
 
             ```
     """
-    # Local import breaks the engines <-> Dataset cycle; the merged result must be a
+    # Local import breaks the dataset.dataset <-> _seam cycle; the merged result must be a
     # plain raster Dataset (from_array on a variable view would build a NetCDFBase
     # container).
     from pyramids.dataset.dataset import Dataset

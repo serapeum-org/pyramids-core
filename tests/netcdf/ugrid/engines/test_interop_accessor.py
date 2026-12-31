@@ -6,7 +6,9 @@ dedicated ``mesh.interop`` engine, mirroring ``NetCDFBase.interop``, and the fla
 deprecating facades that delegate to it, so both call forms return identical results.
 """
 
+import sys
 import warnings
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -46,6 +48,21 @@ def test_npartitions_forwarded_through_accessor():
     """The `npartitions` argument reaches the engine."""
     mesh = _mesh()
     assert mesh.interop.to_dask_dataframe(npartitions=3).npartitions == 3
+
+
+@pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
+def test_the_frame_goes_to_dask_dataframe(monkeypatch):
+    """`dask.dataframe` gets the eager frame and the number of partitions."""
+    frames = ModuleType("dask.dataframe")
+    frames.from_pandas = lambda frame, npartitions: (frame, npartitions)
+    monkeypatch.setitem(sys.modules, "dask", ModuleType("dask"))
+    monkeypatch.setitem(sys.modules, "dask.dataframe", frames)
+    mesh = _mesh()
+
+    frame, npartitions = mesh.interop.to_dask_dataframe(npartitions=3)
+
+    assert npartitions == 3
+    assert frame.equals(mesh.interop.to_dataframe())
 
 
 def test_to_dask_dataframe_rejects_bad_npartitions():
