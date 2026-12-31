@@ -10,6 +10,7 @@ import pytest
 from numpy.testing import assert_allclose
 from shapely.geometry import box
 
+from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.netcdf import NetCDFBase
@@ -321,3 +322,56 @@ class TestChaining:
         assert var.band_count == 5, (
             f"Expected 5 bands after chain, got {var.band_count}"
         )
+
+
+class TestResampleWithoutCRS:
+    """A store on an index grid has no CRS, and its cells can still be made larger (#2141)."""
+
+    @staticmethod
+    def _store():
+        """Two steps of four by four cells, on a grid that nothing places."""
+        return NetCDFBase.from_array(
+            np.arange(32.0).reshape(2, 4, 4),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=None),
+            variable_name="t",
+            dims=ExtraDimensions(name="time", values=[0, 6]),
+        )
+
+    @pytest.mark.parametrize(
+        "resample",
+        [
+            lambda store: store.get_variable("t").resample(2.0),
+            lambda store: store.resample(2.0).get_variable("t"),
+            lambda store: store.resample_variable("t", 2.0).get_variable("t"),
+        ],
+        ids=["variable", "store", "variable of a store"],
+    )
+    def test_every_step_is_resampled(self, resample):
+        """Both steps get the larger cells, stay selectable, and no CRS appears."""
+        result = resample(self._store())
+        assert result.read_array().tolist() == [
+            [[5.0, 7.0], [13.0, 15.0]],
+            [[21.0, 23.0], [29.0, 31.0]],
+        ]
+        assert result.sel(time=6).read_array().ravel().tolist() == [21, 23, 29, 31]
+        assert not result.crs
+
+    @pytest.mark.parametrize("declared", ["code", "text"])
+    @pytest.mark.parametrize(
+        "resample",
+        [
+            lambda variable: variable.resample(2.0),
+            lambda variable: variable.spatial.resample(2.0),
+        ],
+        ids=["variable", "engine"],
+    )
+    def test_a_crs_that_was_declared_is_kept(self, declared, resample):
+        """`set_crs` leaves a variable with a code and no text, and the result needs both."""
+        variable = self._store().get_variable("t")
+        if declared == "code":
+            variable.spatial.set_crs(epsg=4326)
+        else:
+            variable.spatial.set_crs(sr_from_epsg(4326).ExportToWkt())
+        result = resample(variable)
+        assert result.epsg == 4326
+        assert result.spatial.to_crs(3857).epsg == 3857

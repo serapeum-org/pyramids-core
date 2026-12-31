@@ -413,3 +413,37 @@ class TestResampleOnASkewedGrid:
         assert (out.rows, out.columns) == (1, 1), (
             f"a sub-pixel extent must clamp to 1x1, got {out.rows}x{out.columns}"
         )
+
+
+class TestResampleWithoutCRS:
+    """A new cell size moves nothing to another CRS, so a raster needs none (#2141)."""
+
+    NORTH_UP = (0.0, 1.0, 0.0, 4.0, 0.0, -1.0)
+    SOUTH_UP = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    SHEARED = (0.0, 1.0, 0.2, 4.0, 0.1, -1.0)
+
+    @staticmethod
+    def _raster(geo, epsg):
+        """Two bands of four by four cells, which differ from each other."""
+        values = np.arange(32.0).reshape(2, 4, 4)
+        return Dataset.from_array(values, geo_ref=GeoReference(geo=geo, epsg=epsg))
+
+    def test_it_gives_the_cells_and_no_crs(self):
+        """The cells are doubled in size, and the result does not claim a CRS."""
+        result = self._raster(self.NORTH_UP, None).spatial.resample(2.0)
+        assert result.io.read_array(band=0).tolist() == [[5.0, 7.0], [13.0, 15.0]]
+        assert result.geotransform == (0.0, 2.0, 0.0, 4.0, 0.0, -2.0)
+        assert result.crs == ""
+        assert result.epsg is None
+
+    @pytest.mark.parametrize("geo", [NORTH_UP, SOUTH_UP, SHEARED])
+    @pytest.mark.parametrize("cell_size", [2.0, 0.5, (2.0, 1.0)])
+    @pytest.mark.parametrize("method", ["nearest", "bilinear", "average"])
+    def test_a_crs_changes_nothing_but_the_label(self, geo, cell_size, method):
+        """The same raster in metres has the same cells in the same places."""
+        bare, metres = (
+            self._raster(geo, epsg).spatial.resample(cell_size, method)
+            for epsg in (None, 3857)
+        )
+        np.testing.assert_array_equal(bare.io.read_array(), metres.io.read_array())
+        assert bare.geotransform == metres.geotransform

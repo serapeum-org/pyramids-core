@@ -156,8 +156,8 @@ ENGINE_DIFFERENCES: dict[str, tuple[list[str], list[str], str]] = {
         "a stack can be changed in place, and can defer; `method` is third there",
     ),
     "spatial.crop": (
-        ["mask", "touch", "bbox", "epsg"],
-        ["mask", "inplace", "touch", "bbox", "epsg", "compute"],
+        ["mask", "touch", "bbox", "epsg", "all_touched"],
+        ["mask", "inplace", "touch", "bbox", "epsg", "all_touched", "compute"],
         "a stack can be changed in place, and can defer; `touch` is third there",
     ),
     "spatial.to_crs": (

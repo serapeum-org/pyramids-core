@@ -209,6 +209,10 @@ A variable with no raster plane is the exception — see each member's docstring
 | `to_crs()`      | Reprojects the dataset to another CRS.                                              |
 | `resample()`    | Resamples to a different cell size.                                                 |
 
+`crop()` keeps the cells whose centre the polygon or the box holds. `crop(..., all_touched=True)` keeps every cell that
+it touches ([more](../dataset/spatial.md#which-cells-a-polygon-keeps)). A curvilinear grid gives the centres of its
+cells only, and refuses the keyword.
+
 ## Editing variables in place
 
 Adding, replacing, removing and renaming a variable go through the `variables` mapping.
