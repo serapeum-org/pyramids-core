@@ -1126,3 +1126,10 @@ class TestDerivedStateStaysConsistent:
         reference = Dataset.read_file(crs_less_raster)
         with pytest.raises(CRSError, match="reference grid"):
             georeferenced.spatial.align(reference)
+
+
+def test_an_axis_attribute_names_the_variable_that_has_it():
+    """`<variable>#axis` marks the variable before the `#`, without its groups."""
+    evidence, veto, _ = Dataset._classify_cf_variables({"/group/cell_x#axis": "X"})
+    assert "cell_x" in evidence
+    assert "cell_x" in veto

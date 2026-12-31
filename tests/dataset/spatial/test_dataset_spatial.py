@@ -947,6 +947,21 @@ class TestCropAlignedTiling:
             err_msg="Tiled raster-mask path must match the eager numpy-mask path",
         )
 
+    def test_a_packed_mask_hides_the_same_cells_as_a_plain_one(self):
+        """The no-data value of a packed mask is a stored value, so the mask is read as stored."""
+        geo = GeoReference(geo=(0.0, 1.0, 0.0, 7.0, 0.0, -1.0), epsg=4326)
+        values = np.arange(49.0).reshape(7, 7)
+        stored = np.full((7, 7), 10, dtype="int16")
+        stored[:, 5:] = -9999
+        source = Dataset.from_array(values, geo_ref=geo, no_data_value=-1.0)
+        mask = Dataset.from_array(stored, geo_ref=geo, no_data_value=-9999)
+        mask.raster.GetRasterBand(1).SetScale(0.1)
+
+        cropped = source.spatial._crop_aligned(mask).io.read_array()
+
+        assert (cropped[:, 5:] == -1).all()
+        np.testing.assert_array_equal(cropped[:, :5], values[:, :5])
+
 
 class TestCropWithPolygon:
     def test_inplace(

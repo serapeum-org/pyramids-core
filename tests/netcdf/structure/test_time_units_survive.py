@@ -465,3 +465,10 @@ def test_same_time_axis(values, left, right, expected):
     """Whether two unit pairs give one row of numbers the same meaning, either way round."""
     assert same_time_axis(values, left, right) is expected
     assert same_time_axis(values, right, left) is expected
+
+
+def test_a_rebuilt_dimension_never_takes_the_name_of_another():
+    """`time` became neither `time_2`, which the source has as well, nor an unrelated `lat`."""
+    before = ["time", "time_2"]
+    assert NetCDFBase._name_after("time", before, ["time_2", "lat"]) is None
+    assert NetCDFBase._name_after("time", before, ["time_2", "time_3"]) == "time_3"
