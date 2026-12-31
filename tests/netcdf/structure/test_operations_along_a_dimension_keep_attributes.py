@@ -185,6 +185,13 @@ class TestJoinedStores:
         assert said == {k: v for k, v in SAID.items() if k not in ("units", "comment")}
 
 
+def test_a_reduced_variable_does_not_name_the_axis_that_is_gone():
+    """GDAL warns of it when the file is read."""
+    variable = _cube(coordinates="time y x").get_variable("t")
+    assert variable.reduce("time", "mean")._variable_attrs["coordinates"] == "y x"
+    assert variable.cumsum("time")._variable_attrs["coordinates"] == "time y x"
+
+
 ERA5 = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
 
 

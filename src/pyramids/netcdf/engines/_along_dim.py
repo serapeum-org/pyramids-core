@@ -2325,10 +2325,12 @@ def _variable_from_applied(
     # On the variable, as after a `sel`, and not on the store that it was rebuilt in. That one has
     # none of the arrays that `coordinates` names, and GDAL warns of each.
     now = [*variable._band_dim_names, *(variable._axis_names or ())]
-    variable._variable_attrs = {
-        **variable._variable_attrs,
-        **nc._attrs_on_axes(nc, _said_of_result(nc, holds), now),
-    }
+    said = nc._attrs_on_axes(nc, _said_of_result(nc, holds), now)
+    if isinstance(said.get("coordinates"), str):
+        gone = set(nc._band_dim_names) - set(now)
+        there = [one for one in said["coordinates"].split() if one not in gone]
+        said["coordinates"] = " ".join(there)
+    variable._variable_attrs = {**variable._variable_attrs, **said}
     # The rebuilt container has no store to read time units from, so carry the operand's for
     # the dimensions that kept their stamps.
     variable._band_dim_time_attrs = nc._kept_time_attrs(
