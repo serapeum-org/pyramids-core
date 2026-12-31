@@ -5751,6 +5751,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Internal crop of a variable to every cell a polygon overlaps, as on `Dataset`."""
         return self.selection._crop_one(mask, touch=True, all_touched=True)
 
+    def _crop_centred(self, mask):
+        """Internal crop of a variable to the cells whose centre a polygon holds, as on `Dataset`."""
+        return self.selection._crop_one(mask, empty_ok=True)
+
     def _to_crs(self, *args, **kwargs):
         """Non-deprecated internal reproject — routes to NetCDFBase's multidim override."""
         return self.to_crs(*args, **kwargs)

@@ -2383,6 +2383,7 @@ class _Spatial(_Engine["Dataset"]):
         feature: FeatureCollection | GeoDataFrame,
         touch: bool = True,
         cutline_all_touched: bool = False,
+        empty_ok: bool = False,
     ) -> Dataset:
         """Crop raster with polygon.
 
@@ -2399,6 +2400,9 @@ class _Spatial(_Engine["Dataset"]):
                 rather than only cells whose centre it contains. Set by the `bbox=` crop so its reprojection /
                 rotated-grid fallback matches the windowed fast path's overlap semantics. Defaults to False (the
                 GDAL centre-containment default) for a user-supplied polygon mask. Ignored when `touch` is False.
+            empty_ok (bool):
+                Give back gaps only when the polygon keeps no cell, where the crop otherwise raises. Ignored when
+                `touch` is False.
 
         Returns:
             Dataset:
@@ -2493,12 +2497,12 @@ class _Spatial(_Engine["Dataset"]):
                 # answer the same way.
                 self._declare_fills(dst_obj, fills)
             if touch:
-                dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj)
+                dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj, empty_ok)
 
         return dst_obj
 
     @staticmethod
-    def _correct_wrap_cutline_error(src: Dataset) -> Dataset:
+    def _correct_wrap_cutline_error(src: Dataset, empty_ok: bool = False) -> Dataset:
         """Trim the all-nodata border GDAL leaves after a cutline warp.
 
         `gdal.Warp` with `cropToCutline=False` (the `touch=True`
@@ -2521,6 +2525,8 @@ class _Spatial(_Engine["Dataset"]):
                 (`src.no_data_value[0]`) marks the cells to trim. The
                 backing array must be 2D (single band) or 3D
                 (band, row, col).
+            empty_ok (bool): Give `src` back when no cell of it is valid. The default
+                raises.
 
         Returns:
             Dataset: A new in-memory dataset with the all-nodata border
@@ -2597,6 +2603,8 @@ class _Spatial(_Engine["Dataset"]):
         valid_rows = np.nonzero(~rows_to_remove)[0]
         valid_cols = np.nonzero(~cols_to_remove)[0]
         if valid_rows.size == 0 or valid_cols.size == 0:
+            if empty_ok:
+                return src
             raise ValueError(
                 "crop produced no valid pixels: the bbox / polygon does not "
                 "overlap any valid (non-no-data) data in the dataset."

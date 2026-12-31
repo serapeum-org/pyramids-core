@@ -1248,6 +1248,10 @@ class Dataset(RasterBase):
             mask, touch=True, cutline_all_touched=True
         )
 
+    def _crop_centred(self, mask):
+        """Internal crop to the cells whose centre a polygon holds; all gaps if it holds none."""
+        return self.spatial._crop_with_polygon_warp(mask, empty_ok=True)
+
     def _to_crs(self, *args, **kwargs):
         """Internal reproject (`NetCDFBase` overrides to materialize a multidim view)."""
         return self.spatial.to_crs(*args, **kwargs)

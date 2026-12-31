@@ -1432,13 +1432,15 @@ class _Vector(_Engine["Dataset"]):
         # a masked `values=False` call must return the AOI's cell footprints, not silently the
         # whole raster.
         if mask is not None:
-            # `crop` takes a polygon by the cell centres, so the cells it merely overlaps are
-            # asked for separately (#1974). Its own `touch=False` is not passed on: that also
-            # leaves out the cells that stick out of the bounding box of the polygon.
-            touched = touch and isinstance(mask, gpd.GeoDataFrame)
-            src_ds = (
-                self._ds._crop_touched(mask) if touched else self._ds._crop(mask=mask)
-            )
+            # `touch` has its own meaning here, so it is not passed on to `crop`: that one goes
+            # by the centres either way, and `False` also leaves out the cells that stick out
+            # of the bounding box of the polygon (#1974).
+            if not isinstance(mask, gpd.GeoDataFrame):
+                src_ds = self._ds._crop(mask=mask)
+            elif touch:
+                src_ds = self._ds._crop_touched(mask)
+            else:
+                src_ds = self._ds._crop_centred(mask)
         else:
             src_ds = self._ds
 

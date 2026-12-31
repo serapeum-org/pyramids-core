@@ -571,6 +571,7 @@ class _Selection(_Engine["NetCDFBase"]):
         chunks: Any = None,
         *,
         all_touched: bool = False,
+        empty_ok: bool = False,
     ) -> NetCDFBase:
         """Crop a single variable/subset, routing curvilinear grids to the 2-D coordinate masker.
 
@@ -592,6 +593,8 @@ class _Selection(_Engine["NetCDFBase"]):
             chunks: Lazy-read chunking, valid only on the curvilinear path; see :meth:`crop`.
             all_touched: Keep every cell a polygon overlaps rather than those whose centre it
                 holds. No effect on a curvilinear grid.
+            empty_ok: Give back gaps only, and do not raise, when a polygon keeps no cell. No
+                effect on a curvilinear grid.
 
         Returns:
             NetCDFBase: The cropped variable subset.
@@ -625,9 +628,9 @@ class _Selection(_Engine["NetCDFBase"]):
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
             # NetCDFBase.crop override reached via `super().crop(...)`, bypassing this engine.
-            if all_touched:
+            if all_touched or empty_ok:
                 cropped = source.spatial._crop_with_polygon_warp(
-                    mask, touch=True, cutline_all_touched=True
+                    mask, touch=True, cutline_all_touched=all_touched, empty_ok=empty_ok
                 )
             else:
                 cropped = source.spatial.crop(mask=mask, touch=touch)

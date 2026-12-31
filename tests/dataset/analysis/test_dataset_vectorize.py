@@ -1102,8 +1102,10 @@ class TestMaskTouch:
             ((1.2, 1.2, 1.8, 1.8), [10]),
             ((1.2, 0.2, 1.8, 2.8), [6, 10, 14]),
             ((0.2, 0.2, 2.8, 2.8), [5, 6, 7, 9, 10, 11, 13, 14, 15]),
+            ((0.6, 0.6, 1.4, 1.4), []),
+            ((9.0, 9.0, 9.9, 9.9), []),
         ],
-        ids=["inside one cell", "narrow", "wide"],
+        ids=["inside one cell", "narrow", "wide", "across a corner", "outside"],
     )
     def test_only_the_centre_counts(self, source, bounds, rows):
         """`touch=False` takes a cell that sticks out of the mask, if its centre is inside."""
