@@ -635,10 +635,21 @@ class TestARedMainIsReported:
     """`tests.yml` opens an issue when one of its jobs fails on `main`."""
 
     def test_the_report_waits_for_every_other_job(self):
-        """`report-red-main` needs all the other jobs, and runs only after a failure on `main`."""
+        """`report-red-main` needs all the other jobs, and runs only when one went wrong on `main`.
+
+        Test scenario:
+            GitHub records a job that runs out of time as `cancelled`, and `failure()` does not see it.
+            A Windows job on `main` once ended that way, in a run without a single failed job.
+        """
         jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
         assert "report-red-main" in jobs, "a failure on main is reported to nobody"
         report = jobs["report-red-main"]
         assert set(report["needs"]) == set(jobs) - {"report-red-main"}
-        assert "failure()" in report["if"] and "refs/heads/main" in report["if"]
+        for part in (
+            "github.ref == 'refs/heads/main'",
+            "contains(needs.*.result, 'failure')",
+            "contains(needs.*.result, 'cancelled')",
+            "!cancelled()",
+        ):
+            assert part in report["if"], f"the report does not ask for `{part}`"
         assert report["permissions"] == {"issues": "write"}

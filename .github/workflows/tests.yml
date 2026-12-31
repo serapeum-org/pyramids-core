@@ -282,9 +282,12 @@ jobs:
 
   report-red-main:
     # Nobody waits for a run on main, so a failure there opens an issue. While that issue is open, later
-    # failures add a comment to it.
+    # failures add a comment to it. A job that runs out of time counts as `cancelled`, not as a failure.
+    # `!cancelled()` is about the whole run: when somebody stops it by hand, there is nothing to report.
     needs: [main-package, extras-package]
-    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -297,7 +300,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "ci: the test suite fails on main"
         run: |
-          body="The run for ${GITHUB_SHA::9} failed: ${RUN_URL}"
+          body="The run for ${GITHUB_SHA::9} failed, or ran out of time: ${RUN_URL}"
           number=$(gh issue list --state open --search "in:title \"${TITLE}\"" \
             --json number --jq '.[0].number // empty')
           if [[ -n "${number}" ]]; then

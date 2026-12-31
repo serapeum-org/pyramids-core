@@ -31,7 +31,8 @@ all the tests of one file on the same worker. A test may therefore not depend on
 file that others read.
 
 A pull request runs Linux with every Python, and Windows with the oldest and the newest. `main` runs every Python on
-Linux, Windows and macOS. When a job fails on `main`, the workflow opens an issue, or adds a comment to the open one.
+Linux, Windows and macOS. When a job fails on `main`, or runs out of time, the workflow opens
+an issue, or adds a comment to the open one.
 
 ## The optional-dependency groups
 
