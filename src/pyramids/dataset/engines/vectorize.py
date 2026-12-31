@@ -1333,7 +1333,9 @@ class _Vector(_Engine["Dataset"]):
                 `values=True` with an explicit `dropna=False` is refused (the value table
                 always drops gaps).
             mask: A `GeoDataFrame` to crop to before converting — honoured on both the values
-                and the geometry-only path. Cells are selected by `touch`.
+                and the geometry-only path. Cells are selected by `touch`. Each keeps its place, and
+                each column the name of its band. It keeps the type too, unless the band is packed or
+                the column holds a gap.
             touch: With `mask`, take every cell the mask overlaps (`True`, the default), or only
                 those whose centre it holds. A grid with 2-D coordinates is always taken by the
                 centres.
@@ -1355,8 +1357,9 @@ class _Vector(_Engine["Dataset"]):
         Raises:
             ValueError: `geometry` is neither `"point"` nor `"polygon"`; `location` is neither
                 `"center"` nor `"corner"`; `values=True` was combined with an explicit
-                `dropna=False`; `bands=` was combined with `values=False`; or a `bands=` index
-                is empty, out of range, or duplicated.
+                `dropna=False`; `bands=` was combined with `values=False`; a `bands=` index
+                is empty, out of range, or duplicated; or the `mask` touches no cell that holds
+                data. With `touch=False` a mask that holds no centre gives an empty table instead.
             TypeError: `bands=` is a `bool` or a `str` (see
                 :func:`~pyramids.base._band_layout.normalize_band_selection`).
 
@@ -1418,6 +1421,26 @@ class _Vector(_Engine["Dataset"]):
                 >>> packed.bands.scale = [0.01]
                 >>> packed.vector.to_geodataframe(geometry="point")["Band_1"].tolist()
                 [1.0, 3.0, 4.0]
+
+                ```
+            - Two fields as the mask — the second one covers the centre of cell 15 and touches 16:
+                ```python
+                >>> import numpy as np
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> ds = Dataset.from_array(
+                ...     np.arange(1.0, 17.0).reshape(4, 4),
+                ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
+                ... )
+                >>> fields = gpd.GeoDataFrame(
+                ...     geometry=[box(0.1, 3.1, 0.9, 3.9), box(2.1, 0.1, 3.4, 0.9)], crs=4326
+                ... )
+                >>> ds.vector.to_geodataframe(mask=fields)["Band_1"].tolist()
+                [1.0, 15.0, 16.0]
+                >>> inside = ds.vector.to_geodataframe(mask=fields, touch=False)
+                >>> [point.wkt for point in inside.geometry]
+                ['POINT (0.5 3.5)', 'POINT (2.5 0.5)']
 
                 ```
         """

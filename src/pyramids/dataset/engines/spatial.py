@@ -2440,6 +2440,10 @@ class _Spatial(_Engine["Dataset"]):
         Returns:
             Dataset:
                 Cropped dataset.
+
+        Raises:
+            TypeError: `feature` is not a vector.
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
         """
         if isinstance(feature, GeoDataFrame):
             feature = FeatureCollection(feature)
@@ -2640,8 +2644,10 @@ class _Spatial(_Engine["Dataset"]):
         crop path) keeps the source grid and fills the cells outside the
         cutline with the no-data value, producing a frame of fully-nodata
         rows and columns around the real data. This rebuilds the dataset
-        from the array with those edge rows/columns removed and the
-        geotransform shifted to the new top-left corner.
+        from the array with those rows/columns removed and the
+        geotransform shifted to the new top-left corner. An all-nodata row
+        or column between two parts of the data is removed too, so the cells
+        behind it move. A crop that is made for a table is not trimmed.
 
         The output CRS is copied from the source **WKT** (`src.crs`)
         rather than round-tripped through `src.epsg`: a custom CRS with
@@ -2652,19 +2658,20 @@ class _Spatial(_Engine["Dataset"]):
 
         Args:
             src (Dataset): Result of the cutline warp, expected to carry a
-                fully-nodata border. Its single no-data value
-                (`src.no_data_value[0]`) marks the cells to trim. The
-                backing array must be 2D (single band) or 3D
-                (band, row, col).
+                fully-nodata border. The no-data value of each band marks
+                its gaps, and a row or column goes when it is a gap in
+                every band. The backing array must be 2D (single band) or
+                3D (band, row, col).
 
         Returns:
-            Dataset: A new in-memory dataset with the all-nodata border
+            Dataset: A new in-memory dataset with the all-nodata
             rows/columns removed, the geotransform shifted to the trimmed
             top-left corner, and the no-data value and band count preserved.
             The CRS is that of the source, and there is none when the source has none.
 
         Raises:
-            ValueError: If the source array is neither 2D nor 3D.
+            ValueError: If the source array is neither 2D nor 3D, or holds
+                nothing but gaps.
 
         See Also:
             Spatial.crop: Caller that applies this correction when

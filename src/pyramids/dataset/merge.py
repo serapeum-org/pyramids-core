@@ -884,7 +884,7 @@ def _turned_north_up(source: gdal.Dataset, subject: str) -> gdal.Dataset:
 
 
 def _in_memory(source: gdal.Dataset) -> gdal.Dataset:
-    """A copy of `source` that holds its cells, its mask and all that it declares."""
+    """A copy of `source` in memory: its cells, its mask, and what its bands declare."""
     return gdal.GetDriverByName("MEM").CreateCopy("", source)
 
 
@@ -1926,7 +1926,8 @@ def merge_rasters(
 
     South-up sources, which store their southernmost row first, are accepted too. Each is
     turned north-up, without resampling, and so is the mosaic. Integers beyond `2**53` are
-    rounded on the way, as in a source that is reprojected.
+    rounded on the way, as in a source that is reprojected. `"last"` and `"first"` hold such
+    a source in memory when the sources are not all on one grid.
 
     `"median"` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip
