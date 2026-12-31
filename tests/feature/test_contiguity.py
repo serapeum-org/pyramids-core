@@ -227,8 +227,9 @@ class TestSliverOverlap:
     @pytest.mark.parametrize("bad", [-0.01, float("nan"), float("inf")])
     def test_negative_or_non_finite_max_overlap_raises(self, bad: float):
         """A negative or non-finite tolerance is refused."""
+        areas = self._sliver()
         with pytest.raises(ValueError, match="max_overlap"):
-            self._sliver().adjacency(max_overlap=bad)
+            areas.adjacency(max_overlap=bad)
 
     def test_greedy_colors_propagates_bad_max_overlap(self):
         """greedy_colors refuses a bad tolerance via the adjacency it delegates to."""
