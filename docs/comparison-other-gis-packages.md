@@ -60,7 +60,7 @@ comparatively new. Read the tables as *surface coverage*, with the maturity row 
 | Capability                   | pyramids                                   | rasterio           | xarray             | rioxarray                  |
 |------------------------------|--------------------------------------------|--------------------|--------------------|----------------------------|
 | Reproject / warp             | ✓ `to_crs`                                 | ✓ `warp.reproject` | ✗ `→rioxarray`     | ✓✓ `.rio.reproject`        |
-| Lazy / on-the-fly warp (VRT) | ✓ `warped_view`                            | ✓✓ `WarpedVRT`     | ✗                  | ◐ `→rasterio`              |
+| Lazy / on-the-fly warp (VRT) | ✓ `spatial.to_crs`                         | ✓✓ `WarpedVRT`     | ✗                  | ◐ `→rasterio`              |
 | Resample (spatial)           | ✓ `resample`                               | ✓ resampling enums | ✗ `→rioxarray`     | ✓ `reproject(resampling=)` |
 | Align / snap to target grid  | ✓ `align`                                  | ◐ manual           | ◐ `align` (labels) | ✓✓ `reproject_match`       |
 | CRS / affine transforms      | ✓                                          | ✓✓ `Affine`        | ✗ `→rioxarray`     | ✓✓ `.rio.crs`              |

@@ -211,9 +211,9 @@ warnings.filterwarnings("ignore", category=GeometryWarning)
 ### Reproject a coordinate array
 
 ```python
-from pyramids.feature import FeatureCollection
+from pyramids.base.crs import reproject_coordinates
 
-x, y = FeatureCollection.reproject_coordinates(
+x, y = reproject_coordinates(
     [31.0, 31.1], [30.0, 30.1],
     from_crs=4326, to_crs=3857,
 )

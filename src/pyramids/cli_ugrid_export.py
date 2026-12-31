@@ -1,22 +1,22 @@
-"""UGRID mesh convert/export CLI commands — ``pyramids mesh …``.
+"""UGRID mesh convert/export CLI commands — `pyramids mesh …`.
 
 Thin 1:1 wrappers over the convert/export surface of
 :class:`pyramids.netcdf.ugrid.MeshDataset` (issue #1470, the "convert / export"
-theme). Each command reads a mesh, maps onto a single ``MeshDataset`` method, and
+theme). Each command reads a mesh, maps onto a single `MeshDataset` method, and
 writes one output artifact — a mesh file, a vector layer, a tabular file, a
 raster, a Zarr store, an image, or a raw byte buffer. No mesh logic lives here.
 
-These sit alongside the Phase 1 ``mesh info|extract|convert`` verbs in
-:mod:`pyramids.cli_ugrid`; the registrator here is wired onto the same ``mesh``
-sub-parser by the top-level CLI. The existing ``mesh convert`` already wraps
-``to_feature_collection``; the ``export geodataframe`` verb here is its distinct
-sibling (``MeshDataset.to_geodataframe``) and does not duplicate it.
+These sit alongside the Phase 1 `mesh info|extract|convert` verbs in
+:mod:`pyramids.cli_ugrid`; the registrator here is wired onto the same `mesh`
+sub-parser by the top-level CLI. The existing `mesh convert` already wraps
+`to_feature_collection`; the `export geodataframe` verb here is its distinct
+sibling (`MeshDataset.vector.to_geodataframe`) and does not duplicate it.
 
 Voronoi:
-    - ``MeshDataset.voronoi`` returns a raw :class:`scipy.spatial.Voronoi` (vertices,
+    - `MeshDataset.vector.voronoi` returns a raw :class:`scipy.spatial.Voronoi` (vertices,
       ridges, regions) with no geospatial file form, so it has no verb of its own.
-      Its serialising counterpart ``MeshDataset.voronoi_polygons`` — the Voronoi cells
-      of the nodes as a vector layer — is what the ``voronoi-polygons`` verb here wraps.
+      Its serialising counterpart `MeshDataset.vector.voronoi_polygons` — the Voronoi cells
+      of the nodes as a vector layer — is what the `voronoi-polygons` verb here wraps.
 """
 
 from __future__ import annotations

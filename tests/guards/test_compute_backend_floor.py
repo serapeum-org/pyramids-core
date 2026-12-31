@@ -56,11 +56,12 @@ FIRST_HINT_FREE_PLUGIN_RELEASE: str | None = "0.1.1"
 FIRST_PARTITION_SETTER_PLUGIN_RELEASE: str | None = "0.5.0"
 
 
-# The first pyramids-lazy release whose bundled Arrow libraries have private names on macOS and
-# Linux (serapeum-org/pyramids-lazy#137). Before it, the macOS wheel shipped a cut-down
-# `libarrow.2600.dylib`; GDAL loads that copy first, and `import pyarrow` 26 then reuses it and
-# fails on a missing symbol. The suite runs on macOS only on `main`, so a pull request cannot see it.
-FIRST_PRIVATE_ARROW_PLUGIN_RELEASE = "0.7.4"
+# The first pyramids-lazy release whose macOS driver keeps its copy of Arrow to itself
+# (serapeum-org/pyramids-lazy#147). Up to 0.7.5 that copy shares its list of file systems with
+# `pyarrow`, so opening a local file through `pyarrow` raises `ArrowKeyError`. Up to 0.7.3 even
+# `import pyarrow` fails (serapeum-org/pyramids-lazy#137). The suite runs on macOS only on `main`, so
+# a pull request cannot see either one.
+FIRST_PRIVATE_ARROW_PLUGIN_RELEASE = "0.7.6"
 
 
 def _lazy_group_floor() -> str:
@@ -211,10 +212,10 @@ def test_the_partition_setter_capability_tracks_the_floor():
 
 
 def test_the_floor_excludes_plugins_that_break_pyarrow_on_macos():
-    """The floor must not permit a plugin whose Arrow libraries shadow pyarrow's on macOS."""
+    """The floor must not permit a plugin whose Arrow clashes with pyarrow's on macOS."""
     floor = _lazy_group_floor()
 
     assert _as_tuple(floor) >= _as_tuple(FIRST_PRIVATE_ARROW_PLUGIN_RELEASE), (
         f"the e2e group floors pyramids-lazy at {floor}, which still permits a macOS wheel that "
-        f"breaks `import pyarrow`; raise it to >= {FIRST_PRIVATE_ARROW_PLUGIN_RELEASE}"
+        f"stops `pyarrow` opening local files; raise it to >= {FIRST_PRIVATE_ARROW_PLUGIN_RELEASE}"
     )

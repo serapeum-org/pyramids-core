@@ -78,32 +78,32 @@ def sample(
     nodata: float = np.nan,
     index: MeshSpatialIndex | None = None,
 ) -> NDArray:
-    """Sample mesh ``values`` at arbitrary points.
+    """Sample mesh `values` at arbitrary points.
 
-    The compute kernel the ``MeshDataset.sample`` facade wires into. It resolves each
+    The compute kernel the `MeshDataset.analysis.sample` facade wires into. It resolves each
     query point to a mesh element and gathers (or interpolates) the value there. It is
-    temporal-aware: when ``values`` is 2-D ``(n_time, n_elements)`` the leading time axis
-    is preserved and the result is ``(n_time, n_points)``.
+    temporal-aware: when `values` is 2-D `(n_time, n_elements)` the leading time axis
+    is preserved and the result is `(n_time, n_points)`.
 
     Args:
         mesh: Source mesh topology.
-        values: Data on the mesh, ``(n_elements,)`` static or ``(..., n_elements)`` with
+        values: Data on the mesh, `(n_elements,)` static or `(..., n_elements)` with
             the element axis last (a leading time/layer axis is preserved).
         x: Query x-coordinate(s), in the mesh CRS.
         y: Query y-coordinate(s), in the mesh CRS.
-        method: One of ``"contains"`` (point-in-face, face data only), ``"nearest"``
-            (nearest face centroid / nearest node), or ``"linear"`` (barycentric on
-            triangular node data, falling back to ``"nearest"`` otherwise).
-        location: Mesh location the values live on — ``"face"`` or ``"node"``.
+        method: One of `"contains"` (point-in-face, face data only), `"nearest"`
+            (nearest face centroid / nearest node), or `"linear"` (barycentric on
+            triangular node data, falling back to `"nearest"` otherwise).
+        location: Mesh location the values live on — `"face"` or `"node"`.
         nodata: Value written where a point falls outside the mesh. Defaults to NaN.
-        index: An existing spatial index to reuse; a new one is built when ``None``.
+        index: An existing spatial index to reuse; a new one is built when `None`.
 
     Returns:
         numpy.ndarray: One value per query point (float64), shaped
-        ``values.shape[:-1] + (n_points,)``. Points outside the mesh get ``nodata``.
+        `values.shape[:-1] + (n_points,)`. Points outside the mesh get `nodata`.
 
     Raises:
-        ValueError: An unknown ``method`` or ``location``, or ``"contains"`` on node data.
+        ValueError: An unknown `method` or `location`, or `"contains"` on node data.
     """
     arr = np.asarray(values, dtype=np.float64)
     xs = np.atleast_1d(np.asarray(x, dtype=np.float64))
@@ -233,7 +233,7 @@ def rasterize_like(
     Args:
         mesh: Source mesh topology.
         values: Data on the mesh. A temporal `(n_time, n_elements)` array uses the first
-            time step, matching `MeshDataset.to_dataset`.
+            time step, matching `MeshDataset.io.to_dataset`.
         other_grid: Reference raster whose grid the output matches.
         location: Mesh location the values live on — `"face"`, `"node"` or `"edge"`.
         method: `"nearest"`, `"linear"` or `"idw"` (inverse-distance-weighted).
@@ -444,24 +444,24 @@ def interp_time(
 
     Distinct from gap-filling: this blends between existing time steps at requested labels.
     A field that is linear in time is reproduced exactly at any interior label. This is the
-    kernel behind the ``MeshDataset.interp_time`` facade, which supplies the variable's own
-    time axis as ``axis``.
+    kernel behind the `MeshDataset.selection.interp_time` facade, which supplies the variable's own
+    time axis as `axis`.
 
     Args:
         times: Source time coordinate, 1-D and with no repeated labels (any order).
-        values: Data with time along ``axis``.
+        values: Data with time along `axis`.
         new_times: Requested time labels.
-        method: ``"linear"`` or ``"nearest"``.
-        axis: Axis of ``values`` holding time.
-        bounds: Out-of-range policy — ``"nan"`` fills NaN outside the source range,
-            ``"clamp"`` holds the first/last step.
+        method: `"linear"` or `"nearest"`.
+        axis: Axis of `values` holding time.
+        bounds: Out-of-range policy — `"nan"` fills NaN outside the source range,
+            `"clamp"` holds the first/last step.
 
     Returns:
-        numpy.ndarray: ``values`` with its time axis replaced by one of length ``len(new_times)``.
+        numpy.ndarray: `values` with its time axis replaced by one of length `len(new_times)`.
 
     Raises:
-        ValueError: ``times`` is not 1-D, has duplicate labels, its length does not match
-            ``values`` along ``axis``, or ``method`` / ``bounds`` is unknown.
+        ValueError: `times` is not 1-D, has duplicate labels, its length does not match
+            `values` along `axis`, or `method` / `bounds` is unknown.
     """
     t = np.asarray(times, dtype=np.float64)
     v = np.asarray(values, dtype=np.float64)

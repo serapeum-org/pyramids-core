@@ -196,26 +196,26 @@ class _MeshTopology(_MeshEngine):
         return _graph.sparse_adjacency(mesh, kind)
 
     def active_mask(self, variable_name: str) -> np.typing.NDArray | None:
-        """The variable's per-element active (wet/dry) mask, or ``None`` when it has none.
+        """The variable's per-element active (wet/dry) mask, or `None` when it has none.
 
-        The first-class companion of the data (issue #1331): ``True`` marks an active/wet
-        element, ``False`` a dry one, kept separate from ``nodata``/NaN so a consumer can tell
-        a dry element from a missing value. The mask is element-indexed — ``(n_element,)``
-        when it is static or ``(n_time, n_element)`` when it varies per step — and is returned
-        as read, never applied to the values. Use :meth:`masked_values` to get the values with
-        it applied.
+        The first-class companion of the data (issue #1331): `True` marks an active/wet
+        element, `False` a dry one, kept separate from `nodata`/NaN so a consumer can tell
+        a dry element from a missing value. The mask is element-indexed — `(n_element,)`
+        when it is static or `(n_time, n_element)` when it varies per step — and is returned
+        as read, never applied to the values. Use
+        :meth:`MeshDataset.analysis.masked_values` to get the values with it applied.
 
         Args:
             variable_name: Name of the data variable.
 
         Returns:
-            np.ndarray | None: The boolean mask, or ``None`` when the variable carries none.
+            np.ndarray | None: The boolean mask, or `None` when the variable carries none.
 
         Raises:
-            KeyError: ``variable_name`` is not a data variable of this dataset.
+            KeyError: `variable_name` is not a data variable of this dataset.
 
         Examples:
-            - A variable with a mask reports it; one without answers ``None``:
+            - A variable with a mask reports it; one without answers `None`:
                 ```python
                 >>> import numpy as np
                 >>> from pyramids.netcdf.ugrid import MeshDataset
@@ -234,4 +234,4 @@ class _MeshTopology(_MeshEngine):
                 ```
         """
         var = self._ds[variable_name]
-        return None if var.active is None else np.asarray(var.active, dtype=bool)
+        return None if var.active is None else var._mask_by_step().astype(bool)

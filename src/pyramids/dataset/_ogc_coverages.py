@@ -75,7 +75,7 @@ from pyramids.base._ogc_api import not_advertised
 from pyramids.base._ogc_options import OgcOutput, OgcService, OgcWindow
 
 # Borrowed rather than reimplemented, so a seam read here, a seam read over WCS
-# and `Dataset.crop` all stitch the same way: `_stitch_lon_halves` is the crop
+# and `Dataset.spatial.crop` all stitch the same way: `_stitch_lon_halves` is the crop
 # engine's longitude concatenation, which keeps the west half's geotransform so
 # longitude continues past the seam rather than jumping back to -180.
 from pyramids.dataset._ogc_output import finish_read

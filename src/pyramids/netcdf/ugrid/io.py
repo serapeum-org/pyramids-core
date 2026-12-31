@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import suppress
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -55,6 +56,7 @@ from pyramids.netcdf.ugrid.models import (
     MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
+    _names_time,
 )
 from pyramids.netcdf.utils import _read_attributes
 
@@ -214,7 +216,10 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
         if inferred is not None:
             topologies.append(inferred)
 
-    return topologies
+    return [
+        replace(topo, element_dimensions=_element_dimensions(rg, topo))
+        for topo in topologies
+    ]
 
 
 def _find_mesh_topology_arrays(scan: _MeshArrayScan) -> dict[str, gdal.MDArray]:
@@ -372,6 +377,7 @@ def _infer_topology_from_connectivity(scan: _MeshArrayScan) -> MeshTopologyInfo 
         edge_y_var=None,
         data_variables=_collect_mesh_data_variables(scan),
         crs_wkt=_detect_crs(scan, node_x_var),
+        element_dimensions={"face": face_dim},
     )
 
 
@@ -1449,6 +1455,105 @@ def _extra_dimension(rg: gdal.Group, dims: dict[str, Any], name: str, size: int)
     created = rg.CreateDimension(unique, None, None, size)
     dims[unique] = created
     return created
+
+
+def element_dimensions(
+    topology: Mapping[str, Any],
+    arrays: Mapping[str, tuple[Sequence[str | None], str | None]],
+    dimensions_of: Callable[[str], Sequence[str]],
+    file_dimensions: Collection[str],
+) -> dict[str, str]:
+    """The dimension that holds each kind of element, by the names the file gives them.
+
+    A file names its dimensions as it likes, so its topology is asked, in this order:
+
+    1. `face_dimension` or `edge_dimension`, where it declares one.
+    2. The dimension that the coordinates share with the connectivity table. The coordinates of a
+       mesh that moves have one for time as well, and the table has one for the corners.
+    3. Without a table, the last dimension of the coordinates that does not name time.
+    4. Without coordinates, the first dimension of the table.
+
+    Args:
+        topology: The attributes of the topology variable.
+        arrays: For each location, its coordinate arrays and its table. A `None` or an empty name is
+            passed over.
+        dimensions_of: The dimension names of an array, empty when the file does not have it.
+        file_dimensions: The dimensions of the file. A declared name that is not one of them is not
+            used: renaming a dimension leaves the attribute as it was.
+
+    Returns:
+        dict[str, str]: The name for each location that has one.
+
+    Examples:
+        - A mesh that moves, whose table has the faces second:
+            ```python
+            >>> from pyramids.netcdf.ugrid.io import element_dimensions
+            >>> dims = {
+            ...     "node_x": ["step", "nodes"],
+            ...     "face_x": ["step", "cells"],
+            ...     "face_nodes": ["corners", "cells"],
+            ... }
+            >>> element_dimensions(
+            ...     {},
+            ...     {"node": (["node_x"], None), "face": (["face_x"], "face_nodes")},
+            ...     lambda name: dims.get(name, []),
+            ...     {"step", "nodes", "cells", "corners"},
+            ... )
+            {'node': 'nodes', 'face': 'cells'}
+
+            ```
+    """
+    result = {}
+    for location, (coordinates, table) in arrays.items():
+        declared = str(topology.get(f"{location}_dimension"))
+        rows = list(dimensions_of(table)) if table else []
+        points = (list(dimensions_of(name)) for name in coordinates if name)
+        point = next(filter(None, points), [])
+        shared = [dim for dim in point if dim in rows]
+        not_time = [dim for dim in point if not _names_time(dim)]
+        if declared in file_dimensions:
+            result[location] = declared
+        elif point:
+            result[location] = (shared or not_time or point)[-1]
+        elif rows:
+            result[location] = rows[0]
+    return result
+
+
+def _element_dimensions(rg: gdal.Group, topo_info: MeshTopologyInfo) -> dict[str, str]:
+    """The dimension that holds each kind of element in a file, from :func:`element_dimensions`.
+
+    It is also what keeps a per-node bed level, a 1-D array with a CF vertical `standard_name`, from
+    being read as the layer coordinate (issue #1743).
+
+    Args:
+        rg: GDAL root group.
+        topo_info: The parsed topology record naming the arrays of the mesh. What it has in
+            `element_dimensions` was found in another way, and is kept.
+
+    Returns:
+        dict[str, str]: The name for each location that has one. Empty when the topology names no
+        array that the file has.
+    """
+
+    def dimensions_of(name: str) -> list[str]:
+        """The dimension names of an array, empty when the file does not have it."""
+        arr = open_mdarray(rg, name)
+        return [] if arr is None else [dim.GetName() for dim in arr.GetDimensions()]
+
+    topology = open_mdarray(rg, topo_info.mesh_name)
+    info = topo_info
+    found = element_dimensions(
+        {} if topology is None else _read_attributes(topology),
+        {
+            "node": ([info.node_x_var, info.node_y_var], None),
+            "face": ([info.face_x_var, info.face_y_var], info.face_node_var),
+            "edge": ([info.edge_x_var, info.edge_y_var], info.edge_node_var),
+        },
+        dimensions_of,
+        {dim.GetName() for dim in rg.GetDimensions() or []},
+    )
+    return {**found, **info.element_dimensions}
 
 
 def _dimension_list(

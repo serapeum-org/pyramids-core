@@ -324,9 +324,8 @@ def subset_by_bounds(
         ymax: Maximum y-coordinate.
 
     Returns:
-        tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —
-        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
-        (the ``subset_by_bounds`` accessor was removed in that break).
+        tuple: `(mesh, data_variables)` for the faces whose centroids fall in the box. The
+        public entry point is `mesh.spatial.crop(bbox=...)`.
     """
     boxes = [(xmin, ymin, xmax, ymax)]
     return _subset_mesh_by_face_indices(dataset, _faces_in_boxes(dataset.mesh, boxes))
@@ -541,9 +540,9 @@ def _subset_mesh_by_face_indices(
     ]
     if volume_vars:
         raise ValueError(
-            "spatial subsetting (crop / clip / subset_by_bounds / isel(element=...)) is not "
+            "spatial subsetting (spatial.crop / selection.isel(element=...)) is not "
             "supported for a ragged 3-D (volume) mesh; collapse it to a 2-D field first with "
-            f"collapse_layer(k). Volume-located variable(s): {volume_vars}."
+            f"selection.collapse_layer(k). Volume-located variable(s): {volume_vars}."
         )
 
     if len(selected_faces) == 0:

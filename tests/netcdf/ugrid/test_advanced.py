@@ -157,7 +157,9 @@ class TestTimeDimension:
         Test scenario:
             sel_time(1) should return data from time step 1.
         """
-        ds_t1 = temporal_dataset.sel_time(1)
+        advice = r"use selection.isel\(time=index\)"
+        with pytest.warns(DeprecationWarning, match=advice):
+            ds_t1 = temporal_dataset.sel_time(1)
         var = ds_t1["water_level"]
         assert not var.has_time, "Selected time step should not have time dimension"
         np.testing.assert_array_equal(var.data, [3.0, 4.0])
@@ -276,8 +278,8 @@ class TestTimeDimension:
         """A per-step active mask is sliced on the real time axis, not axis 0.
 
         Test scenario:
-            A ``(face, time)`` variable with a per-step ``(face, time)`` mask: sel_time(1)
-            must keep the column ``mask[:, 1]`` (one value per face), not row ``mask[1]``.
+            A `(face, time)` variable whose per-step mask has the documented `(time, face)`
+            layout: sel_time(1) must keep the row `mask[1]`, one value per face.
         """
         collapsed = self._trailing_time_mesh_with_mask().sel_time(1)["wl"]
         np.testing.assert_array_equal(collapsed.data, [11.0, 21.0])
@@ -288,10 +290,10 @@ class TestTimeDimension:
 
     @classmethod
     def _trailing_time_mesh_with_mask(cls):
-        """A 2-face mesh with a trailing-time ``(face, time)`` variable and per-step mask."""
+        """A 2-face mesh with a trailing-time `(face, time)` variable and a `(time, face)` mask."""
         var = cls._face_time_var(
             _data=np.array([[10.0, 11.0, 12.0], [20.0, 21.0, 22.0]]),
-            active=np.array([[True, False, False], [True, True, False]]),
+            active=np.array([[True, True], [False, True], [False, False]]),
         )
         return MeshDataset(cls._two_face_mesh(), {"wl": var}, {})
 
@@ -299,25 +301,23 @@ class TestTimeDimension:
         """`_time_sliced_active(start, stop)` slices a per-step mask on the time axis.
 
         Test scenario:
-            A ``(face, time)`` per-step mask, range [1, 3): the helper keeps columns 1..2
-            (``mask[:, 1:3]``), not rows — exercising the range branch of the axis-aware fix
-            directly (sel_time_range's own data path is unrelated and unchanged here).
+            A `(time, face)` per-step mask, range [1, 3): the helper keeps the rows 1..2.
         """
         var = self._trailing_time_mesh_with_mask()["wl"]
         np.testing.assert_array_equal(
-            var._time_sliced_active(1, 3), [[False, False], [True, False]]
+            var._time_sliced_active(1, 3), [[False, True], [False, False]]
         )
 
     def test_isel_time_list_trailing_time_slices_mask_on_time_axis(self):
         """isel over a time list slices a per-step mask on the trailing time axis.
 
         Test scenario:
-            ``(face, time)`` data+mask, isel(time=[0, 2]): the mask keeps columns 0 and 2
-            (``mask[:, [0, 2]]``).
+            `(face, time)` data with a `(time, face)` mask, isel(time=[0, 2]): the mask keeps
+            the rows 0 and 2.
         """
         picked = self._trailing_time_mesh_with_mask().selection.isel(time=[0, 2])["wl"]
         np.testing.assert_array_equal(picked.data, [[10.0, 12.0], [20.0, 22.0]])
-        np.testing.assert_array_equal(picked.active, [[True, False], [True, False]])
+        np.testing.assert_array_equal(picked.active, [[True, True], [False, False]])
 
     def test_sel_time_trailing_time_without_data_raises(self):
         """A trailing-time variable with no loaded data raises instead of guessing.
@@ -360,7 +360,9 @@ class TestTimeDimension:
         Test scenario:
             sel_time_range(0, 2) should return first 2 time steps.
         """
-        ds_range = temporal_dataset.sel_time_range(0, 2)
+        advice = r"use selection.isel\(time=slice\(start, stop\)\)"
+        with pytest.warns(DeprecationWarning, match=advice):
+            ds_range = temporal_dataset.sel_time_range(0, 2)
         var = ds_range["water_level"]
         assert var.has_time, "Should still have time dimension"
         assert var.n_time_steps == 2, f"Expected 2 time steps, got {var.n_time_steps}"

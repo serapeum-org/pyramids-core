@@ -11,7 +11,7 @@ the cell that contains it. `xy` is its inverse. `nearest_cell` and
 ```mermaid
 flowchart LR
     CE(("Cell<br/>ds.cell"))
-    CE --> G["<b>cell geometry</b><br/>get_cell_coords · cell_area<br/>(cell points/polygons via Dataset.to_geodataframe)"]
+    CE --> G["<b>cell geometry</b><br/>get_cell_coords · cell_area<br/>(cells as features: ds.vector.to_geodataframe)"]
     CE --> P["<b>pixel ↔ map</b><br/>rowcol — coords or point table<br/>xy"]
 ```
 

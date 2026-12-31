@@ -192,19 +192,19 @@ def _cmd_from_bytes(args: argparse.Namespace) -> int:
 
 
 def _cmd_from_dataframe(args: argparse.Namespace) -> int:
-    """Handle ``pyramids from-dataframe`` — rebuild a raster from a CSV table.
+    """Handle `pyramids from-dataframe` — rebuild a raster from a CSV table.
 
-    Reads a CSV whose columns include the ``--x`` / ``--y`` (and optional ``--band``)
-    axes and a single value column, sets them as the ``(band, y, x)`` MultiIndex, and
+    Reads a CSV whose columns include the `--x` / `--y` (and optional `--band`)
+    axes and a single value column, sets them as the `(band, y, x)` MultiIndex, and
     hands the frame to :meth:`Dataset.from_dataframe` (the inverse of
-    ``Dataset.to_dataframe``).
+    `Dataset.io.to_dataframe`).
 
     Args:
-        args: Parsed args with ``csv``, ``output``, ``x``, ``y``, ``band``,
-            ``value``, ``crs``, ``no_data_value``, ``overwrite``.
+        args: Parsed args with `csv`, `output`, `x`, `y`, `band`,
+            `value`, `crs`, `no_data_value`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     frame = pd.read_csv(args.csv)

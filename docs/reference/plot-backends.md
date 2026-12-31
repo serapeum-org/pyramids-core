@@ -24,7 +24,7 @@ mesh.plot(backend="interactive")        # a MeshDataset mesh, interactively
 ```
 
 The `backend=` keyword is available on `Dataset.plot` / `Dataset.animate`, `NetCDF.plot`, `FeatureCollection.plot`,
-`DatasetCollection.plot` / `DatasetCollection.animate`, and `MeshDataset.plot` / `MeshDataset.animate`.
+`DatasetCollection.plot` / `DatasetCollection.animate`, and `MeshDataset.plot` / `MeshDataset.glyph.animate`.
 
 ### What carries over, and what does not
 
@@ -43,7 +43,7 @@ show*, with `None`-valued and default ones dropped:
   bool `colorbar`, `animation_axis_values`, and `animate=True`.
 - **`MeshDataset.plot`** — `variable_name`, a non-default `cmap`, `title`, `basemap`, a bool `colorbar`, a
   non-default `kind`.
-- **`MeshDataset.animate`** — `variable_name`, a non-default `interval`, and `animate=True`.
+- **`MeshDataset.glyph.animate`** — `variable_name`, a non-default `interval`, and `animate=True`.
 
 Any further keyword you pass is forwarded too. Arguments that only mean something on the matplotlib read/render
 path are instead **rejected** with a `ValueError`, so a silently-ignored argument is never mistaken for an applied

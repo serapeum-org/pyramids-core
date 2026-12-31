@@ -1,6 +1,6 @@
 """Reading over the 180 degree seam: a box that crosses it is cropped as two halves and joined.
 
-Shared by `Dataset.crop`, by the crop of a NetCDF variable, and by the WCS and OGC API readers, so
+Shared by `Dataset.spatial.crop`, by the crop of a NetCDF variable, and by the WCS and OGC API readers, so
 that all of them give the same raster.
 """
 
@@ -36,7 +36,7 @@ def _check_lon_halves_concatenable(
         east_part: Crop of the post-seam half (wrapped past the seam).
         seam_offset: The distance from the west frame edge to the east one, in the
             halves' own units. Defaults to `360.0`, which is right whenever the
-            halves are in degrees — every `Dataset.crop` and NetCDF path. A network
+            halves are in degrees — every `Dataset.spatial.crop` and NetCDF path. A network
             reader windows the source in the source's CRS, which may be projected,
             and passes the measured value from
             :func:`~pyramids.base._coverage.seam_offset` instead.

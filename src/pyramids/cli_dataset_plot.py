@@ -1,19 +1,19 @@
-"""Raster (`Dataset`) plotting CLI commands for the ``pyramids`` tool.
+"""Raster (`Dataset`) plotting CLI commands for the `pyramids` tool.
 
 Thin 1:1 wrappers over the :class:`pyramids.dataset.Dataset` plotting surface
 that all delegate to cleopatra: a value histogram, a two-band vector field, and a
-multi-band animation. Every handler forces matplotlib's non-interactive ``Agg``
+multi-band animation. Every handler forces matplotlib's non-interactive `Agg`
 backend before any plot import so a headless CLI / CI run never pops a blocking
 GUI window, then saves the figure to the requested output file.
 
-``cleopatra`` is imported lazily by the underlying methods (guarded by the
-``[viz]`` extra), so importing this module — and ``pyramids.cli`` — never requires
+`cleopatra` is imported lazily by the underlying methods (guarded by the
+`[viz]` extra), so importing this module — and `pyramids.cli` — never requires
 it; a missing extra surfaces as the framework's own clean error.
 
 Deferred:
-    - ``Dataset.contour`` — owned by the analysis command group, not re-wrapped
+    - `Dataset.vector.contour` — owned by the analysis command group, not re-wrapped
       here.
-    - ``Dataset.plot`` — already exposed as the top-level ``render`` command.
+    - `Dataset.plot` — already exposed as the top-level `render` command.
 """
 
 from __future__ import annotations

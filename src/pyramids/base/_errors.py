@@ -64,18 +64,18 @@ class OutOfBoundsError(_PyramidsError):
 class GeolocationArrayError(_PyramidsError, ValueError):
     """The dataset cannot be warped from geolocation arrays.
 
-    Raised by `Dataset.geolocate` / `Dataset.geolocation` when the dataset has no
-    GDAL ``GEOLOCATION`` metadata domain, or the domain is missing the required
-    ``X_DATASET`` / ``Y_DATASET`` coordinate arrays. Subclasses `ValueError` so an
-    ``except ValueError`` still catches it.
+    Raised by `Dataset.georef.geolocate` / `Dataset.georef.geolocation` when the dataset has no
+    GDAL `GEOLOCATION` metadata domain, or the domain is missing the required
+    `X_DATASET` / `Y_DATASET` coordinate arrays. Subclasses `ValueError` so an
+    `except ValueError` still catches it.
     """
 
 
 class OverviewTargetError(_PyramidsError, ValueError):
     """The dataset cannot hold the overview levels the call was asked to write.
 
-    Raised by `Dataset.create_overviews`, `Dataset.recreate_overviews` and
-    `Dataset.to_zarr(..., overview_factors=[...])` — which builds its pyramid through
+    Raised by `Dataset.io.create_overviews`, `Dataset.io.recreate_overviews` and
+    `Dataset.io.to_zarr(..., overview_factors=[...])` — which builds its pyramid through
     `create_overviews` — for conditions that no argument can fix:
 
     - a **plain VRT whose description is not a path**. A plain VRT owns no pixel storage,
@@ -93,16 +93,16 @@ class OverviewTargetError(_PyramidsError, ValueError):
     Subclasses `ValueError`, which those methods already raise for bad arguments, so
     existing `except ValueError` handlers keep working. Catch this instead to tell the two
     apart: a bad argument is worth retrying with different arguments, whereas this one is a
-    property of the dataset and needs a different target — `to_file(path)` first, or the
+    property of the dataset and needs a different target — `io.to_file(path)` first, or the
     raster that owns the levels::
 
         try:
-            view.create_overviews(overview_levels=levels)
+            view.io.create_overviews(overview_levels=levels)
         except OverviewTargetError:
-            view.to_file(path)
+            view.io.to_file(path)
             view.close()
             saved = Dataset.read_file(path, read_only=False)
-            saved.create_overviews(overview_levels=levels)
+            saved.io.create_overviews(overview_levels=levels)
     """
 
 

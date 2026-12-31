@@ -555,8 +555,8 @@ class _Bands(_Engine["Dataset"]):
             Dataset.from_array: create a new dataset from an array.
             Dataset.create: create a new dataset with an empty band.
             Dataset.dataset_like: create a new dataset from another dataset.
-            Dataset.get_attribute_table: get the attribute table for a specific band.
-            Dataset.set_attribute_table: Set the attribute table for a specific band.
+            Dataset.bands.get_attribute_table: get the attribute table for a specific band.
+            Dataset.bands.set_attribute_table: Set the attribute table for a specific band.
         """
         # check the dimensions of the new array
         if array.ndim != 2:
@@ -846,7 +846,7 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
-        # The flat `Dataset.band_color` setter this replaced called `_require_writable` before
+        # The flat `band_color` setter this replaced called `_require_writable` before
         # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
         # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
         # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.
@@ -1021,7 +1021,7 @@ class _Bands(_Engine["Dataset"]):
         if band is None:
             if len(value) != self._ds.band_count:
                 raise ValueError(
-                    f"band_meta_data needs one mapping per band: expected "
+                    f"bands.set_metadata needs one mapping per band: expected "
                     f"{self._ds.band_count}, got {len(value)}."
                 )
             for i, band_md in enumerate(cast(list[dict[str, str]], value)):
@@ -1375,7 +1375,7 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
-        # The flat `Dataset.color_table` setter this replaced called `_require_writable` before
+        # The flat `color_table` setter this replaced called `_require_writable` before
         # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
         # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
         # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.

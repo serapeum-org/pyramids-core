@@ -204,9 +204,8 @@ class TestInterpRefusals:
     def test_spatial_axis_points_to_the_warp_verbs(self, spatial):
         """A spatial axis is refused, naming resample / to_crs / align / extract."""
         var = _var([0.0, 10.0])
-        with pytest.raises(
-            ValueError, match="resample|to_crs|align|extract"
-        ) as excinfo:
+        advice = r"resample.*to_crs.*spatial.align.*analysis.extract.*cog.point"
+        with pytest.raises(ValueError, match=advice) as excinfo:
             var.interp(**{spatial: [0.5]})
         assert "spatial" in str(excinfo.value), "message should say the axis is spatial"
 
@@ -384,7 +383,7 @@ class TestInterpMoreRefusals:
         """Differing column counts (same EPSG) refuse `interp_like` too."""
         source = _var([0.0, 20.0], [0.0, 20.0], cols=1)
         other = _cube([0.0, 10.0], [0.0, 0.0, 0.0, 0.0], cols=2).get_variable("t")
-        with pytest.raises(ValueError, match="to_crs|resample|align"):
+        with pytest.raises(ValueError, match=r"to_crs\(\) / resample\(\), then"):
             source.interp_like(other)
 
     def test_container_unknown_dimension(self):

@@ -145,7 +145,6 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
 
     See Also:
         pyramids.netcdf.netcdf.NetCDFBase.variables: The rectangular twin this mirrors.
-        pyramids.netcdf.ugrid.dataset.MeshDataset.data_vars: The deprecated xarray spelling.
     """
 
     __slots__ = ()
@@ -294,17 +293,17 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         location: str = "face",
         nodata: float | None = None,
     ) -> MeshDataset:
-        """Return a new dataset with ``name`` added or replaced.
+        """Return a new dataset with `name` added or replaced.
 
-        UGRID derivations are immutable — unlike ``NetCDFBase.set_variable`` this does not mutate
-        in place but returns a fresh dataset. A 2-D ``data`` array is treated as temporal
+        UGRID derivations are immutable — unlike `NetCDFBase.variables.set` this does not mutate
+        in place but returns a fresh dataset. A 2-D `data` array is treated as temporal
         (leading axis = time); a 1-D array is a static per-element variable.
 
         Args:
             name: Variable name to add or replace.
-            data: The values; ``(n_elements,)`` static or ``(n_time, n_elements)`` temporal.
-            location: Mesh location — ``"face"``, ``"node"`` or ``"edge"``. Defaults to
-                ``"face"``.
+            data: The values; `(n_elements,)` static or `(n_time, n_elements)` temporal.
+            location: Mesh location — `"face"`, `"node"` or `"edge"`. Defaults to
+                `"face"`.
             nodata: Optional no-data value for the new variable.
 
         Returns:

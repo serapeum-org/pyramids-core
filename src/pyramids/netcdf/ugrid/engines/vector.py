@@ -293,14 +293,14 @@ class _MeshVector(_MeshEngine):
     ) -> MeshDataset:
         """Label connected groups of faces whose values fall in a range (#1379).
 
-        The value-aware sibling of :meth:`connected_components`, and the mesh counterpart of
-        the raster ``cluster``. :meth:`connected_components` labels by **topology alone**, so
+        The value-aware sibling of :meth:`MeshDataset.topology.connected_components`, and the mesh counterpart of
+        the raster `cluster`. :meth:`MeshDataset.topology.connected_components` labels by **topology alone**, so
         it cannot answer "which separate pools of flooded cells are there"; this restricts the
         face adjacency to the faces inside the range before labelling.
 
         Faces outside the range — and no-data faces, which cannot be inside one — are labelled
-        ``0``, so a label is truthy exactly when the face belongs to a cluster. Clusters are
-        numbered ``1..k``.
+        `0`, so a label is truthy exactly when the face belongs to a cluster. Clusters are
+        numbered `1..k`.
 
         Args:
             lower_bound: Inclusive lower bound. Named `lower` until 0.91.0; the old name
@@ -630,7 +630,7 @@ class _MeshVector(_MeshEngine):
         splits one cell into disjoint pieces yields several rows that share a single `node`
         value, so with such a `clip` the result can instead have *more* rows than nodes and
         `node` is not unique; without `clip` (or with a convex one) each surviving node has
-        exactly one row. If the mesh has no CRS (:attr:`crs` is `None`) the output carries
+        exactly one row. If the mesh has no CRS (:attr:`MeshDataset.crs` is `None`) the output carries
         none either.
 
         Args:

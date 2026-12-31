@@ -1,21 +1,21 @@
-"""UGRID mesh read / construct CLI commands — ``pyramids mesh <verb>``.
+"""UGRID mesh read / construct CLI commands — `pyramids mesh <verb>`.
 
 Thin 1:1 wrappers over the :class:`pyramids.netcdf.ugrid.MeshDataset` constructor
 classmethods: each reads some source (a multi-mesh file, raw NumPy arrays, a vector
 layer of polygons, a structured raster, a Zarr store, raw bytes, or several files)
-and writes the resulting mesh to an output UGRID NetCDF via ``MeshDataset.to_file``.
-No mesh logic lives here — every handler maps 1:1 onto an existing ``MeshDataset``
-call. Registered by :func:`add_ugrid_read_commands` onto the ``mesh`` sub-action.
+and writes the resulting mesh to an output UGRID NetCDF via `MeshDataset.io.to_file`.
+No mesh logic lives here — every handler maps 1:1 onto an existing `MeshDataset`
+call. Registered by :func:`add_ugrid_read_commands` onto the `mesh` sub-action.
 
 Commands registered here:
 
-- ``read-all`` → :meth:`MeshDataset.read_all` (writes one NetCDFBase per topology)
-- ``arrays`` → :meth:`MeshDataset.from_arrays` (node/face ``.npy`` arrays)
-- ``geodataframe`` → :meth:`MeshDataset.from_geodataframe` (a polygon vector layer)
-- ``structured`` → :meth:`MeshDataset.from_structured` (a raster, one quad per cell)
-- ``zarr`` → :meth:`MeshDataset.from_zarr` (needs the pyramids-lazy backend)
-- ``bytes`` → :meth:`MeshDataset.from_bytes` (a file or stdin)
-- ``open-mf`` → :meth:`MeshDataset.open_mfdataset` (concatenate several files)
+- `read-all` → :meth:`MeshDataset.read_all` (writes one NetCDFBase per topology)
+- `arrays` → :meth:`MeshDataset.from_arrays` (node/face `.npy` arrays)
+- `geodataframe` → :meth:`MeshDataset.from_geodataframe` (a polygon vector layer)
+- `structured` → :meth:`MeshDataset.from_structured` (a raster, one quad per cell)
+- `zarr` → :meth:`MeshDataset.from_zarr` (needs the pyramids-lazy backend)
+- `bytes` → :meth:`MeshDataset.from_bytes` (a file or stdin)
+- `open-mf` → :meth:`MeshDataset.open_mfdataset` (concatenate several files)
 """
 
 from __future__ import annotations

@@ -33,7 +33,7 @@ flowchart TB
     subgraph Raster["pyramids.dataset"]
       DS[Dataset]:::c
       DC[DatasetCollection]:::c
-      Engines[engines.IO · Spatial · Bands · Analysis · Cell · Vectorize · COG]:::e
+      Engines[engines.IO · Spatial · Bands · Analysis · Cell · Vector · COG]:::e
     end
 
     subgraph NC["pyramids.netcdf"]
@@ -74,7 +74,7 @@ flowchart LR
     ds[Dataset]
     dc[DatasetCollection]
     rops[ops: _focal · _zarr · _zonal · vectorize · io · reproject]
-    eng[engines: IO · Spatial · Bands · Analysis · Cell · Vectorize · COG]
+    eng[engines: IO · Spatial · Bands · Analysis · Cell · Vector · COG]
     merge[merge.merge_rasters]
     redop[_reduce_ops.resolve_dask_op]
   end
@@ -86,7 +86,7 @@ flowchart LR
   end
   subgraph PF["pyramids.feature"]
     fc[FeatureCollection]
-    coords[geometry: Coords · GeometryCoords · create_polygon · create_point]
+    coords[geometry: Coords · GeometryCoords · create_polygon · create_points]
   end
   pyio[_io: zip · gzip · tar · /vsi-rewrite]
 

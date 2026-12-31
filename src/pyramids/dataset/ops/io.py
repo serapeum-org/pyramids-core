@@ -255,9 +255,9 @@ def _write_cog(
     if band != 0:
         raise ValueError(
             "driver='COG' does not support the 'band' argument — "
-            "COG always writes all source bands. Subset the "
-            "dataset first (e.g. Dataset.get_band_subset) if you "
-            "need a single-band output."
+            "COG always writes all source bands. To write one of them, pass "
+            "bands=BandSelection(indexes=[...]), from pyramids.dataset.cog, to "
+            "Dataset.cog.to_cog."
         )
     cog_kwargs: dict[str, Any] = {"extra": creation_options}
     if tile_length is not None:

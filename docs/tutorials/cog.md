@@ -4,12 +4,12 @@ A **Cloud Optimized GeoTIFF** is a regular GeoTIFF whose internal
 layout is organized so that HTTP clients can efficiently read just
 the pixels they need via HTTP range requests. pyramids provides:
 
-- `Dataset.to_cog()` — write a COG with full control over the GDAL
+- `Dataset.cog.to_cog()` — write a COG with full control over the GDAL
   COG driver's option surface (band subset, dtype cast, NoData,
   named profiles, tags/colourmap).
 - `Dataset.cog.to_cog_bytes()` — encode a COG to an in-memory `bytes`
   buffer for direct object-store upload (no temp file).
-- `Dataset.cog_info()` — structured inspection (compression,
+- `Dataset.cog.info()` — structured inspection (compression,
   predictor, blocksize, the overview pyramid, tags).
 - `Dataset.cog.is_cog` / `Dataset.cog.validate_cog()` — validate a file.
 - `Dataset.cog.read_part()` / `preview()` / `point()` / `read_tile()` —
@@ -30,7 +30,7 @@ the pixels they need via HTTP range requests. pyramids provides:
 
 !!! warning "Behavior change — default `to_cog` output"
 
-    The default output of `Dataset.to_cog(path)` changed when the write policy
+    The default output of `Dataset.cog.to_cog(path)` changed when the write policy
     was unified. Previously `to_cog` wrote **no predictor** and built
     **`nearest`** overviews; it now writes a dtype-aware **predictor** (`2` for
     integer, `3` for float) and dtype-aware overview resampling (`mode` for

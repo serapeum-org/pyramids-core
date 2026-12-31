@@ -101,7 +101,7 @@ canopy = surface - bare
     ```python
     canopy = surface.analysis.combine(bare, lambda a, b: a.astype("int32") - b)
     canopy = surface.analysis.combine(bare, lambda a, b: a.astype("float32") - b)
-    scaled = byte_ds.combine(byte_ds, lambda v, _: v.astype("int16") * 2)
+    scaled = byte_ds.analysis.combine(byte_ds, lambda v, _: v.astype("int16") * 2)
     ```
 
 ### How the result's no-data value is chosen
@@ -204,7 +204,7 @@ want.
       `combine`'s derived sentinel (`NaN` for a floating result). `sum()` has no
       way to pass `no_data_value=` through, so if the sentinel must be stable
       whatever the file count, fold with
-      `reduce(partial(Dataset.combine, func=operator.add, no_data_value=...), rasters)`
+      `reduce(lambda a, b: a.analysis.combine(b, operator.add, no_data_value=...), rasters)`
       instead of `sum()`.
     * **`sum()` costs one extra raster copy** that `reduce(operator.add, ...)`
       does not — the identity step duplicates the first operand. That matters
@@ -380,7 +380,7 @@ from pyramids.dataset import Dataset
 dem = Dataset.read_file("dem.tif")
 
 slope_eager = dem.terrain.slope()                          # numpy array (default)
-slope_lazy  = dem.slope(chunks=(1024, 1024))       # dask.array.Array
+slope_lazy  = dem.terrain.slope(chunks=(1024, 1024))  # dask.array.Array
 ```
 
 | Method                                  | Dask path gated on `chunks=`            |
@@ -389,11 +389,11 @@ slope_lazy  = dem.slope(chunks=(1024, 1024))       # dask.array.Array
 | `ds.analysis.focal_std`                          | Yes (two-pass numerically stable)       |
 | `ds.analysis.focal_apply(func, ...)`             | Yes (user kernel)                       |
 | `ds.terrain.slope`, `ds.terrain.aspect`, `ds.terrain.hillshade` | Yes                                     |
-| `ds.zonal_stats(fc, ...)`               | Eager FC required — call `.compute()`   |
+| `ds.analysis.zonal_stats(fc, ...)`               | Eager FC required — call `.compute()`   |
 
 See [Lazy rasters](../../tutorials/lazy/lazy-raster.md#neighborhood-ops-focal_-slope-aspect-hillshade)
 for chunk-size rules and kernel examples. `zonal_stats` is covered in
-its own [section](../../tutorials/lazy/lazy-raster.md#zonal-statistics-datasetzonal_stats).
+its own [section](../../tutorials/lazy/lazy-raster.md#zonal-statistics-datasetanalysiszonal_stats).
 
 ::: pyramids.dataset.engines._Analysis
     options:

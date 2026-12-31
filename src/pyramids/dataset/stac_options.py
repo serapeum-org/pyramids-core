@@ -139,7 +139,7 @@ class BandMetadata:
 
     See Also:
         - StacExtensions: which extension blocks the Item declares at all.
-        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.
+        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.
     """
 
     with_stats: bool = False
@@ -229,7 +229,7 @@ class Footprint:
             ```
 
     See Also:
-        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.
+        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.
     """
 
     mode: str = "bbox"
@@ -321,7 +321,7 @@ class StacExtensions:
 
     See Also:
         - BandMetadata: the opt-in band blocks that ride inside `raster:bands`.
-        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.
+        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.
     """
 
     with_proj: bool = True

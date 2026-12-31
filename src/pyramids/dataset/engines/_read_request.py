@@ -1,4 +1,4 @@
-"""The read-option request object for `Dataset.read_array`.
+"""The read-option request object for `Dataset.io.read_array`.
 
 `read_array` accepts a dozen loosely-coupled options (`chunks`, `out_shape`,
 `boundless`, `thread_safe`, `masked`, `fill_value`, `resampling` …) whose

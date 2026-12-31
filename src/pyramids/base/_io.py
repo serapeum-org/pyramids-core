@@ -1695,7 +1695,7 @@ def to_ascii(
 class MemoryFile:
     """An in-memory, VSI-backed raster file handle with deterministic cleanup.
 
-    Wraps a GDAL ``/vsimem/`` path so a raster can be built or staged in memory
+    Wraps a GDAL `/vsimem/` path so a raster can be built or staged in memory
     and handed to code that needs a filesystem-like path, then read back as bytes
     or opened as a :class:`~pyramids.dataset.Dataset`. The backing buffer is
     unlinked when the handle is closed (or when the object is garbage-collected,
@@ -1705,18 +1705,18 @@ class MemoryFile:
     :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see
     :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.
 
-    Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or
-    :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which
-    does not target VSI paths). :attr:`name` is still a real ``/vsimem/`` path for
+    Stage a raster by handing it encoded bytes -- `MemoryFile(ds.io.to_bytes())` or
+    :meth:`write` -- not by writing to :attr:`name` with `Dataset.io.to_file` (which
+    does not target VSI paths). :attr:`name` is still a real `/vsimem/` path for
     GDAL/VSI-aware consumers that accept one.
 
-    An in-memory dataset opened from a ``MemoryFile`` should be consumed before the
-    ``MemoryFile`` is closed (closing unlinks the shared buffer), and such datasets
+    An in-memory dataset opened from a `MemoryFile` should be consumed before the
+    `MemoryFile` is closed (closing unlinks the shared buffer), and such datasets
     are not picklable.
 
     Args:
-        data: Optional raster bytes to stage immediately. When ``None`` (default)
-            the handle just reserves a ``/vsimem/`` path to be written by other code.
+        data: Optional raster bytes to stage immediately. When `None` (default)
+            the handle just reserves a `/vsimem/` path to be written by other code.
         suffix: File-name suffix for the minted path (controls the format GDAL infers).
 
     Examples:

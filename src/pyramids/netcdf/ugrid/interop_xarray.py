@@ -41,6 +41,7 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.io import (
     _crs_wkt_from_grid_mapping_attrs,
     declared_crs_wkt,
+    element_dimensions,
 )
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import (
@@ -59,6 +60,7 @@ from pyramids.netcdf.ugrid.models import (
     VolumeTopology,
     _default_dimensions,
     _location_dim,
+    order_from_names,
 )
 
 __all__ = [
@@ -294,7 +296,7 @@ def to_xarray(
     Raises:
         pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.
     """
-    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.to_xarray"))
+    xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.interop.to_xarray"))
 
     data_vars: dict[str, Any] = {}
 
@@ -391,7 +393,7 @@ def _active_mask_data_array(xr: Any, var: MeshVariable, mesh_name: str) -> Any:
     masks, on the element dimension (and a leading ``time`` dimension for a per-step mask), so
     :func:`from_xarray` re-attaches it.
     """
-    mask = np.asarray(var.active)
+    mask = var._mask_by_step()
     elem_dim = _location_dim(mesh_name, var.location)
     dims = ("time", elem_dim) if var.active_has_time and var.has_time else (elem_dim,)
     return xr.DataArray(
@@ -568,15 +570,14 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
     node_y = np.asarray(ds[node_y_var].values, dtype=np.float64)
 
     fnc_var = topo_attrs.get("face_node_connectivity", f"{mesh_name}_face_nodes")
-    fnc = _connectivity_from_disk(
-        ds[fnc_var].values, ds[fnc_var].attrs, "face_node_connectivity"
-    )
+    element_dims = read_element_dimensions(ds)
+    fnc = _read_table(ds, fnc_var, "face_node_connectivity", element_dims.get("face"))
 
     enc = None
     enc_var = topo_attrs.get("edge_node_connectivity")
     if enc_var is not None and enc_var in ds.variables:
-        enc = _connectivity_from_disk(
-            ds[enc_var].values, ds[enc_var].attrs, "edge_node_connectivity"
+        enc = _read_table(
+            ds, enc_var, "edge_node_connectivity", element_dims.get("edge")
         )
 
     face_x = face_y = None
@@ -594,6 +595,47 @@ def _reconstruct_mesh(ds: Any, mesh_name: str) -> Mesh2d:
         face_y=face_y,
         crs=_crs_from_dataset(ds),
     )
+
+
+def read_element_dimensions(ds: Any) -> dict[str, str]:
+    """The dimension that holds each kind of element, as :func:`element_dimensions` finds it.
+
+    Args:
+        ds: The UGRID-CF `xarray.Dataset`.
+
+    Returns:
+        dict[str, str]: The name for each location that has one.
+    """
+    topology = ds[_topology_name(ds)]
+    arrays = {
+        location: (
+            _split_pair(_names_in(topology, f"{location}_coordinates")),
+            _names_in(topology, f"{location}_node_connectivity"),
+        )
+        for location in ("node", "face", "edge")
+    }
+    return element_dimensions(
+        topology.attrs,
+        arrays,
+        lambda name: ds[name].dims if name in ds.variables else (),
+        set(ds.dims),
+    )
+
+
+def _in_standard_layout(array: Any, element_dimension: str | None) -> Any:
+    """An `xarray.DataArray` laid out as `(time, ..., element)`, or as it is without that name."""
+    order = order_from_names(array.dims, element_dimension)
+    return array if order is None else array.transpose(*(array.dims[a] for a in order))
+
+
+def _read_table(
+    ds: Any, name: str, role: str, element_dimension: str | None
+) -> Connectivity:
+    """A connectivity table with one row per element, turned if it is stored the other way."""
+    table = ds[name]
+    if element_dimension in table.dims[1:]:
+        table = table.transpose(element_dimension, ...)
+    return _connectivity_from_disk(table.values, table.attrs, role)
 
 
 def _crs_from_dataset(ds: Any) -> PyProjCRS | None:
@@ -614,25 +656,25 @@ def _crs_from_dataset(ds: Any) -> PyProjCRS | None:
 
 
 def from_xarray(ds: Any) -> tuple[Mesh2d, dict[str, MeshVariable]]:
-    """Reconstruct a mesh and its variables from a UGRID-CF ``xarray.Dataset``.
+    """Reconstruct a mesh and its variables from a UGRID-CF `xarray.Dataset`.
 
-    The inverse of :func:`to_xarray`: reads the ``mesh_topology`` variable, the node coordinates, the
-    connectivity arrays (normalising ``start_index`` / ``_FillValue`` back to the internal
-    0-indexed / ``-1``-fill form), and every data variable (a variable carrying a ``location``
-    attribute). Round-tripping ``to_xarray`` then ``from_xarray`` reproduces the same nodes, faces and
-    values.
+    The inverse of :func:`to_xarray`: reads the `mesh_topology` variable, the node coordinates, the
+    connectivity arrays (normalising `start_index` / `_FillValue` back to the internal
+    0-indexed / `-1`-fill form), and every data variable (a variable carrying a `location`
+    attribute). Round-tripping `to_xarray` then `from_xarray` reproduces the same nodes, faces and
+    values. Every variable is laid out as `(time, ..., element)`, as :meth:`MeshDataset.read_file` does.
 
-    ``xarray`` is optional; it is imported inside this function, never at module scope.
+    `xarray` is optional; it is imported inside this function, never at module scope.
 
     Args:
-        ds: A UGRID-CF ``xarray.Dataset``, e.g. one produced by :func:`to_xarray`.
+        ds: A UGRID-CF `xarray.Dataset`, e.g. one produced by :func:`to_xarray`.
 
     Returns:
-        A ``(mesh, data_variables)`` tuple -- a :class:`Mesh2d` and a ``{name: MeshVariable}`` mapping.
+        A `(mesh, data_variables)` tuple -- a :class:`Mesh2d` and a `{name: MeshVariable}` mapping.
 
     Raises:
-        pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.
-        TypeError: ``ds`` is not an ``xarray.Dataset``.
+        pyramids.errors.OptionalPackageDoesNotExist: `xarray` is not installed.
+        TypeError: `ds` is not an `xarray.Dataset`.
     """
     xr = import_xarray(_XARRAY_HINT.format(func="MeshDataset.from_xarray"))
     if not isinstance(ds, xr.Dataset):
@@ -640,6 +682,7 @@ def from_xarray(ds: Any) -> tuple[Mesh2d, dict[str, MeshVariable]]:
 
     mesh_name = _topology_name(ds)
     mesh = _reconstruct_mesh(ds, mesh_name)
+    element_dims = read_element_dimensions(ds)
 
     data_variables: dict[str, MeshVariable] = {}
     for name in ds.data_vars:
@@ -647,6 +690,7 @@ def from_xarray(ds: Any) -> tuple[Mesh2d, dict[str, MeshVariable]]:
         attrs = dict(da.attrs)
         if "location" not in attrs:
             continue
+        da = _in_standard_layout(da, element_dims.get(str(attrs["location"])))
         nodata = attrs.get("_FillValue")
         data_variables[str(name)] = MeshVariable(
             name=str(name),
@@ -669,7 +713,9 @@ def from_xarray(ds: Any) -> tuple[Mesh2d, dict[str, MeshVariable]]:
             continue
         parent = da.attrs.get(ACTIVE_MASK_PARENT_ATTR)
         if parent in data_variables:
-            data_variables[parent].active = np.asarray(da.values).astype(bool)
+            var = data_variables[parent]
+            da = _in_standard_layout(da, element_dims.get(var.location))
+            var.active = np.asarray(da.values).astype(bool)
 
     return mesh, data_variables
 
@@ -801,34 +847,56 @@ def open_zarr_dataset(store: Any, **open_zarr_kwargs: Any) -> Any:
     return xr.open_zarr(store, **open_zarr_kwargs)
 
 
+def _chunks_in_file(chunks: Any, order: tuple[int, ...] | None) -> Any:
+    """A chunk spec for the axes of a variable, as one for the axes of the file it is read from.
+
+    Args:
+        chunks: The spec: one size per axis, a size by axis number, or a value for every axis.
+        order: The variable's own order of the file's axes, or `None` when they are the same.
+
+    Returns:
+        Any: The spec for the file. One value for every axis is returned as it is.
+    """
+    result = chunks
+    if order is not None and isinstance(chunks, (tuple, list)):
+        result = tuple(chunks[order.index(axis)] for axis in range(len(order)))
+    elif order is not None and isinstance(chunks, dict):
+        result = {
+            order[axis] if isinstance(axis, int) else axis: size
+            for axis, size in chunks.items()
+        }
+    return result
+
+
 def chunked_variables(
     data_variables: dict[str, MeshVariable], chunks: Any = "auto"
 ) -> dict[str, Any]:
     """Return dask-backed arrays for the given mesh variables, for out-of-core reads.
 
-    The lazy counterpart of reading ``MeshVariable.data`` eagerly: each variable becomes a
-    ``dask.array`` so a large temporal variable can be reduced block by block without materialising
-    the whole ``(n_time, n_elements)`` array. A file-backed variable (one carrying a source path) is
+    The lazy counterpart of reading `MeshVariable.data` eagerly: each variable becomes a
+    `dask.array` so a large temporal variable can be reduced block by block without materialising
+    the whole `(n_time, n_elements)` array. A file-backed variable (one carrying a source path) is
     wrapped with :func:`pyramids.netcdf._lazy.build_lazy_array` so its chunks are read straight from
-    the store; an in-memory variable is wrapped with ``dask.array.from_array``.
+    the store; an in-memory variable is wrapped with `dask.array.from_array`.
 
     A variable with neither -- a metadata-only variable, carrying a declared shape and dtype but no
     array and no source -- has nothing to chunk and is left out of the result, so the mapping can be
     smaller than the input.
 
-    ``dask`` is optional and imported inside this function; a missing dask raises the backend
+    `dask` is optional and imported inside this function; a missing dask raises the backend
     install hint rather than failing with a bare import error.
 
     Args:
         data_variables: Mapping of variable name to :class:`MeshVariable`.
-        chunks: Chunk spec forwarded to the lazy reader -- ``"auto"`` (default), an ``int``, a
-            ``tuple``, or a ``dict``.
+        chunks: Chunk spec forwarded to the lazy reader -- `"auto"` (default), an `int`, a
+            `tuple`, or a `dict`. A size per axis counts the axes of the variable, also when the file
+            stores them in another order.
 
     Returns:
-        A ``{name: dask.array}`` mapping, one entry per variable that has readable data.
+        A `{name: dask.array}` mapping, one entry per variable that has readable data.
 
     Raises:
-        pyramids.errors.OptionalPackageDoesNotExist: ``dask`` is not installed.
+        pyramids.errors.OptionalPackageDoesNotExist: `dask` is not installed.
     """
     dask = import_dask(_DASK_HINT)
     da_mod = dask.array
@@ -839,13 +907,15 @@ def chunked_variables(
             continue
         source_path = var._source_path
         if source_path is not None:
-            result[name] = require_compute_backend().read_array_lazy(
+            order = var._file_order
+            lazy = require_compute_backend().read_array_lazy(
                 None,
                 path=source_path,
                 variable_name=var.name,
-                chunks=chunks,
+                chunks=_chunks_in_file(chunks, order),
                 orient=False,
             )
+            result[name] = lazy if order is None else lazy.transpose(order)
         else:
             data = var.data
             if data is None:

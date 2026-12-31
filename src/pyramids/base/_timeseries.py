@@ -1084,7 +1084,7 @@ def interp_axis(
             f"interp: needs at least two steps to interpolate between, got {array.shape[0]}."
         )
     # `kind` is `scipy.interpolate.interp1d`'s own, so the vocabulary is whatever interp1d
-    # accepts and `MeshDataset.interp_like(method=)` / `NetCDFBase.interp_like(method=)` both
+    # accepts and `MeshDataset.selection.interp_like(method=)` / `NetCDFBase.interp_like(method=)` both
     # resolve against the same list. Defaulted to "linear", which is what every existing caller
     # relied on when this took no kind at all.
     interpolator: Any = interp1d(
