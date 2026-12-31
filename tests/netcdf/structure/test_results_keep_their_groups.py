@@ -221,8 +221,10 @@ def test_single_values_are_kept_in_every_group(name, streamed, either, tmp_path)
     assert root.OpenMDArrayFromFullname("/setup/first/gain").ReadAsArray() == 8
 
 
-def _two_instruments(path: Path, depths: dict, *, text: bool = False) -> Path:
-    """A grid, and in each group a series on a `depth` of its own."""
+def _two_instruments(
+    path: Path, depths: dict, *, text: bool = False, bare: str = ""
+) -> Path:
+    """A grid, and in each group a series on a `depth` of its own, without labels in `bare`."""
     dataset = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
     root = dataset.GetRootGroup()
     number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -230,9 +232,10 @@ def _two_instruments(path: Path, depths: dict, *, text: bool = False) -> Path:
     for name, values in depths.items():
         group = root.CreateGroup(name)
         depth = group.CreateDimension("depth", None, None, len(values))
-        axis = group.CreateMDArray("depth", [depth], kind)
-        axis.SetUnit("m")
-        axis.Write(values if text else np.array(values, float))
+        if name != bare:
+            axis = group.CreateMDArray("depth", [depth], kind)
+            axis.SetUnit("m")
+            axis.Write(values if text else np.array(values, float))
         series = group.CreateMDArray("salt", [depth], number)
         series.Write(np.arange(len(values)) + 10.0)
     return path
@@ -286,6 +289,54 @@ def test_equal_labels_share_one_axis(name, streamed, grouped, tmp_path):
     root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
     assert [one for one in root.GetMDArrayNames() if "depth" in one] == ["depth"]
     assert _depths(path) == {"a": ([1.0, 2.0], "m"), "b": ([1.0, 2.0], "m")}
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize("labels", [None, [101.0, 102.0, 103.0]])
+def test_an_axis_whose_name_is_free_keeps_it(name, streamed, labels, grouped, tmp_path):
+    """`station` is not `station_id`, whether that has the same labels or none."""
+    dataset = gdal.OpenEx(str(grouped), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    for axis, series, values in (
+        ("station_id", "moisture", labels),
+        ("station", "wind", [101.0, 102.0, 103.0]),
+    ):
+        dimension = root.CreateDimension(axis, None, None, 3)
+        if values:
+            root.CreateMDArray(axis, [dimension], number).Write(np.array(values))
+        root.CreateMDArray(series, [dimension], number).Write(np.ones(3))
+    del dataset, root, dimension
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*station")
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axis = root.OpenMDArray("wind").GetDimensions()[0]
+    assert axis.GetName() == "station"
+    assert axis.GetIndexingVariable().ReadAsArray().tolist() == [101.0, 102.0, 103.0]
+    assert root.OpenMDArray("moisture").GetDimensions()[0].GetName() == "station_id"
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize("bare", ["a", "b"])
+def test_an_axis_without_labels_gets_none_of_another_group(
+    bare, name, streamed, grouped, tmp_path
+):
+    """Nobody said at what depths that series is."""
+    _two_instruments(grouped, {"a": [1.0, 2.0], "b": [8.0, 9.0]}, bare=bare)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axes = {
+        group: root.OpenGroup(group).OpenMDArray("salt").GetDimensions()[0]
+        for group in ("a", "b")
+    }
+    # GDAL may call the series itself the coordinate of an axis that has none.
+    labels = axes[bare].GetIndexingVariable()
+    assert labels is None or labels.GetName() == "salt"
+    other = axes["b" if bare == "a" else "a"].GetIndexingVariable()
+    assert other.ReadAsArray().tolist() == ([8.0, 9.0] if bare == "a" else [1.0, 2.0])
 
 
 def test_so_does_one_that_is_added_from_another_store(grouped, tmp_path):

@@ -7633,8 +7633,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             reports its own.
         """
         result_rg = result._working_group()
+        # A dimension that is there without a coordinate has none in the source either.
         taken = (
-            set(result_rg.GetMDArrayNames() or []) if result_rg is not None else set()
+            {
+                *(result_rg.GetMDArrayNames() or []),
+                *(one.GetName() for one in result_rg.GetDimensions() or []),
+            }
+            if result_rg is not None
+            else set()
         )
         names = self._aux_dimension_coordinate_names(
             self._working_group(), aux_vars, taken
@@ -15189,8 +15195,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             source: The dimension of the array being copied.
 
         Returns:
-            gdal.Dimension: The dimension of that name when it has that length. When it has
-            another, one named `<name>_<size>`, then `<name>_<size>_1` and so on, matching
+            gdal.Dimension: The dimension of that name when it has that length, unless it has labels
+            and `source` has none, for they are not said of `source`. Otherwise one named `<name>_<size>`, then `<name>_<size>_1` and so on, matching
             `_get_or_create_dimension`.
         """
         size = source.GetSize()
@@ -15199,10 +15205,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             (base, f"{base}_{size}"),
             (f"{base}_{size}_{suffix}" for suffix in itertools.count(1)),
         )
+        bare = not NetCDFBase._has_labels(source)
         name = next(
             one
             for one in candidates
-            if one not in existing or existing[one].GetSize() == size
+            if one not in existing
+            or (
+                existing[one].GetSize() == size
+                and not (bare and NetCDFBase._has_labels(existing[one]))
+            )
         )
         if name in existing:
             return existing[name]
@@ -15261,6 +15272,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return result
 
     @staticmethod
+    def _has_labels(dimension: gdal.Dimension) -> bool:
+        """Whether a dimension has a coordinate of its own.
+
+        Args:
+            dimension: The dimension.
+
+        Returns:
+            bool: `False` also where GDAL calls another array its coordinate, as `time_bounds` for
+            the two numbers of a pair.
+        """
+        labels = dimension.GetIndexingVariable()
+        return labels is not None and labels.GetName() == dimension.GetName()
+
+    @staticmethod
     def _labelled_axis_for(
         dst_group: gdal.Group, source: gdal.Dimension
     ) -> gdal.Dimension | None:
@@ -15283,25 +15308,25 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         name = source.GetName()
         labels = source.GetIndexingVariable()
         result = None
-        # GDAL may call another array the coordinate of a dimension that has none.
-        if (
-            labels is not None
-            and labels.GetName() == name
-            and name.lower() not in AXIS_NAMES
-        ):
+        if NetCDFBase._has_labels(source) and name.lower() not in AXIS_NAMES:
             existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
             values = np.asarray(NetCDFBase._read_band_dim_values(source))
-            result = NetCDFBase._dimension_holding(existing, name, values, None)
+            # The labels need an array of that name as well. A single value gives way.
+            arrays = set(dst_group.GetMDArrayNames() or [])
+            arrays -= set(_scalar_names(dst_group))
+            taken = {**existing, **dict.fromkeys(arrays)}
+            if name not in taken:
+                result = NetCDFBase._copied_axis(dst_group, source, labels)
+            else:
+                # Without labels an axis holds any, by `_dimension_holds`.
+                labelled = {
+                    one: dimension
+                    for one, dimension in existing.items()
+                    if NetCDFBase._has_labels(dimension)
+                }
+                result = NetCDFBase._dimension_holding(labelled, name, values, None)
             if result is None:
-                # The labels need an array of that name as well. A single value gives way.
-                arrays = set(dst_group.GetMDArrayNames() or [])
-                arrays -= set(_scalar_names(dst_group))
-                taken = {**existing, **dict.fromkeys(arrays)}
-                free = (
-                    NetCDFBase._unused_dimension_name(taken, name, len(values))
-                    if name in taken
-                    else name
-                )
+                free = NetCDFBase._unused_dimension_name(taken, name, len(values))
                 result = NetCDFBase._copied_axis(dst_group, source, labels, free)
             if result.GetName() != name:
                 warnings.warn(
