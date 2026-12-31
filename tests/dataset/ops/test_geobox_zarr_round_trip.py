@@ -57,15 +57,25 @@ def test_the_grid_is_rebuilt_from_x_and_y_when_it_is_not_stored():
     assert tuple(box["geotransform"]) == pytest.approx(GT)
 
 
-@pytest.mark.parametrize("declared", [True, False])
-def test_the_data_array_is_told_from_the_coordinates(declared):
+@pytest.mark.parametrize(
+    "declared, other_shape",
+    [(True, (2, 3, 4)), (False, (4,))],
+    ids=["by its grid mapping", "by its dimensions"],
+)
+def test_the_data_array_is_told_from_another_one(declared, other_shape):
     """The data is the array with a grid mapping, or else the one with the most dimensions.
 
+    Args:
+        declared: Whether `rain` keeps the attribute that names its grid mapping.
+        other_shape: The shape of the array beside it.
+
     Test scenario:
-        An array called `data` is taken by its name alone, so this one has another name.
+        An array called `data` is taken by its name alone, so these have other names. `quality` would win if
+        the rule in question were not there: it has more dimensions than `rain`, or it comes first by name.
     """
     group = zarr.open_group(zarr.storage.MemoryStore(), mode="w")
     group.create_array("rain", data=np.ones((3, 4)))
+    group.create_array("quality", data=np.ones(other_shape))
     _geobox_zarr.write_geobox(
         group,
         data_name="rain",
