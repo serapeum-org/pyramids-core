@@ -1547,7 +1547,7 @@ class _Entry:
 
     Attributes:
         saved: The thread-local values this entry put aside, from `_open_layer`.
-        pushed: `(prefix, key)` for each path option it set, in push order.
+        pushed: `(prefix, key, option)` for each path option it set, in push order.
         ambient_stack: The thread-local list its ambient record went on, or
             `None` when it made no record. Held by identity so an exit on
             another thread removes from the list the entry actually used.
@@ -1563,7 +1563,7 @@ class _Entry:
     """
 
     saved: dict[str, str | None]
-    pushed: list[tuple[str, str]]
+    pushed: list[tuple[str, str, _PathOption]]
     ambient_stack: list[dict[str, str]] | None
     ambient_record: dict[str, str] | None
     thread: int
@@ -2040,7 +2040,22 @@ def _object_store_key(vsi: str) -> str | None:
 # *different* credentials still race — inherent to GDAL's global model, and the
 # reason a store should be opened with one credential set at a time.
 _PATH_OPTION_LOCK = threading.Lock()
-_PATH_OPTION_STACK: dict[tuple[str, str], list[str]] = {}
+
+
+@dataclass(eq=False)
+class _PathOption:
+    """One value that a block set for a `(prefix, key)`.
+
+    Two blocks may set equal values, so a block finds its own by identity.
+
+    Attributes:
+        value: The option's value.
+    """
+
+    value: str
+
+
+_PATH_OPTION_STACK: dict[tuple[str, str], list[_PathOption]] = {}
 
 
 # The credential families a path scope must treat atomically. Deferring key by
@@ -2138,7 +2153,7 @@ def _family_of(key: str) -> frozenset[str] | None:
 def _push_path_option(
     prefix: str,
     options: Mapping[str, str],
-    recorded: list[tuple[str, str]],
+    recorded: list[tuple[str, str, _PathOption]],
     *,
     only_if_absent: bool = False,
 ) -> None:
@@ -2155,8 +2170,8 @@ def _push_path_option(
     Args:
         prefix: The path prefix to key the options on, ending in a slash.
         options: The option names and values to set under `prefix`.
-        recorded: Collects `(prefix, key)` for every option actually pushed, in
-            push order, for the caller to unwind in reverse. A key skipped under
+        recorded: Collects `(prefix, key, option)` for every option actually pushed,
+            in push order, for the caller to unwind in reverse. A key skipped under
             `only_if_absent` is not recorded, so unwinding never pops a value
             this call did not set. Mutated in place; the function returns
             nothing.
@@ -2185,7 +2200,7 @@ def _push_path_option(
                 # same bucket recorded nothing, so the first one's exit popped
                 # the option out from under it mid-read. Checked before the
                 # family rule, which is about the *other* keys of an identity.
-                value = stack[-1]
+                value = stack[-1].value
             elif only_if_absent and _family_of(key) in claimed:
                 # A different key of this credential family is already set for
                 # this prefix by a deliberate block. Contributing to someone
@@ -2194,25 +2209,36 @@ def _push_path_option(
                 continue
             if stack is None:
                 stack = _PATH_OPTION_STACK.setdefault((prefix, key), [])
-            already_current = bool(stack) and stack[-1] == value
-            stack.append(value)
-            recorded.append((prefix, key))
+            already_current = bool(stack) and stack[-1].value == value
+            option = _PathOption(value)
+            stack.append(option)
+            recorded.append((prefix, key, option))
             if not already_current:
                 gdal.SetPathSpecificOption(prefix, key, value)
 
 
-def _pop_path_option(prefix: str, key: str) -> None:
-    """Undo the most recent :func:`_push_path_option` for this (prefix, key)."""
+def _pop_path_option(prefix: str, key: str, option: _PathOption) -> None:
+    """Take back one value of :func:`_push_path_option`, whatever was pushed after it.
+
+    Popping the end of the stack took the value of a newer block when an outer one closed first, and
+    put the closed block's credentials back in force.
+
+    Args:
+        prefix: The path prefix the option was set on.
+        key: The option's name.
+        option: What `_push_path_option` recorded. One that is gone already is ignored.
+    """
     with _PATH_OPTION_LOCK:
-        stack = _PATH_OPTION_STACK.get((prefix, key))
-        if not stack:
-            return
-        stack.pop()
-        if stack:
-            gdal.SetPathSpecificOption(prefix, key, stack[-1])
-        else:
-            gdal.SetPathSpecificOption(prefix, key, None)
-            del _PATH_OPTION_STACK[(prefix, key)]
+        stack = _PATH_OPTION_STACK.get((prefix, key), [])
+        position = next((at for at, one in enumerate(stack) if one is option), None)
+        if position is not None:
+            was_in_force = position == len(stack) - 1
+            del stack[position]
+            if not stack:
+                gdal.SetPathSpecificOption(prefix, key, None)
+                del _PATH_OPTION_STACK[(prefix, key)]
+            elif was_in_force:
+                gdal.SetPathSpecificOption(prefix, key, stack[-1].value)
 
 
 @dataclass
@@ -2647,7 +2673,7 @@ class CloudConfig:
         prefixes = self._bucket_prefixes()
         scoped = {key: value for key, value in cfg.items() if key in _PATH_SCOPED_KEYS}
         thread_local = cfg
-        pushed: list[tuple[str, str]] = []
+        pushed: list[tuple[str, str, _PathOption]] = []
         ambient_stack: list[dict[str, str]] | None = None
         ambient_record: dict[str, str] | None = None
         global_record: dict[str, str] | None = None
@@ -2707,8 +2733,8 @@ class CloudConfig:
         except BaseException:
             # __enter__ raising means __exit__ never runs, so unwind here or a
             # pushed secret is stranded in GDAL's process-global path state.
-            for prefix, key in reversed(pushed):
-                _pop_path_option(prefix, key)
+            for prefix, key, option in reversed(pushed):
+                _pop_path_option(prefix, key, option)
             _drop_ambient(ambient_stack, ambient_record)
             _drop_scoped_records(scoped_records, scoped_entries)
             _pop_global_routing(global_record)
@@ -2826,8 +2852,8 @@ class CloudConfig:
             # strand a per-bucket secret in GDAL's process-global path state --
             # the exit-path mirror of the __enter__ rollback. Both of these are
             # process-global or identity-keyed, so each is safe from any thread.
-            for prefix, key in reversed(entry.pushed):
-                _pop_path_option(prefix, key)
+            for prefix, key, option in reversed(entry.pushed):
+                _pop_path_option(prefix, key, option)
             _drop_ambient(entry.ambient_stack, entry.ambient_record)
             _drop_scoped_records(entry.scoped_records, entry.scoped_entries)
             _pop_global_routing(entry.global_routing)

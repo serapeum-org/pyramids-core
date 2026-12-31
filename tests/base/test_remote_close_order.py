@@ -11,30 +11,36 @@ pytestmark = pytest.mark.core
 KEYS = ("AWS_S3_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
 
 
-def _block(name):
-    return CloudConfig(extra={key: f"{name}-{key}" for key in KEYS})
+BUCKET = "/vsis3/a-bucket/"
 
 
-def _seen():
-    return [gdal.GetThreadLocalConfigOption(key) for key in KEYS]
-
-
+@pytest.mark.parametrize("path", [None, BUCKET + "x.tif"], ids=["thread", "bucket"])
 @pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
-def test_the_last_open_block_wins_and_nothing_stays(order):
-    """Three blocks closed in any order leave the newest open one in force, then nothing."""
-    blocks = [_block(name) for name in "abc"]
+def test_the_last_open_block_wins_and_nothing_stays(order, path):
+    """Three blocks closed in any order leave the newest open one in force, then nothing.
+
+    Args:
+        order: The order in which the blocks close.
+        path: `None` sets the options for the thread, a path sets them for its bucket.
+    """
+    blocks = [
+        CloudConfig(extra={key: f"{name}-{key}" for key in KEYS}, path=path)
+        for name in "abc"
+    ]
     for block in blocks:
         block.__enter__()
     still_open = [0, 1, 2]
     for index in order:
         blocks[index].__exit__(None, None, None)
         still_open.remove(index)
-        expected = (
-            [f"{'abc'[max(still_open)]}-{key}" for key in KEYS]
-            if still_open
-            else [None] * 3
-        )
-        assert _seen() == expected
+        newest = "abc"[max(still_open)] if still_open else None
+        in_force = [
+            gdal.GetThreadLocalConfigOption(key)
+            if path is None
+            else gdal.GetPathSpecificOption(path, key)
+            for key in KEYS
+        ]
+        assert in_force == [newest and f"{newest}-{key}" for key in KEYS]
 
 
 def test_a_plain_gdal_block_in_between_is_restored():
