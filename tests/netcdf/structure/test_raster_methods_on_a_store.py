@@ -389,14 +389,34 @@ class TestSortby:
         with pytest.raises(ValueError, match="'level'"):
             _store().sortby("level")
 
-    def test_groups_in_different_orders(self):
-        """One order would be wrong for one of them."""
-        store = _store()
-        turned = _store().get_variable("t").sortby("time")
-        store.variables.set("late/t", turned)
-        name = store.get_variable("late/t")._band_dim_names[0]
-        assert store.sortby("time").get_variable("t").shape == (4, 6, 6)
-        assert name != "time"
+    @pytest.mark.parametrize("dates", [[2.0, 0.0, 1.0], [0.0, 2.0, 1.0]])
+    def test_the_dates_of_two_groups(self, dates, tmp_path):
+        """One order cannot be right for both when they are not in the same one."""
+        dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(
+            str(tmp_path / "groups.nc")
+        )
+        root = dataset.GetRootGroup()
+        number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        plane = []
+        for name, labels in (("y", [5.5, 4.5]), ("x", [0.5, 1.5])):
+            plane.append(root.CreateDimension(name, None, None, 2))
+            root.CreateMDArray(name, plane[-1:], number).Write(np.array(labels))
+        for name, labels in (("a", [2.0, 0.0, 1.0]), ("b", dates)):
+            group = root.CreateGroup(name)
+            time = group.CreateDimension("time", None, None, 3)
+            group.CreateMDArray("time", [time], number).Write(np.array(labels))
+            cells = np.array(labels)[:, None, None] * np.ones((3, 2, 2))
+            group.CreateMDArray("w", [time, *plane], number).Write(cells)
+        del dataset, root, group, time, plane
+        store = NetCDF.read_file(tmp_path / "groups.nc")
+        if dates == [2.0, 0.0, 1.0]:
+            made = store.sortby("time")
+            for name in ("a/w", "b/w"):
+                cells = made.get_variable(name).read_array()
+                assert cells[:, 0, 0].tolist() == [0.0, 1.0, 2.0]
+        else:
+            with pytest.raises(ValueError, match="in different orders"):
+                store.sortby("time")
 
 
 def test_a_table_and_a_file_of_a_store(tmp_path):
