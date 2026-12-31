@@ -4319,6 +4319,8 @@ class TestSouthUpSources:
         assert one.geotransform == pytest.approx(other.geotransform)
         assert one.no_data_value == pytest.approx(other.no_data_value, nan_ok=True)
         assert one.dtype == other.dtype
+        flags = [r.raster.GetRasterBand(1).GetMaskFlags() for r in (one, other)]
+        assert flags[0] == flags[1]
         found, expected = (r.io.read_array(masked=True) for r in (one, other))
         np.testing.assert_array_equal(found.mask, expected.mask)
         np.testing.assert_array_equal(found.filled(0), expected.filled(0))

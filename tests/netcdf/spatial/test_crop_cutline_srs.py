@@ -117,6 +117,16 @@ class TestCRSFromTheAxes:
         assert found.geotransform == pytest.approx(expected.geotransform)
         np.testing.assert_array_equal(found.io.read_array(), expected.io.read_array())
 
+    @pytest.mark.parametrize(
+        "options, shape",
+        [({}, (2, 4)), ({"touch": False}, (2, 2)), ({"all_touched": True}, (4, 4))],
+    )
+    def test_the_options_of_the_crop_are_kept(self, options, shape):
+        """The cells are 45 degrees wide, so each rule keeps others."""
+        variable = self._variable(4322)
+        cropped = variable.spatial.crop(_area(4322), **options)
+        assert cropped.shape == (2, *shape)
+
     def test_a_crs_that_is_asked_for_wins(self):
         """`translate(outputSRS=...)` is the caller's choice."""
         variable = self._variable(None)
