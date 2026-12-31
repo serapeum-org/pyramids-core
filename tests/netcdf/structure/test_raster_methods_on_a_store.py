@@ -490,6 +490,66 @@ class TestInPlaceAndToAFile:
     """The arguments of a raster method mean the same on a store."""
 
     @pytest.mark.parametrize(
+        "call",
+        [
+            lambda one: one.analysis.apply(np.negative, inplace=True),
+            lambda one: one.analysis.fill_domain(3.0, inplace=True),
+            lambda one: one.bands.change_no_data_value(-1.0, -9999.0, inplace=True),
+        ],
+        ids=["apply", "fill_domain", "change_no_data_value"],
+    )
+    def test_a_view_of_a_group_in_place(self, call):
+        """It keeps its variable and its attributes, and the file is not touched."""
+        store = _store()
+        store.variables.set("sensor/w", store.get_variable("t"))
+        root = store._raster.GetRootGroup()
+        text = gdal.ExtendedDataType.CreateString()
+        root.OpenGroup("sensor").CreateAttribute("instrument", [], text).Write("A")
+        root.CreateAttribute("title", [], text).Write("All")
+        view = store.get_group("sensor")
+        before = store.get_variable("sensor/w").read_array()
+        assert call(view) is view
+        assert view.variable_names == ["w"]
+        assert view.global_attributes["instrument"] == "A"
+        assert "title" not in view.global_attributes
+        if view._group_path:
+            told = view._raster.GetRootGroup().GetAttributes()
+            assert "instrument" not in [one.GetName() for one in told]
+        assert not np.array_equal(view.get_variable("w").read_array(), before)
+        np.testing.assert_array_equal(
+            store.get_variable("sensor/w").read_array(), before
+        )
+
+    def test_the_attributes_of_the_groups_stay(self):
+        """As the title of the file does."""
+        store = _store()
+        store.variables.set("sensor/w", store.get_variable("t"))
+        text = gdal.ExtendedDataType.CreateString()
+        group = store._raster.GetRootGroup().OpenGroup("sensor")
+        group.CreateAttribute("instrument", [], text).Write("A")
+        store.analysis.apply(np.negative, inplace=True)
+        assert store.get_group("sensor").global_attributes["instrument"] == "A"
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda one, path: one.analysis.fill_domain(3.0, inplace=True, path=path),
+            lambda one, path: one.bands.change_no_data_value(
+                -1.0, 3.0, inplace=True, path=path
+            ),
+        ],
+        ids=["fill_domain", "change_no_data_value"],
+    )
+    def test_in_place_and_to_a_file(self, call, tmp_path):
+        """The store reads the file then, which has the title of the one before."""
+        source = NetCDF.read_file(DATA / "coards__4v__1d3-3d1__y-desc.nc")
+        title = source.global_attributes["title"]
+        assert call(source, tmp_path / "made.nc") is source
+        for one in (source, NetCDF.read_file(tmp_path / "made.nc")):
+            assert one.global_attributes["title"] == title
+            assert one.variable_names == ["air"]
+
+    @pytest.mark.parametrize(
         "call, first",
         [
             (lambda one, **how: one.analysis.apply(np.negative, **how), -VALUES),

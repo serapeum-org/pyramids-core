@@ -333,19 +333,44 @@ def _returned(
     Returns:
         NetCDFBase: `store`, a store that reads `path`, or `made`.
     """
+    if inplace:
+        _keep_attributes(store._working_group(), made._working_group())
     if path is not None:
         made = made._persist_to(path)
-    if inplace:
-        root = made._raster.GetRootGroup()
-        there = {one.GetName() for one in root.GetAttributes()}
-        for name, value in store.global_attributes.items():
-            if name not in there:
-                write_single_attr(root, name, value)
-        store._replace_raster(made._raster)
-        store._invalidate_caches()
-        store._restore_stamped_grid()
-        made = store
-    return made
+    return _take_over(store, made) if inplace else made
+
+
+def _keep_attributes(before: gdal.Group, made: gdal.Group) -> None:
+    """Write the attributes of a group, and of those in it, that the results lack.
+
+    Args:
+        before: The group that is replaced.
+        made: The one in its place, which is changed.
+    """
+    there = {one.GetName() for one in made.GetAttributes()}
+    for one in before.GetAttributes():
+        if one.GetName() not in there:
+            write_single_attr(made, one.GetName(), one.Read())
+    for name in set(before.GetGroupNames() or []) & set(made.GetGroupNames() or []):
+        _keep_attributes(before.OpenGroup(name), made.OpenGroup(name))
+
+
+def _take_over(store: NetCDFBase, made: NetCDFBase) -> NetCDFBase:
+    """Let a store hold what another one does.
+
+    Args:
+        store: The store. A view of a group is one of `made` afterwards, or of the group that
+            `made` is a view of.
+        made: The other one.
+
+    Returns:
+        NetCDFBase: `store`.
+    """
+    store._replace_raster(made._raster)
+    store._group_path = made._group_path
+    store._invalidate_caches()
+    store._restore_stamped_grid()
+    return store
 
 
 @_needs_one_variable("spatial", works=("set_crs",))
@@ -472,7 +497,7 @@ class _StoreBands(_Bands):
         if path is not None:
             whole = whole._persist_to(path)
             made = whole.get_group(group) if group else whole
-        return _returned(self._ds, made, inplace)
+        return _take_over(self._ds, made) if inplace else made
 
 
 @_needs_one_variable("cell", works=("rowcol", "xy"))
