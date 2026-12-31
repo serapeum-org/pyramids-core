@@ -4395,6 +4395,22 @@ class TestSouthUpSources:
             self._assert_alike(*found)
 
     @pytest.mark.parametrize("method", ["last", "min"])
+    @pytest.mark.parametrize("n", [5, 300, np.nan])
+    @pytest.mark.parametrize(
+        "change", [None, _drop_no_data], ids=["marker", "no marker"]
+    )
+    def test_n_names_the_same_cells(self, tmp_path, method, n, change):
+        """What the file declares is not replaced by `n` before the merge looks at it."""
+        cells = np.arange(12).reshape(3, 4).astype("float32")
+        options = {"cells": cells, "change": change, "merge": {"n": n}}
+        self._assert_alike(
+            *(
+                self._merged(tmp_path, up, method=method, **options)
+                for up in (True, False)
+            )
+        )
+
+    @pytest.mark.parametrize("method", ["last", "min"])
     def test_a_window_takes_the_same_cells(self, tmp_path, method):
         """`bbox` is in map coordinates, whichever row comes first in the file."""
         options = {"method": method, "merge": {"bbox": (1.0, 0.0, 3.0, 2.0)}}
@@ -4805,7 +4821,11 @@ class TestMasksThatCameWithAFile:
     """A mask in a source file is passed on to the mosaic, as it was before #2054."""
 
     @pytest.mark.filterwarnings("ignore:.*use every value:UserWarning")
-    @pytest.mark.parametrize("grid", [_UPRIGHT, _ROTATED], ids=["north-up", "rotated"])
+    @pytest.mark.parametrize(
+        "grid",
+        [_UPRIGHT, _ROTATED, (0, 10, 0, 0, 0, 10)],
+        ids=["north-up", "rotated", "south-up"],
+    )
     def test_the_masked_cells_stay_masked(self, tmp_path, grid):
         """Two tiles of one grid, 25 cells masked in each, give a mosaic with 50."""
         sources = []

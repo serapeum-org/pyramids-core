@@ -703,6 +703,7 @@ def _warped(
     subject: str,
     action: str,
     n: float | int | str,
+    corners: bool = True,
     **options: Any,
 ) -> gdal.Dataset:
     """Warp a source, with the corners it does not reach left as gaps.
@@ -717,6 +718,8 @@ def _warped(
         subject: What to call the source in an error.
         action: What the warp is for, in an error.
         n: The caller's no-data override, which replaces what the source declares.
+        corners: Whether the source can leave corners empty. One that fills the box needs a
+            mask only for its own, which then counts as the mask of the file.
         **options: Passed on to :func:`gdal.WarpOptions`.
 
     Returns:
@@ -734,7 +737,7 @@ def _warped(
     has_alpha = last.GetColorInterpretation() == gdal.GCI_AlphaBand
     # A value the band cannot hold marks no cell, so it cannot mark the corners.
     marks = marker is not None and _cell_can_hold(marker, _band_dtype([source]))
-    masked = not marks and not has_alpha
+    masked = not marks and not has_alpha and (corners or _is_masked(source))
     warp_opts = gdal.WarpOptions(
         format="VRT",
         srcNodata=override if marks else "None",
@@ -762,7 +765,7 @@ def _warped(
         )
         # GDAL carries these through a warp only when the band count stays the same.
         _carry_band_info(warped, [source])
-    if masked or (marks and override is not None):
+    if corners and (masked or (marks and override is not None)):
         # The mosaic cannot inherit a value for these gaps: the file declares none, or
         # `n` replaced it.
         origin = "FILE" if _is_masked(source) else "CORNERS"
@@ -849,9 +852,7 @@ def _straightened(
     )
 
 
-def _turned_north_up(
-    source: gdal.Dataset, subject: str, n: float | int | str
-) -> gdal.Dataset:
+def _turned_north_up(source: gdal.Dataset, subject: str) -> gdal.Dataset:
     """A source with its rows from north to south and its columns from west to east.
 
     :func:`gdal.BuildVRT` takes no other. The cells keep their size and their place, so each
@@ -861,10 +862,10 @@ def _turned_north_up(
     Args:
         source: A source that runs along the map axes, but the other way: south-up mostly.
         subject: What to call the source in an error.
-        n: The caller's no-data override, which replaces what the source declares.
 
     Returns:
-        gdal.Dataset: An in-memory warped VRT.
+        gdal.Dataset: An in-memory warped VRT, with the no-data value and the mask of the
+        source.
 
     Raises:
         RuntimeError: GDAL failed to warp the source.
@@ -873,7 +874,8 @@ def _turned_north_up(
         source,
         subject,
         "turning the source north-up",
-        n,
+        "nan",
+        corners=False,
         dstSRS=source.GetProjection(),
         outputBounds=_source_bounds(source),
         width=source.RasterXSize,
@@ -920,7 +922,7 @@ def _settle_grids(
                 source = _straightened(source, subject, resample_alg, n, like)
                 like = like or GeoTransform(*source.GetGeoTransform())
             elif not GeoTransform(*source.GetGeoTransform()).is_north_up:
-                source = _turned_north_up(source, subject, n)
+                source = _turned_north_up(source, subject)
             settled.append(source)
     return settled, grid
 
