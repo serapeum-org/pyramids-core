@@ -393,6 +393,10 @@ def test_a_mask_on_plain_axes_keeps_its_place_on_the_map():
     root.CreateMDArray("mask", axes, number).Write(np.eye(4))
     store.variables.add(NetCDF(plain), "mask")
     assert store.get_variable("mask").geotransform == grid.geo
+    np.testing.assert_array_equal(
+        store.get_variable("mask").read_array(),
+        NetCDF(plain).get_variable("mask").read_array(),
+    )
     assert "mask" in store._spatial_variable_names()
 
 

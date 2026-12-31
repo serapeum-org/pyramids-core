@@ -1542,6 +1542,11 @@ nc.crop(bbox=(1.6, 1.6, 4.4, 4.4), epsg=4326).get_variable("t").shape
 
 Pass `touch=False` for the cells of before. A crop to a polygon is unchanged, and so is one of a curvilinear grid.
 
+**What lies along the latitude keeps its place.** Many files store their rows from the south, and a result has them from
+the north. A series on that axis, such as `lat_bnds` or a zone for each row, was copied as it was. So after `isel`,
+`reduce`, `cumsum` and the others the value of the south was at the label of the north. `variables.add` did the same
+with a variable between a file and a result of it. The cells are turned with the axis now.
+
 **The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
 the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
 selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are

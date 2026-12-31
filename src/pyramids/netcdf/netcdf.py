@@ -15756,6 +15756,56 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         NetCDFBase._recreate_md_array(
             home, leaf, src_mdarray, axes, derive_dtype_from_values=True
         )
+        if leaf not in [one.GetName() for one in axes]:
+            NetCDFBase._turn_cells(
+                home.OpenMDArray(leaf),
+                [
+                    number
+                    for number, (before, after) in enumerate(zip(dimensions, axes))
+                    if NetCDFBase._runs_the_other_way(before, after)
+                ],
+            )
+
+    @staticmethod
+    def _runs_the_other_way(before: gdal.Dimension, after: gdal.Dimension) -> bool:
+        """Whether two axes of the map are the same one, stored from its other end.
+
+        Many files store their rows from the south, and a result has them from the north.
+
+        Args:
+            before: The axis of the array that is copied.
+            after: The one it is copied onto.
+
+        Returns:
+            bool: `True` for an axis of the map that has its labels the other way round. One
+            without labels, as in a WRF file, runs from the south or the west, as it is read. The
+            labels themselves are not compared: those of a result are evenly spaced, and the rows
+            of a Gaussian grid are not. Any other axis is `False`, for new dates move no cells.
+        """
+        turned = False
+        if after.GetName().lower() in _Y_DIM_NAMES | _X_DIM_NAMES:
+            descends = []
+            for one in (before, after):
+                labels = [0, 1]
+                if NetCDFBase._has_labels(one):
+                    labels = NetCDFBase._read_band_dim_values(one)
+                descends.append(labels[-1] < labels[0])
+            turned = descends[0] != descends[1]
+        return turned
+
+    @staticmethod
+    def _turn_cells(array: gdal.MDArray, axes: list[int]) -> None:
+        """Write the cells of an array the other way round along some of its axes.
+
+        Args:
+            array: The array, which is changed.
+            axes: The numbers of the axes.
+        """
+        if axes and array.GetDataType().GetClass() == gdal.GEDTC_STRING:
+            # Only a list of texts gets here: GDAL cannot write a table of them.
+            array.Write(array.Read()[::-1])
+        elif axes:
+            array.Write(np.flip(array.ReadAsArray(), tuple(axes)).copy())
 
     @staticmethod
     def _recreate_md_array(
