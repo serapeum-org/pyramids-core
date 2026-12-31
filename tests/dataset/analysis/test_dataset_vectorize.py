@@ -10,6 +10,7 @@ import pytest
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
 from pandas import DataFrame
+from shapely import union_all
 from shapely.geometry import MultiPoint, Point, Polygon, box
 
 from pyramids.base.georeference import GeoReference
@@ -1144,6 +1145,85 @@ class TestMaskTouch:
         assert sorted(table.iloc[:, 0]) == inside
         outlines = dataset.vector.to_geodataframe(mask=mask, touch=touch, values=False)
         assert len(outlines) == len(inside)
+
+    @pytest.mark.parametrize("source", ["north-up", "south-up", "cube"])
+    @pytest.mark.parametrize("no_data", [-9999.0, None])
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("geometry", ["point", "polygon"])
+    def test_a_gap_in_the_mask_moves_no_cell(self, source, no_data, touch, geometry):
+        """The rows and columns between two fields were cut out, and the rest moved up."""
+        values = np.arange(1.0, 145.0).reshape(12, 12)
+        grid = (0.0, 1.0, 0.0, 12.0, 0.0, -1.0)
+        if source == "south-up":
+            grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), values[::-1]
+        options = {
+            "geo_ref": GeoReference(geo=grid, epsg=4326),
+            "no_data_value": no_data,
+        }
+        if source == "cube":
+            cube = NetCDFBase.from_array(values, variable_name="v", **options)
+            dataset = cube.get_variable("v")
+        else:
+            dataset = Dataset.from_array(values, **options)
+        fields = [box(1.1, 8.1, 3.9, 10.9), box(7.1, 1.1, 9.9, 3.9)]
+        mask = GeoDataFrame(geometry=fields, crs=4326)
+        table = dataset.vector.to_geodataframe(
+            mask=mask, touch=touch, geometry=geometry
+        )
+        outlines = dataset.vector.to_geodataframe(
+            mask=mask, touch=touch, geometry=geometry, values=False
+        )
+        assert len(table) == len(outlines) == 18
+        for column in (table, outlines):
+            centres = column.geometry.centroid
+            assert centres.within(union_all(fields)).all()
+        centres = table.geometry.centroid
+        expected = (11.5 - centres.y) * 12 + centres.x + 0.5
+        assert table.iloc[:, 0].tolist() == expected.tolist()
+
+    def test_an_empty_row_in_the_data_moves_no_cell(self):
+        """The land between two seas has no temperature, and the box holds no other gap."""
+        path = "tests/data/netcdf/cf__7v__1d3-2d3-3d1__y-asc.nc"
+        cube = NetCDFBase.read_file(path).get_variable("tos").isel(time=0)
+        whole = cube.vector.to_geodataframe()
+        area = GeoDataFrame(geometry=[box(10, -40, 30, 45)], crs=4326)
+        for touch in (True, False):
+            table = cube.vector.to_geodataframe(mask=area, touch=touch)
+            both = table.merge(whole, on="geometry", suffixes=("", "_whole"))
+            assert len(both) == len(table) == 213
+            assert (both.iloc[:, 0] == both.iloc[:, 2]).all()
+
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("no_data", [None, 999])
+    @pytest.mark.parametrize("kind", ["uint16", "int32", "float32"])
+    def test_the_bands_keep_their_names_and_types(self, touch, no_data, kind):
+        """The gaps are `NaN` on the way, which an integer cannot hold."""
+        values = np.arange(32, dtype=kind).reshape(2, 4, 4)
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=no_data)
+        raster.band_names = ["red", "nir"]
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
+        table = raster.vector.to_geodataframe(mask=mask, touch=touch)
+        assert table.columns.tolist() == ["red", "nir", "geometry"]
+        assert table.dtypes.iloc[:2].tolist() == [np.dtype(kind)] * 2
+        assert (table["nir"] - table["red"] == 16).all()
+
+    def test_a_packed_band_stays_in_physical_units(self):
+        """Its values are not integers, whatever the band stores."""
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        stored = np.arange(16, dtype="int16").reshape(4, 4)
+        raster = Dataset.from_array(stored, geo_ref=geo_ref, no_data_value=None)
+        raster.bands.scale = [0.5]
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
+        table = raster.vector.to_geodataframe(mask=mask, touch=False)
+        assert table.iloc[:, 0].tolist() == [4.5]
+
+    def test_a_mask_without_any_data(self):
+        """It is an error where the mask touches no cell that holds data, as in a crop."""
+        raster = self._sources()["raster"]
+        mask = GeoDataFrame(geometry=[box(9, 9, 10, 10)], crs=4326)
+        with pytest.raises(ValueError, match="no valid pixels"):
+            raster.vector.to_geodataframe(mask=mask)
 
     @pytest.mark.parametrize("source", ["raster", "cube"])
     @pytest.mark.parametrize("touch", [True, False])

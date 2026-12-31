@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, overload
 from xml.sax.saxutils import escape  # nosec B406 - output escaping only
@@ -76,6 +77,10 @@ This is the value of GDAL's `cropToCutline`, which chose these cells before. It 
 `_GRID_SNAP_TOLERANCE`, so a crop on a north-up grid keeps the cells it always had.
 """
 
+_NO_DATA_KEPT = (
+    "crop produced no valid pixels: the bbox / polygon does not overlap any valid (non-no-data) "
+    "data in the dataset."
+)
 _NO_WHOLE_CELL = (
     "crop produced no valid pixels: no whole cell lies inside the bounding box of the polygon. "
     "Pass touch=True to keep the cells whose centre it holds."
@@ -2427,9 +2432,10 @@ class _Spatial(_Engine["Dataset"]):
                 rotated-grid fallback matches the windowed fast path's overlap semantics, and by
                 `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
             for_rows (bool):
-                Crop for a table, which has no box to fill and must not show a cell that was left out. When a band
-                declares no no-data value, all bands become `float64` with `NaN` outside. When the polygon holds no
-                centre the result is all gaps, where the crop otherwise raises. Needs `touch=True`.
+                Crop for a table, which drops the gaps itself. The result is not trimmed, because that moves the
+                cells behind an empty row or column. When a band declares no no-data value, all bands become `float64`
+                with `NaN` outside. When the polygon holds no centre the result is all gaps, where the crop otherwise
+                raises. Needs `touch=True`.
 
         Returns:
             Dataset:
@@ -2475,17 +2481,7 @@ class _Spatial(_Engine["Dataset"]):
         feature = self._cutline_in_source_crs(self._ds, feature)
         find_window = self._cutline_window_bounds if touch else self._whole_cells_bounds
         window = find_window(self._ds, feature)
-        # The cells outside the cutline have to hold something, and GDAL's
-        # default is `0` -- indistinguishable from a real observation, and
-        # declared nowhere. A band whose own sentinel is storable keeps it
-        # (`fills` is then `None` and the warp is unchanged); one whose
-        # sentinel cannot be stored gets a value derived against its data, the
-        # same as the raster-mask crop, so `crop` answers the same way whichever
-        # mask it is given.
-        fills = self._derived_crop_fills()
-        kind = gdal.GDT_Unknown
-        if for_rows and None in self._ds.no_data_value:
-            fills, kind = [np.nan] * self._ds.band_count, gdal.GDT_Float64
+        fills, kind = self._marks_outside(for_rows)
         # Pin the resolution to the source's own so the windowed warp is a pixel-exact
         # subset and cannot resample; only needed when a window is set.
         gt = self._ds.raster.GetGeoTransform() if window else None
@@ -2539,17 +2535,105 @@ class _Spatial(_Engine["Dataset"]):
                 # place. Setting it from what we asked for makes every width
                 # answer the same way.
                 self._declare_fills(dst_obj, fills)
-            if touch:
-                empty_ok = for_rows and not cutline_all_touched
-                dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj, empty_ok)
-            elif not GeoTransform(*dst_obj.geotransform).is_north_up:
-                # GDAL chose the cells of a rotated grid, and does not check that one fits.
-                raise _NoWholeCellError(_NO_WHOLE_CELL)
+            return _Spatial._settled_crop(dst_obj, touch, cutline_all_touched, for_rows)
 
-        return dst_obj
+    def _marks_outside(self, for_rows: bool) -> tuple[list | None, int]:
+        """What the warp writes into the cells outside a polygon.
+
+        The cells outside the cutline have to hold something, and GDAL's default is `0`,
+        which looks like a real observation and is declared nowhere. A band whose own
+        sentinel is storable keeps it. One whose sentinel cannot be stored gets a value
+        derived against its data, the same as the raster-mask crop, so `crop` answers the
+        same way whichever mask it is given.
+
+        Args:
+            for_rows: See :meth:`_crop_with_polygon_warp`.
+
+        Returns:
+            tuple[list | None, int]: A value for each band, or `None` to leave the warp
+            unchanged, and the GDAL type that the bands need to hold it.
+        """
+        fills, kind = self._derived_crop_fills(), gdal.GDT_Unknown
+        if for_rows and None in self._ds.no_data_value:
+            fills, kind = [np.nan] * self._ds.band_count, gdal.GDT_Float64
+        return fills, kind
 
     @staticmethod
-    def _correct_wrap_cutline_error(src: Dataset, empty_ok: bool = False) -> Dataset:
+    def _settled_crop(
+        crop: Dataset, touch: bool, cutline_all_touched: bool, for_rows: bool
+    ) -> Dataset:
+        """Trim the result of a polygon warp, or refuse it when it holds nothing.
+
+        Args:
+            crop: What the warp gave.
+            touch: See :meth:`_crop_with_polygon_warp`, as for the other two.
+            cutline_all_touched: Whether the polygon keeps the cells that it only touches.
+            for_rows: Whether the crop is made for a table.
+
+        Returns:
+            Dataset: `crop`, trimmed when `touch` is given and it is not for a table.
+
+        Raises:
+            ValueError: No cell holds data, or no whole cell fits in the box.
+        """
+        if for_rows:
+            cells = crop._read_array(unpack=False, squeeze=True)
+            empty = _Spatial._gaps_in(cells, crop.no_data_value).all()
+            if empty and cutline_all_touched:
+                raise ValueError(_NO_DATA_KEPT)
+        elif touch:
+            crop = _Spatial._correct_wrap_cutline_error(crop)
+        elif not GeoTransform(*crop.geotransform).is_north_up:
+            # GDAL chose the cells of a rotated grid, and does not check that one fits.
+            raise _NoWholeCellError(_NO_WHOLE_CELL)
+        return crop
+
+    @staticmethod
+    def _gaps_in(
+        array: np.typing.NDArray, declared: Sequence[Any]
+    ) -> np.typing.NDArray:
+        """Which stored cells of a raster hold the no-data value of their band.
+
+        Args:
+            array: The stored cells, 2D for one band and 3D for several.
+            declared: The no-data value of each band.
+
+        Returns:
+            np.ndarray: A boolean array of the shape of `array`.
+        """
+        # Not `==`: a NaN sentinel never equals itself, so `==` marks nothing
+        # and the all-no-data frame GDAL leaves after a cutline warp survives
+        # -- an oversized crop carrying a no-data border.
+        #
+        # `is_stored_no_data`, not `is_no_data`: this decides which rows and
+        # columns get *deleted*, which is exactly the "decides what a reader
+        # draws, counts or writes" case that predicate is documented for.
+        # `is_no_data`'s operational `rtol` of 0.001 deleted everything within
+        # a part per thousand of the sentinel -- and interior rows, not only
+        # the border -- so a `float32` band of `-9995` cropped against a
+        # `-9999` fill came back as a single cell. The sentinel is proved free
+        # of the band's values at storage tolerance, so that is the tolerance
+        # the consumer has to ask with, or it deletes data the search
+        # deliberately preserved.
+        if array.ndim == 3:
+            # Per band, with each band's own sentinel. Asking band 0's of all
+            # of them was harmless while every band declared the same value,
+            # and stopped being so once a fill is derived per band: a raster
+            # whose second band declares `0` while its first declares `-9999`
+            # had its whole border judged against `-9999`, matched nothing in
+            # band 2, and was never trimmed at all.
+            gaps = np.stack(
+                [
+                    is_stored_no_data(band_values, declared[index])
+                    for index, band_values in enumerate(array)
+                ]
+            )
+        else:
+            gaps = is_stored_no_data(array, declared[0])
+        return np.asarray(gaps)
+
+    @staticmethod
+    def _correct_wrap_cutline_error(src: Dataset) -> Dataset:
         """Trim the all-nodata border GDAL leaves after a cutline warp.
 
         `gdal.Warp` with `cropToCutline=False` (the `touch=True`
@@ -2572,8 +2656,6 @@ class _Spatial(_Engine["Dataset"]):
                 (`src.no_data_value[0]`) marks the cells to trim. The
                 backing array must be 2D (single band) or 3D
                 (band, row, col).
-            empty_ok (bool): Give `src` back when no cell of it is valid. The default
-                raises.
 
         Returns:
             Dataset: A new in-memory dataset with the all-nodata border
@@ -2599,35 +2681,7 @@ class _Spatial(_Engine["Dataset"]):
         # expects — it raises on a 4-D+ array — not the dimension-preserving default (#1241).
         big_array = src._read_array(unpack=False, squeeze=True)
         declared = src.no_data_value
-        # Not `==`: a NaN sentinel never equals itself, so `==` marks nothing
-        # and the all-no-data frame GDAL leaves after a cutline warp survives
-        # -- an oversized crop carrying a no-data border.
-        #
-        # `is_stored_no_data`, not `is_no_data`: this decides which rows and
-        # columns get *deleted*, which is exactly the "decides what a reader
-        # draws, counts or writes" case that predicate is documented for.
-        # `is_no_data`'s operational `rtol` of 0.001 deleted everything within
-        # a part per thousand of the sentinel -- and interior rows, not only
-        # the border -- so a `float32` band of `-9995` cropped against a
-        # `-9999` fill came back as a single cell. The sentinel is proved free
-        # of the band's values at storage tolerance, so that is the tolerance
-        # the consumer has to ask with, or it deletes data the search
-        # deliberately preserved.
-        if big_array.ndim == 3:
-            # Per band, with each band's own sentinel. Asking band 0's of all
-            # of them was harmless while every band declared the same value,
-            # and stopped being so once a fill is derived per band: a raster
-            # whose second band declares `0` while its first declares `-9999`
-            # had its whole border judged against `-9999`, matched nothing in
-            # band 2, and was never trimmed at all.
-            no_data_mask = np.stack(
-                [
-                    is_stored_no_data(band_values, declared[index])
-                    for index, band_values in enumerate(big_array)
-                ]
-            )
-        else:
-            no_data_mask = is_stored_no_data(big_array, declared[0])
+        no_data_mask = _Spatial._gaps_in(big_array, declared)
         # Find rows and columns to be removed
         if big_array.ndim == 2:
             rows_to_remove = np.all(no_data_mask, axis=1)
@@ -2650,12 +2704,7 @@ class _Spatial(_Engine["Dataset"]):
         valid_rows = np.nonzero(~rows_to_remove)[0]
         valid_cols = np.nonzero(~cols_to_remove)[0]
         if valid_rows.size == 0 or valid_cols.size == 0:
-            if empty_ok:
-                return src
-            raise ValueError(
-                "crop produced no valid pixels: the bbox / polygon does not "
-                "overlap any valid (non-no-data) data in the dataset."
-            )
+            raise ValueError(_NO_DATA_KEPT)
         x_ind = valid_rows[0]
         y_ind = valid_cols[0]
         # Use the source's separate X/Y pixel sizes (gt[1], gt[5]) rather than a single cell_size, so

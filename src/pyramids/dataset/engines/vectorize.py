@@ -26,6 +26,7 @@ from pyramids.base._domain import is_no_data, is_stored_no_data
 from pyramids.base._dtypes import (
     gdal_to_ogr_dtype,
 )
+from pyramids.base._packing import _is_identity_packing
 from pyramids.base._tracing import _MAX_STEPS, _integrate_paths, _time_bracket
 from pyramids.base.crs import (
     crs_equal,
@@ -1540,10 +1541,36 @@ class _Vector(_Engine["Dataset"]):
         # Narrow to the requested bands by position, so a band subset keeps band 0's rows but
         # only its value columns.
         df = df.iloc[:, selected]
+        if src_ds is not self._ds:
+            df = self._in_stored_types(df, selected)
         gdf = self._attach_geometry(src_ds, df, geom, location)
         if crs is not None:
             gdf = _relabel_crs(gdf, crs)
         return FeatureCollection(gdf)
+
+    def _in_stored_types(self, df: pd.DataFrame, selected: list[int]) -> pd.DataFrame:
+        """Give the columns of a masked table the type of their band.
+
+        The gaps outside the mask are `NaN` on the way, so the columns have become floating.
+
+        Args:
+            df: One column for each selected band.
+            selected: The 0-based bands.
+
+        Returns:
+            pd.DataFrame: The same values. A packed band stays in its physical units, and an
+            integer band stays floating when a gap is left in its column.
+        """
+        df = df.copy()
+        stored = self._ds.numpy_dtype
+        scales, offsets = self._ds._band_scale(), self._ds._band_offset()
+        # By position, because two bands can have one name.
+        for position, band in enumerate(selected):
+            column, kind = df.iloc[:, position], np.dtype(stored[band])
+            fits = kind.kind == "f" or (kind.kind in "iu" and column.notna().all())
+            if fits and _is_identity_packing(scales[band], offsets[band]):
+                df.isetitem(position, column.astype(kind))
+        return df
 
     def _extract_values_tiled(self, band_names: list, tile_size: int) -> pd.DataFrame:
         """Extract raster band values into a DataFrame using tiles.

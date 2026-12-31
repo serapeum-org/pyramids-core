@@ -267,8 +267,10 @@ store, or on the `base` of a collection, does not reach the data that is cropped
 [#2155](https://github.com/serapeum-org/pyramids-core/issues/2155)).
 
 **`vector.to_geodataframe(mask=..., touch=False)` goes by the cell centres, as its docs say.** It also left out the
-cells that stick out of the bounding box of the mask, so it can give more rows now. A raster that declares no no-data
-value no longer gives rows of zeros for the cells outside the mask, with either `touch`.
+cells that stick out of the bounding box of the mask, so it can give more rows now. With either `touch`, three faults of
+a masked table are gone. Cells behind an empty row or column, for example between two fields, had the coordinates of
+other cells. A raster that declares no no-data value gave rows of zeros for the cells outside the mask. The names of the
+bands were lost. Check tables that were made with a mask of several parts, or over data with gaps.
 
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
