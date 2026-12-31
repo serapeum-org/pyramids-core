@@ -1435,12 +1435,11 @@ class _Vector(_Engine["Dataset"]):
             # `touch` has its own meaning here, so it is not passed on to `crop`: that one goes
             # by the centres either way, and `False` also leaves out the cells that stick out
             # of the bounding box of the polygon (#1974).
-            if not isinstance(mask, gpd.GeoDataFrame):
-                src_ds = self._ds._crop(mask=mask)
-            elif touch:
-                src_ds = self._ds._crop_touched(mask)
-            else:
-                src_ds = self._ds._crop_centred(mask)
+            src_ds = (
+                self._ds._crop_for_rows(mask, touch)
+                if isinstance(mask, gpd.GeoDataFrame)
+                else self._ds._crop(mask=mask)
+            )
         else:
             src_ds = self._ds
 

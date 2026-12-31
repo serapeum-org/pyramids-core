@@ -1113,6 +1113,38 @@ class TestMaskTouch:
         found = self._sources()[source].vector.to_geodataframe(mask=mask, touch=False)
         assert found.iloc[:, 0].tolist() == rows
 
+    @pytest.mark.parametrize("source", ["north-up", "south-up", "cube"])
+    @pytest.mark.parametrize("kind", ["uint8", "float32"])
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_raster_without_a_no_data_value(self, source, kind, touch):
+        """Each cell that the mask left out became a row of zeros. All 256 bytes are in use."""
+        values = np.arange(256).reshape(16, 16).astype(kind)
+        grid = (0.0, 1.0, 0.0, 16.0, 0.0, -1.0)
+        if source == "south-up":
+            grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), values[::-1]
+        options = {"geo_ref": GeoReference(geo=grid, epsg=4326), "no_data_value": None}
+        if source == "cube":
+            cube = NetCDFBase.from_array(values, variable_name="v", **options)
+            dataset = cube.get_variable("v")
+        else:
+            dataset = Dataset.from_array(values, **options)
+        triangle = Polygon([(2.3, 2.3), (9.4, 2.3), (2.3, 9.4)])
+        inside = [
+            16.0 * row + column
+            for row in range(16)
+            for column in range(16)
+            if (
+                box(column, 15 - row, column + 1, 16 - row).intersects(triangle)
+                if touch
+                else Point(column + 0.5, 15.5 - row).within(triangle)
+            )
+        ]
+        mask = GeoDataFrame(geometry=[triangle], crs=4326)
+        table = dataset.vector.to_geodataframe(mask=mask, touch=touch)
+        assert sorted(table.iloc[:, 0]) == inside
+        outlines = dataset.vector.to_geodataframe(mask=mask, touch=touch, values=False)
+        assert len(outlines) == len(inside)
+
     @pytest.mark.parametrize("source", ["raster", "cube"])
     @pytest.mark.parametrize("touch", [True, False])
     def test_a_raster_mask_says_itself_which_cells(self, source, touch):

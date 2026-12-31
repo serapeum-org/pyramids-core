@@ -2405,7 +2405,7 @@ class _Spatial(_Engine["Dataset"]):
         feature: FeatureCollection | GeoDataFrame,
         touch: bool = True,
         cutline_all_touched: bool = False,
-        empty_ok: bool = False,
+        for_rows: bool = False,
     ) -> Dataset:
         """Crop raster with polygon.
 
@@ -2423,9 +2423,10 @@ class _Spatial(_Engine["Dataset"]):
                 rather than only cells whose centre it contains. Set by the `bbox=` crop so its reprojection /
                 rotated-grid fallback matches the windowed fast path's overlap semantics, and by
                 `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
-            empty_ok (bool):
-                Give back gaps only when the polygon keeps no cell, where the crop otherwise raises. Ignored when
-                `touch` is False.
+            for_rows (bool):
+                Crop for a table, which has no box to fill and must not show a cell that was left out. When a band
+                declares no no-data value, all bands become `float64` with `NaN` outside. When the polygon holds no
+                centre the result is all gaps, where the crop otherwise raises. Needs `touch=True`.
 
         Returns:
             Dataset:
@@ -2448,7 +2449,7 @@ class _Spatial(_Engine["Dataset"]):
             )
             stand_in = _Spatial._base_dataset_class(self._ds.__class__)(view)
             return stand_in.spatial._crop_with_polygon_warp(
-                feature, touch, cutline_all_touched, empty_ok
+                feature, touch, cutline_all_touched, for_rows
             )
 
         # gdal.Warp's cutlineDSName needs a *path*; stage the vector in
@@ -2479,6 +2480,9 @@ class _Spatial(_Engine["Dataset"]):
         # same as the raster-mask crop, so `crop` answers the same way whichever
         # mask it is given.
         fills = self._derived_crop_fills()
+        kind = gdal.GDT_Unknown
+        if for_rows and None in self._ds.no_data_value:
+            fills, kind = [np.nan] * self._ds.band_count, gdal.GDT_Float64
         # Pin the resolution to the source's own so the windowed warp is a pixel-exact
         # subset and cannot resample; only needed when a window is set.
         gt = self._ds.raster.GetGeoTransform() if window else None
@@ -2505,6 +2509,7 @@ class _Spatial(_Engine["Dataset"]):
                     else None
                 ),
                 dstNodata=(None if fills is None else self._warp_nodata(fills)),
+                outputType=kind,
             )
             # `_base_dataset_class` already returns a `type[Dataset]`; the cast is for the
             # checker's benefit only.
@@ -2532,6 +2537,7 @@ class _Spatial(_Engine["Dataset"]):
                 # answer the same way.
                 self._declare_fills(dst_obj, fills)
             if touch:
+                empty_ok = for_rows and not cutline_all_touched
                 dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj, empty_ok)
 
         return dst_obj
