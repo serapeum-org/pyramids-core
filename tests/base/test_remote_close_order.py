@@ -5,7 +5,13 @@ import itertools
 import pytest
 from osgeo import gdal
 
-from pyramids.base.remote import CloudConfig, _close_layer, _open_layer
+from pyramids.base.remote import (
+    CloudConfig,
+    _close_layer,
+    _open_layer,
+    _pop_path_option,
+    _push_path_option,
+)
 
 pytestmark = pytest.mark.core
 KEYS = ("AWS_S3_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
@@ -70,3 +76,26 @@ def test_the_cache_size_is_refused_and_leaves_nothing_behind():
     with pytest.raises(ValueError, match="GDAL_CACHEMAX applies to the whole process"):
         config.__enter__()
     assert gdal.GetThreadLocalConfigOption("AWS_REGION") is None
+
+
+def test_blocks_with_equal_bucket_options_are_told_apart():
+    """The option stays until the last of two equal blocks is closed, whichever closes first."""
+    first, second = (
+        CloudConfig(extra={"AWS_REGION": "a"}, path=BUCKET + "x.tif") for _ in range(2)
+    )
+    first.__enter__()
+    second.__enter__()
+    first.__exit__(None, None, None)
+    assert gdal.GetPathSpecificOption(BUCKET, "AWS_REGION") == "a"
+    second.__exit__(None, None, None)
+    assert gdal.GetPathSpecificOption(BUCKET, "AWS_REGION") is None
+
+
+def test_taking_back_a_bucket_option_twice_changes_nothing():
+    """An option that is gone already is not looked for in the values of another block."""
+    pushed = []
+    _push_path_option(BUCKET, {"AWS_REGION": "a"}, pushed)
+    _pop_path_option(*pushed[0])
+    with CloudConfig(extra={"AWS_REGION": "a"}, path=BUCKET + "x.tif"):
+        _pop_path_option(*pushed[0])
+        assert gdal.GetPathSpecificOption(BUCKET, "AWS_REGION") == "a"
