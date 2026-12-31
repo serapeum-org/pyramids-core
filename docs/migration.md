@@ -253,6 +253,15 @@ sources the same bands first, for example with `analysis.astype`, or use a metho
 `"mean"`, which needs the same number of bands only. Check a mosaic that was built from such a mix: it was missing data
 ([#2151](https://github.com/serapeum-org/pyramids-core/issues/2151)).
 
+**`spatial.crop(mask, touch=False)` gives whole cells or an error.** It keeps the whole cells inside the bounding box of
+the polygon. On a south-up raster it did not cut the rows, or changed the size of the cells
+([#2157](https://github.com/serapeum-org/pyramids-core/issues/2157)). A polygon that holds no whole cell came back with
+cells of zero or negative size, and raises a `ValueError` now. Pass `touch=True` for the cells whose centre it holds
+([#2158](https://github.com/serapeum-org/pyramids-core/issues/2158)).
+
+**`vector.to_geodataframe(mask=..., touch=False)` goes by the cell centres, as its docs say.** It also left out the
+cells that stick out of the bounding box of the mask, so it can give more rows now.
+
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
 ([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).

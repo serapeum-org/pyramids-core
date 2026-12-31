@@ -364,18 +364,15 @@ class TestToFeatureCollection:
             )
 
     class TestWithMask:
+        CENTRED = [row * 14 + column for row in range(4) for column in range(1, 5)]
+        """The cells of the upper left corner whose centre lies in either polygon."""
+
         def test_polygon_entirely_inside_raster(
             self,
             raster_1band_coello_gdal_dataset: Dataset,
             polygon_corner_coello_gdf: GeoDataFrame,
-            rasterized_mask_values: np.ndarray,
         ):
-            """the input mask vector is given as geodataframe.
-
-            Parameters
-            ----------
-            rasterized_mask_values: array for comparison
-            """
+            """The input mask vector is given as geodataframe."""
             dataset = Dataset(raster_1band_coello_gdal_dataset)
             gdf = dataset.vector.to_geodataframe(
                 mask=polygon_corner_coello_gdf, geometry="Point", touch=False
@@ -386,11 +383,11 @@ class TestToFeatureCollection:
             )
             assert isinstance(gdf, GeoDataFrame)
             assert isinstance(poly_gdf, GeoDataFrame)
-            assert np.array_equal(gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe does not equal the real values in the array"
             )
             assert all(gdf["geometry"].geom_type == "Point")
-            assert np.array_equal(poly_gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(poly_gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe does not equal the real values in the array"
             )
             assert all(poly_gdf["geometry"].geom_type == "Polygon")
@@ -399,15 +396,9 @@ class TestToFeatureCollection:
             self,
             raster_1band_coello_gdal_dataset: Dataset,
             polygon_corner_coello_gdf: GeoDataFrame,
-            rasterized_mask_values: np.ndarray,
             coello_irregular_polygon_gdf,
         ):
-            """the input mask vector is given as geodataframe.
-
-            Parameters
-            ----------
-            rasterized_mask_values: array for comparison
-            """
+            """The input mask vector is given as geodataframe."""
             dataset = Dataset(raster_1band_coello_gdal_dataset)
             gdf = dataset.vector.to_geodataframe(
                 mask=coello_irregular_polygon_gdf, geometry="Point", touch=False
@@ -417,14 +408,14 @@ class TestToFeatureCollection:
             )
             assert isinstance(gdf, GeoDataFrame)
             assert isinstance(poly_gdf, GeoDataFrame)
-            assert np.array_equal(gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe "
                 "does not "
                 "equa the real "
                 "values in the array"
             )
             assert all(gdf["geometry"].geom_type == "Point")
-            assert np.array_equal(poly_gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(poly_gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe "
                 "does not "
                 "equa the real "
@@ -1103,6 +1094,22 @@ class TestMaskTouch:
         assert sorted(touched.iloc[:, 0]) == [5, 6, 7, 9, 10, 11, 13, 14, 15]
         centred = vector.to_geodataframe(mask=mask, touch=False)
         assert centred.iloc[:, 0].tolist() == [10.0]
+
+    @pytest.mark.parametrize("source", ["raster", "cube"])
+    @pytest.mark.parametrize(
+        "bounds, rows",
+        [
+            ((1.2, 1.2, 1.8, 1.8), [10]),
+            ((1.2, 0.2, 1.8, 2.8), [6, 10, 14]),
+            ((0.2, 0.2, 2.8, 2.8), [5, 6, 7, 9, 10, 11, 13, 14, 15]),
+        ],
+        ids=["inside one cell", "narrow", "wide"],
+    )
+    def test_only_the_centre_counts(self, source, bounds, rows):
+        """`touch=False` takes a cell that sticks out of the mask, if its centre is inside."""
+        mask = GeoDataFrame(geometry=[box(*bounds)], crs=4326)
+        found = self._sources()[source].vector.to_geodataframe(mask=mask, touch=False)
+        assert found.iloc[:, 0].tolist() == rows
 
     def test_crop_keeps_its_own_rule(self):
         """`crop` takes a mask by the cell centres, whatever `touch` says."""

@@ -67,6 +67,13 @@ from pyramids.dataset.engines.vectorize import _Vector
 from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
 
+_WHOLE_CELL_SLACK = 1e-3
+"""How far inside a grid line, in cells, an edge still counts as on it for `touch=False`.
+
+This is the value of GDAL's `cropToCutline`, which chose these cells before. It is wider than
+`_GRID_SNAP_TOLERANCE`, so a crop on a north-up grid keeps the cells it always had.
+"""
+
 
 @overload
 def _resolve_resolution(
@@ -2111,6 +2118,49 @@ class _Spatial(_Engine["Dataset"]):
         return window
 
     @staticmethod
+    def _whole_cells_bounds(src: RasterBase, feature: FeatureCollection) -> Bbox | None:
+        """The bounds of the whole cells inside the bounding box of the cutline.
+
+        They are what `touch=False` keeps. GDAL would find them itself with `cropToCutline`,
+        but it takes the raster to be north-up. On a south-up one it leaves the rows alone, or
+        changes the size of the cells, and a box that holds no whole cell gives it cells of
+        zero or negative size.
+
+        Args:
+            src: The raster being cropped.
+            feature: The cutline, in the CRS of `src`. One without a CRS is taken as lon/lat
+                when `src` has a CRS, as GDAL takes it.
+
+        Returns:
+            Bbox | None:
+                `(west, south, east, north)`, which can reach beyond the raster. `None` leaves
+                the choice to GDAL: the grid is rotated, or the box has no area.
+
+        Raises:
+            ValueError: No whole cell lies inside the box.
+        """
+        bounds: Bbox | None = None
+        if src.crs and feature.crs is None:
+            feature = _Spatial._cutline_in_source_crs(src, feature.set_crs("OGC:CRS84"))
+        west, south, east, north = (float(v) for v in feature.total_bounds)
+        grid = GeoTransform(*src.raster.GetGeoTransform())
+        has_area = math.isfinite(west + south + east + north) and west < east
+        if grid.is_axis_aligned and has_area and south < north:
+            edges = grid.invert(np.array([west, east]), np.array([south, north]))
+            first = [math.ceil(float(edge.min()) - _WHOLE_CELL_SLACK) for edge in edges]
+            last = [math.floor(float(edge.max()) + _WHOLE_CELL_SLACK) for edge in edges]
+            if first[0] >= last[0] or first[1] >= last[1]:
+                raise ValueError(
+                    "crop produced no valid pixels: no whole cell lies inside the bounding box "
+                    "of the polygon. Pass touch=True to keep the cells whose centre it holds."
+                )
+            x, y = grid.apply(
+                np.array([first[0], last[0]]), np.array([first[1], last[1]])
+            )
+            bounds = (float(x.min()), float(y.min()), float(x.max()), float(y.max()))
+        return bounds
+
+    @staticmethod
     def _cutline_segment_length(
         src: RasterBase, feature: FeatureCollection
     ) -> float | None:
@@ -2375,9 +2425,10 @@ class _Spatial(_Engine["Dataset"]):
         # border, so peak memory tracked the *source*, not the crop (#854). Bound the
         # warp to the cutline's own window first: the trimmed result is identical
         # because every non-no-data cell lives inside that window, but the read shrinks
-        # from the source to the crop. cropToCutline already bounds the touch=False path.
+        # from the source to the crop. With touch=False the window is the crop itself.
         feature = self._cutline_in_source_crs(self._ds, feature)
-        window = self._cutline_window_bounds(self._ds, feature) if touch else None
+        find_window = self._cutline_window_bounds if touch else self._whole_cells_bounds
+        window = find_window(self._ds, feature)
         # The cells outside the cutline have to hold something, and GDAL's
         # default is `0` -- indistinguishable from a real observation, and
         # declared nowhere. A band whose own sentinel is storable keeps it
@@ -2392,7 +2443,7 @@ class _Spatial(_Engine["Dataset"]):
         with _feature_ogr.as_vsimem_path(feature) as cutline_path:
             warp_options = gdal.WarpOptions(
                 format="VRT",
-                cropToCutline=not touch,
+                cropToCutline=not touch and window is None,
                 cutlineDSName=cutline_path,
                 # State the cutline's CRS rather than letting GDAL read it back from
                 # the staged file. The cutline is staged as GeoJSON, which can name a
@@ -2799,6 +2850,8 @@ class _Spatial(_Engine["Dataset"]):
             AlignmentError: A raster `mask` does not share the dataset's grid.
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
+            ValueError: `touch=False` was given and no whole cell lies inside the
+                bounding box of the polygon.
 
         Examples:
             - Crop the raster using a polygon mask.

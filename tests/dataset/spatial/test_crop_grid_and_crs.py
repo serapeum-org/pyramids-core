@@ -1,0 +1,157 @@
+"""The grid and the CRS that a crop gives back.
+
+`crop(touch=False)` keeps the whole cells inside the bounding box of the polygon, whichever row a
+file stores first, and refuses a polygon that holds none (#2157, #2158).
+"""
+
+from __future__ import annotations
+
+import geopandas as gpd
+import numpy as np
+import pytest
+from shapely.geometry import Polygon, box
+
+from pyramids.dataset import Dataset, GeoReference
+from pyramids.netcdf import NetCDF
+
+pytestmark = pytest.mark.core
+
+VALUES = np.arange(1.0, 145.0).reshape(12, 12)
+
+
+def _raster(height=1.0, south_up=False, epsg=4326, values=VALUES):
+    """`values`, given north row first, on cells of `1 x height` with a corner at `(0, 0)`."""
+    grid = (0.0, 1.0, 0.0, 12 * height, 0.0, -height)
+    if south_up:
+        grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, height), values[::-1]
+    reference = GeoReference(geo=grid, epsg=epsg)
+    return Dataset.from_array(values, geo_ref=reference, no_data_value=-9999.0)
+
+
+def _mask(*shapes, crs=4326):
+    """The shapes as a mask."""
+    return gpd.GeoDataFrame(geometry=list(shapes), crs=crs)
+
+
+class TestWholeCells:
+    """`crop(touch=False)` on a raster of either direction."""
+
+    @pytest.mark.parametrize("south_up", [False, True], ids=["north-up", "south-up"])
+    @pytest.mark.parametrize(
+        "height, bounds, shape, grid",
+        [
+            (1.0, (1.2, 1.2, 6.8, 5.8), (1, 3, 4), (2, 1, 0, 5, 0, -1)),
+            (0.5, (1.2, 0.6, 6.8, 3.4), (1, 4, 4), (2, 1, 0, 3, 0, -0.5)),
+        ],
+        ids=["1 x 1", "1 x 0.5"],
+    )
+    def test_the_grid_and_the_cells(self, south_up, height, bounds, shape, grid):
+        """On a south-up raster the rows were not cut, or the cells came back in another size."""
+        raster = _raster(height, south_up)
+        crops = [
+            raster.spatial.crop(_mask(box(*bounds)), touch=False),
+            raster.spatial.crop(bbox=bounds, touch=False),
+        ]
+        top = round(12 - grid[3] / height)
+        for cropped in crops:
+            assert cropped.shape == shape
+            assert cropped.geotransform == pytest.approx(grid)
+            expected = VALUES[top : top + shape[1], 2:6]
+            np.testing.assert_array_equal(cropped.io.read_array(), expected)
+
+    def test_random_polygons_keep_the_cells_of_the_north_up_raster(self):
+        """Every polygon gives one answer, or one error, for both directions."""
+        random = np.random.default_rng(0)
+        north, south = _raster(0.5), _raster(0.5, south_up=True)
+        found = []
+        for _ in range(60):
+            points = random.uniform([1, 0.5], [7, 3]) + random.uniform(0, 3, (5, 2))
+            mask = _mask(Polygon(points).convex_hull)
+            answers = []
+            for raster in (north, south):
+                try:
+                    cropped = raster.spatial.crop(mask, touch=False)
+                    cells = cropped.io.read_array().tolist()
+                    answers.append((np.round(cropped.geotransform, 9).tolist(), cells))
+                except ValueError as error:
+                    answers.append(str(error))
+            assert answers[0] == answers[1]
+            found.append(isinstance(answers[0], str))
+        assert 0 < sum(found) < 60
+
+    def test_a_mask_in_another_crs(self):
+        """It is brought into the CRS of the raster before the cells are chosen."""
+        mask = _mask(box(1.2, 1.2, 6.8, 5.8)).to_crs(3857)
+        cropped = _raster(south_up=True).spatial.crop(mask, touch=False)
+        assert cropped.geotransform == pytest.approx((2, 1, 0, 5, 0, -1))
+        assert cropped.shape == (1, 3, 4)
+
+    @pytest.mark.parametrize("epsg", [4326, 3857])
+    def test_a_mask_without_a_crs_is_in_degrees(self, epsg):
+        """GDAL reads it so, and the cells are chosen by the same rule."""
+        area = _mask(box(0.0002, 0.0002, 0.0009, 0.0009))
+        west, south, east, north = area.to_crs(epsg).total_bounds
+        size = (east - west) / 5.5
+        reference = GeoReference(geo=(0.0, size, 0.0, 0.0, 0.0, size), epsg=epsg)
+        raster = Dataset.from_array(VALUES, geo_ref=reference, no_data_value=-9999.0)
+        expected = raster.spatial.crop(area.to_crs(epsg), touch=False)
+        found = raster.spatial.crop(
+            area.set_crs(None, allow_override=True), touch=False
+        )
+        assert found.geotransform == pytest.approx(expected.geotransform)
+        np.testing.assert_array_equal(found.io.read_array(), expected.io.read_array())
+        assert expected.shape[-1] in (4, 5)
+
+    def test_a_mask_that_reaches_beyond_the_raster(self):
+        """The box of the mask decides, so the part outside is filled, in both directions."""
+        mask = _mask(box(-2.5, 8.5, 3.5, 14.5))
+        for south_up in (False, True):
+            cropped = _raster(south_up=south_up).spatial.crop(mask, touch=False)
+            assert cropped.geotransform == pytest.approx((-2, 1, 0, 14, 0, -1))
+            cells = cropped.io.read_array(masked=True)
+            assert cells.shape == (5, 5)
+            np.testing.assert_array_equal(cells.compressed(), VALUES[:3, :3].ravel())
+
+    def test_a_grid_that_runs_from_east_to_west(self):
+        """The columns can run the other way as well."""
+        reference = GeoReference(geo=(12.0, -1.0, 0.0, 12.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(VALUES[:, ::-1], geo_ref=reference)
+        cropped = raster.spatial.crop(_mask(box(1.2, 1.2, 6.8, 5.8)), touch=False)
+        assert cropped.geotransform == pytest.approx((2, 1, 0, 5, 0, -1))
+        np.testing.assert_array_equal(cropped.io.read_array(), VALUES[7:10, 2:6])
+
+    @pytest.mark.parametrize("slack, columns", [(9e-4, 3), (1.1e-3, 1)])
+    def test_an_edge_just_inside_a_grid_line_is_on_it(self, slack, columns):
+        """A thousandth of a cell is let pass, as GDAL does."""
+        shape = box(1 + slack, 1 + slack, 4 - slack, 4 - slack)
+        cropped = _raster().spatial.crop(_mask(shape), touch=False)
+        assert cropped.shape == (1, columns, columns)
+
+
+class TestNoWholeCell:
+    """`crop(touch=False)` with a polygon that holds no whole cell."""
+
+    @pytest.mark.parametrize("south_up", [False, True], ids=["north-up", "south-up"])
+    @pytest.mark.parametrize(
+        "bounds",
+        [(2.2, 2.2, 2.8, 2.8), (2.6, 2.6, 3.4, 3.4), (2.2, 1.2, 2.8, 5.8)],
+        ids=["inside one cell", "across a corner", "narrow in x"],
+    )
+    def test_it_is_refused(self, bounds, south_up):
+        """The cells came back with a size of zero or below."""
+        raster = _raster(south_up=south_up)
+        store = NetCDF.from_array(
+            VALUES,
+            geo_ref=GeoReference(geo=raster.geotransform, epsg=4326),
+            variable_name="t",
+        )
+        for crop in (raster.spatial.crop, store.get_variable("t").crop, store.crop):
+            for area in ({"mask": _mask(box(*bounds))}, {"bbox": bounds}):
+                with pytest.raises(ValueError, match="no whole cell"):
+                    crop(**area, touch=False)
+
+    def test_one_whole_cell_is_enough(self):
+        """The smallest crop that is left."""
+        cropped = _raster().spatial.crop(_mask(box(1.8, 1.8, 3.2, 3.2)), touch=False)
+        assert cropped.shape == (1, 1, 1)
+        assert cropped.geotransform == pytest.approx((2, 1, 0, 3, 0, -1))
