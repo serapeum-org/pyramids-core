@@ -233,12 +233,12 @@ class _Spatial(_Engine["Dataset"]):
             sr = sr_from_epsg(cast(int, epsg))
             self._ds.raster.SetProjection(sr.ExportToWkt())
             self._ds._epsg = epsg
+        # The variables of a container have a CRS of their own.
+        self._ds._spread_crs()
         # A NetCDFBase container derives its CRS from its variables and memoises the
         # result, so both caches are stale now. Without this, clearing a
         # container's CRS is a no-op: `_get_crs` falls straight back to the
         # cached borrowed value (ARC-26).
-        # The variables of a container have a CRS of their own.
-        self._ds._spread_crs()
         # The inferred-CF cache exists on every Dataset; the container ones only
         # on NetCDFBase. All three derive from the projection just replaced.
         self._ds.__dict__.pop("_cf_crs_cache", None)

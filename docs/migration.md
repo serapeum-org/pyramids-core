@@ -1514,8 +1514,9 @@ selections did so for a single variable ([#2152](https://github.com/serapeum-org
 kept now, except where they no longer hold. A mean keeps the unit, a variance and a count do not, and a `valid_range`
 goes when the values are others. `concat` and `merge` keep what all the parts say.
 
-One list changes with it. `coordinates` is one of those attributes, so an auxiliary coordinate such as `expver` in an
-ERA5 file is no longer listed as a variable of the result. It is still there, as it is in the source:
+One list changes with it. `coordinates` and `ancillary_variables` are two of those attributes, so an auxiliary
+coordinate such as `expver` in an ERA5 file, or a quality flag such as `DQF` in a GOES file, is no longer listed as a
+variable of the result. It is still there, as it is in the source:
 
 ```python
 store.variable_names                                  # ['t2m']
