@@ -18,6 +18,8 @@ from osgeo import gdal
 from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 
+DATA = Path(__file__).parents[2] / "data" / "netcdf"
+
 pytestmark = pytest.mark.core
 
 NAMES = {"v", "sensor/w", "sensor/deep/w", "other/w"}
@@ -352,6 +354,46 @@ def test_so_does_one_that_is_added_from_another_store(grouped, tmp_path):
     root = store._raster.GetRootGroup()
     axis = root.OpenMDArray("salt-new").GetDimensions()[0]
     assert axis.GetIndexingVariable().ReadAsArray().tolist() == [8.0, 9.0]
+
+
+@pytest.mark.parametrize("file", ["stag-str", "curv"])
+@pytest.mark.parametrize("onto", ["the source", "the result"])
+def test_a_variable_that_is_added_goes_on_the_grid_of_the_store(file, onto):
+    """These files have no labels on their axes, and the result of an operation has them."""
+    path, name, along = {
+        "stag-str": ("none__17v__1d1-2d5-3d6-4d5__stag-str.nc", "T", "Time"),
+        "curv": ("none__4v__1d1-2d2-3d1__curv.nc", "Tair", "time"),
+    }[file]
+    source = NetCDF.read_file(DATA / path)
+    store, other = source.copy(), source.cumsum(along)
+    if onto == "the result":
+        store, other = other, store
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*written as")
+        store.variables.add(other, name)
+    root = store._raster.GetRootGroup()
+    axes = {
+        one: [axis.GetName() for axis in root.OpenMDArray(one).GetDimensions()]
+        for one in (name, f"{name}-new")
+    }
+    assert axes[name] == axes[f"{name}-new"]
+    assert store.get_variable(f"{name}-new").geotransform == (
+        store.get_variable(name).geotransform
+    )
+
+
+def test_a_mask_on_plain_axes_keeps_its_place_on_the_map():
+    """`y` and `x` are those of the store, also when nobody gave them labels."""
+    grid = GeoReference(geo=(10.0, 1.0, 0.0, 44.0, 0.0, -1.0), epsg=4326)
+    store = NetCDF.from_array(np.ones((4, 4)), geo_ref=grid, variable_name="t")
+    plain = gdal.GetDriverByName("MEM").CreateMultiDimensional("")
+    root = plain.GetRootGroup()
+    axes = [root.CreateDimension(name, None, None, 4) for name in ("y", "x")]
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    root.CreateMDArray("mask", axes, number).Write(np.eye(4))
+    store.variables.add(NetCDF(plain), "mask")
+    assert store.get_variable("mask").geotransform == grid.geo
+    assert "mask" in store._spatial_variable_names()
 
 
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):

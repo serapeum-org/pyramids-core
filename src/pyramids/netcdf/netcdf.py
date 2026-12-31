@@ -15205,9 +15205,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             source: The dimension of the array being copied.
 
         Returns:
-            gdal.Dimension: The dimension of that name when it has that length, unless it has labels
-            and `source` has none, for they are not said of `source`. Otherwise one named `<name>_<size>`, then `<name>_<size>_1` and so on, matching
-            `_get_or_create_dimension`.
+            gdal.Dimension: The dimension of that name when it has that length. Otherwise one named
+            `<name>_<size>`, then `<name>_<size>_1` and so on, matching `_get_or_create_dimension`.
+            An axis without labels that belongs to a group does not share one that has them, for
+            they are said of another group.
+
+        Warns:
+            UserWarning: Such an axis got a name of its own, which the message gives.
         """
         size = source.GetSize()
         base = source.GetName()
@@ -15215,7 +15219,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             (base, f"{base}_{size}"),
             (f"{base}_{size}_{suffix}" for suffix in itertools.count(1)),
         )
-        bare = not NetCDFBase._has_labels(source)
+        bare = (
+            NetCDFBase._is_of_a_group(source)
+            and base.lower() not in AXIS_NAMES
+            and not NetCDFBase._has_labels(source)
+        )
         name = next(
             one
             for one in candidates
@@ -15225,12 +15233,30 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 and not (bare and NetCDFBase._has_labels(existing[one]))
             )
         )
+        if bare and name != base and existing[base].GetSize() == size:
+            warnings.warn(
+                f"the axis {base!r} has no labels and the one of the store has, so this one was "
+                f"written as {name!r}. Select on the result under that name.",
+                stacklevel=_caller_stacklevel(),
+            )
         if name in existing:
             return existing[name]
         _make_room(dst_group, name)
         return dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), size
         )
+
+    @staticmethod
+    def _is_of_a_group(dimension: gdal.Dimension) -> bool:
+        """Whether a dimension belongs to a group, and not to the root of its file.
+
+        Args:
+            dimension: The dimension.
+
+        Returns:
+            bool: `True` for `/sensor/depth`, and `False` for `/depth`.
+        """
+        return bool(dimension.GetFullName().count("/") > 1)
 
     @staticmethod
     def _time_axis_for(
@@ -15309,7 +15335,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns:
             gdal.Dimension | None: `None`, leaving the choice to the name and the length, when
-            `source` has no labels or is an axis of the map, which a result makes itself.
+            `source` has no labels or is an axis of the map, which a result makes itself. So it is
+            when `dst_group` has an axis of that name and length without labels, and `source` is not
+            of a group: a variable that is added to a store goes on the grid of that store.
 
         Warns:
             UserWarning: The name stands for other labels, or for a variable, so the axis got a
@@ -15318,8 +15346,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         name = source.GetName()
         labels = source.GetIndexingVariable()
         result = None
-        if NetCDFBase._has_labels(source) and name.lower() not in AXIS_NAMES:
-            existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
+        existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
+        shared = (
+            name in existing
+            and existing[name].GetSize() == source.GetSize()
+            and not NetCDFBase._has_labels(existing[name])
+            and not NetCDFBase._is_of_a_group(source)
+        )
+        if (
+            NetCDFBase._has_labels(source)
+            and name.lower() not in AXIS_NAMES
+            and not shared
+        ):
             values = np.asarray(NetCDFBase._read_band_dim_values(source))
             # The labels need an array of that name as well. A single value gives way.
             arrays = set(dst_group.GetMDArrayNames() or [])
