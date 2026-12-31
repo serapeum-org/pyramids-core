@@ -5,7 +5,7 @@ import itertools
 import pytest
 from osgeo import gdal
 
-from pyramids.base.remote import CloudConfig
+from pyramids.base.remote import CloudConfig, _close_layer, _open_layer
 
 pytestmark = pytest.mark.core
 KEYS = ("AWS_S3_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
@@ -45,4 +45,22 @@ def test_a_plain_gdal_block_in_between_is_restored():
                 pass
             assert gdal.GetThreadLocalConfigOption("AWS_REGION") == "b"
         assert gdal.GetThreadLocalConfigOption("AWS_REGION") == "a"
+    assert gdal.GetThreadLocalConfigOption("AWS_REGION") is None
+
+
+def test_closing_twice_changes_nothing():
+    """A finalizer can close a block that was closed already, while a newer one is open."""
+    first = _open_layer({"AWS_REGION": "a"})
+    _close_layer(first)
+    with CloudConfig(extra={"AWS_REGION": "b"}):
+        _close_layer(first)
+        assert gdal.GetThreadLocalConfigOption("AWS_REGION") == "b"
+    assert gdal.GetThreadLocalConfigOption("AWS_REGION") is None
+
+
+def test_the_cache_size_is_refused_and_leaves_nothing_behind():
+    """`GDAL_CACHEMAX` belongs to the whole process, so a block of one thread cannot set it."""
+    config = CloudConfig(extra={"AWS_REGION": "a", "GDAL_CACHEMAX": "64"})
+    with pytest.raises(ValueError, match="GDAL_CACHEMAX applies to the whole process"):
+        config.__enter__()
     assert gdal.GetThreadLocalConfigOption("AWS_REGION") is None
