@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
+from shapely import make_valid
 from shapely.affinity import translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.ops import unary_union
@@ -403,7 +404,9 @@ def split_polygon_antimeridian(geom: Polygon | MultiPolygon) -> Polygon | MultiP
 
     unwrapped = _unwrap_polygon(geom)
     if not unwrapped.is_valid:
-        unwrapped = unwrapped.buffer(0)
+        # "structure" and no collapsed parts: polygons only, and all of the area. A
+        # `buffer(0)` drops one side of a ring that crosses itself.
+        unwrapped = make_valid(unwrapped, method="structure", keep_collapsed=False)
 
     minx, miny, maxx, maxy = unwrapped.bounds
     eastern = unwrapped.intersection(box(minx, miny, 180.0, maxy))
