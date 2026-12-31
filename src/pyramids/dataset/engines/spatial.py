@@ -2439,6 +2439,18 @@ class _Spatial(_Engine["Dataset"]):
                     f"The function takes only a FeatureCollection or GeoDataFrame, given {type(feature)}"
                 )
 
+        undeclared = self._undeclared_crs()
+        if undeclared:
+            # GDAL reads the CRS off the raster, and so do the helpers below. A view that
+            # declares it stands in for the raster of a NetCDF variable that does not.
+            view = gdal.Translate(
+                "", self._ds.raster, format="VRT", outputSRS=undeclared
+            )
+            stand_in = _Spatial._base_dataset_class(self._ds.__class__)(view)
+            return stand_in.spatial._crop_with_polygon_warp(
+                feature, touch, cutline_all_touched, empty_ok
+            )
+
         # gdal.Warp's cutlineDSName needs a *path*; stage the vector in
         # /vsimem/ through the internal OGR bridge. The path is unlinked
         # automatically when the with-block exits.

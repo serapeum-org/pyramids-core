@@ -53,6 +53,11 @@ class _Capture(logging.Handler):
         self.messages.append(record.getMessage())
 
 
+def _area(epsg):
+    """A box over a part of the globe, in degrees."""
+    return FeatureCollection.from_bbox((20, -50, 160, 50), epsg=epsg)
+
+
 class TestCRSFromTheAxes:
     """A variable can know its CRS although its raster declares no projection (#2156)."""
 
@@ -74,10 +79,23 @@ class TestCRSFromTheAxes:
             lambda variable: variable.bands.select([1]),
             lambda variable: variable.bands.select([1], lazy=True),
             lambda variable: variable.vector.translate(),
+            lambda variable: variable.spatial.crop(_area(variable.epsg)),
+            lambda variable: variable.spatial.crop(_area(variable.epsg), touch=False),
+            lambda variable: variable.spatial.crop(
+                _area(variable.epsg), all_touched=True
+            ),
         ],
-        ids=["wrap_longitude", "select", "select, lazy", "translate"],
+        ids=[
+            "wrap_longitude",
+            "select",
+            "select, lazy",
+            "translate",
+            "crop",
+            "crop, whole cells",
+            "crop, all touched",
+        ],
     )
-    @pytest.mark.parametrize("declared", [None, 4269], ids=["axes", "set_crs"])
+    @pytest.mark.parametrize("declared", [None, 4322], ids=["axes", "set_crs"])
     def test_an_operation_keeps_it(self, operation, declared):
         """Only the default of `crop` gave it back, right or wrong."""
         variable, expected = self._variable(declared), declared or 4326
@@ -87,6 +105,17 @@ class TestCRSFromTheAxes:
         assert result.epsg == expected
         area = FeatureCollection.from_bbox((20, -50, 100, 50), epsg=expected)
         assert result.spatial.crop(area).epsg == expected
+
+    @pytest.mark.parametrize("options", [{}, {"touch": False}, {"all_touched": True}])
+    @pytest.mark.parametrize("declared", [None, 4322], ids=["axes", "set_crs"])
+    def test_a_mask_in_another_crs_is_brought_over(self, options, declared):
+        """The CRS of the variable decides, also when its raster does not name it."""
+        variable = self._variable(declared)
+        area = _area(variable.epsg)
+        expected = variable.spatial.crop(area, **options)
+        found = variable.spatial.crop(area.to_crs(3857), **options)
+        assert found.geotransform == pytest.approx(expected.geotransform)
+        np.testing.assert_array_equal(found.io.read_array(), expected.io.read_array())
 
     def test_a_crs_that_is_asked_for_wins(self):
         """`translate(outputSRS=...)` is the caller's choice."""
