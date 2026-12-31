@@ -15618,7 +15618,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
 
     @staticmethod
-    def _turn_with_axes(source: gdal.MDArray, copied: gdal.MDArray) -> None:
+    def _turn_with_axes(
+        source: gdal.MDArray, copied: gdal.MDArray, to_bare: bool
+    ) -> None:
         """Turn the cells of a copied array along each axis of the map that runs the other way.
 
         Many files store their rows from the south, and a result has them from the north. It is
@@ -15627,14 +15629,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             source: The array it is a copy of.
             copied: The copy, which is changed.
+            to_bare: Whether an axis without labels in the copy has an order of its own. It has
+                none when it was made for the arrays that are copied. They keep theirs then, so
+                that all on it has one order.
         """
         after = copied.GetDimensions()
-        is_a_plane = len(after) > 1
         turned = [
             number
             for number, axis in enumerate(source.GetDimensions())
             if axis.GetName().lower() in _Y_DIM_NAMES | _X_DIM_NAMES
-            and NetCDFBase._run_opposite(axis, after[number], is_a_plane)
+            and (to_bare or NetCDFBase._has_labels(after[number]))
+            and NetCDFBase._run_opposite(axis, after[number])
         ]
         if turned and copied.GetDataType().GetClass() == gdal.GEDTC_STRING:
             # Only a list of texts gets here: GDAL cannot write a table of them.
@@ -15643,20 +15648,16 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             copied.Write(np.flip(copied.ReadAsArray(), tuple(turned)).copy())
 
     @staticmethod
-    def _run_opposite(
-        one: gdal.Dimension, other: gdal.Dimension, is_a_plane: bool
-    ) -> bool:
+    def _run_opposite(one: gdal.Dimension, other: gdal.Dimension) -> bool:
         """Whether one axis of the map ascends and the other descends.
 
         The labels themselves are not compared: those of a result are evenly spaced, and the rows
-        of a Gaussian grid are not.
+        of a Gaussian grid are not. An axis without labels, as in a WRF file, runs from the south
+        or the west, as a grid on it is read.
 
         Args:
             one: An axis.
             other: The same axis in another store.
-            is_a_plane: Whether the array on them has rows and columns. Then an axis without
-                labels, as in a WRF file, runs from the south or the west, as it is read. A series
-                is read as it is stored, so nothing is known of it.
 
         Returns:
             bool: `False` also when it cannot be told, as for longitudes that cross the seam.
@@ -15664,7 +15665,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         runs = []
         for axis in (one, other):
             ascends = scaled_axis_ascends([axis], 0)
-            if ascends is None and is_a_plane and not NetCDFBase._has_labels(axis):
+            if ascends is None and not NetCDFBase._has_labels(axis):
                 ascends = True
             runs.append(ascends)
         return None not in runs and runs[0] != runs[1]

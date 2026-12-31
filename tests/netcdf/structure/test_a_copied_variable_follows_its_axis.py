@@ -119,16 +119,41 @@ def test_the_edges_of_a_gaussian_grid():
     ],
     ids=["crop", "resample", "to_crs"],
 )
-def test_after_a_new_grid_a_series_is_as_it_was(operation, store):
-    """The rows are others then, so the series keeps its axis, which has no labels any more."""
+def test_after_a_new_grid_all_is_copied_as_it_is(operation, store, tmp_path):
+    """The rows are others then, and `lat` is left without labels. So all on it has one order."""
     made = operation(store)
-    np.testing.assert_array_equal(
-        made.get_variable("zone").values, store.get_variable("zone").values
-    )
-    np.testing.assert_array_equal(
-        made.get_variable("edges").read_array(),
-        store.get_variable("edges").read_array(),
-    )
+    made.to_file(tmp_path / "made.nc")
+    source = store._raster.GetRootGroup()
+    for one in (made, NetCDF.read_file(tmp_path / "made.nc")):
+        root = one._raster.GetRootGroup()
+        for name in ("zone", "edges"):
+            np.testing.assert_array_equal(
+                root.OpenMDArray(name).ReadAsArray(),
+                source.OpenMDArray(name).ReadAsArray(),
+            )
+        assert root.OpenMDArray("name").Read() == source.OpenMDArray("name").Read()
+
+
+def test_a_series_on_rows_without_labels():
+    """It is turned with the rows that it belongs to, in both directions."""
+    memory = gdal.GetDriverByName("MEM").CreateMultiDimensional("")
+    root = memory.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = [
+        root.CreateDimension(name, None, None, size)
+        for name, size in (("time", 2), ("south_north", 4), ("west_east", 3))
+    ]
+    rows = np.array([3.0, 1.0, 4.0, 2.0])
+    root.CreateMDArray("t", axes, number).Write(np.ones((2, 4, 3)) * rows[:, None])
+    root.CreateMDArray("zone", axes[1:2], number).Write(rows)
+    store = NetCDF(memory)
+    result = store.cumsum("time")
+    for one in (store, result):
+        one.variables.add(result if one is store else store, "zone")
+        group = one._raster.GetRootGroup()
+        cells = group.OpenMDArray("t").ReadAsArray()[0, :, 0].tolist()
+        assert group.OpenMDArray("zone").ReadAsArray().tolist() == cells
+        assert group.OpenMDArray("zone-new").ReadAsArray().tolist() == cells
 
 
 @pytest.mark.parametrize("onto", ["the source", "the result"])

@@ -435,7 +435,10 @@ class _Variables(_Engine["NetCDFBase"]):
             if not _is_dimension_coordinate(var_rg, var, md_arr):
                 copied.append((md_arr, target_name))
         for md_arr, target_name in copied:
-            nc._turn_with_axes(md_arr, open_mdarray(dst_rg, target_name))
+            # An operation that carries what is beside its grids has made the axes itself.
+            nc._turn_with_axes(
+                md_arr, open_mdarray(dst_rg, target_name), to_bare=not keep_groups
+            )
 
         if not in_place:
             nc._replace_raster(dst)
