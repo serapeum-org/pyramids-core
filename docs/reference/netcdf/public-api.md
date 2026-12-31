@@ -52,12 +52,13 @@ They have the same methods. What one does on a container depends on what it give
 
 | The method | On a container | Examples |
 |------------|----------------|----------|
-| changes the data or the grid | works on every variable, and gives a new container | `crop`, `analysis.fillna`, `nc * 2` |
-| gives an array, a table or a file | needs one variable, and says so | `terrain.slope`, `analysis.stats`, `cog.to_cog` |
-| manages the file | works on the container only | `get_variable`, `variables.remove`, `set_global_attribute` |
+| changes the data or the grid | works on every variable, and gives a new container | `crop`, `nc * 2` |
+| gives an array, a table or a file | needs one variable, and says so | `terrain.slope`, `cog.to_cog` |
+| manages the file | works on the container only | `get_variable`, `variables.remove` |
 
-A variable without a grid, such as the bounds of the time, is carried through unchanged. A few methods that change the
-data still need one variable: `analysis.where`, `analysis.map_blocks`, `analysis.match_histogram`,
+A variable without a grid, such as the bounds of the time, is carried through unchanged. An operation on the values also
+leaves the 2-D coordinates and the quality flags as they are, and it names the variables on staggered axes that it
+leaves out. A few methods that change the data still need one variable: `analysis.where`, `analysis.map_blocks`, `analysis.match_histogram`,
 `analysis.percentile_stretch`, `analysis.proximity`, `bands.convert_units` and `vector.translate`.
 
 ---
@@ -271,7 +272,7 @@ Adding, replacing, removing and renaming a variable go through the `variables` m
 
 | Member          | What it does                                                                   |
 |-----------------|--------------------------------------------------------------------------------|
-| `combine()`     | Combines two rasters cell by cell, keeping the band dimensions. Variable only. |
+| `combine()`     | Combines two rasters cell by cell, or the variables of two containers by name. |
 | `animate()`     | Animates a variable along a dimension — the named form of `plot(animate=)`.    |
 | `plot()`        | Plots a 2-D slice — `selectors`, `facet`, `axes`, `animate`, `chunks`, colour. |
 | `stats()`       | Per-band summary statistics. Variable only.                                    |

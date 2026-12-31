@@ -377,9 +377,8 @@ def _cmd_nc_rank(args: argparse.Namespace) -> int:
 def _cmd_nc_sortby(args: argparse.Namespace) -> int:
     """Handle `pyramids nc sortby` — sort one variable along a dimension by its coordinate.
 
-    `sortby` is a single-variable operation (reordering a container's variables together
-    is ambiguous), so a variable is selected: `--var` when given, else the sole variable
-    of a single-variable file.
+    The command sorts one variable: `--var` when given, else the sole variable of a
+    single-variable file. `NetCDFBase.sortby` sorts those of a whole container.
 
     Args:
         args: Parsed args with `file`, `output`, `dim`, `var`, `ascending`,
