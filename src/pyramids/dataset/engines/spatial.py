@@ -48,6 +48,7 @@ from pyramids.base.crs import (
 )
 from pyramids.dataset._seam import (
     _crop_seam_halves,
+    _NoWholeCellError,
     _require_antimeridian_seam,
     _stitch_lon_halves,
 )
@@ -2175,7 +2176,7 @@ class _Spatial(_Engine["Dataset"]):
             first = [math.ceil(float(edge.min()) - _WHOLE_CELL_SLACK) for edge in edges]
             last = [math.floor(float(edge.max()) + _WHOLE_CELL_SLACK) for edge in edges]
             if first[0] >= last[0] or first[1] >= last[1]:
-                raise ValueError(
+                raise _NoWholeCellError(
                     "crop produced no valid pixels: no whole cell lies inside the bounding box "
                     "of the polygon. Pass touch=True to keep the cells whose centre it holds."
                 )

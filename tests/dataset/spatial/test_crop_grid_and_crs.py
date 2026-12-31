@@ -169,6 +169,21 @@ class TestNoWholeCell:
                 with pytest.raises(ValueError, match="no whole cell"):
                     crop(**area, touch=False)
 
+    @pytest.mark.parametrize("bounds", [(179.5, -10, -170, 10), (170, -10, -179.5, 10)])
+    def test_one_half_of_a_box_over_the_seam_may_hold_none(self, bounds):
+        """The box holds 20 x 10 whole cells, all on one side of the 180 degree meridian."""
+        values = np.arange(180 * 360.0).reshape(180, 360)
+        reference = GeoReference(geo=(-180.0, 1.0, 0.0, 90.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=reference)
+        store = NetCDF.from_array(values, geo_ref=reference, variable_name="t")
+        west = -180 if bounds[0] > 179 else 170
+        for crop in (raster.spatial.crop, store.get_variable("t").crop):
+            cropped = crop(bbox=bounds, touch=False)
+            assert cropped.shape == (1, 20, 10)
+            assert cropped.total_bounds.tolist() == [west, -10, west + 10, 10]
+            with pytest.raises(ValueError, match="no whole cell"):
+                crop(bbox=(179.5, -10, -179.5, 10), touch=False)
+
     def test_one_whole_cell_is_enough(self):
         """The smallest crop that is left."""
         cropped = _raster().spatial.crop(_mask(box(1.8, 1.8, 3.2, 3.2)), touch=False)

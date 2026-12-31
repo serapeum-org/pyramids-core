@@ -20,6 +20,10 @@ if TYPE_CHECKING:
     from pyramids.dataset.dataset import Dataset
 
 
+class _NoWholeCellError(ValueError):
+    """`crop(touch=False)` found no whole cell in the box, or in one half of it."""
+
+
 def _check_lon_halves_concatenable(
     west_part: RasterBase, east_part: RasterBase, seam_offset: float = 360.0
 ) -> None:
@@ -229,7 +233,8 @@ def _crop_seam_halves(
     Shared by the raster (`Spatial`) and NetCDFBase (`Selection`) crop engines: each
     half that overlaps the dataset's longitude extent is cropped through the normal
     path via `crop_half`; a single overlapping half is handed straight back, two
-    are stitched with `merge_halves`. Non-adopted parts are always closed.
+    are stitched with `merge_halves`. A half that holds no whole cell is left out, unless
+    both hold none. Non-adopted parts are always closed.
 
     Args:
         ds: The dataset whose `bbox` sets the longitude extent to test overlap
@@ -242,15 +247,22 @@ def _crop_seam_halves(
         The single overlapping half or the stitched strip spanning the seam.
 
     Raises:
-        ValueError: The bbox does not overlap the dataset's longitude extent.
+        ValueError: The bbox does not overlap the dataset's longitude extent, or it holds no
+            whole cell and `crop_half` asks for one.
     """
     xmin, xmax = float(ds.total_bounds[0]), float(ds.total_bounds[2])
     halves = _antimeridian_halves(ds, bbox)
     parts: list = []
+    refusal: _NoWholeCellError | None = None
     try:
         for half in halves:
             if half[0] < xmax and half[2] > xmin:
-                parts.append(crop_half(half))
+                try:
+                    parts.append(crop_half(half))
+                except _NoWholeCellError as error:
+                    refusal = error
+        if not parts and refusal is not None:
+            raise refusal
         if not parts:
             raise ValueError(
                 f"antimeridian bbox {bbox!r} does not overlap the dataset extent"
