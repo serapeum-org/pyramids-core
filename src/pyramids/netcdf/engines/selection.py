@@ -208,15 +208,15 @@ class _Selection(_Engine["NetCDFBase"]):
                 holds its centre, and `False` also leaves out a cell that
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
-                `all_touched=True`. A raster mask and a curvilinear grid take
-                no notice of it. Defaults to True.
+                `all_touched=True`. With a `bbox`, `True` keeps every cell
+                that the box overlaps already. A raster mask and a
+                curvilinear grid take no notice of it. Defaults to True.
             bbox (keyword-only): `(west, south, east, north)`
-                quadruple in the CRS named by `epsg`. Internally
-                wrapped in a one-row :class:`FeatureCollection` via
-                :meth:`FeatureCollection.from_bbox` and routed through
-                the same polygon path. The FC is built **once** so a
-                root-container crop does not rebuild it for every
-                variable. Mutually exclusive with `mask`. A *geographic*
+                quadruple in the CRS named by `epsg`. Every cell that the box
+                overlaps is kept, as in the crop of a raster. A curvilinear
+                grid gives the centres of its cells only, so there it is every
+                cell whose centre is in the box. Mutually exclusive with
+                `mask`. A *geographic*
                 bbox with `west > east` (the STAC antimeridian
                 convention, e.g. `(170, -10, -170, 10)`) crosses the
                 180° meridian: on a rectilinear variable it is split at
@@ -238,10 +238,10 @@ class _Selection(_Engine["NetCDFBase"]):
                 extra argument; pass it explicitly for a bbox in a
                 different CRS (the standard reprojection path handles
                 it).
-            all_touched (keyword-only): Keep every cell that the polygon or
-                the box touches, and not only those whose centre it holds. A
-                curvilinear grid gives the centres of its cells only, so it
-                refuses the keyword. Defaults to False.
+            all_touched (keyword-only): Keep every cell that the polygon
+                touches, and not only those whose centre it holds. A `bbox`
+                does so already. A curvilinear grid gives the centres of its
+                cells only, so it refuses the keyword. Defaults to False.
             chunks (keyword-only): Lazy-read chunking for the
                 **curvilinear** crop path only — forwarded to
                 :meth:`NetCDFBase.read_array` so the cropped window is read through
@@ -343,8 +343,16 @@ class _Selection(_Engine["NetCDFBase"]):
                 "crop(all_touched=True) needs the edges of the cells, and a curvilinear grid "
                 "gives their centres only. Its crop goes by the centres."
             )
+        # A box keeps every cell that it overlaps, as on a raster. `touch=False` asks for less.
+        touched = all_touched or (bbox is not None and touch)
         antimeridian = self._try_antimeridian(
-            bbox, mask, epsg, is_container, touch, chunks, all_touched
+            bbox,
+            mask,
+            epsg,
+            is_container,
+            touch,
+            chunks,
+            all_touched if is_container else touched,
         )
         if antimeridian is not None:
             return cast("NetCDFBase", antimeridian._persist_to(path))
@@ -359,16 +367,25 @@ class _Selection(_Engine["NetCDFBase"]):
                     "curvilinear-only, per-variable option — call crop on a single variable "
                     "via get_variable(name) instead."
                 )
+            # A box goes to the variables as a box: one on a curvilinear grid goes by the centres.
+            area = (
+                {"mask": mask}
+                if bbox is None
+                else {
+                    "bbox": bbox,
+                    "epsg": epsg if epsg is not None else crs_spec(nc.epsg, nc.crs),
+                }
+            )
             # `path` streams every cropped variable straight to `path` slab-by-slab (bounded memory)
             # and returns a file-backed NetCDFBase; `path=None` keeps the in-memory fan-out.
             result = nc._apply_to_all_variables(
                 "crop",
-                {"mask": mask, "touch": touch, "all_touched": all_touched},
+                {**area, "touch": touch, "all_touched": all_touched},
                 path=path,
             )
         else:
             result = self._crop_one(
-                mask, touch=touch, chunks=chunks, all_touched=all_touched
+                mask, touch=touch, chunks=chunks, all_touched=touched
             )._persist_to(path)
         return cast("NetCDFBase", result)
 

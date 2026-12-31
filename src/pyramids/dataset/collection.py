@@ -6209,21 +6209,21 @@ class DatasetCollection(CFHistoryMixin):
                 holds its centre, and `False` also leaves out a cell that
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
-                `all_touched=True`. On a south-up raster `False` cuts the
+                `all_touched=True`. With a `bbox`, `True` keeps every cell
+                that the box overlaps already. On a south-up raster `False` cuts the
                 columns only, and gives cells that are not square another
                 size. A raster mask takes no notice of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
-                `epsg`. Internally wrapped in a one-row
-                :class:`FeatureCollection` (built once and reused across
-                timesteps), and cropped to as any other polygon. Mutually
-                exclusive with `mask`.
+                `epsg`. Every cell that the box overlaps is kept, as in the
+                crop of one raster. Mutually exclusive with `mask`.
             epsg (Any, keyword-only):
                 CRS for `bbox` — anything `geopandas` accepts. Defaults to
                 the collection's own CRS.
             all_touched (bool, keyword-only):
-                Keep every cell that the polygon or the box touches, and not
-                only those whose centre it holds. Default is False.
+                Keep every cell that the polygon touches, and not only those
+                whose centre it holds. A `bbox` does so already. Default is
+                False.
             compute: Whether to run the operation now. `True` (the default)
                 applies it immediately. `False` returns a dask `Delayed`
                 that produces the result when computed, so several
@@ -6302,8 +6302,10 @@ class DatasetCollection(CFHistoryMixin):
                 "crop requires a `mask` or a `bbox` (west, south, east, north)"
             )
         check_all_touched(mask, touch, all_touched)
+        # A box keeps every cell that it overlaps, as on one raster. `touch=False` asks for less.
+        touched = all_touched or (bbox is not None and touch)
         return self._apply_operator(
-            _named_op("spatial.crop", mask, touch=touch, all_touched=all_touched),
+            _named_op("spatial.crop", mask, touch=touch, all_touched=touched),
             inplace=inplace,
             compute=compute,
         )

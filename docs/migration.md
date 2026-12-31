@@ -1508,6 +1508,21 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**A crop to a box keeps every cell that the box overlaps, as `Dataset.spatial.crop` does.** On a variable, a store and a
+`DatasetCollection`, `crop(bbox=...)` kept the cells whose centre lies in the box, so the same box gave fewer cells than
+on a raster ([#2159](https://github.com/serapeum-org/pyramids-core/issues/2159)). With cells of one degree and the box
+`(1.6, 1.6, 4.4, 4.4)`:
+
+```python
+nc.crop(bbox=(1.6, 1.6, 4.4, 4.4), epsg=4326).get_variable("t").shape
+# Before
+(1, 2, 2)
+# After, as for the raster
+(1, 4, 4)
+```
+
+Pass `touch=False` for the cells of before. A crop to a polygon is unchanged, and so is one of a curvilinear grid.
+
 **The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
 the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
 selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are
