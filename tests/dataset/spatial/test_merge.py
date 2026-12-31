@@ -4284,6 +4284,15 @@ def _drop_no_data(raster):
         raster.GetRasterBand(index).DeleteNoDataValue()
 
 
+def _mask_the_first_row(raster):
+    """Mask the northernmost row of an open raster, whichever way round it is stored."""
+    _drop_no_data(raster)
+    raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+    valid = np.full((raster.RasterYSize, raster.RasterXSize), 255, "uint8")
+    valid[-1 if raster.GetGeoTransform()[5] > 0 else 0] = 0
+    raster.GetRasterBand(1).GetMaskBand().WriteArray(valid)
+
+
 class TestSouthUpSources:
     """`merge_rasters` on rasters that store their southernmost row first (#2151)."""
 
@@ -4377,10 +4386,13 @@ class TestSouthUpSources:
 
     @pytest.mark.parametrize("method", ["last", "max"])
     @pytest.mark.parametrize("resampling", ["nearest neighbor", "bilinear"])
-    def test_no_cell_is_resampled(self, tmp_path, method, resampling):
+    @pytest.mark.parametrize(
+        "cell", [(0.7, 0.4), (0.5, 0.2), (0.33, 0.2), (0.17, 0.05)]
+    )
+    def test_no_cell_is_resampled(self, tmp_path, method, resampling, cell):
         """Not on cells that are not square, nor beside a tile on another grid."""
         cells = np.random.default_rng(0).normal(size=(7, 5)).astype("float64")
-        other = self._tile(tmp_path, "b.tif", 2.13, cells[:4, :3], cell=(0.7, 0.4))
+        other = self._tile(tmp_path, "b.tif", 2.13, cells[:4, :3], cell=cell)
         for others in ((), (other,)):
             found = [
                 self._merged(
@@ -4395,6 +4407,27 @@ class TestSouthUpSources:
                 for south_up in (True, False)
             ]
             self._assert_alike(*found)
+
+    def test_a_mask_is_kept_beside_another_grid(self, tmp_path):
+        """The tile is copied there, with what it declares."""
+        cells = np.arange(16).reshape(4, 4).astype("uint8")
+        other = self._tile(tmp_path, "b.tif", 4.0, cells[:2, :2] + 50, cell=(2.0, 2.0))
+        found = [
+            self._merged(
+                tmp_path, up, (other,), cells=cells, change=_mask_the_first_row
+            )
+            for up in (True, False)
+        ]
+        assert found[0].io.read_array(masked=True).mask.any()
+        self._assert_alike(*found)
+
+    def test_a_reduction_copies_no_tile(self, tmp_path, monkeypatch):
+        """It reads strip by strip, so a tile must not be held in memory as a whole."""
+        monkeypatch.setattr(merge_mod, "_in_memory", None)
+        cells = np.ones((4, 4), "float32")
+        other = self._tile(tmp_path, "b.tif", 4.0, cells, cell=(2.0, 2.0))
+        merged = self._merged(tmp_path, True, (other,), "mean", cells)
+        assert np.nanmax(merged.io.read_array(masked=True)) == 1
 
     @pytest.mark.parametrize("method", ["last", "min"])
     @pytest.mark.parametrize("n", [5, 300, np.nan])
@@ -4477,7 +4510,8 @@ class TestSourcesThatDoNotFit:
             merge_rasters(paths, str(out), method=method)
         left_out = paths[0] if method == "first" else paths[1]
         message = str(caught.value)
-        assert repr(left_out) in message and reason in message
+        assert repr(left_out) in message
+        assert reason in message
         assert not out.exists()
 
     def test_no_cell_is_read_before(self, tmp_path, monkeypatch):

@@ -883,11 +883,17 @@ def _turned_north_up(source: gdal.Dataset, subject: str) -> gdal.Dataset:
     )
 
 
+def _in_memory(source: gdal.Dataset) -> gdal.Dataset:
+    """A copy of `source` that holds its cells, its mask and all that it declares."""
+    return gdal.GetDriverByName("MEM").CreateCopy("", source)
+
+
 def _settle_grids(
     sources: list,
     src_paths: list[str],
     resampling: str,
     n: float | int | str,
+    composited: bool,
 ) -> tuple[list, _SharedGrid | None]:
     """Turn rotated and south-up sources into ones the compositor can place.
 
@@ -897,6 +903,9 @@ def _settle_grids(
         resampling: The caller's resampling method, used only for a source that has to
             be straightened.
         n: The caller's no-data override.
+        composited: Whether :func:`gdal.BuildVRT` reads the cells of the mosaic. Where the
+            sources are not on one grid it takes a neighbour of the nearest cell from a
+            warped source, so a turned one is copied into memory for it.
 
     Returns:
         tuple[list, _SharedGrid | None]: The sources to merge, and the shared grid to
@@ -915,7 +924,7 @@ def _settle_grids(
         resample_alg = resolve_resampling(resampling)
         upright = [s for s in sources if not _is_rotated(s)]
         like = GeoTransform(*upright[0].GetGeoTransform()) if upright else None
-        settled = []
+        settled, turned = [], []
         for index, (path, source) in enumerate(zip(src_paths, sources)):
             subject = f"source {index + 1}/{len(src_paths)} {path!r}"
             if _is_rotated(source):
@@ -923,7 +932,11 @@ def _settle_grids(
                 like = like or GeoTransform(*source.GetGeoTransform())
             elif not GeoTransform(*source.GetGeoTransform()).is_north_up:
                 source = _turned_north_up(source, subject)
+                turned.append(index)
             settled.append(source)
+        if composited and turned and _SharedGrid.shared_by(settled) is None:
+            for index in turned:
+                settled[index] = _in_memory(settled[index])
     return settled, grid
 
 
@@ -2437,7 +2450,8 @@ def merge_rasters(
         requested = _requested_no_data(no_data_value)
         _validated_init(init)
         sources, opened = _prepare_sources(src_paths, dst_crs, resampling, n)
-        sources, grid = _settle_grids(sources, src_paths, resampling, n)
+        composited = method not in _REDUCE_METHODS
+        sources, grid = _settle_grids(sources, src_paths, resampling, n, composited)
         if grid is not None and bbox is not None:
             bbox, bbox_crs = grid.bbox_in_cells(bbox, bbox_crs), None
         # z-order: "last" keeps natural order (last source wins); "first"
@@ -2445,7 +2459,7 @@ def merge_rasters(
         # therefore wins.
         step = -1 if method == "first" else 1
         ordered, ordered_paths = sources[::step], src_paths[::step]
-        if method not in _REDUCE_METHODS:
+        if composited:
             _refuse_misfits(ordered, ordered_paths)
         no_data = _settled_no_data(
             method, ordered, opened, src_paths, requested, init, n, bbox, bbox_crs
