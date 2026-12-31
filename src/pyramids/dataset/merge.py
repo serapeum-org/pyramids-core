@@ -1912,7 +1912,8 @@ def merge_rasters(
     reprojecting a source leaves empty are gaps, like the pixels no source covers.
 
     South-up sources, which store their southernmost row first, are accepted too. Each is
-    turned north-up, without resampling, and so is the mosaic.
+    turned north-up, without resampling, and so is the mosaic. Integers beyond `2**53` are
+    rounded on the way, as in a source that is reprojected.
 
     `"median"` is recognised but not implemented: it would have to hold every
     overlapping source's value for a cell at once, which the one-accumulator strip

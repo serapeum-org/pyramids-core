@@ -261,11 +261,14 @@ cells of zero or negative size, and raises a `ValueError` now. Pass `touch=True`
 
 **A crop of data without a CRS has none either.** `spatial.crop`, and the crop of a NetCDF store and of a
 `DatasetCollection`, labelled such data EPSG:4326, whatever its coordinates were. If the code after the crop needs a
-CRS, declare it on the raster first with `spatial.set_crs`
-([#2156](https://github.com/serapeum-org/pyramids-core/issues/2156)).
+CRS, declare it first with `spatial.set_crs`, on a raster or on a variable of a store. A CRS that is declared on a whole
+store, or on the `base` of a collection, does not reach the data that is cropped
+([#2156](https://github.com/serapeum-org/pyramids-core/issues/2156),
+[#2155](https://github.com/serapeum-org/pyramids-core/issues/2155)).
 
 **`vector.to_geodataframe(mask=..., touch=False)` goes by the cell centres, as its docs say.** It also left out the
-cells that stick out of the bounding box of the mask, so it can give more rows now.
+cells that stick out of the bounding box of the mask, so it can give more rows now. A raster that declares no no-data
+value no longer gives rows of zeros for the cells outside the mask, with either `touch`.
 
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
