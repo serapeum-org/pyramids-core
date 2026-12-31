@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pyramids.base.crs import sr_from_epsg
+from pyramids.base.crs import sr_from_epsg, sr_from_wkt
 from pyramids.dataset.ops import _geobox_zarr
 
 try:
@@ -39,16 +39,17 @@ def _store(epsg: int | None, *, with_geotransform: bool = True) -> "zarr.Group":
     return group
 
 
-@pytest.mark.parametrize("epsg", [4326, 32636, None])
+@pytest.mark.parametrize("epsg", [4326, 32636])
 def test_the_grid_and_the_crs_come_back(epsg):
     box = _geobox_zarr.read_geobox(_store(epsg))
     assert tuple(box["geotransform"]) == GT
-    crs = _geobox_zarr.geobox_crs(box)
-    assert (
-        (crs is None)
-        if epsg is None
-        else sr_from_epsg(epsg).IsSame(sr_from_epsg(epsg)) and str(epsg) in str(crs)
-    )
+    assert sr_from_wkt(_geobox_zarr.geobox_crs(box)).IsSame(sr_from_epsg(epsg))
+
+
+def test_a_store_without_a_crs_says_so():
+    box = _geobox_zarr.read_geobox(_store(None))
+    assert tuple(box["geotransform"]) == GT
+    assert _geobox_zarr.geobox_crs(box) is None
 
 
 def test_the_grid_is_rebuilt_from_x_and_y_when_it_is_not_stored():
@@ -56,5 +57,25 @@ def test_the_grid_is_rebuilt_from_x_and_y_when_it_is_not_stored():
     assert tuple(box["geotransform"]) == pytest.approx(GT)
 
 
-def test_the_data_array_is_told_from_the_coordinates():
-    assert _geobox_zarr.detect_data_var(_store(4326)) == "data"
+@pytest.mark.parametrize("declared", [True, False])
+def test_the_data_array_is_told_from_the_coordinates(declared):
+    """The data is the array with a grid mapping, or else the one with the most dimensions.
+
+    Test scenario:
+        An array called `data` is taken by its name alone, so this one has another name.
+    """
+    group = zarr.open_group(zarr.storage.MemoryStore(), mode="w")
+    group.create_array("rain", data=np.ones((3, 4)))
+    _geobox_zarr.write_geobox(
+        group,
+        data_name="rain",
+        epsg=4326,
+        geotransform=GT,
+        crs_wkt=sr_from_epsg(4326).ExportToWkt(),
+        rows=3,
+        cols=4,
+        dims=["y", "x"],
+    )
+    if not declared:
+        del group["rain"].attrs["grid_mapping"]
+    assert _geobox_zarr.detect_data_var(group) == "rain"
