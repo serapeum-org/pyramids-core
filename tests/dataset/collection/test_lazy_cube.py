@@ -79,6 +79,23 @@ class TestCubeSelection:
         )
         assert coll.series._cube(lazy=True) == "DASK", "lazy=True forces the dask cube"
 
+    def test_the_dask_cube_opens_no_file(self, monkeypatch, tmp_path):
+        """A file-backed collection hands over its dask cube without opening its files.
+
+        Test scenario:
+            The check for an empty collection counts the timesteps. Looking at `datasets` for that would
+            open every file, and keep the handles for as long as the collection lives.
+        """
+        paths = [str(tmp_path / f"step_{index}.tif") for index in range(3)]
+        for path, scene in zip(paths, _collection(n=3).datasets, strict=True):
+            scene.io.to_file(path)
+        coll = DatasetCollection.from_files(paths)
+        monkeypatch.setattr(
+            type(coll), "data", property(lambda self: "DASK"), raising=False
+        )
+        assert coll.series._cube(lazy=True) == "DASK"
+        assert coll._datasets is None, "the files were opened"
+
     def test_force_lazy_without_a_backend_raises(self, without_a_backend):
         """`lazy=True` with no backend raises OptionalPackageDoesNotExist (via `data`)."""
         coll = _collection(n=3)

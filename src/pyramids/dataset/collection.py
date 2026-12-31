@@ -2176,7 +2176,7 @@ class _ColSeries(_CollectionEngine):
         Raises:
             ValueError: The collection has no timesteps.
         """
-        if not self._dc.datasets:
+        if self._dc.time_length == 0:
             raise ValueError(
                 "cannot compute along the time axis of an empty collection "
                 "(time_length == 0)."
