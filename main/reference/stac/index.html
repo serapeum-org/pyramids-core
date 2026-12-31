@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8706,7 +8706,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <li><strong><code>DatasetCollection.from_point(lat, lon, *, collection, bands, start_date, end_date, edge_size, resolution)</code></strong>
   — a cubo-style point + edge-size convenience cube. See
   <a href="../dataset/collection/">DatasetCollection</a>.</li>
-<li><strong><code>Dataset.to_stac_item(item_id, *, asset_href, …, bands, footprint, extensions)</code></strong> —
+<li><strong><code>Dataset.io.to_stac_item(item_id, *, asset_href, …, bands, footprint, extensions)</code></strong> —
   describe a raster as a STAC Item dict, with <code>BandMetadata</code> choosing how much per-band
   metadata is published, <code>Footprint</code> how the geometry and bbox are derived, and
   <code>StacExtensions</code> which extension blocks (<code>proj</code>, <code>raster</code>) are stamped. The moment and
@@ -8951,7 +8951,7 @@ subsample (fast); pass <code>False</code> for exact figures.</p>
   <summary>See Also</summary>
   <ul>
 <li>StacExtensions: which extension blocks the Item declares at all.</li>
-<li>pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</li>
+<li>pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</li>
 </ul>
 </details>
 
@@ -9126,7 +9126,7 @@ subsample (fast); pass <code>False</code> for exact figures.</p>
 <a id="__codelineno-0-139" name="__codelineno-0-139"></a>
 <a id="__codelineno-0-140" name="__codelineno-0-140"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-141" name="__codelineno-0-141"></a><span class="sd">        - StacExtensions: which extension blocks the Item declares at all.</span>
-<a id="__codelineno-0-142" name="__codelineno-0-142"></a><span class="sd">        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</span>
+<a id="__codelineno-0-142" name="__codelineno-0-142"></a><span class="sd">        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</span>
 <a id="__codelineno-0-143" name="__codelineno-0-143"></a><span class="sd">    """</span>
 <a id="__codelineno-0-144" name="__codelineno-0-144"></a>
 <a id="__codelineno-0-145" name="__codelineno-0-145"></a>    <span class="n">with_stats</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
@@ -9326,7 +9326,7 @@ projection's curvature; <code>None</code>/<code>0</code> leaves the edges alone.
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</li>
+<li>pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</li>
 </ul>
 </details>
 
@@ -9515,7 +9515,7 @@ projection's curvature; <code>None</code>/<code>0</code> leaves the edges alone.
 <a id="__codelineno-0-229" name="__codelineno-0-229"></a><span class="sd">            ```</span>
 <a id="__codelineno-0-230" name="__codelineno-0-230"></a>
 <a id="__codelineno-0-231" name="__codelineno-0-231"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</span>
+<a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</span>
 <a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">    """</span>
 <a id="__codelineno-0-234" name="__codelineno-0-234"></a>
 <a id="__codelineno-0-235" name="__codelineno-0-235"></a>    <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bbox"</span>
@@ -9737,7 +9737,7 @@ plus <code>scale</code>/<code>offset</code> for a CF-packed band) on the asset.<
   <summary>See Also</summary>
   <ul>
 <li>BandMetadata: the opt-in band blocks that ride inside <code>raster:bands</code>.</li>
-<li>pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</li>
+<li>pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</li>
 </ul>
 </details>
 
@@ -9897,7 +9897,7 @@ plus <code>scale</code>/<code>offset</code> for a CF-packed band) on the asset.<
 <a id="__codelineno-0-321" name="__codelineno-0-321"></a>
 <a id="__codelineno-0-322" name="__codelineno-0-322"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-323" name="__codelineno-0-323"></a><span class="sd">        - BandMetadata: the opt-in band blocks that ride inside `raster:bands`.</span>
-<a id="__codelineno-0-324" name="__codelineno-0-324"></a><span class="sd">        - pyramids.dataset.Dataset.to_stac_item: the entry point that consumes this group.</span>
+<a id="__codelineno-0-324" name="__codelineno-0-324"></a><span class="sd">        - pyramids.dataset.Dataset.io.to_stac_item: the entry point that consumes this group.</span>
 <a id="__codelineno-0-325" name="__codelineno-0-325"></a><span class="sd">    """</span>
 <a id="__codelineno-0-326" name="__codelineno-0-326"></a>
 <a id="__codelineno-0-327" name="__codelineno-0-327"></a>    <span class="n">with_proj</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8259,7 +8259,7 @@ GDAL's MDArray reader:</p>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">temp_lazy</span><span class="o">.</span><span class="n">shape</span>        <span class="c1"># (8760, 721, 1440)</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">temp_lazy</span><span class="o">.</span><span class="n">chunks</span>       <span class="c1"># chunked tuples per axis</span>
 </code></pre></div>
-<p>Chunk spec accepts the same <em>forms</em> as <code>Dataset.read_array</code>: <code>None</code>
+<p>Chunk spec accepts the same <em>forms</em> as <code>Dataset.io.read_array</code>: <code>None</code>
 (eager), <code>"auto"</code>, <code>-1</code> (single chunk), an int, a tuple, or a dict.
 The two differ in how a dict's keys are read — see the end of this
 section.</p>
@@ -8289,7 +8289,7 @@ raise rather than falling back:</p>
 by dimension name, but that mapping cannot be fed back into
 <code>chunks=</code> unchanged.</p>
 <p><strong>This key handling is the pyramids-lazy NetCDF path only.</strong>
-<code>Dataset.read_array</code> forwards its dict to dask's <code>normalize_chunks</code>,
+<code>Dataset.io.read_array</code> forwards its dict to dask's <code>normalize_chunks</code>,
 which silently <strong>ignores</strong> any key it does not recognise — including
 all four aliases above — instead of raising. There,
 <code>chunks={"rows": 2048}</code> reads unchunked and tells you nothing.</p>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8061,7 +8061,7 @@ pyramids, pyramids knows only the group name.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">mesh</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"interactive"</span><span class="p">)</span>        <span class="c1"># a MeshDataset mesh, interactively</span>
 </code></pre></div>
 <p>The <code>backend=</code> keyword is available on <code>Dataset.plot</code> / <code>Dataset.animate</code>, <code>NetCDF.plot</code>, <code>FeatureCollection.plot</code>,
-<code>DatasetCollection.plot</code> / <code>DatasetCollection.animate</code>, and <code>MeshDataset.plot</code> / <code>MeshDataset.animate</code>.</p>
+<code>DatasetCollection.plot</code> / <code>DatasetCollection.animate</code>, and <code>MeshDataset.plot</code> / <code>MeshDataset.glyph.animate</code>.</p>
 <h3 id="what-carries-over-and-what-does-not"><a class="toclink" href="#what-carries-over-and-what-does-not">What carries over, and what does not</a><a class="headerlink" href="#what-carries-over-and-what-does-not" title="Permanent link">#</a></h3>
 <p>On a non-matplotlib backend the facade forwards the <strong>data-selection</strong> arguments and lets the backend accept or
 refuse each by name. The forwarded set is per facade — the data selector plus the arguments that describe <em>what to
@@ -8078,7 +8078,7 @@ show</em>, with <code>None</code>-valued and default ones dropped:</p>
   bool <code>colorbar</code>, <code>animation_axis_values</code>, and <code>animate=True</code>.</li>
 <li><strong><code>MeshDataset.plot</code></strong> — <code>variable_name</code>, a non-default <code>cmap</code>, <code>title</code>, <code>basemap</code>, a bool <code>colorbar</code>, a
   non-default <code>kind</code>.</li>
-<li><strong><code>MeshDataset.animate</code></strong> — <code>variable_name</code>, a non-default <code>interval</code>, and <code>animate=True</code>.</li>
+<li><strong><code>MeshDataset.glyph.animate</code></strong> — <code>variable_name</code>, a non-default <code>interval</code>, and <code>animate=True</code>.</li>
 </ul>
 <p>Any further keyword you pass is forwarded too. Arguments that only mean something on the matplotlib read/render
 path are instead <strong>rejected</strong> with a <code>ValueError</code>, so a silently-ignored argument is never mistaken for an applied

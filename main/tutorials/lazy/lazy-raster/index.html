@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -956,15 +956,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#reading-a-lazy-array-datasetread_arraychunks" class="md-nav__link">
+  <a href="#reading-a-lazy-array-datasetioread_arraychunks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reading a lazy array — Dataset.read_array(chunks=…)
+        Reading a lazy array — Dataset.io.read_array(chunks=…)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Reading a lazy array — Dataset.read_array(chunks=…)">
+    <nav class="md-nav" aria-label="Reading a lazy array — Dataset.io.read_array(chunks=…)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -995,10 +995,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#parallel-writes-datasetto_zarr-from_zarr" class="md-nav__link">
+  <a href="#parallel-writes-datasetioto_zarr-datasetfrom_zarr" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Parallel writes — Dataset.to_zarr / from_zarr
+        Parallel writes — Dataset.io.to_zarr / Dataset.from_zarr
       
     </span>
   </a>
@@ -1045,10 +1045,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#zonal-statistics-datasetzonal_stats" class="md-nav__link">
+  <a href="#zonal-statistics-datasetanalysiszonal_stats" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Zonal statistics — Dataset.zonal_stats
+        Zonal statistics — Dataset.analysis.zonal_stats
       
     </span>
   </a>
@@ -8043,15 +8043,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#reading-a-lazy-array-datasetread_arraychunks" class="md-nav__link">
+  <a href="#reading-a-lazy-array-datasetioread_arraychunks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Reading a lazy array — Dataset.read_array(chunks=…)
+        Reading a lazy array — Dataset.io.read_array(chunks=…)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Reading a lazy array — Dataset.read_array(chunks=…)">
+    <nav class="md-nav" aria-label="Reading a lazy array — Dataset.io.read_array(chunks=…)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -8082,10 +8082,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#parallel-writes-datasetto_zarr-from_zarr" class="md-nav__link">
+  <a href="#parallel-writes-datasetioto_zarr-datasetfrom_zarr" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Parallel writes — Dataset.to_zarr / from_zarr
+        Parallel writes — Dataset.io.to_zarr / Dataset.from_zarr
       
     </span>
   </a>
@@ -8132,10 +8132,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#zonal-statistics-datasetzonal_stats" class="md-nav__link">
+  <a href="#zonal-statistics-datasetanalysiszonal_stats" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Zonal statistics — Dataset.zonal_stats
+        Zonal statistics — Dataset.analysis.zonal_stats
       
     </span>
   </a>
@@ -8222,8 +8222,8 @@ opt in, fully parallel when you do.</p>
 <p>Installing the extra:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'pyramids-lazy'</span>
 </code></pre></div>
-<h2 id="reading-a-lazy-array-datasetread_arraychunks"><a class="toclink" href="#reading-a-lazy-array-datasetread_arraychunks">Reading a lazy array — <code>Dataset.read_array(chunks=…)</code></a><a class="headerlink" href="#reading-a-lazy-array-datasetread_arraychunks" title="Permanent link">#</a></h2>
-<p><code>Dataset.read_array</code> is a single entry point for both paths. The
+<h2 id="reading-a-lazy-array-datasetioread_arraychunks"><a class="toclink" href="#reading-a-lazy-array-datasetioread_arraychunks">Reading a lazy array — <code>Dataset.io.read_array(chunks=…)</code></a><a class="headerlink" href="#reading-a-lazy-array-datasetioread_arraychunks" title="Permanent link">#</a></h2>
+<p><code>Dataset.io.read_array</code> is a single entry point for both paths. The
 default <code>chunks=None</code> preserves the legacy numpy behaviour exactly;
 any other value opts in to a lazy dask array:</p>
 <table>
@@ -8265,7 +8265,7 @@ any other value opts in to a lazy dask array:</p>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"tests/data/geotiff/noah-precipitation-1979-corrected.tif"</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">eager</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>                 <span class="c1"># numpy.ndarray</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span> <span class="c1"># dask.array.Array</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span> <span class="c1"># dask.array.Array</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">lazy</span><span class="o">.</span><span class="n">shape</span>        <span class="c1"># (H, W)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="n">lazy</span><span class="o">.</span><span class="n">chunks</span>       <span class="c1"># ((512, ...), (512, ...))</span>
@@ -8296,9 +8296,9 @@ by a <code>SerializableLock</code> in single-process contexts and a
 wire this yourself — <code>lock=None</code> does the right thing.</p>
 <p>Opt out when you know the backend is safe lock-free (per-thread
 handle, independent HTTP ranges):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">),</span> <span class="n">lock</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">),</span> <span class="n">lock</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
-<h2 id="parallel-writes-datasetto_zarr-from_zarr"><a class="toclink" href="#parallel-writes-datasetto_zarr-from_zarr">Parallel writes — <code>Dataset.to_zarr</code> / <code>from_zarr</code></a><a class="headerlink" href="#parallel-writes-datasetto_zarr-from_zarr" title="Permanent link">#</a></h2>
+<h2 id="parallel-writes-datasetioto_zarr-datasetfrom_zarr"><a class="toclink" href="#parallel-writes-datasetioto_zarr-datasetfrom_zarr">Parallel writes — <code>Dataset.io.to_zarr</code> / <code>Dataset.from_zarr</code></a><a class="headerlink" href="#parallel-writes-datasetioto_zarr-datasetfrom_zarr" title="Permanent link">#</a></h2>
 <p>Zarr is the only raster output format where pyramids can write in
 true parallel. Each dask chunk lands in an independent Zarr chunk
 file, so a 4-worker write fans out N chunks / 4 per worker with no
@@ -8306,7 +8306,7 @@ coordination. GeoTIFF has no analogue — GDAL serialises its band
 writes.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"large.tif"</span><span class="p">)</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">ds</span><span class="o">.</span><span class="n">to_zarr</span><span class="p">(</span><span class="s2">"out.zarr"</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">),</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"w"</span><span class="p">)</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_zarr</span><span class="p">(</span><span class="s2">"out.zarr"</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">),</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"w"</span><span class="p">)</span>
 </code></pre></div>
 <p>The store metadata follows the standard GeoZarr geobox-attribute convention
 (<code>spatial_ref</code>, <code>GeoTransform</code>, <code>epsg</code>, <code>no_data_value</code>, <code>band_names</code>,
@@ -8380,7 +8380,7 @@ only thing that changes is the halo bookkeeping.</p>
 <a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="n">slope_eager</span> <span class="o">=</span> <span class="n">dem</span><span class="o">.</span><span class="n">terrain</span><span class="o">.</span><span class="n">slope</span><span class="p">()</span>
 <a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
 <a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="c1"># lazy — parallelised across chunks</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="n">slope_lazy</span> <span class="o">=</span> <span class="n">dem</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="n">slope_lazy</span> <span class="o">=</span> <span class="n">dem</span><span class="o">.</span><span class="n">terrain</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>
 <a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="n">slope_lazy</span><span class="o">.</span><span class="n">to_hdf5</span><span class="p">(</span><span class="s2">"slope.h5"</span><span class="p">)</span>   <span class="c1"># dask IO path</span>
 <a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="n">slope_lazy</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>             <span class="c1"># or materialise</span>
 </code></pre></div>
@@ -8403,7 +8403,7 @@ scalar per window. <code>generic_filter</code> is pure-Python and slow — the
 <code>dask</code> path parallelises its throughput but can't make the kernel
 itself faster. For vectorisable kernels, write them as numpy-over-
 array and use <code>dask.array.map_overlap</code> directly.</p>
-<h2 id="zonal-statistics-datasetzonal_stats"><a class="toclink" href="#zonal-statistics-datasetzonal_stats">Zonal statistics — <code>Dataset.zonal_stats</code></a><a class="headerlink" href="#zonal-statistics-datasetzonal_stats" title="Permanent link">#</a></h2>
+<h2 id="zonal-statistics-datasetanalysiszonal_stats"><a class="toclink" href="#zonal-statistics-datasetanalysiszonal_stats">Zonal statistics — <code>Dataset.analysis.zonal_stats</code></a><a class="headerlink" href="#zonal-statistics-datasetanalysiszonal_stats" title="Permanent link">#</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.feature</span><span class="w"> </span><span class="kn">import</span> <span class="n">FeatureCollection</span>
 <a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
@@ -8428,7 +8428,7 @@ the current path is cell-centre-based. An area-weighted
 <h2 id="interacting-with-the-daskarrayarray"><a class="toclink" href="#interacting-with-the-daskarrayarray">Interacting with the <code>dask.array.Array</code></a><a class="headerlink" href="#interacting-with-the-daskarrayarray" title="Permanent link">#</a></h2>
 <p>Once you have a lazy array, every <code>dask.array</code> operation is
 available — pyramids does not add a custom wrapper. Common patterns:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="c1"># reductions</span>
 <a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="n">lazy</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
@@ -8451,21 +8451,21 @@ available — pyramids does not add a custom wrapper. Common patterns:</p>
 the two dispatch helpers you'll reach for in mixed-backend code:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.base.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_lazy</span><span class="p">,</span> <span class="n">as_numpy</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">result</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">)</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">result</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">)</span>
 <a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="c1"># ... build graph ...</span>
 <a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="k">if</span> <span class="n">is_lazy</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
 <a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">as_numpy</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>   <span class="c1"># forces compute, no-op for numpy</span>
 </code></pre></div>
 <h2 id="minimal-install-behaviour"><a class="toclink" href="#minimal-install-behaviour">Minimal-install behaviour</a><a class="headerlink" href="#minimal-install-behaviour" title="Permanent link">#</a></h2>
-<p><code>Dataset.read_array(chunks=...)</code> with no <code>dask</code> installed raises:</p>
+<p><code>Dataset.io.read_array(chunks=...)</code> with no <code>dask</code> installed raises:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>ImportError: chunks= requires the optional 'dask' dependency. Install
 <a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>with: pip install 'pyramids-lazy'
 </code></pre></div>
-<p><code>Dataset.to_zarr</code> raises the same error naming both <code>dask</code> and <code>zarr</code>
-(the extra pulls both). <code>Dataset.focal_*</code>, <code>slope</code>, <code>aspect</code>,
-<code>hillshade</code> all work eagerly without the extra; only the <code>chunks=</code>
-branch gates on it. <code>Dataset.zonal_stats</code> works eagerly with no
-optional extras.</p>
+<p><code>Dataset.io.to_zarr</code> raises the same error naming both <code>dask</code> and <code>zarr</code>
+(the extra pulls both). <code>Dataset.analysis.focal_*</code> and
+<code>Dataset.terrain.slope</code>, <code>aspect</code> and <code>hillshade</code> all work eagerly
+without the extra; only the <code>chunks=</code> branch gates on it.
+<code>Dataset.analysis.zonal_stats</code> works eagerly with no optional extras.</p>
 <h2 id="worked-example-sentinel-2-cog-on-aws"><a class="toclink" href="#worked-example-sentinel-2-cog-on-aws">Worked example — Sentinel-2 COG on AWS</a><a class="headerlink" href="#worked-example-sentinel-2-cog-on-aws" title="Permanent link">#</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure</span>
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
@@ -8480,7 +8480,7 @@ optional extras.</p>
 <a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a><span class="n">nir</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
 <a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a>
 <a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a><span class="c1"># Read a 2048×2048 tile near the scene centre as a lazy chunked array.</span>
-<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">nir</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span>
+<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">nir</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span>
 <a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">lazy</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>                    <span class="c1"># (10980, 10980)</span>
 <a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a>
 <a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a><span class="c1"># Reduce without loading everything.</span>

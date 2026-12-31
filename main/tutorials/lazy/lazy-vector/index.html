@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -1150,10 +1150,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#interop-with-datasetzonal_stats" class="md-nav__link">
+  <a href="#interop-with-datasetanalysiszonal_stats" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Interop with Dataset.zonal_stats
+        Interop with Dataset.analysis.zonal_stats
       
     </span>
   </a>
@@ -8152,10 +8152,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#interop-with-datasetzonal_stats" class="md-nav__link">
+  <a href="#interop-with-datasetanalysiszonal_stats" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Interop with Dataset.zonal_stats
+        Interop with Dataset.analysis.zonal_stats
       
     </span>
   </a>
@@ -8450,8 +8450,8 @@ return <code>False</code> here — the <code>ImportError</code> propagates. <cod
 correct guard. Typical user code doesn't need it: if you're working
 with lazy frames at all, you already have the extra installed and the
 direct import just works.</p>
-<h2 id="interop-with-datasetzonal_stats"><a class="toclink" href="#interop-with-datasetzonal_stats">Interop with <code>Dataset.zonal_stats</code></a><a class="headerlink" href="#interop-with-datasetzonal_stats" title="Permanent link">#</a></h2>
-<p>The raster-side <code>Dataset.zonal_stats(fc)</code> currently expects an eager
+<h2 id="interop-with-datasetanalysiszonal_stats"><a class="toclink" href="#interop-with-datasetanalysiszonal_stats">Interop with <code>Dataset.analysis.zonal_stats</code></a><a class="headerlink" href="#interop-with-datasetanalysiszonal_stats" title="Permanent link">#</a></h2>
+<p>The raster-side <code>Dataset.analysis.zonal_stats(fc)</code> currently expects an eager
 <code>FeatureCollection</code>. Until a lazy path lands, call <code>.compute()</code> first:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.feature</span><span class="w"> </span><span class="kn">import</span> <span class="n">FeatureCollection</span>

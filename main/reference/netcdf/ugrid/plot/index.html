@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8580,7 +8580,7 @@ MeshDataset.plot: Dataset-level convenience method that
     <div class="doc doc-contents first">
 
         <p>Render a <code>(u, v)</code> vector field on a mesh through cleopatra.</p>
-<p>The mesh counterpart of the raster <code>Dataset.plot_vector_field</code>: the components are
+<p>The mesh counterpart of the raster <code>Dataset.analysis.plot_vector_field</code>: the components are
 handed to <code>MeshGlyph.plot_vector_field</code>, which anchors face-located components at the
 face centroids and node-located ones at the nodes, and colours the arrows by the vector
 magnitude <code>hypot(u, v)</code>.</p>
@@ -8969,7 +8969,7 @@ message is cleopatra's rather than pyramids'.</p>
 <a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="w">    </span><span class="sd">"""Render a `(u, v)` vector field on a mesh through cleopatra.</span>
 <a id="__codelineno-0-198" name="__codelineno-0-198"></a>
-<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">    The mesh counterpart of the raster `Dataset.plot_vector_field`: the components are</span>
+<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">    The mesh counterpart of the raster `Dataset.analysis.plot_vector_field`: the components are</span>
 <a id="__codelineno-0-200" name="__codelineno-0-200"></a><span class="sd">    handed to `MeshGlyph.plot_vector_field`, which anchors face-located components at the</span>
 <a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">    face centroids and node-located ones at the nodes, and colours the arrows by the vector</span>
 <a id="__codelineno-0-202" name="__codelineno-0-202"></a><span class="sd">    magnitude `hypot(u, v)`.</span>
@@ -9171,7 +9171,8 @@ to <code>"black"</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p><code>True</code> or a web-tile provider name, drawing a tile backdrop under the
-wireframe exactly as :meth:<code>pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot</code> does. <code>None</code> (default) draws none.
+wireframe exactly as :meth:<code>pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot</code> does.
+<code>None</code> (default) draws none.
 Before issue #1354 this fell through to the line collection and raised
 <code>LineCollection.set() got an unexpected keyword argument 'basemap'</code>.</p>
               </div>
@@ -9290,7 +9291,7 @@ placed without a CRS. The data path applies the same guard.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>plot_mesh_data: Plot data values on the mesh.
-MeshDataset.plot_outline: Dataset-level convenience method.</p>
+MeshDataset.glyph.plot_outline: Dataset-level convenience method.</p>
 </details>
 
             <details class="mkdocstrings-source">
@@ -9365,7 +9366,8 @@ MeshDataset.plot_outline: Dataset-level convenience method.</p>
 <span class="normal"><a href="#__codelineno-0-398">398</a></span>
 <span class="normal"><a href="#__codelineno-0-399">399</a></span>
 <span class="normal"><a href="#__codelineno-0-400">400</a></span>
-<span class="normal"><a href="#__codelineno-0-401">401</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-331" name="__codelineno-0-331"></a><span class="k">def</span><span class="w"> </span><span class="nf">plot_mesh_outline</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-401">401</a></span>
+<span class="normal"><a href="#__codelineno-0-402">402</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-331" name="__codelineno-0-331"></a><span class="k">def</span><span class="w"> </span><span class="nf">plot_mesh_outline</span><span class="p">(</span>
 <a id="__codelineno-0-332" name="__codelineno-0-332"></a>    <span class="n">mesh</span><span class="p">:</span> <span class="n">Mesh2d</span><span class="p">,</span>
 <a id="__codelineno-0-333" name="__codelineno-0-333"></a>    <span class="n">ax</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-334" name="__codelineno-0-334"></a>    <span class="n">color</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"black"</span><span class="p">,</span>
@@ -9390,52 +9392,53 @@ MeshDataset.plot_outline: Dataset-level convenience method.</p>
 <a id="__codelineno-0-353" name="__codelineno-0-353"></a><span class="sd">        color: Edge color as a matplotlib color string. Defaults</span>
 <a id="__codelineno-0-354" name="__codelineno-0-354"></a><span class="sd">            to `"black"`.</span>
 <a id="__codelineno-0-355" name="__codelineno-0-355"></a><span class="sd">        linewidth: Edge line width in points. Defaults to `0.3`.</span>
-<a id="__codelineno-0-356" name="__codelineno-0-356"></a><span class="sd">        basemap: ``True`` or a web-tile provider name, drawing a tile backdrop under the</span>
-<a id="__codelineno-0-357" name="__codelineno-0-357"></a><span class="sd">            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does. ``None`` (default) draws none.</span>
-<a id="__codelineno-0-358" name="__codelineno-0-358"></a><span class="sd">            Before issue #1354 this fell through to the line collection and raised</span>
-<a id="__codelineno-0-359" name="__codelineno-0-359"></a><span class="sd">            ``LineCollection.set() got an unexpected keyword argument 'basemap'``.</span>
-<a id="__codelineno-0-360" name="__codelineno-0-360"></a><span class="sd">        basemap_epsg: Dataset EPSG code for the tile fetch, combined with</span>
-<a id="__codelineno-0-361" name="__codelineno-0-361"></a><span class="sd">            ``basemap_crs_wkt`` via :func:`crs_spec`. When ``basemap`` is truthy and</span>
-<a id="__codelineno-0-362" name="__codelineno-0-362"></a><span class="sd">            neither yields a usable CRS, tiles cannot be placed and a ``ValueError`` is</span>
-<a id="__codelineno-0-363" name="__codelineno-0-363"></a><span class="sd">            raised.</span>
-<a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">        basemap_crs_wkt: Dataset CRS as a WKT string, used for the tile fetch when there</span>
-<a id="__codelineno-0-365" name="__codelineno-0-365"></a><span class="sd">            is no pyproj-resolvable EPSG code (a projected CRS with no EPSG authority</span>
-<a id="__codelineno-0-366" name="__codelineno-0-366"></a><span class="sd">            code). See :func:`crs_spec` (issue #1577).</span>
-<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">        **kwargs: Additional keyword arguments passed to</span>
-<a id="__codelineno-0-368" name="__codelineno-0-368"></a><span class="sd">            `matplotlib.collections.LineCollection`.</span>
-<a id="__codelineno-0-369" name="__codelineno-0-369"></a>
-<a id="__codelineno-0-370" name="__codelineno-0-370"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-371" name="__codelineno-0-371"></a><span class="sd">        cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph: The MeshGlyph instance with</span>
-<a id="__codelineno-0-372" name="__codelineno-0-372"></a><span class="sd">            the wireframe rendered. Access `glyph.fig` and</span>
-<a id="__codelineno-0-373" name="__codelineno-0-373"></a><span class="sd">            `glyph.ax` for the matplotlib Figure and Axes.</span>
-<a id="__codelineno-0-374" name="__codelineno-0-374"></a>
-<a id="__codelineno-0-375" name="__codelineno-0-375"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-376" name="__codelineno-0-376"></a><span class="sd">        ValueError: ``basemap`` is truthy but ``basemap_epsg`` is ``None`` — tiles cannot be</span>
-<a id="__codelineno-0-377" name="__codelineno-0-377"></a><span class="sd">            placed without a CRS. The data path applies the same guard.</span>
-<a id="__codelineno-0-378" name="__codelineno-0-378"></a>
-<a id="__codelineno-0-379" name="__codelineno-0-379"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-380" name="__codelineno-0-380"></a><span class="sd">        plot_mesh_data: Plot data values on the mesh.</span>
-<a id="__codelineno-0-381" name="__codelineno-0-381"></a><span class="sd">        MeshDataset.plot_outline: Dataset-level convenience method.</span>
-<a id="__codelineno-0-382" name="__codelineno-0-382"></a><span class="sd">    """</span>
-<a id="__codelineno-0-383" name="__codelineno-0-383"></a>    <span class="n">tile_crs</span> <span class="o">=</span> <span class="n">crs_spec</span><span class="p">(</span><span class="n">basemap_epsg</span><span class="p">,</span> <span class="n">basemap_crs_wkt</span><span class="p">)</span>
-<a id="__codelineno-0-384" name="__codelineno-0-384"></a>    <span class="k">if</span> <span class="n">basemap</span> <span class="ow">and</span> <span class="n">tile_crs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-385" name="__codelineno-0-385"></a>        <span class="c1"># Same guard and message as the data path: tiles need a CRS to be placed against.</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dataset must have a CRS (epsg) to use basemap."</span><span class="p">)</span>
-<a id="__codelineno-0-387" name="__codelineno-0-387"></a>    <span class="n">glyph</span> <span class="o">=</span> <span class="n">_mesh_to_glyph</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span>
-<a id="__codelineno-0-388" name="__codelineno-0-388"></a>    <span class="n">glyph</span><span class="o">.</span><span class="n">plot_outline</span><span class="p">(</span>
-<a id="__codelineno-0-389" name="__codelineno-0-389"></a>        <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span>
-<a id="__codelineno-0-390" name="__codelineno-0-390"></a>        <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span>
-<a id="__codelineno-0-391" name="__codelineno-0-391"></a>        <span class="n">linewidth</span><span class="o">=</span><span class="n">linewidth</span><span class="p">,</span>
-<a id="__codelineno-0-392" name="__codelineno-0-392"></a>        <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
-<a id="__codelineno-0-393" name="__codelineno-0-393"></a>    <span class="p">)</span>
-<a id="__codelineno-0-394" name="__codelineno-0-394"></a>    <span class="k">if</span> <span class="n">basemap</span><span class="p">:</span>
-<a id="__codelineno-0-395" name="__codelineno-0-395"></a>        <span class="c1"># The guard above already proved a usable CRS exists when basemap is truthy; the</span>
-<a id="__codelineno-0-396" name="__codelineno-0-396"></a>        <span class="c1"># assert is what tells the type checker, mirroring `mesh_render`. `crs_spec` hands</span>
-<a id="__codelineno-0-397" name="__codelineno-0-397"></a>        <span class="c1"># the EPSG when pyproj resolves it, else the WKT (issue #1577).</span>
-<a id="__codelineno-0-398" name="__codelineno-0-398"></a>        <span class="k">assert</span> <span class="n">tile_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-<a id="__codelineno-0-399" name="__codelineno-0-399"></a>        <span class="n">source</span> <span class="o">=</span> <span class="n">basemap</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">basemap</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-<a id="__codelineno-0-400" name="__codelineno-0-400"></a>        <span class="n">_basemap_module</span><span class="o">.</span><span class="n">add_basemap</span><span class="p">(</span><span class="n">glyph</span><span class="o">.</span><span class="n">ax</span><span class="p">,</span> <span class="n">crs</span><span class="o">=</span><span class="n">tile_crs</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">)</span>
-<a id="__codelineno-0-401" name="__codelineno-0-401"></a>    <span class="k">return</span> <span class="n">glyph</span>
+<a id="__codelineno-0-356" name="__codelineno-0-356"></a><span class="sd">        basemap: `True` or a web-tile provider name, drawing a tile backdrop under the</span>
+<a id="__codelineno-0-357" name="__codelineno-0-357"></a><span class="sd">            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does.</span>
+<a id="__codelineno-0-358" name="__codelineno-0-358"></a><span class="sd">            `None` (default) draws none.</span>
+<a id="__codelineno-0-359" name="__codelineno-0-359"></a><span class="sd">            Before issue #1354 this fell through to the line collection and raised</span>
+<a id="__codelineno-0-360" name="__codelineno-0-360"></a><span class="sd">            `LineCollection.set() got an unexpected keyword argument 'basemap'`.</span>
+<a id="__codelineno-0-361" name="__codelineno-0-361"></a><span class="sd">        basemap_epsg: Dataset EPSG code for the tile fetch, combined with</span>
+<a id="__codelineno-0-362" name="__codelineno-0-362"></a><span class="sd">            `basemap_crs_wkt` via :func:`crs_spec`. When `basemap` is truthy and</span>
+<a id="__codelineno-0-363" name="__codelineno-0-363"></a><span class="sd">            neither yields a usable CRS, tiles cannot be placed and a `ValueError` is</span>
+<a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">            raised.</span>
+<a id="__codelineno-0-365" name="__codelineno-0-365"></a><span class="sd">        basemap_crs_wkt: Dataset CRS as a WKT string, used for the tile fetch when there</span>
+<a id="__codelineno-0-366" name="__codelineno-0-366"></a><span class="sd">            is no pyproj-resolvable EPSG code (a projected CRS with no EPSG authority</span>
+<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">            code). See :func:`crs_spec` (issue #1577).</span>
+<a id="__codelineno-0-368" name="__codelineno-0-368"></a><span class="sd">        **kwargs: Additional keyword arguments passed to</span>
+<a id="__codelineno-0-369" name="__codelineno-0-369"></a><span class="sd">            `matplotlib.collections.LineCollection`.</span>
+<a id="__codelineno-0-370" name="__codelineno-0-370"></a>
+<a id="__codelineno-0-371" name="__codelineno-0-371"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-372" name="__codelineno-0-372"></a><span class="sd">        cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph: The MeshGlyph instance with</span>
+<a id="__codelineno-0-373" name="__codelineno-0-373"></a><span class="sd">            the wireframe rendered. Access `glyph.fig` and</span>
+<a id="__codelineno-0-374" name="__codelineno-0-374"></a><span class="sd">            `glyph.ax` for the matplotlib Figure and Axes.</span>
+<a id="__codelineno-0-375" name="__codelineno-0-375"></a>
+<a id="__codelineno-0-376" name="__codelineno-0-376"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-377" name="__codelineno-0-377"></a><span class="sd">        ValueError: `basemap` is truthy but `basemap_epsg` is `None` — tiles cannot be</span>
+<a id="__codelineno-0-378" name="__codelineno-0-378"></a><span class="sd">            placed without a CRS. The data path applies the same guard.</span>
+<a id="__codelineno-0-379" name="__codelineno-0-379"></a>
+<a id="__codelineno-0-380" name="__codelineno-0-380"></a><span class="sd">    See Also:</span>
+<a id="__codelineno-0-381" name="__codelineno-0-381"></a><span class="sd">        plot_mesh_data: Plot data values on the mesh.</span>
+<a id="__codelineno-0-382" name="__codelineno-0-382"></a><span class="sd">        MeshDataset.glyph.plot_outline: Dataset-level convenience method.</span>
+<a id="__codelineno-0-383" name="__codelineno-0-383"></a><span class="sd">    """</span>
+<a id="__codelineno-0-384" name="__codelineno-0-384"></a>    <span class="n">tile_crs</span> <span class="o">=</span> <span class="n">crs_spec</span><span class="p">(</span><span class="n">basemap_epsg</span><span class="p">,</span> <span class="n">basemap_crs_wkt</span><span class="p">)</span>
+<a id="__codelineno-0-385" name="__codelineno-0-385"></a>    <span class="k">if</span> <span class="n">basemap</span> <span class="ow">and</span> <span class="n">tile_crs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="c1"># Same guard and message as the data path: tiles need a CRS to be placed against.</span>
+<a id="__codelineno-0-387" name="__codelineno-0-387"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dataset must have a CRS (epsg) to use basemap."</span><span class="p">)</span>
+<a id="__codelineno-0-388" name="__codelineno-0-388"></a>    <span class="n">glyph</span> <span class="o">=</span> <span class="n">_mesh_to_glyph</span><span class="p">(</span><span class="n">mesh</span><span class="p">)</span>
+<a id="__codelineno-0-389" name="__codelineno-0-389"></a>    <span class="n">glyph</span><span class="o">.</span><span class="n">plot_outline</span><span class="p">(</span>
+<a id="__codelineno-0-390" name="__codelineno-0-390"></a>        <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span>
+<a id="__codelineno-0-391" name="__codelineno-0-391"></a>        <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span>
+<a id="__codelineno-0-392" name="__codelineno-0-392"></a>        <span class="n">linewidth</span><span class="o">=</span><span class="n">linewidth</span><span class="p">,</span>
+<a id="__codelineno-0-393" name="__codelineno-0-393"></a>        <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
+<a id="__codelineno-0-394" name="__codelineno-0-394"></a>    <span class="p">)</span>
+<a id="__codelineno-0-395" name="__codelineno-0-395"></a>    <span class="k">if</span> <span class="n">basemap</span><span class="p">:</span>
+<a id="__codelineno-0-396" name="__codelineno-0-396"></a>        <span class="c1"># The guard above already proved a usable CRS exists when basemap is truthy; the</span>
+<a id="__codelineno-0-397" name="__codelineno-0-397"></a>        <span class="c1"># assert is what tells the type checker, mirroring `mesh_render`. `crs_spec` hands</span>
+<a id="__codelineno-0-398" name="__codelineno-0-398"></a>        <span class="c1"># the EPSG when pyproj resolves it, else the WKT (issue #1577).</span>
+<a id="__codelineno-0-399" name="__codelineno-0-399"></a>        <span class="k">assert</span> <span class="n">tile_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+<a id="__codelineno-0-400" name="__codelineno-0-400"></a>        <span class="n">source</span> <span class="o">=</span> <span class="n">basemap</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">basemap</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+<a id="__codelineno-0-401" name="__codelineno-0-401"></a>        <span class="n">_basemap_module</span><span class="o">.</span><span class="n">add_basemap</span><span class="p">(</span><span class="n">glyph</span><span class="o">.</span><span class="n">ax</span><span class="p">,</span> <span class="n">crs</span><span class="o">=</span><span class="n">tile_crs</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">)</span>
+<a id="__codelineno-0-402" name="__codelineno-0-402"></a>    <span class="k">return</span> <span class="n">glyph</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

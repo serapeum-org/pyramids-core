@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8167,19 +8167,19 @@ follow along verbatim. New to the vocabulary (CRS, geotransform, datacube, …)?
 </tr>
 <tr>
 <td>Read pixels to NumPy</td>
-<td><code>ds.read_array(band=0)</code></td>
+<td><code>ds.io.read_array(band=0)</code></td>
 </tr>
 <tr>
 <td>Reproject to another CRS</td>
-<td><code>ds.to_crs(4326)</code></td>
+<td><code>ds.spatial.to_crs(4326)</code></td>
 </tr>
 <tr>
 <td>Crop to a bbox / polygon</td>
-<td><code>ds.crop(bbox=..., epsg=...)</code></td>
+<td><code>ds.spatial.crop(bbox=..., epsg=...)</code></td>
 </tr>
 <tr>
 <td>Align to a reference grid</td>
-<td><code>ds.align(reference_ds)</code></td>
+<td><code>ds.spatial.align(reference_ds)</code></td>
 </tr>
 <tr>
 <td>Mosaic tiles / stack bands</td>
@@ -8187,15 +8187,15 @@ follow along verbatim. New to the vocabulary (CRS, geotransform, datacube, …)?
 </tr>
 <tr>
 <td>Write GeoTIFF / COG</td>
-<td><code>ds.to_file(p)</code> · <code>ds.cog.to_cog(p)</code></td>
+<td><code>ds.io.to_file(p)</code> · <code>ds.cog.to_cog(p)</code></td>
 </tr>
 <tr>
 <td>Zonal statistics</td>
-<td><code>ds.zonal_stats(feature_collection)</code></td>
+<td><code>ds.analysis.zonal_stats(feature_collection)</code></td>
 </tr>
 <tr>
 <td>Rasterize / vectorize</td>
-<td><code>Dataset.from_features(fc, ...)</code> · <code>ds.to_geodataframe()</code></td>
+<td><code>Dataset.from_features(fc, ...)</code> · <code>ds.vector.to_geodataframe()</code></td>
 </tr>
 <tr>
 <td>Read from S3 / GS / Azure</td>
@@ -8203,7 +8203,7 @@ follow along verbatim. New to the vocabulary (CRS, geotransform, datacube, …)?
 </tr>
 <tr>
 <td>Lazy / Dask-backed read</td>
-<td><code>ds.read_array(chunks="auto")</code></td>
+<td><code>ds.io.read_array(chunks="auto")</code></td>
 </tr>
 <tr>
 <td>Read from a web service</td>

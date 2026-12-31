@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8178,13 +8178,15 @@ Hold "Ctrl" to enable pan &amp; zoom
 <li><code>Dataset</code></li>
 <li>Constructors: <code>read_file(path, read_only=True)</code>, <code>from_array(arr, ...)</code>,
     <code>dataset_like(template, ...)</code>.</li>
-<li>I/O: <code>to_file(path, ...)</code>, <code>to_cog(path, ...)</code>, <code>is_cog</code>, <code>validate_cog()</code>.</li>
-<li>Spatial: <code>crop(mask)</code>, <code>to_crs(crs)</code>, <code>align(reference)</code>, <code>resample(...)</code>.</li>
-<li>Data: <code>read_array(band=None, window=None)</code>, <code>apply(ufunc)</code>, <code>overlay(...)</code>.</li>
-<li>Engines: <code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>, <code>ds.cell</code>,
-    <code>ds.vector</code>, <code>ds.cog</code> — since 0.90.0 these accessors are the API, not a layer behind facades.</li>
+<li>Engines: <code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>, <code>ds.cell</code>, <code>ds.vector</code>, <code>ds.cog</code>,
+    <code>ds.georef</code>, <code>ds.terrain</code>, <code>ds.glyph</code> — since 0.90.0 these accessors are the API, not a layer
+    behind facades.</li>
+<li>I/O: <code>ds.io.read_array(band=None, window=None)</code>, <code>ds.io.to_file(path, ...)</code>,
+    <code>ds.cog.to_cog(path, ...)</code>, <code>ds.cog.is_cog</code>, <code>ds.cog.validate_cog()</code>.</li>
+<li>Spatial: <code>ds.spatial.crop(mask)</code>, <code>.to_crs(crs)</code>, <code>.align(reference)</code>, <code>.resample(...)</code>.</li>
+<li>Data: <code>ds.analysis.apply(ufunc)</code>.</li>
 <li><code>DatasetCollection</code></li>
-<li>Constructors: <code>from_files(paths)</code>, <code>read_multiple_files(folder, ...)</code>.</li>
+<li>Constructors: <code>from_files(paths)</code>, <code>from_stac(items, ...)</code>.</li>
 <li>Lazy stack: <code>data</code> (dask <code>(T, B, R, C)</code> array), <code>iloc(i)</code>, <code>head/tail/first/last</code>.</li>
 <li>Per-timestep ops: <code>crop</code>, <code>to_crs</code>, <code>align</code>, <code>apply</code> — all <code>inplace=False</code> by default.</li>
 <li>Reductions: <code>mean / sum / min / max / std / var</code> (nan-aware via dask).</li>
@@ -8194,8 +8196,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <li>Constructors: <code>read_file(path)</code>, from a <code>GeoDataFrame</code>.</li>
 <li>I/O: <code>to_file(path, driver="geojson")</code>.</li>
 <li>Geometry helpers (free functions in <code>pyramids.feature.geometry</code> re-exported
-    at package level for one-shot use): <code>create_polygon</code>, <code>create_point</code>,
-    <code>multi_geometry_handler</code>, <code>xy</code>, etc.</li>
+    at package level for one-shot use): <code>create_polygon</code>, <code>create_points</code>,
+    <code>polygon_wkt</code>, <code>point_collection</code>.</li>
 </ul>
 <h2 id="data-flow-high-level"><a class="toclink" href="#data-flow-high-level">Data Flow (High Level)</a><a class="headerlink" href="#data-flow-high-level" title="Permanent link">#</a></h2>
 <ul>
@@ -8240,7 +8242,6 @@ Hold "Ctrl" to enable pan &amp; zoom
   class RasterBase {
     &lt;&lt;abstract&gt;&gt;
     +read_file(path, read_only)
-    +to_file(path, band)
   }
   class Dataset {
     +io
@@ -8248,13 +8249,12 @@ Hold "Ctrl" to enable pan &amp; zoom
     +bands
     +analysis
     +cell
-    +vectorize
+    +vector
     +cog
+    +georef
+    +terrain
+    +glyph
     +read_file(path)
-    +read_array(band, window)
-    +to_file(path)
-    +crop(mask)
-    +to_crs(crs)
   }
   class NetCDF {
     +variables
@@ -8264,8 +8264,8 @@ Hold "Ctrl" to enable pan &amp; zoom
   }
   class MeshDataset {
     +mesh
+    +io / spatial / vector / glyph
     +read_file(path)
-    +to_dataset(...)
   }
   class DatasetCollection {
     +data
@@ -8291,7 +8291,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   class Bands
   class Analysis
   class Cell
-  class Vectorize
+  class Vector
   class COG
 
   RasterBase &lt;|-- Dataset
@@ -8301,14 +8301,14 @@ Hold "Ctrl" to enable pan &amp; zoom
   _Engine &lt;|-- Bands
   _Engine &lt;|-- Analysis
   _Engine &lt;|-- Cell
-  _Engine &lt;|-- Vectorize
+  _Engine &lt;|-- Vector
   _Engine &lt;|-- COG
   Dataset *-- "1" IO : ds.io
   Dataset *-- "1" Spatial : ds.spatial
   Dataset *-- "1" Bands : ds.bands
   Dataset *-- "1" Analysis : ds.analysis
   Dataset *-- "1" Cell : ds.cell
-  Dataset *-- "1" Vectorize : ds.vectorize
+  Dataset *-- "1" Vector : ds.vector
   Dataset *-- "1" COG : ds.cog
   DatasetCollection o-- "N" Dataset : per-timestep
   MeshDataset ..&gt; Dataset : interpolate

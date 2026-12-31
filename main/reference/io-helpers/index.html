@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8274,8 +8274,8 @@ via :func:<code>weakref.finalize</code>).</p>
 <p>It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids
 :class:<code>~pyramids.dataset.Dataset</code>. For a plain whole-buffer round-trip see
 :meth:<code>Dataset.from_bytes</code> / :meth:<code>pyramids.dataset.engines.io._IO.to_bytes</code>.</p>
-<p>Stage a raster by handing it encoded bytes -- <code>MemoryFile(ds.to_bytes())</code> or
-:meth:<code>write</code> -- not by writing to :attr:<code>name</code> with <code>Dataset.to_file</code> (which
+<p>Stage a raster by handing it encoded bytes -- <code>MemoryFile(ds.io.to_bytes())</code> or
+:meth:<code>write</code> -- not by writing to :attr:<code>name</code> with <code>Dataset.io.to_file</code> (which
 does not target VSI paths). :attr:<code>name</code> is still a real <code>/vsimem/</code> path for
 GDAL/VSI-aware consumers that accept one.</p>
 <p>An in-memory dataset opened from a <code>MemoryFile</code> should be consumed before the
@@ -8467,7 +8467,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <span class="normal"><a href="#__codelineno-0-1805">1805</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1695" name="__codelineno-0-1695"></a><span class="k">class</span><span class="w"> </span><span class="nc">MemoryFile</span><span class="p">:</span>
 <a id="__codelineno-0-1696" name="__codelineno-0-1696"></a><span class="w">    </span><span class="sd">"""An in-memory, VSI-backed raster file handle with deterministic cleanup.</span>
 <a id="__codelineno-0-1697" name="__codelineno-0-1697"></a>
-<a id="__codelineno-0-1698" name="__codelineno-0-1698"></a><span class="sd">    Wraps a GDAL ``/vsimem/`` path so a raster can be built or staged in memory</span>
+<a id="__codelineno-0-1698" name="__codelineno-0-1698"></a><span class="sd">    Wraps a GDAL `/vsimem/` path so a raster can be built or staged in memory</span>
 <a id="__codelineno-0-1699" name="__codelineno-0-1699"></a><span class="sd">    and handed to code that needs a filesystem-like path, then read back as bytes</span>
 <a id="__codelineno-0-1700" name="__codelineno-0-1700"></a><span class="sd">    or opened as a :class:`~pyramids.dataset.Dataset`. The backing buffer is</span>
 <a id="__codelineno-0-1701" name="__codelineno-0-1701"></a><span class="sd">    unlinked when the handle is closed (or when the object is garbage-collected,</span>
@@ -8477,18 +8477,18 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <a id="__codelineno-0-1705" name="__codelineno-0-1705"></a><span class="sd">    :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see</span>
 <a id="__codelineno-0-1706" name="__codelineno-0-1706"></a><span class="sd">    :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.</span>
 <a id="__codelineno-0-1707" name="__codelineno-0-1707"></a>
-<a id="__codelineno-0-1708" name="__codelineno-0-1708"></a><span class="sd">    Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or</span>
-<a id="__codelineno-0-1709" name="__codelineno-0-1709"></a><span class="sd">    :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which</span>
-<a id="__codelineno-0-1710" name="__codelineno-0-1710"></a><span class="sd">    does not target VSI paths). :attr:`name` is still a real ``/vsimem/`` path for</span>
+<a id="__codelineno-0-1708" name="__codelineno-0-1708"></a><span class="sd">    Stage a raster by handing it encoded bytes -- `MemoryFile(ds.io.to_bytes())` or</span>
+<a id="__codelineno-0-1709" name="__codelineno-0-1709"></a><span class="sd">    :meth:`write` -- not by writing to :attr:`name` with `Dataset.io.to_file` (which</span>
+<a id="__codelineno-0-1710" name="__codelineno-0-1710"></a><span class="sd">    does not target VSI paths). :attr:`name` is still a real `/vsimem/` path for</span>
 <a id="__codelineno-0-1711" name="__codelineno-0-1711"></a><span class="sd">    GDAL/VSI-aware consumers that accept one.</span>
 <a id="__codelineno-0-1712" name="__codelineno-0-1712"></a>
-<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a><span class="sd">    An in-memory dataset opened from a ``MemoryFile`` should be consumed before the</span>
-<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a><span class="sd">    ``MemoryFile`` is closed (closing unlinks the shared buffer), and such datasets</span>
+<a id="__codelineno-0-1713" name="__codelineno-0-1713"></a><span class="sd">    An in-memory dataset opened from a `MemoryFile` should be consumed before the</span>
+<a id="__codelineno-0-1714" name="__codelineno-0-1714"></a><span class="sd">    `MemoryFile` is closed (closing unlinks the shared buffer), and such datasets</span>
 <a id="__codelineno-0-1715" name="__codelineno-0-1715"></a><span class="sd">    are not picklable.</span>
 <a id="__codelineno-0-1716" name="__codelineno-0-1716"></a>
 <a id="__codelineno-0-1717" name="__codelineno-0-1717"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1718" name="__codelineno-0-1718"></a><span class="sd">        data: Optional raster bytes to stage immediately. When ``None`` (default)</span>
-<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a><span class="sd">            the handle just reserves a ``/vsimem/`` path to be written by other code.</span>
+<a id="__codelineno-0-1718" name="__codelineno-0-1718"></a><span class="sd">        data: Optional raster bytes to stage immediately. When `None` (default)</span>
+<a id="__codelineno-0-1719" name="__codelineno-0-1719"></a><span class="sd">            the handle just reserves a `/vsimem/` path to be written by other code.</span>
 <a id="__codelineno-0-1720" name="__codelineno-0-1720"></a><span class="sd">        suffix: File-name suffix for the minted path (controls the format GDAL infers).</span>
 <a id="__codelineno-0-1721" name="__codelineno-0-1721"></a>
 <a id="__codelineno-0-1722" name="__codelineno-0-1722"></a><span class="sd">    Examples:</span>
@@ -8890,7 +8890,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
     <div class="doc doc-contents first">
 
         <p>Reshape a band-first <code>(bands, rows, cols)</code> array to band-last <code>(rows, cols, bands)</code>.</p>
-<p>pyramids and GDAL use the band-first layout (<code>Dataset.read_array</code> returns
+<p>pyramids and GDAL use the band-first layout (<code>Dataset.io.read_array</code> returns
 <code>(bands, rows, cols)</code>), while matplotlib / PIL and most image tooling expect
 the band-last <code>(rows, cols, bands)</code> layout. This is the inverse of
 :func:<code>reshape_as_raster</code>. Masked arrays are preserved.</p>
@@ -9025,25 +9025,25 @@ gain a band axis first, e.g. <code>arr[None]</code>).</p>
 <span class="normal"><a href="#__codelineno-0-43">43</a></span>
 <span class="normal"><a href="#__codelineno-0-44">44</a></span>
 <span class="normal"><a href="#__codelineno-0-45">45</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-10" name="__codelineno-0-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">reshape_as_image</span><span class="p">(</span><span class="n">arr</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11"></a><span class="w">    </span><span class="sd">"""Reshape a band-first ``(bands, rows, cols)`` array to band-last ``(rows, cols, bands)``.</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11"></a><span class="w">    </span><span class="sd">"""Reshape a band-first `(bands, rows, cols)` array to band-last `(rows, cols, bands)`.</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12"></a>
-<a id="__codelineno-0-13" name="__codelineno-0-13"></a><span class="sd">    pyramids and GDAL use the band-first layout (``Dataset.read_array`` returns</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14"></a><span class="sd">    ``(bands, rows, cols)``), while matplotlib / PIL and most image tooling expect</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15"></a><span class="sd">    the band-last ``(rows, cols, bands)`` layout. This is the inverse of</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13"></a><span class="sd">    pyramids and GDAL use the band-first layout (`Dataset.io.read_array` returns</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14"></a><span class="sd">    `(bands, rows, cols)`), while matplotlib / PIL and most image tooling expect</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15"></a><span class="sd">    the band-last `(rows, cols, bands)` layout. This is the inverse of</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16"></a><span class="sd">    :func:`reshape_as_raster`. Masked arrays are preserved.</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17"></a>
 <a id="__codelineno-0-18" name="__codelineno-0-18"></a><span class="sd">    Returns a view with permuted strides (no copy); wrap it in</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19"></a><span class="sd">    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19"></a><span class="sd">    `np.ascontiguousarray(...)` if you need C-contiguous memory.</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20"></a>
 <a id="__codelineno-0-21" name="__codelineno-0-21"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22"></a><span class="sd">        arr: A 3-D ``(bands, rows, cols)`` array.</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22"></a><span class="sd">        arr: A 3-D `(bands, rows, cols)` array.</span>
 <a id="__codelineno-0-23" name="__codelineno-0-23"></a>
 <a id="__codelineno-0-24" name="__codelineno-0-24"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25"></a><span class="sd">        np.ndarray: The same data viewed as ``(rows, cols, bands)``.</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25"></a><span class="sd">        np.ndarray: The same data viewed as `(rows, cols, bands)`.</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26"></a>
 <a id="__codelineno-0-27" name="__codelineno-0-27"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28"></a><span class="sd">        ValueError: If ``arr`` is not 3-D (a single-band ``(rows, cols)`` array must</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29"></a><span class="sd">            gain a band axis first, e.g. ``arr[None]``).</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28"></a><span class="sd">        ValueError: If `arr` is not 3-D (a single-band `(rows, cols)` array must</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29"></a><span class="sd">            gain a band axis first, e.g. `arr[None]`).</span>
 <a id="__codelineno-0-30" name="__codelineno-0-30"></a>
 <a id="__codelineno-0-31" name="__codelineno-0-31"></a><span class="sd">    Examples:</span>
 <a id="__codelineno-0-32" name="__codelineno-0-32"></a><span class="sd">        - Move the band axis last for display:</span>

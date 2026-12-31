@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -11015,8 +11015,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">            Dataset.from_array: create a new dataset from an array.</span>
 <a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">            Dataset.create: create a new dataset with an empty band.</span>
 <a id="__codelineno-0-557" name="__codelineno-0-557"></a><span class="sd">            Dataset.dataset_like: create a new dataset from another dataset.</span>
-<a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">            Dataset.get_attribute_table: get the attribute table for a specific band.</span>
-<a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">            Dataset.set_attribute_table: Set the attribute table for a specific band.</span>
+<a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">            Dataset.bands.get_attribute_table: get the attribute table for a specific band.</span>
+<a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">            Dataset.bands.set_attribute_table: Set the attribute table for a specific band.</span>
 <a id="__codelineno-0-560" name="__codelineno-0-560"></a><span class="sd">        """</span>
 <a id="__codelineno-0-561" name="__codelineno-0-561"></a>        <span class="c1"># check the dimensions of the new array</span>
 <a id="__codelineno-0-562" name="__codelineno-0-562"></a>        <span class="k">if</span> <span class="n">array</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
@@ -11306,7 +11306,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-846" name="__codelineno-0-846"></a>
 <a id="__codelineno-0-847" name="__codelineno-0-847"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-848" name="__codelineno-0-848"></a><span class="sd">        """</span>
-<a id="__codelineno-0-849" name="__codelineno-0-849"></a>        <span class="c1"># The flat `Dataset.band_color` setter this replaced called `_require_writable` before</span>
+<a id="__codelineno-0-849" name="__codelineno-0-849"></a>        <span class="c1"># The flat `band_color` setter this replaced called `_require_writable` before</span>
 <a id="__codelineno-0-850" name="__codelineno-0-850"></a>        <span class="c1"># writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a</span>
 <a id="__codelineno-0-851" name="__codelineno-0-851"></a>        <span class="c1"># read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that</span>
 <a id="__codelineno-0-852" name="__codelineno-0-852"></a>        <span class="c1"># `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.</span>
@@ -11481,7 +11481,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1021" name="__codelineno-0-1021"></a>        <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-1022" name="__codelineno-0-1022"></a>            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">:</span>
 <a id="__codelineno-0-1023" name="__codelineno-0-1023"></a>                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>                    <span class="sa">f</span><span class="s2">"band_meta_data needs one mapping per band: expected "</span>
+<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>                    <span class="sa">f</span><span class="s2">"bands.set_metadata needs one mapping per band: expected "</span>
 <a id="__codelineno-0-1025" name="__codelineno-0-1025"></a>                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
 <a id="__codelineno-0-1026" name="__codelineno-0-1026"></a>                <span class="p">)</span>
 <a id="__codelineno-0-1027" name="__codelineno-0-1027"></a>            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">band_md</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span> <span class="n">value</span><span class="p">)):</span>
@@ -11835,7 +11835,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1375" name="__codelineno-0-1375"></a>
 <a id="__codelineno-0-1376" name="__codelineno-0-1376"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-1377" name="__codelineno-0-1377"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a>        <span class="c1"># The flat `Dataset.color_table` setter this replaced called `_require_writable` before</span>
+<a id="__codelineno-0-1378" name="__codelineno-0-1378"></a>        <span class="c1"># The flat `color_table` setter this replaced called `_require_writable` before</span>
 <a id="__codelineno-0-1379" name="__codelineno-0-1379"></a>        <span class="c1"># writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a</span>
 <a id="__codelineno-0-1380" name="__codelineno-0-1380"></a>        <span class="c1"># read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that</span>
 <a id="__codelineno-0-1381" name="__codelineno-0-1381"></a>        <span class="c1"># `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.</span>
@@ -14111,8 +14111,8 @@ will be added to a new dataset. Default is False.</p>
   <p>Dataset.from_array: create a new dataset from an array.
 Dataset.create: create a new dataset with an empty band.
 Dataset.dataset_like: create a new dataset from another dataset.
-Dataset.get_attribute_table: get the attribute table for a specific band.
-Dataset.set_attribute_table: Set the attribute table for a specific band.</p>
+Dataset.bands.get_attribute_table: get the attribute table for a specific band.
+Dataset.bands.set_attribute_table: Set the attribute table for a specific band.</p>
 </details>
 
             <details class="mkdocstrings-source">
@@ -14372,8 +14372,8 @@ Dataset.set_attribute_table: Set the attribute table for a specific band.</p>
 <a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">        Dataset.from_array: create a new dataset from an array.</span>
 <a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">        Dataset.create: create a new dataset with an empty band.</span>
 <a id="__codelineno-0-557" name="__codelineno-0-557"></a><span class="sd">        Dataset.dataset_like: create a new dataset from another dataset.</span>
-<a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">        Dataset.get_attribute_table: get the attribute table for a specific band.</span>
-<a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">        Dataset.set_attribute_table: Set the attribute table for a specific band.</span>
+<a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">        Dataset.bands.get_attribute_table: get the attribute table for a specific band.</span>
+<a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">        Dataset.bands.set_attribute_table: Set the attribute table for a specific band.</span>
 <a id="__codelineno-0-560" name="__codelineno-0-560"></a><span class="sd">    """</span>
 <a id="__codelineno-0-561" name="__codelineno-0-561"></a>    <span class="c1"># check the dimensions of the new array</span>
 <a id="__codelineno-0-562" name="__codelineno-0-562"></a>    <span class="k">if</span> <span class="n">array</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
@@ -15162,7 +15162,7 @@ mapping per band.</p>
 <a id="__codelineno-0-1021" name="__codelineno-0-1021"></a>    <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-1022" name="__codelineno-0-1022"></a>        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">:</span>
 <a id="__codelineno-0-1023" name="__codelineno-0-1023"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>                <span class="sa">f</span><span class="s2">"band_meta_data needs one mapping per band: expected "</span>
+<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>                <span class="sa">f</span><span class="s2">"bands.set_metadata needs one mapping per band: expected "</span>
 <a id="__codelineno-0-1025" name="__codelineno-0-1025"></a>                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
 <a id="__codelineno-0-1026" name="__codelineno-0-1026"></a>            <span class="p">)</span>
 <a id="__codelineno-0-1027" name="__codelineno-0-1027"></a>        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">band_md</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span> <span class="n">value</span><span class="p">)):</span>

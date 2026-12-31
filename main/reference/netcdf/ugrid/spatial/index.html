@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8272,7 +8272,7 @@ clipping by polygon, and bounding box subsetting.</p>
 <p><code>MeshSpatialIndex</code> wraps a <code>Mesh2d</code> and builds its KD-trees / STRtree lazily on first query. The
 module-level <code>clip_mesh</code> / <code>subset_by_bounds</code> functions use it to return a new <code>(Mesh2d, data)</code> pair —
 they back <code>mesh.spatial.crop</code>, the only accessor for either since 0.90.0. The aliases that break removed
-were <code>mesh.analysis.clip(mask)</code> and the flat <code>MeshDataset.clip</code> — the spatial clip lived on the <em>analysis</em>
+were <code>mesh.analysis.clip(mask)</code> and the flat <code>clip</code> of <code>MeshDataset</code> — the spatial clip lived on the <em>analysis</em>
 engine, never on this one — together with <code>spatial.subset_by_bounds</code>. <code>clip</code> now names the value clamp on
 <code>mesh.analysis</code> (#1687):</p>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
@@ -10213,7 +10213,7 @@ intersection tests. Uses vectorized numpy comparisons.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>(mesh, data_variables)</code> for the faces whose centroids fall in the box —</p>
+                <p><code>(mesh, data_variables)</code> for the faces whose centroids fall in the box. The</p>
               </div>
             </td>
           </tr>
@@ -10228,22 +10228,7 @@ intersection tests. Uses vectorized numpy comparisons.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>wrap with <code>mesh.spatial.crop(bbox=...)</code>, the public entry point</p>
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-<td></td>            <td>
-                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.Mesh2d&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.ugrid.mesh.Mesh2d&lt;/code&gt;)" href="../mesh/#pyramids.netcdf.ugrid.Mesh2d">Mesh2d</a>, <span title="dict">dict</span>[<span title="str">str</span>, <a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.MeshVariable&lt;/code&gt;
-
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;pyramids.netcdf.ugrid.models.MeshVariable&lt;/code&gt;)" href="../models/#pyramids.netcdf.ugrid.MeshVariable">MeshVariable</a>]]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>(the <code>subset_by_bounds</code> accessor was removed in that break).</p>
+                <p>public entry point is <code>mesh.spatial.crop(bbox=...)</code>.</p>
               </div>
             </td>
           </tr>
@@ -10278,8 +10263,7 @@ intersection tests. Uses vectorized numpy comparisons.</p>
 <span class="normal"><a href="#__codelineno-0-328">328</a></span>
 <span class="normal"><a href="#__codelineno-0-329">329</a></span>
 <span class="normal"><a href="#__codelineno-0-330">330</a></span>
-<span class="normal"><a href="#__codelineno-0-331">331</a></span>
-<span class="normal"><a href="#__codelineno-0-332">332</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="k">def</span><span class="w"> </span><span class="nf">subset_by_bounds</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-331">331</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="k">def</span><span class="w"> </span><span class="nf">subset_by_bounds</span><span class="p">(</span>
 <a id="__codelineno-0-307" name="__codelineno-0-307"></a>    <span class="n">dataset</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 <a id="__codelineno-0-308" name="__codelineno-0-308"></a>    <span class="n">xmin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
 <a id="__codelineno-0-309" name="__codelineno-0-309"></a>    <span class="n">ymin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -10300,12 +10284,11 @@ intersection tests. Uses vectorized numpy comparisons.</p>
 <a id="__codelineno-0-324" name="__codelineno-0-324"></a><span class="sd">        ymax: Maximum y-coordinate.</span>
 <a id="__codelineno-0-325" name="__codelineno-0-325"></a>
 <a id="__codelineno-0-326" name="__codelineno-0-326"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-327" name="__codelineno-0-327"></a><span class="sd">        tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —</span>
-<a id="__codelineno-0-328" name="__codelineno-0-328"></a><span class="sd">        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point</span>
-<a id="__codelineno-0-329" name="__codelineno-0-329"></a><span class="sd">        (the ``subset_by_bounds`` accessor was removed in that break).</span>
-<a id="__codelineno-0-330" name="__codelineno-0-330"></a><span class="sd">    """</span>
-<a id="__codelineno-0-331" name="__codelineno-0-331"></a>    <span class="n">boxes</span> <span class="o">=</span> <span class="p">[(</span><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span><span class="p">)]</span>
-<a id="__codelineno-0-332" name="__codelineno-0-332"></a>    <span class="k">return</span> <span class="n">_subset_mesh_by_face_indices</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">_faces_in_boxes</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span><span class="p">,</span> <span class="n">boxes</span><span class="p">))</span>
+<a id="__codelineno-0-327" name="__codelineno-0-327"></a><span class="sd">        tuple: `(mesh, data_variables)` for the faces whose centroids fall in the box. The</span>
+<a id="__codelineno-0-328" name="__codelineno-0-328"></a><span class="sd">        public entry point is `mesh.spatial.crop(bbox=...)`.</span>
+<a id="__codelineno-0-329" name="__codelineno-0-329"></a><span class="sd">    """</span>
+<a id="__codelineno-0-330" name="__codelineno-0-330"></a>    <span class="n">boxes</span> <span class="o">=</span> <span class="p">[(</span><span class="n">xmin</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymax</span><span class="p">)]</span>
+<a id="__codelineno-0-331" name="__codelineno-0-331"></a>    <span class="k">return</span> <span class="n">_subset_mesh_by_face_indices</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">_faces_in_boxes</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span><span class="p">,</span> <span class="n">boxes</span><span class="p">))</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

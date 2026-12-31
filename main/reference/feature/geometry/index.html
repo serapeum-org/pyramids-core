@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8111,11 +8111,8 @@
 
 
 <h1 id="geometry-helpers"><a class="toclink" href="#geometry-helpers">Geometry Helpers</a><a class="headerlink" href="#geometry-helpers" title="Permanent link">#</a></h1>
-<p>Pure functions for building and inspecting shapely geometries. These
-sit on <code>pyramids.feature.geometry</code> and are re-exposed as
-<code>FeatureCollection</code> static methods for convenience (e.g.
-<code>FeatureCollection.create_polygon</code> is a thin delegate to
-<code>pyramids.feature.geometry.create_polygon</code>).</p>
+<p>Pure functions for building and inspecting shapely geometries. Import
+them from <code>pyramids.feature.geometry</code>.</p>
 <h2 id="factories"><a class="toclink" href="#factories">Factories</a><a class="headerlink" href="#factories" title="Permanent link">#</a></h2>
 <p>Create shapely geometries from coordinate sequences. ARC-15 split these
 by return type so each function has a single, unambiguous output:</p>

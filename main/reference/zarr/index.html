@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4831,10 +4831,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#write-datasetto_zarr" class="md-nav__link">
+  <a href="#write-datasetioto_zarr" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Write — Dataset.to_zarr
+        Write — Dataset.io.to_zarr
       
     </span>
   </a>
@@ -8132,10 +8132,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#write-datasetto_zarr" class="md-nav__link">
+  <a href="#write-datasetioto_zarr" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Write — Dataset.to_zarr
+        Write — Dataset.io.to_zarr
       
     </span>
   </a>
@@ -8400,7 +8400,7 @@ tolerant: it opens GeoZarr stores written by other tools too.</p>
 falling back to EPSG, then to deriving the transform from <code>x</code>/<code>y</code> if those are
 present but <code>GeoTransform</code> is absent — for foreign stores).</p>
 <h2 id="single-raster-api-dataset"><a class="toclink" href="#single-raster-api-dataset">Single-raster API: <code>Dataset</code></a><a class="headerlink" href="#single-raster-api-dataset" title="Permanent link">#</a></h2>
-<h3 id="write-datasetto_zarr"><a class="toclink" href="#write-datasetto_zarr">Write — <code>Dataset.to_zarr</code></a><a class="headerlink" href="#write-datasetto_zarr" title="Permanent link">#</a></h3>
+<h3 id="write-datasetioto_zarr"><a class="toclink" href="#write-datasetioto_zarr">Write — <code>Dataset.io.to_zarr</code></a><a class="headerlink" href="#write-datasetioto_zarr" title="Permanent link">#</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_zarr</span><span class="p">(</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="s2">"out.zarr"</span><span class="p">,</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="o">*</span><span class="p">,</span>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8132,7 +8132,7 @@ Hold "Ctrl" to enable pan &amp; zoom
         MeshDataset
         DatasetCollection
         FeatureCollection
-        subgraph Engines["Dataset engines (ds.io · ds.spatial · ds.bands · ds.analysis · ds.cell · ds.vectorize · ds.cog)"]
+        subgraph Engines["ds.io · spatial · bands · analysis · cell · vector · cog · georef · terrain · glyph"]
         end
         subgraph Plotting["Plotting layer — _plot_helpers.render_array · mesh_render · NetCDFPlot · Selectors / CoordinateSpec / FacetSpec · basemap"]
         end
@@ -8176,25 +8176,25 @@ Hold "Ctrl" to enable pan &amp; zoom
     subgraph Dataset
         DS_props["&lt;b&gt;Properties&lt;/b&gt;&lt;br/&gt;raster · rows · columns&lt;br/&gt;geotransform · epsg · crs&lt;br/&gt;band_count · band_names&lt;br/&gt;no_data_value · dtype"]
         DS_create["&lt;b&gt;Create&lt;/b&gt;&lt;br/&gt;read_file&lt;br/&gt;from_array&lt;br/&gt;dataset_like"]
-        DS_spatial["&lt;b&gt;Spatial&lt;/b&gt;&lt;br/&gt;crop · to_crs · align&lt;br/&gt;resample · overlay"]
-        DS_data["&lt;b&gt;Data Access&lt;/b&gt;&lt;br/&gt;read_array · extract&lt;br/&gt;get_variables"]
+        DS_spatial["&lt;b&gt;Spatial&lt;/b&gt;&lt;br/&gt;crop · to_crs · align&lt;br/&gt;resample"]
+        DS_data["&lt;b&gt;Data Access&lt;/b&gt;&lt;br/&gt;read_array&lt;br/&gt;sample · extract"]
         DS_math["&lt;b&gt;Math&lt;/b&gt;&lt;br/&gt;apply · fill_domain · normalize"]
-        DS_convert["&lt;b&gt;Convert&lt;/b&gt;&lt;br/&gt;to_polygon&lt;br/&gt;to_geodataframe"]
+        DS_convert["&lt;b&gt;Convert&lt;/b&gt;&lt;br/&gt;to_polygons&lt;br/&gt;to_geodataframe"]
         DS_io["&lt;b&gt;I/O&lt;/b&gt;&lt;br/&gt;to_file · plot"]
     end
 
     subgraph DatasetCollection
         DC_props["&lt;b&gt;Properties&lt;/b&gt;&lt;br/&gt;base · time_length"]
-        DC_create["&lt;b&gt;Create&lt;/b&gt;&lt;br/&gt;read_multiple_files&lt;br/&gt;read_dataset"]
-        DC_data["&lt;b&gt;Data Access&lt;/b&gt;&lt;br/&gt;iloc · extract&lt;br/&gt;get_variables"]
+        DC_create["&lt;b&gt;Create&lt;/b&gt;&lt;br/&gt;from_files&lt;br/&gt;from_dataset"]
+        DC_data["&lt;b&gt;Data Access&lt;/b&gt;&lt;br/&gt;iloc · data&lt;br/&gt;values"]
         DC_io["&lt;b&gt;I/O&lt;/b&gt;&lt;br/&gt;to_file · plot"]
     end
 
     subgraph FeatureCollection
-        FC_props["&lt;b&gt;Properties&lt;/b&gt;&lt;br/&gt;feature · epsg · bounds"]
+        FC_props["&lt;b&gt;Properties&lt;/b&gt;&lt;br/&gt;epsg · schema&lt;br/&gt;total_bounds"]
         FC_create["&lt;b&gt;Create&lt;/b&gt;&lt;br/&gt;read_file&lt;br/&gt;from GeoDataFrame"]
-        FC_spatial["&lt;b&gt;Spatial&lt;/b&gt;&lt;br/&gt;xy · create_polygon&lt;br/&gt;create_point · concat"]
-        FC_convert["&lt;b&gt;Convert&lt;/b&gt;&lt;br/&gt;to_dataset"]
+        FC_spatial["&lt;b&gt;Spatial&lt;/b&gt;&lt;br/&gt;with_centroid · voronoi&lt;br/&gt;quadtree · concat"]
+        FC_convert["&lt;b&gt;Convert&lt;/b&gt;&lt;br/&gt;Dataset.from_features"]
         FC_io["&lt;b&gt;I/O&lt;/b&gt;&lt;br/&gt;to_file"]
     end
 

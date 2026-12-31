@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10195,7 +10195,8 @@ the only spelling.</p>
 <span class="normal"><a href="#__codelineno-0-2265">2265</a></span>
 <span class="normal"><a href="#__codelineno-0-2266">2266</a></span>
 <span class="normal"><a href="#__codelineno-0-2267">2267</a></span>
-<span class="normal"><a href="#__codelineno-0-2268">2268</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-273" name="__codelineno-0-273"></a><span class="k">class</span><span class="w"> </span><span class="nc">_Vector</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
+<span class="normal"><a href="#__codelineno-0-2268">2268</a></span>
+<span class="normal"><a href="#__codelineno-0-2269">2269</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-273" name="__codelineno-0-273"></a><span class="k">class</span><span class="w"> </span><span class="nc">_Vector</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
 <a id="__codelineno-0-274" name="__codelineno-0-274"></a><span class="w">    </span><span class="sd">"""Raster-to-vector operations on a Dataset.</span>
 <a id="__codelineno-0-275" name="__codelineno-0-275"></a>
 <a id="__codelineno-0-276" name="__codelineno-0-276"></a><span class="sd">    Owns vectorization, clustering, contouring and translate. Accessed as ``ds.vector``;</span>
@@ -11386,7 +11387,7 @@ the only spelling.</p>
 <a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>        <span class="c1"># (identical to band_count for a raster), so a validated index can never fall outside</span>
 <a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>        <span class="c1"># the extract frame.</span>
 <a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>        <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>            <span class="n">bands</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span><span class="p">),</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_geodataframe"</span>
+<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>            <span class="n">bands</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span><span class="p">),</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.vector.to_geodataframe"</span>
 <a id="__codelineno-0-1465" name="__codelineno-0-1465"></a>        <span class="p">)</span>
 <a id="__codelineno-0-1466" name="__codelineno-0-1466"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_values_geodataframe</span><span class="p">(</span>
 <a id="__codelineno-0-1467" name="__codelineno-0-1467"></a>            <span class="n">src_ds</span><span class="p">,</span> <span class="n">geom</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">tile</span><span class="p">,</span> <span class="n">tile_size</span><span class="p">,</span> <span class="n">crs</span><span class="p">,</span> <span class="n">selected</span>
@@ -11609,7 +11610,7 @@ the only spelling.</p>
 <a id="__codelineno-0-1684" name="__codelineno-0-1684"></a><span class="sd">                `.png` -&gt; PNG, `.jpg` -&gt; JPEG, `.nc` -&gt; netCDF, …), which is what makes the format</span>
 <a id="__codelineno-0-1685" name="__codelineno-0-1685"></a><span class="sd">                conversion listed above reachable. `gdal.Translate` writes by copy, so a</span>
 <a id="__codelineno-0-1686" name="__codelineno-0-1686"></a><span class="sd">                write-by-copy-only format such as PNG or JPEG is accepted here even though the</span>
-<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a><span class="sd">                `Create`-based constructors (`Dataset.from_array`, `Dataset.create_empty`) refuse it.</span>
+<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a><span class="sd">                `Create`-based constructors (`Dataset.from_array`, `Dataset.create`) refuse it.</span>
 <a id="__codelineno-0-1688" name="__codelineno-0-1688"></a><span class="sd">            **kwargs:</span>
 <a id="__codelineno-0-1689" name="__codelineno-0-1689"></a><span class="sd">                Options forwarded to :func:`gdal.TranslateOptions`:</span>
 <a id="__codelineno-0-1690" name="__codelineno-0-1690"></a><span class="sd">                unscale:</span>
@@ -11983,214 +11984,215 @@ the only spelling.</p>
 <a id="__codelineno-0-2058" name="__codelineno-0-2058"></a><span class="w">        </span><span class="sd">"""Group all the connected values between two bounds.</span>
 <a id="__codelineno-0-2059" name="__codelineno-0-2059"></a>
 <a id="__codelineno-0-2060" name="__codelineno-0-2060"></a><span class="sd">        This is connected-component **region grouping** — a flood-fill of the cells whose value falls</span>
-<a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">        within ``[lower_bound, upper_bound]`` — **not** unsupervised pixel k-means: there are no</span>
-<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">        ``n_clusters`` / ``bands`` / ``seed`` parameters, and the output is a label raster of the</span>
+<a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">        within `[lower_bound, upper_bound]` — **not** unsupervised pixel k-means: there are no</span>
+<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">        `n_clusters` / `bands` / `seed` parameters, and the output is a label raster of the</span>
 <a id="__codelineno-0-2063" name="__codelineno-0-2063"></a><span class="sd">        contiguous regions, not cluster centroids. For pixel-wise k-means classification, run</span>
-<a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">        ``sklearn.cluster.KMeans`` over :meth:`read_array` and wrap the labels with :meth:`dataset_like`.</span>
-<a id="__codelineno-0-2065" name="__codelineno-0-2065"></a>
-<a id="__codelineno-0-2066" name="__codelineno-0-2066"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">            lower_bound (Number):</span>
-<a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">                Lower bound of the cluster.</span>
-<a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">            upper_bound (Number):</span>
-<a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">                Upper bound of the cluster.</span>
-<a id="__codelineno-0-2071" name="__codelineno-0-2071"></a>
-<a id="__codelineno-0-2072" name="__codelineno-0-2072"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">            tuple[np.ndarray, int, list, list]:</span>
-<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">                - cluster (np.ndarray):</span>
-<a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">                    Array with integers representing the cluster number per cell.</span>
-<a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">                - count (int):</span>
-<a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">                    Number of clusters in the array.</span>
-<a id="__codelineno-0-2078" name="__codelineno-0-2078"></a><span class="sd">                - position (list[list[int, int]]):</span>
-<a id="__codelineno-0-2079" name="__codelineno-0-2079"></a><span class="sd">                    List of [row, col] indices for the position of each value.</span>
-<a id="__codelineno-0-2080" name="__codelineno-0-2080"></a><span class="sd">                - values (list[Number]):</span>
-<a id="__codelineno-0-2081" name="__codelineno-0-2081"></a><span class="sd">                    Values stored in each cell in the cluster.</span>
-<a id="__codelineno-0-2082" name="__codelineno-0-2082"></a>
-<a id="__codelineno-0-2083" name="__codelineno-0-2083"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">            - First, we will create a dataset with 10 rows and 10 columns.</span>
-<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a>
-<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">              &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">              &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">              &gt;&gt;&gt; np.random.seed(10)</span>
-<a id="__codelineno-0-2090" name="__codelineno-0-2090"></a><span class="sd">              &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(5, 5))</span>
-<a id="__codelineno-0-2091" name="__codelineno-0-2091"></a><span class="sd">              &gt;&gt;&gt; print(arr) # doctest: +SKIP</span>
-<a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">              [[2 3 3 2 3]</span>
-<a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">               [3 4 1 1 1]</span>
-<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">               [1 3 3 2 2]</span>
-<a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">               [4 1 1 3 2]</span>
-<a id="__codelineno-0-2096" name="__codelineno-0-2096"></a><span class="sd">               [2 4 2 3 2]]</span>
-<a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">              &gt;&gt;&gt; top_left_corner = (0, 0)</span>
-<a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">              &gt;&gt;&gt; cell_size = 0.05</span>
-<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">              &gt;&gt;&gt; dataset = Dataset.from_array(</span>
-<a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">              ...     arr,</span>
-<a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
-<a id="__codelineno-0-2102" name="__codelineno-0-2102"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2103" name="__codelineno-0-2103"></a><span class="sd">              &gt;&gt;&gt; from pyramids.plot import ColorScaling, CellValues  # doctest: +SKIP</span>
-<a id="__codelineno-0-2104" name="__codelineno-0-2104"></a><span class="sd">              &gt;&gt;&gt; dataset.plot(  # doctest: +SKIP</span>
-<a id="__codelineno-0-2105" name="__codelineno-0-2105"></a><span class="sd">              ...     color=ColorScaling.boundary(bounds=[1, 1.9, 4.1, 5]),</span>
-<a id="__codelineno-0-2106" name="__codelineno-0-2106"></a><span class="sd">              ...     cells=CellValues(show=True, size=12, background_threshold=5),</span>
-<a id="__codelineno-0-2107" name="__codelineno-0-2107"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2108" name="__codelineno-0-2108"></a>
-<a id="__codelineno-0-2109" name="__codelineno-0-2109"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2110" name="__codelineno-0-2110"></a><span class="sd">              ![cluster](./../../_images/dataset/cluster.png)</span>
-<a id="__codelineno-0-2111" name="__codelineno-0-2111"></a>
-<a id="__codelineno-0-2112" name="__codelineno-0-2112"></a><span class="sd">            - Now let's cluster the values in the dataset that are between 2 and 4.</span>
-<a id="__codelineno-0-2113" name="__codelineno-0-2113"></a>
-<a id="__codelineno-0-2114" name="__codelineno-0-2114"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2115" name="__codelineno-0-2115"></a><span class="sd">              &gt;&gt;&gt; lower_value = 2</span>
-<a id="__codelineno-0-2116" name="__codelineno-0-2116"></a><span class="sd">              &gt;&gt;&gt; upper_value = 4</span>
-<a id="__codelineno-0-2117" name="__codelineno-0-2117"></a><span class="sd">              &gt;&gt;&gt; cluster_array, count, position, values = dataset.vector.cluster(lower_value, upper_value)</span>
-<a id="__codelineno-0-2118" name="__codelineno-0-2118"></a>
-<a id="__codelineno-0-2119" name="__codelineno-0-2119"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2120" name="__codelineno-0-2120"></a><span class="sd">            - The first returned output is a binary array with 1 indicating that the cell value is inside the</span>
-<a id="__codelineno-0-2121" name="__codelineno-0-2121"></a><span class="sd">                cluster, and 0 is outside.</span>
-<a id="__codelineno-0-2122" name="__codelineno-0-2122"></a>
-<a id="__codelineno-0-2123" name="__codelineno-0-2123"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2124" name="__codelineno-0-2124"></a><span class="sd">              &gt;&gt;&gt; print(cluster_array)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2125" name="__codelineno-0-2125"></a><span class="sd">              [[1. 1. 1. 1. 1.]</span>
-<a id="__codelineno-0-2126" name="__codelineno-0-2126"></a><span class="sd">               [1. 1. 0. 0. 0.]</span>
-<a id="__codelineno-0-2127" name="__codelineno-0-2127"></a><span class="sd">               [0. 1. 1. 1. 1.]</span>
-<a id="__codelineno-0-2128" name="__codelineno-0-2128"></a><span class="sd">               [1. 0. 0. 1. 1.]</span>
-<a id="__codelineno-0-2129" name="__codelineno-0-2129"></a><span class="sd">               [1. 1. 1. 1. 1.]]</span>
-<a id="__codelineno-0-2130" name="__codelineno-0-2130"></a>
-<a id="__codelineno-0-2131" name="__codelineno-0-2131"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">            - The second returned value is the number of connected clusters.</span>
-<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a>
-<a id="__codelineno-0-2134" name="__codelineno-0-2134"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">              &gt;&gt;&gt; print(count) # doctest: +SKIP</span>
-<a id="__codelineno-0-2136" name="__codelineno-0-2136"></a><span class="sd">              2</span>
-<a id="__codelineno-0-2137" name="__codelineno-0-2137"></a>
-<a id="__codelineno-0-2138" name="__codelineno-0-2138"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2139" name="__codelineno-0-2139"></a><span class="sd">            - The third returned value is the indices of the cells that belong to the cluster.</span>
-<a id="__codelineno-0-2140" name="__codelineno-0-2140"></a>
-<a id="__codelineno-0-2141" name="__codelineno-0-2141"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2142" name="__codelineno-0-2142"></a><span class="sd">              &gt;&gt;&gt; print(position) # doctest: +SKIP</span>
-<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a><span class="sd">              [[1, 0], [2, 1], [2, 2], [3, 3], [4, 3], [4, 4], [3, 4], [2, 4], [2, 3], [4, 2], [4, 1], [3, 0], [4, 0], [1, 1], [0, 2], [0, 3], [0, 4], [0, 1], [0, 0]]</span>
-<a id="__codelineno-0-2144" name="__codelineno-0-2144"></a>
-<a id="__codelineno-0-2145" name="__codelineno-0-2145"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">            - The fourth returned value is a list of the values that are in the cluster (extracted from these cells).</span>
-<a id="__codelineno-0-2147" name="__codelineno-0-2147"></a>
-<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">              &gt;&gt;&gt; print(values) # doctest: +SKIP</span>
-<a id="__codelineno-0-2150" name="__codelineno-0-2150"></a><span class="sd">              [3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 4, 4, 2, 4, 3, 2, 3, 3, 2]</span>
-<a id="__codelineno-0-2151" name="__codelineno-0-2151"></a>
-<a id="__codelineno-0-2152" name="__codelineno-0-2152"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2153" name="__codelineno-0-2153"></a>
-<a id="__codelineno-0-2154" name="__codelineno-0-2154"></a><span class="sd">        """</span>
-<a id="__codelineno-0-2155" name="__codelineno-0-2155"></a>        <span class="c1"># `squeeze=True` collapses a single-band read to the 2-D `(rows, cols)` this</span>
-<a id="__codelineno-0-2156" name="__codelineno-0-2156"></a>        <span class="c1"># pixel-walk indexes, not the dimension-preserving default (#1241).</span>
-<a id="__codelineno-0-2157" name="__codelineno-0-2157"></a>        <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">squeeze</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-0-2158" name="__codelineno-0-2158"></a>        <span class="n">position</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2159" name="__codelineno-0-2159"></a>        <span class="n">values</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2160" name="__codelineno-0-2160"></a>        <span class="n">count</span> <span class="o">=</span> <span class="mi">1</span>
-<a id="__codelineno-0-2161" name="__codelineno-0-2161"></a>        <span class="n">cluster</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
-<a id="__codelineno-0-2162" name="__codelineno-0-2162"></a>
-<a id="__codelineno-0-2163" name="__codelineno-0-2163"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
-<a id="__codelineno-0-2164" name="__codelineno-0-2164"></a>            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
-<a id="__codelineno-0-2165" name="__codelineno-0-2165"></a>                <span class="k">if</span> <span class="n">lower_bound</span> <span class="o">&lt;=</span> <span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">upper_bound</span> <span class="ow">and</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-2166" name="__codelineno-0-2166"></a>                    <span class="bp">self</span><span class="o">.</span><span class="n">_group_neighbours</span><span class="p">(</span>
-<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a>                        <span class="n">data</span><span class="p">,</span>
-<a id="__codelineno-0-2168" name="__codelineno-0-2168"></a>                        <span class="n">i</span><span class="p">,</span>
-<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a>                        <span class="n">j</span><span class="p">,</span>
-<a id="__codelineno-0-2170" name="__codelineno-0-2170"></a>                        <span class="n">lower_bound</span><span class="p">,</span>
-<a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>                        <span class="n">upper_bound</span><span class="p">,</span>
-<a id="__codelineno-0-2172" name="__codelineno-0-2172"></a>                        <span class="n">position</span><span class="p">,</span>
-<a id="__codelineno-0-2173" name="__codelineno-0-2173"></a>                        <span class="n">values</span><span class="p">,</span>
-<a id="__codelineno-0-2174" name="__codelineno-0-2174"></a>                        <span class="n">count</span><span class="p">,</span>
-<a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>                        <span class="n">cluster</span><span class="p">,</span>
-<a id="__codelineno-0-2176" name="__codelineno-0-2176"></a>                    <span class="p">)</span>
-<a id="__codelineno-0-2177" name="__codelineno-0-2177"></a>                    <span class="k">if</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a>                        <span class="n">position</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
-<a id="__codelineno-0-2179" name="__codelineno-0-2179"></a>                        <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
-<a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>                        <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span>
-<a id="__codelineno-0-2181" name="__codelineno-0-2181"></a>                    <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
-<a id="__codelineno-0-2182" name="__codelineno-0-2182"></a>
-<a id="__codelineno-0-2183" name="__codelineno-0-2183"></a>        <span class="k">return</span> <span class="n">cluster</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">values</span>
-<a id="__codelineno-0-2184" name="__codelineno-0-2184"></a>
-<a id="__codelineno-0-2185" name="__codelineno-0-2185"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_polygons</span><span class="p">(</span>
-<a id="__codelineno-0-2186" name="__codelineno-0-2186"></a>        <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-2188" name="__codelineno-0-2188"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
-<a id="__codelineno-0-2189" name="__codelineno-0-2189"></a><span class="w">        </span><span class="sd">"""Polygonize a raster band — merge connected equal-valued cells into polygons.</span>
-<a id="__codelineno-0-2190" name="__codelineno-0-2190"></a>
-<a id="__codelineno-0-2191" name="__codelineno-0-2191"></a><span class="sd">        - Creates vector polygons for all connected regions of pixels in the raster sharing a common</span>
-<a id="__codelineno-0-2192" name="__codelineno-0-2192"></a><span class="sd">            pixel value (group neighboring cells with the same value into one polygon).</span>
-<a id="__codelineno-0-2193" name="__codelineno-0-2193"></a>
-<a id="__codelineno-0-2194" name="__codelineno-0-2194"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-2195" name="__codelineno-0-2195"></a><span class="sd">            band (int | List[int] | None):</span>
-<a id="__codelineno-0-2196" name="__codelineno-0-2196"></a><span class="sd">                Band index 0, 1, 2, 3, ...</span>
-<a id="__codelineno-0-2197" name="__codelineno-0-2197"></a>
-<a id="__codelineno-0-2198" name="__codelineno-0-2198"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-2199" name="__codelineno-0-2199"></a><span class="sd">            GeoDataFrame:</span>
-<a id="__codelineno-0-2200" name="__codelineno-0-2200"></a><span class="sd">                GeodataFrame containing polygon geomtries for all connected regions.</span>
-<a id="__codelineno-0-2201" name="__codelineno-0-2201"></a>
-<a id="__codelineno-0-2202" name="__codelineno-0-2202"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-2203" name="__codelineno-0-2203"></a><span class="sd">            - First, we will create a 10*10 dataset full of random integer between 1, and 5.</span>
-<a id="__codelineno-0-2204" name="__codelineno-0-2204"></a>
-<a id="__codelineno-0-2205" name="__codelineno-0-2205"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2206" name="__codelineno-0-2206"></a><span class="sd">              &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2207" name="__codelineno-0-2207"></a><span class="sd">              &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-2208" name="__codelineno-0-2208"></a><span class="sd">              &gt;&gt;&gt; np.random.seed(200)</span>
-<a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="sd">              &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(10, 10))</span>
-<a id="__codelineno-0-2210" name="__codelineno-0-2210"></a><span class="sd">              &gt;&gt;&gt; print(arr)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">              [[3 2 1 1 3 4 1 4 2 3]</span>
-<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">               [4 2 2 4 3 3 1 2 4 4]</span>
-<a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">               [4 2 4 2 3 4 2 1 4 3]</span>
-<a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">               [3 2 1 4 3 3 4 1 1 4]</span>
-<a id="__codelineno-0-2215" name="__codelineno-0-2215"></a><span class="sd">               [1 2 4 2 2 1 3 2 3 1]</span>
-<a id="__codelineno-0-2216" name="__codelineno-0-2216"></a><span class="sd">               [1 4 4 4 1 1 4 2 1 1]</span>
-<a id="__codelineno-0-2217" name="__codelineno-0-2217"></a><span class="sd">               [1 3 2 3 3 4 1 3 1 3]</span>
-<a id="__codelineno-0-2218" name="__codelineno-0-2218"></a><span class="sd">               [4 1 3 3 3 4 1 4 1 1]</span>
-<a id="__codelineno-0-2219" name="__codelineno-0-2219"></a><span class="sd">               [2 1 3 3 4 2 2 1 3 4]</span>
-<a id="__codelineno-0-2220" name="__codelineno-0-2220"></a><span class="sd">               [2 3 2 2 4 2 1 3 2 2]]</span>
-<a id="__codelineno-0-2221" name="__codelineno-0-2221"></a><span class="sd">              &gt;&gt;&gt; top_left_corner = (0, 0)</span>
-<a id="__codelineno-0-2222" name="__codelineno-0-2222"></a><span class="sd">              &gt;&gt;&gt; cell_size = 0.05</span>
-<a id="__codelineno-0-2223" name="__codelineno-0-2223"></a><span class="sd">              &gt;&gt;&gt; dataset = Dataset.from_array(</span>
-<a id="__codelineno-0-2224" name="__codelineno-0-2224"></a><span class="sd">              ...     arr,</span>
-<a id="__codelineno-0-2225" name="__codelineno-0-2225"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
-<a id="__codelineno-0-2226" name="__codelineno-0-2226"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2227" name="__codelineno-0-2227"></a>
-<a id="__codelineno-0-2228" name="__codelineno-0-2228"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2229" name="__codelineno-0-2229"></a>
-<a id="__codelineno-0-2230" name="__codelineno-0-2230"></a><span class="sd">            - Now, let's cluster the connected equal cells into polygons.</span>
-<a id="__codelineno-0-2231" name="__codelineno-0-2231"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2232" name="__codelineno-0-2232"></a><span class="sd">              &gt;&gt;&gt; gdf = dataset.vector.to_polygons()</span>
-<a id="__codelineno-0-2233" name="__codelineno-0-2233"></a><span class="sd">              &gt;&gt;&gt; print(gdf)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2234" name="__codelineno-0-2234"></a><span class="sd">                  Band_1                                           geometry</span>
-<a id="__codelineno-0-2235" name="__codelineno-0-2235"></a><span class="sd">              0        3  POLYGON ((0 0, 0 -0.05, 0.05 -0.05, 0.05 0, 0 0))</span>
-<a id="__codelineno-0-2236" name="__codelineno-0-2236"></a><span class="sd">              1        1  POLYGON ((0.1 0, 0.1 -0.05, 0.2 -0.05, 0.2 0, ...</span>
-<a id="__codelineno-0-2237" name="__codelineno-0-2237"></a><span class="sd">              2        4  POLYGON ((0.25 0, 0.25 -0.05, 0.3 -0.05, 0.3 0...</span>
-<a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="sd">              3        4  POLYGON ((0.35 0, 0.35 -0.05, 0.4 -0.05, 0.4 0...</span>
-<a id="__codelineno-0-2239" name="__codelineno-0-2239"></a><span class="sd">              4        2  POLYGON ((0.4 0, 0.4 -0.05, 0.45 -0.05, 0.45 0...</span>
-<a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">              5        3  POLYGON ((0.45 0, 0.45 -0.05, 0.5 -0.05, 0.5 0...</span>
-<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">              6        1  POLYGON ((0.3 0, 0.3 -0.1, 0.35 -0.1, 0.35 0, ...</span>
-<a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">              7        4  POLYGON ((0.15 -0.05, 0.15 -0.1, 0.2 -0.1, 0.2...</span>
-<a id="__codelineno-0-2243" name="__codelineno-0-2243"></a><span class="sd">              8        2  POLYGON ((0.35 -0.05, 0.35 -0.1, 0.4 -0.1, 0.4...</span>
-<a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">              9        4  POLYGON ((0 -0.05, 0 -0.15, 0.05 -0.15, 0.05 -...</span>
-<a id="__codelineno-0-2245" name="__codelineno-0-2245"></a><span class="sd">              10       4  POLYGON ((0.4 -0.05, 0.4 -0.15, 0.45 -0.15, 0....</span>
-<a id="__codelineno-0-2246" name="__codelineno-0-2246"></a><span class="sd">              11       4  POLYGON ((0.1 -0.1, 0.1 -0.15, 0.15 -0.15, 0.1...</span>
-<a id="__codelineno-0-2247" name="__codelineno-0-2247"></a>
-<a id="__codelineno-0-2248" name="__codelineno-0-2248"></a><span class="sd">              ```</span>
-<a id="__codelineno-0-2249" name="__codelineno-0-2249"></a>
-<a id="__codelineno-0-2250" name="__codelineno-0-2250"></a><span class="sd">        """</span>
-<a id="__codelineno-0-2251" name="__codelineno-0-2251"></a>        <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-2252" name="__codelineno-0-2252"></a>            <span class="n">band</span> <span class="o">=</span> <span class="mi">0</span>
-<a id="__codelineno-0-2253" name="__codelineno-0-2253"></a>
-<a id="__codelineno-0-2254" name="__codelineno-0-2254"></a>        <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
-<a id="__codelineno-0-2255" name="__codelineno-0-2255"></a>
-<a id="__codelineno-0-2256" name="__codelineno-0-2256"></a>        <span class="k">def</span><span class="w"> </span><span class="nf">_band_name</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-2257" name="__codelineno-0-2257"></a>            <span class="c1"># band_names can be empty (e.g. a mask dataset built internally by footprint); fall back.</span>
-<a id="__codelineno-0-2258" name="__codelineno-0-2258"></a>            <span class="k">return</span> <span class="n">names</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">index</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-2259" name="__codelineno-0-2259"></a>
-<a id="__codelineno-0-2260" name="__codelineno-0-2260"></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
-<a id="__codelineno-0-2261" name="__codelineno-0-2261"></a>            <span class="n">gdf</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">band</span><span class="p">))</span>
-<a id="__codelineno-0-2262" name="__codelineno-0-2262"></a>        <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-2263" name="__codelineno-0-2263"></a>            <span class="n">gdfs</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2264" name="__codelineno-0-2264"></a>            <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">band</span><span class="p">:</span>
-<a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>                <span class="n">gdfs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">b</span><span class="p">)))</span>
-<a id="__codelineno-0-2266" name="__codelineno-0-2266"></a>            <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-<a id="__codelineno-0-2267" name="__codelineno-0-2267"></a>
-<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a>        <span class="k">return</span> <span class="n">gdf</span>
+<a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">        `sklearn.cluster.KMeans` over :meth:`Dataset.io.read_array` and wrap the labels with</span>
+<a id="__codelineno-0-2065" name="__codelineno-0-2065"></a><span class="sd">        :meth:`Dataset.dataset_like`.</span>
+<a id="__codelineno-0-2066" name="__codelineno-0-2066"></a>
+<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">            lower_bound (Number):</span>
+<a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">                Lower bound of the cluster.</span>
+<a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">            upper_bound (Number):</span>
+<a id="__codelineno-0-2071" name="__codelineno-0-2071"></a><span class="sd">                Upper bound of the cluster.</span>
+<a id="__codelineno-0-2072" name="__codelineno-0-2072"></a>
+<a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">            tuple[np.ndarray, int, list, list]:</span>
+<a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">                - cluster (np.ndarray):</span>
+<a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">                    Array with integers representing the cluster number per cell.</span>
+<a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">                - count (int):</span>
+<a id="__codelineno-0-2078" name="__codelineno-0-2078"></a><span class="sd">                    Number of clusters in the array.</span>
+<a id="__codelineno-0-2079" name="__codelineno-0-2079"></a><span class="sd">                - position (list[list[int, int]]):</span>
+<a id="__codelineno-0-2080" name="__codelineno-0-2080"></a><span class="sd">                    List of [row, col] indices for the position of each value.</span>
+<a id="__codelineno-0-2081" name="__codelineno-0-2081"></a><span class="sd">                - values (list[Number]):</span>
+<a id="__codelineno-0-2082" name="__codelineno-0-2082"></a><span class="sd">                    Values stored in each cell in the cluster.</span>
+<a id="__codelineno-0-2083" name="__codelineno-0-2083"></a>
+<a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">            - First, we will create a dataset with 10 rows and 10 columns.</span>
+<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a>
+<a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">              &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">              &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-2090" name="__codelineno-0-2090"></a><span class="sd">              &gt;&gt;&gt; np.random.seed(10)</span>
+<a id="__codelineno-0-2091" name="__codelineno-0-2091"></a><span class="sd">              &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(5, 5))</span>
+<a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">              &gt;&gt;&gt; print(arr) # doctest: +SKIP</span>
+<a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">              [[2 3 3 2 3]</span>
+<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">               [3 4 1 1 1]</span>
+<a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">               [1 3 3 2 2]</span>
+<a id="__codelineno-0-2096" name="__codelineno-0-2096"></a><span class="sd">               [4 1 1 3 2]</span>
+<a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">               [2 4 2 3 2]]</span>
+<a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">              &gt;&gt;&gt; top_left_corner = (0, 0)</span>
+<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">              &gt;&gt;&gt; cell_size = 0.05</span>
+<a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">              &gt;&gt;&gt; dataset = Dataset.from_array(</span>
+<a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">              ...     arr,</span>
+<a id="__codelineno-0-2102" name="__codelineno-0-2102"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
+<a id="__codelineno-0-2103" name="__codelineno-0-2103"></a><span class="sd">              ... )</span>
+<a id="__codelineno-0-2104" name="__codelineno-0-2104"></a><span class="sd">              &gt;&gt;&gt; from pyramids.plot import ColorScaling, CellValues  # doctest: +SKIP</span>
+<a id="__codelineno-0-2105" name="__codelineno-0-2105"></a><span class="sd">              &gt;&gt;&gt; dataset.plot(  # doctest: +SKIP</span>
+<a id="__codelineno-0-2106" name="__codelineno-0-2106"></a><span class="sd">              ...     color=ColorScaling.boundary(bounds=[1, 1.9, 4.1, 5]),</span>
+<a id="__codelineno-0-2107" name="__codelineno-0-2107"></a><span class="sd">              ...     cells=CellValues(show=True, size=12, background_threshold=5),</span>
+<a id="__codelineno-0-2108" name="__codelineno-0-2108"></a><span class="sd">              ... )</span>
+<a id="__codelineno-0-2109" name="__codelineno-0-2109"></a>
+<a id="__codelineno-0-2110" name="__codelineno-0-2110"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2111" name="__codelineno-0-2111"></a><span class="sd">              ![cluster](./../../_images/dataset/cluster.png)</span>
+<a id="__codelineno-0-2112" name="__codelineno-0-2112"></a>
+<a id="__codelineno-0-2113" name="__codelineno-0-2113"></a><span class="sd">            - Now let's cluster the values in the dataset that are between 2 and 4.</span>
+<a id="__codelineno-0-2114" name="__codelineno-0-2114"></a>
+<a id="__codelineno-0-2115" name="__codelineno-0-2115"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2116" name="__codelineno-0-2116"></a><span class="sd">              &gt;&gt;&gt; lower_value = 2</span>
+<a id="__codelineno-0-2117" name="__codelineno-0-2117"></a><span class="sd">              &gt;&gt;&gt; upper_value = 4</span>
+<a id="__codelineno-0-2118" name="__codelineno-0-2118"></a><span class="sd">              &gt;&gt;&gt; cluster_array, count, position, values = dataset.vector.cluster(lower_value, upper_value)</span>
+<a id="__codelineno-0-2119" name="__codelineno-0-2119"></a>
+<a id="__codelineno-0-2120" name="__codelineno-0-2120"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2121" name="__codelineno-0-2121"></a><span class="sd">            - The first returned output is a binary array with 1 indicating that the cell value is inside the</span>
+<a id="__codelineno-0-2122" name="__codelineno-0-2122"></a><span class="sd">                cluster, and 0 is outside.</span>
+<a id="__codelineno-0-2123" name="__codelineno-0-2123"></a>
+<a id="__codelineno-0-2124" name="__codelineno-0-2124"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2125" name="__codelineno-0-2125"></a><span class="sd">              &gt;&gt;&gt; print(cluster_array)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2126" name="__codelineno-0-2126"></a><span class="sd">              [[1. 1. 1. 1. 1.]</span>
+<a id="__codelineno-0-2127" name="__codelineno-0-2127"></a><span class="sd">               [1. 1. 0. 0. 0.]</span>
+<a id="__codelineno-0-2128" name="__codelineno-0-2128"></a><span class="sd">               [0. 1. 1. 1. 1.]</span>
+<a id="__codelineno-0-2129" name="__codelineno-0-2129"></a><span class="sd">               [1. 0. 0. 1. 1.]</span>
+<a id="__codelineno-0-2130" name="__codelineno-0-2130"></a><span class="sd">               [1. 1. 1. 1. 1.]]</span>
+<a id="__codelineno-0-2131" name="__codelineno-0-2131"></a>
+<a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">            - The second returned value is the number of connected clusters.</span>
+<a id="__codelineno-0-2134" name="__codelineno-0-2134"></a>
+<a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2136" name="__codelineno-0-2136"></a><span class="sd">              &gt;&gt;&gt; print(count) # doctest: +SKIP</span>
+<a id="__codelineno-0-2137" name="__codelineno-0-2137"></a><span class="sd">              2</span>
+<a id="__codelineno-0-2138" name="__codelineno-0-2138"></a>
+<a id="__codelineno-0-2139" name="__codelineno-0-2139"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2140" name="__codelineno-0-2140"></a><span class="sd">            - The third returned value is the indices of the cells that belong to the cluster.</span>
+<a id="__codelineno-0-2141" name="__codelineno-0-2141"></a>
+<a id="__codelineno-0-2142" name="__codelineno-0-2142"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a><span class="sd">              &gt;&gt;&gt; print(position) # doctest: +SKIP</span>
+<a id="__codelineno-0-2144" name="__codelineno-0-2144"></a><span class="sd">              [[1, 0], [2, 1], [2, 2], [3, 3], [4, 3], [4, 4], [3, 4], [2, 4], [2, 3], [4, 2], [4, 1], [3, 0], [4, 0], [1, 1], [0, 2], [0, 3], [0, 4], [0, 1], [0, 0]]</span>
+<a id="__codelineno-0-2145" name="__codelineno-0-2145"></a>
+<a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2147" name="__codelineno-0-2147"></a><span class="sd">            - The fourth returned value is a list of the values that are in the cluster (extracted from these cells).</span>
+<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a>
+<a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2150" name="__codelineno-0-2150"></a><span class="sd">              &gt;&gt;&gt; print(values) # doctest: +SKIP</span>
+<a id="__codelineno-0-2151" name="__codelineno-0-2151"></a><span class="sd">              [3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 4, 4, 2, 4, 3, 2, 3, 3, 2]</span>
+<a id="__codelineno-0-2152" name="__codelineno-0-2152"></a>
+<a id="__codelineno-0-2153" name="__codelineno-0-2153"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2154" name="__codelineno-0-2154"></a>
+<a id="__codelineno-0-2155" name="__codelineno-0-2155"></a><span class="sd">        """</span>
+<a id="__codelineno-0-2156" name="__codelineno-0-2156"></a>        <span class="c1"># `squeeze=True` collapses a single-band read to the 2-D `(rows, cols)` this</span>
+<a id="__codelineno-0-2157" name="__codelineno-0-2157"></a>        <span class="c1"># pixel-walk indexes, not the dimension-preserving default (#1241).</span>
+<a id="__codelineno-0-2158" name="__codelineno-0-2158"></a>        <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">squeeze</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-2159" name="__codelineno-0-2159"></a>        <span class="n">position</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2160" name="__codelineno-0-2160"></a>        <span class="n">values</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2161" name="__codelineno-0-2161"></a>        <span class="n">count</span> <span class="o">=</span> <span class="mi">1</span>
+<a id="__codelineno-0-2162" name="__codelineno-0-2162"></a>        <span class="n">cluster</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+<a id="__codelineno-0-2163" name="__codelineno-0-2163"></a>
+<a id="__codelineno-0-2164" name="__codelineno-0-2164"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
+<a id="__codelineno-0-2165" name="__codelineno-0-2165"></a>            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+<a id="__codelineno-0-2166" name="__codelineno-0-2166"></a>                <span class="k">if</span> <span class="n">lower_bound</span> <span class="o">&lt;=</span> <span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">upper_bound</span> <span class="ow">and</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a>                    <span class="bp">self</span><span class="o">.</span><span class="n">_group_neighbours</span><span class="p">(</span>
+<a id="__codelineno-0-2168" name="__codelineno-0-2168"></a>                        <span class="n">data</span><span class="p">,</span>
+<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a>                        <span class="n">i</span><span class="p">,</span>
+<a id="__codelineno-0-2170" name="__codelineno-0-2170"></a>                        <span class="n">j</span><span class="p">,</span>
+<a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>                        <span class="n">lower_bound</span><span class="p">,</span>
+<a id="__codelineno-0-2172" name="__codelineno-0-2172"></a>                        <span class="n">upper_bound</span><span class="p">,</span>
+<a id="__codelineno-0-2173" name="__codelineno-0-2173"></a>                        <span class="n">position</span><span class="p">,</span>
+<a id="__codelineno-0-2174" name="__codelineno-0-2174"></a>                        <span class="n">values</span><span class="p">,</span>
+<a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>                        <span class="n">count</span><span class="p">,</span>
+<a id="__codelineno-0-2176" name="__codelineno-0-2176"></a>                        <span class="n">cluster</span><span class="p">,</span>
+<a id="__codelineno-0-2177" name="__codelineno-0-2177"></a>                    <span class="p">)</span>
+<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a>                    <span class="k">if</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+<a id="__codelineno-0-2179" name="__codelineno-0-2179"></a>                        <span class="n">position</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
+<a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>                        <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
+<a id="__codelineno-0-2181" name="__codelineno-0-2181"></a>                        <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span>
+<a id="__codelineno-0-2182" name="__codelineno-0-2182"></a>                    <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+<a id="__codelineno-0-2183" name="__codelineno-0-2183"></a>
+<a id="__codelineno-0-2184" name="__codelineno-0-2184"></a>        <span class="k">return</span> <span class="n">cluster</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">values</span>
+<a id="__codelineno-0-2185" name="__codelineno-0-2185"></a>
+<a id="__codelineno-0-2186" name="__codelineno-0-2186"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_polygons</span><span class="p">(</span>
+<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-2188" name="__codelineno-0-2188"></a>        <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-2189" name="__codelineno-0-2189"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
+<a id="__codelineno-0-2190" name="__codelineno-0-2190"></a><span class="w">        </span><span class="sd">"""Polygonize a raster band — merge connected equal-valued cells into polygons.</span>
+<a id="__codelineno-0-2191" name="__codelineno-0-2191"></a>
+<a id="__codelineno-0-2192" name="__codelineno-0-2192"></a><span class="sd">        - Creates vector polygons for all connected regions of pixels in the raster sharing a common</span>
+<a id="__codelineno-0-2193" name="__codelineno-0-2193"></a><span class="sd">            pixel value (group neighboring cells with the same value into one polygon).</span>
+<a id="__codelineno-0-2194" name="__codelineno-0-2194"></a>
+<a id="__codelineno-0-2195" name="__codelineno-0-2195"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-2196" name="__codelineno-0-2196"></a><span class="sd">            band (int | List[int] | None):</span>
+<a id="__codelineno-0-2197" name="__codelineno-0-2197"></a><span class="sd">                Band index 0, 1, 2, 3, ...</span>
+<a id="__codelineno-0-2198" name="__codelineno-0-2198"></a>
+<a id="__codelineno-0-2199" name="__codelineno-0-2199"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-2200" name="__codelineno-0-2200"></a><span class="sd">            GeoDataFrame:</span>
+<a id="__codelineno-0-2201" name="__codelineno-0-2201"></a><span class="sd">                GeodataFrame containing polygon geomtries for all connected regions.</span>
+<a id="__codelineno-0-2202" name="__codelineno-0-2202"></a>
+<a id="__codelineno-0-2203" name="__codelineno-0-2203"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-2204" name="__codelineno-0-2204"></a><span class="sd">            - First, we will create a 10*10 dataset full of random integer between 1, and 5.</span>
+<a id="__codelineno-0-2205" name="__codelineno-0-2205"></a>
+<a id="__codelineno-0-2206" name="__codelineno-0-2206"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2207" name="__codelineno-0-2207"></a><span class="sd">              &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-2208" name="__codelineno-0-2208"></a><span class="sd">              &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="sd">              &gt;&gt;&gt; np.random.seed(200)</span>
+<a id="__codelineno-0-2210" name="__codelineno-0-2210"></a><span class="sd">              &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(10, 10))</span>
+<a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">              &gt;&gt;&gt; print(arr)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">              [[3 2 1 1 3 4 1 4 2 3]</span>
+<a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">               [4 2 2 4 3 3 1 2 4 4]</span>
+<a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">               [4 2 4 2 3 4 2 1 4 3]</span>
+<a id="__codelineno-0-2215" name="__codelineno-0-2215"></a><span class="sd">               [3 2 1 4 3 3 4 1 1 4]</span>
+<a id="__codelineno-0-2216" name="__codelineno-0-2216"></a><span class="sd">               [1 2 4 2 2 1 3 2 3 1]</span>
+<a id="__codelineno-0-2217" name="__codelineno-0-2217"></a><span class="sd">               [1 4 4 4 1 1 4 2 1 1]</span>
+<a id="__codelineno-0-2218" name="__codelineno-0-2218"></a><span class="sd">               [1 3 2 3 3 4 1 3 1 3]</span>
+<a id="__codelineno-0-2219" name="__codelineno-0-2219"></a><span class="sd">               [4 1 3 3 3 4 1 4 1 1]</span>
+<a id="__codelineno-0-2220" name="__codelineno-0-2220"></a><span class="sd">               [2 1 3 3 4 2 2 1 3 4]</span>
+<a id="__codelineno-0-2221" name="__codelineno-0-2221"></a><span class="sd">               [2 3 2 2 4 2 1 3 2 2]]</span>
+<a id="__codelineno-0-2222" name="__codelineno-0-2222"></a><span class="sd">              &gt;&gt;&gt; top_left_corner = (0, 0)</span>
+<a id="__codelineno-0-2223" name="__codelineno-0-2223"></a><span class="sd">              &gt;&gt;&gt; cell_size = 0.05</span>
+<a id="__codelineno-0-2224" name="__codelineno-0-2224"></a><span class="sd">              &gt;&gt;&gt; dataset = Dataset.from_array(</span>
+<a id="__codelineno-0-2225" name="__codelineno-0-2225"></a><span class="sd">              ...     arr,</span>
+<a id="__codelineno-0-2226" name="__codelineno-0-2226"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
+<a id="__codelineno-0-2227" name="__codelineno-0-2227"></a><span class="sd">              ... )</span>
+<a id="__codelineno-0-2228" name="__codelineno-0-2228"></a>
+<a id="__codelineno-0-2229" name="__codelineno-0-2229"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2230" name="__codelineno-0-2230"></a>
+<a id="__codelineno-0-2231" name="__codelineno-0-2231"></a><span class="sd">            - Now, let's cluster the connected equal cells into polygons.</span>
+<a id="__codelineno-0-2232" name="__codelineno-0-2232"></a><span class="sd">              ```python</span>
+<a id="__codelineno-0-2233" name="__codelineno-0-2233"></a><span class="sd">              &gt;&gt;&gt; gdf = dataset.vector.to_polygons()</span>
+<a id="__codelineno-0-2234" name="__codelineno-0-2234"></a><span class="sd">              &gt;&gt;&gt; print(gdf)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2235" name="__codelineno-0-2235"></a><span class="sd">                  Band_1                                           geometry</span>
+<a id="__codelineno-0-2236" name="__codelineno-0-2236"></a><span class="sd">              0        3  POLYGON ((0 0, 0 -0.05, 0.05 -0.05, 0.05 0, 0 0))</span>
+<a id="__codelineno-0-2237" name="__codelineno-0-2237"></a><span class="sd">              1        1  POLYGON ((0.1 0, 0.1 -0.05, 0.2 -0.05, 0.2 0, ...</span>
+<a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="sd">              2        4  POLYGON ((0.25 0, 0.25 -0.05, 0.3 -0.05, 0.3 0...</span>
+<a id="__codelineno-0-2239" name="__codelineno-0-2239"></a><span class="sd">              3        4  POLYGON ((0.35 0, 0.35 -0.05, 0.4 -0.05, 0.4 0...</span>
+<a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">              4        2  POLYGON ((0.4 0, 0.4 -0.05, 0.45 -0.05, 0.45 0...</span>
+<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">              5        3  POLYGON ((0.45 0, 0.45 -0.05, 0.5 -0.05, 0.5 0...</span>
+<a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">              6        1  POLYGON ((0.3 0, 0.3 -0.1, 0.35 -0.1, 0.35 0, ...</span>
+<a id="__codelineno-0-2243" name="__codelineno-0-2243"></a><span class="sd">              7        4  POLYGON ((0.15 -0.05, 0.15 -0.1, 0.2 -0.1, 0.2...</span>
+<a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">              8        2  POLYGON ((0.35 -0.05, 0.35 -0.1, 0.4 -0.1, 0.4...</span>
+<a id="__codelineno-0-2245" name="__codelineno-0-2245"></a><span class="sd">              9        4  POLYGON ((0 -0.05, 0 -0.15, 0.05 -0.15, 0.05 -...</span>
+<a id="__codelineno-0-2246" name="__codelineno-0-2246"></a><span class="sd">              10       4  POLYGON ((0.4 -0.05, 0.4 -0.15, 0.45 -0.15, 0....</span>
+<a id="__codelineno-0-2247" name="__codelineno-0-2247"></a><span class="sd">              11       4  POLYGON ((0.1 -0.1, 0.1 -0.15, 0.15 -0.15, 0.1...</span>
+<a id="__codelineno-0-2248" name="__codelineno-0-2248"></a>
+<a id="__codelineno-0-2249" name="__codelineno-0-2249"></a><span class="sd">              ```</span>
+<a id="__codelineno-0-2250" name="__codelineno-0-2250"></a>
+<a id="__codelineno-0-2251" name="__codelineno-0-2251"></a><span class="sd">        """</span>
+<a id="__codelineno-0-2252" name="__codelineno-0-2252"></a>        <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-2253" name="__codelineno-0-2253"></a>            <span class="n">band</span> <span class="o">=</span> <span class="mi">0</span>
+<a id="__codelineno-0-2254" name="__codelineno-0-2254"></a>
+<a id="__codelineno-0-2255" name="__codelineno-0-2255"></a>        <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
+<a id="__codelineno-0-2256" name="__codelineno-0-2256"></a>
+<a id="__codelineno-0-2257" name="__codelineno-0-2257"></a>        <span class="k">def</span><span class="w"> </span><span class="nf">_band_name</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="__codelineno-0-2258" name="__codelineno-0-2258"></a>            <span class="c1"># band_names can be empty (e.g. a mask dataset built internally by footprint); fall back.</span>
+<a id="__codelineno-0-2259" name="__codelineno-0-2259"></a>            <span class="k">return</span> <span class="n">names</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">index</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-2260" name="__codelineno-0-2260"></a>
+<a id="__codelineno-0-2261" name="__codelineno-0-2261"></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
+<a id="__codelineno-0-2262" name="__codelineno-0-2262"></a>            <span class="n">gdf</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">band</span><span class="p">))</span>
+<a id="__codelineno-0-2263" name="__codelineno-0-2263"></a>        <span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-0-2264" name="__codelineno-0-2264"></a>            <span class="n">gdfs</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>            <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">band</span><span class="p">:</span>
+<a id="__codelineno-0-2266" name="__codelineno-0-2266"></a>                <span class="n">gdfs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">b</span><span class="p">)))</span>
+<a id="__codelineno-0-2267" name="__codelineno-0-2267"></a>            <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a>
+<a id="__codelineno-0-2269" name="__codelineno-0-2269"></a>        <span class="k">return</span> <span class="n">gdf</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -15030,7 +15032,7 @@ is empty, out of range, or duplicated.</p>
 <a id="__codelineno-0-1461" name="__codelineno-0-1461"></a>    <span class="c1"># (identical to band_count for a raster), so a validated index can never fall outside</span>
 <a id="__codelineno-0-1462" name="__codelineno-0-1462"></a>    <span class="c1"># the extract frame.</span>
 <a id="__codelineno-0-1463" name="__codelineno-0-1463"></a>    <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>        <span class="n">bands</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span><span class="p">),</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_geodataframe"</span>
+<a id="__codelineno-0-1464" name="__codelineno-0-1464"></a>        <span class="n">bands</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span><span class="p">),</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.vector.to_geodataframe"</span>
 <a id="__codelineno-0-1465" name="__codelineno-0-1465"></a>    <span class="p">)</span>
 <a id="__codelineno-0-1466" name="__codelineno-0-1466"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_values_geodataframe</span><span class="p">(</span>
 <a id="__codelineno-0-1467" name="__codelineno-0-1467"></a>        <span class="n">src_ds</span><span class="p">,</span> <span class="n">geom</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">tile</span><span class="p">,</span> <span class="n">tile_size</span><span class="p">,</span> <span class="n">crs</span><span class="p">,</span> <span class="n">selected</span>
@@ -15089,7 +15091,7 @@ driver). Otherwise the extension alone selects the output driver (<code>.tif</co
 <code>.png</code> -&gt; PNG, <code>.jpg</code> -&gt; JPEG, <code>.nc</code> -&gt; netCDF, …), which is what makes the format
 conversion listed above reachable. <code>gdal.Translate</code> writes by copy, so a
 write-by-copy-only format such as PNG or JPEG is accepted here even though the
-<code>Create</code>-based constructors (<code>Dataset.from_array</code>, <code>Dataset.create_empty</code>) refuse it.</p>
+<code>Create</code>-based constructors (<code>Dataset.from_array</code>, <code>Dataset.create</code>) refuse it.</p>
               </div>
             </td>
             <td>
@@ -15685,7 +15687,7 @@ print(scaled_dataset.io.read_array()) # doctest: +SKIP
 <a id="__codelineno-0-1684" name="__codelineno-0-1684"></a><span class="sd">            `.png` -&gt; PNG, `.jpg` -&gt; JPEG, `.nc` -&gt; netCDF, …), which is what makes the format</span>
 <a id="__codelineno-0-1685" name="__codelineno-0-1685"></a><span class="sd">            conversion listed above reachable. `gdal.Translate` writes by copy, so a</span>
 <a id="__codelineno-0-1686" name="__codelineno-0-1686"></a><span class="sd">            write-by-copy-only format such as PNG or JPEG is accepted here even though the</span>
-<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a><span class="sd">            `Create`-based constructors (`Dataset.from_array`, `Dataset.create_empty`) refuse it.</span>
+<a id="__codelineno-0-1687" name="__codelineno-0-1687"></a><span class="sd">            `Create`-based constructors (`Dataset.from_array`, `Dataset.create`) refuse it.</span>
 <a id="__codelineno-0-1688" name="__codelineno-0-1688"></a><span class="sd">        **kwargs:</span>
 <a id="__codelineno-0-1689" name="__codelineno-0-1689"></a><span class="sd">            Options forwarded to :func:`gdal.TranslateOptions`:</span>
 <a id="__codelineno-0-1690" name="__codelineno-0-1690"></a><span class="sd">            unscale:</span>
@@ -15958,7 +15960,8 @@ print(scaled_dataset.io.read_array()) # doctest: +SKIP
 within <code>[lower_bound, upper_bound]</code> — <strong>not</strong> unsupervised pixel k-means: there are no
 <code>n_clusters</code> / <code>bands</code> / <code>seed</code> parameters, and the output is a label raster of the
 contiguous regions, not cluster centroids. For pixel-wise k-means classification, run
-<code>sklearn.cluster.KMeans</code> over :meth:<code>read_array</code> and wrap the labels with :meth:<code>dataset_like</code>.</p>
+<code>sklearn.cluster.KMeans</code> over :meth:<code>Dataset.io.read_array</code> and wrap the labels with
+:meth:<code>Dataset.dataset_like</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -16226,135 +16229,137 @@ contiguous regions, not cluster centroids. For pixel-wise k-means classification
 <span class="normal"><a href="#__codelineno-0-2180">2180</a></span>
 <span class="normal"><a href="#__codelineno-0-2181">2181</a></span>
 <span class="normal"><a href="#__codelineno-0-2182">2182</a></span>
-<span class="normal"><a href="#__codelineno-0-2183">2183</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2055" name="__codelineno-0-2055"></a><span class="k">def</span><span class="w"> </span><span class="nf">cluster</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-2183">2183</a></span>
+<span class="normal"><a href="#__codelineno-0-2184">2184</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2055" name="__codelineno-0-2055"></a><span class="k">def</span><span class="w"> </span><span class="nf">cluster</span><span class="p">(</span>
 <a id="__codelineno-0-2056" name="__codelineno-0-2056"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">lower_bound</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">upper_bound</span><span class="p">:</span> <span class="n">Any</span>
 <a id="__codelineno-0-2057" name="__codelineno-0-2057"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">typing</span><span class="o">.</span><span class="n">NDArray</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">list</span><span class="p">,</span> <span class="nb">list</span><span class="p">]:</span>
 <a id="__codelineno-0-2058" name="__codelineno-0-2058"></a><span class="w">    </span><span class="sd">"""Group all the connected values between two bounds.</span>
 <a id="__codelineno-0-2059" name="__codelineno-0-2059"></a>
 <a id="__codelineno-0-2060" name="__codelineno-0-2060"></a><span class="sd">    This is connected-component **region grouping** — a flood-fill of the cells whose value falls</span>
-<a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">    within ``[lower_bound, upper_bound]`` — **not** unsupervised pixel k-means: there are no</span>
-<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">    ``n_clusters`` / ``bands`` / ``seed`` parameters, and the output is a label raster of the</span>
+<a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">    within `[lower_bound, upper_bound]` — **not** unsupervised pixel k-means: there are no</span>
+<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">    `n_clusters` / `bands` / `seed` parameters, and the output is a label raster of the</span>
 <a id="__codelineno-0-2063" name="__codelineno-0-2063"></a><span class="sd">    contiguous regions, not cluster centroids. For pixel-wise k-means classification, run</span>
-<a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">    ``sklearn.cluster.KMeans`` over :meth:`read_array` and wrap the labels with :meth:`dataset_like`.</span>
-<a id="__codelineno-0-2065" name="__codelineno-0-2065"></a>
-<a id="__codelineno-0-2066" name="__codelineno-0-2066"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">        lower_bound (Number):</span>
-<a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">            Lower bound of the cluster.</span>
-<a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">        upper_bound (Number):</span>
-<a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">            Upper bound of the cluster.</span>
-<a id="__codelineno-0-2071" name="__codelineno-0-2071"></a>
-<a id="__codelineno-0-2072" name="__codelineno-0-2072"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">        tuple[np.ndarray, int, list, list]:</span>
-<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">            - cluster (np.ndarray):</span>
-<a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">                Array with integers representing the cluster number per cell.</span>
-<a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">            - count (int):</span>
-<a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">                Number of clusters in the array.</span>
-<a id="__codelineno-0-2078" name="__codelineno-0-2078"></a><span class="sd">            - position (list[list[int, int]]):</span>
-<a id="__codelineno-0-2079" name="__codelineno-0-2079"></a><span class="sd">                List of [row, col] indices for the position of each value.</span>
-<a id="__codelineno-0-2080" name="__codelineno-0-2080"></a><span class="sd">            - values (list[Number]):</span>
-<a id="__codelineno-0-2081" name="__codelineno-0-2081"></a><span class="sd">                Values stored in each cell in the cluster.</span>
-<a id="__codelineno-0-2082" name="__codelineno-0-2082"></a>
-<a id="__codelineno-0-2083" name="__codelineno-0-2083"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">        - First, we will create a dataset with 10 rows and 10 columns.</span>
-<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a>
-<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">          &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">          &gt;&gt;&gt; np.random.seed(10)</span>
-<a id="__codelineno-0-2090" name="__codelineno-0-2090"></a><span class="sd">          &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(5, 5))</span>
-<a id="__codelineno-0-2091" name="__codelineno-0-2091"></a><span class="sd">          &gt;&gt;&gt; print(arr) # doctest: +SKIP</span>
-<a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">          [[2 3 3 2 3]</span>
-<a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">           [3 4 1 1 1]</span>
-<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">           [1 3 3 2 2]</span>
-<a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">           [4 1 1 3 2]</span>
-<a id="__codelineno-0-2096" name="__codelineno-0-2096"></a><span class="sd">           [2 4 2 3 2]]</span>
-<a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">          &gt;&gt;&gt; top_left_corner = (0, 0)</span>
-<a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">          &gt;&gt;&gt; cell_size = 0.05</span>
-<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">          &gt;&gt;&gt; dataset = Dataset.from_array(</span>
-<a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">          ...     arr,</span>
-<a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
-<a id="__codelineno-0-2102" name="__codelineno-0-2102"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2103" name="__codelineno-0-2103"></a><span class="sd">          &gt;&gt;&gt; from pyramids.plot import ColorScaling, CellValues  # doctest: +SKIP</span>
-<a id="__codelineno-0-2104" name="__codelineno-0-2104"></a><span class="sd">          &gt;&gt;&gt; dataset.plot(  # doctest: +SKIP</span>
-<a id="__codelineno-0-2105" name="__codelineno-0-2105"></a><span class="sd">          ...     color=ColorScaling.boundary(bounds=[1, 1.9, 4.1, 5]),</span>
-<a id="__codelineno-0-2106" name="__codelineno-0-2106"></a><span class="sd">          ...     cells=CellValues(show=True, size=12, background_threshold=5),</span>
-<a id="__codelineno-0-2107" name="__codelineno-0-2107"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2108" name="__codelineno-0-2108"></a>
-<a id="__codelineno-0-2109" name="__codelineno-0-2109"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2110" name="__codelineno-0-2110"></a><span class="sd">          ![cluster](./../../_images/dataset/cluster.png)</span>
-<a id="__codelineno-0-2111" name="__codelineno-0-2111"></a>
-<a id="__codelineno-0-2112" name="__codelineno-0-2112"></a><span class="sd">        - Now let's cluster the values in the dataset that are between 2 and 4.</span>
-<a id="__codelineno-0-2113" name="__codelineno-0-2113"></a>
-<a id="__codelineno-0-2114" name="__codelineno-0-2114"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2115" name="__codelineno-0-2115"></a><span class="sd">          &gt;&gt;&gt; lower_value = 2</span>
-<a id="__codelineno-0-2116" name="__codelineno-0-2116"></a><span class="sd">          &gt;&gt;&gt; upper_value = 4</span>
-<a id="__codelineno-0-2117" name="__codelineno-0-2117"></a><span class="sd">          &gt;&gt;&gt; cluster_array, count, position, values = dataset.vector.cluster(lower_value, upper_value)</span>
-<a id="__codelineno-0-2118" name="__codelineno-0-2118"></a>
-<a id="__codelineno-0-2119" name="__codelineno-0-2119"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2120" name="__codelineno-0-2120"></a><span class="sd">        - The first returned output is a binary array with 1 indicating that the cell value is inside the</span>
-<a id="__codelineno-0-2121" name="__codelineno-0-2121"></a><span class="sd">            cluster, and 0 is outside.</span>
-<a id="__codelineno-0-2122" name="__codelineno-0-2122"></a>
-<a id="__codelineno-0-2123" name="__codelineno-0-2123"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2124" name="__codelineno-0-2124"></a><span class="sd">          &gt;&gt;&gt; print(cluster_array)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2125" name="__codelineno-0-2125"></a><span class="sd">          [[1. 1. 1. 1. 1.]</span>
-<a id="__codelineno-0-2126" name="__codelineno-0-2126"></a><span class="sd">           [1. 1. 0. 0. 0.]</span>
-<a id="__codelineno-0-2127" name="__codelineno-0-2127"></a><span class="sd">           [0. 1. 1. 1. 1.]</span>
-<a id="__codelineno-0-2128" name="__codelineno-0-2128"></a><span class="sd">           [1. 0. 0. 1. 1.]</span>
-<a id="__codelineno-0-2129" name="__codelineno-0-2129"></a><span class="sd">           [1. 1. 1. 1. 1.]]</span>
-<a id="__codelineno-0-2130" name="__codelineno-0-2130"></a>
-<a id="__codelineno-0-2131" name="__codelineno-0-2131"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">        - The second returned value is the number of connected clusters.</span>
-<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a>
-<a id="__codelineno-0-2134" name="__codelineno-0-2134"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">          &gt;&gt;&gt; print(count) # doctest: +SKIP</span>
-<a id="__codelineno-0-2136" name="__codelineno-0-2136"></a><span class="sd">          2</span>
-<a id="__codelineno-0-2137" name="__codelineno-0-2137"></a>
-<a id="__codelineno-0-2138" name="__codelineno-0-2138"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2139" name="__codelineno-0-2139"></a><span class="sd">        - The third returned value is the indices of the cells that belong to the cluster.</span>
-<a id="__codelineno-0-2140" name="__codelineno-0-2140"></a>
-<a id="__codelineno-0-2141" name="__codelineno-0-2141"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2142" name="__codelineno-0-2142"></a><span class="sd">          &gt;&gt;&gt; print(position) # doctest: +SKIP</span>
-<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a><span class="sd">          [[1, 0], [2, 1], [2, 2], [3, 3], [4, 3], [4, 4], [3, 4], [2, 4], [2, 3], [4, 2], [4, 1], [3, 0], [4, 0], [1, 1], [0, 2], [0, 3], [0, 4], [0, 1], [0, 0]]</span>
-<a id="__codelineno-0-2144" name="__codelineno-0-2144"></a>
-<a id="__codelineno-0-2145" name="__codelineno-0-2145"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">        - The fourth returned value is a list of the values that are in the cluster (extracted from these cells).</span>
-<a id="__codelineno-0-2147" name="__codelineno-0-2147"></a>
-<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">          &gt;&gt;&gt; print(values) # doctest: +SKIP</span>
-<a id="__codelineno-0-2150" name="__codelineno-0-2150"></a><span class="sd">          [3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 4, 4, 2, 4, 3, 2, 3, 3, 2]</span>
-<a id="__codelineno-0-2151" name="__codelineno-0-2151"></a>
-<a id="__codelineno-0-2152" name="__codelineno-0-2152"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2153" name="__codelineno-0-2153"></a>
-<a id="__codelineno-0-2154" name="__codelineno-0-2154"></a><span class="sd">    """</span>
-<a id="__codelineno-0-2155" name="__codelineno-0-2155"></a>    <span class="c1"># `squeeze=True` collapses a single-band read to the 2-D `(rows, cols)` this</span>
-<a id="__codelineno-0-2156" name="__codelineno-0-2156"></a>    <span class="c1"># pixel-walk indexes, not the dimension-preserving default (#1241).</span>
-<a id="__codelineno-0-2157" name="__codelineno-0-2157"></a>    <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">squeeze</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-0-2158" name="__codelineno-0-2158"></a>    <span class="n">position</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2159" name="__codelineno-0-2159"></a>    <span class="n">values</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2160" name="__codelineno-0-2160"></a>    <span class="n">count</span> <span class="o">=</span> <span class="mi">1</span>
-<a id="__codelineno-0-2161" name="__codelineno-0-2161"></a>    <span class="n">cluster</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
-<a id="__codelineno-0-2162" name="__codelineno-0-2162"></a>
-<a id="__codelineno-0-2163" name="__codelineno-0-2163"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
-<a id="__codelineno-0-2164" name="__codelineno-0-2164"></a>        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
-<a id="__codelineno-0-2165" name="__codelineno-0-2165"></a>            <span class="k">if</span> <span class="n">lower_bound</span> <span class="o">&lt;=</span> <span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">upper_bound</span> <span class="ow">and</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-2166" name="__codelineno-0-2166"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_group_neighbours</span><span class="p">(</span>
-<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a>                    <span class="n">data</span><span class="p">,</span>
-<a id="__codelineno-0-2168" name="__codelineno-0-2168"></a>                    <span class="n">i</span><span class="p">,</span>
-<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a>                    <span class="n">j</span><span class="p">,</span>
-<a id="__codelineno-0-2170" name="__codelineno-0-2170"></a>                    <span class="n">lower_bound</span><span class="p">,</span>
-<a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>                    <span class="n">upper_bound</span><span class="p">,</span>
-<a id="__codelineno-0-2172" name="__codelineno-0-2172"></a>                    <span class="n">position</span><span class="p">,</span>
-<a id="__codelineno-0-2173" name="__codelineno-0-2173"></a>                    <span class="n">values</span><span class="p">,</span>
-<a id="__codelineno-0-2174" name="__codelineno-0-2174"></a>                    <span class="n">count</span><span class="p">,</span>
-<a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>                    <span class="n">cluster</span><span class="p">,</span>
-<a id="__codelineno-0-2176" name="__codelineno-0-2176"></a>                <span class="p">)</span>
-<a id="__codelineno-0-2177" name="__codelineno-0-2177"></a>                <span class="k">if</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a>                    <span class="n">position</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
-<a id="__codelineno-0-2179" name="__codelineno-0-2179"></a>                    <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
-<a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>                    <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span>
-<a id="__codelineno-0-2181" name="__codelineno-0-2181"></a>                <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
-<a id="__codelineno-0-2182" name="__codelineno-0-2182"></a>
-<a id="__codelineno-0-2183" name="__codelineno-0-2183"></a>    <span class="k">return</span> <span class="n">cluster</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">values</span>
+<a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">    `sklearn.cluster.KMeans` over :meth:`Dataset.io.read_array` and wrap the labels with</span>
+<a id="__codelineno-0-2065" name="__codelineno-0-2065"></a><span class="sd">    :meth:`Dataset.dataset_like`.</span>
+<a id="__codelineno-0-2066" name="__codelineno-0-2066"></a>
+<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">        lower_bound (Number):</span>
+<a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">            Lower bound of the cluster.</span>
+<a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">        upper_bound (Number):</span>
+<a id="__codelineno-0-2071" name="__codelineno-0-2071"></a><span class="sd">            Upper bound of the cluster.</span>
+<a id="__codelineno-0-2072" name="__codelineno-0-2072"></a>
+<a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">        tuple[np.ndarray, int, list, list]:</span>
+<a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">            - cluster (np.ndarray):</span>
+<a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">                Array with integers representing the cluster number per cell.</span>
+<a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">            - count (int):</span>
+<a id="__codelineno-0-2078" name="__codelineno-0-2078"></a><span class="sd">                Number of clusters in the array.</span>
+<a id="__codelineno-0-2079" name="__codelineno-0-2079"></a><span class="sd">            - position (list[list[int, int]]):</span>
+<a id="__codelineno-0-2080" name="__codelineno-0-2080"></a><span class="sd">                List of [row, col] indices for the position of each value.</span>
+<a id="__codelineno-0-2081" name="__codelineno-0-2081"></a><span class="sd">            - values (list[Number]):</span>
+<a id="__codelineno-0-2082" name="__codelineno-0-2082"></a><span class="sd">                Values stored in each cell in the cluster.</span>
+<a id="__codelineno-0-2083" name="__codelineno-0-2083"></a>
+<a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">        - First, we will create a dataset with 10 rows and 10 columns.</span>
+<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a>
+<a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">          &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-2090" name="__codelineno-0-2090"></a><span class="sd">          &gt;&gt;&gt; np.random.seed(10)</span>
+<a id="__codelineno-0-2091" name="__codelineno-0-2091"></a><span class="sd">          &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(5, 5))</span>
+<a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">          &gt;&gt;&gt; print(arr) # doctest: +SKIP</span>
+<a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">          [[2 3 3 2 3]</span>
+<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">           [3 4 1 1 1]</span>
+<a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">           [1 3 3 2 2]</span>
+<a id="__codelineno-0-2096" name="__codelineno-0-2096"></a><span class="sd">           [4 1 1 3 2]</span>
+<a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">           [2 4 2 3 2]]</span>
+<a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">          &gt;&gt;&gt; top_left_corner = (0, 0)</span>
+<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">          &gt;&gt;&gt; cell_size = 0.05</span>
+<a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">          &gt;&gt;&gt; dataset = Dataset.from_array(</span>
+<a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">          ...     arr,</span>
+<a id="__codelineno-0-2102" name="__codelineno-0-2102"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
+<a id="__codelineno-0-2103" name="__codelineno-0-2103"></a><span class="sd">          ... )</span>
+<a id="__codelineno-0-2104" name="__codelineno-0-2104"></a><span class="sd">          &gt;&gt;&gt; from pyramids.plot import ColorScaling, CellValues  # doctest: +SKIP</span>
+<a id="__codelineno-0-2105" name="__codelineno-0-2105"></a><span class="sd">          &gt;&gt;&gt; dataset.plot(  # doctest: +SKIP</span>
+<a id="__codelineno-0-2106" name="__codelineno-0-2106"></a><span class="sd">          ...     color=ColorScaling.boundary(bounds=[1, 1.9, 4.1, 5]),</span>
+<a id="__codelineno-0-2107" name="__codelineno-0-2107"></a><span class="sd">          ...     cells=CellValues(show=True, size=12, background_threshold=5),</span>
+<a id="__codelineno-0-2108" name="__codelineno-0-2108"></a><span class="sd">          ... )</span>
+<a id="__codelineno-0-2109" name="__codelineno-0-2109"></a>
+<a id="__codelineno-0-2110" name="__codelineno-0-2110"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2111" name="__codelineno-0-2111"></a><span class="sd">          ![cluster](./../../_images/dataset/cluster.png)</span>
+<a id="__codelineno-0-2112" name="__codelineno-0-2112"></a>
+<a id="__codelineno-0-2113" name="__codelineno-0-2113"></a><span class="sd">        - Now let's cluster the values in the dataset that are between 2 and 4.</span>
+<a id="__codelineno-0-2114" name="__codelineno-0-2114"></a>
+<a id="__codelineno-0-2115" name="__codelineno-0-2115"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2116" name="__codelineno-0-2116"></a><span class="sd">          &gt;&gt;&gt; lower_value = 2</span>
+<a id="__codelineno-0-2117" name="__codelineno-0-2117"></a><span class="sd">          &gt;&gt;&gt; upper_value = 4</span>
+<a id="__codelineno-0-2118" name="__codelineno-0-2118"></a><span class="sd">          &gt;&gt;&gt; cluster_array, count, position, values = dataset.vector.cluster(lower_value, upper_value)</span>
+<a id="__codelineno-0-2119" name="__codelineno-0-2119"></a>
+<a id="__codelineno-0-2120" name="__codelineno-0-2120"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2121" name="__codelineno-0-2121"></a><span class="sd">        - The first returned output is a binary array with 1 indicating that the cell value is inside the</span>
+<a id="__codelineno-0-2122" name="__codelineno-0-2122"></a><span class="sd">            cluster, and 0 is outside.</span>
+<a id="__codelineno-0-2123" name="__codelineno-0-2123"></a>
+<a id="__codelineno-0-2124" name="__codelineno-0-2124"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2125" name="__codelineno-0-2125"></a><span class="sd">          &gt;&gt;&gt; print(cluster_array)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2126" name="__codelineno-0-2126"></a><span class="sd">          [[1. 1. 1. 1. 1.]</span>
+<a id="__codelineno-0-2127" name="__codelineno-0-2127"></a><span class="sd">           [1. 1. 0. 0. 0.]</span>
+<a id="__codelineno-0-2128" name="__codelineno-0-2128"></a><span class="sd">           [0. 1. 1. 1. 1.]</span>
+<a id="__codelineno-0-2129" name="__codelineno-0-2129"></a><span class="sd">           [1. 0. 0. 1. 1.]</span>
+<a id="__codelineno-0-2130" name="__codelineno-0-2130"></a><span class="sd">           [1. 1. 1. 1. 1.]]</span>
+<a id="__codelineno-0-2131" name="__codelineno-0-2131"></a>
+<a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">        - The second returned value is the number of connected clusters.</span>
+<a id="__codelineno-0-2134" name="__codelineno-0-2134"></a>
+<a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2136" name="__codelineno-0-2136"></a><span class="sd">          &gt;&gt;&gt; print(count) # doctest: +SKIP</span>
+<a id="__codelineno-0-2137" name="__codelineno-0-2137"></a><span class="sd">          2</span>
+<a id="__codelineno-0-2138" name="__codelineno-0-2138"></a>
+<a id="__codelineno-0-2139" name="__codelineno-0-2139"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2140" name="__codelineno-0-2140"></a><span class="sd">        - The third returned value is the indices of the cells that belong to the cluster.</span>
+<a id="__codelineno-0-2141" name="__codelineno-0-2141"></a>
+<a id="__codelineno-0-2142" name="__codelineno-0-2142"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a><span class="sd">          &gt;&gt;&gt; print(position) # doctest: +SKIP</span>
+<a id="__codelineno-0-2144" name="__codelineno-0-2144"></a><span class="sd">          [[1, 0], [2, 1], [2, 2], [3, 3], [4, 3], [4, 4], [3, 4], [2, 4], [2, 3], [4, 2], [4, 1], [3, 0], [4, 0], [1, 1], [0, 2], [0, 3], [0, 4], [0, 1], [0, 0]]</span>
+<a id="__codelineno-0-2145" name="__codelineno-0-2145"></a>
+<a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2147" name="__codelineno-0-2147"></a><span class="sd">        - The fourth returned value is a list of the values that are in the cluster (extracted from these cells).</span>
+<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a>
+<a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2150" name="__codelineno-0-2150"></a><span class="sd">          &gt;&gt;&gt; print(values) # doctest: +SKIP</span>
+<a id="__codelineno-0-2151" name="__codelineno-0-2151"></a><span class="sd">          [3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 4, 4, 2, 4, 3, 2, 3, 3, 2]</span>
+<a id="__codelineno-0-2152" name="__codelineno-0-2152"></a>
+<a id="__codelineno-0-2153" name="__codelineno-0-2153"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2154" name="__codelineno-0-2154"></a>
+<a id="__codelineno-0-2155" name="__codelineno-0-2155"></a><span class="sd">    """</span>
+<a id="__codelineno-0-2156" name="__codelineno-0-2156"></a>    <span class="c1"># `squeeze=True` collapses a single-band read to the 2-D `(rows, cols)` this</span>
+<a id="__codelineno-0-2157" name="__codelineno-0-2157"></a>    <span class="c1"># pixel-walk indexes, not the dimension-preserving default (#1241).</span>
+<a id="__codelineno-0-2158" name="__codelineno-0-2158"></a>    <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">squeeze</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-2159" name="__codelineno-0-2159"></a>    <span class="n">position</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2160" name="__codelineno-0-2160"></a>    <span class="n">values</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2161" name="__codelineno-0-2161"></a>    <span class="n">count</span> <span class="o">=</span> <span class="mi">1</span>
+<a id="__codelineno-0-2162" name="__codelineno-0-2162"></a>    <span class="n">cluster</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+<a id="__codelineno-0-2163" name="__codelineno-0-2163"></a>
+<a id="__codelineno-0-2164" name="__codelineno-0-2164"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
+<a id="__codelineno-0-2165" name="__codelineno-0-2165"></a>        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+<a id="__codelineno-0-2166" name="__codelineno-0-2166"></a>            <span class="k">if</span> <span class="n">lower_bound</span> <span class="o">&lt;=</span> <span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">upper_bound</span> <span class="ow">and</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_group_neighbours</span><span class="p">(</span>
+<a id="__codelineno-0-2168" name="__codelineno-0-2168"></a>                    <span class="n">data</span><span class="p">,</span>
+<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a>                    <span class="n">i</span><span class="p">,</span>
+<a id="__codelineno-0-2170" name="__codelineno-0-2170"></a>                    <span class="n">j</span><span class="p">,</span>
+<a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>                    <span class="n">lower_bound</span><span class="p">,</span>
+<a id="__codelineno-0-2172" name="__codelineno-0-2172"></a>                    <span class="n">upper_bound</span><span class="p">,</span>
+<a id="__codelineno-0-2173" name="__codelineno-0-2173"></a>                    <span class="n">position</span><span class="p">,</span>
+<a id="__codelineno-0-2174" name="__codelineno-0-2174"></a>                    <span class="n">values</span><span class="p">,</span>
+<a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>                    <span class="n">count</span><span class="p">,</span>
+<a id="__codelineno-0-2176" name="__codelineno-0-2176"></a>                    <span class="n">cluster</span><span class="p">,</span>
+<a id="__codelineno-0-2177" name="__codelineno-0-2177"></a>                <span class="p">)</span>
+<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a>                <span class="k">if</span> <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+<a id="__codelineno-0-2179" name="__codelineno-0-2179"></a>                    <span class="n">position</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
+<a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>                    <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span>
+<a id="__codelineno-0-2181" name="__codelineno-0-2181"></a>                    <span class="n">cluster</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span>
+<a id="__codelineno-0-2182" name="__codelineno-0-2182"></a>                <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+<a id="__codelineno-0-2183" name="__codelineno-0-2183"></a>
+<a id="__codelineno-0-2184" name="__codelineno-0-2184"></a>    <span class="k">return</span> <span class="n">cluster</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">values</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -16482,8 +16487,7 @@ contiguous regions, not cluster centroids. For pixel-wise k-means classification
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/dataset/engines/vectorize.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-2185">2185</a></span>
-<span class="normal"><a href="#__codelineno-0-2186">2186</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-2186">2186</a></span>
 <span class="normal"><a href="#__codelineno-0-2187">2187</a></span>
 <span class="normal"><a href="#__codelineno-0-2188">2188</a></span>
 <span class="normal"><a href="#__codelineno-0-2189">2189</a></span>
@@ -16565,90 +16569,91 @@ contiguous regions, not cluster centroids. For pixel-wise k-means classification
 <span class="normal"><a href="#__codelineno-0-2265">2265</a></span>
 <span class="normal"><a href="#__codelineno-0-2266">2266</a></span>
 <span class="normal"><a href="#__codelineno-0-2267">2267</a></span>
-<span class="normal"><a href="#__codelineno-0-2268">2268</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2185" name="__codelineno-0-2185"></a><span class="k">def</span><span class="w"> </span><span class="nf">to_polygons</span><span class="p">(</span>
-<a id="__codelineno-0-2186" name="__codelineno-0-2186"></a>    <span class="bp">self</span><span class="p">,</span>
-<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-2188" name="__codelineno-0-2188"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
-<a id="__codelineno-0-2189" name="__codelineno-0-2189"></a><span class="w">    </span><span class="sd">"""Polygonize a raster band — merge connected equal-valued cells into polygons.</span>
-<a id="__codelineno-0-2190" name="__codelineno-0-2190"></a>
-<a id="__codelineno-0-2191" name="__codelineno-0-2191"></a><span class="sd">    - Creates vector polygons for all connected regions of pixels in the raster sharing a common</span>
-<a id="__codelineno-0-2192" name="__codelineno-0-2192"></a><span class="sd">        pixel value (group neighboring cells with the same value into one polygon).</span>
-<a id="__codelineno-0-2193" name="__codelineno-0-2193"></a>
-<a id="__codelineno-0-2194" name="__codelineno-0-2194"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-2195" name="__codelineno-0-2195"></a><span class="sd">        band (int | List[int] | None):</span>
-<a id="__codelineno-0-2196" name="__codelineno-0-2196"></a><span class="sd">            Band index 0, 1, 2, 3, ...</span>
-<a id="__codelineno-0-2197" name="__codelineno-0-2197"></a>
-<a id="__codelineno-0-2198" name="__codelineno-0-2198"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-2199" name="__codelineno-0-2199"></a><span class="sd">        GeoDataFrame:</span>
-<a id="__codelineno-0-2200" name="__codelineno-0-2200"></a><span class="sd">            GeodataFrame containing polygon geomtries for all connected regions.</span>
-<a id="__codelineno-0-2201" name="__codelineno-0-2201"></a>
-<a id="__codelineno-0-2202" name="__codelineno-0-2202"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-2203" name="__codelineno-0-2203"></a><span class="sd">        - First, we will create a 10*10 dataset full of random integer between 1, and 5.</span>
-<a id="__codelineno-0-2204" name="__codelineno-0-2204"></a>
-<a id="__codelineno-0-2205" name="__codelineno-0-2205"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2206" name="__codelineno-0-2206"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-2207" name="__codelineno-0-2207"></a><span class="sd">          &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
-<a id="__codelineno-0-2208" name="__codelineno-0-2208"></a><span class="sd">          &gt;&gt;&gt; np.random.seed(200)</span>
-<a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="sd">          &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(10, 10))</span>
-<a id="__codelineno-0-2210" name="__codelineno-0-2210"></a><span class="sd">          &gt;&gt;&gt; print(arr)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">          [[3 2 1 1 3 4 1 4 2 3]</span>
-<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">           [4 2 2 4 3 3 1 2 4 4]</span>
-<a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">           [4 2 4 2 3 4 2 1 4 3]</span>
-<a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">           [3 2 1 4 3 3 4 1 1 4]</span>
-<a id="__codelineno-0-2215" name="__codelineno-0-2215"></a><span class="sd">           [1 2 4 2 2 1 3 2 3 1]</span>
-<a id="__codelineno-0-2216" name="__codelineno-0-2216"></a><span class="sd">           [1 4 4 4 1 1 4 2 1 1]</span>
-<a id="__codelineno-0-2217" name="__codelineno-0-2217"></a><span class="sd">           [1 3 2 3 3 4 1 3 1 3]</span>
-<a id="__codelineno-0-2218" name="__codelineno-0-2218"></a><span class="sd">           [4 1 3 3 3 4 1 4 1 1]</span>
-<a id="__codelineno-0-2219" name="__codelineno-0-2219"></a><span class="sd">           [2 1 3 3 4 2 2 1 3 4]</span>
-<a id="__codelineno-0-2220" name="__codelineno-0-2220"></a><span class="sd">           [2 3 2 2 4 2 1 3 2 2]]</span>
-<a id="__codelineno-0-2221" name="__codelineno-0-2221"></a><span class="sd">          &gt;&gt;&gt; top_left_corner = (0, 0)</span>
-<a id="__codelineno-0-2222" name="__codelineno-0-2222"></a><span class="sd">          &gt;&gt;&gt; cell_size = 0.05</span>
-<a id="__codelineno-0-2223" name="__codelineno-0-2223"></a><span class="sd">          &gt;&gt;&gt; dataset = Dataset.from_array(</span>
-<a id="__codelineno-0-2224" name="__codelineno-0-2224"></a><span class="sd">          ...     arr,</span>
-<a id="__codelineno-0-2225" name="__codelineno-0-2225"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
-<a id="__codelineno-0-2226" name="__codelineno-0-2226"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2227" name="__codelineno-0-2227"></a>
-<a id="__codelineno-0-2228" name="__codelineno-0-2228"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2229" name="__codelineno-0-2229"></a>
-<a id="__codelineno-0-2230" name="__codelineno-0-2230"></a><span class="sd">        - Now, let's cluster the connected equal cells into polygons.</span>
-<a id="__codelineno-0-2231" name="__codelineno-0-2231"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2232" name="__codelineno-0-2232"></a><span class="sd">          &gt;&gt;&gt; gdf = dataset.vector.to_polygons()</span>
-<a id="__codelineno-0-2233" name="__codelineno-0-2233"></a><span class="sd">          &gt;&gt;&gt; print(gdf)  # doctest: +SKIP</span>
-<a id="__codelineno-0-2234" name="__codelineno-0-2234"></a><span class="sd">              Band_1                                           geometry</span>
-<a id="__codelineno-0-2235" name="__codelineno-0-2235"></a><span class="sd">          0        3  POLYGON ((0 0, 0 -0.05, 0.05 -0.05, 0.05 0, 0 0))</span>
-<a id="__codelineno-0-2236" name="__codelineno-0-2236"></a><span class="sd">          1        1  POLYGON ((0.1 0, 0.1 -0.05, 0.2 -0.05, 0.2 0, ...</span>
-<a id="__codelineno-0-2237" name="__codelineno-0-2237"></a><span class="sd">          2        4  POLYGON ((0.25 0, 0.25 -0.05, 0.3 -0.05, 0.3 0...</span>
-<a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="sd">          3        4  POLYGON ((0.35 0, 0.35 -0.05, 0.4 -0.05, 0.4 0...</span>
-<a id="__codelineno-0-2239" name="__codelineno-0-2239"></a><span class="sd">          4        2  POLYGON ((0.4 0, 0.4 -0.05, 0.45 -0.05, 0.45 0...</span>
-<a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">          5        3  POLYGON ((0.45 0, 0.45 -0.05, 0.5 -0.05, 0.5 0...</span>
-<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">          6        1  POLYGON ((0.3 0, 0.3 -0.1, 0.35 -0.1, 0.35 0, ...</span>
-<a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">          7        4  POLYGON ((0.15 -0.05, 0.15 -0.1, 0.2 -0.1, 0.2...</span>
-<a id="__codelineno-0-2243" name="__codelineno-0-2243"></a><span class="sd">          8        2  POLYGON ((0.35 -0.05, 0.35 -0.1, 0.4 -0.1, 0.4...</span>
-<a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">          9        4  POLYGON ((0 -0.05, 0 -0.15, 0.05 -0.15, 0.05 -...</span>
-<a id="__codelineno-0-2245" name="__codelineno-0-2245"></a><span class="sd">          10       4  POLYGON ((0.4 -0.05, 0.4 -0.15, 0.45 -0.15, 0....</span>
-<a id="__codelineno-0-2246" name="__codelineno-0-2246"></a><span class="sd">          11       4  POLYGON ((0.1 -0.1, 0.1 -0.15, 0.15 -0.15, 0.1...</span>
-<a id="__codelineno-0-2247" name="__codelineno-0-2247"></a>
-<a id="__codelineno-0-2248" name="__codelineno-0-2248"></a><span class="sd">          ```</span>
-<a id="__codelineno-0-2249" name="__codelineno-0-2249"></a>
-<a id="__codelineno-0-2250" name="__codelineno-0-2250"></a><span class="sd">    """</span>
-<a id="__codelineno-0-2251" name="__codelineno-0-2251"></a>    <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-2252" name="__codelineno-0-2252"></a>        <span class="n">band</span> <span class="o">=</span> <span class="mi">0</span>
-<a id="__codelineno-0-2253" name="__codelineno-0-2253"></a>
-<a id="__codelineno-0-2254" name="__codelineno-0-2254"></a>    <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
-<a id="__codelineno-0-2255" name="__codelineno-0-2255"></a>
-<a id="__codelineno-0-2256" name="__codelineno-0-2256"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_band_name</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-2257" name="__codelineno-0-2257"></a>        <span class="c1"># band_names can be empty (e.g. a mask dataset built internally by footprint); fall back.</span>
-<a id="__codelineno-0-2258" name="__codelineno-0-2258"></a>        <span class="k">return</span> <span class="n">names</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">index</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-2259" name="__codelineno-0-2259"></a>
-<a id="__codelineno-0-2260" name="__codelineno-0-2260"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
-<a id="__codelineno-0-2261" name="__codelineno-0-2261"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">band</span><span class="p">))</span>
-<a id="__codelineno-0-2262" name="__codelineno-0-2262"></a>    <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-2263" name="__codelineno-0-2263"></a>        <span class="n">gdfs</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-2264" name="__codelineno-0-2264"></a>        <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">band</span><span class="p">:</span>
-<a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>            <span class="n">gdfs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">b</span><span class="p">)))</span>
-<a id="__codelineno-0-2266" name="__codelineno-0-2266"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-<a id="__codelineno-0-2267" name="__codelineno-0-2267"></a>
-<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a>    <span class="k">return</span> <span class="n">gdf</span>
+<span class="normal"><a href="#__codelineno-0-2268">2268</a></span>
+<span class="normal"><a href="#__codelineno-0-2269">2269</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2186" name="__codelineno-0-2186"></a><span class="k">def</span><span class="w"> </span><span class="nf">to_polygons</span><span class="p">(</span>
+<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a>    <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-2188" name="__codelineno-0-2188"></a>    <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-2189" name="__codelineno-0-2189"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
+<a id="__codelineno-0-2190" name="__codelineno-0-2190"></a><span class="w">    </span><span class="sd">"""Polygonize a raster band — merge connected equal-valued cells into polygons.</span>
+<a id="__codelineno-0-2191" name="__codelineno-0-2191"></a>
+<a id="__codelineno-0-2192" name="__codelineno-0-2192"></a><span class="sd">    - Creates vector polygons for all connected regions of pixels in the raster sharing a common</span>
+<a id="__codelineno-0-2193" name="__codelineno-0-2193"></a><span class="sd">        pixel value (group neighboring cells with the same value into one polygon).</span>
+<a id="__codelineno-0-2194" name="__codelineno-0-2194"></a>
+<a id="__codelineno-0-2195" name="__codelineno-0-2195"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-2196" name="__codelineno-0-2196"></a><span class="sd">        band (int | List[int] | None):</span>
+<a id="__codelineno-0-2197" name="__codelineno-0-2197"></a><span class="sd">            Band index 0, 1, 2, 3, ...</span>
+<a id="__codelineno-0-2198" name="__codelineno-0-2198"></a>
+<a id="__codelineno-0-2199" name="__codelineno-0-2199"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-2200" name="__codelineno-0-2200"></a><span class="sd">        GeoDataFrame:</span>
+<a id="__codelineno-0-2201" name="__codelineno-0-2201"></a><span class="sd">            GeodataFrame containing polygon geomtries for all connected regions.</span>
+<a id="__codelineno-0-2202" name="__codelineno-0-2202"></a>
+<a id="__codelineno-0-2203" name="__codelineno-0-2203"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-2204" name="__codelineno-0-2204"></a><span class="sd">        - First, we will create a 10*10 dataset full of random integer between 1, and 5.</span>
+<a id="__codelineno-0-2205" name="__codelineno-0-2205"></a>
+<a id="__codelineno-0-2206" name="__codelineno-0-2206"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2207" name="__codelineno-0-2207"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
+<a id="__codelineno-0-2208" name="__codelineno-0-2208"></a><span class="sd">          &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
+<a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="sd">          &gt;&gt;&gt; np.random.seed(200)</span>
+<a id="__codelineno-0-2210" name="__codelineno-0-2210"></a><span class="sd">          &gt;&gt;&gt; arr = np.random.randint(1, 5, size=(10, 10))</span>
+<a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">          &gt;&gt;&gt; print(arr)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">          [[3 2 1 1 3 4 1 4 2 3]</span>
+<a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">           [4 2 2 4 3 3 1 2 4 4]</span>
+<a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">           [4 2 4 2 3 4 2 1 4 3]</span>
+<a id="__codelineno-0-2215" name="__codelineno-0-2215"></a><span class="sd">           [3 2 1 4 3 3 4 1 1 4]</span>
+<a id="__codelineno-0-2216" name="__codelineno-0-2216"></a><span class="sd">           [1 2 4 2 2 1 3 2 3 1]</span>
+<a id="__codelineno-0-2217" name="__codelineno-0-2217"></a><span class="sd">           [1 4 4 4 1 1 4 2 1 1]</span>
+<a id="__codelineno-0-2218" name="__codelineno-0-2218"></a><span class="sd">           [1 3 2 3 3 4 1 3 1 3]</span>
+<a id="__codelineno-0-2219" name="__codelineno-0-2219"></a><span class="sd">           [4 1 3 3 3 4 1 4 1 1]</span>
+<a id="__codelineno-0-2220" name="__codelineno-0-2220"></a><span class="sd">           [2 1 3 3 4 2 2 1 3 4]</span>
+<a id="__codelineno-0-2221" name="__codelineno-0-2221"></a><span class="sd">           [2 3 2 2 4 2 1 3 2 2]]</span>
+<a id="__codelineno-0-2222" name="__codelineno-0-2222"></a><span class="sd">          &gt;&gt;&gt; top_left_corner = (0, 0)</span>
+<a id="__codelineno-0-2223" name="__codelineno-0-2223"></a><span class="sd">          &gt;&gt;&gt; cell_size = 0.05</span>
+<a id="__codelineno-0-2224" name="__codelineno-0-2224"></a><span class="sd">          &gt;&gt;&gt; dataset = Dataset.from_array(</span>
+<a id="__codelineno-0-2225" name="__codelineno-0-2225"></a><span class="sd">          ...     arr,</span>
+<a id="__codelineno-0-2226" name="__codelineno-0-2226"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
+<a id="__codelineno-0-2227" name="__codelineno-0-2227"></a><span class="sd">          ... )</span>
+<a id="__codelineno-0-2228" name="__codelineno-0-2228"></a>
+<a id="__codelineno-0-2229" name="__codelineno-0-2229"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2230" name="__codelineno-0-2230"></a>
+<a id="__codelineno-0-2231" name="__codelineno-0-2231"></a><span class="sd">        - Now, let's cluster the connected equal cells into polygons.</span>
+<a id="__codelineno-0-2232" name="__codelineno-0-2232"></a><span class="sd">          ```python</span>
+<a id="__codelineno-0-2233" name="__codelineno-0-2233"></a><span class="sd">          &gt;&gt;&gt; gdf = dataset.vector.to_polygons()</span>
+<a id="__codelineno-0-2234" name="__codelineno-0-2234"></a><span class="sd">          &gt;&gt;&gt; print(gdf)  # doctest: +SKIP</span>
+<a id="__codelineno-0-2235" name="__codelineno-0-2235"></a><span class="sd">              Band_1                                           geometry</span>
+<a id="__codelineno-0-2236" name="__codelineno-0-2236"></a><span class="sd">          0        3  POLYGON ((0 0, 0 -0.05, 0.05 -0.05, 0.05 0, 0 0))</span>
+<a id="__codelineno-0-2237" name="__codelineno-0-2237"></a><span class="sd">          1        1  POLYGON ((0.1 0, 0.1 -0.05, 0.2 -0.05, 0.2 0, ...</span>
+<a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="sd">          2        4  POLYGON ((0.25 0, 0.25 -0.05, 0.3 -0.05, 0.3 0...</span>
+<a id="__codelineno-0-2239" name="__codelineno-0-2239"></a><span class="sd">          3        4  POLYGON ((0.35 0, 0.35 -0.05, 0.4 -0.05, 0.4 0...</span>
+<a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">          4        2  POLYGON ((0.4 0, 0.4 -0.05, 0.45 -0.05, 0.45 0...</span>
+<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">          5        3  POLYGON ((0.45 0, 0.45 -0.05, 0.5 -0.05, 0.5 0...</span>
+<a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">          6        1  POLYGON ((0.3 0, 0.3 -0.1, 0.35 -0.1, 0.35 0, ...</span>
+<a id="__codelineno-0-2243" name="__codelineno-0-2243"></a><span class="sd">          7        4  POLYGON ((0.15 -0.05, 0.15 -0.1, 0.2 -0.1, 0.2...</span>
+<a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">          8        2  POLYGON ((0.35 -0.05, 0.35 -0.1, 0.4 -0.1, 0.4...</span>
+<a id="__codelineno-0-2245" name="__codelineno-0-2245"></a><span class="sd">          9        4  POLYGON ((0 -0.05, 0 -0.15, 0.05 -0.15, 0.05 -...</span>
+<a id="__codelineno-0-2246" name="__codelineno-0-2246"></a><span class="sd">          10       4  POLYGON ((0.4 -0.05, 0.4 -0.15, 0.45 -0.15, 0....</span>
+<a id="__codelineno-0-2247" name="__codelineno-0-2247"></a><span class="sd">          11       4  POLYGON ((0.1 -0.1, 0.1 -0.15, 0.15 -0.15, 0.1...</span>
+<a id="__codelineno-0-2248" name="__codelineno-0-2248"></a>
+<a id="__codelineno-0-2249" name="__codelineno-0-2249"></a><span class="sd">          ```</span>
+<a id="__codelineno-0-2250" name="__codelineno-0-2250"></a>
+<a id="__codelineno-0-2251" name="__codelineno-0-2251"></a><span class="sd">    """</span>
+<a id="__codelineno-0-2252" name="__codelineno-0-2252"></a>    <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-2253" name="__codelineno-0-2253"></a>        <span class="n">band</span> <span class="o">=</span> <span class="mi">0</span>
+<a id="__codelineno-0-2254" name="__codelineno-0-2254"></a>
+<a id="__codelineno-0-2255" name="__codelineno-0-2255"></a>    <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
+<a id="__codelineno-0-2256" name="__codelineno-0-2256"></a>
+<a id="__codelineno-0-2257" name="__codelineno-0-2257"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_band_name</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="__codelineno-0-2258" name="__codelineno-0-2258"></a>        <span class="c1"># band_names can be empty (e.g. a mask dataset built internally by footprint); fall back.</span>
+<a id="__codelineno-0-2259" name="__codelineno-0-2259"></a>        <span class="k">return</span> <span class="n">names</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">index</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-2260" name="__codelineno-0-2260"></a>
+<a id="__codelineno-0-2261" name="__codelineno-0-2261"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
+<a id="__codelineno-0-2262" name="__codelineno-0-2262"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">band</span><span class="p">))</span>
+<a id="__codelineno-0-2263" name="__codelineno-0-2263"></a>    <span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-0-2264" name="__codelineno-0-2264"></a>        <span class="n">gdfs</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>        <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">band</span><span class="p">:</span>
+<a id="__codelineno-0-2266" name="__codelineno-0-2266"></a>            <span class="n">gdfs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_band_to_polygon</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">_band_name</span><span class="p">(</span><span class="n">b</span><span class="p">)))</span>
+<a id="__codelineno-0-2267" name="__codelineno-0-2267"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a>
+<a id="__codelineno-0-2269" name="__codelineno-0-2269"></a>    <span class="k">return</span> <span class="n">gdf</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

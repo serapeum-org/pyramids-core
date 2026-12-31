@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8779,7 +8779,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="converting-between-raster-formats">Converting between raster formats<a class="anchor-link" href="#converting-between-raster-formats">¶</a></h1><p><code>Dataset.to_file(path)</code> picks the output driver from the <strong>file extension</strong>, so most raster
+<h1 id="converting-between-raster-formats">Converting between raster formats<a class="anchor-link" href="#converting-between-raster-formats">¶</a></h1><p><code>Dataset.io.to_file(path)</code> picks the output driver from the <strong>file extension</strong>, so most raster
 conversions are one call. NetCDF has its own notebook
 (<a href="geotiff-netcdf.ipynb">GeoTIFF ↔ NetCDF</a>); this page covers the rest.</p>
 <table>
@@ -8977,7 +8977,7 @@ ds.shape, ds.epsg</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[3]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7ff9bfcd34d0&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7f4b8ee034d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9103,7 +9103,7 @@ back.shape, Dataset.read_file(tif_again).shape</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[5]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7ff9b780ee90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7f4b86902d50&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9209,7 +9209,7 @@ and uncomment them to run the round-trip.</p>
 <span class="c1"># then uncomment the lines below.</span>
 <span class="c1">#</span>
 <span class="c1"># store = WORK / 'acc.zarr'</span>
-<span class="c1"># ds.to_zarr(store, chunks=(1, 16, 16), mode='w')</span>
+<span class="c1"># ds.io.to_zarr(store, chunks=(1, 16, 16), mode='w')</span>
 <span class="c1"># sorted(p.name for p in store.iterdir())[:5]</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-7"># The Zarr round-trip in this section needs the pyramids-lazy backend
@@ -9219,7 +9219,7 @@ and uncomment them to run the round-trip.</p>
 # then uncomment the lines below.
 #
 # store = WORK / 'acc.zarr'
-# ds.to_zarr(store, chunks=(1, 16, 16), mode='w')
+# ds.io.to_zarr(store, chunks=(1, 16, 16), mode='w')
 # sorted(p.name for p in store.iterdir())[:5]</div>
 </div>
 </div>
@@ -9248,13 +9248,13 @@ and uncomment them to run the round-trip.</p>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="c1"># Requires the pyramids-lazy backend (see the cell above); uncomment to run.</span>
 <span class="c1"># from_zarr = Dataset.from_zarr(store)</span>
 <span class="c1"># tif_from_zarr = WORK / 'from_zarr.tif'</span>
-<span class="c1"># from_zarr.to_file(tif_from_zarr)</span>
+<span class="c1"># from_zarr.io.to_file(tif_from_zarr)</span>
 <span class="c1"># from_zarr.epsg, Dataset.read_file(tif_from_zarr).shape</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-8"># Requires the pyramids-lazy backend (see the cell above); uncomment to run.
 # from_zarr = Dataset.from_zarr(store)
 # tif_from_zarr = WORK / 'from_zarr.tif'
-# from_zarr.to_file(tif_from_zarr)
+# from_zarr.io.to_file(tif_from_zarr)
 # from_zarr.epsg, Dataset.read_file(tif_from_zarr).shape</div>
 </div>
 </div>

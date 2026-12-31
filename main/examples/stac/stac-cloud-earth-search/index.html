@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9142,7 +9142,7 @@ is fetched — a few hundred kilobytes, not the whole scene.</p>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">channels</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"red"</span><span class="p">,</span> <span class="s2">"green"</span><span class="p">,</span> <span class="s2">"blue"</span><span class="p">):</span>
     <span class="n">band</span> <span class="o">=</span> <span class="n">load_asset</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
-    <span class="n">channels</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">band</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
+    <span class="n">channels</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">band</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span>
         <span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">band</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1500</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">band</span><span class="o">.</span><span class="n">epsg</span>
     <span class="p">)</span>
 
@@ -9161,7 +9161,7 @@ is fetched — a few hundred kilobytes, not the whole scene.</p>
 <div class="clipboard-copy-txt" id="cell-5">channels = {}
 for name in ("red", "green", "blue"):
     band = load_asset(item, name)
-    channels[name] = band.read_array(
+    channels[name] = band.io.read_array(
         bbox=utm_window(band, *CENTER, half_m=1500), epsg=band.epsg
     )
 
@@ -9212,7 +9212,7 @@ print("composite shape:", rgb.shape)</div>
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">red</span> <span class="o">=</span> <span class="n">load_asset</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="s2">"red"</span><span class="p">)</span>
-<span class="n">arr</span> <span class="o">=</span> <span class="n">red</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">red</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">red</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
+<span class="n">arr</span> <span class="o">=</span> <span class="n">red</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">red</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">red</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 
 <span class="nb">print</span><span class="p">(</span><span class="s2">"window shape:"</span><span class="p">,</span> <span class="n">arr</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span>
@@ -9223,7 +9223,7 @@ print("composite shape:", rgb.shape)</div>
 <span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-6">red = load_asset(item, "red")
-arr = red.read_array(bbox=utm_window(red, *CENTER, half_m=1000), epsg=red.epsg)
+arr = red.io.read_array(bbox=utm_window(red, *CENTER, half_m=1000), epsg=red.epsg)
 
 print("window shape:", arr.shape)
 print(
@@ -9270,11 +9270,11 @@ data; the windowed read below pulls only the AOI.</p>
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">vrt</span> <span class="o">=</span> <span class="n">build_vrt_from_stac</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">asset</span><span class="o">=</span><span class="s2">"red"</span><span class="p">)</span>
-<span class="n">mosaic</span> <span class="o">=</span> <span class="n">vrt</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">vrt</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">vrt</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
+<span class="n">mosaic</span> <span class="o">=</span> <span class="n">vrt</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">vrt</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">vrt</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"VRT epsg:"</span><span class="p">,</span> <span class="n">vrt</span><span class="o">.</span><span class="n">epsg</span><span class="p">,</span> <span class="s2">"| mosaic window:"</span><span class="p">,</span> <span class="n">mosaic</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-7">vrt = build_vrt_from_stac(items, asset="red")
-mosaic = vrt.read_array(bbox=utm_window(vrt, *CENTER, half_m=1000), epsg=vrt.epsg)
+mosaic = vrt.io.read_array(bbox=utm_window(vrt, *CENTER, half_m=1000), epsg=vrt.epsg)
 print("VRT epsg:", vrt.epsg, "| mosaic window:", mosaic.shape)</div>
 </div>
 </div>
@@ -9288,7 +9288,7 @@ print("VRT epsg:", vrt.epsg, "| mosaic window:", mosaic.shape)</div>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="7-describe-a-raster-back-out-as-a-stac-item-to_stac_item">7. Describe a raster back out as a STAC Item — <code>to_stac_item</code><a class="anchor-link" href="#7-describe-a-raster-back-out-as-a-stac-item-to_stac_item">¶</a></h2><p><code>Dataset.to_stac_item</code> emits a STAC Item dict (a GeoJSON Feature with the <code>proj</code>
+<h2 id="7-describe-a-raster-back-out-as-a-stac-item-to_stac_item">7. Describe a raster back out as a STAC Item — <code>to_stac_item</code><a class="anchor-link" href="#7-describe-a-raster-back-out-as-a-stac-item-to_stac_item">¶</a></h2><p><code>Dataset.io.to_stac_item</code> emits a STAC Item dict (a GeoJSON Feature with the <code>proj</code>
 and <code>raster</code> extensions populated) — <code>pystac</code> not required.</p>
 </div>
 </div>
@@ -9312,14 +9312,14 @@ and <code>raster</code> extensions populated) — <code>pystac</code> not requir
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">item_dict</span> <span class="o">=</span> <span class="n">red</span><span class="o">.</span><span class="n">to_stac_item</span><span class="p">(</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">item_dict</span> <span class="o">=</span> <span class="n">red</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_stac_item</span><span class="p">(</span>
     <span class="n">item</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
     <span class="n">asset_href</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">assets</span><span class="p">[</span><span class="s2">"red"</span><span class="p">]</span><span class="o">.</span><span class="n">href</span><span class="p">,</span>
     <span class="n">datetime</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">properties</span><span class="p">[</span><span class="s2">"datetime"</span><span class="p">],</span>
 <span class="p">)</span>
 <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">item_dict</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"datetime"</span><span class="p">,</span> <span class="s2">"proj:code"</span><span class="p">,</span> <span class="s2">"proj:shape"</span><span class="p">)}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-8">item_dict = red.to_stac_item(
+<div class="clipboard-copy-txt" id="cell-8">item_dict = red.io.to_stac_item(
     item.id,
     asset_href=item.assets["red"].href,
     datetime=item.properties["datetime"],
@@ -9367,7 +9367,7 @@ out of every date to get a small time series.</p>
 
 <span class="n">series</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="k">for</span> <span class="n">ds</span> <span class="ow">in</span> <span class="n">cube</span><span class="o">.</span><span class="n">datasets</span><span class="p">:</span>
-    <span class="n">win</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
+    <span class="n">win</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">utm_window</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="o">*</span><span class="n">CENTER</span><span class="p">,</span> <span class="n">half_m</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="n">ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
     <span class="n">mean</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nanmean</span><span class="p">(</span><span class="n">win</span><span class="p">)),</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">win</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">series</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">mean</span><span class="p">)</span>
 
@@ -9378,7 +9378,7 @@ print("timesteps:", cube.time_length)
 
 series = []
 for ds in cube.datasets:
-    win = ds.read_array(bbox=utm_window(ds, *CENTER, half_m=1000), epsg=ds.epsg)
+    win = ds.io.read_array(bbox=utm_window(ds, *CENTER, half_m=1000), epsg=ds.epsg)
     mean = round(float(np.nanmean(win)), 1) if win.size else None
     series.append(mean)
 
@@ -9398,7 +9398,7 @@ list(zip([it.properties["datetime"][:10] for it in items], series))</div>
 <h2 id="recap">Recap<a class="anchor-link" href="#recap">¶</a></h2><ul>
 <li><code>search</code> bounds the query at the API; <code>read_extension_metadata</code> / <code>which_engine</code>
 inspect items with zero file I/O.</li>
-<li><code>load_asset(...).read_array(bbox=...)</code> streams just an AOI window from a remote
+<li><code>load_asset(...).io.read_array(bbox=...)</code> streams just an AOI window from a remote
 COG. Reproject the AOI into the asset's native (UTM) CRS for an exact window.</li>
 <li><code>build_vrt_from_stac</code> mosaics an asset lazily; <code>from_stac</code> stacks a single
 asset into a time cube.</li>

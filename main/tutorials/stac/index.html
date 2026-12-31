@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8546,7 +8546,7 @@ and a live-endpoint one —
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'pyramids-core[stac,parquet]'</span><span class="w">   </span><span class="c1"># + GeoParquet round-trip</span>
 </code></pre></div>
 <p><code>read_extension_metadata</code>, <code>load_asset</code>, <code>build_vrt_from_stac</code>,
-<code>Dataset.to_stac_item</code>, and the signers need only core pyramids; <code>open_client</code> /
+<code>Dataset.io.to_stac_item</code>, and the signers need only core pyramids; <code>open_client</code> /
 <code>search</code> / <code>download_item</code> need the <code>[stac]</code> extra (pystac-client / stac-asset);
 the GeoParquet round-trip needs <code>[parquet]</code> (pyarrow).</p>
 <h2 id="search-a-catalog"><a class="toclink" href="#search-a-catalog">Search a catalog</a><a class="headerlink" href="#search-a-catalog" title="Permanent link">#</a></h2>
@@ -8840,7 +8840,7 @@ implement the same <code>Signer</code> protocol but ship in <strong>earthlens</s
 <code>gdal_env()</code> is persisted on the collection and re-installed around every lazy
 read — including reads on dask workers.</p>
 <h2 id="write-a-raster-back-out-as-a-stac-item"><a class="toclink" href="#write-a-raster-back-out-as-a-stac-item">Write a raster back out as a STAC Item</a><a class="headerlink" href="#write-a-raster-back-out-as-a-stac-item" title="Permanent link">#</a></h2>
-<p><code>Dataset.to_stac_item</code> describes a raster as a STAC Item dict (a GeoJSON Feature
+<p><code>Dataset.io.to_stac_item</code> describes a raster as a STAC Item dict (a GeoJSON Feature
 with the <code>proj</code> and <code>raster</code> extensions populated); <code>pystac</code> is not required:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">item</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_stac_item</span><span class="p">(</span>
 <a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>    <span class="s2">"scene-1"</span><span class="p">,</span> <span class="n">asset_href</span><span class="o">=</span><span class="s2">"s3://bucket/scene.tif"</span><span class="p">,</span>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8576,7 +8576,7 @@ grid mapping, so the result carries no georeferencing. Defaults to <code>None</c
 <a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">    Raises:</span>
 <a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">        pyramids.errors.OptionalPackageDoesNotExist: ``xarray`` is not installed.</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">    """</span>
-<a id="__codelineno-0-299" name="__codelineno-0-299"></a>    <span class="n">xr</span> <span class="o">=</span> <span class="n">import_xarray</span><span class="p">(</span><span class="n">_XARRAY_HINT</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">func</span><span class="o">=</span><span class="s2">"MeshDataset.to_xarray"</span><span class="p">))</span>
+<a id="__codelineno-0-299" name="__codelineno-0-299"></a>    <span class="n">xr</span> <span class="o">=</span> <span class="n">import_xarray</span><span class="p">(</span><span class="n">_XARRAY_HINT</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">func</span><span class="o">=</span><span class="s2">"MeshDataset.interop.to_xarray"</span><span class="p">))</span>
 <a id="__codelineno-0-300" name="__codelineno-0-300"></a>
 <a id="__codelineno-0-301" name="__codelineno-0-301"></a>    <span class="n">data_vars</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 <a id="__codelineno-0-302" name="__codelineno-0-302"></a>

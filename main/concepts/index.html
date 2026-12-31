@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8128,16 +8128,16 @@ back as a <code>LabeledArray</code>, which holds the values and their labels but
 <ul>
 <li><strong>CRS / EPSG</strong> — coordinate reference system. <code>ds.epsg</code> returns the integer code, or <code>None</code> when the raster
   has no CRS at all (and, for a NetCDF geostationary grid, when the CRS
-  carries no EPSG authority); <code>ds.crs</code> the WKT; <code>ds.to_crs(4326)</code>
+  carries no EPSG authority); <code>ds.crs</code> the WKT; <code>ds.spatial.to_crs(4326)</code>
   reprojects. pyramids does not assume WGS 84 for an unprojected raster — operations that need a CRS raise
   <code>CRSError</code> instead. A CF NetCDF whose horizontal <em>coordinate</em> axes are in degrees is still read as EPSG:4326,
   by CF convention — unless a horizontal axis unit says the grid is projected, rotated-pole or geostationary, or
   the grid's own extent falls outside the lon/lat range.
   See <a href="../reference/base/crs/">CRS helpers</a>.</li>
 <li><strong>Geotransform</strong> — the six-number affine mapping pixel (row, col) → map (x, y): <code>ds.geotransform</code>.</li>
-<li><strong>Cell size</strong> — pixel size in CRS units (<code>ds.cell_size</code>); resample with <code>ds.resample(...)</code>.</li>
+<li><strong>Cell size</strong> — pixel size in CRS units (<code>ds.cell_size</code>); resample with <code>ds.spatial.resample(...)</code>.</li>
 <li><strong>Bounds / bbox / extent</strong> — the raster's spatial envelope: <code>ds.total_bounds</code> (min-x, min-y, max-x, max-y).</li>
-<li><strong>Band</strong> — one 2-D layer of a raster (<code>ds.band_count</code>, <code>ds.read_array(band=0)</code>). In a datacube the third axis
+<li><strong>Band</strong> — one 2-D layer of a raster (<code>ds.band_count</code>, <code>ds.io.read_array(band=0)</code>). In a datacube the third axis
   is usually <strong>time</strong>, not bands; in a NetCDF a <strong>variable</strong> plays the role a band does in a GeoTIFF.</li>
 <li><strong>No-data value</strong> — the sentinel marking "no measurement" per band: <code>ds.no_data_value</code>. Masks derive from it
   (<code>ds.analysis.mask_flags()</code>, <code>ds.analysis.read_masks()</code>).</li>
@@ -8153,7 +8153,7 @@ back as a <code>LabeledArray</code>, which holds the values and their labels but
 <li><strong>Subdataset</strong> — a named sub-array inside a multi-array container (NetCDF/HDF); surfaced as variables.</li>
 <li><strong>Datacube</strong> — a time (or otherwise stacked) series of aligned rasters — a <code>DatasetCollection</code>. (The older
   name "Datacube" is retired; use <code>DatasetCollection</code>.)</li>
-<li><strong>Lazy / chunked / Dask</strong> — deferred, block-wise reads. <code>ds.read_array(chunks="auto")</code> returns a Dask array;
+<li><strong>Lazy / chunked / Dask</strong> — deferred, block-wise reads. <code>ds.io.read_array(chunks="auto")</code> returns a Dask array;
   see the <a href="../tutorials/lazy/lazy-compute/">Lazy / Dask guide</a>.</li>
 <li><strong>CF / COARDS / UGRID</strong> — NetCDF metadata conventions for georeferencing gridded and mesh data; all
   first-class here (see the <a href="../reference/netcdf/">NetCDF</a> and <a href="../reference/netcdf/ugrid/">UGRID</a>

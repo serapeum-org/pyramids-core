@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8136,7 +8136,7 @@ QGIS) wraps pyramids for a host application rather than extending it through a h
 </table>
 <h2 id="pyramids-lazy-dask-backed-out-of-core-compute"><a class="toclink" href="#pyramids-lazy-dask-backed-out-of-core-compute">pyramids-lazy — Dask-backed out-of-core compute</a><a class="headerlink" href="#pyramids-lazy-dask-backed-out-of-core-compute" title="Permanent link">#</a></h2>
 <p><code>pyramids-lazy</code> is the <strong>compute backend</strong> behind pyramids' lazy layer. Unlike the format-driver plugins below, it
-adds no new file types — it supplies the Dask engine that <code>Dataset.read_array(chunks=…)</code>, <code>NetCDF.to_kerchunk</code>,
+adds no new file types — it supplies the Dask engine that <code>Dataset.io.read_array(chunks=…)</code>, <code>NetCDF.to_kerchunk</code>,
 <code>DatasetCollection.from_stac</code>, <code>FeatureCollection.read_file(..., backend="dask")</code> and the rest of the lazy API
 route to. A bare <code>pyramids-core</code> keeps all those entry points; calling one without the backend raises a branded
 error telling you to install it. Installing <code>pyramids-lazy</code> into the same environment turns them all on, with no
@@ -8149,7 +8149,7 @@ code change.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># with pyramids-lazy installed, read_array returns a dask.array.Array instead of a NumPy array</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">chunked</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"big-raster.tif"</span><span class="p">)</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2048</span><span class="p">,</span> <span class="mi">2048</span><span class="p">))</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">chunked</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"big-raster.tif"</span><span class="p">)</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2048</span><span class="p">,</span> <span class="mi">2048</span><span class="p">))</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">mean</span> <span class="o">=</span> <span class="n">chunked</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>   <span class="c1"># the graph runs across Dask workers</span>
 </code></pre></div>
 <h2 id="pyramids-eo-earth-observation-raster-sources"><a class="toclink" href="#pyramids-eo-earth-observation-raster-sources">pyramids-eo — Earth-observation raster sources</a><a class="headerlink" href="#pyramids-eo-earth-observation-raster-sources" title="Permanent link">#</a></h2>

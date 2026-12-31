@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8709,7 +8709,7 @@ pixel <code>window=[off_x, off_y, n_cols, n_rows]</code> form still works, and t
 GeoDataFrame <code>window=</code> form remains accepted. <code>window=</code> and <code>bbox=</code> are
 mutually exclusive.</p>
 <h2 id="lazy-reads-chunks"><a class="toclink" href="#lazy-reads-chunks">Lazy reads — <code>chunks=…</code></a><a class="headerlink" href="#lazy-reads-chunks" title="Permanent link">#</a></h2>
-<p><code>Dataset.read_array(chunks=…)</code> opts in to a lazy <code>dask.array.Array</code>
+<p><code>Dataset.io.read_array(chunks=…)</code> opts in to a lazy <code>dask.array.Array</code>
 rather than the default eager <code>numpy.ndarray</code>. The same switch powers
 every per-pixel op (<code>focal_*</code>, <code>slope</code>, <code>aspect</code>, <code>hillshade</code>,
 <code>focal_apply</code>). <code>chunks=None</code> (the default) preserves the legacy
@@ -8717,11 +8717,11 @@ numpy path and does not import dask.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"big.tif"</span><span class="p">)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>   <span class="c1"># dask.array.Array</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">lazy</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>   <span class="c1"># dask.array.Array</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">lazy</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
 </code></pre></div>
 <p>See <a href="../../../tutorials/lazy/lazy-raster/">Lazy rasters</a> for chunk-size rules,
-locks, <code>Dataset.to_zarr</code> / <code>from_zarr</code>, and parallel Zarr writes.</p>
+locks, <code>Dataset.io.to_zarr</code> / <code>Dataset.from_zarr</code>, and parallel Zarr writes.</p>
 <p>Install: <code>pip install 'pyramids-lazy'</code>.</p>
 <h2 id="terrain-rgb-to_terrain_rgb"><a class="toclink" href="#terrain-rgb-to_terrain_rgb">Terrain-RGB — <code>to_terrain_rgb(...)</code></a><a class="headerlink" href="#terrain-rgb-to_terrain_rgb" title="Permanent link">#</a></h2>
 <p><code>Dataset.io.to_terrain_rgb(path)</code> encodes a single-band elevation raster (a DEM in
@@ -14735,8 +14735,8 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-785" name="__codelineno-0-785"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-786" name="__codelineno-0-786"></a>
 <a id="__codelineno-0-787" name="__codelineno-0-787"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">            - Dataset.get_tile: Read the dataset in chunks.</span>
-<a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">            - Dataset.get_block_arrangement: Get block arrangement to read the dataset in chunks.</span>
+<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">            - Dataset.io.get_tile: Read the dataset in chunks.</span>
+<a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">            - Dataset.io.get_block_arrangement: Get block arrangement to read the dataset in chunks.</span>
 <a id="__codelineno-0-790" name="__codelineno-0-790"></a><span class="sd">        """</span>
 <a id="__codelineno-0-791" name="__codelineno-0-791"></a>        <span class="n">req</span> <span class="o">=</span> <span class="n">ReadRequest</span><span class="p">(</span>
 <a id="__codelineno-0-792" name="__codelineno-0-792"></a>            <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
@@ -16230,7 +16230,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2280" name="__codelineno-0-2280"></a><span class="w">        </span><span class="sd">"""Describe this raster as a STAC Item dict (proj + raster extensions).</span>
 <a id="__codelineno-0-2281" name="__codelineno-0-2281"></a>
 <a id="__codelineno-0-2282" name="__codelineno-0-2282"></a><span class="sd">        Thin forwarder to :func:`pyramids.dataset._stac.to_stac_item`. The keywords are spelled</span>
-<a id="__codelineno-0-2283" name="__codelineno-0-2283"></a><span class="sd">        out rather than taken as `**kwargs`: the removed flat `Dataset.to_stac_item` carried this</span>
+<a id="__codelineno-0-2283" name="__codelineno-0-2283"></a><span class="sd">        out rather than taken as `**kwargs`: the removed flat `to_stac_item` carried this</span>
 <a id="__codelineno-0-2284" name="__codelineno-0-2284"></a><span class="sd">        signature and the engine method was the untyped passthrough behind it, so after #1645 the</span>
 <a id="__codelineno-0-2285" name="__codelineno-0-2285"></a><span class="sd">        only public entry point advertised nothing. `TestTheMethodForwardsEveryKeyword` pins that</span>
 <a id="__codelineno-0-2286" name="__codelineno-0-2286"></a><span class="sd">        every keyword of the free function is reachable here.</span>
@@ -16385,7 +16385,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2435" name="__codelineno-0-2435"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2436" name="__codelineno-0-2436"></a>        <span class="n">ds</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span>
 <a id="__codelineno-0-2437" name="__codelineno-0-2437"></a>        <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-2438" name="__codelineno-0-2438"></a>            <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_dataframe"</span>
+<a id="__codelineno-0-2438" name="__codelineno-0-2438"></a>            <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.io.to_dataframe"</span>
 <a id="__codelineno-0-2439" name="__codelineno-0-2439"></a>        <span class="p">)</span>
 <a id="__codelineno-0-2440" name="__codelineno-0-2440"></a>        <span class="c1"># Cell-major `(n_cells, bands)` physical matrix from the shared flattener; the</span>
 <a id="__codelineno-0-2441" name="__codelineno-0-2441"></a>        <span class="c1"># long frame below wants band-major order, so transpose at the reshape.</span>
@@ -16441,7 +16441,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2491" name="__codelineno-0-2491"></a><span class="sd">                `.png` -&gt; PNG, …). The write goes through `CreateCopy`, so a</span>
 <a id="__codelineno-0-2492" name="__codelineno-0-2492"></a><span class="sd">                write-by-copy-only format is accepted here even though the</span>
 <a id="__codelineno-0-2493" name="__codelineno-0-2493"></a><span class="sd">                `Create`-based constructors (`Dataset.from_array`,</span>
-<a id="__codelineno-0-2494" name="__codelineno-0-2494"></a><span class="sd">                `Dataset.create_empty`) refuse it — but such a format cannot be</span>
+<a id="__codelineno-0-2494" name="__codelineno-0-2494"></a><span class="sd">                `Dataset.create`) refuse it — but such a format cannot be</span>
 <a id="__codelineno-0-2495" name="__codelineno-0-2495"></a><span class="sd">                reopened for update, so with `reopen=True` this dataset is</span>
 <a id="__codelineno-0-2496" name="__codelineno-0-2496"></a><span class="sd">                repointed at a read-only handle.</span>
 <a id="__codelineno-0-2497" name="__codelineno-0-2497"></a><span class="sd">            band (int):</span>
@@ -16630,34 +16630,34 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2680" name="__codelineno-0-2680"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
 <a id="__codelineno-0-2681" name="__codelineno-0-2681"></a><span class="w">        </span><span class="sd">"""Serialize the dataset into an in-memory file and return its bytes.</span>
 <a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>
-<a id="__codelineno-0-2683" name="__codelineno-0-2683"></a><span class="sd">        Writes the raster to a GDAL ``/vsimem/`` path with the requested driver</span>
+<a id="__codelineno-0-2683" name="__codelineno-0-2683"></a><span class="sd">        Writes the raster to a GDAL `/vsimem/` path with the requested driver</span>
 <a id="__codelineno-0-2684" name="__codelineno-0-2684"></a><span class="sd">        (no temp file on disk), reads the bytes back, and unlinks the virtual</span>
 <a id="__codelineno-0-2685" name="__codelineno-0-2685"></a><span class="sd">        file. The write-side counterpart of :meth:`Dataset.from_bytes` — useful</span>
 <a id="__codelineno-0-2686" name="__codelineno-0-2686"></a><span class="sd">        for HTTP responses, object-store uploads, database blobs, and tests.</span>
 <a id="__codelineno-0-2687" name="__codelineno-0-2687"></a>
 <a id="__codelineno-0-2688" name="__codelineno-0-2688"></a><span class="sd">        Only **single-file** raster drivers are supported: a driver that emits</span>
-<a id="__codelineno-0-2689" name="__codelineno-0-2689"></a><span class="sd">        sidecar files next to the main one (world files, ``.prj`` files,</span>
-<a id="__codelineno-0-2690" name="__codelineno-0-2690"></a><span class="sd">        multi-part outputs) raises ``ValueError``. GDAL's optional</span>
-<a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">        ``.aux.xml`` PAM sidecar is ignored and cleaned up — note that for</span>
-<a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">        formats that cannot embed georeferencing themselves (e.g. ``PNG``,</span>
-<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">        ``JPEG``) GDAL stores the CRS / geotransform in that sidecar, so the</span>
+<a id="__codelineno-0-2689" name="__codelineno-0-2689"></a><span class="sd">        sidecar files next to the main one (world files, `.prj` files,</span>
+<a id="__codelineno-0-2690" name="__codelineno-0-2690"></a><span class="sd">        multi-part outputs) raises `ValueError`. GDAL's optional</span>
+<a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">        `.aux.xml` PAM sidecar is ignored and cleaned up — note that for</span>
+<a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">        formats that cannot embed georeferencing themselves (e.g. `PNG`,</span>
+<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">        `JPEG`) GDAL stores the CRS / geotransform in that sidecar, so the</span>
 <a id="__codelineno-0-2694" name="__codelineno-0-2694"></a><span class="sd">        returned payload carries pixel values only.</span>
 <a id="__codelineno-0-2695" name="__codelineno-0-2695"></a>
 <a id="__codelineno-0-2696" name="__codelineno-0-2696"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-2697" name="__codelineno-0-2697"></a><span class="sd">            driver: GDAL raster driver name (e.g. ``"GTiff"``, ``"PNG"``,</span>
-<a id="__codelineno-0-2698" name="__codelineno-0-2698"></a><span class="sd">                ``"JPEG"``). Defaults to ``"GTiff"``. The driver must support</span>
-<a id="__codelineno-0-2699" name="__codelineno-0-2699"></a><span class="sd">                ``CreateCopy``.</span>
+<a id="__codelineno-0-2697" name="__codelineno-0-2697"></a><span class="sd">            driver: GDAL raster driver name (e.g. `"GTiff"`, `"PNG"`,</span>
+<a id="__codelineno-0-2698" name="__codelineno-0-2698"></a><span class="sd">                `"JPEG"`). Defaults to `"GTiff"`. The driver must support</span>
+<a id="__codelineno-0-2699" name="__codelineno-0-2699"></a><span class="sd">                `CreateCopy`.</span>
 <a id="__codelineno-0-2700" name="__codelineno-0-2700"></a><span class="sd">            creation_options: Optional driver creation options as a mapping,</span>
-<a id="__codelineno-0-2701" name="__codelineno-0-2701"></a><span class="sd">                e.g. ``{"COMPRESS": "DEFLATE"}`` for GTiff.</span>
+<a id="__codelineno-0-2701" name="__codelineno-0-2701"></a><span class="sd">                e.g. `{"COMPRESS": "DEFLATE"}` for GTiff.</span>
 <a id="__codelineno-0-2702" name="__codelineno-0-2702"></a>
 <a id="__codelineno-0-2703" name="__codelineno-0-2703"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-2704" name="__codelineno-0-2704"></a><span class="sd">            bytes: The complete file contents in the requested format.</span>
 <a id="__codelineno-0-2705" name="__codelineno-0-2705"></a>
 <a id="__codelineno-0-2706" name="__codelineno-0-2706"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-2707" name="__codelineno-0-2707"></a><span class="sd">            ValueError: ``driver`` is unknown, does not support ``CreateCopy``,</span>
+<a id="__codelineno-0-2707" name="__codelineno-0-2707"></a><span class="sd">            ValueError: `driver` is unknown, does not support `CreateCopy`,</span>
 <a id="__codelineno-0-2708" name="__codelineno-0-2708"></a><span class="sd">                or produced a multi-file output.</span>
 <a id="__codelineno-0-2709" name="__codelineno-0-2709"></a><span class="sd">            RuntimeError: The driver cannot represent the dataset faithfully</span>
-<a id="__codelineno-0-2710" name="__codelineno-0-2710"></a><span class="sd">                (strict copy — e.g. ``PNG`` asked to encode ``float32``); no</span>
+<a id="__codelineno-0-2710" name="__codelineno-0-2710"></a><span class="sd">                (strict copy — e.g. `PNG` asked to encode `float32`); no</span>
 <a id="__codelineno-0-2711" name="__codelineno-0-2711"></a><span class="sd">                silent downcasting is performed.</span>
 <a id="__codelineno-0-2712" name="__codelineno-0-2712"></a><span class="sd">            FailedToSaveError: GDAL could not encode the dataset.</span>
 <a id="__codelineno-0-2713" name="__codelineno-0-2713"></a>
@@ -16708,7 +16708,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2758" name="__codelineno-0-2758"></a>
 <a id="__codelineno-0-2759" name="__codelineno-0-2759"></a><span class="sd">        See Also:</span>
 <a id="__codelineno-0-2760" name="__codelineno-0-2760"></a><span class="sd">            Dataset.from_bytes: Open a raster held in memory as bytes.</span>
-<a id="__codelineno-0-2761" name="__codelineno-0-2761"></a><span class="sd">            Dataset.to_cog_bytes: The COG-specific bytes serializer.</span>
+<a id="__codelineno-0-2761" name="__codelineno-0-2761"></a><span class="sd">            Dataset.cog.to_cog_bytes: The COG-specific bytes serializer.</span>
 <a id="__codelineno-0-2762" name="__codelineno-0-2762"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2763" name="__codelineno-0-2763"></a>        <span class="n">drv</span> <span class="o">=</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GetDriverByName</span><span class="p">(</span><span class="n">driver</span><span class="p">)</span>
 <a id="__codelineno-0-2764" name="__codelineno-0-2764"></a>        <span class="k">if</span> <span class="n">drv</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -17442,7 +17442,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-3492" name="__codelineno-0-3492"></a><span class="sd">              ```python</span>
 <a id="__codelineno-0-3493" name="__codelineno-0-3493"></a><span class="sd">              &gt;&gt;&gt; tiles_generator = dataset.io.get_tile(size=2)</span>
 <a id="__codelineno-0-3494" name="__codelineno-0-3494"></a><span class="sd">              &gt;&gt;&gt; print(tiles_generator)  # doctest: +SKIP</span>
-<a id="__codelineno-0-3495" name="__codelineno-0-3495"></a><span class="sd">              &lt;generator object Dataset.get_tile at 0x00000145AA39E680&gt;</span>
+<a id="__codelineno-0-3495" name="__codelineno-0-3495"></a><span class="sd">              &lt;generator object _IO.get_tile at 0x00000145AA39E680&gt;</span>
 <a id="__codelineno-0-3496" name="__codelineno-0-3496"></a><span class="sd">              &gt;&gt;&gt; print(list(tiles_generator))  # doctest: +SKIP</span>
 <a id="__codelineno-0-3497" name="__codelineno-0-3497"></a><span class="sd">              [</span>
 <a id="__codelineno-0-3498" name="__codelineno-0-3498"></a><span class="sd">                  array([[0.55332314, 0.48364841],</span>
@@ -17649,7 +17649,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-3699" name="__codelineno-0-3699"></a><span class="sd">        """</span>
 <a id="__codelineno-0-3700" name="__codelineno-0-3700"></a>        <span class="n">ds</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span>
 <a id="__codelineno-0-3701" name="__codelineno-0-3701"></a>        <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a>            <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_xyz"</span>
+<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a>            <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.io.to_xyz"</span>
 <a id="__codelineno-0-3703" name="__codelineno-0-3703"></a>        <span class="p">)</span>
 <a id="__codelineno-0-3704" name="__codelineno-0-3704"></a>        <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-3705" name="__codelineno-0-3705"></a>            <span class="c1"># The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII</span>
@@ -17844,7 +17844,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-3894" name="__codelineno-0-3894"></a>
 <a id="__codelineno-0-3895" name="__codelineno-0-3895"></a><span class="sd">        Two VRT families are deliberately excluded because they are not affected:</span>
 <a id="__codelineno-0-3896" name="__codelineno-0-3896"></a>
-<a id="__codelineno-0-3897" name="__codelineno-0-3897"></a><span class="sd">        - a *warped* VRT (`subClass="VRTWarpedDataset"`, produced by `warped_view`, the</span>
+<a id="__codelineno-0-3897" name="__codelineno-0-3897"></a><span class="sd">        - a *warped* VRT (`subClass="VRTWarpedDataset"`, produced by the</span>
 <a id="__codelineno-0-3898" name="__codelineno-0-3898"></a><span class="sd">          warping form of `to_crs`, `crop(mask, touch=False)` with a vector mask, and the</span>
 <a id="__codelineno-0-3899" name="__codelineno-0-3899"></a><span class="sd">          lazy `georeference` / `orthorectify` forms) keeps its overviews in RAM and needs</span>
 <a id="__codelineno-0-3900" name="__codelineno-0-3900"></a><span class="sd">          no sidecar. `to_crs(..., maintain_alignment=True)` and `crop` with a raster mask</span>
@@ -18096,10 +18096,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4146" name="__codelineno-0-4146"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-4147" name="__codelineno-0-4147"></a><span class="sd">              ![overviews-level-2](./../../_images/dataset/overviews-level-2.png)</span>
 <a id="__codelineno-0-4148" name="__codelineno-0-4148"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-4149" name="__codelineno-0-4149"></a><span class="sd">            - Dataset.recreate_overviews: Recreate the dataset overviews if they exist</span>
-<a id="__codelineno-0-4150" name="__codelineno-0-4150"></a><span class="sd">            - Dataset.get_overview: Get an overview of a band</span>
-<a id="__codelineno-0-4151" name="__codelineno-0-4151"></a><span class="sd">            - Dataset.overview_count: Number of overviews</span>
-<a id="__codelineno-0-4152" name="__codelineno-0-4152"></a><span class="sd">            - Dataset.read_overview_array: Read overview values</span>
+<a id="__codelineno-0-4149" name="__codelineno-0-4149"></a><span class="sd">            - Dataset.io.recreate_overviews: Recreate the dataset overviews if they exist</span>
+<a id="__codelineno-0-4150" name="__codelineno-0-4150"></a><span class="sd">            - Dataset.io.get_overview: Get an overview of a band</span>
+<a id="__codelineno-0-4151" name="__codelineno-0-4151"></a><span class="sd">            - Dataset.io.overview_count: Number of overviews</span>
+<a id="__codelineno-0-4152" name="__codelineno-0-4152"></a><span class="sd">            - Dataset.io.read_overview_array: Read overview values</span>
 <a id="__codelineno-0-4153" name="__codelineno-0-4153"></a><span class="sd">            - Dataset.plot: Plot a band</span>
 <a id="__codelineno-0-4154" name="__codelineno-0-4154"></a><span class="sd">        """</span>
 <a id="__codelineno-0-4155" name="__codelineno-0-4155"></a>        <span class="c1"># This one is about the dataset, not the call, so no argument can make it</span>
@@ -18218,10 +18218,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4268" name="__codelineno-0-4268"></a><span class="sd">                regeneration attempt itself.</span>
 <a id="__codelineno-0-4269" name="__codelineno-0-4269"></a>
 <a id="__codelineno-0-4270" name="__codelineno-0-4270"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-4271" name="__codelineno-0-4271"></a><span class="sd">            - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-4272" name="__codelineno-0-4272"></a><span class="sd">            - Dataset.get_overview: Get an overview of a band.</span>
-<a id="__codelineno-0-4273" name="__codelineno-0-4273"></a><span class="sd">            - Dataset.overview_count: Number of overviews.</span>
-<a id="__codelineno-0-4274" name="__codelineno-0-4274"></a><span class="sd">            - Dataset.read_overview_array: Read overview values.</span>
+<a id="__codelineno-0-4271" name="__codelineno-0-4271"></a><span class="sd">            - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-4272" name="__codelineno-0-4272"></a><span class="sd">            - Dataset.io.get_overview: Get an overview of a band.</span>
+<a id="__codelineno-0-4273" name="__codelineno-0-4273"></a><span class="sd">            - Dataset.io.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4274" name="__codelineno-0-4274"></a><span class="sd">            - Dataset.io.read_overview_array: Read overview values.</span>
 <a id="__codelineno-0-4275" name="__codelineno-0-4275"></a><span class="sd">            - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-4276" name="__codelineno-0-4276"></a><span class="sd">        """</span>
 <a id="__codelineno-0-4277" name="__codelineno-0-4277"></a>        <span class="c1"># Same shape check as `create_overviews`, and for the same reason: without it a</span>
@@ -18525,10 +18525,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4575" name="__codelineno-0-4575"></a>
 <a id="__codelineno-0-4576" name="__codelineno-0-4576"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-4577" name="__codelineno-0-4577"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">            - Dataset.create_overviews: Create the dataset overviews if they exist.</span>
-<a id="__codelineno-0-4579" name="__codelineno-0-4579"></a><span class="sd">            - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
-<a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">            - Dataset.overview_count: Number of overviews.</span>
-<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">            - Dataset.read_overview_array: Read overview values.</span>
+<a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">            - Dataset.io.create_overviews: Create the dataset overviews if they exist.</span>
+<a id="__codelineno-0-4579" name="__codelineno-0-4579"></a><span class="sd">            - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
+<a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">            - Dataset.io.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">            - Dataset.io.read_overview_array: Read overview values.</span>
 <a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">            - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-4583" name="__codelineno-0-4583"></a><span class="sd">        """</span>
 <a id="__codelineno-0-4584" name="__codelineno-0-4584"></a>        <span class="n">band_obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_iloc</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
@@ -18628,10 +18628,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4678" name="__codelineno-0-4678"></a>
 <a id="__codelineno-0-4679" name="__codelineno-0-4679"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-4680" name="__codelineno-0-4680"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-4681" name="__codelineno-0-4681"></a><span class="sd">            - Dataset.get_overview: The same level as a raw `gdal.Band`.</span>
-<a id="__codelineno-0-4682" name="__codelineno-0-4682"></a><span class="sd">            - Dataset.read_overview_array: The same level as a numpy array.</span>
-<a id="__codelineno-0-4683" name="__codelineno-0-4683"></a><span class="sd">            - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-4684" name="__codelineno-0-4684"></a><span class="sd">            - Dataset.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4681" name="__codelineno-0-4681"></a><span class="sd">            - Dataset.io.get_overview: The same level as a raw `gdal.Band`.</span>
+<a id="__codelineno-0-4682" name="__codelineno-0-4682"></a><span class="sd">            - Dataset.io.read_overview_array: The same level as a numpy array.</span>
+<a id="__codelineno-0-4683" name="__codelineno-0-4683"></a><span class="sd">            - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-4684" name="__codelineno-0-4684"></a><span class="sd">            - Dataset.io.overview_count: Number of overviews.</span>
 <a id="__codelineno-0-4685" name="__codelineno-0-4685"></a><span class="sd">        """</span>
 <a id="__codelineno-0-4686" name="__codelineno-0-4686"></a>        <span class="c1"># get_overview resolves the band through _iloc, which raises IndexError; this</span>
 <a id="__codelineno-0-4687" name="__codelineno-0-4687"></a>        <span class="c1"># accessor documents ValueError, and its read_overview_array sibling already</span>
@@ -18740,7 +18740,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4790" name="__codelineno-0-4790"></a>                <span class="n">source_band</span><span class="o">.</span><span class="n">GetRasterColorInterpretation</span><span class="p">()</span>
 <a id="__codelineno-0-4791" name="__codelineno-0-4791"></a>            <span class="p">)</span>
 <a id="__codelineno-0-4792" name="__codelineno-0-4792"></a>        <span class="n">meta_data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">metadata</span>
-<a id="__codelineno-0-4793" name="__codelineno-0-4793"></a>        <span class="c1"># A NetCDFBase exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset</span>
+<a id="__codelineno-0-4793" name="__codelineno-0-4793"></a>        <span class="c1"># A NetCDFBase exposes `metadata` as a NetCDFMetadata, not a mapping, and the Dataset</span>
 <a id="__codelineno-0-4794" name="__codelineno-0-4794"></a>        <span class="c1"># setter iterates .items(). An overview level is a plain raster, so carry only a</span>
 <a id="__codelineno-0-4795" name="__codelineno-0-4795"></a>        <span class="c1"># real mapping and leave a container's structured attributes behind.</span>
 <a id="__codelineno-0-4796" name="__codelineno-0-4796"></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">meta_data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">meta_data</span><span class="p">:</span>
@@ -18954,10 +18954,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-5004" name="__codelineno-0-5004"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-5005" name="__codelineno-0-5005"></a>
 <a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-5007" name="__codelineno-0-5007"></a><span class="sd">            - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">            - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
-<a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">            - Dataset.get_overview: Get an overview of a band.</span>
-<a id="__codelineno-0-5010" name="__codelineno-0-5010"></a><span class="sd">            - Dataset.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-5007" name="__codelineno-0-5007"></a><span class="sd">            - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">            - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
+<a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">            - Dataset.io.get_overview: Get an overview of a band.</span>
+<a id="__codelineno-0-5010" name="__codelineno-0-5010"></a><span class="sd">            - Dataset.io.overview_count: Number of overviews.</span>
 <a id="__codelineno-0-5011" name="__codelineno-0-5011"></a><span class="sd">            - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-5012" name="__codelineno-0-5012"></a><span class="sd">        """</span>
 <a id="__codelineno-0-5013" name="__codelineno-0-5013"></a>        <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
@@ -19763,8 +19763,8 @@ bbox) reprojects outside the target CRS's valid domain.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>Dataset.get_tile: Read the dataset in chunks.</li>
-<li>Dataset.get_block_arrangement: Get block arrangement to read the dataset in chunks.</li>
+<li>Dataset.io.get_tile: Read the dataset in chunks.</li>
+<li>Dataset.io.get_block_arrangement: Get block arrangement to read the dataset in chunks.</li>
 </ul>
 </details>
 
@@ -20788,8 +20788,8 @@ bbox) reprojects outside the target CRS's valid domain.</p>
 <a id="__codelineno-0-785" name="__codelineno-0-785"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-786" name="__codelineno-0-786"></a>
 <a id="__codelineno-0-787" name="__codelineno-0-787"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">        - Dataset.get_tile: Read the dataset in chunks.</span>
-<a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">        - Dataset.get_block_arrangement: Get block arrangement to read the dataset in chunks.</span>
+<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">        - Dataset.io.get_tile: Read the dataset in chunks.</span>
+<a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">        - Dataset.io.get_block_arrangement: Get block arrangement to read the dataset in chunks.</span>
 <a id="__codelineno-0-790" name="__codelineno-0-790"></a><span class="sd">    """</span>
 <a id="__codelineno-0-791" name="__codelineno-0-791"></a>    <span class="n">req</span> <span class="o">=</span> <span class="n">ReadRequest</span><span class="p">(</span>
 <a id="__codelineno-0-792" name="__codelineno-0-792"></a>        <span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">,</span>
@@ -22478,7 +22478,7 @@ let this dataset close first.</p>
 
         <p>Describe this raster as a STAC Item dict (proj + raster extensions).</p>
 <p>Thin forwarder to :func:<code>pyramids.dataset._stac.to_stac_item</code>. The keywords are spelled
-out rather than taken as <code>**kwargs</code>: the removed flat <code>Dataset.to_stac_item</code> carried this
+out rather than taken as <code>**kwargs</code>: the removed flat <code>to_stac_item</code> carried this
 signature and the engine method was the untyped passthrough behind it, so after #1645 the
 only public entry point advertised nothing. <code>TestTheMethodForwardsEveryKeyword</code> pins that
 every keyword of the free function is reachable here.</p>
@@ -22879,7 +22879,7 @@ every keyword of the free function is reachable here.</p>
 <a id="__codelineno-0-2280" name="__codelineno-0-2280"></a><span class="w">    </span><span class="sd">"""Describe this raster as a STAC Item dict (proj + raster extensions).</span>
 <a id="__codelineno-0-2281" name="__codelineno-0-2281"></a>
 <a id="__codelineno-0-2282" name="__codelineno-0-2282"></a><span class="sd">    Thin forwarder to :func:`pyramids.dataset._stac.to_stac_item`. The keywords are spelled</span>
-<a id="__codelineno-0-2283" name="__codelineno-0-2283"></a><span class="sd">    out rather than taken as `**kwargs`: the removed flat `Dataset.to_stac_item` carried this</span>
+<a id="__codelineno-0-2283" name="__codelineno-0-2283"></a><span class="sd">    out rather than taken as `**kwargs`: the removed flat `to_stac_item` carried this</span>
 <a id="__codelineno-0-2284" name="__codelineno-0-2284"></a><span class="sd">    signature and the engine method was the untyped passthrough behind it, so after #1645 the</span>
 <a id="__codelineno-0-2285" name="__codelineno-0-2285"></a><span class="sd">    only public entry point advertised nothing. `TestTheMethodForwardsEveryKeyword` pins that</span>
 <a id="__codelineno-0-2286" name="__codelineno-0-2286"></a><span class="sd">    every keyword of the free function is reachable here.</span>
@@ -23004,7 +23004,7 @@ every keyword of the free function is reachable here.</p>
 <a id="__codelineno-0-2435" name="__codelineno-0-2435"></a><span class="sd">    """</span>
 <a id="__codelineno-0-2436" name="__codelineno-0-2436"></a>    <span class="n">ds</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span>
 <a id="__codelineno-0-2437" name="__codelineno-0-2437"></a>    <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-2438" name="__codelineno-0-2438"></a>        <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_dataframe"</span>
+<a id="__codelineno-0-2438" name="__codelineno-0-2438"></a>        <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.io.to_dataframe"</span>
 <a id="__codelineno-0-2439" name="__codelineno-0-2439"></a>    <span class="p">)</span>
 <a id="__codelineno-0-2440" name="__codelineno-0-2440"></a>    <span class="c1"># Cell-major `(n_cells, bands)` physical matrix from the shared flattener; the</span>
 <a id="__codelineno-0-2441" name="__codelineno-0-2441"></a>    <span class="c1"># long frame below wants band-major order, so transpose at the reshape.</span>
@@ -23082,7 +23082,7 @@ GTiff, <code>.nc</code> and <code>.nc4</code> -&gt; netCDF, <code>.asc</code> -&
 <code>.png</code> -&gt; PNG, …). The write goes through <code>CreateCopy</code>, so a
 write-by-copy-only format is accepted here even though the
 <code>Create</code>-based constructors (<code>Dataset.from_array</code>,
-<code>Dataset.create_empty</code>) refuse it — but such a format cannot be
+<code>Dataset.create</code>) refuse it — but such a format cannot be
 reopened for update, so with <code>reopen=True</code> this dataset is
 repointed at a read-only handle.</p>
               </div>
@@ -23673,7 +23673,7 @@ once the conversion is deliberate.</p>
 <a id="__codelineno-0-2491" name="__codelineno-0-2491"></a><span class="sd">            `.png` -&gt; PNG, …). The write goes through `CreateCopy`, so a</span>
 <a id="__codelineno-0-2492" name="__codelineno-0-2492"></a><span class="sd">            write-by-copy-only format is accepted here even though the</span>
 <a id="__codelineno-0-2493" name="__codelineno-0-2493"></a><span class="sd">            `Create`-based constructors (`Dataset.from_array`,</span>
-<a id="__codelineno-0-2494" name="__codelineno-0-2494"></a><span class="sd">            `Dataset.create_empty`) refuse it — but such a format cannot be</span>
+<a id="__codelineno-0-2494" name="__codelineno-0-2494"></a><span class="sd">            `Dataset.create`) refuse it — but such a format cannot be</span>
 <a id="__codelineno-0-2495" name="__codelineno-0-2495"></a><span class="sd">            reopened for update, so with `reopen=True` this dataset is</span>
 <a id="__codelineno-0-2496" name="__codelineno-0-2496"></a><span class="sd">            repointed at a read-only handle.</span>
 <a id="__codelineno-0-2497" name="__codelineno-0-2497"></a><span class="sd">        band (int):</span>
@@ -24049,7 +24049,7 @@ silent downcasting is performed.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>Dataset.from_bytes: Open a raster held in memory as bytes.
-Dataset.to_cog_bytes: The COG-specific bytes serializer.</p>
+Dataset.cog.to_cog_bytes: The COG-specific bytes serializer.</p>
 </details>
 
             <details class="mkdocstrings-source">
@@ -24205,34 +24205,34 @@ Dataset.to_cog_bytes: The COG-specific bytes serializer.</p>
 <a id="__codelineno-0-2680" name="__codelineno-0-2680"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
 <a id="__codelineno-0-2681" name="__codelineno-0-2681"></a><span class="w">    </span><span class="sd">"""Serialize the dataset into an in-memory file and return its bytes.</span>
 <a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>
-<a id="__codelineno-0-2683" name="__codelineno-0-2683"></a><span class="sd">    Writes the raster to a GDAL ``/vsimem/`` path with the requested driver</span>
+<a id="__codelineno-0-2683" name="__codelineno-0-2683"></a><span class="sd">    Writes the raster to a GDAL `/vsimem/` path with the requested driver</span>
 <a id="__codelineno-0-2684" name="__codelineno-0-2684"></a><span class="sd">    (no temp file on disk), reads the bytes back, and unlinks the virtual</span>
 <a id="__codelineno-0-2685" name="__codelineno-0-2685"></a><span class="sd">    file. The write-side counterpart of :meth:`Dataset.from_bytes` — useful</span>
 <a id="__codelineno-0-2686" name="__codelineno-0-2686"></a><span class="sd">    for HTTP responses, object-store uploads, database blobs, and tests.</span>
 <a id="__codelineno-0-2687" name="__codelineno-0-2687"></a>
 <a id="__codelineno-0-2688" name="__codelineno-0-2688"></a><span class="sd">    Only **single-file** raster drivers are supported: a driver that emits</span>
-<a id="__codelineno-0-2689" name="__codelineno-0-2689"></a><span class="sd">    sidecar files next to the main one (world files, ``.prj`` files,</span>
-<a id="__codelineno-0-2690" name="__codelineno-0-2690"></a><span class="sd">    multi-part outputs) raises ``ValueError``. GDAL's optional</span>
-<a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">    ``.aux.xml`` PAM sidecar is ignored and cleaned up — note that for</span>
-<a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">    formats that cannot embed georeferencing themselves (e.g. ``PNG``,</span>
-<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">    ``JPEG``) GDAL stores the CRS / geotransform in that sidecar, so the</span>
+<a id="__codelineno-0-2689" name="__codelineno-0-2689"></a><span class="sd">    sidecar files next to the main one (world files, `.prj` files,</span>
+<a id="__codelineno-0-2690" name="__codelineno-0-2690"></a><span class="sd">    multi-part outputs) raises `ValueError`. GDAL's optional</span>
+<a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">    `.aux.xml` PAM sidecar is ignored and cleaned up — note that for</span>
+<a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">    formats that cannot embed georeferencing themselves (e.g. `PNG`,</span>
+<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">    `JPEG`) GDAL stores the CRS / geotransform in that sidecar, so the</span>
 <a id="__codelineno-0-2694" name="__codelineno-0-2694"></a><span class="sd">    returned payload carries pixel values only.</span>
 <a id="__codelineno-0-2695" name="__codelineno-0-2695"></a>
 <a id="__codelineno-0-2696" name="__codelineno-0-2696"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-2697" name="__codelineno-0-2697"></a><span class="sd">        driver: GDAL raster driver name (e.g. ``"GTiff"``, ``"PNG"``,</span>
-<a id="__codelineno-0-2698" name="__codelineno-0-2698"></a><span class="sd">            ``"JPEG"``). Defaults to ``"GTiff"``. The driver must support</span>
-<a id="__codelineno-0-2699" name="__codelineno-0-2699"></a><span class="sd">            ``CreateCopy``.</span>
+<a id="__codelineno-0-2697" name="__codelineno-0-2697"></a><span class="sd">        driver: GDAL raster driver name (e.g. `"GTiff"`, `"PNG"`,</span>
+<a id="__codelineno-0-2698" name="__codelineno-0-2698"></a><span class="sd">            `"JPEG"`). Defaults to `"GTiff"`. The driver must support</span>
+<a id="__codelineno-0-2699" name="__codelineno-0-2699"></a><span class="sd">            `CreateCopy`.</span>
 <a id="__codelineno-0-2700" name="__codelineno-0-2700"></a><span class="sd">        creation_options: Optional driver creation options as a mapping,</span>
-<a id="__codelineno-0-2701" name="__codelineno-0-2701"></a><span class="sd">            e.g. ``{"COMPRESS": "DEFLATE"}`` for GTiff.</span>
+<a id="__codelineno-0-2701" name="__codelineno-0-2701"></a><span class="sd">            e.g. `{"COMPRESS": "DEFLATE"}` for GTiff.</span>
 <a id="__codelineno-0-2702" name="__codelineno-0-2702"></a>
 <a id="__codelineno-0-2703" name="__codelineno-0-2703"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-2704" name="__codelineno-0-2704"></a><span class="sd">        bytes: The complete file contents in the requested format.</span>
 <a id="__codelineno-0-2705" name="__codelineno-0-2705"></a>
 <a id="__codelineno-0-2706" name="__codelineno-0-2706"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-2707" name="__codelineno-0-2707"></a><span class="sd">        ValueError: ``driver`` is unknown, does not support ``CreateCopy``,</span>
+<a id="__codelineno-0-2707" name="__codelineno-0-2707"></a><span class="sd">        ValueError: `driver` is unknown, does not support `CreateCopy`,</span>
 <a id="__codelineno-0-2708" name="__codelineno-0-2708"></a><span class="sd">            or produced a multi-file output.</span>
 <a id="__codelineno-0-2709" name="__codelineno-0-2709"></a><span class="sd">        RuntimeError: The driver cannot represent the dataset faithfully</span>
-<a id="__codelineno-0-2710" name="__codelineno-0-2710"></a><span class="sd">            (strict copy — e.g. ``PNG`` asked to encode ``float32``); no</span>
+<a id="__codelineno-0-2710" name="__codelineno-0-2710"></a><span class="sd">            (strict copy — e.g. `PNG` asked to encode `float32`); no</span>
 <a id="__codelineno-0-2711" name="__codelineno-0-2711"></a><span class="sd">            silent downcasting is performed.</span>
 <a id="__codelineno-0-2712" name="__codelineno-0-2712"></a><span class="sd">        FailedToSaveError: GDAL could not encode the dataset.</span>
 <a id="__codelineno-0-2713" name="__codelineno-0-2713"></a>
@@ -24283,7 +24283,7 @@ Dataset.to_cog_bytes: The COG-specific bytes serializer.</p>
 <a id="__codelineno-0-2758" name="__codelineno-0-2758"></a>
 <a id="__codelineno-0-2759" name="__codelineno-0-2759"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-2760" name="__codelineno-0-2760"></a><span class="sd">        Dataset.from_bytes: Open a raster held in memory as bytes.</span>
-<a id="__codelineno-0-2761" name="__codelineno-0-2761"></a><span class="sd">        Dataset.to_cog_bytes: The COG-specific bytes serializer.</span>
+<a id="__codelineno-0-2761" name="__codelineno-0-2761"></a><span class="sd">        Dataset.cog.to_cog_bytes: The COG-specific bytes serializer.</span>
 <a id="__codelineno-0-2762" name="__codelineno-0-2762"></a><span class="sd">    """</span>
 <a id="__codelineno-0-2763" name="__codelineno-0-2763"></a>    <span class="n">drv</span> <span class="o">=</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GetDriverByName</span><span class="p">(</span><span class="n">driver</span><span class="p">)</span>
 <a id="__codelineno-0-2764" name="__codelineno-0-2764"></a>    <span class="k">if</span> <span class="n">drv</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -25609,7 +25609,7 @@ One tile: <code>(rows, cols)</code> for a one-band raster, <code>(bands, rows, c
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">tiles_generator</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">get_tile</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">tiles_generator</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&lt;</span><span class="n">generator</span> <span class="nb">object</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">get_tile</span> <span class="n">at</span> <span class="mh">0x00000145AA39E680</span><span class="o">&gt;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&lt;</span><span class="n">generator</span> <span class="nb">object</span> <span class="n">_IO</span><span class="o">.</span><span class="n">get_tile</span> <span class="n">at</span> <span class="mh">0x00000145AA39E680</span><span class="o">&gt;</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tiles_generator</span><span class="p">))</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">[</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">array</span><span class="p">([[</span><span class="mf">0.55332314</span><span class="p">,</span> <span class="mf">0.48364841</span><span class="p">],</span>
@@ -25840,7 +25840,7 @@ One tile: <code>(rows, cols)</code> for a one-band raster, <code>(bands, rows, c
 <a id="__codelineno-0-3492" name="__codelineno-0-3492"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-3493" name="__codelineno-0-3493"></a><span class="sd">          &gt;&gt;&gt; tiles_generator = dataset.io.get_tile(size=2)</span>
 <a id="__codelineno-0-3494" name="__codelineno-0-3494"></a><span class="sd">          &gt;&gt;&gt; print(tiles_generator)  # doctest: +SKIP</span>
-<a id="__codelineno-0-3495" name="__codelineno-0-3495"></a><span class="sd">          &lt;generator object Dataset.get_tile at 0x00000145AA39E680&gt;</span>
+<a id="__codelineno-0-3495" name="__codelineno-0-3495"></a><span class="sd">          &lt;generator object _IO.get_tile at 0x00000145AA39E680&gt;</span>
 <a id="__codelineno-0-3496" name="__codelineno-0-3496"></a><span class="sd">          &gt;&gt;&gt; print(list(tiles_generator))  # doctest: +SKIP</span>
 <a id="__codelineno-0-3497" name="__codelineno-0-3497"></a><span class="sd">          [</span>
 <a id="__codelineno-0-3498" name="__codelineno-0-3498"></a><span class="sd">              array([[0.55332314, 0.48364841],</span>
@@ -26235,7 +26235,7 @@ where the no-data value is <code>nan</code>, which matches nothing.</p>
 <a id="__codelineno-0-3699" name="__codelineno-0-3699"></a><span class="sd">    """</span>
 <a id="__codelineno-0-3700" name="__codelineno-0-3700"></a>    <span class="n">ds</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span>
 <a id="__codelineno-0-3701" name="__codelineno-0-3701"></a>    <span class="n">selected</span> <span class="o">=</span> <span class="n">normalize_band_selection</span><span class="p">(</span>
-<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a>        <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.to_xyz"</span>
+<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a>        <span class="n">bands</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"Dataset.io.to_xyz"</span>
 <a id="__codelineno-0-3703" name="__codelineno-0-3703"></a>    <span class="p">)</span>
 <a id="__codelineno-0-3704" name="__codelineno-0-3704"></a>    <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-3705" name="__codelineno-0-3705"></a>        <span class="c1"># The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII</span>
@@ -27099,10 +27099,10 @@ catches it.</p>
 </code></pre></div>
       <img alt="overviews-level-2" src="../../../_images/dataset/overviews-level-2.png" />
 See Also:
-    - Dataset.recreate_overviews: Recreate the dataset overviews if they exist
-    - Dataset.get_overview: Get an overview of a band
-    - Dataset.overview_count: Number of overviews
-    - Dataset.read_overview_array: Read overview values
+    - Dataset.io.recreate_overviews: Recreate the dataset overviews if they exist
+    - Dataset.io.get_overview: Get an overview of a band
+    - Dataset.io.overview_count: Number of overviews
+    - Dataset.io.read_overview_array: Read overview values
     - Dataset.plot: Plot a band</p>
 
 
@@ -27321,10 +27321,10 @@ See Also:
 <a id="__codelineno-0-4146" name="__codelineno-0-4146"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-4147" name="__codelineno-0-4147"></a><span class="sd">          ![overviews-level-2](./../../_images/dataset/overviews-level-2.png)</span>
 <a id="__codelineno-0-4148" name="__codelineno-0-4148"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-4149" name="__codelineno-0-4149"></a><span class="sd">        - Dataset.recreate_overviews: Recreate the dataset overviews if they exist</span>
-<a id="__codelineno-0-4150" name="__codelineno-0-4150"></a><span class="sd">        - Dataset.get_overview: Get an overview of a band</span>
-<a id="__codelineno-0-4151" name="__codelineno-0-4151"></a><span class="sd">        - Dataset.overview_count: Number of overviews</span>
-<a id="__codelineno-0-4152" name="__codelineno-0-4152"></a><span class="sd">        - Dataset.read_overview_array: Read overview values</span>
+<a id="__codelineno-0-4149" name="__codelineno-0-4149"></a><span class="sd">        - Dataset.io.recreate_overviews: Recreate the dataset overviews if they exist</span>
+<a id="__codelineno-0-4150" name="__codelineno-0-4150"></a><span class="sd">        - Dataset.io.get_overview: Get an overview of a band</span>
+<a id="__codelineno-0-4151" name="__codelineno-0-4151"></a><span class="sd">        - Dataset.io.overview_count: Number of overviews</span>
+<a id="__codelineno-0-4152" name="__codelineno-0-4152"></a><span class="sd">        - Dataset.io.read_overview_array: Read overview values</span>
 <a id="__codelineno-0-4153" name="__codelineno-0-4153"></a><span class="sd">        - Dataset.plot: Plot a band</span>
 <a id="__codelineno-0-4154" name="__codelineno-0-4154"></a><span class="sd">    """</span>
 <a id="__codelineno-0-4155" name="__codelineno-0-4155"></a>    <span class="c1"># This one is about the dataset, not the call, so no argument can make it</span>
@@ -27550,10 +27550,10 @@ regeneration attempt itself.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>Dataset.create_overviews: Create the dataset overviews.</li>
-<li>Dataset.get_overview: Get an overview of a band.</li>
-<li>Dataset.overview_count: Number of overviews.</li>
-<li>Dataset.read_overview_array: Read overview values.</li>
+<li>Dataset.io.create_overviews: Create the dataset overviews.</li>
+<li>Dataset.io.get_overview: Get an overview of a band.</li>
+<li>Dataset.io.overview_count: Number of overviews.</li>
+<li>Dataset.io.read_overview_array: Read overview values.</li>
 <li>Dataset.plot: Plot a band.</li>
 </ul>
 </details>
@@ -27789,10 +27789,10 @@ regeneration attempt itself.</p>
 <a id="__codelineno-0-4268" name="__codelineno-0-4268"></a><span class="sd">            regeneration attempt itself.</span>
 <a id="__codelineno-0-4269" name="__codelineno-0-4269"></a>
 <a id="__codelineno-0-4270" name="__codelineno-0-4270"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-4271" name="__codelineno-0-4271"></a><span class="sd">        - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-4272" name="__codelineno-0-4272"></a><span class="sd">        - Dataset.get_overview: Get an overview of a band.</span>
-<a id="__codelineno-0-4273" name="__codelineno-0-4273"></a><span class="sd">        - Dataset.overview_count: Number of overviews.</span>
-<a id="__codelineno-0-4274" name="__codelineno-0-4274"></a><span class="sd">        - Dataset.read_overview_array: Read overview values.</span>
+<a id="__codelineno-0-4271" name="__codelineno-0-4271"></a><span class="sd">        - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-4272" name="__codelineno-0-4272"></a><span class="sd">        - Dataset.io.get_overview: Get an overview of a band.</span>
+<a id="__codelineno-0-4273" name="__codelineno-0-4273"></a><span class="sd">        - Dataset.io.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4274" name="__codelineno-0-4274"></a><span class="sd">        - Dataset.io.read_overview_array: Read overview values.</span>
 <a id="__codelineno-0-4275" name="__codelineno-0-4275"></a><span class="sd">        - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-4276" name="__codelineno-0-4276"></a><span class="sd">    """</span>
 <a id="__codelineno-0-4277" name="__codelineno-0-4277"></a>    <span class="c1"># Same shape check as `create_overviews`, and for the same reason: without it a</span>
@@ -27913,10 +27913,10 @@ Examples:
 <a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="n">array</span><span class="p">([[</span><span class="mi">6</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">int32</span><span class="p">)</span>
 </code></pre></div>
 See Also:
-    - Dataset.create_overviews: Create the dataset overviews if they exist.
-    - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.
-    - Dataset.overview_count: Number of overviews.
-    - Dataset.read_overview_array: Read overview values.
+    - Dataset.io.create_overviews: Create the dataset overviews if they exist.
+    - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.
+    - Dataset.io.overview_count: Number of overviews.
+    - Dataset.io.read_overview_array: Read overview values.
     - Dataset.plot: Plot a band.</p>
 
 
@@ -28064,10 +28064,10 @@ See Also:
 <a id="__codelineno-0-4575" name="__codelineno-0-4575"></a>
 <a id="__codelineno-0-4576" name="__codelineno-0-4576"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-4577" name="__codelineno-0-4577"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">        - Dataset.create_overviews: Create the dataset overviews if they exist.</span>
-<a id="__codelineno-0-4579" name="__codelineno-0-4579"></a><span class="sd">        - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
-<a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">        - Dataset.overview_count: Number of overviews.</span>
-<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">        - Dataset.read_overview_array: Read overview values.</span>
+<a id="__codelineno-0-4578" name="__codelineno-0-4578"></a><span class="sd">        - Dataset.io.create_overviews: Create the dataset overviews if they exist.</span>
+<a id="__codelineno-0-4579" name="__codelineno-0-4579"></a><span class="sd">        - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
+<a id="__codelineno-0-4580" name="__codelineno-0-4580"></a><span class="sd">        - Dataset.io.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4581" name="__codelineno-0-4581"></a><span class="sd">        - Dataset.io.read_overview_array: Read overview values.</span>
 <a id="__codelineno-0-4582" name="__codelineno-0-4582"></a><span class="sd">        - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-4583" name="__codelineno-0-4583"></a><span class="sd">    """</span>
 <a id="__codelineno-0-4584" name="__codelineno-0-4584"></a>    <span class="n">band_obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_iloc</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
@@ -28283,10 +28283,10 @@ will not replay when the VRT reopens its source.</p>
 </code></pre></div></li>
 </ul>
         <p>See Also:
-    - Dataset.get_overview: The same level as a raw <code>gdal.Band</code>.
-    - Dataset.read_overview_array: The same level as a numpy array.
-    - Dataset.create_overviews: Create the dataset overviews.
-    - Dataset.overview_count: Number of overviews.</p>
+    - Dataset.io.get_overview: The same level as a raw <code>gdal.Band</code>.
+    - Dataset.io.read_overview_array: The same level as a numpy array.
+    - Dataset.io.create_overviews: Create the dataset overviews.
+    - Dataset.io.overview_count: Number of overviews.</p>
 
 
             <details class="mkdocstrings-source">
@@ -28508,10 +28508,10 @@ will not replay when the VRT reopens its source.</p>
 <a id="__codelineno-0-4678" name="__codelineno-0-4678"></a>
 <a id="__codelineno-0-4679" name="__codelineno-0-4679"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-4680" name="__codelineno-0-4680"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-4681" name="__codelineno-0-4681"></a><span class="sd">        - Dataset.get_overview: The same level as a raw `gdal.Band`.</span>
-<a id="__codelineno-0-4682" name="__codelineno-0-4682"></a><span class="sd">        - Dataset.read_overview_array: The same level as a numpy array.</span>
-<a id="__codelineno-0-4683" name="__codelineno-0-4683"></a><span class="sd">        - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-4684" name="__codelineno-0-4684"></a><span class="sd">        - Dataset.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-4681" name="__codelineno-0-4681"></a><span class="sd">        - Dataset.io.get_overview: The same level as a raw `gdal.Band`.</span>
+<a id="__codelineno-0-4682" name="__codelineno-0-4682"></a><span class="sd">        - Dataset.io.read_overview_array: The same level as a numpy array.</span>
+<a id="__codelineno-0-4683" name="__codelineno-0-4683"></a><span class="sd">        - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-4684" name="__codelineno-0-4684"></a><span class="sd">        - Dataset.io.overview_count: Number of overviews.</span>
 <a id="__codelineno-0-4685" name="__codelineno-0-4685"></a><span class="sd">    """</span>
 <a id="__codelineno-0-4686" name="__codelineno-0-4686"></a>    <span class="c1"># get_overview resolves the band through _iloc, which raises IndexError; this</span>
 <a id="__codelineno-0-4687" name="__codelineno-0-4687"></a>    <span class="c1"># accessor documents ValueError, and its read_overview_array sibling already</span>
@@ -28741,10 +28741,10 @@ overviews, or <code>overview_index</code> is not below the band's overview count
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>Dataset.create_overviews: Create the dataset overviews.</li>
-<li>Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.</li>
-<li>Dataset.get_overview: Get an overview of a band.</li>
-<li>Dataset.overview_count: Number of overviews.</li>
+<li>Dataset.io.create_overviews: Create the dataset overviews.</li>
+<li>Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.</li>
+<li>Dataset.io.get_overview: Get an overview of a band.</li>
+<li>Dataset.io.overview_count: Number of overviews.</li>
 <li>Dataset.plot: Plot a band.</li>
 </ul>
 </details>
@@ -28974,10 +28974,10 @@ overviews, or <code>overview_index</code> is not below the band's overview count
 <a id="__codelineno-0-5004" name="__codelineno-0-5004"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-5005" name="__codelineno-0-5005"></a>
 <a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-5007" name="__codelineno-0-5007"></a><span class="sd">        - Dataset.create_overviews: Create the dataset overviews.</span>
-<a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">        - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
-<a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">        - Dataset.get_overview: Get an overview of a band.</span>
-<a id="__codelineno-0-5010" name="__codelineno-0-5010"></a><span class="sd">        - Dataset.overview_count: Number of overviews.</span>
+<a id="__codelineno-0-5007" name="__codelineno-0-5007"></a><span class="sd">        - Dataset.io.create_overviews: Create the dataset overviews.</span>
+<a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">        - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.</span>
+<a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">        - Dataset.io.get_overview: Get an overview of a band.</span>
+<a id="__codelineno-0-5010" name="__codelineno-0-5010"></a><span class="sd">        - Dataset.io.overview_count: Number of overviews.</span>
 <a id="__codelineno-0-5011" name="__codelineno-0-5011"></a><span class="sd">        - Dataset.plot: Plot a band.</span>
 <a id="__codelineno-0-5012" name="__codelineno-0-5012"></a><span class="sd">    """</span>
 <a id="__codelineno-0-5013" name="__codelineno-0-5013"></a>    <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>

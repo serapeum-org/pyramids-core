@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8956,9 +8956,9 @@ flowchart TB
     DS(("Dataset<br/>object"))
     DS --&gt; G["<b>grid &amp; shape</b><br/>shape · rows · columns<br/>cell_size · top_left_corner"]
     DS --&gt; C["<b>CRS &amp; coordinates</b><br/>crs · epsg · geotransform<br/>lon · lat · x · y"]
-    DS --&gt; E["<b>geographic extent</b><br/>bounds · bbox · total_bounds"]
+    DS --&gt; E["<b>geographic extent</b><br/>bounds · total_bounds"]
     DS --&gt; B["<b>bands &amp; values</b><br/>band_count · band_names<br/>no_data_value · dtype"]
-    DS --&gt; M["<b>source &amp; metadata</b><br/>raster · file_name<br/>driver_type · meta_data"]
+    DS --&gt; M["<b>source &amp; metadata</b><br/>raster · file_name<br/>driver_type"]
     DS --&gt; N["<b>NetCDF subclass adds</b><br/>variables · time_stamp"]
 </pre></div><p>The rest of this tutorial reads these one group at a time.</p>
 </div>
@@ -9755,7 +9755,8 @@ north-to-south (top-left origin).</p>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="bounding-box-and-bounds">Bounding box and bounds<a class="anchor-link" href="#bounding-box-and-bounds">¶</a></h2><p><code>bbox</code> returns the extent as a plain <code>[xmin, ymin, xmax, ymax]</code> list, while <code>bounds</code> returns it as a GeoDataFrame polygon
+<h2 id="bounding-box-and-bounds">Bounding box and bounds<a class="anchor-link" href="#bounding-box-and-bounds">¶</a></h2><p><code>total_bounds</code> returns the extent as an array, <code>[xmin, ymin, xmax, ymax]</code>, while <code>bounds</code>
+returns it as a GeoDataFrame polygon
 you can plot or intersect with other vector layers.</p>
 </div>
 </div>

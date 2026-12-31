@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8447,8 +8447,8 @@
 <h1 id="cloud-optimized-geotiff-cog"><a class="toclink" href="#cloud-optimized-geotiff-cog">Cloud Optimized GeoTIFF (COG)</a><a class="headerlink" href="#cloud-optimized-geotiff-cog" title="Permanent link">#</a></h1>
 <p>The COG surface lets you <strong>write</strong>, <strong>inspect</strong>, <strong>validate</strong>, and <strong>partially read</strong> Cloud
 Optimized GeoTIFFs. It is <strong>GDAL-native</strong> — no extra third-party dependency — and is split
-between a small subpackage of helpers (<code>pyramids.dataset.cog</code>) and the <code>COG</code> engine that
-owns the user-facing <code>Dataset</code> methods.</p>
+between a small subpackage of helpers (<code>pyramids.dataset.cog</code>) and the <code>COG</code> engine, reached
+as <code>ds.cog</code>, that owns the user-facing methods.</p>
 <h2 id="module-layout"><a class="toclink" href="#module-layout">Module layout</a><a class="headerlink" href="#module-layout" title="Permanent link">#</a></h2>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
     <div class="panzoom-info-box panzoom-info-box-top panzoom-hidden">
@@ -8475,15 +8475,17 @@ Hold "Ctrl" to enable pan &amp; zoom
     </nav>
     <pre class="mermaid"><code>classDiagram
     class Dataset {
-        +to_cog(...)
-        +to_cog_bytes(...)
-        +cog_info()
-        +is_cog
-        +validate_cog(...)
-        +read_part(...) preview(...) point(...) read_tile(...)
+        +cog
     }
     class COG {
         &lt;&lt;engine&gt;&gt;
+        +to_cog(...)
+        +to_cog_bytes(...)
+        +info()
+        +is_cog
+        +validate_cog(...)
+        +read_part(...) · preview(...)
+        +point(...) · read_tile(...)
     }
     class write_cog {
         &lt;&lt;facade&gt;&gt;
@@ -8492,7 +8494,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     write_cog ..&gt; COG : delegates</code></pre> 
     
 </div>
-<p><code>Dataset.to_cog(...)</code> is the single owner of write policy; the multi-input
+<p><code>Dataset.cog.to_cog(...)</code> is the single owner of write policy; the multi-input
 <code>write_cog(...)</code> facade (NumPy array / a labeled-array <code>DataArray</code> / <code>gdal.Dataset</code> / path /
 <code>Dataset</code>) normalises its input and delegates to it, so both produce identical output.</p>
 <h2 id="public-api-at-a-glance"><a class="toclink" href="#public-api-at-a-glance">Public API at a glance</a><a class="headerlink" href="#public-api-at-a-glance" title="Permanent link">#</a></h2>
@@ -8507,7 +8509,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <tbody>
 <tr>
 <td>Write a COG (typed kwargs)</td>
-<td><code>Dataset.to_cog</code></td>
+<td><code>Dataset.cog.to_cog</code></td>
 <td>this page</td>
 </tr>
 <tr>
@@ -10144,7 +10146,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-383" name="__codelineno-0-383"></a>
 <a id="__codelineno-0-384" name="__codelineno-0-384"></a>        <span class="c1"># Single house policy (ARC-1): each option group serializes its own fields</span>
 <a id="__codelineno-0-385" name="__codelineno-0-385"></a>        <span class="c1"># — `Compression`/`Overviews` resolve the dtype-aware predictor and overview</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="c1"># resampling from the source band — so a direct `ds.to_cog(...)` and the</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="c1"># resampling from the source band — so a direct `ds.cog.to_cog(...)` and the</span>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a>        <span class="c1"># `write_cog(...)` facade produce identical output for identical input.</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a>        <span class="c1"># Assembled before the checks below so `Tiling._to_options`'</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>        <span class="c1"># scheme-vs-target_srs conflict warning keeps firing ahead of them (and is</span>
@@ -10293,11 +10295,11 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-532" name="__codelineno-0-532"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-533" name="__codelineno-0-533"></a><span class="w">        </span><span class="sd">"""Write the COG, retrying once without STATISTICS on the known failure.</span>
 <a id="__codelineno-0-534" name="__codelineno-0-534"></a>
-<a id="__codelineno-0-535" name="__codelineno-0-535"></a><span class="sd">        Some GDAL builds abort the ``STATISTICS=YES`` sampling pass on float</span>
+<a id="__codelineno-0-535" name="__codelineno-0-535"></a><span class="sd">        Some GDAL builds abort the `STATISTICS=YES` sampling pass on float</span>
 <a id="__codelineno-0-536" name="__codelineno-0-536"></a><span class="sd">        on-disk sources with "no valid pixels found in sampling". The COG</span>
 <a id="__codelineno-0-537" name="__codelineno-0-537"></a><span class="sd">        itself is fine without embedded statistics, so on that specific error</span>
-<a id="__codelineno-0-538" name="__codelineno-0-538"></a><span class="sd">        we retry once with ``STATISTICS`` dropped. Lives here (ARC-4) rather</span>
-<a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">        than in the :func:`write_cog` facade so a direct ``ds.to_cog(...)`` is</span>
+<a id="__codelineno-0-538" name="__codelineno-0-538"></a><span class="sd">        we retry once with `STATISTICS` dropped. Lives here rather</span>
+<a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">        than in the :func:`write_cog` facade so a direct `ds.cog.to_cog(...)` is</span>
 <a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">        equally robust.</span>
 <a id="__codelineno-0-541" name="__codelineno-0-541"></a>
 <a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">        Args:</span>
@@ -10343,7 +10345,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-582" name="__codelineno-0-582"></a><span class="w">        </span><span class="sd">"""`True` iff the backing file on disk is a valid COG.</span>
 <a id="__codelineno-0-583" name="__codelineno-0-583"></a>
 <a id="__codelineno-0-584" name="__codelineno-0-584"></a><span class="sd">        `False` for MEM datasets, `/vsimem/` paths, and unsaved</span>
-<a id="__codelineno-0-585" name="__codelineno-0-585"></a><span class="sd">        datasets (empty :attr:`file_name`).</span>
+<a id="__codelineno-0-585" name="__codelineno-0-585"></a><span class="sd">        datasets (empty :attr:`Dataset.file_name`).</span>
 <a id="__codelineno-0-586" name="__codelineno-0-586"></a>
 <a id="__codelineno-0-587" name="__codelineno-0-587"></a><span class="sd">        Examples:</span>
 <a id="__codelineno-0-588" name="__codelineno-0-588"></a><span class="sd">            - Check the backing file of a newly-opened COG:</span>
@@ -11159,7 +11161,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">            numpy.ndarray: A scalar 0-d array for a single band, or a</span>
 <a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">            `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
 <a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">            widened to `float64` when the band is CF-packed **or** has no no-data value</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">            (sampling shares `Dataset.analysis.sample`'s read, whose out-of-bounds fill needs</span>
 <a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">            `NaN`). Pixel values only — no coordinate metadata is attached.</span>
 <a id="__codelineno-0-1403" name="__codelineno-0-1403"></a>
 <a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">        Raises:</span>
@@ -12061,7 +12063,7 @@ parallelism. For parallel cloud writes use a Zarr-backed output.</p>
 <a id="__codelineno-0-383" name="__codelineno-0-383"></a>
 <a id="__codelineno-0-384" name="__codelineno-0-384"></a>    <span class="c1"># Single house policy (ARC-1): each option group serializes its own fields</span>
 <a id="__codelineno-0-385" name="__codelineno-0-385"></a>    <span class="c1"># — `Compression`/`Overviews` resolve the dtype-aware predictor and overview</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a>    <span class="c1"># resampling from the source band — so a direct `ds.to_cog(...)` and the</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a>    <span class="c1"># resampling from the source band — so a direct `ds.cog.to_cog(...)` and the</span>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a>    <span class="c1"># `write_cog(...)` facade produce identical output for identical input.</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a>    <span class="c1"># Assembled before the checks below so `Tiling._to_options`'</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>    <span class="c1"># scheme-vs-target_srs conflict warning keeps firing ahead of them (and is</span>
@@ -12362,7 +12364,7 @@ embedded statistics), the dtype-aware predictor (<code>2</code> for integer,
 <code>3</code> for float), the dtype-aware default overview resampling
 (<code>mode</code> for categorical, <code>average</code> for continuous), and the
 <code>STATISTICS</code> retry. Because policy lives in one place, <code>write_cog</code>
-and a direct <code>ds.to_cog(...)</code> produce identical output for identical
+and a direct <code>ds.cog.to_cog(...)</code> produce identical output for identical
 input. Any caller-supplied <code>options</code> are forwarded as <code>extra</code> and
 override the defaults. By default the result is round-tripped through
 :func:<code>pyramids.dataset.cog.validate.validate</code>.</p>
@@ -12774,17 +12776,17 @@ validation.</p>
 <a id="__codelineno-0-412" name="__codelineno-0-412"></a>
 <a id="__codelineno-0-413" name="__codelineno-0-413"></a><span class="sd">    Thin convenience facade over</span>
 <a id="__codelineno-0-414" name="__codelineno-0-414"></a><span class="sd">    :meth:`pyramids.dataset.engines.cog.COG.to_cog`. It accepts a wider</span>
-<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">    range of inputs (NumPy array, a labeled ``DataArray``, ``gdal.Dataset``,</span>
+<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">    range of inputs (NumPy array, a labeled `DataArray`, `gdal.Dataset`,</span>
 <a id="__codelineno-0-416" name="__codelineno-0-416"></a><span class="sd">    path, or :class:`~pyramids.dataset.Dataset`), normalises them into a</span>
 <a id="__codelineno-0-417" name="__codelineno-0-417"></a><span class="sd">    :class:`~pyramids.dataset.Dataset`, then **delegates the entire write</span>
-<a id="__codelineno-0-418" name="__codelineno-0-418"></a><span class="sd">    to ``to_cog``** — which owns all COG policy: the house defaults</span>
-<a id="__codelineno-0-419" name="__codelineno-0-419"></a><span class="sd">    (DEFLATE, 512px tiles, ``BIGTIFF=IF_SAFER``, ``NUM_THREADS=ALL_CPUS``,</span>
-<a id="__codelineno-0-420" name="__codelineno-0-420"></a><span class="sd">    embedded statistics), the dtype-aware predictor (``2`` for integer,</span>
-<a id="__codelineno-0-421" name="__codelineno-0-421"></a><span class="sd">    ``3`` for float), the dtype-aware default overview resampling</span>
-<a id="__codelineno-0-422" name="__codelineno-0-422"></a><span class="sd">    (``mode`` for categorical, ``average`` for continuous), and the</span>
-<a id="__codelineno-0-423" name="__codelineno-0-423"></a><span class="sd">    ``STATISTICS`` retry. Because policy lives in one place, ``write_cog``</span>
-<a id="__codelineno-0-424" name="__codelineno-0-424"></a><span class="sd">    and a direct ``ds.to_cog(...)`` produce identical output for identical</span>
-<a id="__codelineno-0-425" name="__codelineno-0-425"></a><span class="sd">    input. Any caller-supplied ``options`` are forwarded as ``extra`` and</span>
+<a id="__codelineno-0-418" name="__codelineno-0-418"></a><span class="sd">    to `to_cog`** — which owns all COG policy: the house defaults</span>
+<a id="__codelineno-0-419" name="__codelineno-0-419"></a><span class="sd">    (DEFLATE, 512px tiles, `BIGTIFF=IF_SAFER`, `NUM_THREADS=ALL_CPUS`,</span>
+<a id="__codelineno-0-420" name="__codelineno-0-420"></a><span class="sd">    embedded statistics), the dtype-aware predictor (`2` for integer,</span>
+<a id="__codelineno-0-421" name="__codelineno-0-421"></a><span class="sd">    `3` for float), the dtype-aware default overview resampling</span>
+<a id="__codelineno-0-422" name="__codelineno-0-422"></a><span class="sd">    (`mode` for categorical, `average` for continuous), and the</span>
+<a id="__codelineno-0-423" name="__codelineno-0-423"></a><span class="sd">    `STATISTICS` retry. Because policy lives in one place, `write_cog`</span>
+<a id="__codelineno-0-424" name="__codelineno-0-424"></a><span class="sd">    and a direct `ds.cog.to_cog(...)` produce identical output for identical</span>
+<a id="__codelineno-0-425" name="__codelineno-0-425"></a><span class="sd">    input. Any caller-supplied `options` are forwarded as `extra` and</span>
 <a id="__codelineno-0-426" name="__codelineno-0-426"></a><span class="sd">    override the defaults. By default the result is round-tripped through</span>
 <a id="__codelineno-0-427" name="__codelineno-0-427"></a><span class="sd">    :func:`pyramids.dataset.cog.validate.validate`.</span>
 <a id="__codelineno-0-428" name="__codelineno-0-428"></a>
@@ -12793,12 +12795,12 @@ validation.</p>
 <a id="__codelineno-0-431" name="__codelineno-0-431"></a>
 <a id="__codelineno-0-432" name="__codelineno-0-432"></a><span class="sd">            - :class:`~pyramids.dataset.Dataset` — used directly.</span>
 <a id="__codelineno-0-433" name="__codelineno-0-433"></a><span class="sd">            - :class:`osgeo.gdal.Dataset` — wrapped in a :class:`Dataset`.</span>
-<a id="__codelineno-0-434" name="__codelineno-0-434"></a><span class="sd">            - :class:`numpy.ndarray` — requires ``crs`` and ``transform``.</span>
-<a id="__codelineno-0-435" name="__codelineno-0-435"></a><span class="sd">            - a labeled ``DataArray`` — geotransform is derived from the</span>
-<a id="__codelineno-0-436" name="__codelineno-0-436"></a><span class="sd">              spatial coordinates; CRS from ``crs`` / DataArray metadata.</span>
+<a id="__codelineno-0-434" name="__codelineno-0-434"></a><span class="sd">            - :class:`numpy.ndarray` — requires `crs` and `transform`.</span>
+<a id="__codelineno-0-435" name="__codelineno-0-435"></a><span class="sd">            - a labeled `DataArray` — geotransform is derived from the</span>
+<a id="__codelineno-0-436" name="__codelineno-0-436"></a><span class="sd">              spatial coordinates; CRS from `crs` / DataArray metadata.</span>
 <a id="__codelineno-0-437" name="__codelineno-0-437"></a><span class="sd">            - :class:`str` / :class:`~pathlib.Path` — an existing raster.</span>
 <a id="__codelineno-0-438" name="__codelineno-0-438"></a><span class="sd">        output: Destination path. The parent directory must exist.</span>
-<a id="__codelineno-0-439" name="__codelineno-0-439"></a><span class="sd">        crs: CRS for the NumPy-array form (EPSG int, ``"EPSG:XXXX"``, WKT,</span>
+<a id="__codelineno-0-439" name="__codelineno-0-439"></a><span class="sd">        crs: CRS for the NumPy-array form (EPSG int, `"EPSG:XXXX"`, WKT,</span>
 <a id="__codelineno-0-440" name="__codelineno-0-440"></a><span class="sd">            or PROJ string). Also used as a fallback for DataArrays.</span>
 <a id="__codelineno-0-441" name="__codelineno-0-441"></a><span class="sd">        transform: 6-tuple GDAL geotransform; required for the array form.</span>
 <a id="__codelineno-0-442" name="__codelineno-0-442"></a><span class="sd">        nodata: NoData scalar. For an array input it is passed to array</span>
@@ -12807,21 +12809,21 @@ validation.</p>
 <a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">            never mutated.</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">        options: Caller overrides merged on top of</span>
 <a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">            :data:`PYRAMIDS_COG_DEFAULTS`. Keys are GDAL COG driver</span>
-<a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">            options (validated downstream). When ``PREDICTOR`` is absent it</span>
+<a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">            options (validated downstream). When `PREDICTOR` is absent it</span>
 <a id="__codelineno-0-449" name="__codelineno-0-449"></a><span class="sd">            is auto-resolved from the raster dtype.</span>
-<a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">        validate: When ``True`` (default), validate the written file and</span>
+<a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">        validate: When `True` (default), validate the written file and</span>
 <a id="__codelineno-0-451" name="__codelineno-0-451"></a><span class="sd">            raise :class:`RuntimeError` if it is not a valid COG.</span>
 <a id="__codelineno-0-452" name="__codelineno-0-452"></a><span class="sd">        strict: Promote validation warnings to errors.</span>
 <a id="__codelineno-0-453" name="__codelineno-0-453"></a>
 <a id="__codelineno-0-454" name="__codelineno-0-454"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-455" name="__codelineno-0-455"></a><span class="sd">        A ``(output_path, report)`` tuple. ``report`` is a</span>
+<a id="__codelineno-0-455" name="__codelineno-0-455"></a><span class="sd">        A `(output_path, report)` tuple. `report` is a</span>
 <a id="__codelineno-0-456" name="__codelineno-0-456"></a><span class="sd">        :class:`~pyramids.dataset.cog.validate.ValidationReport` when</span>
-<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">        ``validate`` is ``True``, otherwise ``None``.</span>
+<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">        `validate` is `True`, otherwise `None`.</span>
 <a id="__codelineno-0-458" name="__codelineno-0-458"></a>
 <a id="__codelineno-0-459" name="__codelineno-0-459"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-460" name="__codelineno-0-460"></a><span class="sd">        ValueError: Required ``crs``/``transform`` missing for an array.</span>
-<a id="__codelineno-0-461" name="__codelineno-0-461"></a><span class="sd">        TypeError: ``data`` is an unsupported type.</span>
-<a id="__codelineno-0-462" name="__codelineno-0-462"></a><span class="sd">        RuntimeError: ``validate`` is ``True`` and the file failed COG</span>
+<a id="__codelineno-0-460" name="__codelineno-0-460"></a><span class="sd">        ValueError: Required `crs`/`transform` missing for an array.</span>
+<a id="__codelineno-0-461" name="__codelineno-0-461"></a><span class="sd">        TypeError: `data` is an unsupported type.</span>
+<a id="__codelineno-0-462" name="__codelineno-0-462"></a><span class="sd">        RuntimeError: `validate` is `True` and the file failed COG</span>
 <a id="__codelineno-0-463" name="__codelineno-0-463"></a><span class="sd">            validation.</span>
 <a id="__codelineno-0-464" name="__codelineno-0-464"></a>
 <a id="__codelineno-0-465" name="__codelineno-0-465"></a><span class="sd">    Examples:</span>
@@ -12856,7 +12858,7 @@ validation.</p>
 <a id="__codelineno-0-494" name="__codelineno-0-494"></a>    <span class="c1"># dtype-aware predictor (ARC-2), the category-safe default overview</span>
 <a id="__codelineno-0-495" name="__codelineno-0-495"></a>    <span class="c1"># resampling (ARC-3), and the STATISTICS retry (ARC-4) are all applied</span>
 <a id="__codelineno-0-496" name="__codelineno-0-496"></a>    <span class="c1"># there. write_cog only normalises the input and forwards the caller's</span>
-<a id="__codelineno-0-497" name="__codelineno-0-497"></a>    <span class="c1"># overrides as `extra`, so write_cog and a direct ds.to_cog(...) produce</span>
+<a id="__codelineno-0-497" name="__codelineno-0-497"></a>    <span class="c1"># overrides as `extra`, so write_cog and a direct ds.cog.to_cog(...) produce</span>
 <a id="__codelineno-0-498" name="__codelineno-0-498"></a>    <span class="c1"># identical output for identical input.</span>
 <a id="__codelineno-0-499" name="__codelineno-0-499"></a>    <span class="n">output_path</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span><span class="n">output</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="n">options</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">)</span>
 <a id="__codelineno-0-500" name="__codelineno-0-500"></a>

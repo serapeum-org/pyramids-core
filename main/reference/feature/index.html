@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9291,19 +9291,12 @@ Hold "Ctrl" to enable pan &amp; zoom
         +schema
         +epsg
         +top_left_corner
-        +column
         +with_coordinates()
         +with_centroid()
         +voronoi(values, clip)
         +quadtree(column, agg, nmax, nmin, clip)
         +concat(other)
         +plot(column, basemap, **kwargs)
-        +create_polygon(coords)
-        +polygon_wkt(coords)
-        +create_points(coords)
-        +point_collection(coords, crs)
-        +get_epsg_from_prj(prj)
-        +reproject_coordinates(x, y, from_crs, to_crs, precision)
         +__enter__()
         +__exit__(exc_type, exc, tb)
         +close()
@@ -9464,7 +9457,7 @@ distributed scheduler with <code>pyramids.configure_lazy_vector</code>.</p>
 <p>Install: <code>pip install 'pyramids-lazy[parquet]'</code>.</p>
 <h2 id="build-a-one-row-fc-from-a-bbox-from_bbox"><a class="toclink" href="#build-a-one-row-fc-from-a-bbox-from_bbox">Build a one-row FC from a bbox — <code>from_bbox</code></a><a class="headerlink" href="#build-a-one-row-fc-from-a-bbox-from_bbox" title="Permanent link">#</a></h2>
 <p><code>FeatureCollection.from_bbox((W, S, E, N), epsg=…)</code> is the shared
-primitive behind <code>Dataset.crop(bbox=…)</code>, <code>Dataset.read_array(bbox=…)</code>,
+primitive behind <code>Dataset.spatial.crop(bbox=…)</code>, <code>Dataset.io.read_array(bbox=…)</code>,
 and <code>DatasetCollection.crop(bbox=…)</code>. It returns a single-row FC whose
 only geometry is the rectangular polygon — convenient when you want to
 hand the same mask to multiple downstream operations, or when you need
@@ -14248,25 +14241,25 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-382" name="__codelineno-0-382"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FeatureCollection</span><span class="p">:</span>
 <a id="__codelineno-0-383" name="__codelineno-0-383"></a><span class="w">        </span><span class="sd">"""Build a one-row FeatureCollection from a geographic bounding box.</span>
 <a id="__codelineno-0-384" name="__codelineno-0-384"></a>
-<a id="__codelineno-0-385" name="__codelineno-0-385"></a><span class="sd">        The bbox is the canonical ``(west, south, east, north)`` quadruple in</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a><span class="sd">        the CRS named by ``epsg``. The result is a single-row FC whose only</span>
+<a id="__codelineno-0-385" name="__codelineno-0-385"></a><span class="sd">        The bbox is the canonical `(west, south, east, north)` quadruple in</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a><span class="sd">        the CRS named by `epsg`. The result is a single-row FC whose only</span>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a><span class="sd">        geometry is a rectangular Polygon — handy for cropping a raster or</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a><span class="sd">        windowed-reading it without writing out the polygon vertices by hand:</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>
-<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">        .. code-block:: python</span>
-<a id="__codelineno-0-391" name="__codelineno-0-391"></a>
-<a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">            mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
-<a id="__codelineno-0-393" name="__codelineno-0-393"></a><span class="sd">            cropped = dataset.crop(mask)</span>
+<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">        ```python</span>
+<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">        mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
+<a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">        cropped = dataset.spatial.crop(mask)</span>
+<a id="__codelineno-0-393" name="__codelineno-0-393"></a><span class="sd">        ```</span>
 <a id="__codelineno-0-394" name="__codelineno-0-394"></a>
 <a id="__codelineno-0-395" name="__codelineno-0-395"></a><span class="sd">        Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`</span>
-<a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">        and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
-<a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">        accept the bbox/``epsg`` pair directly and call this helper internally.</span>
+<a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">        and :meth:`pyramids.dataset.engines.io._IO.read_array`</span>
+<a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">        accept the bbox/`epsg` pair directly and call this helper internally.</span>
 <a id="__codelineno-0-398" name="__codelineno-0-398"></a>
 <a id="__codelineno-0-399" name="__codelineno-0-399"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">            bbox: A 4-element ``(west, south, east, north)`` tuple / list of</span>
-<a id="__codelineno-0-401" name="__codelineno-0-401"></a><span class="sd">                numbers. Must satisfy ``west &lt; east`` and ``south &lt; north``.</span>
-<a id="__codelineno-0-402" name="__codelineno-0-402"></a><span class="sd">            epsg: CRS for the bbox coordinates — anything ``geopandas`` accepts</span>
-<a id="__codelineno-0-403" name="__codelineno-0-403"></a><span class="sd">                for ``crs=`` (EPSG int such as ``4326``, ``"EPSG:4326"`` string,</span>
+<a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">            bbox: A 4-element `(west, south, east, north)` tuple / list of</span>
+<a id="__codelineno-0-401" name="__codelineno-0-401"></a><span class="sd">                numbers. Must satisfy `west &lt; east` and `south &lt; north`.</span>
+<a id="__codelineno-0-402" name="__codelineno-0-402"></a><span class="sd">            epsg: CRS for the bbox coordinates — anything `geopandas` accepts</span>
+<a id="__codelineno-0-403" name="__codelineno-0-403"></a><span class="sd">                for `crs=` (EPSG int such as `4326`, `"EPSG:4326"` string,</span>
 <a id="__codelineno-0-404" name="__codelineno-0-404"></a><span class="sd">                WKT, Proj, or a :class:`pyproj.CRS`). Required (a bbox without</span>
 <a id="__codelineno-0-405" name="__codelineno-0-405"></a><span class="sd">                a CRS is ambiguous).</span>
 <a id="__codelineno-0-406" name="__codelineno-0-406"></a>
@@ -14275,10 +14268,10 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-409" name="__codelineno-0-409"></a><span class="sd">            in the supplied CRS.</span>
 <a id="__codelineno-0-410" name="__codelineno-0-410"></a>
 <a id="__codelineno-0-411" name="__codelineno-0-411"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-412" name="__codelineno-0-412"></a><span class="sd">            ValueError: ``bbox`` is not a 4-element sequence, contains a</span>
-<a id="__codelineno-0-413" name="__codelineno-0-413"></a><span class="sd">                ``NaN`` coordinate, violates ``west &lt; east`` /</span>
-<a id="__codelineno-0-414" name="__codelineno-0-414"></a><span class="sd">                ``south &lt; north``, or ``epsg`` is ``None``.</span>
-<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">            TypeError: ``bbox`` elements are not numbers.</span>
+<a id="__codelineno-0-412" name="__codelineno-0-412"></a><span class="sd">            ValueError: `bbox` is not a 4-element sequence, contains a</span>
+<a id="__codelineno-0-413" name="__codelineno-0-413"></a><span class="sd">                `NaN` coordinate, violates `west &lt; east` /</span>
+<a id="__codelineno-0-414" name="__codelineno-0-414"></a><span class="sd">                `south &lt; north`, or `epsg` is `None`.</span>
+<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">            TypeError: `bbox` elements are not numbers.</span>
 <a id="__codelineno-0-416" name="__codelineno-0-416"></a>
 <a id="__codelineno-0-417" name="__codelineno-0-417"></a><span class="sd">        Examples:</span>
 <a id="__codelineno-0-418" name="__codelineno-0-418"></a><span class="sd">            - Build a one-row FC from a bbox and inspect it:</span>
@@ -14308,7 +14301,7 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-442" name="__codelineno-0-442"></a><span class="sd">                (1, 2, 2)</span>
 <a id="__codelineno-0-443" name="__codelineno-0-443"></a>
 <a id="__codelineno-0-444" name="__codelineno-0-444"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">            - ``epsg=None`` is rejected — a bbox without a CRS is ambiguous:</span>
+<a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">            - `epsg=None` is rejected — a bbox without a CRS is ambiguous:</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">                &gt;&gt;&gt; from pyramids.feature import FeatureCollection</span>
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">                &gt;&gt;&gt; try:</span>
@@ -14320,9 +14313,9 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-454" name="__codelineno-0-454"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-455" name="__codelineno-0-455"></a>
 <a id="__codelineno-0-456" name="__codelineno-0-456"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">            - :meth:`pyramids.dataset.engines.spatial.Spatial.crop`: accepts</span>
-<a id="__codelineno-0-458" name="__codelineno-0-458"></a><span class="sd">              ``bbox=`` / ``epsg=`` directly and routes through this helper.</span>
-<a id="__codelineno-0-459" name="__codelineno-0-459"></a><span class="sd">            - :meth:`pyramids.dataset.engines.io.IO.read_array`: same.</span>
+<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: accepts</span>
+<a id="__codelineno-0-458" name="__codelineno-0-458"></a><span class="sd">              `bbox=` / `epsg=` directly and routes through this helper.</span>
+<a id="__codelineno-0-459" name="__codelineno-0-459"></a><span class="sd">            - :meth:`pyramids.dataset.engines.io._IO.read_array`: same.</span>
 <a id="__codelineno-0-460" name="__codelineno-0-460"></a><span class="sd">        """</span>
 <a id="__codelineno-0-461" name="__codelineno-0-461"></a>        <span class="k">return</span> <span class="n">_read</span><span class="o">.</span><span class="n">from_bbox</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">bbox</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="n">epsg</span><span class="p">)</span>
 <a id="__codelineno-0-462" name="__codelineno-0-462"></a>
@@ -17145,7 +17138,7 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-3279" name="__codelineno-0-3279"></a>
 <a id="__codelineno-0-3280" name="__codelineno-0-3280"></a><span class="sd">        See Also:</span>
 <a id="__codelineno-0-3281" name="__codelineno-0-3281"></a><span class="sd">            geodesic_length: The length counterpart.</span>
-<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">            pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.</span>
+<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">            pyramids.dataset.dataset.Dataset.cell.cell_area: The raster equivalent.</span>
 <a id="__codelineno-0-3283" name="__codelineno-0-3283"></a><span class="sd">        """</span>
 <a id="__codelineno-0-3284" name="__codelineno-0-3284"></a>        <span class="n">geometries</span><span class="p">,</span> <span class="n">resolved</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_geodesic_geometries</span><span class="p">(</span><span class="s2">"geodesic_area"</span><span class="p">)</span>
 <a id="__codelineno-0-3285" name="__codelineno-0-3285"></a>        <span class="n">values</span> <span class="o">=</span> <span class="p">[</span>
@@ -19744,12 +19737,11 @@ column exists. Fail fast instead.</p>
 the CRS named by <code>epsg</code>. The result is a single-row FC whose only
 geometry is a rectangular Polygon — handy for cropping a raster or
 windowed-reading it without writing out the polygon vertices by hand:</p>
-<p>.. code-block:: python</p>
-<div class="highlight"><pre><span></span><code>mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)
-cropped = dataset.crop(mask)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">mask</span> <span class="o">=</span> <span class="n">FeatureCollection</span><span class="o">.</span><span class="n">from_bbox</span><span class="p">((</span><span class="mf">31.0</span><span class="p">,</span> <span class="mf">30.0</span><span class="p">,</span> <span class="mf">31.1</span><span class="p">,</span> <span class="mf">30.1</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">)</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">cropped</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="p">)</span>
 </code></pre></div>
 <p>Most callers do not need to build this themselves — :meth:<code>pyramids.dataset.engines.spatial._Spatial.crop</code>
-and :meth:<code>pyramids.dataset.engines.io._IO.read_array</code> (via :meth:<code>pyramids.dataset.engines.io.IO.read_array</code>)
+and :meth:<code>pyramids.dataset.engines.io._IO.read_array</code>
 accept the bbox/<code>epsg</code> pair directly and call this helper internally.</p>
 
 
@@ -19911,9 +19903,9 @@ a CRS is ambiguous).</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>:meth:<code>pyramids.dataset.engines.spatial.Spatial.crop</code>: accepts
+<li>:meth:<code>pyramids.dataset.engines.spatial._Spatial.crop</code>: accepts
   <code>bbox=</code> / <code>epsg=</code> directly and routes through this helper.</li>
-<li>:meth:<code>pyramids.dataset.engines.io.IO.read_array</code>: same.</li>
+<li>:meth:<code>pyramids.dataset.engines.io._IO.read_array</code>: same.</li>
 </ul>
 </details>
 
@@ -20013,25 +20005,25 @@ a CRS is ambiguous).</p>
 <a id="__codelineno-0-382" name="__codelineno-0-382"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FeatureCollection</span><span class="p">:</span>
 <a id="__codelineno-0-383" name="__codelineno-0-383"></a><span class="w">    </span><span class="sd">"""Build a one-row FeatureCollection from a geographic bounding box.</span>
 <a id="__codelineno-0-384" name="__codelineno-0-384"></a>
-<a id="__codelineno-0-385" name="__codelineno-0-385"></a><span class="sd">    The bbox is the canonical ``(west, south, east, north)`` quadruple in</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a><span class="sd">    the CRS named by ``epsg``. The result is a single-row FC whose only</span>
+<a id="__codelineno-0-385" name="__codelineno-0-385"></a><span class="sd">    The bbox is the canonical `(west, south, east, north)` quadruple in</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a><span class="sd">    the CRS named by `epsg`. The result is a single-row FC whose only</span>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a><span class="sd">    geometry is a rectangular Polygon — handy for cropping a raster or</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a><span class="sd">    windowed-reading it without writing out the polygon vertices by hand:</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>
-<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">    .. code-block:: python</span>
-<a id="__codelineno-0-391" name="__codelineno-0-391"></a>
-<a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">        mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
-<a id="__codelineno-0-393" name="__codelineno-0-393"></a><span class="sd">        cropped = dataset.crop(mask)</span>
+<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">    ```python</span>
+<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">    mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
+<a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">    cropped = dataset.spatial.crop(mask)</span>
+<a id="__codelineno-0-393" name="__codelineno-0-393"></a><span class="sd">    ```</span>
 <a id="__codelineno-0-394" name="__codelineno-0-394"></a>
 <a id="__codelineno-0-395" name="__codelineno-0-395"></a><span class="sd">    Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`</span>
-<a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">    and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
-<a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">    accept the bbox/``epsg`` pair directly and call this helper internally.</span>
+<a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">    and :meth:`pyramids.dataset.engines.io._IO.read_array`</span>
+<a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">    accept the bbox/`epsg` pair directly and call this helper internally.</span>
 <a id="__codelineno-0-398" name="__codelineno-0-398"></a>
 <a id="__codelineno-0-399" name="__codelineno-0-399"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">        bbox: A 4-element ``(west, south, east, north)`` tuple / list of</span>
-<a id="__codelineno-0-401" name="__codelineno-0-401"></a><span class="sd">            numbers. Must satisfy ``west &lt; east`` and ``south &lt; north``.</span>
-<a id="__codelineno-0-402" name="__codelineno-0-402"></a><span class="sd">        epsg: CRS for the bbox coordinates — anything ``geopandas`` accepts</span>
-<a id="__codelineno-0-403" name="__codelineno-0-403"></a><span class="sd">            for ``crs=`` (EPSG int such as ``4326``, ``"EPSG:4326"`` string,</span>
+<a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">        bbox: A 4-element `(west, south, east, north)` tuple / list of</span>
+<a id="__codelineno-0-401" name="__codelineno-0-401"></a><span class="sd">            numbers. Must satisfy `west &lt; east` and `south &lt; north`.</span>
+<a id="__codelineno-0-402" name="__codelineno-0-402"></a><span class="sd">        epsg: CRS for the bbox coordinates — anything `geopandas` accepts</span>
+<a id="__codelineno-0-403" name="__codelineno-0-403"></a><span class="sd">            for `crs=` (EPSG int such as `4326`, `"EPSG:4326"` string,</span>
 <a id="__codelineno-0-404" name="__codelineno-0-404"></a><span class="sd">            WKT, Proj, or a :class:`pyproj.CRS`). Required (a bbox without</span>
 <a id="__codelineno-0-405" name="__codelineno-0-405"></a><span class="sd">            a CRS is ambiguous).</span>
 <a id="__codelineno-0-406" name="__codelineno-0-406"></a>
@@ -20040,10 +20032,10 @@ a CRS is ambiguous).</p>
 <a id="__codelineno-0-409" name="__codelineno-0-409"></a><span class="sd">        in the supplied CRS.</span>
 <a id="__codelineno-0-410" name="__codelineno-0-410"></a>
 <a id="__codelineno-0-411" name="__codelineno-0-411"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-412" name="__codelineno-0-412"></a><span class="sd">        ValueError: ``bbox`` is not a 4-element sequence, contains a</span>
-<a id="__codelineno-0-413" name="__codelineno-0-413"></a><span class="sd">            ``NaN`` coordinate, violates ``west &lt; east`` /</span>
-<a id="__codelineno-0-414" name="__codelineno-0-414"></a><span class="sd">            ``south &lt; north``, or ``epsg`` is ``None``.</span>
-<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">        TypeError: ``bbox`` elements are not numbers.</span>
+<a id="__codelineno-0-412" name="__codelineno-0-412"></a><span class="sd">        ValueError: `bbox` is not a 4-element sequence, contains a</span>
+<a id="__codelineno-0-413" name="__codelineno-0-413"></a><span class="sd">            `NaN` coordinate, violates `west &lt; east` /</span>
+<a id="__codelineno-0-414" name="__codelineno-0-414"></a><span class="sd">            `south &lt; north`, or `epsg` is `None`.</span>
+<a id="__codelineno-0-415" name="__codelineno-0-415"></a><span class="sd">        TypeError: `bbox` elements are not numbers.</span>
 <a id="__codelineno-0-416" name="__codelineno-0-416"></a>
 <a id="__codelineno-0-417" name="__codelineno-0-417"></a><span class="sd">    Examples:</span>
 <a id="__codelineno-0-418" name="__codelineno-0-418"></a><span class="sd">        - Build a one-row FC from a bbox and inspect it:</span>
@@ -20073,7 +20065,7 @@ a CRS is ambiguous).</p>
 <a id="__codelineno-0-442" name="__codelineno-0-442"></a><span class="sd">            (1, 2, 2)</span>
 <a id="__codelineno-0-443" name="__codelineno-0-443"></a>
 <a id="__codelineno-0-444" name="__codelineno-0-444"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">        - ``epsg=None`` is rejected — a bbox without a CRS is ambiguous:</span>
+<a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">        - `epsg=None` is rejected — a bbox without a CRS is ambiguous:</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">            &gt;&gt;&gt; from pyramids.feature import FeatureCollection</span>
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">            &gt;&gt;&gt; try:</span>
@@ -20085,9 +20077,9 @@ a CRS is ambiguous).</p>
 <a id="__codelineno-0-454" name="__codelineno-0-454"></a><span class="sd">            ```</span>
 <a id="__codelineno-0-455" name="__codelineno-0-455"></a>
 <a id="__codelineno-0-456" name="__codelineno-0-456"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">        - :meth:`pyramids.dataset.engines.spatial.Spatial.crop`: accepts</span>
-<a id="__codelineno-0-458" name="__codelineno-0-458"></a><span class="sd">          ``bbox=`` / ``epsg=`` directly and routes through this helper.</span>
-<a id="__codelineno-0-459" name="__codelineno-0-459"></a><span class="sd">        - :meth:`pyramids.dataset.engines.io.IO.read_array`: same.</span>
+<a id="__codelineno-0-457" name="__codelineno-0-457"></a><span class="sd">        - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: accepts</span>
+<a id="__codelineno-0-458" name="__codelineno-0-458"></a><span class="sd">          `bbox=` / `epsg=` directly and routes through this helper.</span>
+<a id="__codelineno-0-459" name="__codelineno-0-459"></a><span class="sd">        - :meth:`pyramids.dataset.engines.io._IO.read_array`: same.</span>
 <a id="__codelineno-0-460" name="__codelineno-0-460"></a><span class="sd">    """</span>
 <a id="__codelineno-0-461" name="__codelineno-0-461"></a>    <span class="k">return</span> <span class="n">_read</span><span class="o">.</span><span class="n">from_bbox</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">bbox</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="n">epsg</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -30036,7 +30028,7 @@ counterpart.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>geodesic_length: The length counterpart.
-pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.</p>
+pyramids.dataset.dataset.Dataset.cell.cell_area: The raster equivalent.</p>
 </details>
 
             <details class="mkdocstrings-source">
@@ -30152,7 +30144,7 @@ pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.</p>
 <a id="__codelineno-0-3279" name="__codelineno-0-3279"></a>
 <a id="__codelineno-0-3280" name="__codelineno-0-3280"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-3281" name="__codelineno-0-3281"></a><span class="sd">        geodesic_length: The length counterpart.</span>
-<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">        pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.</span>
+<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">        pyramids.dataset.dataset.Dataset.cell.cell_area: The raster equivalent.</span>
 <a id="__codelineno-0-3283" name="__codelineno-0-3283"></a><span class="sd">    """</span>
 <a id="__codelineno-0-3284" name="__codelineno-0-3284"></a>    <span class="n">geometries</span><span class="p">,</span> <span class="n">resolved</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_geodesic_geometries</span><span class="p">(</span><span class="s2">"geodesic_area"</span><span class="p">)</span>
 <a id="__codelineno-0-3285" name="__codelineno-0-3285"></a>    <span class="n">values</span> <span class="o">=</span> <span class="p">[</span>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8194,8 +8194,8 @@ explains <strong>when to go lazy</strong>, <strong>what the common building bloc
 like</strong>, and <strong>how to wire a cluster</strong>. The per-subsystem how-tos drill
 into the specifics:</p>
 <ul>
-<li><a href="../lazy-raster/">Lazy raster I/O</a> — <code>Dataset.read_array(chunks=…)</code>,
-  <code>Dataset.to_zarr</code>, <code>focal_*</code>, <code>slope</code>, <code>aspect</code>, <code>hillshade</code>,
+<li><a href="../lazy-raster/">Lazy raster I/O</a> — <code>Dataset.io.read_array(chunks=…)</code>,
+  <code>Dataset.io.to_zarr</code>, <code>focal_*</code>, <code>slope</code>, <code>aspect</code>, <code>hillshade</code>,
   <code>zonal_stats</code>.</li>
 <li><a href="../lazy-netcdf/">Lazy NetCDF</a> — <code>NetCDF.read_array(chunks=…)</code>,
   <code>to_kerchunk</code>, <code>combine_kerchunk</code>, <code>open_mfdataset</code>, the
@@ -8250,7 +8250,7 @@ cost.</p>
 objects (the exception is <code>MeshDataset.open_mfdataset(chunks=...)</code>,
 whose return type is defined by the backend rather than by core):</p>
 <ol>
-<li><code>dask.array.Array</code> — returned by <code>Dataset.read_array(chunks=…)</code>,
+<li><code>dask.array.Array</code> — returned by <code>Dataset.io.read_array(chunks=…)</code>,
    <code>NetCDF.read_array(chunks=…)</code>, and <code>open_mfdataset(...)</code>. The
    standard N-D lazy-array type; supports numpy-style arithmetic,
    slicing, and reductions.</li>
@@ -8494,7 +8494,7 @@ choice depends on what you're doing:</p>
 <a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a>
 <a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="c1"># 1. Open raster lazily.</span>
 <a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="n">dem</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"s3://elevation/dem.tif"</span><span class="p">)</span>
-<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="n">slope</span> <span class="o">=</span> <span class="n">dem</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>   <span class="c1"># dask.array.Array, lazy</span>
+<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="n">slope</span> <span class="o">=</span> <span class="n">dem</span><span class="o">.</span><span class="n">terrain</span><span class="o">.</span><span class="n">slope</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="mi">1024</span><span class="p">))</span>   <span class="c1"># dask.array.Array, lazy</span>
 <a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a>
 <a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a><span class="c1"># 2. Open a stack lazily.</span>
 <a id="__codelineno-12-18" name="__codelineno-12-18" href="#__codelineno-12-18"></a><span class="n">cube</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">sorted_tifs</span><span class="p">)</span>   <span class="c1"># 4-D dask array</span>

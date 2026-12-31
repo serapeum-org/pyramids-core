@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8993,7 +8993,7 @@ plt.show()</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_3726/4293888642.py:10: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
+<pre>/tmp/ipykernel_3914/4293888642.py:10: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
   plt.tight_layout()
 </pre>
 </div>
@@ -9626,7 +9626,8 @@ round-trip topology preserved: True | same layer counts: True | same n_volume: T
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="summary">Summary<a class="anchor-link" href="#summary">¶</a></h2><ul>
-<li>The <strong>active mask</strong> (<code>MeshVariable.active</code>, <code>MeshDataset.active_mask</code> / <code>masked_values</code>) keeps
+<li>The <strong>active mask</strong> (<code>MeshVariable.active</code>, <code>MeshDataset.topology.active_mask</code> and
+<code>MeshDataset.analysis.masked_values</code>) keeps
 per-step wet/dry status first-class and separate from <code>nodata</code>, so "dry" never masquerades as
 "missing" and quantities like a wetted-area time series stay recoverable. It rides through the
 shape-preserving selections and round-trips to NetCDF and xarray.</li>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8014,7 +8014,7 @@ aligned to a CRS. Raw imagery is different: a scanned map, a drone frame, or an 
 satellite scene instead carries either <strong>ground-control points</strong> (pixel↔map tie points) or <strong>rational
 polynomial coefficients</strong> (a vendor sensor model). This page shows how to turn both into a normal
 georeferenced raster.</p>
-<p>All of it lives on <code>ds.georef</code> (with flat facades on <code>Dataset</code>) and routes through GDAL.</p>
+<p>All of it lives on <code>ds.georef</code> and routes through GDAL.</p>
 <h2 id="ground-control-points-rubber-sheeting"><a class="toclink" href="#ground-control-points-rubber-sheeting">Ground-control points (rubber-sheeting)</a><a class="headerlink" href="#ground-control-points-rubber-sheeting" title="Permanent link">#</a></h2>
 <p>A <code>GroundControlPoint</code> says <em>"pixel <code>(col, row)</code> is at map coordinate <code>(x, y)</code>"</em>. Attach a handful with
 <code>set_gcps</code>, then <code>georeference</code> fits a polynomial (or thin-plate spline) through them and warps the

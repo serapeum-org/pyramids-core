@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8872,8 +8872,8 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <h1 id="converting-longitude-from-0-360-to-180-180-wrap_longitude">Converting longitude from 0-360 to -180-180 (<code>wrap_longitude</code>)<a class="anchor-link" href="#converting-longitude-from-0-360-to-180-180-wrap_longitude">¶</a></h1><p>Many gridded datasets — NetCDF climate files in particular — store longitude on a <strong>0 to 360</strong> scale instead of the
 GIS-standard <strong>-180 to 180</strong> scale centered on the Prime Meridian. On a 0-360 grid the eastern and western hemispheres
 are effectively swapped, so the map looks shifted and won't line up with standard basemaps or vector layers. In this
-tutorial you will load such a raster, see the problem on a plot, fix it with <code>Dataset.wrap_longitude()</code>, and save the
-corrected file.</p>
+tutorial you will load such a raster, see the problem on a plot, fix it with
+<code>Dataset.spatial.wrap_longitude()</code>, and save the corrected file.</p>
 </div>
 </div>
 </div>
@@ -9313,7 +9313,7 @@ longitude runs from -180 to 180. The original dataset is left untouched.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fe6d088da90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7f294f095950&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">

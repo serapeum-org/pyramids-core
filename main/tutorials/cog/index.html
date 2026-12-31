@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8477,12 +8477,12 @@
 layout is organized so that HTTP clients can efficiently read just
 the pixels they need via HTTP range requests. pyramids provides:</p>
 <ul>
-<li><code>Dataset.to_cog()</code> — write a COG with full control over the GDAL
+<li><code>Dataset.cog.to_cog()</code> — write a COG with full control over the GDAL
   COG driver's option surface (band subset, dtype cast, NoData,
   named profiles, tags/colourmap).</li>
 <li><code>Dataset.cog.to_cog_bytes()</code> — encode a COG to an in-memory <code>bytes</code>
   buffer for direct object-store upload (no temp file).</li>
-<li><code>Dataset.cog_info()</code> — structured inspection (compression,
+<li><code>Dataset.cog.info()</code> — structured inspection (compression,
   predictor, blocksize, the overview pyramid, tags).</li>
 <li><code>Dataset.cog.is_cog</code> / <code>Dataset.cog.validate_cog()</code> — validate a file.</li>
 <li><code>Dataset.cog.read_part()</code> / <code>preview()</code> / <code>point()</code> / <code>read_tile()</code> —
@@ -8504,7 +8504,7 @@ and <code>write_cog(ds, ...)</code> produce identical output.</p>
 </blockquote>
 <div class="admonition warning">
 <p class="admonition-title">Behavior change — default <code>to_cog</code> output</p>
-<p>The default output of <code>Dataset.to_cog(path)</code> changed when the write policy
+<p>The default output of <code>Dataset.cog.to_cog(path)</code> changed when the write policy
 was unified. Previously <code>to_cog</code> wrote <strong>no predictor</strong> and built
 <strong><code>nearest</code></strong> overviews; it now writes a dtype-aware <strong>predictor</strong> (<code>2</code> for
 integer, <code>3</code> for float) and dtype-aware overview resampling (<code>mode</code> for

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8500,7 +8500,7 @@ only the domain-specific grid <em>recognition</em> moved to <code>earthlens.grid
 <p>The audit produced eight boundary findings (S1–S8); S9 was added later when the LAS/LAZ point-cloud
 question was settled (issue #1135). They are the canonical examples of where the §3 rule was applied,
 and the precedent for future decisions.</p>
-<p><strong>S1 — <code>Dataset.convert_units</code>.</strong> Physical value-unit conversion (K/°C, m·s⁻¹/knots, Pa/hPa, m/mm) is
+<p><strong>S1 — <code>Dataset.bands.convert_units</code>.</strong> Physical value-unit conversion (K/°C, m·s⁻¹/knots, Pa/hPa, m/mm) is
 atmospheric/geophysical value-semantics, not a GIS primitive by the §3 rule. → <em>Kept in pyramids as a
 deliberate maintainer exception (reversing the earlier deprecation): the conversion is a small, bounded
 affine table (four unit pairs) that is cheap to maintain and broadly useful, and <code>band_units</code> still

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8736,8 +8736,8 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h1 id="zonal-statistics">Zonal statistics<a class="anchor-link" href="#zonal-statistics">¶</a></h1><p>Summarise raster values <strong>within each vector polygon</strong> — the classic "average elevation per
-watershed" operation. <code>ds.zonal_stats(polygons, stats=(...))</code> returns a table with one row
-per polygon and one column per requested statistic.</p>
+watershed" operation. <code>ds.analysis.zonal_stats(polygons, stats=(...))</code> returns a table with one
+row per polygon and one column per requested statistic.</p>
 </div>
 </div>
 </div>

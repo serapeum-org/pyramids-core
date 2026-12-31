@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8215,8 +8215,6 @@ Hold "Ctrl" to enable pan &amp; zoom
   class RasterBase {
     &lt;&lt;abstract&gt;&gt;
     +read_file(path, read_only)
-    +to_file(path, band)
-    +read_array(band, window)
   }
   class Dataset {
     +io
@@ -8224,13 +8222,12 @@ Hold "Ctrl" to enable pan &amp; zoom
     +bands
     +analysis
     +cell
-    +vectorize
+    +vector
     +cog
+    +georef
+    +terrain
+    +glyph
     +read_file(path)
-    +read_array(band, window)
-    +to_file(path)
-    +crop(mask)
-    +to_crs(crs)
     +plot(band, rgb_options, basemap, ...)
     +_resolve_plot_band(band, rgb)
   }
@@ -8259,7 +8256,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     +vector_field()
   }
   class Cell
-  class Vectorize
+  class Vector
   class COG
 
   RasterBase &lt;|-- Dataset
@@ -8270,7 +8267,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   _Engine &lt;|-- Analysis
   _Engine &lt;|-- Glyph
   _Engine &lt;|-- Cell
-  _Engine &lt;|-- Vectorize
+  _Engine &lt;|-- Vector
   _Engine &lt;|-- COG
   Dataset *-- IO : ds.io
   Dataset *-- Spatial : ds.spatial
@@ -8278,7 +8275,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   Dataset *-- Analysis : ds.analysis
   Dataset *-- Glyph : ds.glyph
   Dataset *-- Cell : ds.cell
-  Dataset *-- Vectorize : ds.vectorize
+  Dataset *-- Vector : ds.vector
   Dataset *-- COG : ds.cog</code></pre> 
     
 </div>
@@ -8326,7 +8323,6 @@ Hold "Ctrl" to enable pan &amp; zoom
   }
   class MeshDataset {
     +plot(variable_name, ...)
-    +plot_outline(...)
   }
   class Glyph {
     +plot(band, ...)
@@ -8432,7 +8428,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     +to_file(path, driver)
     +epsg
     +total_bounds
-    +column
     +schema
     +explode()
   }
@@ -8517,8 +8512,8 @@ Hold "Ctrl" to enable pan &amp; zoom
   participant U as User
   participant DS as Dataset
   participant SP as Spatial (ds.spatial)
-  U-&gt;&gt;DS: ds.crop(mask)
-  DS-&gt;&gt;SP: spatial.crop(mask) (facade)
+  U-&gt;&gt;DS: ds.spatial.crop(mask)
+  DS-&gt;&gt;SP: spatial.crop(mask)
   SP-&gt;&gt;DS: read_array · build dst MEM
   SP--&gt;&gt;DS: cropped Dataset
   DS--&gt;&gt;U: cropped Dataset</code></pre> 
@@ -8553,7 +8548,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   participant DS as Dataset
   participant IO as IO (ds.io)
   participant CG as COG (ds.cog)
-  U-&gt;&gt;DS: ds.to_file("out.tif")
+  U-&gt;&gt;DS: ds.io.to_file("out.tif")
   DS-&gt;&gt;IO: io.to_file(...)
   IO--&gt;&gt;U: out.tif
   U-&gt;&gt;DS: ds.cog.to_cog("out.tif", compression="zstd")
@@ -8662,7 +8657,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   participant U as User
   participant DS as Dataset
   participant SP as Spatial (ds.spatial)
-  U-&gt;&gt;DS: ds.to_crs(3857, maintain_alignment=True)
+  U-&gt;&gt;DS: ds.spatial.to_crs(3857, maintain_alignment=True)
   DS-&gt;&gt;SP: _reproject_with_ReprojectImage
   SP-&gt;&gt;SP: reproject one-pixel X-step + one-pixel Y-step
   SP-&gt;&gt;SP: build dst (cols, rows, geo from x_spacing, y_spacing)
@@ -8777,12 +8772,10 @@ Hold "Ctrl" to enable pan &amp; zoom
         +epsg · crs
         +cell_size
         +no_data_value
-        +meta_data
         +block_size
         +file_name
         +driver_type
         +read_file(path, read_only)
-        +read_array(band, window)
         +plot(...)
     }
 
@@ -8790,20 +8783,10 @@ Hold "Ctrl" to enable pan &amp; zoom
     class dataset_Dataset {
         +__init__(src, access)
         +io · spatial · bands · analysis
-        +cell · vectorize · cog
+        +cell · vector · cog · georef
+        +terrain · glyph
         +read_file(path)
         +from_array(arr, geo_ref, no_data_value, path)
-        +read_array(band, window)
-        +to_file(path, driver)
-        +to_cog(path, ...)
-        +is_cog
-        +validate_cog()
-        +to_crs(crs, method, maintain_alignment)
-        +resample(cell_size, method)
-        +align(alignment_src)
-        +crop(mask, touch)
-        +apply(ufunc)
-        +overlay(classes_map, exclude_value)
         +plot(band, rgb_options, basemap, ...)
         +_resolve_plot_band(band, rgb)
     }
@@ -8818,11 +8801,8 @@ Hold "Ctrl" to enable pan &amp; zoom
         +read_file(path, read_only, open_as_multi_dimensional)
         +read_array(band, window, unpack, chunks)
         +get_variable_names()
-        +get_variables(read_only)
         +is_subset · is_md_array
         +from_array(arr, geo_ref, ...)
-        +add_variable(dataset, variable_name)
-        +remove_variable(variable_name)
         +plot(variable, *, selectors, facet, axes, kind, animate, chunks, **kwargs)
     }
 
@@ -8831,12 +8811,10 @@ Hold "Ctrl" to enable pan &amp; zoom
         +__init__(src)
         +mesh · n_face
         +variable_names
+        +io · spatial · vector · glyph
         +read_file(path)
         +from_arrays(...)
-        +to_dataset(...)
-        +to_geodataframe()
         +plot(variable_name, ...)
-        +plot_outline(...)
     }
 
     %% DatasetCollection: lazy temporal stack
@@ -8898,7 +8876,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     class engines_IO {
         +read_array · _lazy_read_array
         +to_file
-        +read_overview · get_block_arrangement
+        +read_overview_array · get_block_arrangement
         +to_xyz
     }
     class engines_Spatial {
@@ -8911,12 +8889,12 @@ Hold "Ctrl" to enable pan &amp; zoom
         +_change_no_data_value_attr
         +_check_no_data_value · _set_no_data_value
         +change_no_data_value
-        +rats · stats helpers
+        +get_attribute_table · set_attribute_table
     }
     class engines_Analysis {
         +stats · count_domain_cells · domain_area
         +apply · map_blocks
-        +overlay · get_histogram
+        +get_histogram
     }
     class engines_Glyph {
         +plot · animate
@@ -8927,7 +8905,7 @@ Hold "Ctrl" to enable pan &amp; zoom
         +get_cell_coords · cell_area
         +rowcol · xy
     }
-    class engines_Vectorize {
+    class engines_Vector {
         +to_geodataframe · translate
         +cluster · to_polygons
     }
@@ -8939,11 +8917,10 @@ Hold "Ctrl" to enable pan &amp; zoom
     class feature_FeatureCollection {
         +__init__(gdf)
         +epsg · total_bounds · top_left_corner
-        +column · schema · file_name
+        +schema
         +read_file(path)
         +to_file(path, driver)
         +explode()
-        +to_dataset(...)
     }
     class feature_Coords {
         +to_polygon()
@@ -8968,7 +8945,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     dataset_Dataset *-- engines_Analysis : ds.analysis
     dataset_Dataset *-- engines_Glyph : ds.glyph
     dataset_Dataset *-- engines_Cell : ds.cell
-    dataset_Dataset *-- engines_Vectorize : ds.vectorize
+    dataset_Dataset *-- engines_Vector : ds.vector
     dataset_Dataset *-- engines_COG : ds.cog
 
     %% other relations

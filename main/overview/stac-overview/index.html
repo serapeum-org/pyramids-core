@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -6924,10 +6924,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#37-writing-stac-datasetto_stac_item" class="md-nav__link">
+  <a href="#37-writing-stac-datasetioto_stac_item" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3.7 Writing STAC — Dataset.to_stac_item
+        3.7 Writing STAC — Dataset.io.to_stac_item
       
     </span>
   </a>
@@ -8201,10 +8201,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#37-writing-stac-datasetto_stac_item" class="md-nav__link">
+  <a href="#37-writing-stac-datasetioto_stac_item" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3.7 Writing STAC — Dataset.to_stac_item
+        3.7 Writing STAC — Dataset.io.to_stac_item
       
     </span>
   </a>
@@ -8420,7 +8420,7 @@ in only behind extras and imported lazily so the core stays light.</p>
 </tbody>
 </table>
 <p>The public class methods are <code>DatasetCollection.from_stac</code>,
-<code>DatasetCollection.from_point</code>, and <code>Dataset.to_stac_item</code>; <code>dataset/_stac.py</code>
+<code>DatasetCollection.from_point</code>, and <code>Dataset.io.to_stac_item</code>; <code>dataset/_stac.py</code>
 holds the implementation.</p>
 <p>The three directories are layers, and imports go one way: <code>stac</code> imports <code>dataset</code>,
 and <code>dataset</code> imports <code>base</code>.</p>
@@ -8585,7 +8585,7 @@ read-only and mutating a read-only GDAL handle raises under
 <code>gdal.UseExceptions()</code>. Writable consumers (the VRT/stack builders) apply the
 metadata themselves from the returned dict.</p>
 </blockquote>
-<h3 id="37-writing-stac-datasetto_stac_item"><a class="toclink" href="#37-writing-stac-datasetto_stac_item">3.7 Writing STAC — <code>Dataset.to_stac_item</code></a><a class="headerlink" href="#37-writing-stac-datasetto_stac_item" title="Permanent link">#</a></h3>
+<h3 id="37-writing-stac-datasetioto_stac_item"><a class="toclink" href="#37-writing-stac-datasetioto_stac_item">3.7 Writing STAC — <code>Dataset.io.to_stac_item</code></a><a class="headerlink" href="#37-writing-stac-datasetioto_stac_item" title="Permanent link">#</a></h3>
 <p>The inverse of <code>from_stac</code>: emit a STAC-JSON Item (a GeoJSON Feature dict, no
 <code>pystac</code> needed) from a dataset's own metadata, with the <code>proj</code> (v1.1.0) and
 <code>raster</code> (v1.1.0) extensions populated. Its options arrive as three frozen
@@ -8686,7 +8686,7 @@ asset / missing href; <code>UnsupportedAssetError</code> (subclasses <code>StacE
 <td><strong>core only</strong></td>
 </tr>
 <tr>
-<td><code>Dataset.to_stac_item</code>, signers, <code>from_stac</code> (from raw dicts)</td>
+<td><code>Dataset.io.to_stac_item</code>, signers, <code>from_stac</code> (from raw dicts)</td>
 <td><strong>core only</strong></td>
 </tr>
 <tr>

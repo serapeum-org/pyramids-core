@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -11142,7 +11142,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-383" name="__codelineno-0-383"></a>
 <a id="__codelineno-0-384" name="__codelineno-0-384"></a>        <span class="c1"># Single house policy (ARC-1): each option group serializes its own fields</span>
 <a id="__codelineno-0-385" name="__codelineno-0-385"></a>        <span class="c1"># — `Compression`/`Overviews` resolve the dtype-aware predictor and overview</span>
-<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="c1"># resampling from the source band — so a direct `ds.to_cog(...)` and the</span>
+<a id="__codelineno-0-386" name="__codelineno-0-386"></a>        <span class="c1"># resampling from the source band — so a direct `ds.cog.to_cog(...)` and the</span>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a>        <span class="c1"># `write_cog(...)` facade produce identical output for identical input.</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a>        <span class="c1"># Assembled before the checks below so `Tiling._to_options`'</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>        <span class="c1"># scheme-vs-target_srs conflict warning keeps firing ahead of them (and is</span>
@@ -11291,11 +11291,11 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-532" name="__codelineno-0-532"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-533" name="__codelineno-0-533"></a><span class="w">        </span><span class="sd">"""Write the COG, retrying once without STATISTICS on the known failure.</span>
 <a id="__codelineno-0-534" name="__codelineno-0-534"></a>
-<a id="__codelineno-0-535" name="__codelineno-0-535"></a><span class="sd">        Some GDAL builds abort the ``STATISTICS=YES`` sampling pass on float</span>
+<a id="__codelineno-0-535" name="__codelineno-0-535"></a><span class="sd">        Some GDAL builds abort the `STATISTICS=YES` sampling pass on float</span>
 <a id="__codelineno-0-536" name="__codelineno-0-536"></a><span class="sd">        on-disk sources with "no valid pixels found in sampling". The COG</span>
 <a id="__codelineno-0-537" name="__codelineno-0-537"></a><span class="sd">        itself is fine without embedded statistics, so on that specific error</span>
-<a id="__codelineno-0-538" name="__codelineno-0-538"></a><span class="sd">        we retry once with ``STATISTICS`` dropped. Lives here (ARC-4) rather</span>
-<a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">        than in the :func:`write_cog` facade so a direct ``ds.to_cog(...)`` is</span>
+<a id="__codelineno-0-538" name="__codelineno-0-538"></a><span class="sd">        we retry once with `STATISTICS` dropped. Lives here rather</span>
+<a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">        than in the :func:`write_cog` facade so a direct `ds.cog.to_cog(...)` is</span>
 <a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">        equally robust.</span>
 <a id="__codelineno-0-541" name="__codelineno-0-541"></a>
 <a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">        Args:</span>
@@ -11341,7 +11341,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-582" name="__codelineno-0-582"></a><span class="w">        </span><span class="sd">"""`True` iff the backing file on disk is a valid COG.</span>
 <a id="__codelineno-0-583" name="__codelineno-0-583"></a>
 <a id="__codelineno-0-584" name="__codelineno-0-584"></a><span class="sd">        `False` for MEM datasets, `/vsimem/` paths, and unsaved</span>
-<a id="__codelineno-0-585" name="__codelineno-0-585"></a><span class="sd">        datasets (empty :attr:`file_name`).</span>
+<a id="__codelineno-0-585" name="__codelineno-0-585"></a><span class="sd">        datasets (empty :attr:`Dataset.file_name`).</span>
 <a id="__codelineno-0-586" name="__codelineno-0-586"></a>
 <a id="__codelineno-0-587" name="__codelineno-0-587"></a><span class="sd">        Examples:</span>
 <a id="__codelineno-0-588" name="__codelineno-0-588"></a><span class="sd">            - Check the backing file of a newly-opened COG:</span>
@@ -12157,7 +12157,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">            numpy.ndarray: A scalar 0-d array for a single band, or a</span>
 <a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">            `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
 <a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">            widened to `float64` when the band is CF-packed **or** has no no-data value</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">            (sampling shares `Dataset.analysis.sample`'s read, whose out-of-bounds fill needs</span>
 <a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">            `NaN`). Pixel values only — no coordinate metadata is attached.</span>
 <a id="__codelineno-0-1403" name="__codelineno-0-1403"></a>
 <a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">        Raises:</span>
@@ -12399,7 +12399,7 @@ categorical-raster resampling guardrail
 
         <p><code>True</code> iff the backing file on disk is a valid COG.</p>
 <p><code>False</code> for MEM datasets, <code>/vsimem/</code> paths, and unsaved
-datasets (empty :attr:<code>file_name</code>).</p>
+datasets (empty :attr:<code>Dataset.file_name</code>).</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
@@ -14609,7 +14609,7 @@ in the raster's own CRS, so nothing is transformed.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>(sampling shares <code>Dataset.sample</code>'s read, whose out-of-bounds fill needs</p>
+                <p>(sampling shares <code>Dataset.analysis.sample</code>'s read, whose out-of-bounds fill needs</p>
               </div>
             </td>
           </tr>
@@ -14808,7 +14808,7 @@ coordinates (ARC-26).</p>
 <a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">        numpy.ndarray: A scalar 0-d array for a single band, or a</span>
 <a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">        `(bands,)` array when `band` is `None`. The band's native dtype is kept,</span>
 <a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">        widened to `float64` when the band is CF-packed **or** has no no-data value</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">        (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs</span>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">        (sampling shares `Dataset.analysis.sample`'s read, whose out-of-bounds fill needs</span>
 <a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">        `NaN`). Pixel values only — no coordinate metadata is attached.</span>
 <a id="__codelineno-0-1403" name="__codelineno-0-1403"></a>
 <a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">    Raises:</span>
