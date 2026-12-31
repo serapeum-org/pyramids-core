@@ -30,9 +30,13 @@ Every test step runs in parallel, on every system, with `-n auto --dist loadfile
 all the tests of one file on the same worker. A test may therefore not depend on a test in another file, nor change a
 file that others read.
 
+The root `tests/conftest.py` removes the cloud credentials of the person who runs the tests, and switches the network of
+PROJ off. A datum shift is then computed without the grids that PROJ can download, so allow for a metre or so when a
+test compares one with a number.
+
 A pull request runs Linux with every Python, and Windows with the oldest and the newest. `main` runs every Python on
-Linux, Windows and macOS. When a job fails on `main`, or runs out of time, the workflow opens
-an issue, or adds a comment to the open one.
+Linux, Windows and macOS. When a job fails on `main`, or runs out of time, the workflow opens an issue, or adds
+a comment to the open one.
 
 ## The optional-dependency groups
 

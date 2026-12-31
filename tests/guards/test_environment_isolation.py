@@ -1,7 +1,8 @@
-"""The tests never see the cloud credentials of the person who runs them.
+"""The root `conftest.py` keeps two things of the computer out of the tests.
 
-GDAL reads them from the environment. They would sign the requests of the tests, and a comparison that
-fails would print them.
+- The cloud credentials of the person who runs them. GDAL reads them from the environment. They would sign
+  the requests of the tests, and a comparison that fails would print them.
+- The datum grids of PROJ, which it downloads while a test runs. The answer then depends on the network.
 """
 
 import os
@@ -9,7 +10,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pyproj.network
 import pytest
+from osgeo import osr
 
 pytestmark = pytest.mark.core
 
@@ -40,3 +43,9 @@ def test_the_root_conftest_removes_them():
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_proj_downloads_nothing():
+    """Neither `pyproj` nor GDAL may fetch a grid. The conda environments switch that on."""
+    assert not pyproj.network.is_network_enabled()
+    assert not osr.GetPROJEnableNetwork()

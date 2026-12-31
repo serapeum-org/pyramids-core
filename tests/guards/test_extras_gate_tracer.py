@@ -419,13 +419,11 @@ class TestUnderXdist:
     """The worker-to-controller hand-off, driven through a real pytest-xdist session."""
 
     def test_an_offender_in_an_xdist_worker_still_fails_the_run(self, tmp_path: Path):
-        """The report survives pytest-xdist, which is how CI runs the whole `tests/netcdf` subtree.
+        """The report survives pytest-xdist, which is how `tests.yml` runs every test step.
 
         A worker's `session.exitstatus` never reaches the controller, and xdist unregisters the
         terminal reporter inside workers, so a plugin that only mutates those loses both halves of
-        its report. `tests.yml:84` runs `tests/netcdf` with `-n auto --dist loadfile`, and
-        `:97` excludes that subtree from the serial leg, so a silent tracer there covers nothing --
-        including #1987, which was fixed inside it.
+        its report. No step runs without `-n auto`, so a tracer that is silent there covers nothing.
         """
         project = tmp_path / "xdist"
         project.mkdir()
