@@ -163,8 +163,8 @@ class TestWindowedTimeSelection:
         monkeypatch.setattr(
             models,
             "_read_time_slab",
-            lambda p, name, start, stop: (
-                calls.append((start, stop)) or real(p, name, start, stop)
+            lambda p, name, start, stop, order: (
+                calls.append((start, stop)) or real(p, name, start, stop, order)
             ),
         )
         var = MeshDataset.read_file(path)["h"]
@@ -203,8 +203,8 @@ class TestWindowedTimeSelection:
         monkeypatch.setattr(
             models,
             "_read_time_slab",
-            lambda p, name, start, stop: (
-                calls.append((start, stop)) or real(p, name, start, stop)
+            lambda p, name, start, stop, order: (
+                calls.append((start, stop)) or real(p, name, start, stop, order)
             ),
         )
         result = MeshDataset.read_file(path)["h"].sel_time_range(0, 2)
@@ -246,8 +246,8 @@ class TestWindowedTimeSelection:
         monkeypatch.setattr(
             models,
             "_read_time_slab",
-            lambda p, name, start, stop: (
-                calls.append((start, stop)) or real(p, name, start, stop)
+            lambda p, name, start, stop, order: (
+                calls.append((start, stop)) or real(p, name, start, stop, order)
             ),
         )
         result = MeshDataset.read_file(path)["h"].sel_time_range(2, 1)
@@ -268,8 +268,8 @@ class TestWindowedTimeSelection:
         monkeypatch.setattr(
             models,
             "_read_time_slab",
-            lambda p, name, start, stop: (
-                calls.append((start, stop)) or real(p, name, start, stop)
+            lambda p, name, start, stop, order: (
+                calls.append((start, stop)) or real(p, name, start, stop, order)
             ),
         )
         result = MeshDataset.read_file(path)["h"].sel_time_range(1, 1)
@@ -285,8 +285,8 @@ class TestWindowedTimeSelection:
         monkeypatch.setattr(
             models,
             "_read_time_slab",
-            lambda p, name, start, stop: (
-                calls.append((start, stop)) or real(p, name, start, stop)
+            lambda p, name, start, stop, order: (
+                calls.append((start, stop)) or real(p, name, start, stop, order)
             ),
         )
         n_steps = temporal.shape[0]

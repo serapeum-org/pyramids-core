@@ -19,6 +19,8 @@ import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
+from pyramids.netcdf.ugrid.interop_xarray import chunked_variables
+from tests.netcdf.ugrid.conftest import layered_values, write_layered_file
 
 pytestmark = pytest.mark.lazy
 
@@ -91,3 +93,18 @@ class TestLazyOpenMfdatasetAgainstTheRealBackend:
             "the lazy arm must not return an eager mesh"
         )
         assert hasattr(lazy, "compute"), "the lazy result must expose compute()"
+
+
+class TestAFileThatStoresTheLayersLast:
+    """The backend reads such a file by itself, so core has to turn what it gives (#2146)."""
+
+    @pytest.mark.parametrize("chunks", ["auto", (1, 3, 2)])
+    def test_the_elements_come_last(self, tmp_path, chunks):
+        path = tmp_path / "fm.nc"
+        write_layered_file(path, ("time", "face", "layer"))
+        sal = MeshDataset.read_file(path)["sal"]
+
+        lazy = chunked_variables({"sal": sal}, chunks=chunks)["sal"]
+        if chunks != "auto":
+            assert lazy.chunksize == chunks
+        np.testing.assert_array_equal(lazy.compute(), layered_values(2, 3))

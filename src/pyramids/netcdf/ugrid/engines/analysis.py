@@ -941,7 +941,8 @@ class _MeshAnalysis(_MeshEngine):
                 "where: drop=True needs the condition to select at least one face; it "
                 "selects none, which leaves no mesh to build."
             )
-        # The faces are on the last axis unless the file stores time there.
+        # The faces are on the last axis, or before it when time is last. That is so only in a
+        # variable that was built by hand.
         face_axis = selected.ndim - 1
         if face_axis and var.time_axis_index == face_axis:
             face_axis -= 1
