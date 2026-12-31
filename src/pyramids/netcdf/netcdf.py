@@ -10583,11 +10583,16 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if isinstance(template, Dataset):
                 # `spatial.align` takes the data type of the target too. A packed one has integers,
                 # so a gap would be a 0 and a value would be rounded or cut off.
+                kind = np.dtype(self.dtype[0])
+                gap = self._storable_no_data(self.no_data_value, np.empty(0, kind))
+                if np.issubdtype(kind, np.integer) and gap is None:
+                    # Nor can this one say that a cell is not covered. The counts fit a float.
+                    kind = np.promote_types(kind, np.float32)
                 template = Dataset._build_dataset(
                     template.columns,
                     template.rows,
                     1,
-                    self.gdal_dtype[0],
+                    numpy_to_gdal_dtype(kind),
                     template.geotransform,
                     template.crs,
                     None,

@@ -138,6 +138,32 @@ def test_only_the_grid_is_taken_from_the_target(one, kind):
     assert np.isnan(result.no_data_value[0])
 
 
+@pytest.mark.parametrize("no_data", [None, -99])
+@pytest.mark.parametrize("one", ["store", "variable"])
+def test_cells_that_an_integer_source_does_not_cover_are_gaps(one, no_data, tmp_path):
+    """They read as the offset of a packed variable when its type had no way to mark them."""
+    counts = np.arange(1, 17, dtype="int16").reshape(4, 4)
+    grid = GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326)
+    source = NetCDF.from_array(
+        counts, geo_ref=grid, variable_name="air", no_data_value=no_data
+    )
+    source._raster.GetRootGroup().OpenMDArray("air").SetScale(0.5)
+    source._invalidate_caches()
+    target = Dataset.from_array(
+        np.ones((6, 6)),
+        geo_ref=GeoReference(top_left_corner=(-1.0, 5.0), cell_size=1.0, epsg=4326),
+    )
+    if one == "store":
+        source.align(target).to_file(tmp_path / "aligned.nc")
+        result = NetCDF.read_file(tmp_path / "aligned.nc").get_variable("air")
+    else:
+        result = source.get_variable("air").align(target)
+    cells = np.ma.asarray(result.read_array(masked=True)).squeeze()
+    assert np.ma.getmaskarray(cells).sum() == 36 - 16
+    np.testing.assert_array_equal(cells[1:5, 1:5], counts * 0.5)
+    assert result.dtype[0] == ("float32" if no_data is None else "int16")
+
+
 def test_a_store_in_another_crs_is_reprojected():
     """The target decides the CRS too."""
     metres = _cube(100_000.0, 4, epsg=3857)
