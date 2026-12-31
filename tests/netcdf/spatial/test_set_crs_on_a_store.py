@@ -126,6 +126,22 @@ def test_geographic_axes_are_told_in_degrees():
     assert store.get_variable("t").geotransform == degrees
 
 
+@pytest.mark.parametrize(
+    "before, after, unit", [(4326, 32636, "m"), (32636, 4326, "deg")]
+)
+def test_the_axes_of_a_file_follow_the_crs(before, after, unit, tmp_path):
+    """GDAL keeps the unit of an axis beside its attributes there, and it would stay behind."""
+    _store(before).to_file(tmp_path / "store.nc")
+    store = NetCDF.read_file(tmp_path / "store.nc").copy()
+    store.spatial.set_crs(epsg=after)
+    store.to_file(tmp_path / "result.nc")
+    told = _told(NetCDF.read_file(tmp_path / "result.nc"))
+    assert [told[axis][0].startswith(unit) for axis in "xy"] == [True, True]
+    names = {told[axis][1]["standard_name"] for axis in "xy"}
+    assert len({name.startswith("projection_") for name in names}) == 1
+    assert NetCDF.read_file(tmp_path / "result.nc").epsg == after
+
+
 def test_what_a_file_says_of_its_axes_is_kept(tmp_path):
     """Kilometres stay kilometres, for the CRS says nothing else of them."""
     path = tmp_path / "store.nc"

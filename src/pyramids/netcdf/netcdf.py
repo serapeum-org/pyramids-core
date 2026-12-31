@@ -9627,11 +9627,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             said: `{variable: (the variable it is made from, the attributes that still hold)}`.
         """
-        group = self._working_group()
+        group = cast("gdal.Group", self._working_group())
         for name, (source, attrs) in said.items():
-            array = open_mdarray(group, name) if group is not None else None
-            if array is None:
-                continue
+            array = cast("gdal.MDArray", open_mdarray(group, name))
             now = [dimension.GetName() for dimension in array.GetDimensions()]
             attrs = NetCDFBase._attrs_on_axes(source, attrs, now)
             named = str(attrs.pop("coordinates", None) or "").split()
