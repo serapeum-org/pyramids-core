@@ -2257,6 +2257,30 @@ def merge_rasters(
             >>> folder.cleanup()
 
             ```
+        - A tile that stores its southernmost row first is merged like any other:
+            ```python
+            >>> import tempfile
+            >>> import numpy as np
+            >>> from pyramids.dataset import Dataset, GeoReference
+            >>> from pyramids.dataset.merge import merge_rasters
+            >>> folder = tempfile.TemporaryDirectory()
+            >>> grids = {
+            ...     "south_up.tif": (0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+            ...     "north_up.tif": (2.0, 1.0, 0.0, 2.0, 0.0, -1.0),
+            ... }
+            >>> tiles = [f"{folder.name}/{name}" for name in grids]
+            >>> for path, grid in zip(tiles, grids.values()):
+            ...     Dataset.from_array(
+            ...         np.array([[1, 2], [3, 4]]), geo_ref=GeoReference(geo=grid, epsg=4326), path=path
+            ...     ).close()
+            >>> merge_rasters(tiles, f"{folder.name}/mosaic.tif")
+            >>> mosaic = Dataset.read_file(f"{folder.name}/mosaic.tif")
+            >>> mosaic.io.read_array().tolist()
+            [[3, 4, 1, 2], [1, 2, 3, 4]]
+            >>> mosaic.close()
+            >>> folder.cleanup()
+
+            ```
         - Mosaic two tiles, keeping the larger value wherever they overlap:
             ```python
             >>> from pyramids.dataset.merge import merge_rasters

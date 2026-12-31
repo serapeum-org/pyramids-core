@@ -3004,6 +3004,24 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
+            - `touch=False` leaves out the cells that stick out of the bounding box of the polygon:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> raster = Dataset.from_array(
+              ...     np.arange(16.0).reshape(4, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+              ... )
+              >>> area = gpd.GeoDataFrame(geometry=[box(0.4, 0.4, 3.0, 3.0)], crs=4326)
+              >>> raster.spatial.crop(area).io.read_array().tolist()
+              [[4.0, 5.0, 6.0], [8.0, 9.0, 10.0], [12.0, 13.0, 14.0]]
+              >>> raster.spatial.crop(area, touch=False).io.read_array().tolist()
+              [[5.0, 6.0], [9.0, 10.0]]
+
+              ```
             - Crop using a `(west, south, east, north)` bbox tuple instead of
               a hand-built `FeatureCollection` (the bbox CRS defaults to the
               dataset's own):
