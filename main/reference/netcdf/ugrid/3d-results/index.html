@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8123,6 +8123,8 @@ use. <code>to_dataframe()</code> lays a ragged variable out one row per volume, 
 uniform-layer path (<code>n_layer</code>, <code>isel_layer</code>, <code>sel_layer</code>, <code>layer_values</code>) is unchanged whenever
 no <code>VolumeTopology</code> is set.</p>
 <h2 id="the-vertical-coordinate-of-a-uniform-layer-mesh"><a class="toclink" href="#the-vertical-coordinate-of-a-uniform-layer-mesh">The vertical coordinate of a uniform-layer mesh</a><a class="headerlink" href="#the-vertical-coordinate-of-a-uniform-layer-mesh" title="Permanent link">#</a></h2>
+<p>A layered variable reads as <code>(time, layer, element)</code>, also when the file stores <code>(time, element, layer)</code>, as D-Flow FM
+does.</p>
 <p>A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
 has no <code>VolumeTopology</code>, so it has no <code>layer_z</code>. Its vertical coordinate instead comes back as
 <code>layer_coordinate</code>, read from whichever variable the file declares with a CF

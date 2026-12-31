@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9813,7 +9813,9 @@ reference to GDAL objects.</p>
 <span class="normal"><a href="#__codelineno-0-1035">1035</a></span>
 <span class="normal"><a href="#__codelineno-0-1036">1036</a></span>
 <span class="normal"><a href="#__codelineno-0-1037">1037</a></span>
-<span class="normal"><a href="#__codelineno-0-1038">1038</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-24" name="__codelineno-0-24"></a><span class="k">class</span><span class="w"> </span><span class="nc">Mesh2d</span><span class="p">(</span><span class="n">MeshBase</span><span class="p">):</span>
+<span class="normal"><a href="#__codelineno-0-1038">1038</a></span>
+<span class="normal"><a href="#__codelineno-0-1039">1039</a></span>
+<span class="normal"><a href="#__codelineno-0-1040">1040</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-24" name="__codelineno-0-24"></a><span class="k">class</span><span class="w"> </span><span class="nc">Mesh2d</span><span class="p">(</span><span class="n">MeshBase</span><span class="p">):</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25"></a><span class="w">    </span><span class="sd">"""2D unstructured mesh topology.</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26"></a>
 <a id="__codelineno-0-27" name="__codelineno-0-27"></a><span class="sd">    Holds node coordinates, connectivity arrays, and optional face/edge</span>
@@ -10786,48 +10788,50 @@ reference to GDAL objects.</p>
 <a id="__codelineno-0-994" name="__codelineno-0-994"></a><span class="sd">            ValueError: If required node coordinate arrays cannot be read.</span>
 <a id="__codelineno-0-995" name="__codelineno-0-995"></a><span class="sd">        """</span>
 <a id="__codelineno-0-996" name="__codelineno-0-996"></a>        <span class="n">node_x</span><span class="p">,</span> <span class="n">node_y</span><span class="p">,</span> <span class="n">crs</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_nodes</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="p">)</span>
-<a id="__codelineno-0-997" name="__codelineno-0-997"></a>
-<a id="__codelineno-0-998" name="__codelineno-0-998"></a>        <span class="n">face_node_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
-<a id="__codelineno-0-999" name="__codelineno-0-999"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_node_var</span><span class="p">,</span> <span class="s2">"face_node_connectivity"</span>
-<a id="__codelineno-0-1000" name="__codelineno-0-1000"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1001" name="__codelineno-0-1001"></a>        <span class="n">edge_node_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
-<a id="__codelineno-0-1002" name="__codelineno-0-1002"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_node_var</span><span class="p">,</span> <span class="s2">"edge_node_connectivity"</span>
-<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a>        <span class="n">face_edge_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
-<a id="__codelineno-0-1005" name="__codelineno-0-1005"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_edge_var</span><span class="p">,</span> <span class="s2">"face_edge_connectivity"</span>
-<a id="__codelineno-0-1006" name="__codelineno-0-1006"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1007" name="__codelineno-0-1007"></a>        <span class="n">face_face_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
-<a id="__codelineno-0-1008" name="__codelineno-0-1008"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_face_var</span><span class="p">,</span> <span class="s2">"face_face_connectivity"</span>
-<a id="__codelineno-0-1009" name="__codelineno-0-1009"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1010" name="__codelineno-0-1010"></a>        <span class="n">edge_face_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
-<a id="__codelineno-0-1011" name="__codelineno-0-1011"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_face_var</span><span class="p">,</span> <span class="s2">"edge_face_connectivity"</span>
-<a id="__codelineno-0-1012" name="__codelineno-0-1012"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1013" name="__codelineno-0-1013"></a>
-<a id="__codelineno-0-1014" name="__codelineno-0-1014"></a>        <span class="n">face_x</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_x_var</span><span class="p">)</span>
-<a id="__codelineno-0-1015" name="__codelineno-0-1015"></a>        <span class="n">face_y</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_y_var</span><span class="p">)</span>
-<a id="__codelineno-0-1016" name="__codelineno-0-1016"></a>        <span class="n">edge_x</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_x_var</span><span class="p">)</span>
-<a id="__codelineno-0-1017" name="__codelineno-0-1017"></a>        <span class="n">edge_y</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_y_var</span><span class="p">)</span>
-<a id="__codelineno-0-1018" name="__codelineno-0-1018"></a>
-<a id="__codelineno-0-1019" name="__codelineno-0-1019"></a>        <span class="k">if</span> <span class="n">face_node_conn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1020" name="__codelineno-0-1020"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-1021" name="__codelineno-0-1021"></a>                <span class="sa">f</span><span class="s2">"Cannot read face_node_connectivity for mesh '</span><span class="si">{</span><span class="n">topo_info</span><span class="o">.</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">'."</span>
-<a id="__codelineno-0-1022" name="__codelineno-0-1022"></a>            <span class="p">)</span>
-<a id="__codelineno-0-1023" name="__codelineno-0-1023"></a>
-<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>        <span class="n">result</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span>
-<a id="__codelineno-0-1025" name="__codelineno-0-1025"></a>            <span class="n">node_x</span><span class="o">=</span><span class="n">node_x</span><span class="p">,</span>
-<a id="__codelineno-0-1026" name="__codelineno-0-1026"></a>            <span class="n">node_y</span><span class="o">=</span><span class="n">node_y</span><span class="p">,</span>
-<a id="__codelineno-0-1027" name="__codelineno-0-1027"></a>            <span class="n">face_node_connectivity</span><span class="o">=</span><span class="n">face_node_conn</span><span class="p">,</span>
-<a id="__codelineno-0-1028" name="__codelineno-0-1028"></a>            <span class="n">edge_node_connectivity</span><span class="o">=</span><span class="n">edge_node_conn</span><span class="p">,</span>
-<a id="__codelineno-0-1029" name="__codelineno-0-1029"></a>            <span class="n">face_edge_connectivity</span><span class="o">=</span><span class="n">face_edge_conn</span><span class="p">,</span>
-<a id="__codelineno-0-1030" name="__codelineno-0-1030"></a>            <span class="n">face_face_connectivity</span><span class="o">=</span><span class="n">face_face_conn</span><span class="p">,</span>
-<a id="__codelineno-0-1031" name="__codelineno-0-1031"></a>            <span class="n">edge_face_connectivity</span><span class="o">=</span><span class="n">edge_face_conn</span><span class="p">,</span>
-<a id="__codelineno-0-1032" name="__codelineno-0-1032"></a>            <span class="n">face_x</span><span class="o">=</span><span class="n">face_x</span><span class="p">,</span>
-<a id="__codelineno-0-1033" name="__codelineno-0-1033"></a>            <span class="n">face_y</span><span class="o">=</span><span class="n">face_y</span><span class="p">,</span>
-<a id="__codelineno-0-1034" name="__codelineno-0-1034"></a>            <span class="n">edge_x</span><span class="o">=</span><span class="n">edge_x</span><span class="p">,</span>
-<a id="__codelineno-0-1035" name="__codelineno-0-1035"></a>            <span class="n">edge_y</span><span class="o">=</span><span class="n">edge_y</span><span class="p">,</span>
-<a id="__codelineno-0-1036" name="__codelineno-0-1036"></a>            <span class="n">crs</span><span class="o">=</span><span class="n">crs</span><span class="p">,</span>
-<a id="__codelineno-0-1037" name="__codelineno-0-1037"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1038" name="__codelineno-0-1038"></a>        <span class="k">return</span> <span class="n">result</span>
+<a id="__codelineno-0-997" name="__codelineno-0-997"></a>        <span class="n">face_dim</span> <span class="o">=</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">element_dimensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"face"</span><span class="p">)</span>
+<a id="__codelineno-0-998" name="__codelineno-0-998"></a>        <span class="n">edge_dim</span> <span class="o">=</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">element_dimensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"edge"</span><span class="p">)</span>
+<a id="__codelineno-0-999" name="__codelineno-0-999"></a>
+<a id="__codelineno-0-1000" name="__codelineno-0-1000"></a>        <span class="n">face_node_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
+<a id="__codelineno-0-1001" name="__codelineno-0-1001"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_node_var</span><span class="p">,</span> <span class="s2">"face_node_connectivity"</span><span class="p">,</span> <span class="n">face_dim</span>
+<a id="__codelineno-0-1002" name="__codelineno-0-1002"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a>        <span class="n">edge_node_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
+<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_node_var</span><span class="p">,</span> <span class="s2">"edge_node_connectivity"</span><span class="p">,</span> <span class="n">edge_dim</span>
+<a id="__codelineno-0-1005" name="__codelineno-0-1005"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1006" name="__codelineno-0-1006"></a>        <span class="n">face_edge_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
+<a id="__codelineno-0-1007" name="__codelineno-0-1007"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_edge_var</span><span class="p">,</span> <span class="s2">"face_edge_connectivity"</span><span class="p">,</span> <span class="n">face_dim</span>
+<a id="__codelineno-0-1008" name="__codelineno-0-1008"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1009" name="__codelineno-0-1009"></a>        <span class="n">face_face_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
+<a id="__codelineno-0-1010" name="__codelineno-0-1010"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_face_var</span><span class="p">,</span> <span class="s2">"face_face_connectivity"</span><span class="p">,</span> <span class="n">face_dim</span>
+<a id="__codelineno-0-1011" name="__codelineno-0-1011"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1012" name="__codelineno-0-1012"></a>        <span class="n">edge_face_conn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_connectivity</span><span class="p">(</span>
+<a id="__codelineno-0-1013" name="__codelineno-0-1013"></a>            <span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_face_var</span><span class="p">,</span> <span class="s2">"edge_face_connectivity"</span><span class="p">,</span> <span class="n">edge_dim</span>
+<a id="__codelineno-0-1014" name="__codelineno-0-1014"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1015" name="__codelineno-0-1015"></a>
+<a id="__codelineno-0-1016" name="__codelineno-0-1016"></a>        <span class="n">face_x</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_x_var</span><span class="p">)</span>
+<a id="__codelineno-0-1017" name="__codelineno-0-1017"></a>        <span class="n">face_y</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">face_y_var</span><span class="p">)</span>
+<a id="__codelineno-0-1018" name="__codelineno-0-1018"></a>        <span class="n">edge_x</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_x_var</span><span class="p">)</span>
+<a id="__codelineno-0-1019" name="__codelineno-0-1019"></a>        <span class="n">edge_y</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_read_coord_array</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">topo_info</span><span class="o">.</span><span class="n">edge_y_var</span><span class="p">)</span>
+<a id="__codelineno-0-1020" name="__codelineno-0-1020"></a>
+<a id="__codelineno-0-1021" name="__codelineno-0-1021"></a>        <span class="k">if</span> <span class="n">face_node_conn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1022" name="__codelineno-0-1022"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+<a id="__codelineno-0-1023" name="__codelineno-0-1023"></a>                <span class="sa">f</span><span class="s2">"Cannot read face_node_connectivity for mesh '</span><span class="si">{</span><span class="n">topo_info</span><span class="o">.</span><span class="n">mesh_name</span><span class="si">}</span><span class="s2">'."</span>
+<a id="__codelineno-0-1024" name="__codelineno-0-1024"></a>            <span class="p">)</span>
+<a id="__codelineno-0-1025" name="__codelineno-0-1025"></a>
+<a id="__codelineno-0-1026" name="__codelineno-0-1026"></a>        <span class="n">result</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span>
+<a id="__codelineno-0-1027" name="__codelineno-0-1027"></a>            <span class="n">node_x</span><span class="o">=</span><span class="n">node_x</span><span class="p">,</span>
+<a id="__codelineno-0-1028" name="__codelineno-0-1028"></a>            <span class="n">node_y</span><span class="o">=</span><span class="n">node_y</span><span class="p">,</span>
+<a id="__codelineno-0-1029" name="__codelineno-0-1029"></a>            <span class="n">face_node_connectivity</span><span class="o">=</span><span class="n">face_node_conn</span><span class="p">,</span>
+<a id="__codelineno-0-1030" name="__codelineno-0-1030"></a>            <span class="n">edge_node_connectivity</span><span class="o">=</span><span class="n">edge_node_conn</span><span class="p">,</span>
+<a id="__codelineno-0-1031" name="__codelineno-0-1031"></a>            <span class="n">face_edge_connectivity</span><span class="o">=</span><span class="n">face_edge_conn</span><span class="p">,</span>
+<a id="__codelineno-0-1032" name="__codelineno-0-1032"></a>            <span class="n">face_face_connectivity</span><span class="o">=</span><span class="n">face_face_conn</span><span class="p">,</span>
+<a id="__codelineno-0-1033" name="__codelineno-0-1033"></a>            <span class="n">edge_face_connectivity</span><span class="o">=</span><span class="n">edge_face_conn</span><span class="p">,</span>
+<a id="__codelineno-0-1034" name="__codelineno-0-1034"></a>            <span class="n">face_x</span><span class="o">=</span><span class="n">face_x</span><span class="p">,</span>
+<a id="__codelineno-0-1035" name="__codelineno-0-1035"></a>            <span class="n">face_y</span><span class="o">=</span><span class="n">face_y</span><span class="p">,</span>
+<a id="__codelineno-0-1036" name="__codelineno-0-1036"></a>            <span class="n">edge_x</span><span class="o">=</span><span class="n">edge_x</span><span class="p">,</span>
+<a id="__codelineno-0-1037" name="__codelineno-0-1037"></a>            <span class="n">edge_y</span><span class="o">=</span><span class="n">edge_y</span><span class="p">,</span>
+<a id="__codelineno-0-1038" name="__codelineno-0-1038"></a>            <span class="n">crs</span><span class="o">=</span><span class="n">crs</span><span class="p">,</span>
+<a id="__codelineno-0-1039" name="__codelineno-0-1039"></a>        <span class="p">)</span>
+<a id="__codelineno-0-1040" name="__codelineno-0-1040"></a>        <span class="k">return</span> <span class="n">result</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
