@@ -4043,6 +4043,12 @@ class FeatureCollection(GeoDataFrame):
                 # no overlap at all is dropped; the default `max_overlap=0.0` drops
                 # every overlap, leaving pure touch contiguity.
                 if not geometry.touches(other):
+                    # The default max_overlap=0.0 admits no overlap at all, so skip the
+                    # GEOS overlay on that path: the tolerance test below can never pass
+                    # for a positive shared area, so continuing here restores the old
+                    # fast path (a single `touches` predicate per candidate).
+                    if overlap == 0.0:
+                        continue
                     shared = geometry.intersection(other).area
                     if not 0.0 < shared <= overlap * min(geometry.area, other.area):
                         continue
