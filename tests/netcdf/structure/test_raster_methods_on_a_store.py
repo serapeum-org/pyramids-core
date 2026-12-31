@@ -143,8 +143,9 @@ def test_the_rest_needs_one_variable_and_says_so(method):
     """A new method is among these until it says that it works on a store."""
     engine, _, name = method.partition(".")
     advice = rf"^{name}\(\) .*nc\.get_variable\('t'\)\.{engine}\.{name}\("
+    call = getattr(getattr(_store(), engine), name)
     with pytest.raises(ValueError, match=advice):
-        getattr(getattr(_store(), engine), name)()
+        call()
 
 
 @pytest.mark.parametrize("method", ON_EVERY_VARIABLE)
@@ -280,8 +281,9 @@ def test_sieve_cleans_every_step():
 )
 def test_a_band_is_of_one_variable(call):
     """Two variables may have other steps under one number."""
+    store = _store()
     with pytest.raises(ValueError, match=r"get_variable\('t'\)"):
-        call(_store(), 1)
+        call(store, 1)
 
 
 class TestTwoStores:
@@ -301,8 +303,17 @@ class TestTwoStores:
     def test_a_variable_that_the_other_lacks(self):
         """It is named."""
         other = NetCDF.from_array(VALUES, geo_ref=GRID, variable_name="t")
+        engine = _store().analysis
         with pytest.raises(ValueError, match="no variable 'u'"):
-            _store().analysis.combine(other, np.add)
+            engine.combine(other, np.add)
+
+    def test_a_raster_with_more_bands(self):
+        """Its bands have no names, so the steps of the result have no labels."""
+        store = NetCDF.from_array(VALUES[0], geo_ref=GRID, variable_name="t")
+        made = store.analysis.combine(Dataset.from_array(VALUES, geo_ref=GRID), np.add)
+        variable = made.get_variable("t")
+        np.testing.assert_allclose(variable.read_array(), VALUES + VALUES[0])
+        assert dict(variable._band_dim_values_map) == {"bands": None}
 
     @pytest.mark.parametrize("few", ["mean", "one step"])
     def test_more_steps_than_the_first_store(self, few, tmp_path):
@@ -515,8 +526,9 @@ class TestSortby:
 
     def test_a_dimension_that_no_variable_has(self):
         """It is named."""
+        store = _store()
         with pytest.raises(ValueError, match="'level'"):
-            _store().sortby("level")
+            store.sortby("level")
 
     @pytest.mark.parametrize("dates", [[2.0, 0.0, 1.0], [0.0, 2.0, 1.0]])
     def test_the_dates_of_two_groups(self, dates, tmp_path):

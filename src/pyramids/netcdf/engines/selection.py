@@ -369,14 +369,10 @@ class _Selection(_Engine["NetCDFBase"]):
                     "via get_variable(name) instead."
                 )
             # A box goes to the variables as a box: one on a curvilinear grid goes by the centres.
-            area = (
-                {"mask": mask}
-                if bbox is None
-                else {
-                    "bbox": bbox,
-                    "epsg": epsg if epsg is not None else crs_spec(nc.epsg, nc.crs),
-                }
-            )
+            area = {"mask": mask}
+            if bbox is not None:
+                crs = crs_spec(nc.epsg, nc.crs) if epsg is None else epsg
+                area = {"bbox": bbox, "epsg": crs}
             # `path` streams every cropped variable straight to `path` slab-by-slab (bounded memory)
             # and returns a file-backed NetCDFBase; `path=None` keeps the in-memory fan-out.
             result = nc._apply_to_all_variables(

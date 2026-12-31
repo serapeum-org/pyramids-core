@@ -140,7 +140,7 @@ class TestChangeNoDataValue:
         )
         made = store.bands.change_no_data_value(new, old).get_variable("t")
         gaps = np.ma.getmaskarray(made.read_array(masked=True))
-        assert gaps.sum() == 1 and gaps[0, 0, 0]
+        assert np.argwhere(gaps).tolist() == [[0, 0, 0]]
         np.testing.assert_equal(made.read_array()[0, 0, 0], new)
 
     @pytest.mark.parametrize("new, old", [(None, -9999.0), ([-1.0, -1.0], -9999.0)])

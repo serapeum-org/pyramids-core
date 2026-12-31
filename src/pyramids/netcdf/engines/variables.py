@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -1834,14 +1834,8 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
         nc: The container.
         wkt: The CRS, or an empty string for none.
     """
-    group = cast("gdal.Group", nc._working_group())
-    gridded = set(nc._spatial_variable_names(group))
-    # With those on axes whose names say nothing, such as the wind of a WRF file.
-    arrays = [
-        cast("gdal.MDArray", open_mdarray(group, name))
-        for name in nc._readable_variable_names(group)
-        if name in gridded or nc._looks_like_a_grid(group, name)
-    ]
+    group: gdal.Group = nc._working_group()
+    arrays = list(_arrays_on_a_grid(nc, nc._readable_variable_names(group)).values())
     srs = srs_from_wkt(wkt)
     _drop_grid_mappings(group, arrays)
     if srs is None:
@@ -1857,6 +1851,28 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
         for labels in _map_axes_of(arrays):
             _write_axis_of_crs(labels, bool(srs.IsGeographic()))
     _forget_global_crs(nc)
+
+
+def _arrays_on_a_grid(nc: NetCDFBase, names: Iterable[str]) -> dict[str, gdal.MDArray]:
+    """The arrays of a container that lie on a grid.
+
+    With those on axes whose names say nothing, such as the wind of a WRF file.
+
+    Args:
+        nc: The container.
+        names: The variables to choose from.
+
+    Returns:
+        dict[str, gdal.MDArray]: The arrays, by name.
+    """
+    group: gdal.Group = nc._working_group()
+    gridded = set(nc._spatial_variable_names(group))
+    arrays = {
+        name: open_mdarray(group, name)
+        for name in names
+        if name in gridded or nc._looks_like_a_grid(group, name)
+    }
+    return {name: array for name, array in arrays.items() if array is not None}
 
 
 def _drop_grid_mappings(group: gdal.Group, arrays: list[gdal.MDArray]) -> None:
@@ -1924,33 +1940,39 @@ def _write_no_data_of_variables(
             f"A container takes one no-data value for all of its variables, got {value!r}"
             + ("." if replaces is _NOTHING else f" for {replaces!r}.")
         )
-    group = cast("gdal.Group", nc._working_group())
-    gridded = set(nc._spatial_variable_names(group))
-    arrays = {
-        name: cast("gdal.MDArray", open_mdarray(group, name))
-        for name in nc.variable_names
-        if name in gridded or nc._looks_like_a_grid(group, name)
-    }
+    arrays = _arrays_on_a_grid(nc, nc.variable_names)
     stored = {name: _as_stored(value, array, name) for name, array in arrays.items()}
     for name, array in arrays.items():
         if replaces is not _NOTHING:
             cells = array.ReadAsArray()
-            gaps = is_no_data(cells, replaces)
-            if gaps.any():
-                cells[gaps] = stored[name]
-                array.Write(cells)
-        try:
-            if value is None:
-                array.DeleteNoDataValue()
-            else:
-                array.SetNoDataValueDouble(float(stored[name]))
-        except RuntimeError as error:
-            raise NoDataValueError(
-                f"A netCDF file cannot get another no-data value for {name!r}, which has its "
-                f"cells already. Set it on `nc.copy()`, or write another file with "
-                f"`nc.bands.change_no_data_value(new, old, path=...)`."
-            ) from error
+            cells[is_no_data(cells, replaces)] = stored[name]
+            array.Write(cells)
+        _declare_no_data(array, stored[name], name)
     _forget_the_old_no_data(nc, list(arrays))
+
+
+def _declare_no_data(array: gdal.MDArray, value: Any, name: str) -> None:
+    """Write the no-data value of an array, or take it away.
+
+    Args:
+        array: The array.
+        value: The value in the type of the array, or `None`.
+        name: Its name, for the message.
+
+    Raises:
+        NoDataValueError: The array is in a file, which cannot get another one.
+    """
+    try:
+        if value is None:
+            array.DeleteNoDataValue()
+        else:
+            array.SetNoDataValueDouble(float(value))
+    except RuntimeError as error:
+        raise NoDataValueError(
+            f"A netCDF file cannot get another no-data value for {name!r}, which has its cells "
+            f"already. Set it on `nc.copy()`, or write another file with "
+            f"`nc.bands.change_no_data_value(new, old, path=...)`."
+        ) from error
 
 
 def _as_stored(value: Any, array: gdal.MDArray, name: str) -> Any:
@@ -1989,12 +2011,13 @@ def _forget_the_old_no_data(nc: NetCDFBase, names: list[str] | None = None) -> N
         nc: The container, whose arrays are changed.
         names: The variables. `None` for all data variables.
     """
-    group = cast("gdal.Group", nc._working_group())
+    group: gdal.Group = nc._working_group()
     for name in nc.variable_names if names is None else names:
         array = open_mdarray(group, name)
-        for attribute in _read_attributes(array) if array is not None else ():
-            if attribute.lower() == "missing_value":
-                cast("gdal.MDArray", array).DeleteAttribute(attribute)
+        if array is not None:
+            said = _read_attributes(array)
+            for attribute in [one for one in said if one.lower() == "missing_value"]:
+                array.DeleteAttribute(attribute)
     nc._invalidate_caches()
     nc._restore_stamped_grid()
 
