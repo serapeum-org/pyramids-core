@@ -844,13 +844,23 @@ class TestCrop:
         soil_raster: gdal.Dataset,
         aligned_raster: gdal.Dataset,
     ):
-        # the soil raster has epsg=2116 and
-        # Geotransform = (830606.744300001, 30.0, 0.0, 1011325.7178760837, 0.0, -30.0)
-        # the aligned_raster has an epsg = 32618 and
-        # Geotransform = (432968.1206170588, 4000.0, 0.0, 520007.787999178, 0.0, -4000.0)
-        mask_obj = Dataset(soil_raster)
-        aligned_raster = Dataset(aligned_raster)
-        aligned_raster.spatial._crop_with_raster(mask_obj)
+        """A mask on another grid and in another CRS keeps the cells and the grid of the source.
+
+        Test scenario:
+            The source has cells of 4 km in EPSG 32618, and the mask cells of 30 m in EPSG 3116. The mask
+            does not reach the first row of the source, so that row goes.
+        """
+        source = Dataset(aligned_raster)
+        cropped = source.spatial._crop_with_raster(Dataset(soil_raster))
+
+        assert cropped.epsg == 32618
+        assert cropped.geotransform == pytest.approx(
+            (432968.1206170588, 4000.0, 0.0, 516007.787999178, 0.0, -4000.0)
+        )
+        after = cropped.io.read_array()
+        kept = ~np.isclose(after, cropped.no_data_value[0], rtol=0.001)
+        assert 0 < kept.sum() < kept.size
+        np.testing.assert_array_equal(after[kept], source.io.read_array()[1:][kept])
 
 
 class TestCropAlignedTiling:

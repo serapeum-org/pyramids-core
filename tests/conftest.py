@@ -2,6 +2,7 @@ import gc
 import os
 import random
 import re
+import shutil
 import warnings
 from pathlib import Path
 from typing import Iterator, List
@@ -320,9 +321,11 @@ def era5_internal_overviews_path() -> str:
 
 @pytest.fixture(scope="function")
 def era5_image_internal_overviews_read_only_false(
-    era5_internal_overviews_path: str,
+    era5_internal_overviews_path: str, tmp_path: Path
 ) -> gdal.Dataset:
-    return gdal.OpenShared(era5_internal_overviews_path, gdal.GA_Update)
+    """A copy, because the tests that open it for writing rebuild the overviews in the file."""
+    copy = shutil.copy(era5_internal_overviews_path, tmp_path)
+    return gdal.Open(str(copy), gdal.GA_Update)
 
 
 @pytest.fixture(scope="function")

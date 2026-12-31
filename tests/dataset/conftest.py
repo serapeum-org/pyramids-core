@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from typing import List
 
@@ -89,8 +90,11 @@ def src_set_no_data_value() -> Dataset:
 
 
 @pytest.fixture(scope="function")
-def src_update() -> Dataset:
-    return gdal.Open("tests/data/acc4000-update.tif", gdal.GA_Update)
+def src_update(tmp_path: Path) -> Dataset:
+    """A copy, because the tests that open it change the file."""
+    return gdal.Open(
+        str(shutil.copy("tests/data/acc4000-update.tif", tmp_path)), gdal.GA_Update
+    )
 
 
 @pytest.fixture(scope="function")
