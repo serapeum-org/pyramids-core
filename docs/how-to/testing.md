@@ -11,11 +11,11 @@ dependencies each slice exercises, and how to reproduce any CI job locally.
               ├──────────────────────┬─────────────────────────────┤
               │   main-package       │   extras-package            │
               │                      │                             │
-              │   9 matrix cells     │   6 matrix cells            │
-              │   (OS × py-version)  │   (OS × extra)              │
+              │   one job for each   │   one job for each          │
+              │   OS × py-version    │   OS × extra                │
               │                      │                             │
-              │   env: py311/12/13   │   env: lazy /               │
-              │                      │        parquet               │
+              │   env: py311 … py315 │   env: dev / e2e /          │
+              │                      │        parquet / bare       │
               │   suite: full repo   │                             │
               │                      │                             │
               │   gate: cov ≥ 88%    │   suite: one sub-dir        │
@@ -25,6 +25,13 @@ dependencies each slice exercises, and how to reproduce any CI job locally.
 
 Everything converges on Codecov; Codecov merges every upload for a given commit
 SHA and shows the combined coverage on the dashboard.
+
+Every test step runs in parallel, on every system, with `-n auto --dist loadfile`: one worker for each core, and
+all the tests of one file on the same worker. A test may therefore not depend on a test in another file, nor change a
+file that others read.
+
+A pull request runs Linux with every Python, and Windows with the oldest and the newest. `main` runs every Python on
+Linux, Windows and macOS. When a job fails on `main`, the workflow opens an issue, or adds a comment to the open one.
 
 ## The optional-dependency groups
 
@@ -161,6 +168,8 @@ pixi run -e dev interop-tests        # interop-marker tests only
 pixi run -e dev test-all             # everything in one go
 ```
 
+Add `-n auto --dist loadfile` to any of these to run it in parallel, as CI does.
+
 ### Each extras env, scoped to the directory CI runs there
 
 ```bash
@@ -260,6 +269,8 @@ pytest -m "netcdf_lazy and not slow"            # compose with other markers
 GDAL keeps some things about a raster in a second file, `<raster>.aux.xml`: a colour table or an attribute table that
 the format cannot hold, but also statistics it computed while a test read the raster.
 
+- If your test opens a fixture for writing, or adds overviews to it, copy it to `tmp_path` first. Other tests read the
+  same file, maybe at the same moment.
 - If your fixture needs its sidecar, commit both. git shows a new sidecar under `tests/data` as untracked. All other
   `*.xml` files in the repository are ignored.
 - You do not have to clean up what the tests generate. `tests/_sidecars.py` removes the sidecars that a run added.
@@ -271,6 +282,12 @@ the format cannot hold, but also statistics it computed while a test read the ra
 git clean -n -- "tests/data/*.aux.xml"   # list
 git clean -f -- "tests/data/*.aux.xml"   # delete
 ```
+
+## The options of the command line
+
+`tests/cli/cli_options.txt` lists every option of every command, and whether it is required or its default.
+`tests/cli/test_cli_options.py` compares it with the parser. When you add or change an option, the test fails and names
+the lines that differ. Put them in the file if the change is intended.
 
 ## Coverage
 
