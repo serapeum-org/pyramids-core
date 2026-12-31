@@ -7,6 +7,7 @@
 """
 
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ import pyproj.network
 import pytest
 from osgeo import osr
 
+from tests import _notebook_ports
 from tests._notebook_ports import PORTS_PER_WORKER, WorkerPorts
 
 pytestmark = pytest.mark.core
@@ -81,3 +83,20 @@ def test_two_workers_never_take_one_port():
     assert not set(ports[0]) & set(ports[1])
     assert all(len(set(taken)) == 50 for taken in ports)
     assert max(ports[0]) < min(ports[1]) < min(ports[0]) + 2 * PORTS_PER_WORKER
+
+
+def test_a_port_that_is_in_use_is_passed_over(monkeypatch):
+    """A busy port is skipped, and a range without a free port says so.
+
+    Test scenario:
+        The range is cut to two ports. One of them is held open, and then both.
+    """
+    monkeypatch.setattr(_notebook_ports, "PORTS_PER_WORKER", 2)
+    ports = WorkerPorts("gw9000")
+    with socket.socket() as first, socket.socket() as second:
+        first.bind(("127.0.0.1", ports.next_free("127.0.0.1")))
+        free = ports.next_free("127.0.0.1")
+        assert [ports.next_free("127.0.0.1") for _ in range(2)] == [free, free]
+        second.bind(("127.0.0.1", free))
+        with pytest.raises(RuntimeError, match="none of the 2 ports"):
+            ports.next_free("127.0.0.1")
