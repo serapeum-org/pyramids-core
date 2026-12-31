@@ -2351,6 +2351,10 @@ class CloudConfig:
         for that bucket, on the calling thread or in the workers. Give the inner
         block the same `path=` when it is meant to take effect.
 
+        Blocks of one thread may close in any order, as when a finalizer closes one
+        late. The newest block that is still open stays in force, and the last one to
+        close leaves the options as they were before the first.
+
     See Also:
         - :meth:`as_gdal_config`: the mapping whose options this context
           manager sets.
@@ -2748,6 +2752,23 @@ class CloudConfig:
 
         Returns:
             None: Never a true value, so an exception raised inside the block propagates.
+
+        Examples:
+            - The outer block closes first. The inner one keeps its region, and nothing
+              is left when both are closed:
+                ```python
+                >>> from osgeo import gdal
+                >>> from pyramids.base.remote import CloudConfig
+                >>> outer = CloudConfig(aws_region="eu-west-1").__enter__()
+                >>> inner = CloudConfig(aws_region="us-east-1").__enter__()
+                >>> outer.__exit__(None, None, None)
+                >>> gdal.GetThreadLocalConfigOption("AWS_REGION")
+                'us-east-1'
+                >>> inner.__exit__(None, None, None)
+                >>> print(gdal.GetThreadLocalConfigOption("AWS_REGION"))
+                None
+
+                ```
 
         Note:
             An exit with no entry of this thread's own is a no-op rather than an
