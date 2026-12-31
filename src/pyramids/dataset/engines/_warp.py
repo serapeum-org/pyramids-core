@@ -1,13 +1,13 @@
 """Shared helpers for the engines that call :func:`gdal.Warp`.
 
-`spatial` (``to_crs`` / ``warped_view`` / the cutline crop) and `georef`
-(``georeference`` / ``orthorectify``) both warp. Before this module `georef`
+`spatial` (`to_crs` / the cutline crop) and `georef`
+(`georeference` / `orthorectify`) both warp. Before this module `georef`
 reached into `spatial` for :func:`dst_srs_arg`, coupling two sibling engines,
 and each site was responsible for remembering to pin the warp source on its
 result -- which `to_crs` and the cutline crop did not, leaving them reading
 freed memory once the source went away.
 
-Both concerns live here instead: one place to derive the ``dstSRS`` argument,
+Both concerns live here instead: one place to derive the `dstSRS` argument,
 and one place that performs a warp and pins its source. All five sites route
 through :func:`warp_to_dataset`.
 """
@@ -137,7 +137,7 @@ def warp_to_dataset(
         raise RuntimeError(error_message)
     # GDAL's warper carries dataset/band metadata and the RAT across but drops
     # per-band category names, so a classified raster loses its legend on every
-    # warp (to_crs / warped_view / cutline crop / orthorectify / georeference).
+    # warp (to_crs / cutline crop / orthorectify / georeference).
     # Re-attach them here, the one place every warp routes through (#1024).
     carry_raster_metadata(source.raster, warped, categories_only=True)
     cls = source.__class__ if dataset_class is None else dataset_class

@@ -8,25 +8,25 @@ import numpy as np
 
 
 def reshape_as_image(arr: np.ndarray) -> np.ndarray:
-    """Reshape a band-first ``(bands, rows, cols)`` array to band-last ``(rows, cols, bands)``.
+    """Reshape a band-first `(bands, rows, cols)` array to band-last `(rows, cols, bands)`.
 
-    pyramids and GDAL use the band-first layout (``Dataset.read_array`` returns
-    ``(bands, rows, cols)``), while matplotlib / PIL and most image tooling expect
-    the band-last ``(rows, cols, bands)`` layout. This is the inverse of
+    pyramids and GDAL use the band-first layout (`Dataset.io.read_array` returns
+    `(bands, rows, cols)`), while matplotlib / PIL and most image tooling expect
+    the band-last `(rows, cols, bands)` layout. This is the inverse of
     :func:`reshape_as_raster`. Masked arrays are preserved.
 
     Returns a view with permuted strides (no copy); wrap it in
-    ``np.ascontiguousarray(...)`` if you need C-contiguous memory.
+    `np.ascontiguousarray(...)` if you need C-contiguous memory.
 
     Args:
-        arr: A 3-D ``(bands, rows, cols)`` array.
+        arr: A 3-D `(bands, rows, cols)` array.
 
     Returns:
-        np.ndarray: The same data viewed as ``(rows, cols, bands)``.
+        np.ndarray: The same data viewed as `(rows, cols, bands)`.
 
     Raises:
-        ValueError: If ``arr`` is not 3-D (a single-band ``(rows, cols)`` array must
-            gain a band axis first, e.g. ``arr[None]``).
+        ValueError: If `arr` is not 3-D (a single-band `(rows, cols)` array must
+            gain a band axis first, e.g. `arr[None]`).
 
     Examples:
         - Move the band axis last for display:
@@ -87,39 +87,39 @@ def normalize_band_selection(
     *,
     caller: str,
 ) -> list[int]:
-    """Normalise a ``bands=`` argument to a validated list of 0-based band indices.
+    """Normalise a `bands=` argument to a validated list of 0-based band indices.
 
     The raster->table exporters (:meth:`pyramids.dataset.engines.io._IO.to_dataframe`, :meth:`pyramids.dataset.engines.io._IO.to_xyz`,
     :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`) share this so a band subset is selected the same way
-    everywhere: ``None`` means every band, an ``int`` one band, and any other sequence the
-    listed bands -- all **0-based**. The returned list is always explicit (``None`` expands
-    to ``range(band_count)``), so callers never special-case ``None`` again.
+    everywhere: `None` means every band, an `int` one band, and any other sequence the
+    listed bands -- all **0-based**. The returned list is always explicit (`None` expands
+    to `range(band_count)`), so callers never special-case `None` again.
 
     Args:
-        bands: The selection -- ``None`` (every band), an ``int`` (one band), or a sequence
-            of ``int`` indices. All indices are 0-based.
-        band_count: The raster's band count, used to expand ``None`` and to bound-check.
-        caller: The public method name (e.g. ``"Dataset.to_xyz"``) woven into the error
+        bands: The selection -- `None` (every band), an `int` (one band), or a sequence
+            of `int` indices. All indices are 0-based.
+        band_count: The raster's band count, used to expand `None` and to bound-check.
+        caller: The public method name (e.g. `"Dataset.io.to_xyz"`) woven into the error
             messages so a bad call names the method the user actually invoked.
 
     Returns:
         list[int]: The explicit, validated 0-based band indices, in the order given.
 
     Raises:
-        TypeError: ``bands`` is a ``bool`` or a ``str``. A ``bool`` subclasses ``int`` and a
-            ``str`` is iterable, so both would otherwise silently select band 1/0 or iterate
+        TypeError: `bands` is a `bool` or a `str`. A `bool` subclasses `int` and a
+            `str` is iterable, so both would otherwise silently select band 1/0 or iterate
             characters -- almost always a caller mistake, so they are rejected up front.
-        ValueError: the selection is empty, any index is outside ``0..band_count - 1``, or an
+        ValueError: the selection is empty, any index is outside `0..band_count - 1`, or an
             index is repeated (duplicates would yield duplicate-label columns).
 
     Examples:
         ```python
         >>> from pyramids.base._band_layout import normalize_band_selection
-        >>> normalize_band_selection(None, 3, caller="Dataset.to_xyz")
+        >>> normalize_band_selection(None, 3, caller="Dataset.io.to_xyz")
         [0, 1, 2]
-        >>> normalize_band_selection(2, 3, caller="Dataset.to_xyz")
+        >>> normalize_band_selection(2, 3, caller="Dataset.io.to_xyz")
         [2]
-        >>> normalize_band_selection([0, 2], 3, caller="Dataset.to_xyz")
+        >>> normalize_band_selection([0, 2], 3, caller="Dataset.io.to_xyz")
         [0, 2]
 
         ```

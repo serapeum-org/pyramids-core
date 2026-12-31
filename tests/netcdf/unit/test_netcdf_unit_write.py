@@ -356,7 +356,7 @@ class TestSetVariableAttributes:
             open_as_multi_dimensional=False,
         )
         ds = _make_dataset_2d()
-        with pytest.raises(ValueError, match="set_variable requires"):
+        with pytest.raises(ValueError, match=r"variables.set\(\) requires"):
             nc.variables.set("new_var", ds)
 
 

@@ -32,7 +32,7 @@ documentation site — follow the **Docs** link for its full API and examples. T
 ## pyramids-lazy — Dask-backed out-of-core compute
 
 `pyramids-lazy` is the **compute backend** behind pyramids' lazy layer. Unlike the format-driver plugins below, it
-adds no new file types — it supplies the Dask engine that `Dataset.read_array(chunks=…)`, `NetCDF.to_kerchunk`,
+adds no new file types — it supplies the Dask engine that `Dataset.io.read_array(chunks=…)`, `NetCDF.to_kerchunk`,
 `DatasetCollection.from_stac`, `FeatureCollection.read_file(..., backend="dask")` and the rest of the lazy API
 route to. A bare `pyramids-core` keeps all those entry points; calling one without the backend raises a branded
 error telling you to install it. Installing `pyramids-lazy` into the same environment turns them all on, with no
@@ -50,7 +50,7 @@ pip install "pyramids-lazy[parquet]"  # + the lazy vector path (adds dask-geopan
 from pyramids.dataset import Dataset
 
 # with pyramids-lazy installed, read_array returns a dask.array.Array instead of a NumPy array
-chunked = Dataset.read_file("big-raster.tif").read_array(chunks=(1, 2048, 2048))
+chunked = Dataset.read_file("big-raster.tif").io.read_array(chunks=(1, 2048, 2048))
 mean = chunked.mean().compute()   # the graph runs across Dask workers
 ```
 

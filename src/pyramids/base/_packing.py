@@ -53,8 +53,8 @@ def _is_identity_packing(
     `None` means the attribute is unset, which is what GDAL answers for a band that was never
     packed on the MEM and GTiff drivers. The identity pair `1.0` / `0.0` has to count too:
     a driver that stores both slots once either is set (GTiff) reports the other one as
-    `1.0` or `0.0`, a file can declare the identity outright, and `Dataset.scale` /
-    `Dataset.offset` normalise an unset slot to `1.0` / `0`. Treating only `None` as
+    `1.0` or `0.0`, a file can declare the identity outright, and `Dataset.bands.scale` /
+    `Dataset.bands.offset` normalise an unset slot to `1.0` / `0`. Treating only `None` as
     "nothing to do" would promote such a band to `float64` for no change in value, now that
     unpacking is the default.
 

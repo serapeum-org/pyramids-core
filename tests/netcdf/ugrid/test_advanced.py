@@ -157,7 +157,9 @@ class TestTimeDimension:
         Test scenario:
             sel_time(1) should return data from time step 1.
         """
-        ds_t1 = temporal_dataset.sel_time(1)
+        advice = r"use selection.isel\(time=index\)"
+        with pytest.warns(DeprecationWarning, match=advice):
+            ds_t1 = temporal_dataset.sel_time(1)
         var = ds_t1["water_level"]
         assert not var.has_time, "Selected time step should not have time dimension"
         np.testing.assert_array_equal(var.data, [3.0, 4.0])
@@ -358,7 +360,9 @@ class TestTimeDimension:
         Test scenario:
             sel_time_range(0, 2) should return first 2 time steps.
         """
-        ds_range = temporal_dataset.sel_time_range(0, 2)
+        advice = r"use selection.isel\(time=slice\(start, stop\)\)"
+        with pytest.warns(DeprecationWarning, match=advice):
+            ds_range = temporal_dataset.sel_time_range(0, 2)
         var = ds_range["water_level"]
         assert var.has_time, "Should still have time dimension"
         assert var.n_time_steps == 2, f"Expected 2 time steps, got {var.n_time_steps}"

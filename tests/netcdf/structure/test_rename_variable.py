@@ -165,7 +165,7 @@ class TestRenameVariableErrors:
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
-        with pytest.raises(ValueError, match="multidimensional"):
+        with pytest.raises(ValueError, match=r"variables.rename\(\) requires"):
             nc.variables.rename("Band1", "precip")
 
 

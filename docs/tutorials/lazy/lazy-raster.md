@@ -18,9 +18,9 @@ Installing the extra:
 pip install 'pyramids-lazy'
 ```
 
-## Reading a lazy array — `Dataset.read_array(chunks=…)`
+## Reading a lazy array — `Dataset.io.read_array(chunks=…)`
 
-`Dataset.read_array` is a single entry point for both paths. The
+`Dataset.io.read_array` is a single entry point for both paths. The
 default `chunks=None` preserves the legacy numpy behaviour exactly;
 any other value opts in to a lazy dask array:
 
@@ -39,7 +39,7 @@ from pyramids.dataset import Dataset
 ds = Dataset.read_file("tests/data/geotiff/noah-precipitation-1979-corrected.tif")
 
 eager = ds.io.read_array()                 # numpy.ndarray
-lazy = ds.read_array(chunks=(512, 512)) # dask.array.Array
+lazy = ds.io.read_array(chunks=(512, 512)) # dask.array.Array
 
 lazy.shape        # (H, W)
 lazy.chunks       # ((512, ...), (512, ...))
@@ -77,10 +77,10 @@ Opt out when you know the backend is safe lock-free (per-thread
 handle, independent HTTP ranges):
 
 ```python
-lazy = ds.read_array(chunks=(1024, 1024), lock=False)
+lazy = ds.io.read_array(chunks=(1024, 1024), lock=False)
 ```
 
-## Parallel writes — `Dataset.to_zarr` / `from_zarr`
+## Parallel writes — `Dataset.io.to_zarr` / `Dataset.from_zarr`
 
 Zarr is the only raster output format where pyramids can write in
 true parallel. Each dask chunk lands in an independent Zarr chunk
@@ -91,7 +91,7 @@ writes.
 ```python
 ds = Dataset.read_file("large.tif")
 
-ds.to_zarr("out.zarr", chunks=(1, 1024, 1024), mode="w")
+ds.io.to_zarr("out.zarr", chunks=(1, 1024, 1024), mode="w")
 ```
 
 The store metadata follows the standard GeoZarr geobox-attribute convention
@@ -157,7 +157,7 @@ dem = Dataset.read_file("dem.tif")
 slope_eager = dem.terrain.slope()
 
 # lazy — parallelised across chunks
-slope_lazy = dem.slope(chunks=(1024, 1024))
+slope_lazy = dem.terrain.slope(chunks=(1024, 1024))
 slope_lazy.to_hdf5("slope.h5")   # dask IO path
 slope_lazy.compute()             # or materialise
 ```
@@ -187,7 +187,7 @@ scalar per window. `generic_filter` is pure-Python and slow — the
 itself faster. For vectorisable kernels, write them as numpy-over-
 array and use `dask.array.map_overlap` directly.
 
-## Zonal statistics — `Dataset.zonal_stats`
+## Zonal statistics — `Dataset.analysis.zonal_stats`
 
 ```python
 from pyramids.dataset import Dataset
@@ -221,7 +221,7 @@ Once you have a lazy array, every `dask.array` operation is
 available — pyramids does not add a custom wrapper. Common patterns:
 
 ```python
-lazy = ds.read_array(chunks=(1024, 1024))
+lazy = ds.io.read_array(chunks=(1024, 1024))
 
 # reductions
 lazy.mean().compute()
@@ -247,7 +247,7 @@ the two dispatch helpers you'll reach for in mixed-backend code:
 ```python
 from pyramids.base.protocols import is_lazy, as_numpy
 
-result = ds.read_array(chunks="auto")
+result = ds.io.read_array(chunks="auto")
 # ... build graph ...
 if is_lazy(result):
     result = as_numpy(result)   # forces compute, no-op for numpy
@@ -255,18 +255,18 @@ if is_lazy(result):
 
 ## Minimal-install behaviour
 
-`Dataset.read_array(chunks=...)` with no `dask` installed raises:
+`Dataset.io.read_array(chunks=...)` with no `dask` installed raises:
 
 ```text
 ImportError: chunks= requires the optional 'dask' dependency. Install
 with: pip install 'pyramids-lazy'
 ```
 
-`Dataset.to_zarr` raises the same error naming both `dask` and `zarr`
-(the extra pulls both). `Dataset.focal_*`, `slope`, `aspect`,
-`hillshade` all work eagerly without the extra; only the `chunks=`
-branch gates on it. `Dataset.zonal_stats` works eagerly with no
-optional extras.
+`Dataset.io.to_zarr` raises the same error naming both `dask` and `zarr`
+(the extra pulls both). `Dataset.analysis.focal_*` and
+`Dataset.terrain.slope`, `aspect` and `hillshade` all work eagerly
+without the extra; only the `chunks=` branch gates on it.
+`Dataset.analysis.zonal_stats` works eagerly with no optional extras.
 
 ## Worked example — Sentinel-2 COG on AWS
 
@@ -284,7 +284,7 @@ url = (
 nir = Dataset.read_file(url)
 
 # Read a 2048×2048 tile near the scene centre as a lazy chunked array.
-lazy = nir.read_array(chunks=(512, 512))
+lazy = nir.io.read_array(chunks=(512, 512))
 print(lazy.shape)                    # (10980, 10980)
 
 # Reduce without loading everything.

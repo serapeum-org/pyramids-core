@@ -23,7 +23,7 @@ ds.io.to_file("copy.tif")                           # driver inferred from the e
 ```
 
 Useful attributes: `shape`, `rows`, `columns`, `band_count`, `band_names`, `epsg`, `crs`,
-`cell_size`, `geotransform`, `bbox`, `bounds`, `no_data_value`, `dtype`, `meta_data`. The full,
+`cell_size`, `geotransform`, `total_bounds`, `bounds`, `no_data_value`, `dtype`. The full,
 always-current list is generated from the source in the [API reference](../reference/dataset/index.md).
 
 ## What you can do

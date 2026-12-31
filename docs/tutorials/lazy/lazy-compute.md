@@ -9,8 +9,8 @@ explains **when to go lazy**, **what the common building blocks look
 like**, and **how to wire a cluster**. The per-subsystem how-tos drill
 into the specifics:
 
-- [Lazy raster I/O](lazy-raster.md) — `Dataset.read_array(chunks=…)`,
-  `Dataset.to_zarr`, `focal_*`, `slope`, `aspect`, `hillshade`,
+- [Lazy raster I/O](lazy-raster.md) — `Dataset.io.read_array(chunks=…)`,
+  `Dataset.io.to_zarr`, `focal_*`, `slope`, `aspect`, `hillshade`,
   `zonal_stats`.
 - [Lazy NetCDF](lazy-netcdf.md) — `NetCDF.read_array(chunks=…)`,
   `to_kerchunk`, `combine_kerchunk`, `open_mfdataset`, the
@@ -44,7 +44,7 @@ Nearly every lazy entry point in pyramids produces one of these three
 objects (the exception is `MeshDataset.open_mfdataset(chunks=...)`,
 whose return type is defined by the backend rather than by core):
 
-1. `dask.array.Array` — returned by `Dataset.read_array(chunks=…)`,
+1. `dask.array.Array` — returned by `Dataset.io.read_array(chunks=…)`,
    `NetCDF.read_array(chunks=…)`, and `open_mfdataset(...)`. The
    standard N-D lazy-array type; supports numpy-style arithmetic,
    slicing, and reductions.
@@ -301,7 +301,7 @@ configure_lazy_vector(scheduler="processes", client=client)
 
 # 1. Open raster lazily.
 dem = Dataset.read_file("s3://elevation/dem.tif")
-slope = dem.slope(chunks=(1024, 1024))   # dask.array.Array, lazy
+slope = dem.terrain.slope(chunks=(1024, 1024))   # dask.array.Array, lazy
 
 # 2. Open a stack lazily.
 cube = DatasetCollection.from_files(sorted_tifs)   # 4-D dask array

@@ -36,18 +36,17 @@ flowchart LR
     C -. "read_array · crop · reduce · to_crs · to_file" .-> V
 ```
 
-`NetCDFBase` inherits `Dataset`'s eight engines and adds three of its own — `interop`, `varops`, and
-`selection` — which back the labeled-array interop, variable-mutation, and selection facades shared by both
-concrete types:
+`NetCDFBase` inherits `Dataset`'s ten engines and adds two of its own, `interop` and `selection`. They back
+the labeled-array interop and the selection methods that both concrete types share. Variables are added,
+renamed and removed through `nc.variables`:
 
 ```mermaid
 classDiagram
     class Dataset
     class NetCDFBase {
       +interop : Interop
-      +varops : Variables
       +selection : Selection
-      +variables
+      +variables : Variables
       +get_variable(name)
       +read_array(variable, chunks)
       +plot(variable, ...)
@@ -85,7 +84,7 @@ classDiagram
     NetCDFBase <|-- NetCDF
     NetCDFBase <|-- Variable
     NetCDFBase *-- Interop : interop
-    NetCDFBase *-- Variables : varops
+    NetCDFBase *-- Variables : variables
     NetCDFBase *-- Selection : selection
     note for NetCDF "band_count == 0 · describes the file"
     note for Variable "band_count >= 1 · one raster variable"

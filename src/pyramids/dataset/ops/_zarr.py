@@ -1,19 +1,19 @@
 """Core Zarr-store resolution and routing predicates, shared by the eager and lazy paths.
 
-The ``Dataset`` Zarr read/write bodies moved to the ``pyramids-lazy`` compute backend
-(``Dataset.to_zarr`` / ``from_zarr`` dispatch through ``require_compute_backend``). What stays here is
+The `Dataset` Zarr read/write bodies moved to the `pyramids-lazy` compute backend
+(`Dataset.io.to_zarr` / `from_zarr` dispatch through `require_compute_backend`). What stays here is
 small and backend-free:
 
 * :func:`_resolve_store` — the store-target resolver that both the eager STAC loader
-  (``stac._loader``) and the lazy backend use; the backend reaches it through the core re-export
+  (`stac._loader`) and the lazy backend use; the backend reaches it through the core re-export
   facade rather than importing this private module directly.
 * :func:`is_zarr_store` — the cheap suffix check :meth:`Dataset.read_file` uses to decide whether a
-  path is a Zarr store at all (no store is opened, so it needs neither ``zarr`` nor the backend).
+  path is a Zarr store at all (no store is opened, so it needs neither `zarr` nor the backend).
 * :func:`classify_zarr_store` / :func:`is_cube_store` — look *inside* a store to tell a single raster
-  from a temporal cube from a foreign store. Opening the store needs the optional ``zarr`` package,
-  which ships with the ``pyramids-lazy`` backend, so these delegate to the backend and report
-  ``"other"`` whenever no backend is installed, the backend predates the classify capability, or the
-  store cannot be confirmed. That makes ``read_file`` fall back to GDAL for a ``.zarr`` on a bare-core
+  from a temporal cube from a foreign store. Opening the store needs the optional `zarr` package,
+  which ships with the `pyramids-lazy` backend, so these delegate to the backend and report
+  `"other"` whenever no backend is installed, the backend predates the classify capability, or the
+  store cannot be confirmed. That makes `read_file` fall back to GDAL for a `.zarr` on a bare-core
   install, exactly as before this routing existed.
 """
 

@@ -20,7 +20,7 @@ pip install 'pyramids-core[stac,parquet]'   # + GeoParquet round-trip
 ```
 
 `read_extension_metadata`, `load_asset`, `build_vrt_from_stac`,
-`Dataset.to_stac_item`, and the signers need only core pyramids; `open_client` /
+`Dataset.io.to_stac_item`, and the signers need only core pyramids; `open_client` /
 `search` / `download_item` need the `[stac]` extra (pystac-client / stac-asset);
 the GeoParquet round-trip needs `[parquet]` (pyarrow).
 
@@ -373,7 +373,7 @@ read — including reads on dask workers.
 
 ## Write a raster back out as a STAC Item
 
-`Dataset.to_stac_item` describes a raster as a STAC Item dict (a GeoJSON Feature
+`Dataset.io.to_stac_item` describes a raster as a STAC Item dict (a GeoJSON Feature
 with the `proj` and `raster` extensions populated); `pystac` is not required:
 
 ```python

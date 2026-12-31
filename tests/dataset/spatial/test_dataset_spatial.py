@@ -612,7 +612,9 @@ class TestAlign:
             raise `TypeError` telling the caller to pass a `Dataset`.
         """
         source, _ = self._gradient_source_and_template()
-        with pytest.raises(TypeError, match="should be a Dataset"):
+        with pytest.raises(
+            TypeError, match=r"should be a Dataset, as Dataset\.read_file returns"
+        ):
             source.spatial.align("not-a-dataset", method="nearest")
 
     def test_align_bilinear_across_different_crs(self):

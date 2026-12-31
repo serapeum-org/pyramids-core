@@ -557,7 +557,7 @@ class TestTheMappingsAreSafeToHoldOnTo:
         """
         nc = open_store(PLAIN)
 
-        with pytest.raises(TypeError, match="remove_variable"):
+        with pytest.raises(TypeError, match="variables.remove"):
             del nc.variables["temperature"]
 
         assert "temperature" in nc

@@ -1,21 +1,21 @@
-"""UGRID mesh interpolation / fill / time / calculus commands — ``pyramids mesh …``.
+"""UGRID mesh interpolation / fill / time / calculus commands — `pyramids mesh …`.
 
 Thin wrappers over :class:`pyramids.netcdf.ugrid.MeshDataset` for the theme that reads a
 mesh, applies one along-time / along-value transform, and writes a new mesh file:
 
-- interpolation onto another mesh or new time coordinates (``interp-like``, ``interp-time``);
-- calendar handling (``convert-calendar``, ``interp-calendar``);
-- the fill family (``interpolate-na``, ``fillna``, ``ffill``, ``bfill``, ``fill-na-spatial``,
-  ``laplace-interpolate``) — names confirmed against the live class after the #1463 rename;
-- windowed reductions (``resample``, ``rolling``, ``coarsen``);
-- the along-time calculus (``integrate``, ``cumulative-integrate``, ``differentiate``);
-- and the per-variable value transforms (``convert-units``, ``shift``, ``dropna``).
+- interpolation onto another mesh or new time coordinates (`interp-like`, `interp-time`);
+- calendar handling (`convert-calendar`, `interp-calendar`);
+- the fill family (`interpolate-na`, `fillna`, `ffill`, `bfill`, `fill-na-spatial`,
+  `laplace-interpolate`) — names confirmed against the live class after the #1463 rename;
+- windowed reductions (`resample`, `rolling`, `coarsen`);
+- the along-time calculus (`integrate`, `cumulative-integrate`, `differentiate`);
+- and the per-variable value transforms (`convert-units`, `shift`, `dropna`).
 
-Each command maps 1:1 onto an existing ``MeshDataset`` method; no mesh logic lives here. The
+Each command maps 1:1 onto an existing `MeshDataset` method; no mesh logic lives here. The
 output is written with :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`. Two theme methods have no CLI surface:
-``curvefit`` takes a Python callable (``func``) a shell cannot supply, and ``polyfit`` returns
-a variable on a ``coefficient`` dimension that ``MeshDataset.to_file`` cannot yet serialize
-(it raises ``RuntimeError: Illegal numpy array rank 2``), so there is no mesh file to write.
+`curvefit` takes a Python callable (`func`) a shell cannot supply, and `polyfit` returns
+a variable on a `coefficient` dimension that `MeshDataset.io.to_file` cannot yet serialize
+(it raises `RuntimeError: Illegal numpy array rank 2`), so there is no mesh file to write.
 """
 
 from __future__ import annotations
@@ -280,19 +280,19 @@ def _cmd_mesh_rolling(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_coarsen(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh coarsen`` — block-reduce the time axis by a window.
+    """Handle `pyramids mesh coarsen` — block-reduce the time axis by a window.
 
-    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether the
-    gaps inside a block are skipped, and ``--q`` supplies the quantile for ``--how quantile`` --
-    the three options #1816 added to `MeshDataset.coarsen`, mirroring
-    ``pyramids nc coarsen``, which has carried them all along.
+    `--boundary` decides how a trailing partial block is treated, `--skipna` whether the
+    gaps inside a block are skipped, and `--q` supplies the quantile for `--how quantile` --
+    the three options #1816 added to `MeshDataset.selection.coarsen`, mirroring
+    `pyramids nc coarsen`, which has carried them all along.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``window``, ``how``, ``var``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `window`, `how`, `var`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     return _apply(
         args,

@@ -1,8 +1,8 @@
 """Georeferencing engine: ground-control points and rational-polynomial coefficients.
 
-Accessed as ``ds.georef`` -- ``ds.georef.gcps``, ``ds.georef.set_gcps``,
-``ds.georef.georeference``, ``ds.georef.rpcs``, ``ds.georef.set_rpcs``,
-``ds.orthorectify``). Everything routes through GDAL — pyramids stays a generic
+Accessed as `ds.georef` -- `ds.georef.gcps`, `ds.georef.set_gcps`,
+`ds.georef.georeference`, `ds.georef.rpcs`, `ds.georef.set_rpcs`,
+`ds.georef.orthorectify`. Everything routes through GDAL — pyramids stays a generic
 GDAL toolkit and does not implement any sensor model itself.
 """
 

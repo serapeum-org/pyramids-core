@@ -152,7 +152,7 @@ class Aligner(Reprojector):
         if reference.epsg is None:
             raise ValueError(
                 "the alignment reference has no EPSG code (e.g. a geostationary "
-                "CRS); reproject it with `to_crs(<epsg>)` before aligning to it."
+                "CRS); reproject it with `spatial.to_crs(<epsg>)` before aligning to it."
             )
         super().__init__(
             target_epsg=int(reference.epsg),

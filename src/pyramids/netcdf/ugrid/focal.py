@@ -167,7 +167,8 @@ def _usable(
     if array.ndim != 1 or array.shape[0] != mesh.n_face:
         raise ValueError(
             f"focal: expected one value per face -- a 1-D array of {mesh.n_face}, got shape "
-            f"{array.shape}. Select a single step or layer first, e.g. with isel()."
+            f"{array.shape}. Select a single step or layer first, with selection.isel() or "
+            "selection.isel_layer()."
         )
     usable = ~nodata_mask(array, nodata)
     if active is not None:

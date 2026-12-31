@@ -383,7 +383,7 @@ class _COG(_Engine["Dataset"]):
 
         # Single house policy (ARC-1): each option group serializes its own fields
         # — `Compression`/`Overviews` resolve the dtype-aware predictor and overview
-        # resampling from the source band — so a direct `ds.to_cog(...)` and the
+        # resampling from the source band — so a direct `ds.cog.to_cog(...)` and the
         # `write_cog(...)` facade produce identical output for identical input.
         # Assembled before the checks below so `Tiling._to_options`'
         # scheme-vs-target_srs conflict warning keeps firing ahead of them (and is
@@ -532,11 +532,11 @@ class _COG(_Engine["Dataset"]):
     ) -> None:
         """Write the COG, retrying once without STATISTICS on the known failure.
 
-        Some GDAL builds abort the ``STATISTICS=YES`` sampling pass on float
+        Some GDAL builds abort the `STATISTICS=YES` sampling pass on float
         on-disk sources with "no valid pixels found in sampling". The COG
         itself is fine without embedded statistics, so on that specific error
-        we retry once with ``STATISTICS`` dropped. Lives here (ARC-4) rather
-        than in the :func:`write_cog` facade so a direct ``ds.to_cog(...)`` is
+        we retry once with `STATISTICS` dropped. Lives here rather
+        than in the :func:`write_cog` facade so a direct `ds.cog.to_cog(...)` is
         equally robust.
 
         Args:
@@ -582,7 +582,7 @@ class _COG(_Engine["Dataset"]):
         """`True` iff the backing file on disk is a valid COG.
 
         `False` for MEM datasets, `/vsimem/` paths, and unsaved
-        datasets (empty :attr:`file_name`).
+        datasets (empty :attr:`Dataset.file_name`).
 
         Examples:
             - Check the backing file of a newly-opened COG:
@@ -1398,7 +1398,7 @@ class _COG(_Engine["Dataset"]):
             numpy.ndarray: A scalar 0-d array for a single band, or a
             `(bands,)` array when `band` is `None`. The band's native dtype is kept,
             widened to `float64` when the band is CF-packed **or** has no no-data value
-            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs
+            (sampling shares `Dataset.analysis.sample`'s read, whose out-of-bounds fill needs
             `NaN`). Pixel values only — no coordinate metadata is attached.
 
         Raises:

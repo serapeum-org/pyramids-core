@@ -33,13 +33,13 @@ _PYRAMIDS_ROOT = (
 
 
 def _caller_stacklevel(default: int = 2) -> int:
-    """Return the ``warnings.warn`` stacklevel that blames the first frame outside pyramids.
+    """Return the `warnings.warn` stacklevel that blames the first frame outside pyramids.
 
-    A method reachable both directly (``ds.io.method()``) and through a façade (``ds.method()``)
-    differs by a frame, so a hard-coded ``stacklevel`` is right for one route and wrong for the
+    A method reachable both directly (`nc.selection.isel()`) and through a façade (`nc.isel()`)
+    differs by a frame, so a hard-coded `stacklevel` is right for one route and wrong for the
     other -- pointing at a pyramids source file, or overshooting into the caller's caller. Walking
-    out of the package instead is correct for every entry point, and keeps ``warnings`` de-dup
-    (``__warningregistry__`` keys on the attributed module) anchored to the user's module.
+    out of the package instead is correct for every entry point, and keeps `warnings` de-dup
+    (`__warningregistry__` keys on the attributed module) anchored to the user's module.
 
     Args:
         default: Returned when every frame on the stack is inside pyramids -- a doctest or an
@@ -47,7 +47,7 @@ def _caller_stacklevel(default: int = 2) -> int:
 
     Returns:
         int: The stacklevel to pass to :func:`warnings.warn` from the function that calls this.
-        ``1`` means that function's own line.
+        `1` means that function's own line.
     """
     depth = 1
     frame: FrameType | None = sys._getframe(1)

@@ -564,7 +564,7 @@ def build_vrt_from_stac(
             ```python
             >>> from pyramids.stac import build_vrt_from_stac  # doctest: +SKIP
             >>> ds = build_vrt_from_stac(items, asset="visual")  # doctest: +SKIP
-            >>> arr = ds.read_array()  # GDAL pulls source pixels lazily  # doctest: +SKIP
+            >>> arr = ds.io.read_array()  # GDAL pulls source pixels lazily  # doctest: +SKIP
 
             ```
         - Accept a partial mosaic when some hrefs are known to be missing:

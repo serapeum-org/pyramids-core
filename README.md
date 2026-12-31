@@ -60,7 +60,7 @@ graph LR
         MeshDataset
         DatasetCollection
         FeatureCollection
-        subgraph Engines["Dataset engines (ds.io · ds.spatial · ds.bands · ds.analysis · ds.cell · ds.vectorize · ds.cog)"]
+        subgraph Engines["ds.io · spatial · bands · analysis · cell · vector · cog · georef · terrain · glyph"]
         end
         subgraph Plotting["Plotting layer — _plot_helpers.render_array · mesh_render · NetCDFPlot · Selectors / FacetSpec / CoordinateSpec · basemap"]
         end
@@ -83,10 +83,9 @@ Main Features
 -------------
 
 - **Dataset** - Read, write, crop, reproject, and align single-band and multi-band rasters (GeoTIFF)
-  with full no-data handling and coordinate reference system support. Public API is organized into
-  seven engine collaborators (`ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`,
-  `ds.vectorize`, `ds.cog`); same-named facade methods on the Dataset itself keep the
-  short form working — `ds.crop(mask)` and `ds.spatial.crop(mask)` are equivalent.
+  with full no-data handling and coordinate reference system support. Its operations are grouped by
+  engine: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`, `ds.vector`, `ds.cog`,
+  `ds.georef`, `ds.terrain` and `ds.glyph`. A raster is cropped with `ds.spatial.crop(mask)`, for example.
 - **NetCDF** - Extends Dataset for NetCDF files with time/variable dimensions and CF conventions metadata.
   Optional labeled-array interoperability. `NetCDF.plot` exposes a labeled-array-style plotting API
   (`variable=` + grouped `Selectors` / `FacetSpec` dataclasses, loose colour kwargs (`cmap`, `robust`, …),
@@ -102,8 +101,8 @@ Main Features
   backed by [cleopatra](https://github.com/serapeum-org/cleopatra) (the `[viz]` extra), routed through
   a shared `pyramids.dataset._plot_helpers` core. Optional web-tile basemap underlays via
   `pyramids.basemap.add_basemap` (a thin wrapper over the cleopatra glyph `add_tiles` method).
-- **Cloud-Optimized GeoTIFF (COG)** - First-class read/write/validate support via `ds.to_cog`,
-  `ds.is_cog`, and `ds.validate_cog`.
+- **Cloud-Optimized GeoTIFF (COG)** - First-class read/write/validate support via `ds.cog.to_cog`,
+  `ds.cog.is_cog`, and `ds.cog.validate_cog`.
 - **Spatial operations** - Align rasters to a reference grid, reproject between coordinate systems,
   crop to vector boundaries, and convert between raster, NetCDF, and vector formats.
 
@@ -161,11 +160,11 @@ print(src.cell_size)   # pixel resolution
 print(src.shape)       # (bands, rows, columns)
 
 # Read the raster data as a NumPy array
-arr = src.read_array()                  # all bands
-band0 = src.read_array(band=0)          # one band
+arr = src.io.read_array()               # all bands
+band0 = src.io.read_array(band=0)       # one band
 
-# Spatial ops route through the spatial engine; the facade stays short
-reprojected = src.to_crs(to_epsg=3857)  # same as src.spatial.to_crs(...)
+# Reproject it to another coordinate reference system
+reprojected = src.spatial.to_crs(3857)
 ```
 
 ```python

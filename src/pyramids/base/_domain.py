@@ -299,8 +299,8 @@ def _exact_no_data(
         # Exactly, not through `float`. A 64-bit sentinel does not survive the
         # trip: `float(2**63 - 1)` rounds *up* to 9223372036854775808.0, so the
         # range test concluded an int64 band could not hold its own maximum and
-        # the mask came back all-False -- with `fill` then overwriting the very
-        # cells it was told to leave alone. `Dataset.no_data_value` reports a
+        # the mask came back all-False -- with `fill_domain` then overwriting the
+        # very cells it was told to leave alone. `Dataset.no_data_value` reports a
         # Python `int` for such a band, and `_coerce_band_no_data` fabricates
         # `np.uint64(2**64 - 1)` itself, so this is the ordinary path for a
         # 64-bit raster rather than a corner of one.

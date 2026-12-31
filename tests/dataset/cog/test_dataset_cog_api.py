@@ -430,6 +430,7 @@ class TestToFileDriverCogArgForwarding:
         assert "band" in msg.lower() and "COG" in msg, (
             f"Error must mention 'band' and 'COG'; got: {msg}"
         )
+        assert "from pyramids.dataset.cog, to Dataset.cog.to_cog" in msg
 
     def test_band_zero_is_accepted(self, small_float_dataset, tmp_path):
         """band=0 (the default) must continue to work with driver='COG'.

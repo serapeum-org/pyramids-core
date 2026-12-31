@@ -56,16 +56,16 @@ Terms used across the docs and API, each with the pyramids call that surfaces it
 
 - **CRS / EPSG** — coordinate reference system. `ds.epsg` returns the integer code, or `None` when the raster
   has no CRS at all (and, for a NetCDF geostationary grid, when the CRS
-  carries no EPSG authority); `ds.crs` the WKT; `ds.to_crs(4326)`
+  carries no EPSG authority); `ds.crs` the WKT; `ds.spatial.to_crs(4326)`
   reprojects. pyramids does not assume WGS 84 for an unprojected raster — operations that need a CRS raise
   `CRSError` instead. A CF NetCDF whose horizontal *coordinate* axes are in degrees is still read as EPSG:4326,
   by CF convention — unless a horizontal axis unit says the grid is projected, rotated-pole or geostationary, or
   the grid's own extent falls outside the lon/lat range.
   See [CRS helpers](reference/base/crs.md).
 - **Geotransform** — the six-number affine mapping pixel (row, col) → map (x, y): `ds.geotransform`.
-- **Cell size** — pixel size in CRS units (`ds.cell_size`); resample with `ds.resample(...)`.
+- **Cell size** — pixel size in CRS units (`ds.cell_size`); resample with `ds.spatial.resample(...)`.
 - **Bounds / bbox / extent** — the raster's spatial envelope: `ds.total_bounds` (min-x, min-y, max-x, max-y).
-- **Band** — one 2-D layer of a raster (`ds.band_count`, `ds.read_array(band=0)`). In a datacube the third axis
+- **Band** — one 2-D layer of a raster (`ds.band_count`, `ds.io.read_array(band=0)`). In a datacube the third axis
   is usually **time**, not bands; in a NetCDF a **variable** plays the role a band does in a GeoTIFF.
 - **No-data value** — the sentinel marking "no measurement" per band: `ds.no_data_value`. Masks derive from it
   (`ds.analysis.mask_flags()`, `ds.analysis.read_masks()`).
@@ -81,7 +81,7 @@ Terms used across the docs and API, each with the pyramids call that surfaces it
 - **Subdataset** — a named sub-array inside a multi-array container (NetCDF/HDF); surfaced as variables.
 - **Datacube** — a time (or otherwise stacked) series of aligned rasters — a `DatasetCollection`. (The older
   name "Datacube" is retired; use `DatasetCollection`.)
-- **Lazy / chunked / Dask** — deferred, block-wise reads. `ds.read_array(chunks="auto")` returns a Dask array;
+- **Lazy / chunked / Dask** — deferred, block-wise reads. `ds.io.read_array(chunks="auto")` returns a Dask array;
   see the [Lazy / Dask guide](tutorials/lazy/lazy-compute.md).
 - **CF / COARDS / UGRID** — NetCDF metadata conventions for georeferencing gridded and mesh data; all
   first-class here (see the [NetCDF](reference/netcdf/index.md) and [UGRID](reference/netcdf/ugrid/index.md)

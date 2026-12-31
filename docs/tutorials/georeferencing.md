@@ -6,7 +6,7 @@ satellite scene instead carries either **ground-control points** (pixel↔map ti
 polynomial coefficients** (a vendor sensor model). This page shows how to turn both into a normal
 georeferenced raster.
 
-All of it lives on `ds.georef` (with flat facades on `Dataset`) and routes through GDAL.
+All of it lives on `ds.georef` and routes through GDAL.
 
 ## Ground-control points (rubber-sheeting)
 

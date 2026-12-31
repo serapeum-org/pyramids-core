@@ -40,7 +40,7 @@ temp_lazy.shape        # (8760, 721, 1440)
 temp_lazy.chunks       # chunked tuples per axis
 ```
 
-Chunk spec accepts the same *forms* as `Dataset.read_array`: `None`
+Chunk spec accepts the same *forms* as `Dataset.io.read_array`: `None`
 (eager), `"auto"`, `-1` (single chunk), an int, a tuple, or a dict.
 The two differ in how a dict's keys are read — see the end of this
 section.
@@ -73,7 +73,7 @@ by dimension name, but that mapping cannot be fed back into
 `chunks=` unchanged.
 
 **This key handling is the pyramids-lazy NetCDF path only.**
-`Dataset.read_array` forwards its dict to dask's `normalize_chunks`,
+`Dataset.io.read_array` forwards its dict to dask's `normalize_chunks`,
 which silently **ignores** any key it does not recognise — including
 all four aliases above — instead of raising. There,
 `chunks={"rows": 2048}` reads unchunked and tells you nothing.
