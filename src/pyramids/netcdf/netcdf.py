@@ -8666,6 +8666,24 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         md_arr = open_mdarray(rg, var_name)
         return md_arr is None or md_arr.GetDataType().GetClass() == gdal.GEDTC_NUMERIC
 
+    def _looks_like_a_grid(self, rg: Any, name: str) -> bool:
+        """Whether a variable is likely to lie on the map, though its axes are not recognised.
+
+        Args:
+            rg: The working group of the store.
+            name: The variable.
+
+        Returns:
+            bool: `True` for numbers on two axes or more that are not known to be of another kind,
+            as `U(Time, bottom_top, south_north, west_east_stag)` of a WRF file.
+        """
+        unknown = [
+            one
+            for one in self._variable_dim_names(rg, name)
+            if one.lower() not in _NONSPATIAL_AXIS_NAMES
+        ]
+        return len(unknown) >= 2 and self._declares_numeric(rg, name)
+
     def _warn_demoted_variables(self, rg, aux_vars, operation, warn_demoted) -> None:
         """Warn about auxiliary variables carried through untransformed for lack of spatial axes.
 
@@ -8677,19 +8695,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         grid because of its dtype, not its axes. ``warn_demoted=False`` suppresses the message
         on the eager fallback recursion, which already warned on the outer call.
         """
-        demoted = [
-            n
-            for n in aux_vars
-            if len(
-                [
-                    d
-                    for d in self._variable_dim_names(rg, n)
-                    if d.lower() not in _NONSPATIAL_AXIS_NAMES
-                ]
-            )
-            >= 2
-            and self._declares_numeric(rg, n)
-        ]
+        demoted = [n for n in aux_vars if self._looks_like_a_grid(rg, n)]
         if demoted and warn_demoted:
             warnings.warn(
                 f"{operation}() is carrying {len(demoted)} multi-dimensional "

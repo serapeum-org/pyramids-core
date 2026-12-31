@@ -6,6 +6,8 @@ before, or none. So a store whose CRS is set has to be the same as one that is m
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -16,6 +18,7 @@ from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 
 pytestmark = pytest.mark.core
 
+DATA = Path(__file__).parents[2] / "data" / "netcdf"
 METRES = (500000.0, 1000.0, 0.0, 4000000.0, 0.0, -1000.0)
 
 
@@ -161,6 +164,43 @@ def test_what_a_file_says_of_its_axes_is_kept(tmp_path):
     store.spatial.set_crs(epsg=32636)
     assert [_told(store)[axis][0] for axis in "xy"] == ["km", "km"]
     assert {store.get_variable(name).epsg for name in ("t", "sensor/w")} == {32636}
+
+
+@pytest.mark.parametrize(
+    "file, on_the_map, not_on_it",
+    [
+        (
+            "none__17v__1d1-2d5-3d6-4d5__stag-str.nc",
+            ("T", "W", "U", "V", "MAPFAC_U", "MAPFAC_V", "XLAT"),
+            ("ZNU",),
+        ),
+        ("cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc", ("salt", "zeta", "h", "lat_rho"), ()),
+    ],
+    ids=["WRF", "ROMS"],
+)
+def test_variables_on_staggered_axes_have_it_too(file, on_the_map, not_on_it):
+    """The wind of WRF lies on `west_east_stag`, a name that no list of axes has."""
+    store = NetCDF.read_file(DATA / file).copy()
+    store.spatial.set_crs(epsg=32636)
+    root = store._raster.GetRootGroup()
+    assert {
+        name: store.get_variable(name).epsg for name in on_the_map
+    } == dict.fromkeys(on_the_map, 32636)
+    for name in not_on_it:
+        assert root.OpenMDArray(name).GetSpatialRef() is None
+
+
+def test_bounds_have_no_crs():
+    """They are numbers of the axis, although they have two dimensions."""
+    store = _store(None)
+    root = store._raster.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    rows = root.OpenMDArray("t").GetDimensions()[1]
+    pair = root.CreateDimension("bnds", None, None, 2)
+    root.CreateMDArray("y_bnds", [rows, pair], number).Write(np.ones((4, 2)))
+    store._invalidate_caches()
+    store.spatial.set_crs(epsg=32636)
+    assert store._raster.GetRootGroup().OpenMDArray("y_bnds").GetSpatialRef() is None
 
 
 def test_the_crs_among_the_global_attributes_does_not_come_back():

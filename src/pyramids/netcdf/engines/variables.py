@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
+from pyramids.base._axes import AXIS_NAMES
 from pyramids.base._band_axes import BandAxes
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
@@ -1828,11 +1829,12 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
         wkt: The CRS, or an empty string for none.
     """
     group = cast("gdal.Group", nc._working_group())
-    names = nc._spatial_variable_names(group) or [
-        # Its axes may have names that say nothing, and it can still be read as a raster.
+    gridded = set(nc._spatial_variable_names(group))
+    # With those on axes whose names say nothing, such as the wind of a WRF file.
+    names = [
         name
-        for name in nc.variable_names
-        if nc._declares_raster_plane(name)
+        for name in nc._readable_variable_names(group)
+        if name in gridded or nc._looks_like_a_grid(group, name)
     ]
     srs = srs_from_wkt(wkt)
     axes: dict[str, gdal.MDArray] = {}
@@ -1847,9 +1849,9 @@ def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
             array.SetSpatialRef(None)
         else:
             attach_srs(array, srs)
-        for dimension in array.GetDimensions()[-2:]:
+        for dimension in array.GetDimensions():
             labels = dimension.GetIndexingVariable()
-            if labels is not None:
+            if labels is not None and dimension.GetName().lower() in AXIS_NAMES:
                 axes[dimension.GetFullName()] = labels
     for name in linked:
         mapping = open_mdarray(group, name)
