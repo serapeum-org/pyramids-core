@@ -649,10 +649,13 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ('variable_name', 'how', 'time_index', 'skipna', 'q'),
     ),
     "spatial.crop": (
-        ('mask', 'touch', 'bbox', 'epsg', 'all_touched'),
+        ('mask', 'touch', 'bbox', 'epsg', 'all_touched', 'path'),
         ('mask', 'touch', 'bbox', 'epsg'),
     ),
-    "spatial.resample": (('cell_size', 'method'), ('freq', 'how', 'skipna', 'q')),
+    "spatial.resample": (
+        ('cell_size', 'method', 'path'),
+        ('freq', 'how', 'skipna', 'q'),
+    ),
     "spatial.to_crs": (
         (
             'crs',
@@ -662,6 +665,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             'bbox',
             'multithread',
             'to_epsg',
+            'path',
         ),
         ('crs', 'to_epsg'),
     ),

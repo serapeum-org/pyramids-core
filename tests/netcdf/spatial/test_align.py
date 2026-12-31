@@ -210,14 +210,12 @@ def test_the_step_is_recorded(fine, coarse):
 @pytest.mark.parametrize(
     "call",
     [
-        lambda fine, coarse: fine.spatial.align(coarse),
-        lambda fine, coarse: fine.spatial.align(coarse.get_variable("other")),
         lambda fine, coarse: fine.get_variable("t").spatial.align(coarse),
         lambda fine, coarse: _raster().spatial.align(coarse),
     ],
-    ids=["store onto store", "store onto variable", "variable onto store", "raster"],
+    ids=["variable onto store", "raster"],
 )
-def test_the_method_of_a_raster_refuses_a_store(call, fine, coarse):
+def test_the_method_of_a_raster_refuses_a_store_as_the_target(call, fine, coarse):
     """It works on bands, and a store has none. The message says what to do."""
     with pytest.raises(ValueError, match=r"get_variable\(<name>\)"):
         call(fine, coarse)

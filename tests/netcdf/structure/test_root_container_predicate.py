@@ -205,29 +205,19 @@ class TestThePredicate:
 class TestTheCallSitesStillBehave:
     """Six places read it; the behaviour each gates must be unchanged."""
 
-    def test_a_container_refuses_a_lazy_reprojection(self, container):
-        """The store refuses to be warped as if it were one raster.
+    def test_a_container_reprojects_its_variables(self, container):
+        """The store is not warped as if it were one raster.
 
         Args:
             container: The store fixture.
 
         Test scenario:
-            A multithreaded `to_crs` works on one variable. Asked of the store it has to
-            say so and name the way through, rather than warping nothing.
+            `nc.spatial.to_crs` is `nc.to_crs` on a store, also when it is multithreaded.
         """
-        with pytest.raises(ValueError, match="single variable") as raised:
-            container.spatial.to_crs(3857, multithread=True)
-        # The remedy clause is part of the contract: a guard that names a path which itself
-        # raises trades one clear error for an opaque one. `maintain_alignment=True` on a
-        # container raises `OverflowError: cannot convert float infinity to integer`, so the
-        # message must name `to_crs` on the container instead.
-        assert "to_crs" in str(raised.value), (
-            f"the refusal must name the container-aware entry point, got: {raised.value}"
-        )
-        assert "maintain_alignment" not in str(raised.value), (
-            "maintain_alignment=True raises OverflowError on a container; it must not be "
-            f"offered as the remedy: {raised.value}"
-        )
+        result = container.spatial.to_crs(3857, multithread=True)
+        assert result._is_root_container
+        for name in container._spatial_variable_names():
+            assert result.get_variable(name).epsg == 3857
 
     def test_a_variable_accepts_a_lazy_reprojection(self, variable):
         """A variable is warped, so the refusal above is a gate and not a wall.

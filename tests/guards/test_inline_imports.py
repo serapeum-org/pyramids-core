@@ -93,6 +93,9 @@ _CYCLE_BREAKERS: dict[str, dict[str, str]] = {
     "netcdf.engines._along_dim": {
         "_reduces_as_a_variable": "netcdf.netcdf",
     },
+    "netcdf.netcdf": {
+        "NetCDFBase._engine": "netcdf.engines._on_a_store",
+    },
     "netcdf.engines.selection": {
         "_Selection.subset": "netcdf.netcdf",
         "_rewrapped": "netcdf.netcdf",

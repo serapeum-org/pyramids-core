@@ -168,11 +168,11 @@ class TestGeolocateNetCDF:
         assert out.io.read_array().shape[0] == out.band_count
 
     def test_container_raises(self):
-        """A NetCDFBase container (no variable extracted) has no geolocation arrays."""
+        """A NetCDFBase container (no variable extracted) says which variable to call it on."""
         from pyramids.netcdf import NetCDFBase
 
         container = NetCDFBase.read_file(CURV)
-        with pytest.raises(GeolocationArrayError):
+        with pytest.raises(ValueError, match=r"get_variable\('Tair'\)\.georef"):
             container.georef.geolocate()
 
     def test_close_drops_geolocation_source_memo(self):

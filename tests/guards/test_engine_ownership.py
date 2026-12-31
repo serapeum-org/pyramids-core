@@ -26,6 +26,7 @@ from pyramids.dataset.engines._base import _DatasetT, _Engine
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset
 from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf.engines._on_a_store import ENGINES
 from pyramids.netcdf.labeled import LabeledDataset
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
@@ -101,19 +102,24 @@ def _class_body(cls: type) -> list[ast.stmt]:
 def _accessors(cls: type) -> dict[str, str]:
     """The accessors `cls` declares, each with the name of its engine class.
 
-    An accessor is a property whose last line is `return SomeClass(self)`, whatever the class.
+    An accessor is a property whose last line is `return SomeClass(self)`, whatever the class, or
+    `return self._engine(SomeClass)`, which lets a whole NetCDF store have another one.
     """
     found = {}
     for node in _class_body(cls):
         built = getattr(node, "body", [None])[-1]
         call = built.value if isinstance(built, ast.Return) else None
-        if (
-            isinstance(vars(cls).get(getattr(node, "name", "")), property)
-            and isinstance(call, ast.Call)
-            and re.match("_?[A-Z]", getattr(call.func, "id", ""))
-            and [getattr(argument, "id", None) for argument in call.args] == ["self"]
+        if not isinstance(call, ast.Call):
+            continue
+        given = [getattr(argument, "id", None) for argument in call.args]
+        if ast.unparse(call.func) == "self._engine":
+            engine = given[0]
+        else:
+            engine = getattr(call.func, "id", None) if given == ["self"] else None
+        if isinstance(vars(cls).get(getattr(node, "name", "")), property) and re.match(
+            "_?[A-Z]", engine or ""
         ):
-            found[node.name] = call.func.id
+            found[node.name] = engine
     return found
 
 
@@ -178,6 +184,16 @@ def test_three_classes_have_no_accessor(cls):
 def test_no_other_engine_member_calls_back_into_its_class(cls):
     """An engine owns its operation. Take an entry off the list when its code has moved."""
     assert _calling_back(cls) == CALLS_BACK[cls]
+
+
+@pytest.mark.parametrize("engine", ENGINES.values(), ids=lambda cls: cls.__name__)
+def test_the_engines_of_a_store_do_not_call_back_either(engine):
+    """`nc.crop` calls an engine of the store, and not the other way round."""
+    assert [
+        node.name
+        for node in _class_body(engine)
+        if isinstance(node, ast.FunctionDef) and _calls_itself_on_the_owner(node)
+    ] == []
 
 
 def test_the_check_recognises_each_way_of_calling_back():

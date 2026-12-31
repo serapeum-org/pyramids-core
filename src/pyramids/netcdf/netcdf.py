@@ -19,7 +19,7 @@ import warnings
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, TextIO, Unpack, cast
+from typing import TYPE_CHECKING, Any, Protocol, TextIO, TypeVar, Unpack, cast
 
 import numpy as np
 import pandas as pd
@@ -2798,6 +2798,35 @@ class _NetCDFAnalysis(_Analysis):
 
     _ds: NetCDFBase
 
+    def _combine_with_its_namesake(
+        self,
+        other: Any,
+        func: Callable[[np.ndarray, np.ndarray], np.ndarray],
+        no_data_value: Any,
+    ) -> Dataset:
+        """`combine`, with the variable of the same name where `other` is a store.
+
+        Args:
+            other: A raster, a variable or a store.
+            func: As `combine` takes it.
+            no_data_value: As `combine` takes it.
+
+        Returns:
+            Dataset: What `combine` returns.
+
+        Raises:
+            ValueError: The store has no gridded variable of that name.
+        """
+        if isinstance(other, NetCDFBase) and other._is_root_container:
+            name = self._ds._source_var_name
+            if name not in other._spatial_variable_names():
+                raise ValueError(
+                    f"combine(): the other container has no variable {name!r} with a grid. It "
+                    f"has {other._spatial_variable_names()}."
+                )
+            other = other._require_raster_variable(cast(str, name))
+        return self.combine(other, func, no_data_value=no_data_value)
+
     def clip(
         self,
         min: Any = None,
@@ -2939,6 +2968,10 @@ class _NetCDFGlyph(_Glyph):
             **kwargs,
         )
         return result
+
+
+#: An engine, for the method that builds one.
+_E = TypeVar("_E")
 
 
 class NetCDFBase(CFHistoryMixin, Dataset):
@@ -6375,6 +6408,25 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             **kwargs,
         )
 
+    def _engine(self, engine: Callable[[Any], _E]) -> _E:
+        """The engine behind an accessor, which is another one for a whole store.
+
+        A store has no cells of its own, so its engines work on every variable or say that they
+        need one (:mod:`~pyramids.netcdf.engines._on_a_store`). A variable has the ones given.
+
+        Args:
+            engine: The class of the engine of a variable.
+
+        Returns:
+            An engine on this store or variable.
+        """
+        if self.band_count == 0:
+            # A cycle: `netcdf.engines._on_a_store` extends the engines of `netcdf.netcdf`.
+            from pyramids.netcdf.engines._on_a_store import engine_of_a_store
+
+            engine = engine_of_a_store(engine)
+        return engine(self)
+
     @property
     def io(self) -> _NetCDFIO:
         """I/O engine (`nc.io`): the reads and writes a NetCDF needs — see :class:`_NetCDFIO`.
@@ -6383,12 +6435,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         chunk, goes through the MDArray reader (#1697), and a `.nc` write keeps the variable's
         name and dimensions (#1860). Everything else is the inherited `_IO` behaviour.
         """
-        return _NetCDFIO(self)
+        return self._engine(_NetCDFIO)
 
     @property
     def glyph(self) -> _NetCDFGlyph:
         """Plotting engine (`nc.glyph`), by variable and dimension — see :class:`_NetCDFGlyph`."""
-        return _NetCDFGlyph(self)
+        return self._engine(_NetCDFGlyph)
 
     @property
     def analysis(self) -> _NetCDFAnalysis:
@@ -6399,7 +6451,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         instead of being refused (#1858). Every other member, and every
         non-container receiver, is the inherited ``_Analysis`` behaviour.
         """
-        return _NetCDFAnalysis(self)
+        return self._engine(_NetCDFAnalysis)
 
     # NetCDFBase adds a leading `variable` selector (and unpack/bbox/masked
     # options) on top of the RasterBase read_array contract; the wider
@@ -8245,6 +8297,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         *,
         warn_demoted=True,
         value_preserving=True,
+        said_of=None,
     ):
         """Apply a spatial operation to every gridded variable in the container.
 
@@ -8263,6 +8316,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             warn_demoted: Whether to warn about a variable that is carried through although it
                 looks like a grid.
             value_preserving: `False` for an operation that changes values, such as `clip`.
+            said_of: Which attributes of a variable hold for its result, as a function of the
+                variable. `None` keeps them all.
 
         Returns:
             NetCDFBase: New container with the operation applied to every gridded
@@ -8314,6 +8369,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             operation,
             op_kwargs,
             value_preserving=value_preserving,
+            said_of=said_of,
         )
 
     @staticmethod
@@ -8398,7 +8454,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return scalar
 
     def _fan_out_eager(
-        self, spatial_vars, aux_vars, operation, op_kwargs, value_preserving=True
+        self,
+        spatial_vars,
+        aux_vars,
+        operation,
+        op_kwargs,
+        value_preserving=True,
+        said_of=None,
     ) -> NetCDFBase:
         """Build an in-memory container by applying ``operation`` to each spatial variable.
 
@@ -8503,7 +8565,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # `set_variable`, which would write the array a second time and
                 # drop the `grid_mapping` that `from_array` just added.
                 NetCDFBase._carry_variable_attrs(
-                    result, var_name, var, value_preserving=value_preserving
+                    result,
+                    var_name,
+                    var,
+                    value_preserving=value_preserving,
+                    said_of=said_of,
                 )
             else:
                 # Subsequent variables: drop into the existing container through
@@ -8537,7 +8603,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # After it, since the attributes name the dimensions that it has made. Not
                 # before as well: GDAL ignores a second write to an attribute in memory.
                 NetCDFBase._carry_variable_attrs(
-                    result, var_name, var, value_preserving=value_preserving
+                    result,
+                    var_name,
+                    var,
+                    value_preserving=value_preserving,
+                    said_of=said_of,
                 )
 
         self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
@@ -8549,7 +8619,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _carry_variable_attrs(
-        container: NetCDFBase, var_name: str, source: Any, value_preserving: bool = True
+        container: NetCDFBase,
+        var_name: str,
+        source: Any,
+        value_preserving: bool = True,
+        said_of: Callable[[Any], dict[str, Any]] | None = None,
     ) -> None:
         """Copy a source variable's own CF attributes and packing onto a rebuild.
 
@@ -8588,8 +8662,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 #1858) skips the packing: the rebuild already holds physical
                 values, so re-stamping would scale them by the source factor. CF
                 attributes (`long_name`, `standard_name`, …) are carried either way.
+            said_of: As `_apply_to_all_variables` takes it.
         """
-        attrs = dict(getattr(source, "_variable_attrs", {}) or {})
+        attrs = (
+            dict(getattr(source, "_variable_attrs", {}) or {})
+            if said_of is None
+            else said_of(source)
+        )
         scale = getattr(source, "_scale", None) if value_preserving else None
         offset = getattr(source, "_offset", None) if value_preserving else None
         rg = (
@@ -9759,27 +9838,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
                 "(it takes any CRS form, not just an EPSG code).",
                 DeprecationWarning,
-                # The caller, past the frame `stamps_history` adds.
-                stacklevel=3,
+                stacklevel=_caller_stacklevel(),
             )
             crs = to_epsg
         if crs is None:
             raise TypeError("to_crs() missing the required CRS argument `crs`")
         if self._is_root_container:
-            # The fan-out dict is built by hand, so a keyword added to this signature does not
-            # reach the per-variable calls unless it is added here too. `cell_size`, `bbox` and
-            # `multithread` arrived with #1645 and were dropped here, which returned the source
-            # resolution with no error and no warning while a variable honoured the same call.
-            result = self._apply_to_all_variables(
-                "to_crs",
-                {
-                    "crs": crs,
-                    "method": method,
-                    "maintain_alignment": maintain_alignment,
-                    "cell_size": cell_size,
-                    "bbox": bbox,
-                    "multithread": multithread,
-                },
+            result = self.spatial.to_crs(  # type: ignore[call-arg]
+                crs,
+                method,
+                maintain_alignment,
+                cell_size=cell_size,
+                bbox=bbox,
+                multithread=multithread,
                 path=path,
             )
         else:
@@ -10474,11 +10545,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               names instead.
         """
         if self._is_root_container:
-            result = self._apply_to_all_variables(
-                "resample",
-                {"cell_size": cell_size, "method": method},
-                path=path,
-            )
+            result = self.spatial.resample(cell_size, method, path=path)  # type: ignore[call-arg]
         else:
             # resample warps the backing raster; a multidim view can't be window-read by GDAL >= 3.13.
             self._materialize_md_view()
@@ -10574,9 +10641,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 )
             template = template._require_raster_variable(names[0])
         if self._is_root_container:
-            result = self._apply_to_all_variables(
-                "align", {"alignment_src": template, "method": method}
-            )
+            result = self.spatial.align(template, method=method)
         else:
             # The warp reads windows of the backing raster, as in `resample`.
             self._materialize_md_view()

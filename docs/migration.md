@@ -280,8 +280,7 @@ A handful are renames rather than relocations, so search for these by name:
   Pass `clip=True` explicitly: the old members clamped to the grid, `rowcol` does not by default.
 - `ds.select_bands([...])` → `ds.bands.select([...])`.
 - `ds.warped_view(crs)` → `ds.to_crs(crs, ..., multithread=True)`. On a `NetCDFBase` container, call
-  `to_crs` on the container itself; `spatial.to_crs` refuses a root container because the lazy warp needs a
-  single variable.
+  `to_crs` on the container itself.
 - `DatasetCollection.read_multiple_files(...)` → `DatasetCollection.from_files(...)`. This is not a kwarg
   rename: `with_order=True` with a `file_name_data_fmt` becomes `date_format=`, ordering without dates
   becomes `order_regex=`, and the two are mutually exclusive. `start`/`end` take `datetime` objects now,
@@ -1507,6 +1506,20 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**The methods of a raster work on every variable of a store, or say that they need one.** A store has the engines of a
+raster, and most of their methods failed on it with an unclear error, or gave an empty table
+([#2161](https://github.com/serapeum-org/pyramids-core/issues/2161)).
+
+- These change the data or the grid, and give a store with every variable changed: `analysis.apply`, `combine`,
+  `fill_domain`, `fillna`, `round`, `astype` and `sieve`, `spatial.crop`, `resample`, `to_crs`, `align` and
+  `wrap_longitude`, `sortby`, and the operators, such as `nc * 2` and `nc_a - nc_b`. Two stores are combined by the names
+  of their variables.
+- All others raise a `ValueError` that names a variable to use. Some of them used to answer: `analysis.stats()`,
+  `analysis.sample(...)`, `cog.point(...)` and `bands.checksum()` with an empty result, `spatial.same_grid(...)` with
+  `False`, and `io.to_stac_item(...)` with the box of an empty raster. Call them on `nc.get_variable(name)`.
+- `sortby` leaves out a series along the dimension that it sorts, such as `expver`, with a warning, for it would no
+  longer fit.
 
 **A crop to a box keeps every cell that the box overlaps, as `Dataset.spatial.crop` does.** On a variable, a store and a
 `DatasetCollection`, `crop(bbox=...)` kept the cells whose centre lies in the box, so the same box gave fewer cells than

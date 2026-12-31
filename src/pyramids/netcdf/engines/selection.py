@@ -65,6 +65,7 @@ from pyramids.dataset._seam import (
     _stitch_lon_halves,
 )
 from pyramids.dataset.engines._base import _Engine
+from pyramids.dataset.engines.spatial import _Spatial
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._label_select import (
@@ -1871,11 +1872,17 @@ class _Selection(_Engine["NetCDFBase"]):
             ascending: `True` (default) for smallest first.
 
         Returns:
-            NetCDFBase: A variable with `dim` in sorted order.
+            NetCDFBase: The variable with `dim` in sorted order. On a container every variable
+            that has `dim` is sorted.
 
         Raises:
             ValueError: `dim` is not a band dimension, or has no coordinates to sort by, or stands
-                for two axes that are not in order: only the first would be sorted.
+                for two axes that are not in order: only the first would be sorted. Or the
+                variables of a container have `dim` in different orders.
+
+        Warns:
+            UserWarning: An auxiliary variable of a container lies along `dim`. It would not fit
+                the new order, so it is left out.
 
         Examples:
             - Put an out-of-order axis back in order:
@@ -1917,12 +1924,13 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase.concat: Joining out-of-order parts is what leaves an axis unsorted.
         """
         nc = self._ds
-        _refuse_a_container(nc, "sortby")
-        coords = _coordinates_of(nc, dim, "sortby")
-        order = [int(i) for i in np.argsort(np.asarray(coords), kind="stable")]
-        if not ascending:
-            order = order[::-1]
-        return _kept(nc, {dim: order}, "sortby")
+        if nc._is_root_container:
+            result = _sorted_container(nc, dim, ascending)
+        else:
+            _refuse_a_container(nc, "sortby")
+            order = _sorted_steps(nc, dim, ascending)
+            result = _kept(nc, {dim: order}, "sortby")
+        return result
 
     def drop_duplicates(self, dim: str, *, keep: Any = "first") -> NetCDFBase:
         """Drop the steps whose stamp repeats one already on the dimension.
@@ -7092,7 +7100,8 @@ def _same_spatial_grid(nc: NetCDFBase, other: NetCDFBase) -> bool:
     Returns:
         bool: `True` iff both share the CRS, row/column counts and geotransform.
     """
-    return bool(nc.spatial.same_grid(other))
+    # The rule itself, for the engine of a store refuses: two stores compare by their first grid.
+    return bool(_Spatial(nc).same_grid(other))
 
 
 def _refuse_spatial_band_op(
@@ -7663,6 +7672,59 @@ def _selected_bands_of(
     unpacked = apply_unpack(flat, *var._effective_packing(bands[0]))
     after = tuple(len(kept) if i == axis else size for i, size in enumerate(sizes))
     return np.asarray(unpacked).reshape(*after, *flat.shape[-2:])
+
+
+def _sorted_steps(nc: NetCDFBase, dim: str, ascending: bool) -> list[int]:
+    """The positions along a dimension of a variable, in the order of its coordinates.
+
+    Args:
+        nc: The variable.
+        dim: The dimension.
+        ascending: `False` for the reverse.
+
+    Returns:
+        list[int]: The positions. Equal coordinates keep their order, or its reverse.
+    """
+    coords = _coordinates_of(nc, dim, "sortby")
+    order = [int(i) for i in np.argsort(np.asarray(coords), kind="stable")]
+    return order if ascending else order[::-1]
+
+
+def _sorted_container(nc: NetCDFBase, dim: str, ascending: bool) -> NetCDFBase:
+    """`sortby` on a container: every variable that has the dimension, in one order.
+
+    Args:
+        nc: The container.
+        dim: The dimension.
+        ascending: `False` for the reverse.
+
+    Returns:
+        NetCDFBase: The container with the steps in order.
+
+    Raises:
+        ValueError: No gridded variable has `dim`, it has no coordinates, or two groups have one
+            each, in different orders.
+    """
+    variables = [
+        nc._require_raster_variable(one) for one in nc._spatial_variable_names()
+    ]
+    orders = [
+        _sorted_steps(one, dim, ascending)
+        for one in variables
+        if dim in one._band_dim_names
+    ]
+    if not orders:
+        raise ValueError(
+            f"sortby(): no gridded variable of this container has a dimension {dim!r}."
+        )
+    if any(order != orders[0] for order in orders):
+        raise ValueError(
+            f"sortby(): {dim!r} is in different orders in the variables of this container. "
+            f"Sort one with `nc.get_variable({nc._spatial_variable_names()[0]!r}).sortby({dim!r})`."
+        )
+    return _cut_container_along(
+        nc, [(dim, orders[0], False)], {dim: len(orders[0])}, "sortby"
+    )
 
 
 def _cut_container_along(

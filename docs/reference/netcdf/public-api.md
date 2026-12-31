@@ -48,6 +48,18 @@ Two concrete shapes share this base, and several members behave differently acro
 - a **Variable** — what `get_variable` / `variables[name]` / `sel` / `selection.subset` return; `band_count >= 1`;
   behaves as a single raster.
 
+They have the same methods. What one does on a container depends on what it gives:
+
+| The method | On a container | Examples |
+|------------|----------------|----------|
+| changes the data or the grid | works on every variable, and gives a new container | `crop`, `analysis.fillna`, `nc * 2` |
+| gives an array, a table or a file | needs one variable, and says so | `terrain.slope`, `analysis.stats`, `cog.to_cog` |
+| manages the file | works on the container only | `get_variable`, `variables.remove`, `set_global_attribute` |
+
+A variable without a grid, such as the bounds of the time, is carried through unchanged. A few methods that change the
+data still need one variable: `analysis.where`, `analysis.map_blocks`, `analysis.match_histogram`,
+`analysis.percentile_stretch`, `analysis.proximity`, `bands.convert_units` and `vector.translate`.
+
 ---
 
 ## Opening, construction and lifetime
