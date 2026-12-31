@@ -46,7 +46,6 @@ class TestDimensionNamesFollowTheLocation:
 
     @pytest.mark.interop  # the export half needs the interop peer
     def test_the_export_no_longer_conflicts(self, face_variable):
-        pytest.importorskip("xarray")
         exported = face_variable.analysis.to_location("node").interop.to_xarray()
         assert exported["v"].shape == (4,)
 

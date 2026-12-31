@@ -24,6 +24,7 @@ from pyramids._cli_shared import (
     HELP_DPI,
     HELP_DST_RASTER,
     HELP_DST_VECTOR,
+    HELP_INSPECT_RASTER,
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_RESAMPLING,
@@ -48,6 +49,14 @@ from pyramids.base._resampling import (
 )
 from pyramids.base.crs import crs_spec, sr_from_user_input, sr_from_wkt
 from pyramids.base.georeference import GeoReference
+from pyramids.cli_dataset_analysis import add_dataset_analysis_commands
+from pyramids.cli_dataset_bands import add_dataset_bands_commands
+from pyramids.cli_dataset_export import add_dataset_export_commands
+from pyramids.cli_dataset_inspect import add_dataset_inspect_commands
+from pyramids.cli_dataset_overviews import add_dataset_overviews_commands
+from pyramids.cli_dataset_plot import add_dataset_plot_commands
+from pyramids.cli_dataset_read import add_dataset_read_commands
+from pyramids.cli_dataset_spatial import add_dataset_spatial_commands
 from pyramids.dataset import Dataset
 from pyramids.dataset._calc import eval_calc
 from pyramids.dataset._gcp import GroundControlPoint
@@ -55,8 +64,6 @@ from pyramids.dataset.abstract_dataset import OVERVIEW_LEVELS
 from pyramids.dataset.cog import PROFILES, Compression, Layout, cog_info, validate
 from pyramids.dataset.merge import merge_rasters
 from pyramids.feature import FeatureCollection
-
-_HELP_INSPECT_RASTER = "raster path to inspect"
 
 
 def _bbox_disjoint(a, b) -> bool:
@@ -1030,7 +1037,7 @@ def _add_cog_commands(sub: argparse._SubParsersAction) -> None:
     val.set_defaults(func=_cmd_validate)
 
     info = cog_sub.add_parser("info", help="print structured COG metadata")
-    info.add_argument("file", help=_HELP_INSPECT_RASTER)
+    info.add_argument("file", help=HELP_INSPECT_RASTER)
     info.set_defaults(func=_cmd_info)
 
 
@@ -1061,12 +1068,12 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     _add_cog_commands(sub)
 
     raster_info = sub.add_parser("info", help="print raster metadata")
-    raster_info.add_argument("file", help=_HELP_INSPECT_RASTER)
+    raster_info.add_argument("file", help=HELP_INSPECT_RASTER)
     raster_info.add_argument("--json", action="store_true", help=HELP_JSON)
     raster_info.set_defaults(func=_cmd_raster_info)
 
     bounds = sub.add_parser("bounds", help="print the raster bounding box")
-    bounds.add_argument("file", help=_HELP_INSPECT_RASTER)
+    bounds.add_argument("file", help=HELP_INSPECT_RASTER)
     bounds.add_argument(
         "--crs", help="reproject the corners to this CRS (corner-based approximation)"
     )
@@ -1240,7 +1247,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     blocks = raster_advanced.add_parser(
         "blocks", help="list a raster's native block (tile) windows"
     )
-    blocks.add_argument("file", help=_HELP_INSPECT_RASTER)
+    blocks.add_argument("file", help=HELP_INSPECT_RASTER)
     blocks.add_argument(
         "--band",
         type=int,
@@ -1305,7 +1312,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     rasterize.set_defaults(func=_cmd_rasterize)
 
     render = sub.add_parser("render", help="save a quick-look PNG of a raster")
-    render.add_argument("file", help=_HELP_INSPECT_RASTER)
+    render.add_argument("file", help=HELP_INSPECT_RASTER)
     render.add_argument("output", help="destination image path (e.g. out.png)")
     render.add_argument(
         "--band", type=int, default=None, help="band index to render (default: auto)"
@@ -1314,17 +1321,6 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     render.add_argument("--dpi", type=int, default=150, help=HELP_DPI)
     render.add_argument("--overwrite", action="store_true", help=HELP_OVERWRITE)
     render.set_defaults(func=_cmd_render)
-
-    # Imported here, not at module top, to break the import cycle: these sibling
-    # sub-modules import shared helpers/constants back from pyramids.cli_dataset.
-    from pyramids.cli_dataset_analysis import add_dataset_analysis_commands
-    from pyramids.cli_dataset_bands import add_dataset_bands_commands
-    from pyramids.cli_dataset_export import add_dataset_export_commands
-    from pyramids.cli_dataset_inspect import add_dataset_inspect_commands
-    from pyramids.cli_dataset_overviews import add_dataset_overviews_commands
-    from pyramids.cli_dataset_plot import add_dataset_plot_commands
-    from pyramids.cli_dataset_read import add_dataset_read_commands
-    from pyramids.cli_dataset_spatial import add_dataset_spatial_commands
 
     add_dataset_read_commands(sub)
     add_dataset_inspect_commands(sub, raster_advanced)

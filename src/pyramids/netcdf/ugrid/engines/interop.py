@@ -220,12 +220,11 @@ class _MeshInterop(_MeshEngine):
         import_dask("to_dask_dataframe() needs dask; install the `lazy` extra.")
         # dask.dataframe (dask-expr) imports pyarrow, which ships in the `parquet` extra rather
         # than `lazy`; guard it so a lazy-only install gets a hint, not a ModuleNotFoundError.
-        require_optional(
+        dd = require_optional(
             "dask.dataframe",
             "to_dask_dataframe() needs dask.dataframe, which requires pyarrow — install the "
             "`parquet` extra (e.g. `pip install pyramids-core[parquet]`).",
+            return_module=True,
         )
-        import dask.dataframe as dd
-
         frame = self.to_dataframe(variables, dropna=dropna)
         return dd.from_pandas(frame, npartitions=npartitions)

@@ -22,7 +22,10 @@ from pyproj import CRS
 from pyramids import _io
 from pyramids.base._bbox import Bbox
 from pyramids.base._cf_history import CFHistoryMixin, stamps_history
-from pyramids.base._compute_backend import require_backend_method
+from pyramids.base._compute_backend import (
+    require_backend_method,
+    require_compute_backend,
+)
 from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
 from pyramids.base._engine_path import call_operation
 from pyramids.base._errors import (
@@ -114,6 +117,7 @@ from pyramids.dataset.engines.analysis import (
 )
 from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.ops.io import _read_chunk
+from pyramids.dataset.ops.reproject import Aligner, Reprojector
 from pyramids.dataset.stac_options import (
     Alignment,
     AssetRead,
@@ -3809,8 +3813,6 @@ class DatasetCollection(CFHistoryMixin):
                 f"files: {geotiff_files[:3]}"
                 f"{' ...' if len(geotiff_files) > 3 else ''}"
             )
-        from pyramids.base._compute_backend import require_compute_backend
-
         return require_compute_backend().combine_kerchunk(
             files,
             output_path,
@@ -3874,8 +3876,6 @@ class DatasetCollection(CFHistoryMixin):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
         # OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
         # The backend is structurally typed, so its return widens to Any; this method's contract
         # (kept from main's annotation) is `Delayed | None`.
         return cast(
@@ -4033,10 +4033,8 @@ class DatasetCollection(CFHistoryMixin):
             - :meth:`pyramids.netcdf.NetCDFBase.read_file`: reopen the
               written file as a pyramids NetCDFBase.
         """
-        # Inline import: pyramids.netcdf depends on pyramids.dataset.Dataset, so
-        # hoisting this to the module top would form a circular import through
-        # pyramids.dataset.__init__. Matches the to_kerchunk pattern (see
-        # ``to_kerchunk`` above) and CLAUDE.md's circular-import carveout.
+        # Local import breaks the dataset.collection <-> netcdf._cube_netcdf_writer cycle:
+        # `pyramids.netcdf` imports `pyramids.dataset`.
         from pyramids.netcdf._cube_netcdf_writer import CubeNetCDFWriter
 
         CubeNetCDFWriter(self).write(
@@ -4811,8 +4809,6 @@ class DatasetCollection(CFHistoryMixin):
         """
         # Dispatch to the lazy compute backend (pyramids-lazy); raises the branded
         # OptionalPackageDoesNotExist when no backend is installed.
-        from pyramids.base._compute_backend import require_compute_backend
-
         return cast(
             "DatasetCollection",
             require_compute_backend().read_collection_from_zarr(
@@ -6177,8 +6173,6 @@ class DatasetCollection(CFHistoryMixin):
 
               ```
         """
-        from pyramids.dataset.ops.reproject import Reprojector
-
         epsg = _target_epsg(to_epsg)
         if epsg is not None:
             # Plan-once: build one Reprojector and reuse it across every timestep, so
@@ -6398,8 +6392,6 @@ class DatasetCollection(CFHistoryMixin):
         # `compute` (the deferred graph would otherwise only raise at `.compute()`)
         # or timestep count (an empty collection never runs a per-step align).
         resolve_resampling(method)
-        from pyramids.dataset.ops.reproject import Aligner
-
         if alignment_src.epsg is not None:
             # Plan-once: one Aligner reused across every timestep (ARC-54).
             op = Aligner(alignment_src, method=method)

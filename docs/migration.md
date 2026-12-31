@@ -1508,6 +1508,23 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**The result of an operation on a store with groups keeps the groups.** `crop`, `to_crs`, `resample`, `isel`, `reduce`
+and the others gave a result whose variable was called `sensor/w` but lay at the root, so it could neither be read by
+that name nor be saved ([#2140](https://github.com/serapeum-org/pyramids-core/issues/2140)). Both work now. One name
+changes: a series or another array beside the grids of a group, such as `sensor/quality`, was at the root of the result
+as `quality`. It is now in its group:
+
+```python
+# Before
+result.get_variable("quality")
+# After, as in the source
+result.get_variable("sensor/quality")
+```
+
+**`variables.set` writes `units` as the unit of the variable.** With `attrs={"units": "hPa"}`, a store in memory had it
+in `metadata.variables[name].attributes`. It is now in `metadata.variables[name].unit`, where a store read from a file
+has it ([#2144](https://github.com/serapeum-org/pyramids-core/issues/2144)).
+
 **A 2D mesh is read with the CRS its file declares by an EPSG code.** D-Flow FM writes the code of a projected CRS
 beside `grid_mapping_name = "Unknown projected"`, and not always a `crs_wkt` as well. `MeshDataset.read_file` and
 `read_all` returned such a mesh without a CRS. They now return it with the CRS
@@ -1699,6 +1716,35 @@ empty:
   written file.
 
 If a 2-D array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
+
+**A mesh variable read from a file is laid out as `(time, ..., element)`.** D-Flow FM stores a layered result as
+`(time, face, layer)`, and the values used to come back like that. The rest of the package expects
+`(time, layer, face)`, so `selection.isel_layer(0)` gave the values of one face, `selection.isel(element=...)` gave
+wrong values, `spatial.crop`, `analysis.to_location` and `analysis.fill_na_spatial` failed, and `io.to_file` wrote a
+`(time, face, face)` variable, filled up with `9.97e+36`, without an error
+([#2146](https://github.com/serapeum-org/pyramids-core/issues/2146)). `read_file`, `open_mfdataset` and `from_xarray`
+now lay every variable out the same way, whatever the file does. This changes the shape of a variable that the file
+stores in another order:
+
+```python
+salinity = MeshDataset.read_file("cb_3d_map.nc")["mesh2d_sa1"]
+# before: (73, 550, 10)     after: (73, 10, 550)
+salinity.data[:, 0, :]      # layer 0, was salinity.data[:, :, 0]
+```
+
+`selection.isel_layer(0)` now gives layer 0 in either case. A file that `io.to_file` wrote from such a variable is
+wrong: write it again from the original.
+
+- **A wet/dry mask is always `(time, element)`**, as the documentation of `MeshVariable.active` says. Selecting time
+  steps of a variable that was built with time last gives a mask in that layout as well.
+- **`io.to_file` refuses a variable whose sizes do not fit its dimension names**, such as a `(face, time)` array passed
+  to `from_arrays`, which reads the first axis as time. It used to fill the variable up with `9.97e+36` when it had too
+  few values, and to stop with an error of GDAL when it had too many. Turn the array, or set
+  `mesh["depth"].dimensions = ("mesh2d_nFaces", "time")`.
+- **`io.to_dataset`, `io.rasterize_like` and `glyph.to_image` ask for one layer**, also when a variable has only one.
+  `io.rasterize_like` used to take the first layer of a `(layer, face)` variable without saying so, and `io.to_dataset`
+  rasterised a `(time, face, 1)` variable with `method="linear"`, though not with `"nearest"`. Use
+  `mesh.selection.isel_layer(0)` first.
 
 **A fit of a layered mesh keeps its layers.** After `polyfit`, `curvefit`, `harmonic` or `mann_kendall` on a
 `(time, layer, face)` variable, `n_layer` used to give the number of coefficients and `isel_layer(k)` used to pick a

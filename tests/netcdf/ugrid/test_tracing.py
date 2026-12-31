@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cftime
 import numpy as np
 import pandas as pd
 import pytest
@@ -260,7 +261,6 @@ class TestChangingFlow:
         np.testing.assert_allclose(_end(path), [10500.0, 1500.0])
 
     def test_model_calendar_dates(self):
-        cftime = pytest.importorskip("cftime")
         mesh = self._growing()
         stamps = [cftime.Datetime360Day(2020, 2, 30, 0, m) for m in (0, 30)]
         mesh["u"].attributes = {"time_values": stamps}

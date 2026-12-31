@@ -205,7 +205,7 @@ class TestTheAxesDescribeThemselvesOnBothArms:
             dictionary, and GDAL lifts `units` into the array's own unit slot --
             the same lift that hides `scale_factor`. A carried array rebuilt from
             that dictionary alone therefore described nothing.
-            `_aux_attrs_with_unit` puts it back.
+            `_attrs_with_unit` puts it back.
 
             This asserts on the helper rather than on a round trip because no
             fixture in the corpus carries an auxiliary that has units: the axes
@@ -222,7 +222,7 @@ class TestTheAxesDescribeThemselvesOnBothArms:
             "the fixture's time axis has no unit, so the lift cannot be observed"
         )
 
-        attrs = NetCDFBase._aux_attrs_with_unit(axis)
+        attrs = NetCDFBase._attrs_with_unit(axis)
 
         assert attrs.get("units") == axis.GetUnit(), (
             f"the lifted unit {axis.GetUnit()!r} was not restored to the "

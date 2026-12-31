@@ -288,7 +288,7 @@ def _drive_fetch_wcs(tmp_path: Path, monkeypatch: Any) -> None:
 def _drive_raster_export_image(tmp_path: Path, monkeypatch: Any) -> None:
     """`raster export image` renders through the analysis engine (cli_dataset_export.py).
 
-    Rendering calls `require_cleopatra()`, so the engine method is stubbed with a minimal
+    Rendering needs cleopatra, so the engine method is stubbed with a minimal
     image double -- the same reason the Zarr cases stub theirs. That keeps the whole module
     extras-free and `core`-markable. Marking this one case `plot` instead would leave it
     carrying both markers, so the bare-wheel job would select it on `core` and then silently

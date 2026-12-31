@@ -14,6 +14,7 @@ Submodules:
 CRS / EPSG / reprojection helpers live in :mod:`pyramids.base.crs`.
 """
 
+from pyramids.base._compute_backend import backend_lazy_type
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._module_dir import lazy_dir
 from pyramids.base._optional_deps import (
@@ -86,8 +87,6 @@ def __getattr__(name: str) -> object:
     # The lazy vector collection lives in the compute backend; forward the public name to whichever
     # backend is installed, resolved through the seam rather than by importing pyramids_lazy, so a
     # conforming third-party backend is honoured. Raises the branded error on a bare core.
-    from pyramids.base._compute_backend import backend_lazy_type
-
     return backend_lazy_type(
         "lazy_feature_collection_type", "pyramids.feature.LazyFeatureCollection"
     )
@@ -176,8 +175,6 @@ def is_lazy_fc(obj: object) -> bool:
     # frames -- silently, which is the worst failure mode for a dispatch predicate. On a
     # no-backend install the branded error is the expected outcome and False is the right answer:
     # no object can be a lazy collection there.
-    from pyramids.base._compute_backend import backend_lazy_type
-
     try:
         lazy_cls = backend_lazy_type(
             "lazy_feature_collection_type", "pyramids.feature.LazyFeatureCollection"

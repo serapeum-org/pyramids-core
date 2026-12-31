@@ -19,13 +19,17 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf import NetCDF
+from tests._marks import requires_interop
 
 # Guarded, not bare: pytest IMPORTS every module under tests/ during collection, and marker
 # deselection happens afterwards -- so a bare `import xarray` here would abort the extras-free
 # bare-wheel run (`-m "core and not ..."`) even though these benchmarks are never selected by it.
-# `importorskip` turns that into a module skip. xarray is used only to build the synthetic cube
-# below, through `NetCDF.from_xarray`, which is one of the two sanctioned xarray entry points.
-xr = pytest.importorskip("xarray")
+# xarray is used only to build the synthetic cube below, through `NetCDF.from_xarray`, which is one
+# of the two sanctioned xarray entry points.
+try:
+    import xarray as xr
+except ImportError:  # `requires_interop` below skips the module
+    xr = None
 
 TIME = 12
 SIZE = 512
@@ -39,6 +43,8 @@ VARIABLE = "temperature"
 pytestmark = [
     # Deselected by the PR suite's `-m "not benchmark"`; see the other benchmark modules.
     pytest.mark.benchmark,
+    # The bare skipif, not the `interop` marker: that would pull timing runs into `-m interop`.
+    requires_interop,
     pytest.mark.filterwarnings(
         "ignore:dimension #0 .*is not a Time or Vertical dimension:RuntimeWarning"
     ),

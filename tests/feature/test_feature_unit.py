@@ -631,6 +631,7 @@ class TestReprojectCoordinates:
             reproject_coordinates([31.0], [30.0], from_crs=4326, to_crs=3857)
 
 
+@pytest.mark.core_only  # asserts the missing-pyarrow error
 class TestParquetPyarrowGuard:
     """D-M5: parquet read/write surface a pyramids-branded ImportError.
 

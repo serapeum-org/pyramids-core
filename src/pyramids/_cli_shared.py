@@ -50,6 +50,7 @@ HELP_SIGNIFICANCE = (
 )
 HELP_PERIOD_DAYS = f"fundamental period in days (default: {DEFAULT_HARMONIC_PERIOD:g})"
 HELP_SRC_RASTER = "source raster path"
+HELP_INSPECT_RASTER = "raster path to inspect"
 HELP_SRC_VECTOR = "source vector path"
 HELP_SRC_NETCDF = "NetCDF path"
 HELP_MESH = "UGRID NetCDF path"

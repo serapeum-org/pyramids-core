@@ -710,8 +710,8 @@ class TestCellAndBandMetadata:
         assert main(["raster", "advanced", "band-color", raster, "--set", "x=red"]) == 1
         assert "unexpected failure" not in capsys.readouterr().err
 
-    # Writing a colour table goes through BandsEngine._set_color_table, which calls
-    # require_cleopatra() for the hex->RGB conversion, so this needs the [viz] extra.
+    # Writing a colour table goes through BandsEngine._set_color_table, which takes the
+    # hex->RGB conversion from cleopatra, so this needs the [viz] extra.
     # `plot` is the canonical gate for it (tests/_marks.py:116), and the collection hook
     # auto-applies requires_plot so the extras-free `-m core` wheel job skips instead of
     # exiting 1. The read-back half below needs no extra; it is covered by

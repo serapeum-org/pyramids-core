@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from importlib import import_module
+
 from pyramids.base._module_dir import lazy_dir
 
 # `load_resource` / `sniff_format` live in `pyramids.io.sniff`, which imports the
@@ -19,22 +21,17 @@ _LAZY_NAMES = _LAZY_SNIFF_EXPORTS | {"sniff"}
 
 
 def __getattr__(name: str):
-    """Lazily import the sniff submodule and its exports on first access (PEP 562)."""
-    if name in _LAZY_NAMES:
-        import pyramids.io.sniff as sniff
-
-        globals().update(
-            sniff=sniff,
-            load_resource=sniff.load_resource,
-            sniff_format=sniff.sniff_format,
-            sniff_magic=sniff.sniff_magic,
-        )
-        return globals()[name]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    """Import the sniff submodule, or one of its exports, on first use, and keep it (PEP 562)."""
+    if name not in _LAZY_NAMES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    sniff = import_module("pyramids.io.sniff")
+    value = sniff if name == "sniff" else getattr(sniff, name)
+    globals()[name] = value
+    return value
 
 
 def __dir__() -> list[str]:
-    """Include the lazily-exported names in ``dir(pyramids.io)``."""
+    """Include the lazily-exported names in `dir(pyramids.io)`."""
     return lazy_dir(globals(), _LAZY_NAMES)
 
 

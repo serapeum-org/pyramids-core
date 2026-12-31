@@ -234,4 +234,4 @@ class _MeshTopology(_MeshEngine):
                 ```
         """
         var = self._ds[variable_name]
-        return None if var.active is None else np.asarray(var.active, dtype=bool)
+        return None if var.active is None else var._mask_by_step().astype(bool)

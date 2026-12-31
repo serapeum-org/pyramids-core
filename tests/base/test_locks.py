@@ -12,10 +12,13 @@ locking primitives:
 
 from __future__ import annotations
 
+import builtins
 import contextlib
 import pickle
+import sys
 import threading
 import weakref
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -107,6 +110,61 @@ class TestDefaultLock:
         with lk:
             assert lk.locked()
         assert not lk.locked()
+
+    @pytest.fixture
+    def distributed(self, monkeypatch):
+        """Stand in for `distributed`, with a client that is running."""
+        module = ModuleType("distributed")
+        module.get_client = object
+        module.Lock = lambda name: SimpleNamespace(name=name)
+        monkeypatch.setitem(sys.modules, "distributed", module)
+        return module
+
+    def test_returns_a_distributed_lock_with_a_client(self, distributed):
+        """A running client gets a cluster-wide lock, which the token names."""
+        assert default_lock("path/a").name == "pyramids-path/a"
+
+    def test_returns_serializable_lock_when_no_client_runs(
+        self, distributed, monkeypatch
+    ):
+        """`get_client` raises `ValueError` when `distributed` is loaded and no client runs."""
+
+        def no_client():
+            raise ValueError("no global client found")
+
+        monkeypatch.setattr(distributed, "get_client", no_client)
+        assert isinstance(default_lock("path/a"), SerializableLock)
+
+    @pytest.mark.parametrize("is_installed", [True, False])
+    def test_it_imports_nothing_to_look_for_a_client(self, monkeypatch, is_installed):
+        """A client that runs has loaded `distributed`, so without it there is none to find.
+
+        Args:
+            monkeypatch: Unloads the package, and refuses every import.
+            is_installed: Whether the package could be imported.
+
+        Test scenario:
+            Both answers are the lock of a single process. An import would take half a second
+            on the first lock where dask is installed, and need its marker on every test that
+            takes a lock.
+        """
+        monkeypatch.delitem(sys.modules, "distributed", raising=False)
+        if not is_installed:
+            monkeypatch.setitem(sys.modules, "distributed", None)
+
+        def refuse(name, *args, **kwargs):
+            raise AssertionError(f"imported {name}")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(builtins, "__import__", refuse)
+            lock = default_lock("path/a")
+
+        assert isinstance(lock, SerializableLock)
+
+    def test_a_package_that_is_still_loading_has_no_client(self, monkeypatch):
+        """Another thread may be importing `distributed`, which has no `get_client` until then."""
+        monkeypatch.setitem(sys.modules, "distributed", ModuleType("distributed"))
+        assert isinstance(default_lock("path/a"), SerializableLock)
 
 
 class _PausingDict(dict):

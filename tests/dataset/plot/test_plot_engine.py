@@ -13,26 +13,21 @@ from pyramids.dataset.engines import _Analysis
 
 from ._render_helpers import render_array
 
+try:
+    import matplotlib.pyplot as plt
+    from cleopatra.glyphs.gridded.array_glyph import (
+        Animation,
+        ArrayGlyph,
+        FacetLayout,
+        FrameLabel,
+        PointOverlay,
+        RgbBands,
+    )
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    plt = Animation = ArrayGlyph = FacetLayout = None
+    FrameLabel = PointOverlay = RgbBands = None
+
 pytestmark = pytest.mark.plot
-
-_cleo_array = pytest.importorskip(
-    "cleopatra.glyphs.gridded.array_glyph", reason="cleopatra not installed"
-)
-ArrayGlyph = _cleo_array.ArrayGlyph
-# cleopatra >= 0.31 groups the RGB band-prep keywords into this object.
-RgbBands = _cleo_array.RgbBands
-# cleopatra >= 0.26 bundles the point-overlay styling kwargs into this class,
-# and the animate frame-label pair into FrameLabel.
-PointOverlay = getattr(_cleo_array, "PointOverlay", None)
-FrameLabel = getattr(_cleo_array, "FrameLabel", None)
-ColorBar = getattr(_cleo_array, "ColorBar", None)
-_cleo_config = pytest.importorskip("cleopatra.config", reason="cleopatra not installed")
-Config = _cleo_config.Config
-Config.set_matplotlib_backend("agg")
-
-# Must follow the cleopatra importorskip above: matplotlib arrives via the [viz] extra, so
-# importing it at the top of the file would error instead of skipping on a no-viz install.
-import matplotlib.pyplot as plt
 
 
 @pytest.fixture(autouse=True)
@@ -432,7 +427,7 @@ class TestRenderArrayKwargRouting:
             facet kwarg — a drift guard against cleopatra adding/renaming a layout field.
         """
         fake_cls, _, _, _, facet, _ = self._capture_calls()
-        field_names = [f.name for f in dataclasses.fields(_cleo_array.FacetLayout)]
+        field_names = [f.name for f in dataclasses.fields(FacetLayout)]
         facet_kwargs = {name: f"<{name}>" for name in field_names}
         with patch("cleopatra.glyphs.gridded.array_glyph.ArrayGlyph", new=fake_cls):
             render_array(
@@ -460,9 +455,7 @@ class TestRenderArrayKwargRouting:
         """
         fake_cls, _, _, animate, _, _ = self._capture_calls()
         field_names = [
-            f.name
-            for f in dataclasses.fields(_cleo_array.Animation)
-            if f.name != "data_getter"
+            f.name for f in dataclasses.fields(Animation) if f.name != "data_getter"
         ]
         extras = {name: f"<{name}>" for name in field_names}
         with patch("cleopatra.glyphs.gridded.array_glyph.ArrayGlyph", new=fake_cls):
@@ -626,11 +619,11 @@ class TestRenderArrayKwargRouting:
         """A cleopatra missing any parameter-object class surfaces the branded [viz]-upgrade error.
 
         Test scenario:
-            ``render_array`` needs cleopatra's parameter-object plotting API — ``RgbBands``
-            (0.31) and ``Animation`` / ``FacetLayout`` (0.38). Deleting any one of them from
-            the cleopatra module makes the in-function import raise ``ImportError``;
-            ``render_array`` must translate it into ``OptionalPackageDoesNotExist`` naming the
-            ``[viz]`` upgrade rather than leaking a raw "cannot import name '<symbol>'".
+            `render_array` needs cleopatra's parameter-object plotting API — `RgbBands`
+            (0.31) and `Animation` / `FacetLayout` (0.38). Deleting any one of them from
+            the cleopatra module makes reading it raise `AttributeError`; `render_array` must
+            translate it into `OptionalPackageDoesNotExist` naming the `[viz]` upgrade rather
+            than leaking a raw "module ... has no attribute '<symbol>'".
         """
         import cleopatra.glyphs.gridded.array_glyph as cleo_mod
 
@@ -689,12 +682,6 @@ class TestStyleHillshadePresets:
     (by hiding ``style`` from ``option_keys()``) to exercise the upgrade guard.
     """
 
-    _supports_style = "style" in ArrayGlyph.option_keys()
-    _supports_apply_style = hasattr(ArrayGlyph, "apply_style")
-
-    @pytest.mark.skipif(
-        not _supports_style, reason="cleopatra < 0.24 has no style presets"
-    )
     def test_style_preset_renders(self):
         """A ``data_style=DataStyle(style=...)`` preset renders end to end.
 
@@ -715,7 +702,6 @@ class TestStyleHillshadePresets:
         )
         assert isinstance(glyph, ArrayGlyph)
 
-    @pytest.mark.skipif(not _supports_style, reason="cleopatra < 0.24 has no hillshade")
     def test_hillshade_renders(self):
         """A ``data_style=DataStyle(hillshade=True)`` blend renders end to end."""
         from cleopatra.styling.params import DataStyle
@@ -730,9 +716,6 @@ class TestStyleHillshadePresets:
         )
         assert isinstance(glyph, ArrayGlyph)
 
-    @pytest.mark.skipif(
-        not _supports_style, reason="cleopatra < 0.24 has no style presets"
-    )
     def test_dict_hillshade_renders(self):
         """A dict ``hillshade`` on the ``DataStyle`` group renders end to end."""
         from cleopatra.styling.params import DataStyle
@@ -747,9 +730,6 @@ class TestStyleHillshadePresets:
         )
         assert isinstance(glyph, ArrayGlyph)
 
-    @pytest.mark.skipif(
-        not _supports_style, reason="cleopatra < 0.24 has no style presets"
-    )
     def test_style_and_hillshade_animate_renders(self):
         """``data_style`` renders through the real animate path.
 
@@ -771,9 +751,6 @@ class TestStyleHillshadePresets:
         )
         assert isinstance(glyph, ArrayGlyph)
 
-    @pytest.mark.skipif(
-        not _supports_style, reason="cleopatra < 0.24 has no style presets"
-    )
     def test_unknown_style_name_surfaces_cleopatra_valueerror(self):
         """An unknown ``style`` name is rejected by cleopatra with the valid list.
 
@@ -792,10 +769,6 @@ class TestStyleHillshadePresets:
                 style="definitely_not_a_style",
             )
 
-    @pytest.mark.skipif(
-        not _supports_apply_style,
-        reason="cleopatra < 0.25 has no glyph.apply_style()",
-    )
     def test_returned_glyph_supports_apply_style(self):
         """The glyph from ``Dataset.plot`` can be restyled in place (cleopatra 0.25).
 
@@ -972,7 +945,6 @@ class TestMeshRenderHelper:
         )
 
 
-@pytest.mark.skipif(PointOverlay is None, reason="cleopatra < 0.26 has no PointOverlay")
 class TestPointOverlay:
     """The `points=` overlay reaches cleopatra from the plot facade (cleopatra 0.26).
 
@@ -1027,7 +999,6 @@ class TestPointOverlay:
         assert "points" not in ctor, "points must not land on the constructor"
 
 
-@pytest.mark.skipif(FrameLabel is None, reason="cleopatra < 0.26 has no FrameLabel")
 class TestFrameLabel:
     """`frame_label=` reaches the real `ArrayGlyph.animate` (cleopatra 0.26).
 

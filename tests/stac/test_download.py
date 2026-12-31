@@ -136,7 +136,7 @@ class TestDownloadItemWiring:
             setattr(fake_blocking, name, make_download(name))
         monkeypatch.setitem(sys.modules, "stac_asset", fake)
         monkeypatch.setitem(sys.modules, "stac_asset.blocking", fake_blocking)
-        monkeypatch.setattr(dl_mod, "import_stac_asset", lambda *a, **k: None)
+        monkeypatch.setattr(dl_mod, "import_stac_asset", lambda *a, **k: fake)
         return captured
 
     def test_config_built_and_delegated(self, fake_stac_asset, tmp_path):
@@ -246,7 +246,7 @@ class TestWidenedOptions:
             setattr(fake_blocking, name, make_download(name))
         monkeypatch.setitem(sys.modules, "stac_asset", fake)
         monkeypatch.setitem(sys.modules, "stac_asset.blocking", fake_blocking)
-        monkeypatch.setattr(dl_mod, "import_stac_asset", lambda *a, **k: None)
+        monkeypatch.setattr(dl_mod, "import_stac_asset", lambda *a, **k: fake)
         return captured
 
     @pytest.mark.parametrize(
@@ -508,6 +508,7 @@ class TestMaxConcurrentIsAnInteger:
             dl_mod._validated_concurrency(count)
 
 
+@pytest.mark.stac
 @requires_stac_asset
 class TestAgainstTheRealConfig:
     """The forwarded names are fields of the installed `stac_asset.Config`.

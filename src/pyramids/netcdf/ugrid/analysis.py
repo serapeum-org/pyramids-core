@@ -8,16 +8,23 @@ Same contract as ``fill.py``, ``graph.py``, ``vector_ops.py``.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
 import shapely
 from shapely.geometry import LineString
 
-from pyramids.base._optional_deps import extra_hint, require_optional
+from pyramids.base._optional_deps import (
+    extra_hint,
+    import_cleopatra_module,
+    require_optional,
+)
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
+
+if TYPE_CHECKING:
+    from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph
 
 #: Contouring borrows matplotlib's triangulation code. It draws nothing, so cleopatra is not needed.
 _MATPLOTLIB_HINT = extra_hint("Contouring a mesh requires matplotlib.", "viz")
@@ -485,15 +492,12 @@ def plot_histogram(
         contour_lines: Spatial contour extraction from the same
             mesh variable.
     """
-    from pyramids.base._optional_deps import (
-        require_cleopatra,
-    )
-
-    require_cleopatra()
-    from cleopatra.glyphs.stats.histogram_glyph import HistogramGlyph
+    glyph_cls: type[HistogramGlyph] = import_cleopatra_module(
+        "cleopatra.glyphs.stats.histogram_glyph"
+    ).HistogramGlyph
 
     valid = valid_samples(values, nodata)
-    glyph = HistogramGlyph(valid, ax=ax, **HistogramGlyph.filter_kwargs(kwargs))
+    glyph = glyph_cls(valid, ax=ax, **glyph_cls.filter_kwargs(kwargs))
     result = glyph.histogram(bins=bins)
     return result
 

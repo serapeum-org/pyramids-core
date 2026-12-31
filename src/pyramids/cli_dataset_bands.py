@@ -26,6 +26,7 @@ import numpy as np
 from pyramids._cli_shared import (
     HELP_BAND,
     HELP_DST_RASTER,
+    HELP_INSPECT_RASTER,
     HELP_JSON,
     HELP_OVERWRITE,
     HELP_RESAMPLING,
@@ -40,9 +41,6 @@ from pyramids.base._resampling import (
 )
 from pyramids.base.crs import crs_spec
 from pyramids.base.georeference import GeoReference
-from pyramids.cli_dataset import (
-    _HELP_INSPECT_RASTER,
-)
 from pyramids.dataset import Dataset
 
 
@@ -321,7 +319,7 @@ def _add_get_band_by_color(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "get-band-by-color", help="print the band index for a colour interpretation"
     )
-    parser.add_argument("file", help=_HELP_INSPECT_RASTER)
+    parser.add_argument("file", help=HELP_INSPECT_RASTER)
     parser.add_argument(
         "--color",
         required=True,

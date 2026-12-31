@@ -34,7 +34,11 @@ from pyramids.netcdf.engines.interop import _Interop
 from pyramids.netcdf.engines.selection import _Selection
 from pyramids.netcdf.engines.variables import _Variables
 from pyramids.netcdf.netcdf import _NetCDFIO
-from tests._marks import requires_interop
+
+try:
+    import xarray as xr
+except ImportError:  # the `interop` marker skips the tests that need it
+    xr = None
 
 pytestmark = pytest.mark.core
 
@@ -162,7 +166,6 @@ class TestEngineWiring:
             "engine back-ref stale after flush+swap"
         )
 
-    @requires_interop
     @pytest.mark.interop  # the facade call lands on to_xarray
     def test_facade_delegates_to_engine(self, mdim_container, monkeypatch):
         """The interop export façade forwards to ``self.interop``.
@@ -221,7 +224,6 @@ class TestInteropEngine:
             references a ``grid_mapping`` variable, and the CRS round-trips (``variable_names
             == ["temp"]``, no grid-mapping var leak).
         """
-        xr = pytest.importorskip("xarray")
         from osgeo import gdal, osr
 
         srs = osr.SpatialReference()

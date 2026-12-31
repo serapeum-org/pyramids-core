@@ -316,3 +316,98 @@ class TestToDatasetChecksItsCellSize:
         """The raster reaches past the mesh rather than stopping short of it."""
         raster = make_square_row([1.0, 2.0, 3.0]).io.to_dataset("depth", cell_size=0.9)
         assert raster.shape == (1, 2, 4)
+
+
+class TestToDatasetNamesTheLayer:
+    """A variable with layers is refused with the way out, not with an error of NumPy or SciPy (#2146)."""
+
+    @pytest.fixture
+    def layered(self):
+        """Builds a mesh of six quads in two rows, whose `t` has two layers along `dimensions`."""
+
+        def build(dimensions):
+            xs, ys = np.meshgrid(np.arange(4.0), np.arange(3.0))
+            corner = np.array([0, 1, 2, 4, 5, 6])[:, None]
+            faces = np.arange(6.0)
+            order = ("time", "nLayers", "mesh2d_nFaces")
+            values = np.array([[faces, faces + 100.0], [faces + 200.0, faces + 300.0]])
+            if "time" not in dimensions:
+                order, values = order[1:], values[0]
+            mesh = MeshDataset.from_arrays(
+                node_x=xs.ravel(),
+                node_y=ys.ravel(),
+                face_node_connectivity=corner + np.array([0, 1, 5, 4]),
+                data={"t": values.transpose([order.index(d) for d in dimensions])},
+            )
+            mesh["t"].dimensions = dimensions
+            return mesh
+
+        return build
+
+    @pytest.mark.parametrize("method", ["nearest", "linear"])
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("nLayers", "mesh2d_nFaces"),
+            ("mesh2d_nFaces", "nLayers"),
+            ("time", "nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "nLayers"),
+        ],
+    )
+    def test_the_message_names_a_way_out_that_works(self, layered, dimensions, method):
+        """The last order is the one D-Flow FM writes."""
+        mesh = layered(dimensions)
+        with pytest.raises(ValueError, match=r"Select a layer first.*isel_layer\(0\)"):
+            mesh.io.to_dataset("t", 1.0, method=method)
+
+        raster = mesh.selection.isel_layer(0).io.to_dataset("t", 1.0, method=method)
+        assert raster.io.read_array().tolist() == [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
+
+    @pytest.mark.parametrize("method", ["nearest", "linear", "idw"])
+    @pytest.mark.parametrize(
+        "dimensions",
+        [
+            ("nLayers", "mesh2d_nFaces"),
+            ("time", "nLayers", "mesh2d_nFaces"),
+            ("time", "mesh2d_nFaces", "nLayers"),
+        ],
+    )
+    def test_the_grid_of_another_raster(self, layered, dimensions, method):
+        """`rasterize_like` took the first layer without a word, or failed when there was time too."""
+        mesh = layered(dimensions)
+        one = mesh.selection.isel_layer(0)
+        reference = one.io.to_dataset("t", 1.0)
+        with pytest.raises(ValueError, match=r"^rasterize_like.*Select a layer first"):
+            mesh.io.rasterize_like(reference, "t", method=method)
+
+        raster = one.io.rasterize_like(reference, "t", method=method)
+        expected = [[3.0, 4.0, 5.0], [0.0, 1.0, 2.0]]
+        np.testing.assert_allclose(raster.io.read_array(), expected)
+
+    def test_the_first_step_when_time_is_stored_last(self, layered):
+        """`rasterize_like` took the first face there."""
+        mesh = layered(("nLayers", "mesh2d_nFaces"))
+        reference = mesh.selection.isel_layer(0).io.to_dataset("t", 1.0)
+        mesh = mesh.variables.with_variable(
+            "s", np.arange(12.0).reshape(6, 2), location="face"
+        )
+        mesh["s"].dimensions = ("mesh2d_nFaces", "time")
+        raster = mesh.io.rasterize_like(reference, "s")
+        assert raster.io.read_array().tolist() == [[6.0, 8.0, 10.0], [0.0, 2.0, 4.0]]
+
+    def test_an_image_is_refused_the_same_way(self, layered):
+        mesh = layered(("nLayers", "mesh2d_nFaces"))
+        with pytest.raises(ValueError, match="Select a layer first"):
+            mesh.glyph.to_image("t", cell_size=1.0)
+
+    def test_a_1d_mesh_is_not_sent_to_select_a_layer(self):
+        """It has no faces to rasterise, whichever layer is taken."""
+        mesh = MeshDataset.from_mesh1d(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.zeros(3),
+            edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+            data={"t": np.zeros((2, 3))},
+        )
+        mesh["t"].dimensions = ("nLayers", "network_nNodes")
+        with pytest.raises(TypeError, match="not available on a 1D mesh"):
+            mesh.io.to_dataset("t", 1.0)

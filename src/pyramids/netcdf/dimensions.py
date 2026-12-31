@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pyramids.base._deprecation import renamed_module_attributes
+from pyramids.netcdf.models import DimensionInfo
 
 Number = int | float
 
@@ -352,10 +353,6 @@ class ClassicDimensionInfo:
         Returns:
             DimensionInfo: The canonical metadata for this dimension.
         """
-        # Local import: ``dimensions`` is a leaf module and ``models`` already depends on
-        # this layer's parser, so importing it at module scope would risk a cycle.
-        from pyramids.netcdf.models import DimensionInfo
-
         return DimensionInfo.from_classic_metadata(self)
 
 

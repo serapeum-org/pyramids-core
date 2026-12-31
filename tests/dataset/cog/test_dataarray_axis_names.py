@@ -37,8 +37,6 @@ try:
 except ImportError:  # pragma: no cover - exercised only without the extra
     xr = None
 
-needs_xarray = pytest.mark.skipif(xr is None, reason="requires xarray")
-
 pytestmark = pytest.mark.core
 
 
@@ -91,7 +89,7 @@ def _grid_with_both_spellings():
 class TestFirstOneDimensionalCoordinate:
     """The lookup itself, without building a whole dataset."""
 
-    @needs_xarray
+    @pytest.mark.interop
     @pytest.mark.parametrize(
         ("x_name", "y_name"),
         [
@@ -120,7 +118,7 @@ class TestFirstOneDimensionalCoordinate:
         assert _first_1d_coord(da, X_AXIS_NAMES_ORDERED) == x_name
         assert _first_1d_coord(da, Y_AXIS_NAMES_ORDERED) == y_name
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_a_two_dimensional_coordinate_does_not_qualify(self):
         """The condition the shared vocabulary does not carry.
 
@@ -141,7 +139,7 @@ class TestFirstOneDimensionalCoordinate:
 
         assert _first_1d_coord(da, X_AXIS_NAMES_ORDERED) is None
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_an_array_with_no_spatial_coordinates_yields_none(self):
         """The caller turns this into its own error message."""
         da = xr.DataArray(np.zeros((2, 2)), dims=("a", "b"))
@@ -152,7 +150,7 @@ class TestFirstOneDimensionalCoordinate:
 class TestConvertingTheDataArray:
     """End to end, through the facade's own normalisation."""
 
-    @needs_xarray
+    @pytest.mark.interop
     @pytest.mark.parametrize(
         ("x_name", "y_name"),
         [("x", "y"), ("rlon", "rlat"), ("easting", "northing")],
@@ -173,7 +171,7 @@ class TestConvertingTheDataArray:
         assert dataset.shape[-2:] == (4, 6)
         assert dataset.cell_size == pytest.approx(1.0)
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_a_curvilinear_array_is_still_refused_clearly(self):
         """A wrong transform would be worse than a refusal.
 
@@ -203,7 +201,7 @@ class TestPreferenceOrderWhenSeveralCoordinatesMatch:
     on it -- a silently mis-georeferenced raster rather than an error.
     """
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_the_grid_dimension_wins_over_an_auxiliary_alias(self):
         """`x` outranks `lon`, which sorting alphabetically reverses.
 
@@ -217,7 +215,7 @@ class TestPreferenceOrderWhenSeveralCoordinatesMatch:
         assert _first_1d_coord(da, X_AXIS_NAMES_ORDERED) == "x"
         assert _first_1d_coord(da, Y_AXIS_NAMES_ORDERED) == "y"
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_the_resulting_grid_is_in_the_crs_units_it_was_given(self):
         """The consequence, measured on the dataset rather than the name.
 
@@ -232,7 +230,7 @@ class TestPreferenceOrderWhenSeveralCoordinatesMatch:
         assert dataset.cell_size == pytest.approx(30.0)
         assert dataset.epsg == 32636
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_a_projected_alias_also_outranks_the_geographic_one(self):
         """`easting` is the same axis as `x`, and equally not `lon`.
 
@@ -254,7 +252,7 @@ class TestPreferenceOrderWhenSeveralCoordinatesMatch:
         assert _first_1d_coord(da, X_AXIS_NAMES_ORDERED) == "easting"
         assert _first_1d_coord(da, Y_AXIS_NAMES_ORDERED) == "northing"
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_a_geographic_grid_with_only_aliases_still_resolves(self):
         """Preferring `x` must not mean requiring it.
 
@@ -284,7 +282,7 @@ class TestBothAxesComeFromOneFamily:
     ordering was introduced to prevent, reached through the other axis.
     """
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_a_grid_mixing_two_families_is_refused(self):
         """Refusing beats a geotransform in two unit systems.
 
@@ -307,7 +305,7 @@ class TestBothAxesComeFromOneFamily:
         with pytest.raises(ValueError, match="Could not find 1-D"):
             _dataarray_to_dataset(da, crs=32636, nodata=None)
 
-    @needs_xarray
+    @pytest.mark.interop
     @pytest.mark.parametrize(
         ("coords", "dims", "expected"),
         [
@@ -342,7 +340,7 @@ class TestBothAxesComeFromOneFamily:
 
         assert _first_1d_coord_pair(da) == expected
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_the_grid_family_still_wins_over_an_auxiliary_one(self):
         """Families are ordered, so the H1 case is unchanged.
 
@@ -364,7 +362,7 @@ class TestBothAxesComeFromOneFamily:
 class TestBothGeographicSpellingsOnOneArray:
     """The within-family order is a reversal, so it is pinned rather than left."""
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_the_short_spelling_wins(self):
         """`lon` beats `longitude`, where this reader used to prefer the long one.
 
@@ -377,7 +375,7 @@ class TestBothGeographicSpellingsOnOneArray:
         """
         assert _first_1d_coord_pair(_grid_with_both_spellings()) == ("lon", "lat")
 
-    @needs_xarray
+    @pytest.mark.interop
     def test_the_georeferencing_is_the_same_either_way(self):
         """Which alias wins changes the label, not the grid.
 

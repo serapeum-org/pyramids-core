@@ -14,6 +14,11 @@ from pyramids.base._packing import (
     apply_unpack,
 )
 
+try:
+    from pyramids_lazy.netcdf import array as lazy_array
+except ImportError:  # no backend: the `lazy` marker skips the test that needs it
+    lazy_array = None
+
 pytestmark = pytest.mark.core
 
 
@@ -57,14 +62,12 @@ class TestApplyUnpack:
         assert isinstance(out, np.ma.MaskedArray), "mask must survive"
         np.testing.assert_array_equal(out.mask, [False, True, False])
 
+    @pytest.mark.lazy
     def test_reexported_identity(self):
-        """`_lazy` re-exports the canonical `base._packing` primitive (deprecated alias; one object)."""
-        # This asserts a property of the pyramids-lazy backend, so it can only run where the backend
-        # is installed. importorskip(exc_type=ImportError) skips — rather than errors — in a bare
-        # core and in a backend without its [parquet] extra (whose guard raises a branded
-        # ImportError, which importorskip re-raises unless told it is an "absent" signal).
-        pytest.importorskip("pyramids_lazy._lazy", exc_type=ImportError)
-        from pyramids_lazy._lazy import _apply_unpack
-        from pyramids_lazy._lazy import apply_unpack as lazy_fn
+        """The backend uses the canonical `base._packing` primitive, under both of its names.
 
-        assert apply_unpack is lazy_fn is _apply_unpack, "one shared primitive"
+        `_apply_unpack` is the deprecated alias the backend keeps. This is a property of
+        pyramids-lazy, so the test needs it installed.
+        """
+        assert lazy_array.apply_unpack is apply_unpack, "one shared primitive"
+        assert lazy_array._apply_unpack is apply_unpack, "the alias is the same object"

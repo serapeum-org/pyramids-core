@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import ast
 import logging
+import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 import pyramids.base._compute_backend as _cb
 from pyramids import configure_lazy_vector
 from pyramids.base._configure import _set_lazy_backend_partition_bytes
+from pyramids.base._errors import OptionalPackageDoesNotExist
 
 pytestmark = pytest.mark.core
 
@@ -126,6 +129,38 @@ class TestABareBackendInstallDoesNotRaise:
             assert configure_lazy_vector(target_bytes_per_partition=4096) == {}
         finally:
             _cb.clear_compute_backend_cache()
+
+
+@pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in
+class TestTheSchedulerNeedsDask:
+    """`scheduler=` and `client=` reach dask, which is optional."""
+
+    def test_the_scheduler_is_set_here_and_on_the_workers(self, stub_dask):
+        """The scheduler goes to `dask.config`, and to the plugin that a client gets.
+
+        Test scenario:
+            The settings are cleared before the plugin starts, so what it sets is its own.
+        """
+        client = MagicMock()
+        applied = configure_lazy_vector(scheduler="threads", client=client)
+        assert applied == {"scheduler": "threads"}
+        assert stub_dask == {"scheduler": "threads"}
+
+        stub_dask.clear()
+        ((plugin,), options) = client.register_plugin.call_args
+        plugin.setup(worker=None)
+        assert options == {"name": "pyramids-configure-lazy-vector"}
+        assert stub_dask == {"scheduler": "threads"}
+
+    @pytest.mark.parametrize("option", [{"scheduler": "threads"}, {"client": object()}])
+    def test_without_dask_the_install_hint_is_raised(self, monkeypatch, option):
+        """A missing dask names the package to install, where it was a `ModuleNotFoundError`."""
+        monkeypatch.setitem(sys.modules, "dask", None)
+        monkeypatch.delitem(sys.modules, "dask.distributed", raising=False)
+        with pytest.raises(
+            OptionalPackageDoesNotExist, match="pip install pyramids-lazy"
+        ):
+            configure_lazy_vector(**option)
 
 
 class TestConfigureLazyVectorAppliedDict:

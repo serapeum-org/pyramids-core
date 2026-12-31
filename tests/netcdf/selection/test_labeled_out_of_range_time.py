@@ -67,6 +67,7 @@ def _time_store(path: Path, unit: str, offsets: list[float]) -> Path:
 class TestOutOfRangeTimeExport:
     """The public exporters, on a time axis outside `datetime64[ns]`'s range."""
 
+    @pytest.mark.parquet
     def test_a_far_future_axis_exports_the_real_date(self, tmp_path: Path):
         """A year-3065 axis reaches Parquet as the date it actually is.
 
@@ -76,7 +77,6 @@ class TestOutOfRangeTimeExport:
             for year 3065 -- so the export both succeeds and is correct. Before the fix it
             succeeded with 1896.
         """
-        pytest.importorskip("pyarrow")
         store = _time_store(
             tmp_path / "future.nc", "days since 1970-01-01", [400_000.0, 400_001.0]
         )
@@ -91,6 +91,7 @@ class TestOutOfRangeTimeExport:
         back = pd.read_parquet(written)
         assert back["time"].iloc[0].year == 3065, back["time"].iloc[0]
 
+    @pytest.mark.parquet
     def test_a_cftime_axis_raises_a_pyramids_error(self, tmp_path: Path):
         """A true `cftime` axis fails the Parquet write with an explanation, not `ArrowInvalid`.
 
@@ -100,7 +101,6 @@ class TestOutOfRangeTimeExport:
             mention of the time axis or of why the objects are there. It is chained rather
             than dropped, since it is the only thing that says which value pyarrow choked on.
         """
-        pytest.importorskip("pyarrow")
         store = _time_store(
             tmp_path / "ancient.nc", "days since 0001-01-01", [0.0, 1.0]
         )
@@ -135,9 +135,9 @@ class TestOutOfRangeTimeExport:
         assert written.exists(), "CSV should still write a cftime axis"
         assert "0001-01-01" in written.read_text(encoding="utf-8")
 
+    @pytest.mark.parquet
     def test_an_in_range_axis_is_untouched(self, tmp_path: Path):
         """An ordinary axis keeps `datetime64[ns]` and exports as it always did."""
-        pytest.importorskip("pyarrow")
         store = _time_store(tmp_path / "now.nc", "days since 1970-01-01", [0.0, 1.0])
         dataset = LabeledDataset.read_file(store)
         try:
@@ -150,6 +150,7 @@ class TestOutOfRangeTimeExport:
         assert frame["time"].dtype == np.dtype("datetime64[ns]"), frame["time"].dtype
         assert written.exists()
 
+    @pytest.mark.parquet
     def test_an_unrelated_parquet_failure_is_not_blamed_on_the_time_axis(
         self, tmp_path: Path
     ):
@@ -162,7 +163,6 @@ class TestOutOfRangeTimeExport:
             unchanged. Re-labelling it would send the caller hunting a range problem that
             does not exist.
         """
-        pytest.importorskip("pyarrow")
         store = _time_store(tmp_path / "now.nc", "days since 1970-01-01", [0.0, 1.0])
         dataset = LabeledDataset.read_file(store)
         try:
@@ -175,6 +175,7 @@ class TestOutOfRangeTimeExport:
         )
         assert "cftime" not in str(raised.value), raised.value
 
+    @pytest.mark.parquet
     def test_a_cftime_axis_failing_for_another_reason_keeps_that_error(
         self, tmp_path: Path
     ):
@@ -188,7 +189,6 @@ class TestOutOfRangeTimeExport:
             caller after a defect that is not there. Only the error text tells the two apart,
             since pyarrow names the offending type in its own message.
         """
-        pytest.importorskip("pyarrow")
         store = _time_store(
             tmp_path / "ancient.nc", "days since 0001-01-01", [0.0, 1.0]
         )
@@ -208,6 +208,7 @@ class TestOutOfRangeTimeExport:
             f"an unrelated failure was re-labelled: {raised.value}"
         )
 
+    @pytest.mark.parquet
     def test_a_failure_that_merely_mentions_cftime_is_not_re_labelled(
         self, tmp_path: Path
     ):
@@ -219,7 +220,6 @@ class TestOutOfRangeTimeExport:
             alone would answer a missing-directory error with an empty list of offending
             columns and advice about a range this ordinary 1970-epoch store is well inside.
         """
-        pytest.importorskip("pyarrow")
         store = _time_store(tmp_path / "now.nc", "days since 1970-01-01", [0.0, 1.0])
         dataset = LabeledDataset.read_file(store)
         try:

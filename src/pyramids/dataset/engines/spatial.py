@@ -2033,8 +2033,8 @@ class _Spatial(_Engine["Dataset"]):
             type[Dataset]: The base class, or `source` unchanged when the walk finds nothing. That
             leaves such a caller exactly where it was, which is safer than the bare `next()` this
             replaced — whose `StopIteration` would have aborted the crop outright. (`Dataset`
-            itself is not usable as the default: this module imports it lazily to break a cycle,
-            so the name does not exist at call time.)
+            itself is not usable as the default: `dataset.dataset` imports this module, so here the
+            name exists for type checkers only.)
         """
         found = next(
             (c for c in source.__mro__ if RasterBase in getattr(c, "__bases__", ())),

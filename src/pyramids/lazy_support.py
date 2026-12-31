@@ -1,31 +1,30 @@
 """Stable re-export boundary between pyramids-core and the lazy/dask layer.
 
-This module is the **one** contract an out-of-tree lazy backend (``pyramids-lazy``, once the lazy
+This module is the **one** contract an out-of-tree lazy backend (`pyramids-lazy`, once the lazy
 layer is extracted -- see the lazy-plugin extraction plan, issue #1455) imports from
 pyramids-core. It re-exports -- never reimplements -- the exact core primitives the lazy modules
-depend on, so those primitives can be refactored inside ``pyramids.base`` / ``pyramids.netcdf`` /
-``pyramids.dataset`` without breaking the plugin, as long as this surface and
+depend on, so those primitives can be refactored inside `pyramids.base` / `pyramids.netcdf` /
+`pyramids.dataset` without breaking the plugin, as long as this surface and
 :data:`LAZY_SUPPORT_API_VERSION` stay stable.
 
-Rules (enforced by ``tests/test_lazy_support.py``):
+Rules (enforced by `tests/base/test_lazy_support.py`):
 
 * **Re-export, never copy.** Every name here MUST be the identical object from its home module. A
   plugin that reimplemented, e.g., :class:`CachingFileManager` or :func:`default_lock` would break
   the process-global file-handle / lock sharing that dask-worker reads rely on.
 * **Core never imports this module.** Core code imports the home modules directly; only an external
-  lazy backend (and the identity test) imports ``pyramids.lazy_support``. This keeps the facade out
+  lazy backend (and the identity test) imports `pyramids.lazy_support`. This keeps the facade out
   of every core import cycle.
 * **Additive and versioned.** Bump :data:`LAZY_SUPPORT_API_VERSION` only on a *breaking* change (a
   name removed, or a signature/semantics changed); additions never need a bump. A lazy backend pins
-  ``pyramids.lazy_support.LAZY_SUPPORT_API_VERSION >= N`` at its own import and fails loudly
+  `pyramids.lazy_support.LAZY_SUPPORT_API_VERSION >= N` at its own import and fails loudly
   ("upgrade pyramids-core") rather than on a later missing attribute.
 * **Private primitives are re-exported on purpose.** A few names here are underscore-prefixed core
-  primitives (``_is_identity_packing``, ``_dtype_to_str``) the lazy layer genuinely needs; they are
+  primitives (`_is_identity_packing`, `_dtype_to_str`) the lazy layer genuinely needs; they are
   part of this contract despite the leading underscore.
-* **Patch deferred forwarders at their home module.** Core re-imports these primitives inside the
-  method bodies that use them (plan #2), so a test double belongs on the *home* module (e.g.
-  ``pyramids.dataset.ops._zarr._resolve_store``), not on the consumer module, which no longer holds
-  the name at module scope.
+* **Patch a primitive in the module that uses it.** Core imports these primitives at the top of its
+  modules, so a test double belongs on the module under test (e.g. `pyramids.stac._loader._resolve_store`).
+  Replacing the name in its home module does not reach a core module that is already loaded.
 
 Examples:
     - A lazy backend checks the contract version, then uses a re-exported primitive -- which is the

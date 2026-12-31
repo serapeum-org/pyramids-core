@@ -11,12 +11,13 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-mesh_glyph = pytest.importorskip(
-    "cleopatra.glyphs.gridded.mesh_glyph", reason="cleopatra not installed"
-)
-MeshGlyph = mesh_glyph.MeshGlyph
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.plot import plot_mesh_data, plot_mesh_outline
+
+try:
+    from cleopatra.glyphs.gridded.mesh_glyph import MeshGlyph
+except ImportError:  # no [viz] extra: the `plot` marker skips the tests that need it
+    MeshGlyph = None
 
 pytestmark = pytest.mark.plot
 
@@ -256,10 +257,6 @@ class TestUgridDatasetPlotMethods:
             mock_render.assert_not_called()
 
 
-_mesh_supports_style = "style" in MeshGlyph.option_keys()
-_mesh_supports_apply_style = hasattr(MeshGlyph, "apply_style")
-
-
 @pytest.mark.plot
 class TestMeshStyleHillshade:
     """cleopatra data-style presets on the UGRID mesh path (#737).
@@ -281,9 +278,6 @@ class TestMeshStyleHillshade:
             data_locations={"depth": location},
         )
 
-    @pytest.mark.skipif(
-        not _mesh_supports_style, reason="cleopatra < 0.24 has no MeshGlyph style"
-    )
     def test_dataset_plot_style_renders(self):
         """``MeshDataset.plot(data_style=DataStyle(style=...))`` renders a styled mesh."""
         from cleopatra.styling.params import DataStyle
@@ -293,9 +287,6 @@ class TestMeshStyleHillshade:
         )
         assert isinstance(result, MeshGlyph)
 
-    @pytest.mark.skipif(
-        not _mesh_supports_style, reason="cleopatra < 0.24 has no MeshGlyph hillshade"
-    )
     def test_dataset_plot_hillshade_node_renders(self):
         """``data_style=DataStyle(hillshade=True)`` renders on node-centered mesh data.
 
@@ -309,9 +300,6 @@ class TestMeshStyleHillshade:
         )
         assert isinstance(result, MeshGlyph)
 
-    @pytest.mark.skipif(
-        not _mesh_supports_style, reason="cleopatra < 0.24 has no MeshGlyph style"
-    )
     def test_style_and_hillshade_reach_mesh_glyph_plot(self):
         """The ``data_style`` group is actually applied to ``MeshGlyph.plot``.
 
@@ -361,10 +349,6 @@ class TestMeshStyleHillshade:
             "a falsy hillshade must not build a DataStyle"
         )
 
-    @pytest.mark.skipif(
-        not _mesh_supports_apply_style,
-        reason="cleopatra < 0.25 has no MeshGlyph.apply_style()",
-    )
     def test_returned_mesh_glyph_supports_apply_style(self):
         """The glyph from ``MeshDataset.plot`` can be restyled in place (0.25).
 

@@ -1902,7 +1902,8 @@ class _MeshSelection(_MeshEngine):
             data = np.asarray(var.data)
             if isinstance(index, (int, np.integer)):
                 picked = np.take(data, int(index), axis=axis)
-                moved = var.with_data(picked)
+                # The mask has no layers, so it stays as it is.
+                moved = var.with_data(picked, active=var.active)
                 moved.dimensions = tuple(
                     dim
                     for position, dim in enumerate(var.dimensions)
@@ -1914,7 +1915,9 @@ class _MeshSelection(_MeshEngine):
                     if isinstance(index, slice)
                     else np.asarray(index, dtype=np.intp)
                 )
-                moved = var.with_data(np.take(data, positions, axis=axis))
+                moved = var.with_data(
+                    np.take(data, positions, axis=axis), active=var.active
+                )
             new_vars[name] = moved
         if not layered:
             raise ValueError(

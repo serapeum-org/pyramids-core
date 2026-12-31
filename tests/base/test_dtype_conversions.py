@@ -215,6 +215,7 @@ class TestImportCleopatra:
 class TestRequireCleopatra:
     """Tests for the D-5 ``require_cleopatra`` consolidation helper."""
 
+    @pytest.mark.plot
     def test_default_message_returns_none_when_installed(self):
         """``require_cleopatra()`` returns nothing when cleopatra is available.
 
@@ -225,7 +226,6 @@ class TestRequireCleopatra:
             env) the call returns `None` silently. Auto-skips when the
             `[viz]` extra is not installed (bare-wheel CI job, etc.).
         """
-        pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
         from pyramids.base._optional_deps import (
             require_cleopatra,
         )
@@ -235,6 +235,7 @@ class TestRequireCleopatra:
             f"require_cleopatra must return None on success; got {result!r}"
         )
 
+    @pytest.mark.plot
     def test_custom_message_returns_none_when_installed(self):
         """An explicit ``msg`` does not change the success path.
 
@@ -245,7 +246,6 @@ class TestRequireCleopatra:
             argument. Auto-skips when the `[viz]` extra is not
             installed.
         """
-        pytest.importorskip("cleopatra", reason="cleopatra not installed (viz extra)")
         from pyramids.base._optional_deps import (
             require_cleopatra,
         )

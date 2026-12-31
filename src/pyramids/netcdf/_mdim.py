@@ -166,6 +166,53 @@ def open_mdarray(rg: gdal.Group, name: str) -> gdal.MDArray | None:
         return None
 
 
+def home_of(group: gdal.Group, name: str) -> tuple[gdal.Group, str]:
+    """The group that a variable belongs in and its name there, with the groups made on the way.
+
+    The counterpart of :func:`open_mdarray` for a variable that is about to be created: netCDF
+    allows no `/` in a name, so `sensor/w` is the variable `w` in the group `sensor`.
+
+    Args:
+        group: The writable group that the name is relative to.
+        name: The name of the variable, with the path of its group.
+
+    Returns:
+        tuple[gdal.Group, str]: The group, and the last part of the name.
+
+    Examples:
+        - The groups of the path are there afterwards, and one that exists is used:
+
+          ```python
+          >>> from osgeo import gdal
+          >>> from pyramids.netcdf._mdim import home_of
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> root = store.GetRootGroup()
+          >>> home, leaf = home_of(root, "sensor/deep/w")
+          >>> home.GetFullName(), leaf
+          ('/sensor/deep', 'w')
+          >>> home_of(root, "sensor/v")[0].GetGroupNames()
+          ['deep']
+
+          ```
+        - A name without a path stays where it is:
+
+          ```python
+          >>> from osgeo import gdal
+          >>> from pyramids.netcdf._mdim import home_of
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> home, leaf = home_of(store.GetRootGroup(), "v")
+          >>> home.GetFullName(), leaf
+          ('/', 'v')
+
+          ```
+    """
+    path, _, leaf = name.rpartition("/")
+    for step in filter(None, path.split("/")):
+        known = step in (group.GetGroupNames() or [])
+        group = group.OpenGroup(step) if known else group.CreateGroup(step)
+    return group, leaf
+
+
 def no_data_value_of(md_arr: gdal.MDArray) -> float | int | None:
     """The array's declared fill value, at the precision its type holds.
 
