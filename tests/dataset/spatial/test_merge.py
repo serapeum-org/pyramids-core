@@ -4478,6 +4478,20 @@ class TestSourcesThatDoNotFit:
         assert repr(left_out) in message and reason in message
         assert not out.exists()
 
+    def test_no_cell_is_read_before(self, tmp_path, monkeypatch):
+        """The headers settle it. The search for a no-data value reads the whole mosaic."""
+        tiles = [
+            write_raster(tmp_path / name, np.ones((4, 4), kind), (left, 4))
+            for name, left, kind in (
+                ("a.tif", 0, "int16"),
+                ("b.tif", 8, "int16"),
+                ("c.tif", 16, "float32"),
+            )
+        ]
+        monkeypatch.setattr(merge_mod, "_settled_no_data", None)
+        with pytest.raises(RuntimeError, match="leaves out 1 of 3"):
+            merge_rasters(tiles, str(tmp_path / "out.tif"))
+
     @pytest.mark.filterwarnings("ignore:.*does not support heterogeneous")
     def test_a_credential_is_not_shown(self, tmp_path, monkeypatch):
         """The path of a source can be a signed URL."""

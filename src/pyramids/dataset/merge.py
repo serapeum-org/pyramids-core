@@ -2444,6 +2444,8 @@ def merge_rasters(
         # therefore wins.
         step = -1 if method == "first" else 1
         ordered, ordered_paths = sources[::step], src_paths[::step]
+        if method not in _REDUCE_METHODS:
+            _refuse_misfits(ordered, ordered_paths)
         no_data = _settled_no_data(
             method, ordered, opened, src_paths, requested, init, n, bbox, bbox_crs
         )
@@ -2484,10 +2486,9 @@ def _write_z_order(
             output back on the map; `None` when they are in map coordinates.
 
     Raises:
-        RuntimeError: GDAL failed to build or write the mosaic, or left a source out of it.
+        RuntimeError: GDAL failed to build or write the mosaic.
         ValueError: `bbox` selects nothing of the mosaic.
     """
-    _refuse_misfits(ordered, src_paths)
     vrt_opts = gdal.BuildVRTOptions(
         srcNodata=no_data.ignored,
         VRTNodata=no_data.fill,
