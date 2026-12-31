@@ -355,9 +355,9 @@ class _Variables(_Engine["NetCDFBase"]):
                 this container unchanged with nothing said.
 
         Warns:
-            UserWarning: A variable's time dimension holds other dates than this container's
-                dimension of that name, so it was copied onto one of its own, which the
-                message names.
+            UserWarning: A variable's dimension holds other labels or dates than this
+                container's dimension of that name, so it was copied onto one of its own,
+                which the message names.
         """
         self._copy_variables(dataset, variable_name, copy=copy)
 

@@ -6,6 +6,9 @@ was well in memory, and the result could not be saved.
 
 from __future__ import annotations
 
+import shutil
+import warnings
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -216,6 +219,88 @@ def test_single_values_are_kept_in_every_group(name, streamed, either, tmp_path)
     assert root.OpenMDArrayFromFullname("/sensor/offset").ReadAsArray() == 2.5
     assert root.OpenMDArrayFromFullname("/station/height").ReadAsArray() == 7
     assert root.OpenMDArrayFromFullname("/setup/first/gain").ReadAsArray() == 8
+
+
+def _two_instruments(path: Path, depths: dict, *, text: bool = False) -> Path:
+    """A grid, and in each group a series on a `depth` of its own."""
+    dataset = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    kind = gdal.ExtendedDataType.CreateString() if text else number
+    for name, values in depths.items():
+        group = root.CreateGroup(name)
+        depth = group.CreateDimension("depth", None, None, len(values))
+        axis = group.CreateMDArray("depth", [depth], kind)
+        axis.SetUnit("m")
+        axis.Write(values if text else np.array(values, float))
+        series = group.CreateMDArray("salt", [depth], number)
+        series.Write(np.arange(len(values)) + 10.0)
+    return path
+
+
+def _depths(path: Path) -> dict[str, tuple]:
+    """The labels that the series of each group lies on, and their unit."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axes = {
+        name: root.OpenGroup(name).OpenMDArray("salt").GetDimensions()[0]
+        for name in ("a", "b")
+    }
+    labels = {name: axis.GetIndexingVariable() for name, axis in axes.items()}
+    return {
+        name: (list(one.Read() if one.GetDataType().GetClass() else one.ReadAsArray()),)
+        + (one.GetUnit(),)
+        for name, one in labels.items()
+    }
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize(
+    "a, b, text",
+    [
+        ([1.0, 2.0], [8.0, 9.0], False),
+        ([1.0, 2.0], [2.0, 1.0], False),
+        ([1.0, 2.0], [8.0, 9.0, 10.0], False),
+        (["near", "far"], ["low", "high"], True),
+    ],
+    ids=["other labels", "another order", "another length", "text"],
+)
+def test_a_series_keeps_the_labels_of_its_group(
+    a, b, text, name, streamed, grouped, tmp_path
+):
+    """The two were on one axis, so one series had the labels of the other (#2153)."""
+    _two_instruments(grouped, {"a": a, "b": b}, text=text)
+    with (
+        pytest.warns(UserWarning, match="depth_") if len(a) == len(b) else nullcontext()
+    ):
+        path = _written(name, streamed, grouped, tmp_path)
+    assert _depths(path) == {"a": (a, "m"), "b": (b, "m")}
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+def test_equal_labels_share_one_axis(name, streamed, grouped, tmp_path):
+    """There is nothing to tell apart, and nothing to say."""
+    _two_instruments(grouped, {"a": [1.0, 2.0], "b": [1.0, 2.0]})
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*depth")
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert [one for one in root.GetMDArrayNames() if "depth" in one] == ["depth"]
+    assert _depths(path) == {"a": ([1.0, 2.0], "m"), "b": ([1.0, 2.0], "m")}
+
+
+def test_so_does_one_that_is_added_from_another_store(grouped, tmp_path):
+    """`variables.add` copies in the same way."""
+    other = tmp_path / "other.nc"
+    shutil.copy(grouped, other)
+    _two_instruments(grouped, {"a": [1.0, 2.0]})
+    _two_instruments(other, {"b": [8.0, 9.0]})
+    store = NetCDF.read_file(grouped).copy()
+    store.variables.add(NetCDF.read_file(grouped), "a/salt")
+    with pytest.warns(UserWarning, match="depth_2"):
+        store.variables.add(NetCDF.read_file(other), "b/salt")
+    root = store._raster.GetRootGroup()
+    axis = root.OpenMDArray("salt-new").GetDimensions()[0]
+    assert axis.GetIndexingVariable().ReadAsArray().tolist() == [8.0, 9.0]
 
 
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):

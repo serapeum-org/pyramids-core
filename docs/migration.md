@@ -1526,6 +1526,11 @@ store.rolling("valid_time", 2).variable_names         # ['t2m']
 store.rolling("valid_time", 2).get_variable("expver")  # as before
 ```
 
+**Two axes of one name are only joined when they have the same labels.** With `depth = [1, 2]` in the group `a` and
+`depth = [8, 9]` in `b`, a result had both series on `[1, 2]`, for only dates were compared
+([#2153](https://github.com/serapeum-org/pyramids-core/issues/2153)). The second one is now on a `depth_2` of its own,
+and a warning says so. The same goes for `variables.add`.
+
 **The result of an operation on a store with groups keeps the groups.** `crop`, `to_crs`, `resample`, `isel`, `reduce`
 and the others gave a result whose variable was called `sensor/w` but lay at the root, so it could neither be read by
 that name nor be saved ([#2140](https://github.com/serapeum-org/pyramids-core/issues/2140)). Both work now. One name

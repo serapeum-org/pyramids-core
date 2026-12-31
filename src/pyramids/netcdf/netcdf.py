@@ -15126,9 +15126,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         name, type, direction, and size. This lets `_add_md_array_to_group`
         copy a variable into a *different* container's group.
 
-        A **time** dimension is reused only when it also holds the source's dates; otherwise the
-        source's stamps and units get a dimension of their own, with a warning naming it. A name
-        and a length in common gave the copied variable the destination's dates (#2030).
+        A dimension with labels is reused only when it also holds those of the source, and a
+        **time** dimension when it reads them as the same dates; otherwise the source's labels get
+        a dimension of their own, with a warning naming it. A name and a length in common gave the
+        copied variable the destination's dates (#2030), or its depths (#2153).
 
         `follow` names the destination dimension to use for a source dimension, by the source's
         full name, whatever dates it holds: see :meth:`_dimensions_followed`. A name that is not
@@ -15144,6 +15145,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if target is None:
                 match = existing.get(dim.GetName())
                 chosen = NetCDFBase._time_axis_for(dst_group, dim, match)
+            if target is None and chosen is None:
+                chosen = NetCDFBase._labelled_axis_for(dst_group, dim)
             if chosen is None:
                 chosen = NetCDFBase._same_size_dimension(dst_group, existing, dim)
             existing[chosen.GetName()] = chosen
@@ -15236,8 +15239,62 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return result
 
     @staticmethod
+    def _labelled_axis_for(
+        dst_group: gdal.Group, source: gdal.Dimension
+    ) -> gdal.Dimension | None:
+        """The destination's dimension with the labels of `source`, created when there is none.
+
+        It is for an axis that is no time, as :meth:`_time_axis_for` is for one.
+
+        Args:
+            dst_group: The group being copied into.
+            source: The dimension of the array being copied.
+
+        Returns:
+            gdal.Dimension | None: `None`, leaving the choice to the name and the length, when
+            `source` has no labels or is an axis of the map, which a result makes itself.
+
+        Warns:
+            UserWarning: The name stands for other labels, or for a variable, so the axis got a
+                name of its own, which the message gives.
+        """
+        name = source.GetName()
+        labels = source.GetIndexingVariable()
+        result = None
+        # GDAL may call another array the coordinate of a dimension that has none.
+        if (
+            labels is not None
+            and labels.GetName() == name
+            and name.lower() not in AXIS_NAMES
+        ):
+            existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
+            values = np.asarray(NetCDFBase._read_band_dim_values(source))
+            result = NetCDFBase._dimension_holding(existing, name, values, None)
+            if result is None:
+                # The labels need an array of that name as well. A single value gives way.
+                arrays = set(dst_group.GetMDArrayNames() or [])
+                arrays -= set(_scalar_names(dst_group))
+                taken = {**existing, **dict.fromkeys(arrays)}
+                free = (
+                    NetCDFBase._unused_dimension_name(taken, name, len(values))
+                    if name in taken
+                    else name
+                )
+                result = NetCDFBase._copied_axis(dst_group, source, labels, free)
+            if result.GetName() != name:
+                warnings.warn(
+                    f"the store has other values under the name {name!r}, so this axis was "
+                    f"written as {result.GetName()!r}. Select on the result under that name.",
+                    stacklevel=_caller_stacklevel(),
+                )
+        return result
+
+    @staticmethod
     def _copied_axis(
-        dst_group: gdal.Group, source: gdal.Dimension, stamps: gdal.MDArray
+        dst_group: gdal.Group,
+        source: gdal.Dimension,
+        stamps: gdal.MDArray,
+        name: str | None = None,
     ) -> gdal.Dimension:
         """`source` made again in `dst_group` with its coordinate, values and attributes.
 
@@ -15248,11 +15305,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dst_group: The group being copied into, which has no dimension of that name.
             source: The dimension to copy.
             stamps: Its indexing variable.
+            name: What to call it. `None` (default) keeps the name.
 
         Returns:
             gdal.Dimension: The new dimension.
         """
-        name = source.GetName()
+        name = source.GetName() if name is None else name
         _make_room(dst_group, name)
         created = dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), source.GetSize()
