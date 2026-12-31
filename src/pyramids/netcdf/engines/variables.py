@@ -418,21 +418,12 @@ class _Variables(_Engine["NetCDFBase"]):
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
-            if (
-                keep_groups
-                and "/" in var
-                and not _is_dimension_coordinate(var_rg, var, md_arr)
-            ):
-                # A coordinate goes where its dimension is, which is the root of a result.
-                target_name = var
-            else:
-                _make_room(dst_rg, var.rpartition("/")[2])
-                # If the variable name already exists in the destination dataset,
-                # use a suffixed name to avoid overwriting the original.
-                existing = dst_rg.GetMDArrayNames() or []
-                target_name = _free_target_name(var, existing)
+            is_a_coordinate = _is_dimension_coordinate(var_rg, var, md_arr)
+            # A coordinate goes where its dimension is, which is the root of a result.
+            in_its_group = keep_groups and not is_a_coordinate
+            target_name = _name_of_the_copy(dst_rg, var, in_its_group)
             nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow)
-            if not _is_dimension_coordinate(var_rg, var, md_arr):
+            if not is_a_coordinate:
                 copied.append((md_arr, target_name))
         for md_arr, target_name in copied:
             # An operation that carries what is beside its grids has made the axes itself.
@@ -652,6 +643,26 @@ def _refuse_group_qualified(name: str, method: str, extra_args: str = "") -> Non
             f"group. Open the group first: "
             f"nc.get_group({group!r}).{method}({leaf!r}{extra_args})."
         )
+
+
+def _name_of_the_copy(group: gdal.Group, name: str, in_its_group: bool) -> str:
+    """The name that a variable gets in another store, and room for it there.
+
+    Args:
+        group: The group that it is copied into.
+        name: Its name, with the group that it is in.
+        in_its_group: Whether it goes into a group of that name again.
+
+    Returns:
+        str: `name` for a variable that stays in its group. Otherwise the last part of it, with a
+        suffix when that is taken, so that nothing is overwritten.
+    """
+    if in_its_group and "/" in name:
+        target = name
+    else:
+        _make_room(group, name.rpartition("/")[2])
+        target = _free_target_name(name, group.GetMDArrayNames() or [])
+    return target
 
 
 def _names_to_copy(dataset: Any, variable_name: str | None) -> list[str]:
