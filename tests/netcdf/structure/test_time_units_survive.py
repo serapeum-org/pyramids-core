@@ -11,6 +11,7 @@ from osgeo import gdal
 from scipy.io import netcdf_file
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF, NetCDFBase
+from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.utils import decode_cf_time, same_time_axis
 
 pytestmark = pytest.mark.core
@@ -55,7 +56,8 @@ def _read_dates(container: NetCDF, name: str) -> list[str]:
 
 def _stored_dates(container: NetCDF, name: str) -> list[str]:
     """The dates of array `name` as the store itself declares them."""
-    time = container._raster.GetRootGroup().OpenMDArray(name).GetDimensions()[0]
+    array = open_mdarray(container._raster.GetRootGroup(), name)
+    time = array.GetDimensions()[0]
     indexing = time.GetIndexingVariable()
     attrs = {a.GetName(): a.ReadAsString() for a in indexing.GetAttributes()}
     units = attrs.get("units") or indexing.GetUnit()
@@ -273,7 +275,7 @@ def test_an_auxiliary_on_an_axis_of_its_own_keeps_its_dates(operation, tmp_path)
     stamps = [240.0, 241.0, 242.0, 243.0]
     source = NetCDF.read_file(_with_a_grouped_flag(tmp_path / "flag.nc", stamps))
     result = WHOLE_FILE[operation](source)
-    assert _stored_dates(result, "flag") == _dates(stamps, HOURS)
+    assert _stored_dates(result, "z/flag") == _dates(stamps, HOURS)
 
 
 def test_a_flag_on_its_own_axis_is_not_streamed(tmp_path):
@@ -404,8 +406,8 @@ def test_two_flags_without_a_gridded_time_keep_their_dates(operation, tmp_path):
     result.to_file(tmp_path / "out.nc")
     saved = NetCDF.read_file(tmp_path / "out.nc")
     for container in (result, saved):
-        assert _stored_dates(container, "flag_u") == _dates([0.0, 1.0, 2.0], DAYS)
-        assert _stored_dates(container, "flag_v") == _dates([240, 241, 242], HOURS)
+        assert _stored_dates(container, "u/flag_u") == _dates([0.0, 1.0, 2.0], DAYS)
+        assert _stored_dates(container, "v/flag_v") == _dates([240, 241, 242], HOURS)
 
 
 def test_adding_to_a_container_without_a_time_brings_the_dates():

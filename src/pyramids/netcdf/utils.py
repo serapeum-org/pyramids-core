@@ -181,6 +181,37 @@ def _scalar_names(group: gdal.Group) -> list[str]:
 _AXIS_REMARK = re.compile(r"is not a (Time or Vertical|Time|Vertical) dimension")
 
 
+def _has_scalars(group: gdal.Group) -> bool:
+    """Whether a group, or one below it, has a variable without a dimension.
+
+    Args:
+        group: A GDAL multidimensional group object.
+
+    Returns:
+        bool: As `_scalar_names` finds them, so a grid mapping variable does not count.
+
+    Examples:
+        - One in a group below is found from the root:
+
+          ```python
+          >>> from osgeo import gdal
+          >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("store")
+          >>> root = store.GetRootGroup()
+          >>> sensor = root.CreateGroup("sensor")
+          >>> _has_scalars(root)
+          False
+          >>> number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+          >>> offset = sensor.CreateMDArray("offset", [], number)
+          >>> _has_scalars(root)
+          True
+
+          ```
+    """
+    return bool(_scalar_names(group)) or any(
+        _has_scalars(group.OpenGroup(name)) for name in group.GetGroupNames() or []
+    )
+
+
 @contextmanager
 def _without_the_axis_remark() -> Iterator[None]:
     """Drop GDAL's remark on a band dimension that is no time or height; pass on all others.

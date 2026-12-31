@@ -29,6 +29,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf._mdim import open_mdarray
 
 pytestmark = pytest.mark.core
 
@@ -76,7 +77,7 @@ def _write_colliding_axis_store(path: Path, *, root_axis: bool) -> None:
 
 def _result_array(result: NetCDFBase, name: str) -> list[float]:
     """Read one array of a fan-out result as a flat list."""
-    return list(np.asarray(result._working_group().OpenMDArray(name).ReadAsArray()))
+    return list(np.asarray(open_mdarray(result._working_group(), name).ReadAsArray()))
 
 
 class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
@@ -116,7 +117,7 @@ class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
 
         result = dataset.resample(cell_size=2.0)
 
-        assert _result_array(result, "aux") == GROUP_AUX, (
+        assert _result_array(result, "g/aux") == GROUP_AUX, (
             "the auxiliary itself was not carried"
         )
         assert _result_array(result, "n") == GROUP_N, (

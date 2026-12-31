@@ -46,15 +46,16 @@ from pyramids.netcdf._axis import (
 )
 from pyramids.netcdf._mdim import (
     attach_srs,
+    home_of,
     open_mdarray,
     strip_netcdf_subdataset_prefix,
     unordered_coordinates,
     warn_of_unordered,
 )
 from pyramids.netcdf.cf import (
+    _apply_md_array_attrs,
     build_coordinate_attrs,
     srs_from_wkt,
-    write_attributes_to_md_array,
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
@@ -1593,6 +1594,9 @@ def from_xarray(
     writer's own `seconds since 1970-01-01` epoch. The same applies to a data
     variable and to an auxiliary array such as a CF bounds variable.
 
+    What has no dimension is written as well: a mean, the member of an ensemble, or
+    the `time` that `isel(time=0)` leaves.
+
     Requires the optional `xarray` package. Install with one of:
 
     - PyPI: `pip install xarray`
@@ -1619,6 +1623,8 @@ def from_xarray(
     Warns:
         UserWarning: The labels of a dimension neither rise nor fall all the way, which CF
             requires. Only with a `path`, where they are written as they are.
+        UserWarning: A coordinate without a dimension cannot be written, such as a flag. It is
+            left out, and the rest is written.
 
     See Also:
         Interop.to_xarray: The inverse, which puts the CF `units` this reads into
@@ -1976,27 +1982,6 @@ def _encode_temporal_array(
     return encoded, cf_attrs
 
 
-def _apply_md_array_attrs(md_arr: gdal.MDArray, attrs: dict[str, Any]) -> None:
-    """Write MDArray attributes, routing the CF `units` through `SetUnit`.
-
-    GDAL's netCDF writer moves the CF `units` attribute onto the MDArray's own
-    unit slot; if we also write it as a regular attribute it is dropped on the
-    next `CreateCopy`. Split it out so the round trip is lossless.
-
-    Args:
-        md_arr: The target multidimensional array.
-        attrs: Attributes to attach; a `units` key is applied via `SetUnit`.
-    """
-    if not attrs:
-        return
-    remaining = dict(attrs)
-    unit = remaining.pop("units", None)
-    if unit is not None:
-        md_arr.SetUnit(str(unit))
-    if remaining:
-        write_attributes_to_md_array(md_arr, remaining)
-
-
 def _write_md_array_streamed(md_arr: gdal.MDArray, arr: Any) -> None:
     """Write ``arr`` into ``md_arr``, streaming a dask array one block at a time.
 
@@ -2009,7 +1994,9 @@ def _write_md_array_streamed(md_arr: gdal.MDArray, arr: Any) -> None:
         arr: A dask array (streamed block by block) or a NumPy array (written whole).
     """
     if not (hasattr(arr, "dask") and hasattr(arr, "blocks")):
-        md_arr.Write(np.ascontiguousarray(np.asarray(arr)))
+        whole = np.asarray(arr)
+        # `ascontiguousarray` gives a single value a dimension, which its array does not have.
+        md_arr.Write(np.ascontiguousarray(whole).reshape(whole.shape))
         return
     for block_id in np.ndindex(*arr.numblocks):
         block = np.ascontiguousarray(np.asarray(arr.blocks[block_id]))
@@ -2084,6 +2071,7 @@ def _write_data_var(
             f"variable {var_name!r} has shape {shape} but its "
             f"dimensions {tuple(var_dims)} imply {expected}"
         )
+    home, leaf = home_of(root, var_name)
     if np.dtype(write_dtype).kind in ("U", "S", "O"):
         # `numpy_to_gdal_dtype` has no numeric code for a character column, and
         # `ReadAsArray` / `Write` cannot carry one through SWIG. GDAL's string
@@ -2092,11 +2080,12 @@ def _write_data_var(
         # container op (#565). Without it a CF label array is unwritable, so an
         # export carrying one either raised or lost it.
         ext = gdal.ExtendedDataType.CreateString()
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
-        md_arr.Write(np.asarray(values).astype(str).tolist())
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
+        # GDAL takes a list, for a single text as well.
+        md_arr.Write(np.atleast_1d(np.asarray(values).astype(str)).tolist())
     else:
         ext = gdal.ExtendedDataType.Create(numpy_to_gdal_dtype(np.dtype(write_dtype)))
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
         _write_md_array_streamed(md_arr, values)
     merged = dict(var_attrs)
     merged.update(cf_attrs)
@@ -2313,6 +2302,42 @@ def _apply_grid_mapping(
         attach_srs(md_arr, srs)
 
 
+def _write_aux_vars(
+    root: gdal.Group,
+    gdal_dims: dict[str, gdal.Dimension],
+    dims: dict[str, int],
+    aux_vars: Mapping[str, _VarSpec],
+) -> None:
+    """Write the arrays that go beside the data, as `_build_multidim` takes them.
+
+    Args:
+        root: The group to write to.
+        gdal_dims: Its dimensions, by name.
+        dims: Their lengths, by name.
+        aux_vars: The arrays, in the shape of `_build_multidim`'s `aux_vars`.
+
+    Warns:
+        UserWarning: One without a dimension cannot be written. It is left out.
+
+    Raises:
+        ValueError: One with a dimension cannot be written.
+    """
+    for name, spec in aux_vars.items():
+        var_dims, values, attrs, encoding = _var_entry(spec)
+        try:
+            _write_data_var(
+                root, gdal_dims, dims, name, var_dims, values, attrs, encoding
+            )
+        except (RuntimeError, TypeError, ValueError) as exc:
+            if var_dims:
+                raise
+            # A single value beside the data, such as a flag: no reason to refuse the data.
+            warnings.warn(
+                f"the coordinate {name!r} is left out, for it cannot be written: {exc}",
+                stacklevel=_caller_stacklevel(),
+            )
+
+
 def _build_multidim(
     dims: dict[str, int],
     coords: Mapping[str, _CoordSpec],
@@ -2411,18 +2436,7 @@ def _build_multidim(
             var_encoding,
         )
 
-    for var_name, var_spec in (aux_vars or {}).items():
-        var_dims, var_values, var_attrs, var_encoding = _var_entry(var_spec)
-        _write_data_var(
-            root,
-            gdal_dims,
-            dims,
-            var_name,
-            var_dims,
-            var_values,
-            var_attrs,
-            var_encoding,
-        )
+    _write_aux_vars(root, gdal_dims, dims, aux_vars or {})
 
     if srs is not None:
         _apply_grid_mapping(srs, data_arrays)
@@ -2494,8 +2508,8 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
     A coordinate that is not also a dimension is passed on as an auxiliary array
     rather than dropped: xarray keeps CF bounds and 2-D curvilinear coordinate
     fields in `coords`, and for a ROMS-style store that pair is the only
-    georeferencing the file has. A rank-0 (scalar) coordinate is the exception
-    and is still skipped -- GDAL's multidim writer cannot take one.
+    georeferencing the file has. So is one without a dimension, unless it holds
+    the CRS, for which GDAL writes a variable of its own.
 
     Args:
         dataset: The source `xarray.Dataset`.
@@ -2525,9 +2539,8 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
     # among `data_vars`. Left out of both it was written nowhere, so
     # `to_xarray()` -> `from_xarray()` silently dropped exactly the arrays the
     # export's CF promotion had just moved into `coords` (round-4 M1).
-    # A rank-0 coordinate stays out: GDAL's numpy write path refuses a 0-d
-    # array ("Illegal numpy array rank 1"), and pyramids' own enumeration drops
-    # 0-dimensional MDArrays anyway, so no `to_xarray` export can carry one in.
+    # One without a dimension is among them, such as the member of an ensemble, or the `time` that
+    # `isel(time=0)` leaves (#2139).
     aux_vars = {
         name: (
             tuple(coord.dims),
@@ -2536,7 +2549,7 @@ def _build_multidim_from_xarray(dataset: Any) -> gdal.Dataset:
             dict(coord.encoding),
         )
         for name, coord in dataset.coords.items()
-        if name not in dims and coord.ndim > 0
+        if name not in dims and not (name in skip and coord.ndim == 0)
     }
     data_vars = {
         # `var.data` hands the underlying array through WITHOUT computing it, so a
@@ -2756,7 +2769,8 @@ def _build_streaming_multidim(
                 f"{unknown} not in dims {sorted(gdal_dims)}"
             )
         ext = gdal.ExtendedDataType.Create(numpy_to_gdal_dtype(np.dtype(var_dtype)))
-        md_arr = root.CreateMDArray(var_name, [gdal_dims[d] for d in var_dims], ext)
+        home, leaf = home_of(root, var_name)
+        md_arr = home.CreateMDArray(leaf, [gdal_dims[d] for d in var_dims], ext)
         # Declare a real CF `_FillValue` *before* the caller streams any slab: netCDF rejects a
         # fill value once data exists, so this must happen at creation. GDAL surfaces it as the
         # `_FillValue` attribute, which CF readers (Panoply, xarray, QGIS) mask missing data on —

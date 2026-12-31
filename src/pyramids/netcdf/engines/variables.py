@@ -58,6 +58,7 @@ from pyramids.netcdf._axis import (
 )
 from pyramids.netcdf._mdim import (
     attach_srs,
+    home_of,
     is_ordered,
     one_name_for_two,
     open_mdarray,
@@ -72,6 +73,7 @@ from pyramids.netcdf.array_options import (
 )
 from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
+    _apply_md_array_attrs,
     build_coordinate_attrs,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
@@ -136,7 +138,9 @@ class _Variables(_Engine["NetCDFBase"]):
 
         Args:
             variable_name: Name for the variable in this container. If a
-                variable with this name already exists it is replaced.
+                variable with this name already exists it is replaced. With
+                a path, such as `sensor/w`, it is the variable `w` in the
+                group `sensor`, which is made when there is none.
             dataset: A classic raster dataset, typically the result of a
                 GIS operation on a variable obtained via `get_variable()`.
             band_dim_name: Name of the dimension that maps to bands
@@ -222,15 +226,17 @@ class _Variables(_Engine["NetCDFBase"]):
             **_source_time_attrs(dataset, band_dim_values),
             **(dim_attrs or {}),
         } or None
+        given = attrs
         band_dim_name, band_dim_values, attrs, band = _resolve_band_metadata(
             dataset, band_dim_name, band_dim_values, attrs
         )
 
         # Delete existing variable if present. Existence is a question about
         # the store, so an aux array under this name counts as a collision.
+        home, leaf = home_of(rg, variable_name)
         if variable_name in nc._readable_variable_names():
-            rg.DeleteMDArray(variable_name)
-        _make_room(rg, variable_name)
+            home.DeleteMDArray(leaf)
+        _make_room(home, leaf)
 
         # Read data from the classic dataset. `unpack=False`: this writes the raster
         # back into the store, and the packing is carried onto the MDArray below, so
@@ -309,8 +315,7 @@ class _Variables(_Engine["NetCDFBase"]):
                 pass  # nosec B110
 
         # Set variable attributes (RT-7)
-        if attrs:
-            write_attributes_to_md_array(md_arr, attrs)
+        _write_variable_attrs(nc, dataset, attrs, md_arr, carried=given is None)
 
         nc._invalidate_caches()
 
@@ -363,6 +368,7 @@ class _Variables(_Engine["NetCDFBase"]):
         *,
         copy: bool,
         follow: Mapping[str, str] | None = None,
+        keep_groups: bool = False,
     ):
         """What :meth:`add_variable` does, and what carrying an auxiliary through an operation does.
 
@@ -372,6 +378,8 @@ class _Variables(_Engine["NetCDFBase"]):
             copy: As :meth:`add_variable` takes it.
             follow: As `_resolve_dst_dimensions` takes it, for an auxiliary carried through an
                 operation that relabelled its axis (`convert_calendar`, `assign_coords`).
+            keep_groups: Whether a variable of a group goes into that group here, as in the
+                result of an operation, instead of to the root under the last part of its name.
         """
         nc = self._ds
         working_group = nc._working_group()
@@ -406,11 +414,19 @@ class _Variables(_Engine["NetCDFBase"]):
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
-            _make_room(dst_rg, var.rpartition("/")[2])
-            # If the variable name already exists in the destination dataset,
-            # use a suffixed name to avoid overwriting the original.
-            existing = dst_rg.GetMDArrayNames() or []
-            target_name = _free_target_name(var, existing)
+            if (
+                keep_groups
+                and "/" in var
+                and not _is_dimension_coordinate(var_rg, var, md_arr)
+            ):
+                # A coordinate goes where its dimension is, which is the root of a result.
+                target_name = var
+            else:
+                _make_room(dst_rg, var.rpartition("/")[2])
+                # If the variable name already exists in the destination dataset,
+                # use a suffixed name to avoid overwriting the original.
+                existing = dst_rg.GetMDArrayNames() or []
+                target_name = _free_target_name(var, existing)
             nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow)
 
         if not in_place:
@@ -733,6 +749,31 @@ def _free_target_name(source_name: str, existing: Sequence[str]) -> str:
         suffix += 1
         candidate = f"{leaf}-new" if suffix == 2 else f"{leaf}-new-{suffix - 1}"
     return candidate
+
+
+def _write_variable_attrs(
+    nc: NetCDFBase,
+    dataset: Any,
+    attrs: dict | None,
+    md_arr: gdal.MDArray,
+    *,
+    carried: bool,
+) -> None:
+    """Write the attributes of a variable that `set_variable` has made.
+
+    Args:
+        nc: The container of the array.
+        dataset: The raster that was written to it.
+        attrs: The attributes, or `None`.
+        md_arr: The array.
+        carried: Whether they are those of `dataset`, and not given by the caller. Then the ones
+            that name dimensions are changed to name those of the array.
+    """
+    if attrs and carried:
+        now = [one.GetName() for one in md_arr.GetDimensions()]
+        attrs = nc._attrs_on_axes(dataset, attrs, now)
+    if attrs:
+        _apply_md_array_attrs(md_arr, attrs)
 
 
 def _resolve_band_metadata(
@@ -1098,12 +1139,13 @@ def _build_variable_mdarray(
     """
     names, sizes, values_map = band["names"], band["sizes"], band["values_map"]
     arr = _restore_single_band_axis(arr, names)
+    home, leaf = home_of(rg, variable_name)
     if len(names) > 1 and arr.ndim == 3 and sizes:
         arr = unflatten_band_axes(arr, names, sizes)
         band_dims = _create_multi_band_dims(
             nc, rg, names, sizes, values_map, coord_dtype, dim_attrs
         )
-        md_arr = rg.CreateMDArray(variable_name, [*band_dims, dim_y, dim_x], data_dtype)
+        md_arr = home.CreateMDArray(leaf, [*band_dims, dim_y, dim_x], data_dtype)
     elif arr.ndim == 3:
         if band_dim_name is None:
             band_dim_name = "bands"
@@ -1123,9 +1165,9 @@ def _build_variable_mdarray(
                 band_dim_name in values_map and values_map[band_dim_name] is None
             ),
         )
-        md_arr = rg.CreateMDArray(variable_name, [dim_band, dim_y, dim_x], data_dtype)
+        md_arr = home.CreateMDArray(leaf, [dim_band, dim_y, dim_x], data_dtype)
     else:
-        md_arr = rg.CreateMDArray(variable_name, [dim_y, dim_x], data_dtype)
+        md_arr = home.CreateMDArray(leaf, [dim_y, dim_x], data_dtype)
     md_arr.Write(arr)
     return md_arr
 
@@ -2099,8 +2141,9 @@ def _create_netcdf_from_array(
         chunk_sizes = tuple(
             int(axis_chunks[0]) for axis_chunks in cast("Any", arr).chunks
         )
-    md_arr = rg.CreateMDArray(
-        variable_name,
+    home, leaf = home_of(rg, variable_name)
+    md_arr = home.CreateMDArray(
+        leaf,
         [*gdal_extra_dims, dim_y, dim_x],
         dtype,
         _build_create_options(

@@ -1,0 +1,287 @@
+"""The result of an operation has its variables in the groups where the source has them (#2140).
+
+It had a variable at its root whose name was `sensor/w`, and netCDF allows no `/` in a name. So all
+was well in memory, and the result could not be saved.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from osgeo import gdal
+
+from pyramids.base.crs import sr_from_epsg
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+
+pytestmark = pytest.mark.core
+
+NAMES = {"v", "sensor/w", "sensor/deep/w", "other/w"}
+
+
+def _store(path: Path, *, at_the_root: bool) -> Path:
+    """A `w` in each of three groups, one of them in another, and maybe a `v` at the root."""
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = []
+    for name, values, unit in (
+        ("time", [0, 1, 2], "days since 2001-01-01"),
+        ("lat", [4, 3, 2, 1], "degrees_north"),
+        ("lon", [1, 2, 3, 4, 5], "degrees_east"),
+    ):
+        axes.append(root.CreateDimension(name, None, None, len(values)))
+        axis = root.CreateMDArray(name, axes[-1:], number)
+        axis.SetUnit(unit)
+        axis.Write(np.array(values, float))
+    sensor = root.CreateGroup("sensor")
+    places = {
+        "v": root,
+        "sensor/w": sensor,
+        "sensor/deep/w": sensor.CreateGroup("deep"),
+        "other/w": root.CreateGroup("other"),
+    }
+    for step, (name, group) in enumerate(places.items()):
+        if group is root and not at_the_root:
+            continue
+        array = group.CreateMDArray(name.rpartition("/")[2], axes, number)
+        array.SetUnit("K")
+        array.SetSpatialRef(sr_from_epsg(4326))
+        array.Write(100.0 * step + np.arange(60.0).reshape(3, 4, 5))
+    sensor.CreateMDArray("offset", [], number).Write(np.array(2.5))
+    sensor.CreateMDArray("quality", axes[:1], number).Write(np.array([1.0, 2.0, 3.0]))
+    return path
+
+
+@pytest.fixture
+def grouped(tmp_path) -> Path:
+    """The store with a grid at the root as well."""
+    return _store(tmp_path / "source.nc", at_the_root=True)
+
+
+@pytest.fixture(params=[True, False], ids=["a grid at the root", "all in groups"])
+def either(request, tmp_path) -> Path:
+    """Both stores. In the second one only the groups use the `time` of the root."""
+    return _store(tmp_path / "source.nc", at_the_root=request.param)
+
+
+BOX = [1.5, 1.5, 4.5, 3.5]
+#: `(operation on a store or on a variable, whether it can write to a path itself)`
+OPERATIONS = {
+    "isel": (lambda one, **to: one.isel(time=[0, 2]), False),
+    "reduce": (lambda one, **to: one.reduce("time", "mean"), False),
+    "crop": (lambda one, **to: one.crop(bbox=BOX, **to), True),
+    "to_crs": (lambda one, **to: one.to_crs(3857, **to), True),
+    "resample": (lambda one, **to: one.resample(2.0, **to), True),
+}
+WAYS = [
+    pytest.param(name, streamed, id=f"{name}{' to a path' if streamed else ''}")
+    for name, (_, writes) in OPERATIONS.items()
+    for streamed in ([False, True] if writes else [False])
+]
+
+
+def _written(name: str, streamed: bool, source: Path, folder: Path) -> Path:
+    """The file of an operation on the store."""
+    path = folder / "result.nc"
+    operation = OPERATIONS[name][0]
+    if streamed:
+        operation(NetCDF.read_file(source), path=path).close()
+    else:
+        operation(NetCDF.read_file(source)).to_file(path)
+    return path
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+class TestAnOperationOnAStoreWithGroups:
+    """Each variable is where it was, with what the operation gives for it alone."""
+
+    def test_the_file_has_the_groups(self, name, streamed, grouped, tmp_path):
+        """GDAL finds them, and no name has a `/` in it."""
+        path = _written(name, streamed, grouped, tmp_path)
+        root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+        assert set(root.GetGroupNames()) == {"sensor", "other"}
+        sensor = root.OpenGroup("sensor")
+        assert "w" in sensor.GetMDArrayNames()
+        assert "w" in sensor.OpenGroup("deep").GetMDArrayNames()
+        assert not any("/" in one for one in root.GetMDArrayNames())
+
+    def test_the_values_are_those_of_each_variable(
+        self, name, streamed, grouped, tmp_path
+    ):
+        """Three groups have a `w`, and none gets the cells of another."""
+        path = _written(name, streamed, grouped, tmp_path)
+        source, saved = NetCDF.read_file(grouped), NetCDF.read_file(path)
+        assert NAMES <= set(saved.variable_names)
+        for variable in NAMES:
+            alone = OPERATIONS[name][0](source.get_variable(variable))
+            np.testing.assert_allclose(
+                saved.get_variable(variable).read_array().squeeze(),
+                alone.read_array().squeeze(),
+            )
+
+    def test_each_has_the_crs_and_the_unit(self, name, streamed, grouped, tmp_path):
+        """A variable in a group is placed and described as one at the root is."""
+        saved = NetCDF.read_file(_written(name, streamed, grouped, tmp_path))
+        places = {
+            (one.epsg, one.geotransform, one._variable_attrs.get("units"))
+            for one in map(saved.get_variable, NAMES)
+        }
+        assert len(places) == 1
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+def test_what_else_is_in_a_group_stays_there(name, streamed, grouped, tmp_path):
+    """The value without a dimension, and the series beside the grid where time is not changed."""
+    path = _written(name, streamed, grouped, tmp_path)
+    sensor = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    sensor = sensor.OpenGroup("sensor")
+    names = set(sensor.GetMDArrayNames(["SHOW_ZERO_DIM=YES"]))
+    assert sensor.OpenMDArray("offset").ReadAsArray() == 2.5
+    assert ("quality" in names) == (name not in ("isel", "reduce"))
+
+
+RELABELLED = {
+    "convert_calendar": lambda one, **to: one.convert_calendar("noleap"),
+    "assign_coords": lambda one, **to: one.assign_coords(time=[100.0, 101.0, 102.0]),
+    "cumsum": lambda one, **to: one.cumsum("time"),
+}
+KEEPS_TIME = [
+    *(way for way in WAYS if way.values[0] not in ("isel", "reduce")),
+    *(pytest.param(name, False, id=name) for name in RELABELLED),
+]
+
+
+@pytest.mark.parametrize("name, streamed", KEEPS_TIME)
+def test_a_series_shares_the_dates_of_the_grid_beside_it(
+    name, streamed, either, tmp_path
+):
+    """There is one `time`, with a unit, also where the operation gave it other labels."""
+    path = tmp_path / "result.nc"
+    operation = RELABELLED.get(name) or OPERATIONS[name][0]
+    if streamed:
+        operation(NetCDF.read_file(either), path=path).close()
+    else:
+        operation(NetCDF.read_file(either)).to_file(path)
+    dataset = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    root = dataset.GetRootGroup()
+    sensor = root.OpenGroup("sensor")
+    axes = {
+        sensor.OpenMDArray(one).GetDimensions()[0].GetFullName()
+        for one in ("w", "quality")
+    }
+    assert axes == {"/time"}
+    assert root.OpenMDArray("time").GetUnit().startswith("days since 2001-01-01")
+
+
+def test_a_selection_keeps_the_unit_of_the_dates(either, tmp_path):
+    """The groups use the `time` of the root, whether or not a grid of the root does."""
+    path = _written("isel", False, either, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert root.OpenMDArray("time").GetUnit() == "days since 2001-01-01"
+
+
+@pytest.mark.parametrize("name", ["crop", "to_crs", "resample"])
+def test_a_store_with_groups_is_written_in_slabs(name, either, tmp_path, monkeypatch):
+    """With `path=` it is not built in memory first, so the cases above do test that writer."""
+    written = []
+    stream = NetCDF._stream_apply_to_file
+
+    def recorded(self, *args):
+        written.append(stream(self, *args))
+        return written[-1]
+
+    monkeypatch.setattr(NetCDF, "_stream_apply_to_file", recorded)
+    _written(name, True, either, tmp_path)
+    assert len(written) == 1
+    assert written[0] is not None
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+def test_single_values_are_kept_in_every_group(name, streamed, either, tmp_path):
+    """Also in a group that has no grid, and in one that has nothing else."""
+    store = gdal.OpenEx(str(either), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    station = root.CreateGroup("station")
+    time = root.OpenMDArray("time").GetDimensions()
+    station.CreateMDArray("level", time, number).Write(np.array([1.0, 2.0, 3.0]))
+    station.CreateMDArray("height", [], number).Write(np.array(7.0))
+    alone = root.CreateGroup("setup").CreateGroup("first")
+    alone.CreateMDArray("gain", [], number).Write(np.array(8.0))
+    del store, root, station, time, alone
+    path = _written(name, streamed, either, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert root.OpenMDArrayFromFullname("/sensor/offset").ReadAsArray() == 2.5
+    assert root.OpenMDArrayFromFullname("/station/height").ReadAsArray() == 7
+    assert root.OpenMDArrayFromFullname("/setup/first/gain").ReadAsArray() == 8
+
+
+def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):
+    """And as in the source."""
+    result = NetCDF.read_file(grouped).reduce("time", "mean")
+    result.to_file(tmp_path / "result.nc")
+    saved = NetCDF.read_file(tmp_path / "result.nc")
+    assert set(result.variable_names) == set(saved.variable_names) == NAMES
+
+
+def test_a_variable_in_a_group_can_be_replaced(grouped, tmp_path):
+    """The one at the root and the ones in other groups are left alone."""
+    nc = NetCDF.read_file(grouped)
+    nc.variables.set("sensor/w", nc.get_variable("other/w"))
+    nc.variables.set("new/group/w", nc.get_variable("v"))
+    nc.to_file(tmp_path / "result.nc")
+    saved = NetCDF.read_file(tmp_path / "result.nc")
+    first = {
+        name: saved.get_variable(name).read_array().flat[0]
+        for name in saved.variable_names
+        if name.rpartition("/")[2] in "vw"
+    }
+    assert first == {
+        "v": 0,
+        "sensor/w": 300,
+        "sensor/deep/w": 200,
+        "other/w": 300,
+        "new/group/w": 0,
+    }
+
+
+def test_variables_with_times_and_levels_stay_in_their_groups(tmp_path):
+    """Each is taken apart into bands and put together again, the first one and a later one."""
+    values = np.arange(96.0).reshape(2, 3, 4, 4)
+    source = NetCDF.from_array(
+        values,
+        geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
+        variable_name="model/t",
+        dims=ExtraDimensions(dims=[("time", [0, 1]), ("level", [10, 20, 30])]),
+    )
+    source.variables.set("other/t", source.get_variable("model/t"))
+    source.crop(bbox=[1, 1, 3, 3]).to_file(tmp_path / "result.nc")
+    saved = NetCDF.read_file(tmp_path / "result.nc")
+    assert set(saved.variable_names) == {"model/t", "other/t"}
+    for variable in map(saved.get_variable, saved.variable_names):
+        assert list(variable._band_dim_names) == ["time", "level"]
+        cut = np.asarray(variable.read_array()).reshape(2, 3, 2, 2)
+        np.testing.assert_array_equal(cut, values[:, :, 1:3, 1:3])
+
+
+@pytest.mark.parametrize("direct", [True, False], ids=["to a path", "in memory"])
+def test_an_array_can_be_put_into_a_group(direct, tmp_path):
+    """`from_array` takes the path of a variable as its name."""
+    path = tmp_path / "array.nc"
+    place = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
+    made = NetCDF.from_array(
+        np.arange(4.0).reshape(2, 2),
+        geo_ref=place,
+        variable_name="a/b/c",
+        path=path if direct else None,
+    )
+    if direct:
+        made.close()
+    else:
+        made.to_file(path)
+    saved = NetCDF.read_file(path)
+    assert saved.variable_names == ["a/b/c"]
+    assert saved.get_variable("a/b/c").read_array().tolist() == [[0, 1], [2, 3]]
+    assert saved.get_variable("a/b/c").epsg == 4326

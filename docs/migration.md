@@ -1508,6 +1508,23 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**The result of an operation on a store with groups keeps the groups.** `crop`, `to_crs`, `resample`, `isel`, `reduce`
+and the others gave a result whose variable was called `sensor/w` but lay at the root, so it could neither be read by
+that name nor be saved ([#2140](https://github.com/serapeum-org/pyramids-core/issues/2140)). Both work now. One name
+changes: a series or another array beside the grids of a group, such as `sensor/quality`, was at the root of the result
+as `quality`. It is now in its group:
+
+```python
+# Before
+result.get_variable("quality")
+# After, as in the source
+result.get_variable("sensor/quality")
+```
+
+**`variables.set` writes `units` as the unit of the variable.** With `attrs={"units": "hPa"}`, a store in memory had it
+in `metadata.variables[name].attributes`. It is now in `metadata.variables[name].unit`, where a store read from a file
+has it ([#2144](https://github.com/serapeum-org/pyramids-core/issues/2144)).
+
 **A 2D mesh is read with the CRS its file declares by an EPSG code.** D-Flow FM writes the code of a projected CRS
 beside `grid_mapping_name = "Unknown projected"`, and not always a `crs_wkt` as well. `MeshDataset.read_file` and
 `read_all` returned such a mesh without a CRS. They now return it with the CRS
