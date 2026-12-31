@@ -12,18 +12,10 @@ import pandas as pd
 import pytest
 from pandas import DataFrame
 
-# GDAL reads these from the environment, so a developer's own keys would sign the requests of the tests,
-# and a failing comparison would print them. No test needs one: the live tests read public services.
-_CLOUD_VARIABLES = re.compile(
-    r"(AWS|AZURE_STORAGE|GS|OSS|SWIFT)_|(GOOGLE_APPLICATION_CREDENTIALS|AZURE_NO_SIGN_REQUEST)$"
-)
-for _name in [name for name in os.environ if _CLOUD_VARIABLES.match(name)]:
-    del os.environ[_name]
+from tests._environment import isolate_from_the_computer
 
-# The conda environments switch the network of PROJ on, and it then downloads datum grids while a test runs.
-# In a parallel run on Linux, the test that needed one got an infinite coordinate instead. Without the
-# network, PROJ uses the transformations that it ships.
-os.environ["PROJ_NETWORK"] = "OFF"
+# Before the imports below, because `pyramids` and GDAL read the environment when they are imported.
+isolate_from_the_computer()
 
 # pyramids.__init__ activates the vendored osgeo if present (sys.path
 # injection, GDAL_DATA / PROJ_DATA / GDAL_DRIVER_PATH env vars, Windows
@@ -376,14 +368,14 @@ def _unlink_best_effort(path: Path) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def clean_overview_around_session(era5_raster_path: str) -> Iterator[None]:
-    """Sweep the era5 external overview sidecar before and after the session so it rarely lingers.
+    """Remove the overview sidecar of the era5 fixture before and after the session.
 
-    Tests build a ``.ovr`` next to the committed era5 fixture. That sidecar is *generated*, never
-    committed, and it is gitignored. Both ends of this sweep are best-effort: on Windows a
-    ``gdal.Dataset`` can still hold the sidecar open when the sweep runs, and under ``xdist`` a
-    sibling worker can be holding it, so neither the pre-sweep nor the post-sweep can promise the
-    file is gone. What is promised is that a leftover is *visible* — ``_unlink_best_effort`` warns
-    — and that it cannot show up as an untracked file after an interrupted or partial run.
+    The tests that build overviews work on a copy, so no test should leave this file. The sweep is a safety
+    net for one that does. The sidecar is *generated*, never committed, and it is gitignored. Both ends of
+    this sweep are best-effort: on Windows a `gdal.Dataset` can still hold the sidecar open when the sweep
+    runs, and under `xdist` a sibling worker can be holding it, so neither the pre-sweep nor the post-sweep
+    can promise the file is gone. What is promised is that a leftover is *visible* (`_unlink_best_effort`
+    warns) and that it cannot show up as an untracked file after an interrupted or partial run.
     """
     ovr_path = Path(f"{era5_raster_path}.ovr")
     _unlink_best_effort(ovr_path)

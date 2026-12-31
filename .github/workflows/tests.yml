@@ -82,7 +82,7 @@ jobs:
         # Every test step of this workflow runs with `-n auto --dist loadfile`: one worker per core, and all
         # the tests of one file on the same worker. Many files share a fixture between their tests, and the
         # cells of a notebook share a kernel.
-        # The environments set PROJ_NETWORK=ON, and tests/conftest.py switches it off again: on Linux, a
+        # The environments set PROJ_NETWORK=ON, and tests/_environment.py switches it off again: on Linux, a
         # test that made PROJ download a datum grid got an infinite coordinate in a parallel run.
         # Direct pytest (not the `main` task) keeps `not vfs`/`not live` out of CI without editing the
         # pixi task (which would invalidate pixi.lock). pytest-cov combines the per-worker coverage.

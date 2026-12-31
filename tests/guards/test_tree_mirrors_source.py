@@ -40,6 +40,9 @@ _ALLOWED_ROOT_FILES = {
     "_marks.py",
     # Registered in tests/conftest.py, and looks after tests/data for the whole tree.
     "_sidecars.py",
+    # Used by tests/conftest.py and by docs/examples/conftest.py, which is outside this tree.
+    "_environment.py",
+    "_notebook_ports.py",
     "_skip_guard.py",
     "_helpers.py",
     "_driver_discovery_fixtures.py",
