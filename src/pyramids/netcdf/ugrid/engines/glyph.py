@@ -579,25 +579,25 @@ class _MeshGlyph(_MeshEngine):
 
         Args:
             variable_name: Variable to render (default: the only one).
-            cell_size: Pixel size in coordinate units. ``None`` (default) picks one that puts
+            cell_size: Pixel size in coordinate units. `None` (default) picks one that puts
                 roughly 512 pixels across the mesh's longer side — a readable thumbnail
                 without asking the caller to work out a resolution for a mesh whose units
                 they may not know.
             cmap: Matplotlib colormap name.
-            method: Rasterisation method, ``"nearest"`` (default) or ``"linear"``.
+            method: Rasterisation method, `"nearest"` (default) or `"linear"`.
 
         Returns:
             PIL.Image.Image: The colour-mapped image. The pixels the rasterisation leaves
             empty — those outside the mesh footprint — are no-data, and so are rendered with
             the colormap's "bad" fill colour, exactly as the raster version renders them.
-            Requires the ``viz`` extra.
+            Requires the `viz` extra.
 
         Raises:
             ValueError: The variable is not one value per element, or no variable is selected
                 and the dataset holds more than one.
 
         See Also:
-            pyramids.netcdf.ugrid.dataset.MeshDataset.to_dataset: The rasterisation this
+            pyramids.netcdf.ugrid.dataset.MeshDataset.io.to_dataset: The rasterisation this
                 builds on, when you want the grid itself.
             plot: An annotated figure rather than a bare image.
         """
@@ -605,7 +605,7 @@ class _MeshGlyph(_MeshEngine):
         if var.has_time:
             raise ValueError(
                 f"to_image() needs one value per element, but {var.name!r} is a time series "
-                f"of {var.n_time_steps} steps. Select a step first, e.g. with isel(time=0)."
+                f"of {var.n_time_steps} steps. Select a step first, e.g. with selection.isel(time=0)."
             )
         if cell_size is None:
             xmin, ymin, xmax, ymax = self._ds.total_bounds

@@ -16,7 +16,7 @@ nothing. `pyramids.feature.bbox` re-exports `transform` and `split_antimeridian`
 so the names callers already use still resolve.
 
 `split_antimeridian` moved down for the same reason `transform` did: the OGC
-readers refused a wrapping bbox that `Dataset.crop` already splits, and fixing
+readers refused a wrapping bbox that `Dataset.spatial.crop` already splits, and fixing
 that meant `base._coverage` reaching a primitive that only `feature` could see.
 """
 

@@ -406,7 +406,8 @@ class _MeshFacades:
         if values.ndim != 1:
             raise ValueError(
                 f"{operation}: expected one value per element -- a 1-D array, got shape "
-                f"{values.shape}. Select a single step or layer first, e.g. with isel()."
+                f"{values.shape}. Select a single step or layer first, with selection.isel() or "
+                "selection.isel_layer()."
             )
         # A declared sentinel is a void, not an elevation. Setting it to NaN hands it to the
         # plane fit's existing NaN propagation, so the faces touching it report NaN instead of

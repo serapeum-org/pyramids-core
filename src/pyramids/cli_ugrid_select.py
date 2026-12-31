@@ -104,22 +104,22 @@ def _resolve_variable(mesh: MeshDataset, name: str | None) -> str:
 
 
 def _build_condition(mesh: MeshDataset, variable_name: str, expr: str) -> Any:
-    """Turn a ``[VAR] OP NUMBER`` comparison into a boolean mask over a variable's values.
+    """Turn a `[VAR] OP NUMBER` comparison into a boolean mask over a variable's values.
 
-    ``MeshDataset.where`` takes a boolean array, not a Python callable, so a comparison
+    `MeshDataset.analysis.where` takes a boolean array, not a Python callable, so a comparison
     expression is enough to drive it from the CLI (a callable-taking form would be out of
-    scope). The comparison is evaluated against ``variable_name``'s values.
+    scope). The comparison is evaluated against `variable_name`'s values.
 
     Args:
         mesh: The opened mesh.
         variable_name: The variable whose values the comparison is applied to.
-        expr: A comparison such as ``"depth > 3"`` or ``"> 3"``.
+        expr: A comparison such as `"depth > 3"` or `"> 3"`.
 
     Returns:
         Any: A boolean array broadcastable to the variable's values.
 
     Raises:
-        ValueError: ``expr`` is not a ``[VAR] OP NUMBER`` comparison.
+        ValueError: `expr` is not a `[VAR] OP NUMBER` comparison.
     """
     match = _COND_PATTERN.match(expr)
     if match is None:

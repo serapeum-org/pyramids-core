@@ -382,25 +382,25 @@ class FeatureCollection(GeoDataFrame):
     ) -> FeatureCollection:
         """Build a one-row FeatureCollection from a geographic bounding box.
 
-        The bbox is the canonical ``(west, south, east, north)`` quadruple in
-        the CRS named by ``epsg``. The result is a single-row FC whose only
+        The bbox is the canonical `(west, south, east, north)` quadruple in
+        the CRS named by `epsg`. The result is a single-row FC whose only
         geometry is a rectangular Polygon — handy for cropping a raster or
         windowed-reading it without writing out the polygon vertices by hand:
 
-        .. code-block:: python
-
-            mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)
-            cropped = dataset.crop(mask)
+        ```python
+        mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)
+        cropped = dataset.spatial.crop(mask)
+        ```
 
         Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`
-        and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)
-        accept the bbox/``epsg`` pair directly and call this helper internally.
+        and :meth:`pyramids.dataset.engines.io._IO.read_array`
+        accept the bbox/`epsg` pair directly and call this helper internally.
 
         Args:
-            bbox: A 4-element ``(west, south, east, north)`` tuple / list of
-                numbers. Must satisfy ``west < east`` and ``south < north``.
-            epsg: CRS for the bbox coordinates — anything ``geopandas`` accepts
-                for ``crs=`` (EPSG int such as ``4326``, ``"EPSG:4326"`` string,
+            bbox: A 4-element `(west, south, east, north)` tuple / list of
+                numbers. Must satisfy `west < east` and `south < north`.
+            epsg: CRS for the bbox coordinates — anything `geopandas` accepts
+                for `crs=` (EPSG int such as `4326`, `"EPSG:4326"` string,
                 WKT, Proj, or a :class:`pyproj.CRS`). Required (a bbox without
                 a CRS is ambiguous).
 
@@ -409,10 +409,10 @@ class FeatureCollection(GeoDataFrame):
             in the supplied CRS.
 
         Raises:
-            ValueError: ``bbox`` is not a 4-element sequence, contains a
-                ``NaN`` coordinate, violates ``west < east`` /
-                ``south < north``, or ``epsg`` is ``None``.
-            TypeError: ``bbox`` elements are not numbers.
+            ValueError: `bbox` is not a 4-element sequence, contains a
+                `NaN` coordinate, violates `west < east` /
+                `south < north`, or `epsg` is `None`.
+            TypeError: `bbox` elements are not numbers.
 
         Examples:
             - Build a one-row FC from a bbox and inspect it:
@@ -442,7 +442,7 @@ class FeatureCollection(GeoDataFrame):
                 (1, 2, 2)
 
                 ```
-            - ``epsg=None`` is rejected — a bbox without a CRS is ambiguous:
+            - `epsg=None` is rejected — a bbox without a CRS is ambiguous:
                 ```python
                 >>> from pyramids.feature import FeatureCollection
                 >>> try:
@@ -454,9 +454,9 @@ class FeatureCollection(GeoDataFrame):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.engines.spatial.Spatial.crop`: accepts
-              ``bbox=`` / ``epsg=`` directly and routes through this helper.
-            - :meth:`pyramids.dataset.engines.io.IO.read_array`: same.
+            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: accepts
+              `bbox=` / `epsg=` directly and routes through this helper.
+            - :meth:`pyramids.dataset.engines.io._IO.read_array`: same.
         """
         return _read.from_bbox(cls, bbox, epsg=epsg)
 
@@ -3279,7 +3279,7 @@ class FeatureCollection(GeoDataFrame):
 
         See Also:
             geodesic_length: The length counterpart.
-            pyramids.dataset.dataset.Dataset.cell_area: The raster equivalent.
+            pyramids.dataset.dataset.Dataset.cell.cell_area: The raster equivalent.
         """
         geometries, resolved = self._geodesic_geometries("geodesic_area")
         values = [

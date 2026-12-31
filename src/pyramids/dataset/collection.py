@@ -668,12 +668,8 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     named `Dataset` method built that callable by hand, each with its own inline
     `dask` import for the deferred arm.
 
-    `method_name` is a dotted path that reaches the engine method directly
-    (`"spatial.crop"`, `"analysis.apply"`) rather than the same-named `Dataset` facade,
-    every one of which is deprecated. Dispatching through the facade emitted one
-    `DeprecationWarning` *per timestep*, attributed to this module, which no downstream
-    caller could act on (#1690, #1698). Always name the engine path, never the bare
-    attribute: the bare form resolves to the deprecated facade.
+    `method_name` is a dotted path to the engine method, such as `"spatial.crop"` or
+    `"analysis.apply"`. `Dataset` has no method of the bare name.
 
     What goes into the graph is :func:`~pyramids.base._engine_path.call_operation` with the
     dataset and the path, because a bound engine method does not survive the trip to a worker.
@@ -2231,69 +2227,70 @@ class DatasetCollection(CFHistoryMixin):
     serving a different concern. Understanding which methods route
     through which is the key to using the class correctly.
 
-    Path A — per-timestep ``gdal.Dataset`` handles (``self._datasets``)
-        Backing store is a list of lazy ``Dataset`` instances, one
-        per timestep, populated by the ``datasets`` property on first
-        access. Each ``Dataset.read_file(path)`` opens a gdal handle
+    Path A — per-timestep `gdal.Dataset` handles (`self._datasets`)
+        Backing store is a list of lazy `Dataset` instances, one
+        per timestep, populated by the `datasets` property on first
+        access. Each `Dataset.read_file(path)` opens a gdal handle
         but does not read pixels — the cost per timestep is one file
         descriptor + a small metadata read. Pixel data flows
         block-by-block through GDAL when downstream methods invoke
-        ``read_array`` / ``crop`` / ``to_crs`` etc.
+        `read_array` / `crop` / `to_crs` etc.
 
         Methods that route through Path A:
 
-        * ``iloc(i)``, ``__getitem__``, ``__setitem__``,
-          ``head``, ``tail``, ``first``, ``last``,
-          ``values`` (read-side: derived per-call cube),
-          ``values=`` (write-side: rebuilds the list with
-          ``Dataset.from_array(...)`` per slice).
-        * Per-timestep ops: ``crop``, ``to_crs``, ``align``,
-          ``apply``, ``overlay``, ``to_file``, ``to_cog_stack``.
-          Each loops the handles via ``_apply_operator`` and
+        * `iloc(i)`, `__getitem__`, `__setitem__`,
+          `head`, `tail`, `first`, `last`,
+          `values` (read-side: derived per-call cube),
+          `values=` (write-side: rebuilds the list with
+          `Dataset.from_array(...)` per slice).
+        * Per-timestep ops: `crop`, `to_crs`, `align`,
+          `apply`, `clip`.
+          Each loops the handles via `_apply_operator` and
           produces a new collection wrapping the per-timestep
-          results.
-        * Visualisation: ``plot`` materialises the cube on demand
-          via ``np.stack([ds.read_array() for ds in datasets])``.
+          results. `to_file` loops them too, writes one file
+          per timestep and returns the paths.
+        * Visualisation: `plot` materialises the cube on demand
+          via `np.stack([ds.io.read_array() for ds in datasets])`.
 
         Works for both **file-backed** and **in-memory** collections.
-        After a mutating op (in-place ``crop``, ``apply``,
-        ``__setitem__``, ``values =``), the collection is in-memory
-        and Path A continues to work because the new ``Dataset``
-        instances live in the GDAL ``MEM`` driver.
+        After a mutating op (in-place `crop`, `apply`,
+        `__setitem__`, `values =`), the collection is in-memory
+        and Path A continues to work because the new `Dataset`
+        instances live in the GDAL `MEM` driver.
 
-    Path B — dask graph over file paths (``self._files``)
-        Backing store is a list of file path strings. The ``data``
-        property assembles a ``dask.array.Array`` of shape
-        ``(time, bands, rows, cols)`` by stacking a spatially-tiled
+    Path B — dask graph over file paths (`self._files`)
+        Backing store is a list of file path strings. The `data`
+        property assembles a `dask.array.Array` of shape
+        `(time, bands, rows, cols)` by stacking a spatially-tiled
         per-timestep array (:func:`_lazy_timestep`) along time.
         Workers re-open each path on demand via a process-cached
-        ``CachingFileManager`` — gdal handles never cross the
+        `CachingFileManager` — gdal handles never cross the
         pickle boundary, only path strings do. This is what makes
-        the path scale to ``dask.distributed`` clusters and to
+        the path scale to `dask.distributed` clusters and to
         cubes larger than RAM.
 
         Methods that route through Path B:
 
-        * Reductions over the time axis: ``mean``, ``sum``, ``min``,
-          ``max``, ``std``, ``var`` (all via ``_reduce``);
-          ``groupby(...).<reduction>(...)``.
-        * Out-of-process writes: ``to_zarr`` (streams the cube to
-          a Zarr store; never holds it all in RAM), ``to_kerchunk``
+        * Reductions over the time axis: `mean`, `sum`, `min`,
+          `max`, `std`, `var` (all via `_reduce`);
+          `groupby(...).<reduction>(...)`.
+        * Out-of-process writes: `to_zarr` (streams the cube to
+          a Zarr store; never holds it all in RAM), `to_kerchunk`
           (pure metadata pass; reads only a few bytes per file).
 
         Works for **file-backed** collections only. After a mutating
-        op clears ``_files``, Path B raises a clean
-        ``RuntimeError("DatasetCollection.data requires a
+        op clears `_files`, Path B raises a clean
+        `RuntimeError("DatasetCollection.data requires a
         file-backed collection. Use DatasetCollection.from_files(...)
-        to construct one.")``.
+        to construct one.")`.
 
     Boundary between the two paths
-        The two paths read different attributes (``_datasets`` vs
-        ``_files``) — they are not parallel views of the same store
+        The two paths read different attributes (`_datasets` vs
+        `_files`) — they are not parallel views of the same store
         and cannot drift. The collection moves from "file-backed +
         usable from both paths" to "in-memory + Path A only" the
         moment a mutating op runs. The transition is explicit
-        (``_files = None``) and Path B raises clearly when called
+        (`_files = None`) and Path B raises clearly when called
         on an in-memory collection. There is no silent disagreement.
 
         The cost split is also explicit:
@@ -2302,12 +2299,12 @@ class DatasetCollection(CFHistoryMixin):
           collection; reads happen synchronously per-method.
         * Path B holds zero handles at rest; reads happen inside
           dask tasks and share the process-global LRU
-          (``pyramids.base._file_manager.FILE_CACHE``, default 128
+          (`pyramids.base._file_manager.FILE_CACHE`, default 128
           handles) — workers re-using the same path hit the same
           cache slot regardless of which dask task opened it first.
 
     Pickle
-        ``__getstate__`` drops the lazy ``_datasets`` cache so
+        `__getstate__` drops the lazy `_datasets` cache so
         pickle stores only the canonical metadata + paths. The
         post-unpickle instance re-opens lazily on first access.
         gdal handles never cross the pickle boundary, by design.
@@ -2316,7 +2313,7 @@ class DatasetCollection(CFHistoryMixin):
         :class:`pyramids.dataset.Dataset` — the per-timestep raster
             wrapped by Path A and read on demand by Path B.
         :class:`_GroupedCollection` — Path B view returned by
-            ``groupby``.
+            `groupby`.
     """
 
     def __init__(
@@ -2471,7 +2468,7 @@ class DatasetCollection(CFHistoryMixin):
 
     @property
     def io(self) -> _ColIO:
-        """Stack I/O engine: to_file/to_zarr/to_cog_stack/to_netcdf/close (``dc.io``)."""
+        """Stack I/O engine: to_file/to_zarr/to_netcdf/close (`dc.io`)."""
         return _ColIO(self)
 
     @property
@@ -3605,7 +3602,7 @@ class DatasetCollection(CFHistoryMixin):
         are stacked directly over the time axis (see :meth:`_in_memory_cube`), so
         `resample` and the grouped reducers work without a file or Zarr store. The
         `to_zarr` / `to_kerchunk` export methods still require a file-backed collection
-        (`to_cog_stack` does not — it iterates the per-timestep datasets).
+        (`to_file` does not — it iterates the per-timestep datasets).
 
         Returns:
             dask.array.Array: The lazy `(T, B, R, C)` cube.
@@ -4325,7 +4322,7 @@ class DatasetCollection(CFHistoryMixin):
             - pyramids.dataset.stac_options.GroupFusion: how a group's overlaps resolve.
             - pyramids.dataset.stac_options.AssetRead: what the reader fixes up on the way in.
             - pyramids.dataset.stac_options.CubeProvenance: what metadata rides along.
-            - Dataset.to_stac_item: the inverse — a raster described as an Item.
+            - Dataset.io.to_stac_item: the inverse — a raster described as an Item.
         """
         return _from_stac(
             items,
@@ -4432,76 +4429,74 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection:
         r"""Build a collection from a folder of rasters or an explicit list of files.
 
-        ``files`` may be a directory (its entries matching ``glob`` are read) or a
+        `files` may be a directory (its entries matching `glob` are read) or a
         sequence of paths. Only the first file is opened eagerly (to derive
         :class:`RasterMeta`); the rest are opened lazily on demand.
 
-        For a folder with no GDAL sidecars (``.aux.xml`` / ``.ovr`` / ..., see
+        For a folder with no GDAL sidecars (`.aux.xml` / `.ovr` / ..., see
         :data:`_SIDECAR_SUFFIXES`), the reader defaults
-        ``GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`` so each raster open skips GDAL's
+        `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` so each raster open skips GDAL's
         per-open directory rescan. On high-latency network storage (SMB / NFS) that
         rescan is a remote listing per file and otherwise dominates the read — the cost
         scales with the folder size, not the file size. The default is applied only when
         the single directory listing this method already performs confirms there is no
         sidecar to discover; a folder that has any, an explicit file / sequence, or an
-        explicit ``gdal_env`` value, leaves the rescan on. The sidecar set
+        explicit `gdal_env` value, leaves the rescan on. The sidecar set
         (:data:`_SIDECAR_SUFFIXES`, matched case-insensitively) covers the common
         raster companions; for an exotic format whose companion is not listed, pass
-        ``gdal_env`` explicitly to keep the rescan on.
+        `gdal_env` explicitly to keep the rescan on.
 
-        When ``date_format`` is given, a date is parsed out of each file *name* and
+        When `date_format` is given, a date is parsed out of each file *name* and
         the timesteps are sorted by it, and those dates become the collection's
-        :attr:`time` axis (used by :meth:`plot` as the frame labels). ``start`` /
-        ``end`` then keep only the timesteps in that inclusive date range.
+        :attr:`time` axis (used by :meth:`plot` as the frame labels). `start` /
+        `end` then keep only the timesteps in that inclusive date range.
 
         Args:
-            files: A folder (``str`` / :class:`~pathlib.Path`, globbed with ``glob``)
+            files: A folder (`str` / :class:`~pathlib.Path`, globbed with `glob`)
                 or an explicit sequence of file paths.
-            glob: :mod:`fnmatch` pattern selecting the rasters when ``files`` is a
-                folder (default ``"*.tif"``; e.g. ``"*.tif*"``, ``"S2_*.tif"``).
-                Ignored for a list. Sidecars (``.aux.xml`` / ``.prj``) do not match.
+            glob: :mod:`fnmatch` pattern selecting the rasters when `files` is a
+                folder (default `"*.tif"`; e.g. `"*.tif*"`, `"S2_*.tif"`).
+                Ignored for a list. Sidecars (`.aux.xml` / `.prj`) do not match.
             date_format: :func:`~datetime.datetime.strptime` format of the date in
-                the file names, e.g. ``"%Y.%m.%d"``. When given, the timesteps are
-                sorted by that date and it becomes the time axis. ``None`` (default)
+                the file names, e.g. `"%Y.%m.%d"`. When given, the timesteps are
+                sorted by that date and it becomes the time axis. `None` (default)
                 keeps the files in their given order with no time axis.
             date_regex: Where the date sits in each file name. Default
-                ``r"\d{4}.\d{2}.\d{2}"`` matches ``1979.01.02`` / ``1979-01-02`` /
-                ``1979_01_02`` (``.`` is any separator). Only used with ``date_format``.
-            order_regex: Numeric-order mode (mutually exclusive with ``date_format``).
+                `r"\d{4}.\d{2}.\d{2}"` matches `1979.01.02` / `1979-01-02` /
+                `1979_01_02` (`.` is any separator). Only used with `date_format`.
+            order_regex: Numeric-order mode (mutually exclusive with `date_format`).
                 When given, an **integer** is parsed from each file *name* with this
                 regex, the timesteps are sorted ascending by it, and those integers
-                become the collection's axis — the faithful equivalent of the deprecated
-                ``read_multiple_files(date=False, with_order=True)``. ``None`` (default)
-                leaves numeric ordering off.
+                become the collection's axis. `None` (default) leaves numeric ordering off.
             start: Inclusive lower bound to keep a subset — a :class:`~datetime.datetime`
-                with ``date_format``, or an ``int`` with ``order_regex``. Needs one of
-                those two; a bare ``start`` / ``end`` with neither raises.
-            end: Inclusive upper bound; see ``start``.
+                with `date_format`, or an `int` with `order_regex`. Needs one of
+                those two; a bare `start` / `end` with neither raises.
+            end: Inclusive upper bound; see `start`.
             meta: Optional pre-computed :class:`RasterMeta`; derived from the first
                 file when omitted.
-            gdal_env: Optional GDAL config (e.g. a signer's ``gdal_env()``) installed
+            gdal_env: Optional GDAL config (e.g. a signer's `gdal_env()`) installed
                 around every open of the backing files, including the eager template
                 open, and persisted on the collection for the lazy reads. Any key here
                 overrides the sidecar-scan default described above (e.g. pass
-                ``{"GDAL_DISABLE_READDIR_ON_OPEN": "FALSE"}`` to force the rescan on).
-            open_options: GDAL open options (mapping or ``["KEY=VALUE"]``)
+                `{"GDAL_DISABLE_READDIR_ON_OPEN": "FALSE"}` to force the rescan on).
+            open_options: GDAL open options (mapping or `["KEY=VALUE"]`)
                 applied to every per-file open in the collection, mirroring
-                ``gdal_env`` (#1025). Default ``None``.
-            validate: When ``True``, check every file's header shape/dtype against the
+                `gdal_env` (#1025). Default `None`.
+            validate: When `True`, check every file's header shape/dtype against the
                 template and raise :class:`AlignmentError` on a mismatch instead of
-                lazily corrupting the cube. Default ``False``.
+                lazily corrupting the cube. Default `False`.
 
         Returns:
-            DatasetCollection: A collection whose ``time_length`` is the number of
+            DatasetCollection: A collection whose `time_length` is the number of
             (kept) files.
 
         Raises:
-            FileNotFoundError: ``files`` is a folder that does not exist or matched no
-                file, or ``start`` / ``end`` exclude every file.
-            ValueError: ``files`` is an empty list; ``date_format`` and ``order_regex``
-                are both given; ``start`` / ``end`` given with neither; or the
-                ``date_regex`` / ``order_regex`` matches no key in a file name.
-            AlignmentError: ``validate=True`` and a file's header does not match.
+            FileNotFoundError: `files` is a folder that does not exist or matched no
+                file, or `start` / `end` exclude every file.
+            ValueError: `files` is an empty list; `date_format` and `order_regex`
+                are both given; `start` / `end` given with neither; or the
+                `date_regex` / `order_regex` matches no key in a file name.
+            AlignmentError: `validate=True` and a file's header does not match.
 
         Examples:
             - Read a folder, unordered:
@@ -4553,8 +4548,7 @@ class DatasetCollection(CFHistoryMixin):
             ]
             resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif order_regex is not None:
-            # Numeric-order mode: order by an integer parsed from each file name — the
-            # faithful equivalent of the deprecated read_multiple_files(date=False).
+            # Numeric-order mode: order by an integer parsed from each file name.
             keys = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
             resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif start is not None or end is not None:
@@ -4584,9 +4578,8 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection:
         """Open the first file as the template and construct the collection.
 
-        Shared by :meth:`from_files` and the deprecated :meth:`read_multiple_files`
-        so both build the same lazy collection (only the first file opened eagerly)
-        with an optional pre-computed ``time_axis``.
+        :meth:`from_files` builds its lazy collection here (only the first file opened
+        eagerly), with an optional pre-computed `time_axis`.
         """
         with cloud_config_from_env(gdal_env, path=list(files)):
             # The template is reachable as `collection.base`, and the legacy
@@ -5770,11 +5763,11 @@ class DatasetCollection(CFHistoryMixin):
         """Write every timestep of the collection to disk, one file per step.
 
         Each timestep is streamed straight to its output file via
-        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL ``CreateCopy`` makes no extra full
+        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL `CreateCopy` makes no extra full
         copy: a file-backed slice is read block-by-block (peak ~one block, never
         a whole scene), and an already-in-memory slice is copied once by
-        ``CreateCopy`` instead of three times by the old
-        ``read_array()`` + ``_mem_dataset_from_array()`` round-trip. Either way
+        `CreateCopy` instead of three times by the old
+        `read_array()` + `_mem_dataset_from_array()` round-trip. Either way
         the per-timestep handle is not repointed at the output. (The one
         exception: a NetCDF variable-subset slice is materialized in place by
         the write path before the copy — a full in-memory read GDAL requires to
@@ -5784,8 +5777,8 @@ class DatasetCollection(CFHistoryMixin):
 
         Args:
             path (str | Path | list[str | Path]):
-                A single directory — the timesteps are written as ``0.<ext>`` …
-                ``<N-1>.<ext>`` and the directory is created if missing — or an
+                A single directory — the timesteps are written as `0.<ext>` …
+                `<N-1>.<ext>` and the directory is created if missing — or an
                 explicit list of one path per timestep.
             driver (str):
                 Output driver, given either as a catalog key (`"geotiff"`
@@ -5806,7 +5799,7 @@ class DatasetCollection(CFHistoryMixin):
                 accepted there, where it has nothing to name.
             band (int):
                 Band index to write; used only by single-band drivers such as
-                ``"ascii"`` and ignored by GeoTIFF (which writes every band).
+                `"ascii"` and ignored by GeoTIFF (which writes every band).
                 Must be 0 with `driver="cog"` (a COG writes all bands).
                 Default is 0.
             pattern (str, optional, keyword-only):
@@ -5837,7 +5830,7 @@ class DatasetCollection(CFHistoryMixin):
             list[Path]: The written file paths, in timestep order.
 
         Raises:
-            ValueError: ``path`` is a list whose length differs from
+            ValueError: `path` is a list whose length differs from
                 :attr:`time_length`; `driver="cog"` with a non-zero `band`;
                 or a `{t}` placeholder in `pattern`.
             TypeError: `**driver_options` were passed with a non-COG driver.
@@ -5902,7 +5895,7 @@ class DatasetCollection(CFHistoryMixin):
               ['0.tif', '1.tif']
 
               ```
-            - Write each timestep as a Cloud Optimized GeoTIFF with ``driver="cog"``:
+            - Write each timestep as a Cloud Optimized GeoTIFF with `driver="cog"`:
 
               ```python
               >>> import tempfile
@@ -5918,9 +5911,6 @@ class DatasetCollection(CFHistoryMixin):
               ['0.tif', '1.tif']
 
               ```
-
-        See Also:
-            DatasetCollection.to_cog_stack: Deprecated; use ``to_file(..., driver="cog")``.
         """
         # Accept a GDAL short name ("GTiff") as well as a catalog key ("geotiff"), as the
         # scalar writer does; "cog"/"COG" resolve to the COG route via `_resolve_stack_targets`.
@@ -6076,11 +6066,10 @@ class DatasetCollection(CFHistoryMixin):
     ) -> list[Path]:
         """Write each timestep's slice to its target, returning the paths written.
 
-        The shared per-timestep loop behind `to_file` and `to_cog_stack`: for each timestep
-        `i`, hand the slice `iloc(i)` and its target `Path` to `writer`, then collect the
-        target. With `overwrite=False` an existing target raises `FileExistsError` before the
-        write; `to_file` passes `overwrite=True` (it always replaces) and ignores the return,
-        while `to_cog_stack` returns the collected paths.
+        The per-timestep loop behind `to_file`: for each timestep `i`, hand the slice `iloc(i)`
+        and its target `Path` to `writer`, then collect the target. With `overwrite=False` an
+        existing target raises `FileExistsError` before the write. `to_file` passes its own
+        `overwrite` on, and returns the collected paths.
 
         Args:
             targets: One output path per timestep, in order; its length is the cube's
@@ -6388,7 +6377,7 @@ class DatasetCollection(CFHistoryMixin):
         if not isinstance(alignment_src, Dataset):
             raise TypeError("alignment_src input should be a Dataset object")
         # Validate the method here so an invalid name fails fast at call time,
-        # matching `Dataset.align` and the `Raises:` contract above — regardless of
+        # matching `Dataset.spatial.align` and the `Raises:` contract above — regardless of
         # `compute` (the deferred graph would otherwise only raise at `.compute()`)
         # or timestep count (an empty collection never runs a per-step align).
         resolve_resampling(method)
@@ -6660,16 +6649,16 @@ class DatasetCollection(CFHistoryMixin):
     ) -> DatasetCollection | None | Delayed:
         """Apply a function to every timestep raster.
 
-        Each timestep ``Dataset.apply(ufunc)`` runs over the
+        Each timestep `Dataset.analysis.apply(ufunc)` runs over the
         in-domain cells of its band; the result is a new
-        ``Dataset``. The list of new ``Datasets`` is wrapped in a
+        `Dataset`. The list of new `Datasets` is wrapped in a
         new collection (out-of-place) or replaces this collection's
         handles (inplace).
 
         Out-of-place is the default — the previous in-place
         signature mutated a shared numpy cube; with the
-        ``Dataset``-list backing there is no shared cube to mutate
-        and per-timestep ops always produce a new ``Dataset``.
+        `Dataset`-list backing there is no shared cube to mutate
+        and per-timestep ops always produce a new `Dataset`.
 
         Args:
             ufunc (Callable):
@@ -6678,9 +6667,9 @@ class DatasetCollection(CFHistoryMixin):
                 To create a ufunc from a normal function: https://numpy.org/doc/stable/reference/generated/numpy.frompyfunc.html
             inplace (bool):
                 When True, replace this collection's per-timestep
-                ``Dataset`` handles with the new outputs and return
-                ``None``. When False (default), return a new
-                ``DatasetCollection`` wrapping the new outputs.
+                `Dataset` handles with the new outputs and return
+                `None`. When False (default), return a new
+                `DatasetCollection` wrapping the new outputs.
 
             compute: Whether to run the operation now. `True` (the default)
                 applies it immediately. `False` returns a dask `Delayed`

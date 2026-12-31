@@ -136,3 +136,32 @@ _CASES = [
 def test_accessor_is_a_selection_engine():
     """``mesh.selection`` is a fresh ``_MeshSelection`` bound to the dataset."""
     assert isinstance(_static().selection, _MeshSelection)
+
+
+@pytest.mark.parametrize(
+    "build, select",
+    [
+        (lambda: _temporal(_FOUR), lambda mesh: mesh.selection.isel(time=0)),
+        (_layered, lambda mesh: mesh.selection.isel_layer(0)),
+    ],
+    ids=["steps", "layers"],
+)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda mesh: mesh.terrain.slope(),
+        lambda mesh: mesh.analysis.data_extent(),
+        lambda mesh: mesh.analysis.proximity(),
+        lambda mesh: mesh.analysis.focal_mean(),
+        lambda mesh: mesh.analysis.footprint(),
+        lambda mesh: mesh.vector.cluster(0, 5),
+    ],
+    ids=["slope", "data_extent", "proximity", "focal_mean", "footprint", "cluster"],
+)
+def test_a_refused_shape_says_what_to_select(build, select, call):
+    """A member that needs one value per element names the call that gives it, and that works."""
+    mesh = build()
+    advice = r"step or layer first, with selection.isel\(\) or selection.isel_layer\(\)"
+    with pytest.raises(ValueError, match=advice):
+        call(mesh)
+    call(select(mesh))

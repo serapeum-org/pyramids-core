@@ -1,11 +1,10 @@
-"""Spatial engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.spatial``).
+"""Spatial engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (`mesh.spatial`).
 
-Owns the spatial-subset / reprojection / resampling family -- ``crop`` (polygon or bbox),
-``subset_by_bounds`` (axis-aligned envelope), ``to_crs`` (reproject node coordinates),
-`set_crs` (declare a CRS without warping) and `regrid` (move a variable onto another
-mesh). Mirrors the raster `Dataset.spatial` engine; the per-operation maths live in
+Owns the spatial-subset / reprojection / resampling family -- `crop` (polygon or bbox),
+`to_crs` (reproject node coordinates), `set_crs` (declare a CRS without warping) and `regrid`
+(move a variable onto another mesh). Mirrors the raster `Dataset.spatial` engine; the per-operation maths live in
 :mod:`pyramids.netcdf.ugrid.spatial` (the subsetters) and :mod:`pyramids.netcdf.ugrid.mesh`,
-with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports ``ugrid.dataset`` and
+with the CRS helpers in :mod:`pyramids.base.crs`, so none of them imports `ugrid.dataset` and
 the import graph stays acyclic.
 """
 
@@ -55,16 +54,16 @@ class _MeshSpatial(_MeshEngine):
 
         Exactly one of *crs* or *epsg* must be given. The CRS is written
         in place to the dataset **and** the underlying :class:`Mesh2d`,
-        so :attr:`epsg`, :attr:`crs_wkt`, and :attr:`crs` all reflect
+        so :attr:`MeshDataset.epsg`, :attr:`MeshDataset.crs_wkt`, and :attr:`MeshDataset.crs` all reflect
         the new value immediately.
 
         This is the complement of :meth:`to_crs`, which *reprojects*
-        coordinates. ``set_crs`` only declares the coordinate system the
+        coordinates. `set_crs` only declares the coordinate system the
         existing coordinates are already in.
 
         Args:
             crs: WKT string describing the CRS.
-            epsg: EPSG code (e.g. ``4326``).
+            epsg: EPSG code (e.g. `4326`).
 
         Raises:
             ValueError: If neither *crs* nor *epsg* is provided, or if
@@ -92,30 +91,29 @@ class _MeshSpatial(_MeshEngine):
         The mesh equivalent of :meth:`pyramids.dataset.engines.spatial._Spatial.crop` / :meth:`NetCDFBase.crop`. Rather
         than warping a raster, it selects the **faces** that fall inside the region (renumbering the
         node connectivity for the resulting sub-mesh) and keeps the data on the surviving elements.
-        This is THE mesh spatial-subset method, named ``crop`` to match the raster
-        ``Dataset.crop`` / ``NetCDFBase.crop``. It selects faces through the shared ``clip_mesh``
-        (polygon) and ``subset_by_bounds`` (bbox) helpers directly; :meth:`clip` (on the
-        analysis engine) and :meth:`subset_by_bounds` are deprecated aliases of it (#1688).
+        This is THE mesh spatial-subset method, named `crop` to match the raster
+        `Dataset.spatial.crop` / `NetCDFBase.crop`. It selects faces through the shared `clip_mesh`
+        (polygon) and `crop_to_box` (bbox) helpers directly.
 
         Args:
             mask (Any):
-                Polygon mask — a shapely geometry, ``GeoDataFrame``, or ``FeatureCollection``.
+                Polygon mask — a shapely geometry, `GeoDataFrame`, or `FeatureCollection`.
                 Features that declare a CRS are reprojected to the mesh's.
-                Mutually exclusive with ``bbox``.
+                Mutually exclusive with `bbox`.
             touch (bool):
-                Applies only to a polygon ``mask``: if ``True`` (default), keep faces that touch the
-                mask boundary; if ``False``, keep only faces fully inside it. Ignored for ``bbox``,
-                which always selects faces by its axis-aligned envelope (``subset_by_bounds``).
+                Applies only to a polygon `mask`: if `True` (default), keep faces that touch the
+                mask boundary; if `False`, keep only faces fully inside it. Ignored for `bbox`,
+                which always selects faces by its axis-aligned envelope.
                 Defaults to True.
             bbox (tuple or list of 4 floats, keyword-only):
-                ``(west, south, east, north)`` in the mesh CRS, or in ``epsg`` when supplied. Accepts
+                `(west, south, east, north)` in the mesh CRS, or in `epsg` when supplied. Accepts
                 a tuple or a list. Selects the faces whose centre is in the box; not affected by
-                ``touch``. In degrees, `west > east` is a box across the 180 line. A side may be
+                `touch`. In degrees, `west > east` is a box across the 180 line. A side may be
                 infinite when the box is in the mesh CRS. In another CRS only the south or north
                 of a box in degrees may be, and ends at the pole. Mutually exclusive with
-                ``mask``.
+                `mask`.
             epsg (int, keyword-only):
-                CRS of ``bbox``. When it differs from the mesh CRS the box is reprojected to the mesh
+                CRS of `bbox`. When it differs from the mesh CRS the box is reprojected to the mesh
                 CRS and subset by its envelope; when it equals the mesh CRS it is a no-op. Defaults to
                 the mesh CRS.
 
@@ -124,11 +122,11 @@ class _MeshSpatial(_MeshEngine):
                 variables subset to the surviving elements.
 
         Raises:
-            ValueError: If both ``mask`` and ``bbox`` are supplied; if ``bbox`` is not a 4-tuple,
+            ValueError: If both `mask` and `bbox` are supplied; if `bbox` is not a 4-tuple,
                 holds a `NaN` or has no width or height; if it crosses the 180 line, which the
-                mesh does not reach; or if ``epsg`` is given for a ``bbox`` but the mesh has no CRS
+                mesh does not reach; or if `epsg` is given for a `bbox` but the mesh has no CRS
                 to reproject into.
-            TypeError: If neither ``mask`` nor ``bbox`` is supplied.
+            TypeError: If neither `mask` nor `bbox` is supplied.
 
         Examples:
             - Crop a mesh to a polygon (faces intersecting it survive):
@@ -148,9 +146,7 @@ class _MeshSpatial(_MeshEngine):
                 ```
 
         See Also:
-            clip: Deprecated polygon-mask alias of ``crop(mask)`` on the analysis engine.
-            subset_by_bounds: Deprecated bbox alias of ``crop(bbox=...)``.
-            pyramids.dataset.Dataset.crop: The raster equivalent on a gridded dataset.
+            pyramids.dataset.Dataset.spatial.crop: The raster equivalent on a gridded dataset.
         """
         # Geometric subsetting of a 1D mesh (selecting nodes/edges inside a region) is a planned
         # follow-up to #1652, not part of it. Until it lands, refuse a 1D mesh cleanly rather
@@ -217,15 +213,15 @@ class _MeshSpatial(_MeshEngine):
         The **vertical** coordinate is not one of them: a reprojection moves nodes, not layers,
         so the result carries this mesh's
         :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- its sigma levels
-        or z-levels, with their ``units`` and ``positive`` sense -- unchanged (issue #1743), and
+        or z-levels, with their `units` and `positive` sense -- unchanged (issue #1743), and
         its :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.volume_topology` with it, since
         renumbering nothing leaves the face-to-volume map valid.
 
         A carried :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is the one piece
         that is neither left behind nor carried untouched: its vertex geometry *is* horizontal
         coordinates, so it is reprojected with the nodes and the result records the new CRS on
-        the network as well as on the dataset (issue #1752). Its ``branch_ids``,
-        ``vertices_per_branch`` and ``edge_length`` are topology and a declared length rather
+        the network as well as on the dataset (issue #1752). Its `branch_ids`,
+        `vertices_per_branch` and `edge_length` are topology and a declared length rather
         than coordinates, so those three travel unchanged. The source dataset's network is left
         as it was -- a new one is built.
 
@@ -233,7 +229,7 @@ class _MeshSpatial(_MeshEngine):
             crs: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
                 EPSG reference number (`3857`), an authority string (`"EPSG:3857"`,
                 `"ESRI:54030"` for Robinson), a bare numeric string (`"3857"`), a PROJ4 or
-                WKT string, or a `pyproj.CRS`. This matches `Dataset.to_crs` and
+                WKT string, or a `pyproj.CRS`. This matches `Dataset.spatial.to_crs` and
                 `Spatial.to_crs`; a mesh is no longer the one layer that takes a bare code
                 only. A CRS without an EPSG code — most globe and custom projections — is now
                 a valid target.
@@ -531,7 +527,7 @@ class _MeshSpatial(_MeshEngine):
         """Whether another mesh has exactly this one's elements, so the two combine directly.
 
         The mesh form of the raster `same_grid`: the same nodes at the same coordinates, joined
-        the same way, in the same CRS. It is what :meth:`combine` and `merge` ask for before
+        the same way, in the same CRS. It is what :meth:`MeshDataset.analysis.combine` and `merge` ask for before
         they run; :meth:`regrid` brings a variable onto another mesh.
 
         Args:

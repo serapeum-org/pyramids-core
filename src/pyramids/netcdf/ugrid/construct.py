@@ -120,15 +120,14 @@ def from_dataset(
 ) -> MeshArrays:
     """Alias for :func:`from_structured`.
 
-    Provided so the UGRID facade can expose both ``MeshDataset.from_dataset`` and
-    ``MeshDataset.from_structured`` names over the same quad-meshing logic.
+    A second name for the quad-meshing that `MeshDataset.from_structured` runs.
 
     Args:
         dataset: Source pyramids :class:`~pyramids.dataset.dataset.Dataset`.
         band_names: Optional per-band face-variable names (see :func:`from_structured`).
 
     Returns:
-        tuple: ``(node_x, node_y, face_node_connectivity, data)`` — see :func:`from_structured`.
+        tuple: `(node_x, node_y, face_node_connectivity, data)` — see :func:`from_structured`.
     """
     return from_structured(dataset, band_names=band_names)
 
@@ -177,37 +176,38 @@ def from_geodataframe(
     gdf: gpd.GeoDataFrame,
     include_attributes: bool = True,
 ) -> MeshArrays:
-    """Build a face mesh from polygon geometries — the inverse of ``MeshDataset.to_geodataframe``.
+    """Build a face mesh from polygon geometries — the inverse of `MeshDataset.vector.to_geodataframe`.
 
     Each polygon becomes one face. Exterior-ring vertices (the closing duplicate dropped) are
-    stacked across all polygons and deduplicated with ``np.unique(..., axis=0,
-    return_inverse=True)``, so shared vertices collapse to a single node. Deduplication is
+    stacked across all polygons and deduplicated with `np.unique(..., axis=0,
+    return_inverse=True)`, so shared vertices collapse to a single node. Deduplication is
     **exact** — two vertices are shared only if their coordinates are bit-for-bit equal; no
     snapping tolerance is applied. Ragged faces (a mix of triangles, quads, ...) are padded with
-    the ``-1`` fill value to the widest ring. Each face's vertex order is reoriented
-    counter-clockwise (rings whose shapely ``is_ccw`` is false are reversed, which preserves the
+    the `-1` fill value to the widest ring. Each face's vertex order is reoriented
+    counter-clockwise (rings whose shapely `is_ccw` is false are reversed, which preserves the
     polygon exactly), and degenerate polygons are dropped: empty, null, fewer than three distinct
     vertices, or enclosing no area at all. The last case needs its own test -- three distinct
-    vertices can be collinear, as ``[(0,0), (1,0), (2,0)]`` is. Attribute columns become per-face data arrays, aligned to the kept faces -- a
-    dropped row's attribute value goes with it, so the alignment holds.
+    vertices can be collinear, as `[(0,0), (1,0), (2,0)]` is. Attribute columns become per-face
+    data arrays, aligned to the kept faces -- a dropped row's attribute value goes with it, so
+    the alignment holds.
 
     Only each polygon's exterior ring is used; interior rings (holes) are ignored, matching the
-    single-ring face model of a UGRID mesh. A ``MultiPolygon`` has no single exterior ring, so
-    such a row is **dropped** along with its attributes; call ``gdf.explode()`` first to turn
+    single-ring face model of a UGRID mesh. A `MultiPolygon` has no single exterior ring, so
+    such a row is **dropped** along with its attributes; call `gdf.explode()` first to turn
     each part into its own face.
 
     Args:
         gdf: GeoDataFrame of :class:`shapely.Polygon` geometries. The geometry column is taken from
-            ``gdf.geometry``; every other column is treated as a face attribute.
-        include_attributes: When ``True`` (default), non-geometry columns become per-face data
-            arrays. When ``False``, ``data`` is empty.
+            `gdf.geometry`; every other column is treated as a face attribute.
+        include_attributes: When `True` (default), non-geometry columns become per-face data
+            arrays. When `False`, `data` is empty.
 
     Returns:
-        tuple: ``(node_x, node_y, face_node_connectivity, data)`` where ``node_x`` / ``node_y`` are
-        ``float64`` node coordinates, ``face_node_connectivity`` is an ``(n_face, max_nodes)``
-        ``intp`` array of 0-indexed node indices padded with ``-1``, and ``data`` maps each kept
-        attribute column to an ``(n_face,)`` array. Hand these to
-        :meth:`MeshDataset.from_arrays` with the ``epsg`` taken from ``gdf.crs``.
+        tuple: `(node_x, node_y, face_node_connectivity, data)` where `node_x` / `node_y` are
+        `float64` node coordinates, `face_node_connectivity` is an `(n_face, max_nodes)`
+        `intp` array of 0-indexed node indices padded with `-1`, and `data` maps each kept
+        attribute column to an `(n_face,)` array. Hand these to
+        :meth:`MeshDataset.from_arrays` with the `epsg` taken from `gdf.crs`.
 
     Raises:
         ValueError: If the GeoDataFrame holds no valid (non-degenerate) polygon.

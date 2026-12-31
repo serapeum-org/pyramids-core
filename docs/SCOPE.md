@@ -190,7 +190,7 @@ The audit produced eight boundary findings (S1–S8); S9 was added later when th
 question was settled (issue #1135). They are the canonical examples of where the §3 rule was applied,
 and the precedent for future decisions.
 
-**S1 — `Dataset.convert_units`.** Physical value-unit conversion (K/°C, m·s⁻¹/knots, Pa/hPa, m/mm) is
+**S1 — `Dataset.bands.convert_units`.** Physical value-unit conversion (K/°C, m·s⁻¹/knots, Pa/hPa, m/mm) is
 atmospheric/geophysical value-semantics, not a GIS primitive by the §3 rule. → *Kept in pyramids as a
 deliberate maintainer exception (reversing the earlier deprecation): the conversion is a small, bounded
 affine table (four unit pairs) that is cheap to maintain and broadly useful, and `band_units` still

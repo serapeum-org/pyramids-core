@@ -634,6 +634,49 @@ they are equal.
 """
 
 
+_BAND_BY_BAND = ["UNIFIED_SRC_NODATA=PARTIAL"]
+"""Warp options that let each band skip its own no-data cells.
+
+This is what GDAL does by itself, until it is given a `srcNodata`. Then it skips a cell only
+where every band holds the value. `NO` would not do: a cell that is a hole in every band
+would come out opaque in an alpha band.
+"""
+
+
+def _cell_can_hold(value: Any, dtype: np.dtype) -> bool:
+    """Whether a cell of a `dtype` band can hold `value`, so that `value` can name cells.
+
+    This is wider than :func:`fits_dtype`, which answers for a marker to declare and refuses
+    an infinity. A floating band can hold one, and `n` can name it.
+
+    Args:
+        value: The value that names the cells to skip.
+        dtype: The data type of the band.
+
+    Returns:
+        bool: `False` when no cell can be equal to `value`.
+
+    Examples:
+        - An infinity can sit in a floating band only:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.dataset.merge import _cell_can_hold
+            >>> _cell_can_hold(np.inf, np.dtype("float32")), _cell_can_hold(np.inf, np.dtype("int32"))
+            (True, False)
+
+            ```
+        - A finite value has to lie in the range of the band:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.dataset.merge import _cell_can_hold
+            >>> _cell_can_hold(-9999, np.dtype("int16")), _cell_can_hold(1e40, np.dtype("float32"))
+            (True, False)
+
+            ```
+    """
+    return fits_dtype(value, dtype) or bool(dtype.kind == "f" and np.isinf(value))
+
+
 def _warped(
     source: gdal.Dataset,
     subject: str,
@@ -668,14 +711,15 @@ def _warped(
         marker = source.GetRasterBand(1).GetNoDataValue()
     last = source.GetRasterBand(source.RasterCount)
     has_alpha = last.GetColorInterpretation() == gdal.GCI_AlphaBand
-    # A value the band cannot store marks no cell, so it cannot mark the corners.
-    marks = marker is not None and fits_dtype(marker, _band_dtype([source]))
+    # A value the band cannot hold marks no cell, so it cannot mark the corners.
+    marks = marker is not None and _cell_can_hold(marker, _band_dtype([source]))
     masked = not marks and not has_alpha
     warp_opts = gdal.WarpOptions(
         format="VRT",
         srcNodata=override if marks else "None",
         dstNodata=override if marks else None,
         dstAlpha=masked,
+        warpOptions=_BAND_BY_BAND,
         **options,
     )
     warped = run_gdal_op(
@@ -1766,11 +1810,10 @@ def _settled_no_data(
         marker, fill = _marker_and_fill(
             ordered, src_paths, init, resolved, inheriting, bbox, bbox_crs
         )
-        if ignored is not None and not fits_dtype(ignored, dtype):
-            # An override the band cannot store matches no cell. GDAL would clamp it to one
-            # that does, and ignore the masks, so it is told that nothing is no-data. A
-            # reduction does not ask: it warps to Float64, and `fits_dtype` refuses an
-            # infinity, which a cell of a source can hold.
+        if ignored is not None and not _cell_can_hold(ignored, dtype):
+            # An override the band cannot hold matches no cell, and GDAL would ignore the
+            # masks of the sources for it, so it is told that nothing is no-data. A
+            # reduction does not ask: it warps to Float64.
             ignored = "None"
     return _NoData(marker, fill, dtype, ignored)
 
@@ -1931,10 +1974,11 @@ def merge_rasters(
             front, since whether it would have reached GDAL at all depends on
             the output's data type and on whether the sources leave a gap.
         n (float | int | str):
-            Source pixels matching this value are ignored — both when building
+            Source pixels matching this value are ignored, each band by itself — both when building
             the VRT mosaic (z-order, as `srcNodata`) and when warping onto the
             union grid (the reduction methods, likewise). For a packed source it
-            is the stored count, not the value. It is an **override**,
+            is the stored count, not the value. In a floating raster it can be an infinity, which
+            skips the cells that hold that same one. It is an **override**,
             applied to every source alike, and it *replaces* each source's own
             declaration rather than adding to it: over tiles declaring `-9999`
             and `-32768`, `n=-9999` composites the second tile's holes as
@@ -2700,6 +2744,7 @@ def _warp_onto_strip(
         width=x_size,
         height=ysize,
         srcNodata=src_nodata,
+        warpOptions=_BAND_BY_BAND,
         dstNodata=float("nan"),
         # Warp into the dtype the reduction writes, rather than into the source's
         # and casting after. `dstNodata=nan` is the whole basis of the NaN-aware

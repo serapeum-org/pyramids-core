@@ -1,4 +1,4 @@
-"""Read-path strategies for `Dataset.read_array`.
+"""Read-path strategies for `Dataset.io.read_array`.
 
 `read_array` picks exactly one read path from the resolved options: lazy
 (`chunks`), decimated (`out_shape`), boundless, thread-safe, or the default

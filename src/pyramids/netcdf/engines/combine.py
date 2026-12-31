@@ -161,7 +161,7 @@ def _joined_values(
     cube that *holds the first cube's sentinel as a measurement* keeps that number, and
     the joined cube then reads it as missing. Joining cubes whose sentinels collide with
     each other's data needs one of them changed first
-    (`cube.change_no_data_value(...)`).
+    (`cube.bands.change_no_data_value(...)`).
 
     Args:
         cubes: The cubes being joined, for their array helpers.

@@ -762,11 +762,11 @@ class TestResetCoordsRefusals:
         """A dimension's coordinate is a name convention, not a removable reference.
 
         Test scenario:
-            Demoting the `y` axis raises, pointing at `rename_variable`.
+            Demoting the `y` axis raises, and says why.
         """
         cube = _container(t2m=1.0, expver=5.0)
 
-        with pytest.raises(ValueError, match="rename_variable"):
+        with pytest.raises(ValueError, match="its same-named array"):
             cube.reset_coords("y")
 
     def test_a_single_variable_receiver_is_refused(self):

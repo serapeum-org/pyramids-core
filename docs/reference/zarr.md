@@ -64,7 +64,7 @@ present but `GeoTransform` is absent — for foreign stores).
 
 ## Single-raster API: `Dataset`
 
-### Write — `Dataset.to_zarr`
+### Write — `Dataset.io.to_zarr`
 
 ```python
 ds.io.to_zarr(

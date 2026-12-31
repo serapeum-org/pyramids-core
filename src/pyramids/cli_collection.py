@@ -321,14 +321,13 @@ def _cmd_collection_to_cog(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     # Refuse a non-empty output dir up front for parity with the other collection
-    # writers (to_cog_stack still owns per-file overwrite semantics below).
+    # writers (to_file still owns per-file overwrite semantics below).
     refuse_non_empty_dir(args.output, args.overwrite)
     # Validate --pattern up front: to_file formats it with {name}/{i}, so an unknown
     # placeholder or a missing {i} would otherwise collide/leak mid-loop.
     validate_index_pattern(args.pattern, name=args.name)
     coll = _open_collection(args)
-    # Use the unified writer directly (to_cog_stack is a deprecated facade for exactly
-    # this call). COG targets must end in .tif/.tiff, which the default pattern does.
+    # COG targets must end in .tif/.tiff, which the default pattern does.
     written = coll.to_file(
         args.output,
         driver="cog",

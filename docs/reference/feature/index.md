@@ -26,19 +26,12 @@ classDiagram
         +schema
         +epsg
         +top_left_corner
-        +column
         +with_coordinates()
         +with_centroid()
         +voronoi(values, clip)
         +quadtree(column, agg, nmax, nmin, clip)
         +concat(other)
         +plot(column, basemap, **kwargs)
-        +create_polygon(coords)
-        +polygon_wkt(coords)
-        +create_points(coords)
-        +point_collection(coords, crs)
-        +get_epsg_from_prj(prj)
-        +reproject_coordinates(x, y, from_crs, to_crs, precision)
         +__enter__()
         +__exit__(exc_type, exc, tb)
         +close()
@@ -155,7 +148,7 @@ Install: `pip install 'pyramids-lazy[parquet]'`.
 ## Build a one-row FC from a bbox — `from_bbox`
 
 `FeatureCollection.from_bbox((W, S, E, N), epsg=…)` is the shared
-primitive behind `Dataset.crop(bbox=…)`, `Dataset.read_array(bbox=…)`,
+primitive behind `Dataset.spatial.crop(bbox=…)`, `Dataset.io.read_array(bbox=…)`,
 and `DatasetCollection.crop(bbox=…)`. It returns a single-row FC whose
 only geometry is the rectangular polygon — convenient when you want to
 hand the same mask to multiple downstream operations, or when you need

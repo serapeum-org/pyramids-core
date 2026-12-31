@@ -785,8 +785,8 @@ class _IO(_Engine["Dataset"]):
               ```
 
         See Also:
-            - Dataset.get_tile: Read the dataset in chunks.
-            - Dataset.get_block_arrangement: Get block arrangement to read the dataset in chunks.
+            - Dataset.io.get_tile: Read the dataset in chunks.
+            - Dataset.io.get_block_arrangement: Get block arrangement to read the dataset in chunks.
         """
         req = ReadRequest(
             band=band,
@@ -2280,7 +2280,7 @@ class _IO(_Engine["Dataset"]):
         """Describe this raster as a STAC Item dict (proj + raster extensions).
 
         Thin forwarder to :func:`pyramids.dataset._stac.to_stac_item`. The keywords are spelled
-        out rather than taken as `**kwargs`: the removed flat `Dataset.to_stac_item` carried this
+        out rather than taken as `**kwargs`: the removed flat `to_stac_item` carried this
         signature and the engine method was the untyped passthrough behind it, so after #1645 the
         only public entry point advertised nothing. `TestTheMethodForwardsEveryKeyword` pins that
         every keyword of the free function is reachable here.
@@ -2435,7 +2435,7 @@ class _IO(_Engine["Dataset"]):
         """
         ds = self._ds
         selected = normalize_band_selection(
-            bands, ds.band_count, caller="Dataset.to_dataframe"
+            bands, ds.band_count, caller="Dataset.io.to_dataframe"
         )
         # Cell-major `(n_cells, bands)` physical matrix from the shared flattener; the
         # long frame below wants band-major order, so transpose at the reshape.
@@ -2491,7 +2491,7 @@ class _IO(_Engine["Dataset"]):
                 `.png` -> PNG, …). The write goes through `CreateCopy`, so a
                 write-by-copy-only format is accepted here even though the
                 `Create`-based constructors (`Dataset.from_array`,
-                `Dataset.create_empty`) refuse it — but such a format cannot be
+                `Dataset.create`) refuse it — but such a format cannot be
                 reopened for update, so with `reopen=True` this dataset is
                 repointed at a read-only handle.
             band (int):
@@ -2680,34 +2680,34 @@ class _IO(_Engine["Dataset"]):
     ) -> bytes:
         """Serialize the dataset into an in-memory file and return its bytes.
 
-        Writes the raster to a GDAL ``/vsimem/`` path with the requested driver
+        Writes the raster to a GDAL `/vsimem/` path with the requested driver
         (no temp file on disk), reads the bytes back, and unlinks the virtual
         file. The write-side counterpart of :meth:`Dataset.from_bytes` — useful
         for HTTP responses, object-store uploads, database blobs, and tests.
 
         Only **single-file** raster drivers are supported: a driver that emits
-        sidecar files next to the main one (world files, ``.prj`` files,
-        multi-part outputs) raises ``ValueError``. GDAL's optional
-        ``.aux.xml`` PAM sidecar is ignored and cleaned up — note that for
-        formats that cannot embed georeferencing themselves (e.g. ``PNG``,
-        ``JPEG``) GDAL stores the CRS / geotransform in that sidecar, so the
+        sidecar files next to the main one (world files, `.prj` files,
+        multi-part outputs) raises `ValueError`. GDAL's optional
+        `.aux.xml` PAM sidecar is ignored and cleaned up — note that for
+        formats that cannot embed georeferencing themselves (e.g. `PNG`,
+        `JPEG`) GDAL stores the CRS / geotransform in that sidecar, so the
         returned payload carries pixel values only.
 
         Args:
-            driver: GDAL raster driver name (e.g. ``"GTiff"``, ``"PNG"``,
-                ``"JPEG"``). Defaults to ``"GTiff"``. The driver must support
-                ``CreateCopy``.
+            driver: GDAL raster driver name (e.g. `"GTiff"`, `"PNG"`,
+                `"JPEG"`). Defaults to `"GTiff"`. The driver must support
+                `CreateCopy`.
             creation_options: Optional driver creation options as a mapping,
-                e.g. ``{"COMPRESS": "DEFLATE"}`` for GTiff.
+                e.g. `{"COMPRESS": "DEFLATE"}` for GTiff.
 
         Returns:
             bytes: The complete file contents in the requested format.
 
         Raises:
-            ValueError: ``driver`` is unknown, does not support ``CreateCopy``,
+            ValueError: `driver` is unknown, does not support `CreateCopy`,
                 or produced a multi-file output.
             RuntimeError: The driver cannot represent the dataset faithfully
-                (strict copy — e.g. ``PNG`` asked to encode ``float32``); no
+                (strict copy — e.g. `PNG` asked to encode `float32`); no
                 silent downcasting is performed.
             FailedToSaveError: GDAL could not encode the dataset.
 
@@ -2758,7 +2758,7 @@ class _IO(_Engine["Dataset"]):
 
         See Also:
             Dataset.from_bytes: Open a raster held in memory as bytes.
-            Dataset.to_cog_bytes: The COG-specific bytes serializer.
+            Dataset.cog.to_cog_bytes: The COG-specific bytes serializer.
         """
         drv = gdal.GetDriverByName(driver)
         if drv is None:
@@ -3492,7 +3492,7 @@ class _IO(_Engine["Dataset"]):
               ```python
               >>> tiles_generator = dataset.io.get_tile(size=2)
               >>> print(tiles_generator)  # doctest: +SKIP
-              <generator object Dataset.get_tile at 0x00000145AA39E680>
+              <generator object _IO.get_tile at 0x00000145AA39E680>
               >>> print(list(tiles_generator))  # doctest: +SKIP
               [
                   array([[0.55332314, 0.48364841],
@@ -3699,7 +3699,7 @@ class _IO(_Engine["Dataset"]):
         """
         ds = self._ds
         selected = normalize_band_selection(
-            bands, ds.band_count, caller="Dataset.to_xyz"
+            bands, ds.band_count, caller="Dataset.io.to_xyz"
         )
         if path is not None:
             # The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII
@@ -3894,7 +3894,7 @@ class _IO(_Engine["Dataset"]):
 
         Two VRT families are deliberately excluded because they are not affected:
 
-        - a *warped* VRT (`subClass="VRTWarpedDataset"`, produced by `warped_view`, the
+        - a *warped* VRT (`subClass="VRTWarpedDataset"`, produced by the
           warping form of `to_crs`, `crop(mask, touch=False)` with a vector mask, and the
           lazy `georeference` / `orthorectify` forms) keeps its overviews in RAM and needs
           no sidecar. `to_crs(..., maintain_alignment=True)` and `crop` with a raster mask
@@ -4146,10 +4146,10 @@ class _IO(_Engine["Dataset"]):
               ```
               ![overviews-level-2](./../../_images/dataset/overviews-level-2.png)
         See Also:
-            - Dataset.recreate_overviews: Recreate the dataset overviews if they exist
-            - Dataset.get_overview: Get an overview of a band
-            - Dataset.overview_count: Number of overviews
-            - Dataset.read_overview_array: Read overview values
+            - Dataset.io.recreate_overviews: Recreate the dataset overviews if they exist
+            - Dataset.io.get_overview: Get an overview of a band
+            - Dataset.io.overview_count: Number of overviews
+            - Dataset.io.read_overview_array: Read overview values
             - Dataset.plot: Plot a band
         """
         # This one is about the dataset, not the call, so no argument can make it
@@ -4268,10 +4268,10 @@ class _IO(_Engine["Dataset"]):
                 regeneration attempt itself.
 
         See Also:
-            - Dataset.create_overviews: Create the dataset overviews.
-            - Dataset.get_overview: Get an overview of a band.
-            - Dataset.overview_count: Number of overviews.
-            - Dataset.read_overview_array: Read overview values.
+            - Dataset.io.create_overviews: Create the dataset overviews.
+            - Dataset.io.get_overview: Get an overview of a band.
+            - Dataset.io.overview_count: Number of overviews.
+            - Dataset.io.read_overview_array: Read overview values.
             - Dataset.plot: Plot a band.
         """
         # Same shape check as `create_overviews`, and for the same reason: without it a
@@ -4575,10 +4575,10 @@ class _IO(_Engine["Dataset"]):
 
               ```
         See Also:
-            - Dataset.create_overviews: Create the dataset overviews if they exist.
-            - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.
-            - Dataset.overview_count: Number of overviews.
-            - Dataset.read_overview_array: Read overview values.
+            - Dataset.io.create_overviews: Create the dataset overviews if they exist.
+            - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.
+            - Dataset.io.overview_count: Number of overviews.
+            - Dataset.io.read_overview_array: Read overview values.
             - Dataset.plot: Plot a band.
         """
         band_obj = self._ds._iloc(band)
@@ -4678,10 +4678,10 @@ class _IO(_Engine["Dataset"]):
 
               ```
         See Also:
-            - Dataset.get_overview: The same level as a raw `gdal.Band`.
-            - Dataset.read_overview_array: The same level as a numpy array.
-            - Dataset.create_overviews: Create the dataset overviews.
-            - Dataset.overview_count: Number of overviews.
+            - Dataset.io.get_overview: The same level as a raw `gdal.Band`.
+            - Dataset.io.read_overview_array: The same level as a numpy array.
+            - Dataset.io.create_overviews: Create the dataset overviews.
+            - Dataset.io.overview_count: Number of overviews.
         """
         # get_overview resolves the band through _iloc, which raises IndexError; this
         # accessor documents ValueError, and its read_overview_array sibling already
@@ -4790,7 +4790,7 @@ class _IO(_Engine["Dataset"]):
                 source_band.GetRasterColorInterpretation()
             )
         meta_data = self._ds.metadata
-        # A NetCDFBase exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset
+        # A NetCDFBase exposes `metadata` as a NetCDFMetadata, not a mapping, and the Dataset
         # setter iterates .items(). An overview level is a plain raster, so carry only a
         # real mapping and leave a container's structured attributes behind.
         if isinstance(meta_data, dict) and meta_data:
@@ -5004,10 +5004,10 @@ class _IO(_Engine["Dataset"]):
               ```
 
         See Also:
-            - Dataset.create_overviews: Create the dataset overviews.
-            - Dataset.recreate_overviews: Regenerate the dataset overviews if they exist.
-            - Dataset.get_overview: Get an overview of a band.
-            - Dataset.overview_count: Number of overviews.
+            - Dataset.io.create_overviews: Create the dataset overviews.
+            - Dataset.io.recreate_overviews: Regenerate the dataset overviews if they exist.
+            - Dataset.io.get_overview: Get an overview of a band.
+            - Dataset.io.overview_count: Number of overviews.
             - Dataset.plot: Plot a band.
         """
         if band is None and self._ds.band_count > 1:

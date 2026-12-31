@@ -2,11 +2,7 @@
 
 CRS-handling helpers in `pyramids.base.crs` — the single source of
 truth for `osr.SpatialReference` construction, WKT/Proj4 → EPSG
-resolution, and coordinate reprojection. The most-commonly-used
-ones are also re-exposed as `FeatureCollection` static methods for
-ergonomic continuity (e.g.
-`FeatureCollection.reproject_coordinates` delegates to
-`pyramids.base.crs.reproject_coordinates`).
+resolution, and coordinate reprojection.
 
 ## Functions
 

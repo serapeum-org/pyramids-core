@@ -902,7 +902,8 @@ def value_clusters(
     if array.ndim != 1 or array.shape[0] != mesh.n_face:
         raise ValueError(
             f"cluster: expected one value per face -- a 1-D array of {mesh.n_face}, got shape "
-            f"{array.shape}. Select a single step first, e.g. with isel(time=...)."
+            f"{array.shape}. Select a single step or layer first, with "
+            "selection.isel() or selection.isel_layer()."
         )
     flat = array
     selected = (flat >= lower) & (flat <= upper) & ~nodata_mask(flat, nodata)
@@ -958,7 +959,8 @@ def valid_footprint(mesh: Mesh2d, values: np.ndarray, nodata: Any = None) -> Any
     if array.ndim != 1 or array.shape[0] != mesh.n_face:
         raise ValueError(
             f"footprint: expected one value per face -- a 1-D array of {mesh.n_face}, got "
-            f"shape {array.shape}. Select a single step first, e.g. with isel(time=...)."
+            f"shape {array.shape}. Select a single step or layer first, with "
+            "selection.isel() or selection.isel_layer()."
         )
     flat = array
     valid = ~nodata_mask(flat, nodata)

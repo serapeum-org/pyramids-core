@@ -464,10 +464,10 @@ def resize_axis(arr: Any, axis: int, size: int) -> Any:
 
 
 def _check_window(window: Any, *, caller: str) -> int:
-    """A ``coarsen`` or ``rolling`` window as a positive ``int``, or the refusal why it is not.
+    """A `coarsen` or `rolling` window as a positive `int`, or the refusal why it is not.
 
-    The shared home (D10) for the window guard both the raster ``Selection`` and the mesh
-    ``MeshDataset.rolling`` need, so it is written and worded once.
+    The shared home for the window guard both the raster `Selection` and the mesh
+    `MeshDataset.selection.rolling` need, so it is written and worded once.
 
     Args:
         window: The window as passed.
@@ -477,8 +477,8 @@ def _check_window(window: Any, *, caller: str) -> int:
         int: The window length.
 
     Raises:
-        TypeError: ``window`` is a boolean or not something ``operator.index()`` accepts.
-        ValueError: ``window`` is below 1.
+        TypeError: `window` is a boolean or not something `operator.index()` accepts.
+        ValueError: `window` is below 1.
     """
     if isinstance(window, (bool, np.bool_)):
         raise TypeError(f"{caller}() needs an integer window, got {window!r}.")
@@ -567,27 +567,27 @@ def window_positions(
 ) -> tuple[int, list[np.ndarray]]:
     """The axis length to reduce over, and the positions in each window.
 
-    The positional counterpart of a frequency binning: ``coarsen`` reduces a dimension into
-    fixed-width blocks of ``window`` steps, and this returns the length those blocks cover
-    plus one array of positions per block. Shared by the raster ``Selection.coarsen`` and the
-    mesh ``MeshDataset.coarsen`` so there is one block-boundary policy (D6).
+    The positional counterpart of a frequency binning: `coarsen` reduces a dimension into
+    fixed-width blocks of `window` steps, and this returns the length those blocks cover
+    plus one array of positions per block. Shared by the raster `Selection.coarsen` and the
+    mesh `MeshDataset.selection.coarsen` so there is one block-boundary policy.
 
     Args:
         dim: The dimension, for the messages.
         size: Its length.
         window: Steps per window.
-        boundary: ``"exact"`` (refuse a remainder, the default), ``"trim"`` (drop it) or
-            ``"pad"`` (reduce it as a shorter last window, which the caller's resize pads with
-            NaN). Any other value is treated as ``"pad"``, so the caller validates it first.
+        boundary: `"exact"` (refuse a remainder, the default), `"trim"` (drop it) or
+            `"pad"` (reduce it as a shorter last window, which the caller's resize pads with
+            NaN). Any other value is treated as `"pad"`, so the caller validates it first.
 
     Returns:
-        tuple: The resized length — ``size`` for ``exact``, the largest multiple of ``window``
-        not above it for ``trim``, the smallest not below it for ``pad`` — and one array of
+        tuple: The resized length — `size` for `exact`, the largest multiple of `window`
+        not above it for `trim`, the smallest not below it for `pad` — and one array of
         positions per window over that length.
 
     Raises:
-        ValueError: ``exact`` and ``window`` does not divide ``size``, or ``trim`` and
-            ``window`` is longer than ``size``.
+        ValueError: `exact` and `window` does not divide `size`, or `trim` and
+            `window` is longer than `size`.
     """
     if boundary == "exact":
         if size % window:

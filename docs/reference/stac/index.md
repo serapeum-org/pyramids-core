@@ -64,7 +64,7 @@ Two STAC entry points live on the raster classes (documented there):
 - **`DatasetCollection.from_point(lat, lon, *, collection, bands, start_date, end_date, edge_size, resolution)`**
   — a cubo-style point + edge-size convenience cube. See
   [DatasetCollection](../dataset/collection.md).
-- **`Dataset.to_stac_item(item_id, *, asset_href, …, bands, footprint, extensions)`** —
+- **`Dataset.io.to_stac_item(item_id, *, asset_href, …, bands, footprint, extensions)`** —
   describe a raster as a STAC Item dict, with `BandMetadata` choosing how much per-band
   metadata is published, `Footprint` how the geometry and bbox are derived, and
   `StacExtensions` which extension blocks (`proj`, `raster`) are stamped. The moment and

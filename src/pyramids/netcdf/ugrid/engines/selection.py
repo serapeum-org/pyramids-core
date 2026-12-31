@@ -114,27 +114,27 @@ class _MeshSelection(_MeshEngine):
 
         The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.sel` over time. A scalar selects
         one step and collapses the time dimension; a sequence keeps it. Values are matched
-        against the dataset's :attr:`time_stamp` (which fall back to step positions when the
-        file carries no explicit time coordinate). ``method="nearest"`` snaps each value to the
-        closest coordinate instead of requiring an exact hit, and ``tolerance`` caps how far it
-        may snap — the same contract the raster ``sel`` uses, including raising ``KeyError`` (not
-        ``ValueError``) when a snap would exceed ``tolerance``.
+        against the dataset's :attr:`MeshDataset.time_stamp` (which fall back to step positions when the
+        file carries no explicit time coordinate). `method="nearest"` snaps each value to the
+        closest coordinate instead of requiring an exact hit, and `tolerance` caps how far it
+        may snap — the same contract the raster `sel` uses, including raising `KeyError` (not
+        `ValueError`) when a snap would exceed `tolerance`.
 
         Args:
             time: A coordinate value, or a sequence of them.
-            method: ``None`` (the default) matches exactly; ``"nearest"`` snaps to the closest
+            method: `None` (the default) matches exactly; `"nearest"` snaps to the closest
                 coordinate, which needs numeric coordinates.
-            tolerance: The furthest a ``method="nearest"`` snap may travel. Only valid with
-                ``"nearest"``, and must not be negative.
+            tolerance: The furthest a `method="nearest"` snap may travel. Only valid with
+                `"nearest"`, and must not be negative.
 
         Returns:
             MeshDataset: A new dataset with the selected steps.
 
         Raises:
-            ValueError: No time dimension; an unknown ``method``; ``tolerance`` without
-                ``method="nearest"`` or negative; a value is not among the coordinates (exact
-                match); or ``"nearest"`` was asked of non-numeric coordinates.
-            KeyError: A ``"nearest"`` snap would exceed ``tolerance``.
+            ValueError: No time dimension; an unknown `method`; `tolerance` without
+                `method="nearest"` or negative; a value is not among the coordinates (exact
+                match); or `"nearest"` was asked of non-numeric coordinates.
+            KeyError: A `"nearest"` snap would exceed `tolerance`.
         """
         return self._ds._sel_impl(time, method=method, tolerance=tolerance)
 
@@ -150,7 +150,7 @@ class _MeshSelection(_MeshEngine):
         selects a single step and collapses the time dimension (the variables become static);
         a slice or sequence keeps the time dimension, trimmed to the chosen steps. Over
         **element** the selection is a topology change: the chosen faces are kept and the mesh
-        is renumbered around them (as :meth:`clip` does), so the result is a smaller mesh.
+        is renumbered around them (as `MeshDataset.spatial.crop` does), so the result is a smaller mesh.
         Giving both applies the element selection first, then the time selection.
 
         Args:
@@ -298,7 +298,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """One variable, over the steps and the box asked for.
 
-        The mesh form of :meth:`pyramids.netcdf.NetCDFBase.subset`. The steps are taken before
+        The mesh form of :meth:`pyramids.netcdf.NetCDFBase.selection.subset`. The steps are taken before
         the box, so a long series read from a file is not loaded whole.
 
         Args:
@@ -425,45 +425,45 @@ class _MeshSelection(_MeshEngine):
         skipna: bool = True,
         q: float | None = None,
     ) -> MeshDataset:
-        """Block-aggregate the time axis into windows of ``window`` steps (#1377).
+        """Block-aggregate the time axis into windows of `window` steps (#1377).
 
         **Not** a duplicate of :meth:`resample`. That one bins by a calendar frequency and so
         needs date-like coordinates; this bins by a **count of steps** and needs no coordinate
         at all, which makes it the only option for a mesh whose file carries no CF time units.
-        Where both work, ``resample`` is the calendar-aware choice and this the positional one.
+        Where both work, `resample` is the calendar-aware choice and this the positional one.
 
         A trailing remainder shorter than a full window is dropped, so every reported bin is a
         full one rather than a short bin that would read as a dip in the series.
 
         A variable with fewer steps than one window cannot be binned at all. In a sweep
-        (``variable_name=None``) it is passed through untouched, so one short variable does not
-        lose the whole call — the choice :meth:`convert_units` makes for a variable with no
+        (`variable_name=None`) it is passed through untouched, so one short variable does not
+        lose the whole call — the choice :meth:`MeshDataset.convert_units` makes for a variable with no
         units. Naming such a variable explicitly raises, since that is a request rather than a
         sweep, and so does a sweep in which **no** variable could be binned: that call did
         nothing, and returning the dataset unchanged would look like success.
 
         Args:
             window: Steps per block, at least 1.
-            how: ``"mean"`` (default), ``"sum"``, ``"min"``, ``"max"``, ``"median"`` or
-                ``"std"``.
+            how: `"mean"` (default), `"sum"`, `"min"`, `"max"`, `"median"` or
+                `"std"`.
             variable_name: Variable to aggregate (default: every temporal variable).
-            boundary: What to do when the axis length is not a multiple of ``window``.
-                ``"exact"`` (default) refuses; ``"trim"`` drops the remainder; ``"pad"`` reports
+            boundary: What to do when the axis length is not a multiple of `window`.
+                `"exact"` (default) refuses; `"trim"` drops the remainder; `"pad"` reports
                 it as a shorter final window. Same name, default and meaning as
                 :meth:`pyramids.netcdf.NetCDFBase.coarsen` -- both resolve it through the shared
-                ``window_positions``. The default was effectively ``"trim"`` before #1816.
+                `window_positions`. The default was effectively `"trim"` before #1816.
             skipna: Whether a gap inside a window is skipped. Defaults to `True`, as on
                 :meth:`reduce`. With `False` a `NaN` makes the whole block `NaN`, and the declared
                 no-data value counts as the number it is.
-            q: The quantile for ``how="quantile"``, in ``[0, 1]``; rejected for any other
-                ``how``. Defaults to ``None``, as on :meth:`reduce`.
+            q: The quantile for `how="quantile"`, in `[0, 1]`; rejected for any other
+                `how`. Defaults to `None`, as on :meth:`reduce`.
 
         Returns:
             MeshDataset: A new dataset whose time axis holds one step per full block, stamped
             with each block's first coordinate value.
 
         Raises:
-            ValueError: No variable has a time dimension, ``window`` is below 1, ``how`` is
+            ValueError: No variable has a time dimension, `window` is below 1, `how` is
                 unknown, or the axis is shorter than one window.
 
         See Also:
@@ -1571,32 +1571,32 @@ class _MeshSelection(_MeshEngine):
         """Restamp the time axis onto another CF calendar (issue #1381).
 
         The mesh counterpart of :meth:`NetCDFBase.convert_calendar`, and what lets a mesh run on a
-        model calendar be compared or :meth:`concat`-enated with one on another.
+        model calendar be compared or :meth:`MeshDataset.concat`-enated with one on another.
 
         **Only the time coordinate changes.** No value is touched and nothing is interpolated:
         each step keeps its values and is given the stamp its date has in the target calendar.
         A date the target has no day for is **dropped, and its step with it** — 29 February
-        moving to ``noleap``, 31 December moving to ``360_day`` — so the axis gets shorter.
+        moving to `noleap`, 31 December moving to `360_day` — so the axis gets shorter.
         :meth:`interp_calendar` is the lossless counterpart.
 
         Args:
-            calendar: The target CF calendar — ``"standard"`` / ``"gregorian"``,
-                ``"proleptic_gregorian"``, ``"noleap"`` / ``"365_day"``, ``"all_leap"`` /
-                ``"366_day"``, ``"360_day"`` or ``"julian"``.
-            align_on: ``"date"`` (default) keeps the calendar date and drops what the target
-                lacks. ``"year"`` keeps the *position in the year* instead, which is what a
-                ``360_day`` axis of model bookkeeping wants; it loses less, but is not lossless
+            calendar: The target CF calendar — `"standard"` / `"gregorian"`,
+                `"proleptic_gregorian"`, `"noleap"` / `"365_day"`, `"all_leap"` /
+                `"366_day"`, `"360_day"` or `"julian"`.
+            align_on: `"date"` (default) keeps the calendar date and drops what the target
+                lacks. `"year"` keeps the *position in the year* instead, which is what a
+                `360_day` axis of model bookkeeping wants; it loses less, but is not lossless
                 either — when the target year is shorter two source days can land on one target
                 day, and the duplicates are dropped to keep the axis strictly monotonic.
 
         Returns:
-            MeshDataset: A new dataset whose time axis is restamped onto ``calendar``, carrying
+            MeshDataset: A new dataset whose time axis is restamped onto `calendar`, carrying
             that calendar and the original units. An axis in nanoseconds comes back in
-            microseconds, the finest ``cftime`` counts in.
+            microseconds, the finest `cftime` counts in.
 
         Raises:
-            ValueError: The axis carries no CF time units; ``calendar`` is not one ``cftime``
-                knows; ``align_on`` is neither ``"date"`` nor ``"year"``; or every step would be
+            ValueError: The axis carries no CF time units; `calendar` is not one `cftime`
+                knows; `align_on` is neither `"date"` nor `"year"`; or every step would be
                 dropped, which would leave nothing to return.
 
         See Also:
@@ -1610,21 +1610,21 @@ class _MeshSelection(_MeshEngine):
         :meth:`convert_calendar`'s lossless counterpart. Where that one restamps the steps it
         has and drops the dates the target calendar lacks, this one **interpolates the values**
         onto the target's own stamps, so no step is lost and the two line up exactly — which is
-        what :meth:`concat` or an operator between two runs needs.
+        what :meth:`MeshDataset.concat` or an operator between two runs needs.
 
         Both axes are put on a common **decimal-year** scale — the year plus the fraction of it
         elapsed — which means the same thing in every calendar: a 360-day and a 365-day year
-        both run from ``Y.0`` to ``Y+1.0``.
+        both run from `Y.0` to `Y+1.0`.
 
         Args:
             target: The dataset whose stamps, units and calendar the result takes. Must sit on
                 the same topology.
 
         Returns:
-            MeshDataset: A new dataset on ``target``'s stamps, carrying its units and calendar.
+            MeshDataset: A new dataset on `target`'s stamps, carrying its units and calendar.
 
         Raises:
-            AlignmentError: ``target`` sits on a different mesh.
+            AlignmentError: `target` sits on a different mesh.
             ValueError: Either side carries no CF time units; this side has fewer than two steps
                 to interpolate between; or the two spans do not overlap at all, so every step
                 would come back a gap.
@@ -1643,34 +1643,34 @@ class _MeshSelection(_MeshEngine):
     def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
         """Interpolate onto another dataset's time stamps (#1377).
 
-        What lines two runs up on a common axis before :meth:`concat` or an operator. Linear by
-        default -- ``method`` selects the kind -- and deliberately **not** extrapolating
+        What lines two runs up on a common axis before :meth:`MeshDataset.concat` or an operator. Linear by
+        default -- `method` selects the kind -- and deliberately **not** extrapolating
         whichever kind is chosen: a target stamp outside this dataset's span comes back as a gap
-        (NaN), which is the contract the raster ``interp`` already has.
+        (NaN), which is the contract the raster `interp` already has.
 
         Args:
             other: The dataset whose time coordinate supplies the target stamps. Must sit on
                 the same topology.
-            method: The interpolation kind -- one of ``"linear"`` (default), ``"nearest"``,
-                ``"cubic"``, ``"zero"``, ``"slinear"``, ``"quadratic"``, ``"previous"`` or
-                ``"next"``. These are `scipy.interpolate.interp1d`'s kinds, the same vocabulary
+            method: The interpolation kind -- one of `"linear"` (default), `"nearest"`,
+                `"cubic"`, `"zero"`, `"slinear"`, `"quadratic"`, `"previous"` or
+                `"next"`. These are `scipy.interpolate.interp1d`'s kinds, the same vocabulary
                 :meth:`pyramids.netcdf.NetCDFBase.interp_like` accepts, resolved through the
-                one shared ``interp_axis``. ``"cubic"`` needs at least four steps, which is
+                one shared `interp_axis`. `"cubic"` needs at least four steps, which is
                 scipy's own requirement and applies on the NetCDF side too.
 
         Note:
             Two dated axes are put on a common **decimal-year** scale, which means the same
             thing in every calendar, so this works across calendars as well as within one. The
-            result declares ``other``'s units and calendar, since those are the stamps it now
-            carries; an undated ``other`` leaves the result positional, with no CF metadata at
+            result declares `other`'s units and calendar, since those are the stamps it now
+            carries; an undated `other` leaves the result positional, with no CF metadata at
             all.
 
         Returns:
-            MeshDataset: A new dataset on ``other``'s time stamps, carrying ``other``'s time
-            units and calendar (or none, when ``other`` is positional).
+            MeshDataset: A new dataset on `other`'s time stamps, carrying `other`'s time
+            units and calendar (or none, when `other` is positional).
 
         Raises:
-            AlignmentError: ``other`` sits on a different mesh.
+            AlignmentError: `other` sits on a different mesh.
             ValueError: Either side has no time dimension; this one has fewer than two steps to
                 interpolate between; or one side is dated and the other positional, which have
                 no common scale.
@@ -1683,23 +1683,23 @@ class _MeshSelection(_MeshEngine):
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
 
-        Resolves ``value`` in two stages. First against the layer **labels**: a caller-supplied
-        :attr:`layer_values` attribute when there is one, else the file's own vertical coordinate
+        Resolves `value` in two stages. First against the layer **labels**: a caller-supplied
+        :attr:`MeshDataset.layer_values` attribute when there is one, else the file's own vertical coordinate
         (:attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- the
-        ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the reader populates,
-        issue #1743), else the layer positions. Then, when ``value`` is not one of those labels,
+        `ocean_sigma_coordinate` / `depth` / other CF vertical name the reader populates,
+        issue #1743), else the layer positions. Then, when `value` is not one of those labels,
         against the layer **positions** anyway.
 
         That second stage is why reading a coordinate only *adds* selection by value. A 3-D file
-        declaring sigma levels selects by sigma value -- ``sel_layer(-0.375)`` -- while
-        ``sel_layer(1)`` still picks layer position 1 on the same file. That is what ``sel_layer``
+        declaring sigma levels selects by sigma value -- `sel_layer(-0.375)` -- while
+        `sel_layer(1)` still picks layer position 1 on the same file. That is what `sel_layer`
         meant on every file-read mesh before a coordinate was read (the reader never populates
-        :attr:`layer_values`), and what ``pyramids mesh select sel-layer --value`` passes. A file
+        :attr:`MeshDataset.layer_values`), and what `pyramids mesh select sel-layer --value` passes. A file
         declaring no vertical coordinate selects by position outright.
 
         It resolves to a single position and so always collapses the layer axis, which means
         the result's :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is
-        dropped with it (issue #1743); use :meth:`isel_layer` with a ``slice`` or a sequence to
+        dropped with it (issue #1743); use :meth:`isel_layer` with a `slice` or a sequence to
         keep a layered result and its coordinate.
 
         Args:
@@ -1710,7 +1710,7 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with that layer selected.
 
         Raises:
-            ValueError: No layer dimension, or ``value`` is neither one of the layer labels nor
+            ValueError: No layer dimension, or `value` is neither one of the layer labels nor
                 a layer position. The message names both lists, so which of the two was missed
                 is readable from it.
 
@@ -1745,7 +1745,7 @@ class _MeshSelection(_MeshEngine):
                 True
 
                 ```
-            - A layer *position* keeps working on that same coordinate-bearing mesh: ``1`` is not
+            - A layer *position* keeps working on that same coordinate-bearing mesh: `1` is not
                 one of the sigma levels, so it falls through to the positions and selects
                 exactly what :meth:`isel_layer` would:
                 ```python
@@ -1802,7 +1802,7 @@ class _MeshSelection(_MeshEngine):
                 ```
 
         See Also:
-            isel_layer: Select by layer position, keeping the axis for a ``slice`` or sequence.
+            isel_layer: Select by layer position, keeping the axis for a `slice` or sequence.
             pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
                 this resolves against.
         """
@@ -1854,7 +1854,7 @@ class _MeshSelection(_MeshEngine):
         dimension); a slice or sequence keeps it, trimmed. Variables with no layer axis are
         carried through untouched, as the time selectors carry static variables.
 
-        For a **ragged** 3-D mesh (:attr:`volume_topology` set) a `location="volume"`
+        For a **ragged** 3-D mesh (:attr:`MeshDataset.volume_topology` set) a `location="volume"`
         variable has no rectangular layer axis to index; the selection is per column instead.
         `index` must be an `int` `k`: each column yields its `k`-th layer where it has
         one, and a column shallower than `k + 1` layers yields NaN — the absent layers are
@@ -2372,7 +2372,7 @@ class _MeshSelection(_MeshEngine):
     def update(self, other: Any) -> None:
         """Write another dataset's variables into this one, in place.
 
-        xarray's `Dataset.update`: every variable in `other` is written into this dataset,
+        As `xarray.Dataset.update`: every variable in `other` is written into this dataset,
         replacing one of the same name and adding one that is new. The mesh topology is
         untouched -- only the data variables move. `NetCDFBase.selection.update` carries the
         same member.

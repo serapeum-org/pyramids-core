@@ -62,14 +62,18 @@ class TestToGeodataframeNewParams:
     def test_crs_overrides_the_labelled_crs_geometry_only(self):
         """`crs=` relabels the geometry-only frame and warns it does not reproject."""
         ds = self._raster()
-        with pytest.warns(UserWarning, match="relabels the CRS without reprojecting"):
+        with pytest.warns(
+            UserWarning, match=r"relabels the CRS .* Use spatial.to_crs\("
+        ):
             gdf = ds.vector.to_geodataframe(geometry="point", values=False, crs=3857)
         assert gdf.crs.to_epsg() == 3857, f"expected EPSG:3857, got {gdf.crs}"
 
     def test_crs_overrides_the_labelled_crs_with_values(self):
         """`crs=` also relabels the values+geometry frame, with the same warning."""
         ds = self._raster()
-        with pytest.warns(UserWarning, match="relabels the CRS without reprojecting"):
+        with pytest.warns(
+            UserWarning, match=r"relabels the CRS .* Use spatial.to_crs\("
+        ):
             gdf = ds.vector.to_geodataframe(geometry="point", values=True, crs=3857)
         assert gdf.crs.to_epsg() == 3857, f"expected EPSG:3857, got {gdf.crs}"
 
@@ -535,7 +539,9 @@ class TestExtract:
         indices = np.array([[2, 2], [3, 2], [3, 3], [2, 3]])
         arr_extracted_values = arr[:, indices[:, 0], indices[:, 1]]
 
-        with pytest.warns(DeprecationWarning, match="sample"):
+        with pytest.warns(
+            DeprecationWarning, match=r"use Dataset\.analysis\.sample\(\)"
+        ):
             values = dataset.analysis.extract(mask=points)
         np.testing.assert_array_equal(values, arr_extracted_values)
 
@@ -629,7 +635,8 @@ class TestExtract:
         polys = gpd.GeoDataFrame(
             geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])], crs=ds.epsg
         )
-        with pytest.raises(ValueError, match="Point geometries"):
+        there = r"Dataset\.analysis\.zonal_stats\(\).*Dataset\.spatial\.crop\(\)"
+        with pytest.raises(ValueError, match=f"Point geometries.*{there}"):
             ds.analysis.extract(mask=polys)
 
     def test_extract_with_multipoint_mask_raises(self, src: gdal.Dataset):
