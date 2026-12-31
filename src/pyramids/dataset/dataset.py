@@ -1243,10 +1243,8 @@ class Dataset(RasterBase):
         return self.spatial.crop(*args, **kwargs)
 
     def _crop_touched(self, mask):
-        """Internal crop to every cell a polygon overlaps, where `crop` goes by the cell centres."""
-        return self.spatial._crop_with_polygon_warp(
-            mask, touch=True, cutline_all_touched=True
-        )
+        """Internal crop to every cell a polygon overlaps (`NetCDFBase` overrides it for curvilinear grids)."""
+        return self.spatial.crop(mask, all_touched=True)
 
     def _crop_centred(self, mask):
         """Internal crop to the cells whose centre a polygon holds; all gaps if it holds none."""

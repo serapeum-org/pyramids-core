@@ -27,6 +27,22 @@ routes through the same polygon path. The same `bbox=` / `epsg=` pair
 is accepted by `DatasetCollection.crop` (built once and reused across
 timesteps) and by `Dataset.io.read_array` (for a windowed read).
 
+### Which cells a polygon keeps
+
+A polygon keeps the cells whose centre it holds. On a coarse grid that loses much of the edge, and a polygon that is
+smaller than a cell may hold no centre at all. `all_touched=True` keeps every cell that the polygon touches:
+
+```python
+ds.spatial.crop(basin)                      # the cells whose centre is in the basin
+ds.spatial.crop(basin, all_touched=True)    # every cell that the basin touches
+```
+
+`touch=False` keeps fewer cells: of those whose centre the polygon holds, only the ones that lie wholly inside its
+bounding box. A polygon whose box holds no whole cell raises a `ValueError`.
+
+`NetCDF.crop` and `DatasetCollection.crop` take both. `all_touched=True` cannot be combined with `touch=False`, or with
+a raster mask, which says itself which cells to keep. A `bbox` keeps every cell that it overlaps on a
+raster, and goes by the centres on a cube and a collection, unless `all_touched=True` is given.
 
 ### What a crop declares
 
