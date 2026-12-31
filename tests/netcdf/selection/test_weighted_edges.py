@@ -713,7 +713,7 @@ class TestWeightedAuxiliaries:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             result = container.weighted(np.ones(steps), "valid_time")
-        assert "expver" not in result.variable_names, result.variable_names
+        assert "expver" not in result._readable_variable_names()
 
     def test_weighting_the_grid_keeps_it(self):
         """A spatial weighting does not touch `valid_time`, so the auxiliary comes along."""
@@ -721,7 +721,7 @@ class TestWeightedAuxiliaries:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             result = container.weighted("area")
-        assert "expver" in result.variable_names, result.variable_names
+        assert "expver" in result._readable_variable_names()
 
     @staticmethod
     def _bounded() -> NetCDFBase:
@@ -744,8 +744,8 @@ class TestWeightedAuxiliaries:
         source = self._bounded()
         with pytest.warns(UserWarning, match="dropped auxiliary variable"):
             result = source.weighted("area")
-        assert "lat_bnds" not in result.variable_names, result.variable_names
-        assert "lon_bnds" not in result.variable_names, result.variable_names
+        assert "lat_bnds" not in result._readable_variable_names()
+        assert "lon_bnds" not in result._readable_variable_names()
 
     def test_nothing_left_spans_a_reduced_axis(self):
         """No variable in the result still declares `lat` or `lon`, which are now one cell.
@@ -798,7 +798,7 @@ class TestWeightedAuxiliaries:
         with pytest.warns(UserWarning, match="the reduced dimension 'lon'"):
             result = source.weighted(np.ones((170, 180)), "x")
         assert "lat_bnds" in result.variable_names, result.variable_names
-        assert "lon_bnds" not in result.variable_names, result.variable_names
+        assert "lon_bnds" not in result._readable_variable_names()
 
 
 class TestWeightedGeotransform:

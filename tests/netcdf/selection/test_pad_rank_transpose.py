@@ -477,6 +477,6 @@ class TestPadContainerAuxiliary:
         assert any("padded dimension" in m for m in messages), (
             f"the drop warning must name the padded dimension, got {messages}"
         )
-        assert "expver" not in out.variable_names, (
+        assert "expver" not in out._readable_variable_names(), (
             f"the spanning auxiliary must be dropped, got {out.variable_names}"
         )

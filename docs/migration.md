@@ -1508,6 +1508,24 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
+the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
+selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are
+kept now, except where they no longer hold. A mean keeps the unit, a variance and a count do not, and a `valid_range`
+goes when the values are others. `concat` and `merge` keep what all the parts say.
+
+One list changes with it. `coordinates` is one of those attributes, so an auxiliary coordinate such as `expver` in an
+ERA5 file is no longer listed as a variable of the result. It is still there, as it is in the source:
+
+```python
+store.variable_names                                  # ['t2m']
+# Before
+store.rolling("valid_time", 2).variable_names         # ['expver', 't2m']
+# After
+store.rolling("valid_time", 2).variable_names         # ['t2m']
+store.rolling("valid_time", 2).get_variable("expver")  # as before
+```
+
 **The result of an operation on a store with groups keeps the groups.** `crop`, `to_crs`, `resample`, `isel`, `reduce`
 and the others gave a result whose variable was called `sensor/w` but lay at the root, so it could neither be read by
 that name nor be saved ([#2140](https://github.com/serapeum-org/pyramids-core/issues/2140)). Both work now. One name

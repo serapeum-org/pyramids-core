@@ -370,7 +370,7 @@ class TestWeightedReceivers:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             result = container.weighted("area")
-        assert "expver" in result.variable_names, result.variable_names
+        assert "expver" in result._readable_variable_names()
 
 
 class TestWeightedRefusals:

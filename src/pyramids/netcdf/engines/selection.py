@@ -101,6 +101,7 @@ from pyramids.netcdf.engines._along_dim import (
     _DropNa,
     _Extremum,
     _Harmonic,
+    _Holds,
     _Integrate,
     _Interpolate,
     _InterpTo,
@@ -3520,18 +3521,10 @@ class _Selection(_Engine["NetCDFBase"]):
 
         The repeats are not the only cost on a **container**. Like `transpose` and the
         spatial `pad`, this goes through `_apply_per_variable`, which rebuilds the
-        variables and does not carry the store's global attributes or the variables' own
-        (`units`, `standard_name`); an auxiliary array indexed by a dimension whose length
-        changed is dropped with a warning. That attribute loss is shared, long-standing
-        behaviour of that path rather than something this member adds, but it is worth
-        knowing before broadcasting a container you then write to a file.
-
-        One consequence is worth naming on its own, because it collides with
-        :meth:`set_coords`: the CF `coordinates` attribute is one of the attributes not
-        carried, so a container broadcast **discards the coordinate partition**. Every
-        auxiliary coordinate comes back a data variable, and
-        `nc.set_coords("expver").broadcast_like(other)` throws the promotion away. Promote
-        after broadcasting, not before.
+        variables. They keep their own attributes (`units`, `coordinates`), but the store's
+        global attributes are not carried, and an auxiliary array indexed by a dimension
+        whose length changed is dropped with a warning. That is worth knowing before
+        broadcasting a container you then write to a file.
 
         Args:
             other: The cube whose band layout to take, on this cube's grid.
@@ -8268,7 +8261,7 @@ def _pad_spatial(
             tuple(new_gt),
         )
 
-    return _apply_per_variable(nc, _fn, caller="pad")
+    return _apply_per_variable(nc, _fn, caller="pad", holds=_Holds.UNIT)
 
 
 def _transpose_order(band_names: list[str], dims: tuple) -> list[str]:

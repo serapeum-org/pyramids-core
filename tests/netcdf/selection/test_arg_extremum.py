@@ -316,4 +316,4 @@ class TestReceiversAndRefusals:
         container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match=r"argmin\(\) dropped auxiliary"):
             result = container.argmin("valid_time")
-        assert "expver" not in result.variable_names, result.variable_names
+        assert "expver" not in result._readable_variable_names()

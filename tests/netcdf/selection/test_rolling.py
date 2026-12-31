@@ -373,7 +373,7 @@ class TestRollingReceivers:
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.rolling("valid_time", 2, min_periods=1)
-        assert "expver" in result.variable_names, result.variable_names
+        assert "expver" in result._readable_variable_names()
 
     def test_an_operator_result_rolls(self):
         """`(var * 2).rolling(...)` is twice `var.rolling(...)`."""

@@ -8621,8 +8621,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # From the layout, which a plain raster that stands in for a variable has too.
             bands = getattr(source, "_band_axes", BandAxes()).names
             before = [*bands, *axes] if len(bands) + 2 == len(now) else axes
+            # One that the result still has is not renamed, only moved, as by `transpose`.
             renamed = {
-                old: new for old, new in zip(before, now[-len(before) :]) if old != new
+                old: new
+                for old, new in zip(before, now[-len(before) :])
+                if old not in now
             }
         return {
             name: NetCDFBase._rewritten_attribute_value(name, value, renamed)
@@ -9601,6 +9604,47 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # units would live only in memory and die at `to_file` (#1179).
             result.variables.set(var_name, ds, copy=False, dim_attrs=dim_attrs)
         return result
+
+    def _describe_variables(self, said: Mapping[str, tuple[Any, dict]]) -> None:
+        """Write the attributes of the variables that an operation has made in this store.
+
+        It comes last, when all that the store will hold is in it. `coordinates` may name a
+        variable that was reduced away, and GDAL warns of each name that it does not find.
+
+        Args:
+            said: `{variable: (the variable it is made from, the attributes that still hold)}`.
+        """
+        group = self._working_group()
+        for name, (source, attrs) in said.items():
+            array = open_mdarray(group, name) if group is not None else None
+            if array is None:
+                continue
+            now = [dimension.GetName() for dimension in array.GetDimensions()]
+            attrs = NetCDFBase._attrs_on_axes(source, attrs, now)
+            named = str(attrs.pop("coordinates", None) or "").split()
+            there = [one for one in named if self._is_found_from(name, one)]
+            if there:
+                attrs["coordinates"] = " ".join(there)
+            _apply_md_array_attrs(array, attrs)
+        self._invalidate_caches()
+
+    def _is_found_from(self, variable: str, name: str) -> bool:
+        """Whether a name that a variable gives leads to an array.
+
+        Args:
+            variable: The variable, with the path of its group.
+            name: What it names. It is looked up in that group and in the ones above it.
+
+        Returns:
+            bool: `True` when the store has it.
+        """
+        group = self._working_group()
+        above = variable.split("/")[:-1]
+        places = ("/".join(above[:depth]) for depth in range(len(above), -1, -1))
+        return any(
+            open_mdarray(group, f"{place}/{name}".strip("/")) is not None
+            for place in places
+        )
 
     @stamps_history()
     def to_crs(
