@@ -8,7 +8,6 @@ from geopandas.geodataframe import GeoDataFrame
 from osgeo import ogr
 from osgeo.gdal import Dataset
 from shapely import wkt
-from shapely.geometry import Polygon
 
 from pyramids.feature import FeatureCollection
 
@@ -52,11 +51,6 @@ def coordinates_wkt() -> str:
 
 
 @pytest.fixture(scope="module")
-def create_vector_path() -> Path:
-    return Path("tests/data/create_geojson_datasource.geojson")
-
-
-@pytest.fixture(scope="module")
 def test_vector_path() -> str:
     return "tests/data/test_vector.geojson"
 
@@ -67,18 +61,8 @@ def data_source(test_vector_path: str) -> Dataset:
 
 
 @pytest.fixture(scope="module")
-def coello_gauges_ds() -> Dataset:
-    return ogr.Open("tests/data/coello-gauges.geojson")
-
-
-@pytest.fixture(scope="module")
 def coello_gauges_gdf() -> GeoDataFrame:
     return gpd.read_file("tests/data/coello-gauges.geojson")
-
-
-@pytest.fixture(scope="module")
-def ds_geodataframe(test_vector_path: str) -> GeoDataFrame:
-    return gpd.read_file(test_vector_path)
 
 
 @pytest.fixture(scope="module")
@@ -275,36 +259,6 @@ def geometry_collection_gdf() -> GeoDataFrame:
 
 # H3/indexing and point-geometry fixtures, moved from the root conftest: only feature
 # tests consume them (point_gdf today; the hex/H3 helpers are kept here for indexing tests).
-
-
-@pytest.fixture(scope="session")
-def lat_lon() -> Tuple[float, float]:
-    return 89.83, -157.30
-
-
-@pytest.fixture(scope="session")
-def h3_resolution() -> int:
-    return 5
-
-
-@pytest.fixture(scope="session")
-def hex_index() -> str:
-    return "8503262bfffffff"
-
-
-@pytest.fixture(scope="session")
-def hex_8503262bfffffff_res5_wkt() -> str:
-    return "POLYGON ((-172.2805493519069 89.93768444958565, 174.22059417805994 89.84926816814777, -166.73742982292657 89.77732549241466, -144.1902385971999 89.75925746884819, -123.07348396782385 89.80388603154616, -112.33490395174248 89.8939283971607, -172.2805493519069 89.93768444958565))"
-
-
-@pytest.fixture(scope="session")
-def hex_8503262bfffffff_res5_polygon(hex_8503262bfffffff_res5_wkt: str) -> Polygon:
-    return wkt.loads(hex_8503262bfffffff_res5_wkt)
-
-
-@pytest.fixture(scope="session")
-def index_column() -> str:
-    return "hex"
 
 
 @pytest.fixture(scope="session")

@@ -513,6 +513,18 @@ class TestWrapLongitude:
         assert result is not None, "wrap_longitude should return a Dataset"
         assert isinstance(result, Dataset), "wrap_longitude should return a Dataset"
 
+    def test_wrap_longitude_rejects_a_grid_that_ends_at_180(self):
+        """A global grid whose last longitude is exactly 180 is in the -180/180 frame already."""
+        ds = Dataset.from_array(
+            np.ones((1, 360), dtype=np.float32),
+            geo_ref=GeoReference(
+                top_left_corner=(-179.5, 0.5), cell_size=1.0, epsg=4326
+            ),
+        )
+        assert ds.lon[-1] == 180
+        with pytest.raises(ValueError, match="global grid"):
+            ds.spatial.wrap_longitude()
+
 
 class TestWrapLongitudePaths:
     """wrap_longitude: lazy VRT for file-backed sources, eager roll for in-memory sources."""

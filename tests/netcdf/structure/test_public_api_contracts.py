@@ -12,7 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
-from pyramids.netcdf import GeoReference, LabeledArray, NetCDFBase
+from pyramids.netcdf import LabeledArray
 from pyramids.netcdf.labeled import _is_zarr_store, _LabeledArray
 from pyramids.netcdf.models import CFInfo
 
@@ -21,21 +21,6 @@ try:
     from pyramids_lazy.netcdf.kerchunk.facade import _normalize_backend
 except ImportError:  # no backend: the `lazy` marker skips the tests that need it
     _normalize_backend = None
-
-
-@pytest.fixture(scope="module")
-def small_nc():
-    """A tiny single-variable in-memory NetCDFBase container.
-
-    Returns:
-        NetCDFBase: A 2x4x4 container with one ``t`` variable (a time axis of length 2).
-    """
-    arr = np.arange(2 * 4 * 4, dtype=np.float32).reshape(2, 4, 4)
-    return NetCDFBase.from_array(
-        arr,
-        geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
-        variable_name="t",
-    )
 
 
 class TestDimensionModelRename:

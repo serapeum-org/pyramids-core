@@ -130,6 +130,13 @@ class TestDeclaredGap:
     def test_agreement_is_judged_by_value_not_repr(self):
         assert declared_gap([-9999.0, np.float64(-9999.0)]) == -9999.0
 
+    def test_nan_agrees_with_nan_and_with_no_number(self):
+        assert np.isnan(declared_gap([float("nan"), np.float64("nan")]))
+        assert declared_gap([5.0, float("nan")]) == [
+            5.0,
+            pytest.approx(np.nan, nan_ok=True),
+        ]
+
 
 class TestClipValues:
     """``clip_values`` validates bounds, widens, and preserves the gap; domain is required."""

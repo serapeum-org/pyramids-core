@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import pyramids.dataset.collection as collection_module
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 
 pytestmark = pytest.mark.core
@@ -54,6 +55,14 @@ def test_an_analytic_refuses_an_empty_collection(empty, analytic):
     """There is nothing to compute on, so no result is made up."""
     with pytest.raises(ValueError, match="empty collection"):
         analytic(empty)
+
+
+@pytest.mark.parametrize("lazy", [None, True])
+def test_the_lazy_way_refuses_it_with_the_same_error(empty, monkeypatch, lazy):
+    """Whether pyramids-lazy is installed makes no difference to the answer."""
+    monkeypatch.setattr(collection_module, "_lazy_backend_available", lambda: True)
+    with pytest.raises(ValueError, match="empty collection"):
+        empty.shift(1, lazy=lazy)
 
 
 @pytest.mark.parametrize("name", ["mann_kendall", "harmonic", "interpolate_na"])

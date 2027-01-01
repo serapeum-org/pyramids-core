@@ -9,7 +9,6 @@ from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString, Point
 
-from pyramids.base._tracing import _MAX_STEPS
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.engines._validate import world_to_pixel
 from pyramids.dataset.engines.vectorize import (
@@ -827,7 +826,7 @@ class TestTraceStreamlinesNaN:
 class TestTraceStreamlinesStepBound:
     """Tests that a single fast cell cannot make the step count unbounded."""
 
-    def test_a_single_fast_cell_does_not_explode_the_vertex_count(self):
+    def test_a_single_fast_cell_does_not_explode_the_vertex_count(self, monkeypatch):
         """One outlier cell must not multiply every path's vertex count.
 
         Test scenario:
@@ -837,6 +836,7 @@ class TestTraceStreamlinesStepBound:
             parcels that only ever move at 1 m/s. The cap keeps the step count bounded and
             says so rather than silently returning ten million coordinates.
         """
+        monkeypatch.setattr("pyramids.dataset.engines.vectorize._MAX_STEPS", 200)
         arr = np.stack([np.full((50, 50), 1.0), np.zeros((50, 50))])
         arr[0, 25, 25] = 500.0
         ds = Dataset.from_array(
@@ -850,7 +850,7 @@ class TestTraceStreamlinesStepBound:
             seeds=_seed(2000.0, 25000.0, 32633), duration=86400.0
         )
         vertices = len(out.geometry.iloc[0].coords)
-        assert vertices <= _MAX_STEPS + 1, (
+        assert vertices <= 201, (
             f"the step count must stay bounded, got {vertices} vertices"
         )
 

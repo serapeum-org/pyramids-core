@@ -13,7 +13,6 @@ Tests parametrize via the ``sample_name`` parameter:
 See ``planning/netcdf/testing/netcdf-test-plan.md`` for the full model.
 """
 
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -225,16 +224,6 @@ def structural():
 def caps(sample_name):
     """The capability-registry entry (flags dict) for the current parametrized sample file."""
     return SAMPLES[sample_name]
-
-
-@pytest.fixture
-def rank_histogram():
-    """Return a helper computing ``{rank: count}`` from a ``NetCDFMetadata.variables`` mapping."""
-
-    def _hist(variables):
-        return dict(Counter(len(info.shape) for info in variables.values()))
-
-    return _hist
 
 
 @pytest.fixture

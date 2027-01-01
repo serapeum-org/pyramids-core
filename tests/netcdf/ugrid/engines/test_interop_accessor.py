@@ -44,10 +44,12 @@ def test_accessor_is_an_interop_engine():
 
 @pytest.mark.lazy
 @requires_dask_dataframe
-def test_npartitions_forwarded_through_accessor():
+@pytest.mark.parametrize("npartitions", [1, 2])
+def test_npartitions_forwarded_through_accessor(npartitions):
     """The `npartitions` argument reaches the engine."""
     mesh = _mesh()
-    assert mesh.interop.to_dask_dataframe(npartitions=3).npartitions == 3
+    frame = mesh.interop.to_dask_dataframe(npartitions=npartitions)
+    assert frame.npartitions == npartitions
 
 
 @pytest.mark.core_only  # reaches the dask gate on purpose, with a stand-in

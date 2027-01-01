@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.graph import valid_footprint
 
 pytestmark = pytest.mark.core
 
@@ -182,3 +183,10 @@ class TestClusterLabelsDeclareNoSentinel:
         ds["v"].nodata = -9999.0
         ds.vector.cluster(1, 10)
         assert ds["v"].nodata == -9999.0
+
+
+def test_a_footprint_refuses_one_value_too_few():
+    """`valid_footprint` wants one value for each face."""
+    mesh = _strip([1.0, 2.0, 3.0, 4.0]).mesh
+    with pytest.raises(ValueError, match="one value per face"):
+        valid_footprint(mesh, np.array([1.0, 2.0, 3.0]))

@@ -1,6 +1,6 @@
-"""Guard five workflow policies that nothing else can enforce from inside the test suite.
+"""Guard seven workflow policies that nothing else can enforce from inside the test suite.
 
-All five are CI configuration with no importable unit, so these are assertions rather than a test
+All seven are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -41,6 +41,13 @@ module -- each one fails if the change that introduced it is reverted.
    test entirely. Both spellings type-check under `actionlint` and lint clean as YAML, so a revert
    of this single token is invisible to every other check, and the workflow has no `pull_request`
    trigger to catch it before merge.
+
+6. Every test step of `tests.yml` must run in parallel. A step without `-n auto` still passes, only
+   slower, and it was one such step that brought the Windows jobs to 44 of their 45 minutes.
+
+7. A failure of `tests.yml` on `main` must open an issue. Nobody waits for that run, and `main` once
+   stayed red for five days. The job that reports it has to wait for every other job, or a new one can
+   fail without a word.
 """
 
 from __future__ import annotations
@@ -61,6 +68,7 @@ _PURE_WHEEL_TEST = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
 _BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
+_TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
 _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 
 # pure-wheel-test.yml carries the `# python-matrix` marker on a `python-version: [...]` line, so
@@ -597,3 +605,51 @@ class TestTheWheelTestChecksOutTheTriggeringCommit:
             f"and resolves per-job to main's tip at job start, so one run tests several trees. "
             f"Offending ref expressions: {drifting}"
         )
+
+
+class TestEveryTestStepRunsInParallel:
+    """`tests.yml` gives each of its test steps one worker per core."""
+
+    def test_no_step_runs_one_test_at_a_time(self):
+        """Each command that starts pytest asks for `-n auto --dist loadfile`.
+
+        Test scenario:
+            The interop and notebook steps go through a pixi task, so they are found by the name of the
+            task. `loadfile` is part of the rule: the cells of a notebook need the same worker.
+        """
+        jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        steps = {
+            f"{job}: {step['name']}": _commands(step["run"])
+            for job, definition in jobs.items()
+            for step in definition["steps"]
+            if re.search(r"\b(pytest|interop-tests|notebooks)\b", step.get("run", ""))
+        }
+        assert len(steps) >= 6, f"expected the six test steps, found {sorted(steps)}"
+        serial = [
+            name for name, run in steps.items() if "-n auto --dist loadfile" not in run
+        ]
+        assert not serial, f"these steps run one test at a time: {serial}"
+
+
+class TestARedMainIsReported:
+    """`tests.yml` opens an issue when one of its jobs fails on `main`."""
+
+    def test_the_report_waits_for_every_other_job(self):
+        """`report-red-main` needs all the other jobs, and runs only when one went wrong on `main`.
+
+        Test scenario:
+            GitHub records a job that runs out of time as `cancelled`, and `failure()` does not see it.
+            A Windows job on `main` once ended that way, in a run without a single failed job.
+        """
+        jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        assert "report-red-main" in jobs, "a failure on main is reported to nobody"
+        report = jobs["report-red-main"]
+        assert set(report["needs"]) == set(jobs) - {"report-red-main"}
+        for part in (
+            "github.ref == 'refs/heads/main'",
+            "contains(needs.*.result, 'failure')",
+            "contains(needs.*.result, 'cancelled')",
+            "!cancelled()",
+        ):
+            assert part in report["if"], f"the report does not ask for `{part}`"
+        assert report["permissions"] == {"issues": "write"}

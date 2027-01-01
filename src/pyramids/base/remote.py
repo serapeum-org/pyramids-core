@@ -36,9 +36,8 @@ Two concerns live in this module:
    the tests enforce is `cloud ⊆ network ⊆ vsi`, with the network set
    never containing a purely local handler (`/vsimem/`, the archives).
 
-2. :class:`CloudConfig` — a context manager wrapping
-   :func:`gdal.config_options` that sets AWS / GS / Azure credential
-   config options for the duration of a `with` block. Environment
+2. :class:`CloudConfig` — a context manager that sets AWS / GS / Azure
+   credential config options for the duration of a `with` block. Environment
    variables are honored by default; `CloudConfig` is only needed
    when you want to override credentials in code.
 """
@@ -56,7 +55,7 @@ import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any
 from urllib.parse import ParseResult, urlparse
 
 from osgeo import gdal
@@ -1538,14 +1537,17 @@ _AMBIENT = threading.local()
 # relevant to opens happening on the thread that entered it.
 _SCOPED = threading.local()
 
+# What each open block of this thread put aside, oldest first. See `_close_layer`.
+_LAYERS = threading.local()
+
 
 @dataclass
 class _Entry:
     """One active `CloudConfig.__enter__`, and everything it must undo.
 
     Attributes:
-        ctx: The `gdal.config_options` context this entry opened.
-        pushed: `(prefix, key)` for each path option it set, in push order.
+        saved: The thread-local values this entry put aside, from `_open_layer`.
+        pushed: `(prefix, key, option)` for each path option it set, in push order.
         ambient_stack: The thread-local list its ambient record went on, or
             `None` when it made no record. Held by identity so an exit on
             another thread removes from the list the entry actually used.
@@ -1560,14 +1562,66 @@ class _Entry:
         scoped_entries: Those record objects, removed by identity.
     """
 
-    ctx: Any
-    pushed: list[tuple[str, str]]
+    saved: dict[str, str | None]
+    pushed: list[tuple[str, str, _PathOption]]
     ambient_stack: list[dict[str, str]] | None
     ambient_record: dict[str, str] | None
     thread: int
     global_routing: dict[str, str] | None
     scoped_records: list[tuple[str, dict[str, str]]] | None
     scoped_entries: list[tuple[str, dict[str, str]]] | None
+
+
+def _thread_layers() -> list[dict[str, str | None]]:
+    """The values each open block of this thread put aside, oldest first."""
+    layers: list[dict[str, str | None]] | None = getattr(_LAYERS, "layers", None)
+    if layers is None:
+        layers = []
+        _LAYERS.layers = layers
+    return layers
+
+
+def _open_layer(options: dict[str, str]) -> dict[str, str | None]:
+    """Set `options` for this thread, and return the values they replace.
+
+    Args:
+        options: The GDAL options to set.
+
+    Returns:
+        dict[str, str | None]: The replaced values, to hand to `_close_layer`.
+
+    Raises:
+        ValueError: If `options` holds `GDAL_CACHEMAX`, which GDAL has only once per process.
+    """
+    if "GDAL_CACHEMAX" in options:
+        raise ValueError("GDAL_CACHEMAX applies to the whole process, not to one block")
+    saved = {key: gdal.GetThreadLocalConfigOption(key) for key in options}
+    _thread_layers().append(saved)
+    for key, value in options.items():
+        gdal.SetThreadLocalConfigOption(key, value)
+    return saved
+
+
+def _close_layer(saved: dict[str, str | None]) -> None:
+    """Undo one `_open_layer`, whatever the order in which the blocks close.
+
+    A block that closes last restores what it replaced. One that closes while a later block still
+    sets the same option must leave the option alone, and hand over the value it put aside. That
+    later block then restores the value from before both of them.
+
+    Args:
+        saved: What `_open_layer` returned. Closing it twice does nothing.
+    """
+    layers = _thread_layers()
+    position = next((at for at, one in enumerate(layers) if one is saved), None)
+    if position is not None:
+        del layers[position]
+        for key, value in saved.items():
+            later = next((one for one in layers[position:] if key in one), None)
+            if later is None:
+                gdal.SetThreadLocalConfigOption(key, value)
+            else:
+                later[key] = value
 
 
 def _ambient_stack() -> list[dict[str, str]]:
@@ -1986,7 +2040,22 @@ def _object_store_key(vsi: str) -> str | None:
 # *different* credentials still race — inherent to GDAL's global model, and the
 # reason a store should be opened with one credential set at a time.
 _PATH_OPTION_LOCK = threading.Lock()
-_PATH_OPTION_STACK: dict[tuple[str, str], list[str]] = {}
+
+
+@dataclass(eq=False)
+class _PathOption:
+    """One value that a block set for a `(prefix, key)`.
+
+    Two blocks may set equal values, so a block finds its own by identity.
+
+    Attributes:
+        value: The option's value.
+    """
+
+    value: str
+
+
+_PATH_OPTION_STACK: dict[tuple[str, str], list[_PathOption]] = {}
 
 
 # The credential families a path scope must treat atomically. Deferring key by
@@ -2084,7 +2153,7 @@ def _family_of(key: str) -> frozenset[str] | None:
 def _push_path_option(
     prefix: str,
     options: Mapping[str, str],
-    recorded: list[tuple[str, str]],
+    recorded: list[tuple[str, str, _PathOption]],
     *,
     only_if_absent: bool = False,
 ) -> None:
@@ -2101,8 +2170,8 @@ def _push_path_option(
     Args:
         prefix: The path prefix to key the options on, ending in a slash.
         options: The option names and values to set under `prefix`.
-        recorded: Collects `(prefix, key)` for every option actually pushed, in
-            push order, for the caller to unwind in reverse. A key skipped under
+        recorded: Collects `(prefix, key, option)` for every option actually pushed,
+            in push order, for the caller to unwind in reverse. A key skipped under
             `only_if_absent` is not recorded, so unwinding never pops a value
             this call did not set. Mutated in place; the function returns
             nothing.
@@ -2131,7 +2200,7 @@ def _push_path_option(
                 # same bucket recorded nothing, so the first one's exit popped
                 # the option out from under it mid-read. Checked before the
                 # family rule, which is about the *other* keys of an identity.
-                value = stack[-1]
+                value = stack[-1].value
             elif only_if_absent and _family_of(key) in claimed:
                 # A different key of this credential family is already set for
                 # this prefix by a deliberate block. Contributing to someone
@@ -2140,25 +2209,36 @@ def _push_path_option(
                 continue
             if stack is None:
                 stack = _PATH_OPTION_STACK.setdefault((prefix, key), [])
-            already_current = bool(stack) and stack[-1] == value
-            stack.append(value)
-            recorded.append((prefix, key))
+            already_current = bool(stack) and stack[-1].value == value
+            option = _PathOption(value)
+            stack.append(option)
+            recorded.append((prefix, key, option))
             if not already_current:
                 gdal.SetPathSpecificOption(prefix, key, value)
 
 
-def _pop_path_option(prefix: str, key: str) -> None:
-    """Undo the most recent :func:`_push_path_option` for this (prefix, key)."""
+def _pop_path_option(prefix: str, key: str, option: _PathOption) -> None:
+    """Take back one value of :func:`_push_path_option`, whatever was pushed after it.
+
+    Popping the end of the stack took the value of a newer block when an outer one closed first, and
+    put the closed block's credentials back in force.
+
+    Args:
+        prefix: The path prefix the option was set on.
+        key: The option's name.
+        option: What `_push_path_option` recorded. One that is gone already is ignored.
+    """
     with _PATH_OPTION_LOCK:
-        stack = _PATH_OPTION_STACK.get((prefix, key))
-        if not stack:
-            return
-        stack.pop()
-        if stack:
-            gdal.SetPathSpecificOption(prefix, key, stack[-1])
-        else:
-            gdal.SetPathSpecificOption(prefix, key, None)
-            del _PATH_OPTION_STACK[(prefix, key)]
+        stack = _PATH_OPTION_STACK.get((prefix, key), [])
+        position = next((at for at, one in enumerate(stack) if one is option), None)
+        if position is not None:
+            was_in_force = position == len(stack) - 1
+            del stack[position]
+            if not stack:
+                gdal.SetPathSpecificOption(prefix, key, None)
+                del _PATH_OPTION_STACK[(prefix, key)]
+            elif was_in_force:
+                gdal.SetPathSpecificOption(prefix, key, stack[-1].value)
 
 
 @dataclass
@@ -2297,14 +2377,18 @@ class CloudConfig:
         for that bucket, on the calling thread or in the workers. Give the inner
         block the same `path=` when it is meant to take effect.
 
+        Blocks of one thread may close in any order, as when a finalizer closes one
+        late. The newest block that is still open stays in force, and the last one to
+        close leaves the options as they were before the first.
+
     See Also:
-        - :meth:`as_gdal_config`: the mapping function that this context
-          manager passes to :func:`gdal.config_options`.
+        - :meth:`as_gdal_config`: the mapping whose options this context
+          manager sets.
         - GDAL's :file:`gdal.org/user/configoptions.html` and the
           :file:`gdal.org/user/virtual_file_systems.html#vsicurl-http-https-ftp-files-random-access`
-          pages for the full list of HTTP / VSI knobs that ``extra=`` can
-          forward (``GDAL_HTTP_USERAGENT``, ``GDAL_HTTP_PROXY``,
-          ``CPL_VSIL_CURL_USE_HEAD``, ``CPL_VSIL_CURL_CACHE_SIZE``, …).
+          pages for the full list of HTTP / VSI knobs that `extra=` can
+          forward (`GDAL_HTTP_USERAGENT`, `GDAL_HTTP_PROXY`,
+          `CPL_VSIL_CURL_USE_HEAD`, `CPL_VSIL_CURL_CACHE_SIZE`, …).
     """
 
     aws_access_key_id: str | None = None
@@ -2589,7 +2673,7 @@ class CloudConfig:
         prefixes = self._bucket_prefixes()
         scoped = {key: value for key, value in cfg.items() if key in _PATH_SCOPED_KEYS}
         thread_local = cfg
-        pushed: list[tuple[str, str]] = []
+        pushed: list[tuple[str, str, _PathOption]] = []
         ambient_stack: list[dict[str, str]] | None = None
         ambient_record: dict[str, str] | None = None
         global_record: dict[str, str] | None = None
@@ -2645,20 +2729,19 @@ class CloudConfig:
                 # an async exception cannot strand a value in the global table
                 # with nothing tracking it.
                 _push_path_option(prefix, scoped, pushed, only_if_absent=self._defer)
-            ctx = gdal.config_options(thread_local)
-            ctx.__enter__()
+            saved = _open_layer(thread_local)
         except BaseException:
             # __enter__ raising means __exit__ never runs, so unwind here or a
             # pushed secret is stranded in GDAL's process-global path state.
-            for prefix, key in reversed(pushed):
-                _pop_path_option(prefix, key)
+            for prefix, key, option in reversed(pushed):
+                _pop_path_option(prefix, key, option)
             _drop_ambient(ambient_stack, ambient_record)
             _drop_scoped_records(scoped_records, scoped_entries)
             _pop_global_routing(global_record)
             raise
         self._entries.append(
             _Entry(
-                ctx,
+                saved,
                 pushed,
                 ambient_stack,
                 ambient_record,
@@ -2678,7 +2761,7 @@ class CloudConfig:
         )
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> bool | None:
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         """Exit this thread's innermost active entry, restoring what it changed.
 
         Pops the innermost entry opened *by the calling thread* and unwinds only
@@ -2694,8 +2777,24 @@ class CloudConfig:
             exc_tb: The traceback, or `None`.
 
         Returns:
-            bool | None: Whatever the underlying `gdal.config_options` context
-            returns — falsy, so an exception raised inside the block propagates.
+            None: Never a true value, so an exception raised inside the block propagates.
+
+        Examples:
+            - The outer block closes first. The inner one keeps its region, and nothing
+              is left when both are closed:
+                ```python
+                >>> from osgeo import gdal
+                >>> from pyramids.base.remote import CloudConfig
+                >>> outer = CloudConfig(aws_region="eu-west-1").__enter__()
+                >>> inner = CloudConfig(aws_region="us-east-1").__enter__()
+                >>> outer.__exit__(None, None, None)
+                >>> gdal.GetThreadLocalConfigOption("AWS_REGION")
+                'us-east-1'
+                >>> inner.__exit__(None, None, None)
+                >>> print(gdal.GetThreadLocalConfigOption("AWS_REGION"))
+                None
+
+                ```
 
         Note:
             An exit with no entry of this thread's own is a no-op rather than an
@@ -2708,9 +2807,7 @@ class CloudConfig:
         """
         # The innermost entry *this thread* opened, not simply the last one: the
         # list is shared across threads, so popping the end unwound a sibling
-        # thread's entry, and dropping that entry's last reference made CPython
-        # finalize its suspended `gdal.config_options` generator right here --
-        # restoring another thread's saved values over whatever it was doing.
+        # thread's entry, and stripped the options of a block still running there.
         current = threading.get_ident()
         index = next(
             (
@@ -2741,31 +2838,26 @@ class CloudConfig:
                 # Every outstanding entry belongs to a running thread. Leaving
                 # them is the lesser evil: each owner still unwinds its own on
                 # exit, whereas unwinding here corrupts a read in progress.
-                return None
+                return
         entry = self._entries.pop(index)
         own_thread = entry.thread == current
         try:
-            # `gdal.config_options` is thread-local, so only the thread that
-            # opened it can meaningfully close it. A finalizer running elsewhere
-            # would otherwise restore this entry's saved values over whatever
-            # that thread is doing.
-            result = (
-                cast(bool | None, entry.ctx.__exit__(exc_type, exc_val, exc_tb))
-                if own_thread
-                else None
-            )
+            # The options are thread-local, so only the thread that set them can
+            # restore them. A finalizer running elsewhere would otherwise write this
+            # entry's saved values over whatever that thread is doing.
+            if own_thread:
+                _close_layer(entry.saved)
         finally:
             # In a `finally` so a raising config-restore cannot skip the pop and
             # strand a per-bucket secret in GDAL's process-global path state --
             # the exit-path mirror of the __enter__ rollback. Both of these are
             # process-global or identity-keyed, so each is safe from any thread.
-            for prefix, key in reversed(entry.pushed):
-                _pop_path_option(prefix, key)
+            for prefix, key, option in reversed(entry.pushed):
+                _pop_path_option(prefix, key, option)
             _drop_ambient(entry.ambient_stack, entry.ambient_record)
             _drop_scoped_records(entry.scoped_records, entry.scoped_entries)
             _pop_global_routing(entry.global_routing)
         logger.debug("CloudConfig exited")
-        return result
 
     def _bucket_prefixes(self) -> list[str]:
         """Distinct object-store prefixes across :attr:`path` (order-preserving)."""

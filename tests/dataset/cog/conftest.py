@@ -24,20 +24,3 @@ def mem_dataset() -> gdal.Dataset:
     ds.FlushCache()
     yield ds
     ds = None
-
-
-@pytest.fixture
-def mem_dataset_multiband() -> gdal.Dataset:
-    """A 256x256 4-band Float32 in-memory gdal.Dataset on EPSG:4326."""
-    ds = gdal.GetDriverByName("MEM").Create("", 256, 256, 4, gdal.GDT_Float32)
-    ds.SetGeoTransform((0.0, 0.001, 0.0, 0.0, 0.0, -0.001))
-    sr = osr.SpatialReference()
-    sr.ImportFromEPSG(4326)
-    ds.SetProjection(sr.ExportToWkt())
-    rng = np.random.default_rng(seed=42)
-    for i in range(4):
-        arr = rng.random((256, 256), dtype=np.float32)
-        ds.GetRasterBand(i + 1).WriteArray(arr)
-    ds.FlushCache()
-    yield ds
-    ds = None

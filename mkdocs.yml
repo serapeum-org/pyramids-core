@@ -53,6 +53,10 @@ theme:
     repo: fontawesome/brands/github
 
 
+# How pytest runs the example notebooks. It is no page.
+exclude_docs: |
+  conftest.py
+
 plugins:
   - search
   - mkdocs-jupyter:

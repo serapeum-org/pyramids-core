@@ -13,7 +13,7 @@ from shapely.geometry import (
 )
 
 from pyramids.base._errors import InvalidGeometryError
-from pyramids.feature import FeatureCollection
+from pyramids.feature import FeatureCollection, _h3
 from pyramids.feature import tessellation as tess
 
 
@@ -324,3 +324,9 @@ class TestTessellationHelpers:
         cells = tess.quadtree_cells(xs, ys, lambda idx: float(len(idx)), nmax=1, nmin=0)
         assert len(cells) == 1, "coincident points must not recurse forever"
         assert cells[0][4] == pytest.approx(2.0)
+
+
+def test_the_number_after_the_last_base_cell_is_no_pentagon():
+    """H3 numbers its base cells from 0, so the count itself is not one of them."""
+    assert _h3._is_base_cell_pentagon(4) is True
+    assert _h3._is_base_cell_pentagon(_h3.NUM_BASE_CELLS) is False

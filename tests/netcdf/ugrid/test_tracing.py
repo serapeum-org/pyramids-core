@@ -196,14 +196,15 @@ class TestSteadyFlow:
         )
         assert paths.geometry.iloc[0].length == 0.0
 
-    def test_one_fast_face_coarsens_the_chosen_step(self):
+    def test_one_fast_face_coarsens_the_chosen_step(self, monkeypatch):
         """A step the method chose is capped; one the caller chose is refused."""
+        monkeypatch.setattr("pyramids.netcdf.ugrid.tracing._MAX_STEPS", 200)
         u = np.full((3, 3), 1e-3)
         u[0, 0] = 1e6
         vector = _grid(u, np.zeros((3, 3))).vector
         start = _start((2500.0, 500.0))
         paths = vector.trace_streamlines("u", "v", seeds=start, duration=86400.0)
-        assert len(paths["timestamps"].iloc[0]) == 20_001
+        assert len(paths["timestamps"].iloc[0]) == 201
         with pytest.raises(ValueError, match="pass a larger step"):
             vector.trace_streamlines(
                 "u", "v", seeds=start, duration=86400.0, step=0.001

@@ -1157,10 +1157,10 @@ class TestLiveEdoDirect:
             },
             timeout=45,
         )
-        assert ds.shape == (1, 12, 1440)
-        assert ds.geotransform == pytest.approx((-180.0, 0.25, 0.0, 48.0, 0.0, -0.25))
+        assert ds.shape == (1, 12, 20)
+        assert ds.geotransform == pytest.approx((10.0, 0.25, 0.0, 48.0, 0.0, -0.25))
         assert ds.epsg == 4326
-        arr = ds.read_array()
+        arr = ds.io.read_array()
         assert float(arr.min()) >= 0.0 and float(arr.max()) <= 3.0
 
 

@@ -673,7 +673,8 @@ class TestTargetFrameReconciliation:
         """A NAD27 target is not the same ground point as the WGS 84 one.
 
         Same nominal degrees, different datum, so the separation is tens of
-        metres -- not the 0.0 a dropped datum shift reports. The point is in
+        metres -- not the 0.0 a dropped datum shift reports. It is 34.6 m with
+        the grid that PROJ can download, and 35.5 m without it. The point is in
         Nebraska on purpose: NAD27 is a North American datum, and PROJ has no
         transformation for it over Europe, so a European coordinate shifts by
         exactly nothing and would pass this test with the bug present.
@@ -681,7 +682,7 @@ class TestTargetFrameReconciliation:
         fc = _fc([Point(-100.0, 40.0)])
         nad27 = gpd.GeoSeries([Point(-100.0, 40.0)], crs=4267)
         separation = fc.geodesic_distance(nad27).iloc[0]
-        assert separation == pytest.approx(34.589, rel=1e-3)
+        assert separation == pytest.approx(35.0, abs=1.0)
 
     def test_same_crs_target_is_still_zero(self):
         """The control: the same point in the same CRS stays zero."""

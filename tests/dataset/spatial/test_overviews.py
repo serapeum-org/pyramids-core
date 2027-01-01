@@ -214,8 +214,14 @@ def _refuse_to_resolve(self, *args) -> gdal.Band:
     raise RuntimeError("Attempt to write to a read only dataset")
 
 
-def test_create_overviews(era5_image: gdal.Dataset, clean_overview_after_test):
-    dataset = Dataset(era5_image)
+@pytest.fixture
+def era5_copy(era5_raster_path: str, tmp_path: Path) -> gdal.Dataset:
+    """The ERA5 raster in a folder of its own, for a test that adds overviews to it."""
+    return gdal.Open(str(shutil.copy(era5_raster_path, tmp_path)))
+
+
+def test_create_overviews(era5_copy: gdal.Dataset):
+    dataset = Dataset(era5_copy)
     dataset.io.create_overviews()
     assert dataset.raster.GetRasterBand(1).GetOverviewCount() == 2
     # test the overview_number property
@@ -223,8 +229,8 @@ def test_create_overviews(era5_image: gdal.Dataset, clean_overview_after_test):
     assert Path(f"{dataset.file_name}.ovr").exists()
 
 
-def test_get_overview(era5_image: gdal.Dataset, clean_overview_after_test):
-    dataset = Dataset(era5_image)
+def test_get_overview(era5_copy: gdal.Dataset):
+    dataset = Dataset(era5_copy)
     band = 0
     overview_index = 0
     dataset.io.create_overviews()
@@ -1600,22 +1606,30 @@ class TestOverviewTargetIsVirtual:
 class TestReCreateOverviews:
     def test_recreate_overviews_internal(
         self,
-        era5_image_internal_overviews_read_only_false: Dataset,
-        clean_overview_after_test,
+        era5_image_internal_overviews_read_only_false: gdal.Dataset,
     ):
-        """Test recreating overviews for a dataset with internal overviews"""
+        """The internal overviews follow the band after its values change."""
         dataset = Dataset(era5_image_internal_overviews_read_only_false)
+        count = dataset.io.overview_count
+        band = dataset.raster.GetRasterBand(1)
+        band.Fill(7)
         dataset.io.recreate_overviews(resampling_method="average")
+        assert dataset.io.overview_count == count
+        assert (band.GetOverview(0).ReadAsArray() == 7).all()
 
     def test_recreate_overviews_external(
         self,
-        era5_image: gdal.Dataset,
-        clean_overview_after_test,
+        era5_copy: gdal.Dataset,
     ):
-        """Test recreating overviews for a dataset with external overviews"""
-        dataset = Dataset(era5_image)
-        dataset.io.create_overviews(overview_levels=[2])
+        """The external overviews are computed again with the method that is asked for."""
+        dataset = Dataset(era5_copy)
+        dataset.io.create_overviews(resampling_method="nearest", overview_levels=[2])
+        overview = dataset.raster.GetRasterBand(1).GetOverview(0)
+        nearest = overview.ReadAsArray()
         dataset.io.recreate_overviews(resampling_method="average")
+        average = dataset.raster.GetRasterBand(1).GetOverview(0).ReadAsArray()
+        assert average.shape == nearest.shape
+        assert not np.array_equal(average, nearest)
 
 
 class TestRecreateOverviewsContract:
